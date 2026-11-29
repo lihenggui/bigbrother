@@ -58,7 +58,7 @@ const NAME_DRAWS: u32 = 8;
 
 /// What Android creates on shared storage and apps expect to be there:
 /// writing a file to one that is missing fails.
-const STANDARD: &[&str] = &[
+pub(crate) const STANDARD: &[&str] = &[
     "Download",
     "Pictures",
     "DCIM",
@@ -228,7 +228,7 @@ pub fn prepare(media: &Path, uid: u32, gid: u32, generation: &str) -> io::Result
 
 /// [`prepare`], with the directory of the sandboxes given to `keeper`
 /// rather than root, which only root can give it to.
-fn prepare_under(
+pub(crate) fn prepare_under(
     media: &Path,
     keeper: (u32, u32),
     uid: u32,
@@ -259,7 +259,58 @@ pub fn open_sandbox(media: &Path, uid: u32, generation: &str) -> io::Result<Dir>
     open_sandbox_kept_by(media, 0, uid, generation)
 }
 
-fn open_sandbox_kept_by(media: &Path, keeper: u32, uid: u32, generation: &str) -> io::Result<Dir> {
+/// Result of probing an app's sandbox directory, distinguishing locked user
+/// storage from a directory that has genuinely not been created yet.
+pub(crate) enum SandboxDir {
+    Open {
+        sandbox: Dir,
+        /// The keeper-owned (`0700`) directory holding all sandboxes on this volume.
+        sandboxes: Dir,
+    },
+    Absent,
+    Locked,
+}
+
+pub(crate) fn open_sandbox_state_with(
+    media: &Path,
+    keeper: u32,
+    uid: u32,
+    generation: &str,
+    is_locked: &dyn Fn(&Dir) -> io::Result<bool>,
+) -> io::Result<SandboxDir> {
+    let top = match Dir::open(media) {
+        Ok(dir) => dir,
+        Err(e) if matches!(e.raw_os_error(), Some(libc::ENOKEY | libc::EACCES)) => {
+            return Ok(SandboxDir::Locked);
+        }
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(SandboxDir::Absent),
+        Err(e) => return Err(e),
+    };
+    if is_locked(&top)? {
+        return Ok(SandboxDir::Locked);
+    }
+    let Some((_, sandboxes)) = sandboxes(media, &top, keeper, None)? else {
+        return Ok(SandboxDir::Absent);
+    };
+    match sandboxes.open_child(generation) {
+        Ok(sandbox) => {
+            if sandbox.owner_and_mode()?.0 != uid {
+                return Err(not_the_daemons());
+            }
+            Ok(SandboxDir::Open { sandbox, sandboxes })
+        }
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(SandboxDir::Absent),
+        Err(e) if e.raw_os_error() == Some(libc::ENOKEY) => Ok(SandboxDir::Locked),
+        Err(e) => Err(e),
+    }
+}
+
+pub(crate) fn open_sandbox_kept_by(
+    media: &Path,
+    keeper: u32,
+    uid: u32,
+    generation: &str,
+) -> io::Result<Dir> {
     let top = Dir::open(media)?;
     let Some((_, sandboxes)) = sandboxes(media, &top, keeper, None)? else {
         return Err(io::Error::from(io::ErrorKind::NotFound));

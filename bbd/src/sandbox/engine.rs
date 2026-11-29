@@ -355,20 +355,36 @@ impl Sandbox {
 
         let mut entry = build_entry(package, uid, now, before.as_ref(), owner, install_id)?;
         let items = self.items(&entry);
-        if let Some(root) = &self.user_data {
-            for sibling in sharing.iter().filter(|sibling| *sibling != &entry.package) {
-                let _ = dirs::share_install(root, sibling, uid, &entry.install_id);
+        let previous_packages = if before
+            .as_ref()
+            .is_some_and(|old| old.install_id == entry.install_id)
+        {
+            recorded
+        } else {
+            BTreeSet::new()
+        };
+        let mut verified_packages = Vec::with_capacity(sharing.len());
+        for sibling in &sharing {
+            // Always refresh sibling installation cookies on re-enable so a
+            // sibling reinstalled while disabled still shares this sandbox.
+            let shared = match &self.user_data {
+                Some(root) if sibling != &entry.package => {
+                    dirs::share_install(root, sibling, uid, &entry.install_id).unwrap_or(false)
+                }
+                _ => true,
+            };
+            if shared || previous_packages.contains(sibling) {
+                verified_packages.push(sibling.clone());
             }
         }
         let change = Change::Enable(&items);
         self.stage_and_apply(writer, &mut entry, &sharing, change, true)?;
-        if let Err(error) = writer.commit_sandbox_enable(&entry, now) {
+        if let Err(error) = writer.commit_sandbox_enable(&entry, now, &verified_packages) {
             self.snapshot_write().remove(&uid);
             self.reverse_completed(&mut entry, &sharing, change);
             return Err(error);
         }
         self.complete_change(&entry, Some(&items));
-        self.record_packages(writer, uid, &entry, &sharing, before.as_ref(), recorded);
         self.snapshot_write().insert(uid, entry);
         Ok(Enabled { uid, also })
     }
@@ -533,25 +549,6 @@ impl Sandbox {
             .map(|entry| self.items(entry));
         self.finish_effects(current.as_ref().unwrap_or(&owner), items.as_ref());
         Ok(())
-    }
-
-    fn record_packages(
-        &mut self,
-        writer: &Writer,
-        uid: u32,
-        entry: &Entry,
-        sharing: &[String],
-        before: Option<&Entry>,
-        recorded: BTreeSet<String>,
-    ) {
-        let previous_packages = if before.is_some_and(|old| old.install_id == entry.install_id) {
-            recorded
-        } else {
-            BTreeSet::new()
-        };
-        if let Err(e) = self.remember_packages(writer, entry, sharing, &previous_packages) {
-            self.log_reconcile_error(uid, &e);
-        }
     }
 
     /// Take `package`'s uid, as installed for Android user `user`, out of

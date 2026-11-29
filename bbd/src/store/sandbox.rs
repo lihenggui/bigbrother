@@ -145,11 +145,18 @@ impl Writer {
         Ok(())
     }
 
-    /// Commit an enabled sandbox entry together with the start of this Jail session.
-    pub fn commit_sandbox_enable(&self, entry: &SandboxEntry, started: i64) -> anyhow::Result<()> {
+    /// Commit an enabled sandbox entry together with its Jail session start
+    /// and package aliases in one transaction.
+    pub fn commit_sandbox_enable(
+        &self,
+        entry: &SandboxEntry,
+        started: i64,
+        packages: &[String],
+    ) -> anyhow::Result<()> {
         self.write_sandbox(|tx| {
             Self::write_sandbox_entry(tx, entry)?;
             Self::write_sandbox_session(tx, entry.uid, started)?;
+            Self::write_sandbox_packages(tx, entry.uid, packages)?;
             Self::delete_appops_undo(tx, entry.uid)?;
             Ok(())
         })
@@ -181,16 +188,22 @@ impl Writer {
     /// Replace the packages that run under `uid`, written through to the
     /// disk with the entries.
     pub fn put_sandbox_packages(&self, uid: u32, packages: &[String]) -> anyhow::Result<()> {
-        self.write_sandbox(|tx| {
-            tx.execute("DELETE FROM sandbox_packages WHERE uid = ?1", params![uid])?;
-            for package in packages {
-                tx.execute(
-                    "INSERT OR IGNORE INTO sandbox_packages (uid, package) VALUES (?1, ?2)",
-                    params![uid, package],
-                )?;
-            }
-            Ok(())
-        })
+        self.write_sandbox(|tx| Self::write_sandbox_packages(tx, uid, packages))
+    }
+
+    fn write_sandbox_packages(
+        tx: &Transaction<'_>,
+        uid: u32,
+        packages: &[String],
+    ) -> anyhow::Result<()> {
+        tx.execute("DELETE FROM sandbox_packages WHERE uid = ?1", params![uid])?;
+        for package in packages {
+            tx.execute(
+                "INSERT OR IGNORE INTO sandbox_packages (uid, package) VALUES (?1, ?2)",
+                params![uid, package],
+            )?;
+        }
+        Ok(())
     }
 
     /// The entry for `uid`, enabled or not.

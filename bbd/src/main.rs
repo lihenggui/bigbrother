@@ -311,6 +311,63 @@ enum SandboxCommand {
         #[arg(long, default_value_t = 1)]
         hours: u32,
     },
+    /// Inspect, export or clear files saved in an app's isolated storage.
+    Storage {
+        #[command(subcommand)]
+        command: StorageCommand,
+    },
+}
+
+#[derive(Subcommand)]
+enum StorageCommand {
+    /// File counts and sizes in isolated storage for every sandboxed or released app.
+    Summary {
+        /// Restrict to one Android user (default: every user).
+        #[arg(long)]
+        user: Option<u32>,
+    },
+    /// Files saved in one app's isolated storage.
+    List {
+        package: String,
+        /// Android user the app is installed for.
+        #[arg(long, default_value_t = 0)]
+        user: u32,
+    },
+    /// Export files from isolated storage to shared storage under BigBrother/.
+    Export {
+        package: String,
+        /// Android user the app is installed for.
+        #[arg(long, default_value_t = 0)]
+        user: u32,
+        /// Export every user file in isolated storage.
+        #[arg(long, conflicts_with_all = ["path", "paths_json"])]
+        all: bool,
+        /// Relative path inside isolated storage (repeatable).
+        #[arg(long, conflicts_with = "paths_json")]
+        path: Vec<String>,
+        /// Read a JSON array of relative paths from stdin.
+        #[arg(long)]
+        paths_json: bool,
+        /// Remove each source file from isolated storage after copying and syncing.
+        #[arg(long = "move")]
+        move_files: bool,
+    },
+    /// Delete files from an app's isolated storage.
+    Clear {
+        package: String,
+        /// Android user the app is installed for.
+        #[arg(long, default_value_t = 0)]
+        user: u32,
+        /// Delete every user file in isolated storage.
+        #[arg(long, conflicts_with_all = ["path", "paths_json"])]
+        all: bool,
+        /// Relative path inside isolated storage (repeatable).
+        #[arg(long, conflicts_with = "paths_json")]
+        path: Vec<String>,
+        /// Read a JSON array of relative paths from stdin.
+        #[arg(long)]
+        paths_json: bool,
+    },
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
@@ -348,6 +405,9 @@ fn sandbox_command(db: &Path, command: SandboxCommand, json: bool) -> anyhow::Re
         } => {
             return sandbox_recent::command(db, &package, user, since(Some(hours)), json);
         }
+        SandboxCommand::Storage { command } => {
+            return storage_command(db, command, json);
+        }
         SandboxCommand::Enable { package, user } => {
             control::Request::SandboxEnable { package, user }
         }
@@ -381,6 +441,54 @@ fn sandbox_command(db: &Path, command: SandboxCommand, json: bool) -> anyhow::Re
         },
     };
     sandbox::command(db, request, json)
+}
+
+fn storage_command(db: &Path, command: StorageCommand, json: bool) -> anyhow::Result<()> {
+    match command {
+        StorageCommand::Summary { user } => sandbox::storage::summary_command(db, user, json),
+        StorageCommand::List { package, user } => {
+            sandbox::storage::list_command(db, &package, user, json)
+        }
+        StorageCommand::Export {
+            package,
+            user,
+            all,
+            path,
+            paths_json,
+            move_files,
+        } => {
+            let selection = storage_selection(all, path, paths_json)?;
+            sandbox::storage::export_command(db, &package, user, selection, move_files, json)
+        }
+        StorageCommand::Clear {
+            package,
+            user,
+            all,
+            path,
+            paths_json,
+        } => {
+            let selection = storage_selection(all, path, paths_json)?;
+            sandbox::storage::clear_command(db, &package, user, selection, json)
+        }
+    }
+}
+
+fn storage_selection(
+    all: bool,
+    paths: Vec<String>,
+    paths_json: bool,
+) -> anyhow::Result<sandbox::storage::Selection> {
+    if all {
+        Ok(sandbox::storage::Selection::All)
+    } else if paths_json {
+        let parsed = sandbox::storage::read_paths_json_from_stdin()?;
+        anyhow::ensure!(!parsed.is_empty(), "no paths provided in JSON array");
+        Ok(sandbox::storage::Selection::Paths(parsed))
+    } else if !paths.is_empty() {
+        Ok(sandbox::storage::Selection::Paths(paths))
+    } else {
+        anyhow::bail!("specify --all, --path, or --paths-json");
+    }
 }
 
 fn since(hours: Option<u32>) -> i64 {

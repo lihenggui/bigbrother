@@ -289,6 +289,7 @@ mod tests {
             session_started: i64,
             packages: &[&str],
         ) {
+            let owned: Vec<String> = packages.iter().map(|p| (*p).into()).collect();
             self.writer
                 .commit_sandbox_enable(
                     &SandboxEntry {
@@ -303,10 +304,9 @@ mod tests {
                         install_id: "a".repeat(32),
                     },
                     session_started,
+                    &owned,
                 )
                 .unwrap();
-            let owned: Vec<String> = packages.iter().map(|p| (*p).into()).collect();
-            self.writer.put_sandbox_packages(uid, &owned).unwrap();
         }
 
         fn record(&mut self, uid: u32, pkg: &str, cat: Category, path: &str, ts: i64) {

@@ -81,6 +81,7 @@ pub mod network;
 mod reconcile;
 pub mod resolver;
 mod settings;
+pub mod storage;
 pub mod sweep;
 pub mod target;
 #[cfg(test)]

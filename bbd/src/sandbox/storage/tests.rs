@@ -1,0 +1,708 @@
+// Copyright (C) 2026 Mercury Li
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License version 3 as
+// published by the Free Software Foundation.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+use std::{
+    ffi::OsStr,
+    fs,
+    os::unix::{ffi::OsStrExt as _, fs::symlink},
+    path::PathBuf,
+};
+
+use super::{ops::FileKind, *};
+use crate::store::{Reader, SandboxEntry, Writer};
+
+struct StorageFixture {
+    dir: PathBuf,
+    db: PathBuf,
+    uid: u32,
+    gid: u32,
+}
+
+impl StorageFixture {
+    fn new(name: &str) -> Self {
+        let dir = std::env::temp_dir().join(format!(
+            "bbd-test-sandbox-storage-{name}-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let db = dir.join("bb.db");
+        let _ = Writer::open(&db).unwrap();
+        let (uid, gid) = unsafe { (libc::getuid(), libc::getgid()) };
+        Self { dir, db, uid, gid }
+    }
+
+    fn media(&self, user: u32) -> PathBuf {
+        let path = self.dir.join(format!("media-{user}"));
+        fs::create_dir_all(&path).unwrap();
+        path
+    }
+
+    fn add_entry(&self, package: &str, enabled: bool, install_id: &str) -> PathBuf {
+        let writer = Writer::open(&self.db).unwrap();
+        let entry = SandboxEntry {
+            uid: self.uid,
+            package: package.into(),
+            enabled,
+            android_id: "0123456789abcdef".into(),
+            saved_ops: String::new(),
+            saved_permissions: String::new(),
+            created: 1000,
+            settings: String::new(),
+            install_id: install_id.into(),
+        };
+        writer.put_sandbox(&entry).unwrap();
+        writer
+            .put_sandbox_packages(self.uid, &[package.to_string()])
+            .unwrap();
+        let user = user_of(self.uid);
+        let media = self.media(user);
+        let generation = format!("{}-{install_id}", self.uid);
+        dirs::prepare_under(
+            &media,
+            (self.uid, self.gid),
+            self.uid,
+            self.gid,
+            &generation,
+        )
+        .unwrap();
+        let hidden = fs::read_dir(&media)
+            .unwrap()
+            .filter_map(|e| e.ok()?.file_name().into_string().ok())
+            .find(|name| name.starts_with('.'))
+            .unwrap();
+        media.join(hidden).join(generation)
+    }
+
+    fn reader(&self) -> Reader {
+        Reader::open(&self.db).unwrap()
+    }
+
+    fn media_fn(&self) -> impl Fn(u32) -> PathBuf + '_ {
+        move |user| self.media(user)
+    }
+}
+
+impl Drop for StorageFixture {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.dir);
+    }
+}
+
+#[test]
+fn lists_and_summarizes_user_files_excluding_android_and_symlinks() {
+    let f = StorageFixture::new("list-summary");
+    let sandbox = f.add_entry(
+        "com.example.social",
+        true,
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    );
+    let outside = f.dir.join("outside.txt");
+    fs::write(&outside, "secret").unwrap();
+
+    fs::write(sandbox.join("Pictures/photo.jpg"), "12345").unwrap();
+    fs::write(sandbox.join("Download/report.pdf"), "12345678").unwrap();
+    fs::create_dir_all(sandbox.join("Android/data/com.example.social")).unwrap();
+    fs::write(
+        sandbox.join("Android/data/com.example.social/private.db"),
+        "app-private",
+    )
+    .unwrap();
+    symlink(&outside, sandbox.join("Download/link.txt")).unwrap();
+    symlink(&f.dir, sandbox.join("Pictures/link_dir")).unwrap();
+
+    let user = user_of(f.uid);
+    let media_fn = f.media_fn();
+    let sum = summary(
+        &f.reader(),
+        Some(user),
+        &media_fn,
+        &Dir::is_fscrypt_locked,
+        f.uid,
+    )
+    .unwrap();
+    assert_eq!(sum.apps.len(), 1);
+    assert!(sum.locked_users.is_empty());
+    assert_eq!(sum.apps[0].file_count, 2);
+    assert_eq!(sum.apps[0].total_bytes, 13);
+    assert!(!sum.apps[0].truncated);
+    assert_eq!(sum.apps[0].omitted, 0);
+
+    let listed = list(
+        &f.reader(),
+        "com.example.social",
+        user,
+        &media_fn,
+        &Dir::is_fscrypt_locked,
+        None,
+        f.uid,
+    )
+    .unwrap();
+    assert_eq!(listed.files.len(), 2);
+    let by_path: std::collections::BTreeMap<_, _> = listed
+        .files
+        .iter()
+        .map(|file| (file.path.as_str(), file.kind))
+        .collect();
+    assert_eq!(by_path["Pictures/photo.jpg"], FileKind::Image);
+    assert_eq!(by_path["Download/report.pdf"], FileKind::Document);
+}
+
+#[test]
+fn exports_media_and_distinct_non_media_trees_without_collision() {
+    let f = StorageFixture::new("export-trees");
+    let sandbox = f.add_entry(
+        "com.example.social",
+        true,
+        "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    );
+    let user = user_of(f.uid);
+    let media = f.media(user);
+
+    fs::write(sandbox.join("Pictures/cat.png"), "cat-v1").unwrap();
+    fs::write(sandbox.join("Download/notes.txt"), "hello").unwrap();
+    // Both `Download/Documents` (file) and `Documents/report.pdf` (dir) coexist safely.
+    fs::write(sandbox.join("Download/Documents"), "not-a-dir").unwrap();
+    fs::write(sandbox.join("Documents/report.pdf"), "pdf-body").unwrap();
+
+    let first = export(
+        &f.reader(),
+        "com.example.social",
+        user,
+        Selection::All,
+        false,
+        &f.media_fn(),
+        &Dir::is_fscrypt_locked,
+        None,
+        f.uid,
+    )
+    .unwrap();
+    assert_eq!(first.exported, 4);
+    assert_eq!(first.removed, 0);
+    assert_eq!(first.kept, 0);
+    assert_eq!(first.skipped, 0);
+    assert!(!first.truncated);
+    assert_eq!(
+        fs::read_to_string(media.join("Pictures/BigBrother/com.example.social/cat.png")).unwrap(),
+        "cat-v1"
+    );
+    assert_eq!(
+        fs::read_to_string(media.join("Download/BigBrother/com.example.social/Download/notes.txt"))
+            .unwrap(),
+        "hello"
+    );
+    assert_eq!(
+        fs::read_to_string(media.join("Download/BigBrother/com.example.social/Download/Documents"))
+            .unwrap(),
+        "not-a-dir"
+    );
+    assert_eq!(
+        fs::read_to_string(
+            media.join("Download/BigBrother/com.example.social/Documents/report.pdf")
+        )
+        .unwrap(),
+        "pdf-body"
+    );
+    assert!(sandbox.join("Pictures/cat.png").exists());
+}
+
+#[test]
+fn export_move_numbers_collisions_and_prunes_empty_custom_dirs() {
+    let f = StorageFixture::new("export-move");
+    let sandbox = f.add_entry(
+        "com.example.social",
+        true,
+        "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbc",
+    );
+    let user = user_of(f.uid);
+    let media = f.media(user);
+
+    fs::write(sandbox.join("Pictures/cat.png"), "cat-v1").unwrap();
+    fs::create_dir_all(sandbox.join("Custom/sub")).unwrap();
+    fs::write(sandbox.join("Custom/sub/.hidden"), "dot").unwrap();
+
+    let media_fn = f.media_fn();
+    export(
+        &f.reader(),
+        "com.example.social",
+        user,
+        Selection::All,
+        false,
+        &media_fn,
+        &Dir::is_fscrypt_locked,
+        None,
+        f.uid,
+    )
+    .unwrap();
+
+    fs::write(sandbox.join("Pictures/cat.png"), "cat-v2").unwrap();
+    let second = export(
+        &f.reader(),
+        "com.example.social",
+        user,
+        Selection::All,
+        true,
+        &media_fn,
+        &Dir::is_fscrypt_locked,
+        None,
+        f.uid,
+    )
+    .unwrap();
+    assert_eq!(second.exported, 2);
+    assert_eq!(second.removed, 2);
+    assert_eq!(second.kept, 0);
+    assert_eq!(
+        fs::read_to_string(media.join("Pictures/BigBrother/com.example.social/cat.png")).unwrap(),
+        "cat-v1"
+    );
+    assert_eq!(
+        fs::read_to_string(media.join("Pictures/BigBrother/com.example.social/cat (1).png"))
+            .unwrap(),
+        "cat-v2"
+    );
+    assert_eq!(
+        fs::read_to_string(
+            media.join("Download/BigBrother/com.example.social/Custom/sub/.hidden (1)")
+        )
+        .unwrap(),
+        "dot"
+    );
+    assert!(!sandbox.join("Pictures/cat.png").exists());
+    assert!(!sandbox.join("Custom").exists());
+    assert!(sandbox.join("Pictures").is_dir());
+    assert!(sandbox.join("Download").is_dir());
+}
+
+#[test]
+fn export_move_keeps_source_when_open_for_writing_or_hard_linked() {
+    let f = StorageFixture::new("export-move-busy");
+    let sandbox = f.add_entry("com.example.busy", true, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbd");
+    let user = user_of(f.uid);
+    let media = f.media(user);
+    let media_fn = f.media_fn();
+
+    let active = sandbox.join("Download/active.txt");
+    fs::write(&active, "in-progress").unwrap();
+    let _writer_guard = fs::OpenOptions::new().write(true).open(&active).unwrap();
+
+    let linked = sandbox.join("Download/linked.txt");
+    let alias = sandbox.join("Download/linked_alias.txt");
+    fs::write(&linked, "shared-inode").unwrap();
+    fs::hard_link(&linked, &alias).unwrap();
+
+    let res = export(
+        &f.reader(),
+        "com.example.busy",
+        user,
+        Selection::Paths(vec![
+            "Download/active.txt".into(),
+            "Download/linked.txt".into(),
+        ]),
+        true,
+        &media_fn,
+        &Dir::is_fscrypt_locked,
+        None,
+        f.uid,
+    )
+    .unwrap();
+    assert_eq!(res.exported, 2);
+    assert_eq!(res.removed, 0);
+    assert_eq!(res.kept, 2);
+    assert!(active.exists());
+    assert!(linked.exists());
+    assert_eq!(
+        fs::read_to_string(media.join("Download/BigBrother/com.example.busy/Download/active.txt"))
+            .unwrap(),
+        "in-progress"
+    );
+    assert_eq!(
+        fs::read_to_string(media.join("Download/BigBrother/com.example.busy/Download/linked.txt"))
+            .unwrap(),
+        "shared-inode"
+    );
+}
+
+#[test]
+fn export_refuses_symlinks_path_traversal_and_validates_all_paths_first() {
+    let f = StorageFixture::new("export-security");
+    let sandbox = f.add_entry("com.example.evil", true, "cccccccccccccccccccccccccccccccc");
+    let user = user_of(f.uid);
+    let media = f.media(user);
+    let outside = f.dir.join("secret.txt");
+    fs::write(&outside, "top-secret").unwrap();
+    fs::write(sandbox.join("Download/valid.txt"), "keep-intact").unwrap();
+    symlink(&outside, sandbox.join("Download/escape.txt")).unwrap();
+
+    let media_fn = f.media_fn();
+    // Invalid later path aborts before exporting or removing earlier valid selection.
+    assert!(
+        export(
+            &f.reader(),
+            "com.example.evil",
+            user,
+            Selection::Paths(vec!["Download/valid.txt".into(), "../outside.txt".into()]),
+            true,
+            &media_fn,
+            &Dir::is_fscrypt_locked,
+            None,
+            f.uid,
+        )
+        .is_err()
+    );
+    assert!(sandbox.join("Download/valid.txt").exists());
+    assert!(!media.join("Download/BigBrother").exists());
+
+    // Case-folded Android path is rejected before unlinking anything.
+    assert!(
+        clear(
+            &f.reader(),
+            "com.example.evil",
+            user,
+            Selection::Paths(vec!["Download/valid.txt".into(), "android/data/foo".into()]),
+            &media_fn,
+            &Dir::is_fscrypt_locked,
+            None,
+            f.uid,
+        )
+        .is_err()
+    );
+    assert!(sandbox.join("Download/valid.txt").exists());
+
+    // Symlink source is skipped rather than read.
+    let res = export(
+        &f.reader(),
+        "com.example.evil",
+        user,
+        Selection::Paths(vec!["Download/escape.txt".into()]),
+        true,
+        &media_fn,
+        &Dir::is_fscrypt_locked,
+        None,
+        f.uid,
+    )
+    .unwrap();
+    assert_eq!(res.exported, 0);
+    assert_eq!(res.skipped, 1);
+    assert_eq!(fs::read_to_string(&outside).unwrap(), "top-secret");
+
+    // Planted symlink at destination directory causes refusal instead of writing outside.
+    let planted_dir = f.dir.join("planted");
+    fs::create_dir(&planted_dir).unwrap();
+    fs::create_dir_all(media.join("Download")).unwrap();
+    symlink(&planted_dir, media.join("Download/BigBrother")).unwrap();
+    assert!(
+        export(
+            &f.reader(),
+            "com.example.evil",
+            user,
+            Selection::Paths(vec!["Download/valid.txt".into()]),
+            false,
+            &media_fn,
+            &Dir::is_fscrypt_locked,
+            None,
+            f.uid,
+        )
+        .is_err()
+    );
+    assert!(fs::read_dir(&planted_dir).unwrap().next().is_none());
+}
+
+#[test]
+fn clear_removes_files_and_symlinks_while_keeping_android_and_standard_dirs() {
+    let f = StorageFixture::new("clear");
+    let sandbox = f.add_entry("com.example.app", false, "dddddddddddddddddddddddddddddddd");
+    let user = user_of(f.uid);
+    let outside = f.dir.join("keep.txt");
+    fs::write(&outside, "keep-me").unwrap();
+
+    fs::write(sandbox.join("Pictures/a.jpg"), "aaa").unwrap();
+    fs::create_dir_all(sandbox.join("Extra/nested")).unwrap();
+    fs::write(sandbox.join("Extra/nested/b.bin"), "bbbb").unwrap();
+    symlink(&outside, sandbox.join("Download/link")).unwrap();
+    fs::create_dir_all(sandbox.join("Android/data/com.example.app")).unwrap();
+    fs::write(sandbox.join("Android/data/com.example.app/keep"), "own").unwrap();
+    // Case-variant top-level Android folder is also preserved on case-folded volumes.
+    fs::create_dir_all(sandbox.join("android/media")).unwrap();
+    fs::write(sandbox.join("android/media/keep"), "own2").unwrap();
+
+    let media_fn = f.media_fn();
+    let cleared = clear(
+        &f.reader(),
+        "com.example.app",
+        user,
+        Selection::All,
+        &media_fn,
+        &Dir::is_fscrypt_locked,
+        None,
+        f.uid,
+    )
+    .unwrap();
+    assert_eq!(cleared.deleted, 2);
+    assert_eq!(cleared.freed_bytes, 7);
+    assert!(!cleared.truncated);
+    assert!(!sandbox.join("Pictures/a.jpg").exists());
+    assert!(!sandbox.join("Extra").exists());
+    assert!(!sandbox.join("Download/link").exists());
+    assert_eq!(fs::read_to_string(&outside).unwrap(), "keep-me");
+    assert_eq!(
+        fs::read_to_string(sandbox.join("Android/data/com.example.app/keep")).unwrap(),
+        "own"
+    );
+    assert_eq!(
+        fs::read_to_string(sandbox.join("android/media/keep")).unwrap(),
+        "own2"
+    );
+    assert!(sandbox.join("Pictures").is_dir());
+    assert!(sandbox.join("Download").is_dir());
+}
+
+#[test]
+fn reports_non_utf8_names_as_omitted_and_clears_them_losslessly() {
+    let f = StorageFixture::new("non-utf8");
+    let sandbox = f.add_entry("com.example.raw", true, "ddddddddddddddddddddddddddddddde");
+    let user = user_of(f.uid);
+    let media_fn = f.media_fn();
+    let raw_file = sandbox
+        .join("Download")
+        .join(OsStr::from_bytes(b"bad\xff.bin"));
+    fs::write(&raw_file, "bytes").unwrap();
+
+    let listed = list(
+        &f.reader(),
+        "com.example.raw",
+        user,
+        &media_fn,
+        &Dir::is_fscrypt_locked,
+        None,
+        f.uid,
+    )
+    .unwrap();
+    assert!(listed.files.is_empty());
+    assert_eq!(listed.omitted, 1);
+
+    let exported = export(
+        &f.reader(),
+        "com.example.raw",
+        user,
+        Selection::All,
+        false,
+        &media_fn,
+        &Dir::is_fscrypt_locked,
+        None,
+        f.uid,
+    )
+    .unwrap();
+    assert_eq!(exported.exported, 0);
+    assert_eq!(exported.skipped, 1);
+
+    let cleared = clear(
+        &f.reader(),
+        "com.example.raw",
+        user,
+        Selection::All,
+        &media_fn,
+        &Dir::is_fscrypt_locked,
+        None,
+        f.uid,
+    )
+    .unwrap();
+    assert_eq!(cleared.deleted, 1);
+    assert_eq!(cleared.freed_bytes, 5);
+    assert!(!raw_file.exists());
+}
+
+#[test]
+fn reports_truncation_on_depth_and_wide_directory_budget() {
+    let f = StorageFixture::new("depth");
+    let sandbox = f.add_entry("com.example.deep", true, "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee");
+    let mut cur = sandbox.join("Download");
+    for i in 0..=ops::MAX_DEPTH + 2 {
+        cur = cur.join(format!("d{i}"));
+    }
+    fs::create_dir_all(&cur).unwrap();
+    fs::write(cur.join("deep.txt"), "x").unwrap();
+    fs::write(sandbox.join("Download/top.txt"), "ok").unwrap();
+
+    let user = user_of(f.uid);
+    let media_fn = f.media_fn();
+    let listed = list(
+        &f.reader(),
+        "com.example.deep",
+        user,
+        &media_fn,
+        &Dir::is_fscrypt_locked,
+        None,
+        f.uid,
+    )
+    .unwrap();
+    assert!(listed.truncated);
+    assert_eq!(listed.files.len(), 1);
+    assert_eq!(listed.files[0].path, "Download/top.txt");
+
+    let exported = export(
+        &f.reader(),
+        "com.example.deep",
+        user,
+        Selection::All,
+        false,
+        &media_fn,
+        &Dir::is_fscrypt_locked,
+        None,
+        f.uid,
+    )
+    .unwrap();
+    assert!(exported.truncated);
+
+    let cleared = clear(
+        &f.reader(),
+        "com.example.deep",
+        user,
+        Selection::All,
+        &media_fn,
+        &Dir::is_fscrypt_locked,
+        None,
+        f.uid,
+    )
+    .unwrap();
+    assert!(cleared.truncated);
+
+    for i in 0..10 {
+        fs::write(sandbox.join(format!("Pictures/p{i}.jpg")), "x").unwrap();
+    }
+    let dir = Dir::open(&sandbox).unwrap();
+    let limited = ops::scan_sandbox_with_budget(&dir, 100, 4).unwrap();
+    assert!(limited.truncated);
+    assert!(limited.files.len() <= 4);
+}
+
+#[test]
+fn distinguishes_locked_storage_from_absent_sandbox_directory() {
+    let f = StorageFixture::new("locked-vs-absent");
+    let writer = Writer::open(&f.db).unwrap();
+    writer
+        .put_sandbox(&SandboxEntry {
+            uid: f.uid,
+            package: "com.example.unlaunched".into(),
+            enabled: true,
+            android_id: "0123456789abcdef".into(),
+            saved_ops: String::new(),
+            saved_permissions: String::new(),
+            created: 1000,
+            settings: String::new(),
+            install_id: "1".repeat(32),
+        })
+        .unwrap();
+    let user = user_of(f.uid);
+    let media = f.media(user);
+    let media_fn = f.media_fn();
+
+    // Unlocked media without `Android/` and with ordinary files still reports Absent (not locked).
+    fs::create_dir(media.join("Download")).unwrap();
+    let listed = list(
+        &f.reader(),
+        "com.example.unlaunched",
+        user,
+        &media_fn,
+        &Dir::is_fscrypt_locked,
+        None,
+        f.uid,
+    )
+    .unwrap();
+    assert!(listed.files.is_empty());
+
+    // Kernel-locked fscrypt directory reports Locked cleanly.
+    let always_locked = |_: &Dir| Ok(true);
+    assert!(
+        list(
+            &f.reader(),
+            "com.example.unlaunched",
+            user,
+            &media_fn,
+            &always_locked,
+            None,
+            f.uid,
+        )
+        .is_err()
+    );
+    let sum = summary(&f.reader(), Some(user), &media_fn, &always_locked, f.uid).unwrap();
+    assert!(sum.apps.is_empty());
+    assert_eq!(sum.locked_users, vec![user]);
+}
+
+#[test]
+fn paths_json_preserves_carriage_returns_and_newlines() {
+    let raw = r#"["Download/note\r.txt","Pictures/line\nbreak.jpg"]"#;
+    let parsed = read_paths_json(raw.as_bytes()).unwrap();
+    assert_eq!(
+        parsed,
+        vec![
+            "Download/note\r.txt".to_string(),
+            "Pictures/line\nbreak.jpg".to_string(),
+        ]
+    );
+}
+
+#[test]
+fn selective_clear_and_deduplicated_export_handle_edge_cases() {
+    let f = StorageFixture::new("selective");
+    let sandbox = f.add_entry("com.example.sel", true, "ffffffffffffffffffffffffffffffff");
+    let user = user_of(f.uid);
+    let media = f.media(user);
+    fs::write(sandbox.join("Pictures/one.jpg"), "111").unwrap();
+    fs::write(sandbox.join("Pictures/two.jpg"), "2222").unwrap();
+
+    let media_fn = f.media_fn();
+    let exported = export(
+        &f.reader(),
+        "com.example.sel",
+        user,
+        Selection::Paths(vec!["Pictures/one.jpg".into(), "Pictures/one.jpg".into()]),
+        false,
+        &media_fn,
+        &Dir::is_fscrypt_locked,
+        None,
+        f.uid,
+    )
+    .unwrap();
+    assert_eq!(exported.exported, 1);
+    assert!(
+        media
+            .join("Pictures/BigBrother/com.example.sel/one.jpg")
+            .exists()
+    );
+    assert!(
+        !media
+            .join("Pictures/BigBrother/com.example.sel/one (1).jpg")
+            .exists()
+    );
+
+    let cleared = clear(
+        &f.reader(),
+        "com.example.sel",
+        user,
+        Selection::Paths(vec![
+            "Pictures/one.jpg".into(),
+            "Pictures/missing.jpg".into(),
+        ]),
+        &media_fn,
+        &Dir::is_fscrypt_locked,
+        None,
+        f.uid,
+    )
+    .unwrap();
+    assert_eq!(cleared.deleted, 1);
+    assert_eq!(cleared.freed_bytes, 3);
+    assert!(!sandbox.join("Pictures/one.jpg").exists());
+    assert!(sandbox.join("Pictures/two.jpg").exists());
+}

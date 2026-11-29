@@ -16,6 +16,10 @@ $bbd sandbox list
 $bbd sandbox status
 $bbd sandbox set com.example.app camera=off   # see Items
 $bbd sandbox recent com.example.app           # latest access per item in the last hour
+$bbd sandbox storage summary                  # file counts in isolated storage
+$bbd sandbox storage list com.example.app     # files saved in isolated storage
+$bbd sandbox storage export com.example.app --all --move   # or --path <rel> / --paths-json
+$bbd sandbox storage clear com.example.app --all           # or --path <rel> / --paths-json
 $bbd sandbox global                           # the global settings
 $bbd sandbox auto on                          # see Newly installed apps
 ```

@@ -124,11 +124,26 @@ while (($# > 0)); do
 done
 
 as_root() {
-    if [[ "$(adb shell id -u | tr -d '\r')" == 0 ]]; then
-        adb shell "$*"
+    if [[ "$(adb shell -n id -u | tr -d '\r')" == 0 ]]; then
+        adb shell -n "$*"
     else
-        adb shell su -c "'$*'"
+        adb shell -n su -c "'$*'"
     fi
+}
+# Variant of as_root that forwards stdin without consuming it on the uid probe.
+as_root_stdin() {
+    if [[ "$(adb shell -n id -u | tr -d '\r')" == 0 ]]; then
+        adb shell -T "$*"
+    else
+        adb shell -T su -c "'$*'"
+    fi
+}
+# Run `op` (`cat` or `rm -f`) on a `/data/media/0/<rel>` path passed over stdin
+# so paths returned by `bbd` are never interpolated into shell source.
+as_root_media_file() {
+    local op="$1"
+    local rel="$2"
+    printf '%s\n' "$rel" | as_root_stdin "IFS= read -r rel && $op -- \"/data/media/0/\$rel\""
 }
 # Run a command as the shell user, whose test location provider the shell
 # may set: Android 13 and 14 refuse it to root (adb root on an emulator).
@@ -328,6 +343,10 @@ cleanup() {
     as_root "$BBD sandbox set $PACKAGE$ALL_GLOBAL" >/dev/null 2>&1 || true
     as_root "$BBD sandbox disable $PACKAGE" >/dev/null 2>&1 || true
     as_root "rm -f $MARKER" || true
+    if [[ -n "${canary_exported_rel:-}" ]]; then
+        as_root_media_file "rm -f" "$canary_exported_rel" || true
+        as_root "rmdir '/data/media/0/Download/BigBrother/$PACKAGE/Download' '/data/media/0/Download/BigBrother/$PACKAGE' '/data/media/0/Download/BigBrother'" 2>/dev/null || true
+    fi
     adb shell "cat > $SEED" <<EOF || true
 content delete --uri "content://com.android.contacts/raw_contacts?caller_is_syncadapter=true" --where "account_type='$TEST_ACCOUNT'"
 content delete --uri content://sms --where "address='$TEST_NUMBER'"
@@ -473,6 +492,28 @@ check "the real storage is out of reach ($(seen "$inside" marker))" \
 check "nor is it reachable another way ($(seen "$inside" other_ways))" [ -z "$(seen "$inside" other_ways)" ]
 check "the app can write to shared storage" [ "$(seen "$inside" write)" = written ]
 check "the app can write to its own external directory" [ "$(seen "$inside" own_dir)" = written ]
+storage_list="$(as_root "$BBD sandbox storage list $PACKAGE --json" | tr -d '\r')"
+check "isolated storage lists the file the app wrote" \
+    grep -q '"path":"Download/bb_canary.txt"' <<<"$storage_list"
+check "isolated storage excludes Android private files" \
+    [ "${storage_list#*Android/}" = "$storage_list" ]
+storage_summary="$(as_root "$BBD sandbox storage summary --user 0 --json" | tr -d '\r')"
+check "isolated storage summary includes the app" \
+    grep -q "\"package\":\"$PACKAGE\"" <<<"$storage_summary"
+storage_export="$(as_root "$BBD sandbox storage export $PACKAGE --path Download/bb_canary.txt --move --json" | tr -d '\r')"
+exported_rel="$(sed -n 's/.*"exported_paths":\["\/storage\/emulated\/0\/\([^"]*\)".*/\1/p' <<<"$storage_export")"
+if [[ "$exported_rel" =~ ^Download/BigBrother/${PACKAGE//./\\.}/Download/bb_canary(\ \([0-9]+\))?\.txt$ ]]; then
+    canary_exported_rel="$exported_rel"
+else
+    canary_exported_rel=""
+fi
+check "isolated storage exports the file to shared storage" \
+    [ -n "$canary_exported_rel" -a "$(as_root_media_file "cat" "$canary_exported_rel" 2>/dev/null | tr -d '\r')" = written ]
+check "export --move reports one exported and removed file" \
+    grep -q '"exported":1,"removed":1' <<<"$storage_export"
+storage_after="$(as_root "$BBD sandbox storage list $PACKAGE --json" | tr -d '\r')"
+check "export --move removes the file from isolated storage" \
+    grep -q '"files":\[\]' <<<"$storage_after"
 # Apps may not list /storage itself on most devices; where they may, other
 # volumes (an SD card) are not to be among what is listed.
 volumes="$(seen "$inside" volumes)"
