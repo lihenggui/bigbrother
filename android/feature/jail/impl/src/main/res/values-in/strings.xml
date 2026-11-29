@@ -71,6 +71,7 @@
     <string name="jail_fewer_items">Tampilkan lebih sedikit</string>
     <string name="jail_restart_note">Mengaktifkan item, atau mengubah informasi penyimpanan atau prosesor, akan memulai ulang aplikasi.</string>
     <string name="jail_custom">Khusus</string>
+    <string name="jail_item_recent_access">Diminta · %s</string>
     <string name="jail_choices_shown">Diperluas</string>
     <string name="jail_choices_hidden">Diciutkan</string>
     <string name="jail_show_choices">Tampilkan pilihan</string>

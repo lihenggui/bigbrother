@@ -115,6 +115,8 @@
     <string name="jail_restart_note">Turning an item on, or changing storage or processor information, restarts the app.</string>
     <!-- This app overrides at least one global isolation setting. -->
     <string name="jail_custom">Custom</string>
+    <!-- %s: localized relative time such as "5 minutes ago" or "Moments ago". -->
+    <string name="jail_item_recent_access">Requested · %s</string>
     <!-- For screen readers: whether an item's choices are shown, and what tapping the item does. -->
     <string name="jail_choices_shown">Expanded</string>
     <string name="jail_choices_hidden">Collapsed</string>

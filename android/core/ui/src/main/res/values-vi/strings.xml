@@ -77,6 +77,7 @@
     <string name="topic_device_name_title">Tên thiết bị</string>
     <string name="topic_camera_title">Camera</string>
     <string name="topic_microphone_title">Micrô</string>
+    <string name="topic_nearby_devices_title">Thiết bị ở gần</string>
 
     <string name="category_messages">Nhật ký cuộc gọi và tin nhắn SMS</string>
     <string name="category_contacts">Danh bạ</string>

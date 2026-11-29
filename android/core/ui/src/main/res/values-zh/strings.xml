@@ -78,6 +78,7 @@
     <string name="topic_device_name_title">设备名称</string>
     <string name="topic_camera_title">相机</string>
     <string name="topic_microphone_title">麦克风</string>
+    <string name="topic_nearby_devices_title">附近设备</string>
 
     <string name="category_messages">短信和通话记录</string>
     <string name="category_contacts">通讯录</string>

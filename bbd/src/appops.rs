@@ -42,6 +42,13 @@ const OPS: &[(&str, &str)] = &[
     ("android:coarse_location", topic::LOCATION),
     ("android:body_sensors", topic::SENSORS),
     ("android:activity_recognition", topic::SENSORS),
+    // From Android 16, which splits the body sensors permission.
+    ("android:read_heart_rate", topic::SENSORS),
+    ("android:read_skin_temperature", topic::SENSORS),
+    ("android:read_oxygen_saturation", topic::SENSORS),
+    ("android:bluetooth_scan", topic::NEARBY_DEVICES),
+    ("android:bluetooth_connect", topic::NEARBY_DEVICES),
+    ("android:nearby_wifi_devices", topic::NEARBY_DEVICES),
     ("android:read_clipboard", topic::CLIPBOARD),
     ("android:write_clipboard", topic::CLIPBOARD),
     ("android:read_contacts", topic::CONTACTS),
@@ -193,6 +200,18 @@ mod tests {
     #[test]
     fn only_watched_ops_have_a_topic() {
         assert_eq!(topic_of("appop:android:camera"), Some(topic::CAMERA));
+        assert_eq!(
+            topic_of("appop:android:bluetooth_scan"),
+            Some(topic::NEARBY_DEVICES)
+        );
+        assert_eq!(
+            topic_of("appop:android:nearby_wifi_devices"),
+            Some(topic::NEARBY_DEVICES)
+        );
+        assert_eq!(
+            topic_of("appop:android:read_heart_rate"),
+            Some(topic::SENSORS)
+        );
         // The clipboard both ways; the app tells them apart.
         assert_eq!(
             topic_of("appop:android:read_clipboard"),

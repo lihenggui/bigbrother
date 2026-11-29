@@ -15,6 +15,7 @@ $bbd sandbox disable com.example.app     # --all for every app
 $bbd sandbox list
 $bbd sandbox status
 $bbd sandbox set com.example.app camera=off   # see Items
+$bbd sandbox recent com.example.app           # latest access per item in the last hour
 $bbd sandbox global                           # the global settings
 $bbd sandbox auto on                          # see Newly installed apps
 ```

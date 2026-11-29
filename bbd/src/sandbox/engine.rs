@@ -362,7 +362,7 @@ impl Sandbox {
         }
         let change = Change::Enable(&items);
         self.stage_and_apply(writer, &mut entry, &sharing, change, true)?;
-        if let Err(error) = writer.commit_sandbox(&[&entry], None) {
+        if let Err(error) = writer.commit_sandbox_enable(&entry, now) {
             self.snapshot_write().remove(&uid);
             self.reverse_completed(&mut entry, &sharing, change);
             return Err(error);

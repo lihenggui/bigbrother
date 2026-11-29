@@ -71,6 +71,7 @@
     <string name="jail_fewer_items">表示を減らす</string>
     <string name="jail_restart_note">項目をオンにするか、ストレージまたはプロセッサの情報を変更すると、アプリが再起動されます。</string>
     <string name="jail_custom">カスタム</string>
+    <string name="jail_item_recent_access">最近のリクエスト · %s</string>
     <string name="jail_choices_shown">展開済み</string>
     <string name="jail_choices_hidden">折りたたみ済み</string>
     <string name="jail_show_choices">選択肢を表示</string>

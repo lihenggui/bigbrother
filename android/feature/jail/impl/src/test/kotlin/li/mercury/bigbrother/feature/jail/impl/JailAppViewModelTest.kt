@@ -63,7 +63,15 @@ class JailAppViewModelTest {
         packageName: String = PACKAGE,
         sandboxRepository: SandboxRepository = this@JailAppViewModelTest.sandboxRepository,
     ): JailAppViewModel {
-        val viewModel = JailAppViewModel(uid, packageName, sandboxRepository, TestAppInfoRepository(), installedAppRepository, networkRepository, currentUserId = 0)
+        val viewModel = JailAppViewModel(
+            uid,
+            packageName,
+            sandboxRepository,
+            TestAppInfoRepository(),
+            installedAppRepository,
+            networkRepository,
+            currentUserId = 0,
+        )
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
         viewModel.refresh()
         return viewModel
@@ -322,6 +330,44 @@ class JailAppViewModelTest {
         assertEquals(LoadFailure.ModuleOutdated, viewModel.uiState.value.error)
         viewModel.dismissError()
         assertNull(viewModel.uiState.value.error)
+    }
+
+    @Test
+    fun givenRecentAccessRecords_whenLoaded_thenRecentActivityPopulated() = runTest {
+        sandboxRepository.recentActivity = mapOf(
+            PACKAGE to mapOf(SandboxItem.STORAGE to 1_700_000_123L, SandboxItem.CAMERA to 1_700_000_456L),
+        )
+
+        val viewModel = viewModel()
+
+        assertEquals(
+            mapOf(SandboxItem.STORAGE to 1_700_000_123L, SandboxItem.CAMERA to 1_700_000_456L),
+            viewModel.uiState.value.recentActivity,
+        )
+    }
+
+    @Test
+    fun givenRecordsReadFailure_whenLoaded_thenAppStillUsableWithoutRecentActivity() = runTest {
+        sandboxRepository.recentActivityFailure = RecordsException.CommandFailed()
+
+        val viewModel = viewModel()
+
+        assertNull(viewModel.uiState.value.failure)
+        assertNull(viewModel.uiState.value.error)
+        assertTrue(viewModel.app().enabled)
+        assertTrue(viewModel.uiState.value.recentActivity.isEmpty())
+    }
+
+    @Test
+    fun givenOutdatedModuleOnRecentActivity_whenLoaded_thenSurfacesUpdateErrorAndKeepsAppUsable() = runTest {
+        sandboxRepository.recentActivityFailure = RecordsException.ModuleOutdated()
+
+        val viewModel = viewModel()
+
+        assertNull(viewModel.uiState.value.failure)
+        assertEquals(LoadFailure.ModuleOutdated, viewModel.uiState.value.error)
+        assertTrue(viewModel.app().enabled)
+        assertTrue(viewModel.uiState.value.recentActivity.isEmpty())
     }
 
     private companion object {

@@ -44,6 +44,7 @@ mod report;
 mod rules;
 mod sandbox;
 mod sandbox_item;
+mod sandbox_recent;
 mod selftest;
 mod sensors;
 mod spool;
@@ -300,6 +301,16 @@ enum SandboxCommand {
         #[arg(value_enum)]
         state: Option<Switch>,
     },
+    /// Latest recorded access per sandbox item for one isolated app.
+    Recent {
+        package: String,
+        /// Android user the app is installed for.
+        #[arg(long, default_value_t = 0)]
+        user: u32,
+        /// Only the last N hours.
+        #[arg(long, default_value_t = 1)]
+        hours: u32,
+    },
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
@@ -328,38 +339,48 @@ fn parse_global_setting(text: &str) -> Result<(Item, Mode), String> {
     }
 }
 
-impl From<SandboxCommand> for control::Request {
-    fn from(command: SandboxCommand) -> Self {
-        match command {
-            SandboxCommand::Enable { package, user } => Self::SandboxEnable { package, user },
-            SandboxCommand::Disable {
-                package: Some(package),
-                user,
-                ..
-            } => Self::SandboxDisable { package, user },
-            // Without a package only with `--all`.
-            SandboxCommand::Disable { package: None, .. } => Self::SandboxDisableAll,
-            SandboxCommand::List => Self::SandboxList,
-            SandboxCommand::Status => Self::SandboxStatus,
-            SandboxCommand::Set {
-                package,
-                settings,
-                user,
-            } => Self::SandboxSet {
-                package,
-                user,
-                settings: settings.into_iter().collect(),
-            },
-            SandboxCommand::Global { settings } if settings.is_empty() => Self::SandboxGlobal,
-            SandboxCommand::Global { settings } => Self::SandboxSetGlobal {
-                settings: settings.into_iter().collect(),
-            },
-            SandboxCommand::Auto { state: None } => Self::SandboxAuto,
-            SandboxCommand::Auto { state: Some(state) } => Self::SandboxSetAuto {
-                on: state == Switch::On,
-            },
+fn sandbox_command(db: &Path, command: SandboxCommand, json: bool) -> anyhow::Result<()> {
+    let request = match command {
+        SandboxCommand::Recent {
+            package,
+            user,
+            hours,
+        } => {
+            return sandbox_recent::command(db, &package, user, since(Some(hours)), json);
         }
-    }
+        SandboxCommand::Enable { package, user } => {
+            control::Request::SandboxEnable { package, user }
+        }
+        SandboxCommand::Disable {
+            package: Some(package),
+            user,
+            ..
+        } => control::Request::SandboxDisable { package, user },
+        // Without a package only with `--all`.
+        SandboxCommand::Disable { package: None, .. } => control::Request::SandboxDisableAll,
+        SandboxCommand::List => control::Request::SandboxList,
+        SandboxCommand::Status => control::Request::SandboxStatus,
+        SandboxCommand::Set {
+            package,
+            settings,
+            user,
+        } => control::Request::SandboxSet {
+            package,
+            user,
+            settings: settings.into_iter().collect(),
+        },
+        SandboxCommand::Global { settings } if settings.is_empty() => {
+            control::Request::SandboxGlobal
+        }
+        SandboxCommand::Global { settings } => control::Request::SandboxSetGlobal {
+            settings: settings.into_iter().collect(),
+        },
+        SandboxCommand::Auto { state: None } => control::Request::SandboxAuto,
+        SandboxCommand::Auto { state: Some(state) } => control::Request::SandboxSetAuto {
+            on: state == Switch::On,
+        },
+    };
+    sandbox::command(db, request, json)
 }
 
 fn since(hours: Option<u32>) -> i64 {
@@ -382,18 +403,22 @@ fn print_json(value: &impl Serialize) -> anyhow::Result<()> {
 impl Command {
     fn needs_flush(&self) -> bool {
         // Queries need the records the daemon may still have buffered.
-        !matches!(
-            self,
+        match self {
+            Command::Sandbox {
+                command: SandboxCommand::Recent { .. },
+                ..
+            } => true,
             Command::Run { .. }
-                | Command::Sandbox { .. }
-                | Command::ModuleCheckDb
-                | Command::ModuleStop { .. }
-                | Command::ModuleExchange { .. }
-                | Command::SandboxRestoreLines
-                | Command::SandboxDetachCovers
-                | Command::SandboxRemoveNetwork
-                | Command::Selftest
-        )
+            | Command::Sandbox { .. }
+            | Command::ModuleCheckDb
+            | Command::ModuleStop { .. }
+            | Command::ModuleExchange { .. }
+            | Command::SandboxRestoreLines
+            | Command::SandboxDetachCovers
+            | Command::SandboxRemoveNetwork
+            | Command::Selftest => false,
+            _ => true,
+        }
     }
 }
 
@@ -464,7 +489,7 @@ fn main() -> anyhow::Result<()> {
         }),
         Command::Selftest => run_selftest(),
         Command::ModuleCheckDb => store::check_module_database(&cli.db),
-        Command::Sandbox { json, command } => sandbox::command(&cli.db, command.into(), json),
+        Command::Sandbox { json, command } => sandbox_command(&cli.db, command, json),
         Command::Net { json, command } => net_command(&cli.db, command, json),
         Command::ModuleStop { module } => lifecycle::stop(&module),
         Command::ModuleExchange { staged, installed } => exchange_module(&staged, &installed),

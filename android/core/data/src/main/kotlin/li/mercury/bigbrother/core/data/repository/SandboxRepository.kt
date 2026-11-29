@@ -62,6 +62,9 @@ interface SandboxRepository {
 
     suspend fun getStatus(): SandboxStatus
 
+    /** Latest access timestamp (epochSeconds) per sandbox item within the last [hours] for this installation. */
+    suspend fun getRecentActivity(packageName: String, userId: Int, hours: Int = 1): Map<SandboxItem, Long>
+
     /** Puts an app, with every package that shares its uid, in the sandbox. Batch callers can defer the list read. */
     suspend fun isolate(packageName: String, userId: Int, refresh: Boolean = true)
 
@@ -114,6 +117,8 @@ internal class RootSandboxRepository @Inject constructor(
     }
 
     override suspend fun getStatus(): SandboxStatus = bbd.getSandboxStatus().asExternalModel()
+
+    override suspend fun getRecentActivity(packageName: String, userId: Int, hours: Int): Map<SandboxItem, Long> = bbd.getSandboxRecentActivity(packageName, userId, hours)
 
     override suspend fun isolate(packageName: String, userId: Int, refresh: Boolean) {
         bbd.enableSandbox(packageName, userId)

@@ -60,6 +60,26 @@ impl Writer {
                 entry.saved_permissions, entry.created, entry.settings, entry.install_id,
             ],
         )?;
+        if !entry.enabled {
+            Self::clear_sandbox_session(tx, entry.uid)?;
+        }
+        Ok(())
+    }
+
+    fn write_sandbox_session(tx: &Transaction<'_>, uid: u32, started: i64) -> anyhow::Result<()> {
+        tx.execute(
+            "INSERT INTO meta (key, value) VALUES (?1, ?2)
+             ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+            params![sandbox_session_key(uid), started],
+        )?;
+        Ok(())
+    }
+
+    fn clear_sandbox_session(tx: &Transaction<'_>, uid: u32) -> anyhow::Result<()> {
+        tx.execute(
+            "DELETE FROM meta WHERE key = ?1",
+            params![sandbox_session_key(uid)],
+        )?;
         Ok(())
     }
 
@@ -125,6 +145,16 @@ impl Writer {
         Ok(())
     }
 
+    /// Commit an enabled sandbox entry together with the start of this Jail session.
+    pub fn commit_sandbox_enable(&self, entry: &SandboxEntry, started: i64) -> anyhow::Result<()> {
+        self.write_sandbox(|tx| {
+            Self::write_sandbox_entry(tx, entry)?;
+            Self::write_sandbox_session(tx, entry.uid, started)?;
+            Self::delete_appops_undo(tx, entry.uid)?;
+            Ok(())
+        })
+    }
+
     /// The committed settings and recovery records cross the commit point together.
     pub fn commit_sandbox(
         &self,
@@ -145,11 +175,7 @@ impl Writer {
 
     /// The packages that ran under `uid` when its entry was last looked at.
     pub fn sandbox_packages(&self, uid: u32) -> anyhow::Result<BTreeSet<String>> {
-        let mut stmt = self
-            .conn
-            .prepare("SELECT package FROM sandbox_packages WHERE uid = ?1")?;
-        let rows = stmt.query_map(params![uid], |r| r.get(0))?;
-        Ok(rows.collect::<Result<_, _>>()?)
+        sandbox_packages(&self.conn, uid)
     }
 
     /// Replace the packages that run under `uid`, written through to the
@@ -276,6 +302,12 @@ fn sandbox_entries(conn: &Connection) -> anyhow::Result<Vec<SandboxEntry>> {
     Ok(rows.collect::<Result<_, _>>()?)
 }
 
+fn sandbox_packages(conn: &Connection, uid: u32) -> anyhow::Result<BTreeSet<String>> {
+    let mut stmt = conn.prepare("SELECT package FROM sandbox_packages WHERE uid = ?1")?;
+    let rows = stmt.query_map(params![uid], |r| r.get(0))?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
 pub(super) fn sandbox_global(conn: &Connection) -> anyhow::Result<String> {
     let mut stmt = conn.prepare("SELECT item, mode FROM sandbox_global ORDER BY item")?;
     let pairs = stmt
@@ -312,6 +344,11 @@ pub enum KnownKind {
 
 /// The `meta` key that says whether newly installed apps are isolated.
 const SANDBOX_AUTO: &str = "sandbox_auto";
+
+/// The `meta` key holding when `uid` entered its current Jail session.
+fn sandbox_session_key(uid: u32) -> String {
+    format!("sandbox_session:{uid}")
+}
 
 impl Writer {
     /// Whether newly installed apps are isolated, and what is known of the
@@ -375,6 +412,23 @@ impl Reader {
     /// Every sandbox entry, enabled or not, by uid.
     pub fn sandbox_entries(&self) -> anyhow::Result<Vec<SandboxEntry>> {
         sandbox_entries(self.connection())
+    }
+
+    /// The packages that ran under `uid` when its entry was last looked at.
+    pub fn sandbox_packages(&self, uid: u32) -> anyhow::Result<BTreeSet<String>> {
+        sandbox_packages(self.connection(), uid)
+    }
+
+    /// When `uid` entered its current Jail session, if recorded.
+    pub fn sandbox_session(&self, uid: u32) -> anyhow::Result<Option<i64>> {
+        self.connection()
+            .query_row(
+                "SELECT value FROM meta WHERE key = ?1",
+                params![sandbox_session_key(uid)],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(Into::into)
     }
 
     /// The global settings of the sandbox, as `item=mode,...`.

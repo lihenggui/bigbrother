@@ -56,6 +56,9 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -84,8 +87,10 @@ import li.mercury.bigbrother.core.model.SandboxPart
 import li.mercury.bigbrother.core.ui.AppIcon
 import li.mercury.bigbrother.core.ui.ExpandChevron
 import li.mercury.bigbrother.core.ui.FadeThrough
+import li.mercury.bigbrother.core.ui.LocalWallClock
 import li.mercury.bigbrother.core.ui.Reveal
 import li.mercury.bigbrother.core.ui.rawTextSemantics
+import li.mercury.bigbrother.core.ui.relativeTime
 
 /**
  * A row that opens something, in a segmented group. [selected] is whether
@@ -193,6 +198,8 @@ internal fun ItemRow(
     checked: Boolean = mode.isOn,
     appOpsChecking: Boolean = false,
     hookHealth: Map<SandboxPart, SandboxHookState> = emptyMap(),
+    recentAccessAt: Long? = null,
+    nowMillis: Long = LocalWallClock.current.millis(),
 ) {
     val spatial = MaterialTheme.motionScheme.fastSpatialSpec<Dp>()
     val top by animateDpAsState(segmentCornerSize(outer = expanded || index == 0), spatial, label = "top")
@@ -207,7 +214,7 @@ internal fun ItemRow(
     ) {
         Column {
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
-                ItemRowHeader(item, title, mode, globalMode != null && choice != null, unmet, expanded, appOpsChecking, hookHealth, onExpandedChange)
+                ItemRowHeader(item, title, mode, globalMode != null && choice != null, unmet, expanded, appOpsChecking, hookHealth, recentAccessAt, nowMillis, onExpandedChange)
                 VerticalDivider(Modifier.fillMaxHeight().padding(vertical = 20.dp))
                 ItemSwitch(title, checked, onCheckedChange)
             }
@@ -235,6 +242,8 @@ private fun RowScope.ItemRowHeader(
     expanded: Boolean,
     appOpsChecking: Boolean,
     hookHealth: Map<SandboxPart, SandboxHookState>,
+    recentAccessAt: Long?,
+    nowMillis: Long,
     onExpandedChange: (Boolean) -> Unit,
 ) {
     val state = stringResource(if (expanded) R.string.jail_choices_shown else R.string.jail_choices_hidden)
@@ -273,8 +282,26 @@ private fun RowScope.ItemRowHeader(
             FadeThrough(status to color, kind = { it }) { (text, tint) ->
                 Text(text, style = MaterialTheme.typography.bodyMedium, color = tint)
             }
+            RecentAccessCue(recentAccessAt.takeIf { mode.isOn }, nowMillis)
         }
         ExpandChevron(expanded, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun RecentAccessCue(epochSeconds: Long?, nowMillis: Long) {
+    // Keep the last timestamp during the exit transition so Reveal collapses smoothly.
+    var shown by remember { mutableStateOf(epochSeconds) }
+    if (epochSeconds != null) shown = epochSeconds
+    Reveal(epochSeconds != null) {
+        shown?.let { ts ->
+            Text(
+                text = stringResource(R.string.jail_item_recent_access, relativeTime(ts, nowMillis)),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.tertiary,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+        }
     }
 }
 

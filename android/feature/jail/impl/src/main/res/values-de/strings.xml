@@ -76,6 +76,7 @@
     <string name="jail_fewer_items">Weniger anzeigen</string>
     <string name="jail_restart_note">Wenn Sie ein Element aktivieren oder Speicher- oder Prozessorinformationen ändern, wird die App neu gestartet.</string>
     <string name="jail_custom">Angepasst</string>
+    <string name="jail_item_recent_access">Angefragt · %s</string>
     <string name="jail_choices_shown">Ausgeklappt</string>
     <string name="jail_choices_hidden">Eingeklappt</string>
     <string name="jail_show_choices">Auswahlmöglichkeiten anzeigen</string>

@@ -76,6 +76,7 @@
     <string name="jail_fewer_items">Daha az göster</string>
     <string name="jail_restart_note">Bir öğeyi açmak veya depolama ya da işlemci bilgilerini değiştirmek uygulamayı yeniden başlatır.</string>
     <string name="jail_custom">Özel</string>
+    <string name="jail_item_recent_access">İstendi · %s</string>
     <string name="jail_choices_shown">Genişletildi</string>
     <string name="jail_choices_hidden">Daraltıldı</string>
     <string name="jail_show_choices">Seçenekleri göster</string>

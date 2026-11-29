@@ -81,6 +81,7 @@
     <string name="jail_fewer_items">Mostrar menos</string>
     <string name="jail_restart_note">Ativar um item ou alterar informações de armazenamento ou processador reinicia o app.</string>
     <string name="jail_custom">Personalizado</string>
+    <string name="jail_item_recent_access">Solicitado · %s</string>
     <string name="jail_choices_shown">Expandido</string>
     <string name="jail_choices_hidden">Recolhido</string>
     <string name="jail_show_choices">Mostrar opções</string>

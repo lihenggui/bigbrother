@@ -77,6 +77,7 @@
     <string name="topic_device_name_title">デバイス名</string>
     <string name="topic_camera_title">カメラ</string>
     <string name="topic_microphone_title">マイク</string>
+    <string name="topic_nearby_devices_title">付近のデバイス</string>
 
     <string name="category_messages">SMSと通話履歴</string>
     <string name="category_contacts">連絡先</string>

@@ -91,6 +91,7 @@
     <string name="topic_device_name_title">Device name</string>
     <string name="topic_camera_title">Camera</string>
     <string name="topic_microphone_title">Microphone</string>
+    <string name="topic_nearby_devices_title">Nearby devices</string>
 
     <!-- Categories of private data, as grouped in DataCategory. -->
     <string name="category_messages">SMS and call logs</string>

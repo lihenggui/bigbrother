@@ -81,3 +81,11 @@ private fun JSONObject.toModes(): Map<SandboxItem, SandboxMode> = keys().asSeque
     val mode = SandboxMode.fromId(optString(key)) ?: return@mapNotNull null
     item to mode
 }.toMap()
+
+/** Latest access timestamps by sandbox item; unknown item ids are ignored. */
+internal fun JSONObject.toSandboxRecentActivity(): Map<SandboxItem, Long> = getJSONObject("items").let { items ->
+    items.keys().asSequence().mapNotNull { key ->
+        val item = SandboxItem.fromId(key) ?: return@mapNotNull null
+        item to items.getLong(key)
+    }.toMap()
+}

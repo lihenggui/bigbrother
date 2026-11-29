@@ -51,6 +51,7 @@ import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -65,6 +66,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.delay
 import li.mercury.bigbrother.core.designsystem.component.BigBrotherLoadingIndicator
 import li.mercury.bigbrother.core.designsystem.icon.CageIcons
 import li.mercury.bigbrother.core.model.LoadFailure
@@ -76,6 +78,7 @@ import li.mercury.bigbrother.core.ui.ExpandChevron
 import li.mercury.bigbrother.core.ui.FadeThrough
 import li.mercury.bigbrother.core.ui.LoadFailureMessage
 import li.mercury.bigbrother.core.ui.LocalShowsDetailBesideList
+import li.mercury.bigbrother.core.ui.LocalWallClock
 import li.mercury.bigbrother.core.ui.Pop
 import li.mercury.bigbrother.core.ui.SectionHeader
 import li.mercury.bigbrother.core.ui.animatedRow
@@ -262,6 +265,7 @@ private fun JailAppItems(
     onAllowNetwork: (Boolean) -> Unit,
     onSetRecording: (Boolean) -> Unit,
 ) {
+    val activeRecent = rememberActiveRecent(state.recentActivity, app)
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -278,7 +282,7 @@ private fun JailAppItems(
         item(key = "header", contentType = "actions") {
             Actions(onRelease = onRelease, onOpenRecords = { onOpenRecords(app.uid, app.packageName) }, modifier = Modifier.animatedRow(this, MaterialTheme.motionScheme))
         }
-        jailAppItemSection(state, app, expanded, showAll, onExpand, onToggleShowAll, onSetOn, onChoose, onReset)
+        jailAppItemSection(state, app, activeRecent, expanded, showAll, onExpand, onToggleShowAll, onSetOn, onChoose, onReset)
         networkSection(
             app = app,
             globalMode = state.global[SandboxItem.NETWORK] ?: SandboxItem.NETWORK.default,
@@ -298,9 +302,32 @@ private fun JailAppItems(
     }
 }
 
+private data class ActiveRecent(val items: Map<SandboxItem, Long>, val nowMillis: Long)
+
+private const val RECENT_WINDOW_SECONDS = 3_600L
+
+@Composable
+private fun rememberActiveRecent(recentActivity: Map<SandboxItem, Long>, app: SandboxedApp): ActiveRecent {
+    val clock = LocalWallClock.current
+    var nowMillis by remember(recentActivity, clock) { mutableLongStateOf(clock.millis()) }
+    val active = remember(recentActivity, app, nowMillis) {
+        val cutoff = nowMillis / 1_000L - RECENT_WINDOW_SECONDS
+        recentActivity.filter { (item, ts) -> app.modeOf(item).isOn && ts > cutoff }
+    }
+    LaunchedEffect(active, nowMillis, clock) {
+        if (active.isEmpty()) return@LaunchedEffect
+        val earliestExpiryMs = active.values.minOf { (it + RECENT_WINDOW_SECONDS) * 1_000L }
+        val waitMs = (earliestExpiryMs - clock.millis()).coerceIn(1_000L, 60_000L)
+        delay(waitMs)
+        nowMillis = clock.millis()
+    }
+    return ActiveRecent(active, nowMillis)
+}
+
 private fun LazyListScope.jailAppItemSection(
     state: JailAppUiState,
     app: SandboxedApp,
+    activeRecent: ActiveRecent,
     expanded: SandboxItem?,
     showAll: Boolean,
     onExpand: (SandboxItem?) -> Unit,
@@ -310,7 +337,10 @@ private fun LazyListScope.jailAppItemSection(
     onReset: () -> Unit,
 ) {
     // Not knowing what the app asks for, every item is listed as concerning it.
-    val concerned = state.requested?.let { requested -> ITEM_ORDER.filter { it.concerns(requested) } } ?: ITEM_ORDER
+    // Items the app recently tried to reach while isolated are promoted out of the collapsed list.
+    val concerned = state.requested?.let { requested ->
+        ITEM_ORDER.filter { it.concerns(requested) || it in activeRecent.items }
+    } ?: ITEM_ORDER
     val others = ITEM_ORDER - concerned.toSet()
     item(key = "items", contentType = "section") {
         Row(Modifier.animatedRow(this, MaterialTheme.motionScheme)) {
@@ -328,12 +358,12 @@ private fun LazyListScope.jailAppItemSection(
         }
     }
     item(key = "summary", contentType = "note") { Note(stringResource(R.string.jail_items_summary), Modifier.animatedRow(this, MaterialTheme.motionScheme)) }
-    jailItemRows(concerned, state, app, expanded, onExpand, onSetOn, onChoose)
+    jailItemRows(concerned, state, app, activeRecent, expanded, onExpand, onSetOn, onChoose)
     if (others.isNotEmpty()) {
         item(key = "more", contentType = "show-all") {
             ShowAllToggle(showAll, others.size, onToggleShowAll, Modifier.animatedRow(this, MaterialTheme.motionScheme))
         }
-        if (showAll) jailItemRows(others, state, app, expanded, onExpand, onSetOn, onChoose)
+        if (showAll) jailItemRows(others, state, app, activeRecent, expanded, onExpand, onSetOn, onChoose)
     }
 }
 
@@ -341,6 +371,7 @@ private fun LazyListScope.jailItemRows(
     items: List<SandboxItem>,
     state: JailAppUiState,
     app: SandboxedApp,
+    activeRecent: ActiveRecent,
     expanded: SandboxItem?,
     onExpand: (SandboxItem?) -> Unit,
     onSetOn: (SandboxItem, Boolean) -> Unit,
@@ -356,6 +387,8 @@ private fun LazyListScope.jailItemRows(
                 unmet = app.unmet[item].orEmpty(),
                 hookHealth = app.hookHealth,
                 appOpsChecking = app.appOpsChecking,
+                recentAccessAt = activeRecent.items[item],
+                nowMillis = activeRecent.nowMillis,
                 expanded = expanded == item,
                 onExpandedChange = { open -> onExpand(item.takeIf { open }) },
                 onCheckedChange = { on -> onSetOn(item, on) },

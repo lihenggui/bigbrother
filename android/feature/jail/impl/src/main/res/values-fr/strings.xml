@@ -81,6 +81,7 @@
     <string name="jail_fewer_items">Afficher moins</string>
     <string name="jail_restart_note">L\'activation d\'un élément ou la modification des informations de stockage ou du processeur redémarre l\'application.</string>
     <string name="jail_custom">Personnalisé</string>
+    <string name="jail_item_recent_access">Demandé · %s</string>
     <string name="jail_choices_shown">Développé</string>
     <string name="jail_choices_hidden">Réduit</string>
     <string name="jail_show_choices">Afficher les choix</string>

@@ -101,6 +101,8 @@ pub const DEVICE_NAME: &str = "device_name";
 // The system's permission usage records (`appops.rs`).
 pub const CAMERA: &str = "camera";
 pub const MICROPHONE: &str = "microphone";
+/// Bluetooth scanning/connection and nearby Wi-Fi devices.
+pub const NEARBY_DEVICES: &str = "nearby_devices";
 
 // Network destinations and netlink requests (`net.rs`).
 /// Ports on the device itself: other apps and services running on it.

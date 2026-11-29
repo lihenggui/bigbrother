@@ -30,6 +30,7 @@ import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.Contacts
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.DeveloperBoard
+import androidx.compose.material.icons.outlined.DevicesOther
 import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Fingerprint
@@ -113,6 +114,7 @@ private val TOPICS: Map<String, TopicInfo> = mapOf(
     "device_name" to TopicInfo(R.string.topic_device_name_title, DataCategory.PERSONAL_INFO, Icons.Outlined.Smartphone),
     "camera" to TopicInfo(R.string.topic_camera_title, DataCategory.SENSORS, Icons.Outlined.PhotoCamera),
     "microphone" to TopicInfo(R.string.topic_microphone_title, DataCategory.SENSORS, Icons.Outlined.Mic),
+    "nearby_devices" to TopicInfo(R.string.topic_nearby_devices_title, DataCategory.NETWORK, Icons.Outlined.DevicesOther),
 )
 
 val topicTitleIds: List<Int> = TOPICS.values.map { it.title }

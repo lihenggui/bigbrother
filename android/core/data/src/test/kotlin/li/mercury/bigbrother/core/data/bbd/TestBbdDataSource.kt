@@ -63,6 +63,8 @@ internal open class TestBbdDataSource : BbdDataSource {
 
     override suspend fun getSandboxStatus(): BbdSandboxStatus = error("Unexpected getSandboxStatus call")
 
+    override suspend fun getSandboxRecentActivity(packageName: String, userId: Int, hours: Int): Map<SandboxItem, Long> = error("Unexpected getSandboxRecentActivity call")
+
     override suspend fun enableSandbox(packageName: String, userId: Int): Unit = error("Unexpected enableSandbox call")
 
     override suspend fun disableSandbox(packageName: String, userId: Int): Unit = error("Unexpected disableSandbox call")

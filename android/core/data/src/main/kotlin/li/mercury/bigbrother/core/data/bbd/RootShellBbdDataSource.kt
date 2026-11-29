@@ -179,6 +179,10 @@ internal class RootShellBbdDataSource @Inject constructor(
         JSONObject(sandbox("status")).toBbdSandboxStatus()
     }
 
+    override suspend fun getSandboxRecentActivity(packageName: String, userId: Int, hours: Int): Map<SandboxItem, Long> = decode {
+        JSONObject(sandbox("recent ${packageName.shellQuoted()} --user $userId --hours $hours")).toSandboxRecentActivity()
+    }
+
     override suspend fun enableSandbox(packageName: String, userId: Int) = sandboxChange("enable ${packageName.shellQuoted()} --user $userId")
 
     override suspend fun disableSandbox(packageName: String, userId: Int) = sandboxChange("disable ${packageName.shellQuoted()} --user $userId")

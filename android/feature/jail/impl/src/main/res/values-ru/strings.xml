@@ -86,6 +86,7 @@
     <string name="jail_fewer_items">Показать меньше</string>
     <string name="jail_restart_note">Включение элемента или изменение информации о хранилище или процессоре перезапускает приложение.</string>
     <string name="jail_custom">Свой режим</string>
+    <string name="jail_item_recent_access">Запрошено · %s</string>
     <string name="jail_choices_shown">Развёрнуто</string>
     <string name="jail_choices_hidden">Свёрнуто</string>
     <string name="jail_show_choices">Показать варианты</string>

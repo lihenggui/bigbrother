@@ -111,6 +111,16 @@ class BbdSandboxTest {
     }
 
     @Test
+    fun givenRecentActivityWithUnknownItem_whenRead_thenKeepsKnownTimestamps() = runTest {
+        val shell = TestBbdRootShell("""{"items":{"storage":1700000100,"camera":1700000200,"future_item":1700000300}}""")
+
+        val recent = RootShellBbdDataSource(shell, Dispatchers.Unconfined).getSandboxRecentActivity("com.example.notes", 10, hours = 1)
+
+        assertEquals(mapOf(SandboxItem.STORAGE to 1_700_000_100L, SandboxItem.CAMERA to 1_700_000_200L), recent)
+        assertContains(shell.lines.single(), "sandbox recent 'com.example.notes' --user 10 --hours 1 --json;")
+    }
+
+    @Test
     fun givenSandboxMutations_whenRun_thenKeepsSubcommandsAndFlags() = runTest {
         val shell = TestBbdRootShell("")
         val source = RootShellBbdDataSource(shell, Dispatchers.Unconfined)

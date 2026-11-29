@@ -21,6 +21,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.ComponentDialog
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.test.assertIsDisplayed
@@ -44,6 +45,7 @@ import li.mercury.bigbrother.core.screenshottesting.assertSamplesCover
 import li.mercury.bigbrother.core.screenshottesting.captureForDevice
 import li.mercury.bigbrother.core.screenshottesting.captureMultiDevice
 import li.mercury.bigbrother.core.screenshottesting.screenshotName
+import li.mercury.bigbrother.core.ui.LocalWallClock
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -54,6 +56,9 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.annotation.LooperMode
 import org.robolectric.shadows.ShadowDialog
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
 import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
@@ -117,6 +122,118 @@ class JailScreenScreenshotTests {
     @Test
     fun givenIsolatedApp_whenOpenedInDarkTheme_thenMatchesGolden() {
         composeTestRule.captureForDevice("phone_dark", DefaultTestDevices.PHONE.spec, "JailApp", darkMode = true) { JailApp() }
+    }
+
+    @Test
+    fun givenRecentActivityOnIsolatedItems_whenOpened_thenShowsCueAndPromotesItem() {
+        val now = clock.shownClock.instant().epochSecond
+        composeTestRule.captureForDevice("phone", DefaultTestDevices.PHONE.spec, "JailAppRecentActivity") {
+            CompositionLocalProvider(LocalWallClock provides clock.shownClock) {
+                JailApp(expanded = null) {
+                    it.copy(
+                        recentActivity = mapOf(
+                            SandboxItem.STORAGE to now - 120,
+                            SandboxItem.CAMERA to now - 300,
+                        ),
+                    )
+                }
+            }
+        }
+        composeTestRule.onNodeWithText("Camera").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Requested · 2 minutes ago").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "zh-rCN")
+    fun givenRecentActivityOnIsolatedItems_whenOpenedInChinese_thenShowsCueAndPromotesItem() {
+        val now = clock.shownClock.instant().epochSecond
+        composeTestRule.captureForDevice("phone_zh", DefaultTestDevices.PHONE.spec, "JailAppRecentActivity") {
+            CompositionLocalProvider(LocalWallClock provides clock.shownClock) {
+                JailApp(expanded = null) {
+                    it.copy(
+                        recentActivity = mapOf(
+                            SandboxItem.STORAGE to now - 120,
+                            SandboxItem.CAMERA to now - 300,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp")
+    fun givenRecentActivityOnDisabledItem_whenOpened_thenHidesCueAndDoesNotPromote() {
+        val now = clock.shownClock.instant().epochSecond
+        composeTestRule.setContent {
+            BigBrotherTheme {
+                CompositionLocalProvider(LocalWallClock provides clock.shownClock) {
+                    JailApp(expanded = null) { state ->
+                        val app = state.app!!
+                        state.copy(
+                            app = app.copy(
+                                settings = app.settings + (SandboxItem.CAMERA to SandboxMode.OFF),
+                                items = app.items + (SandboxItem.CAMERA to SandboxMode.OFF),
+                            ),
+                            recentActivity = mapOf(SandboxItem.CAMERA to now - 120),
+                        )
+                    }
+                }
+            }
+        }
+        composeTestRule.onNodeWithText("Camera").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Requested", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp")
+    fun givenExpiredRecentActivity_whenOpened_thenHidesCueAndDoesNotPromote() {
+        val now = clock.shownClock.instant().epochSecond
+        composeTestRule.setContent {
+            BigBrotherTheme {
+                CompositionLocalProvider(LocalWallClock provides clock.shownClock) {
+                    JailApp(expanded = null) { state ->
+                        state.copy(recentActivity = mapOf(SandboxItem.CAMERA to now - 3_601))
+                    }
+                }
+            }
+        }
+        composeTestRule.onNodeWithText("Camera").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Requested", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp")
+    fun givenRecentActivityNearExpiry_whenClockAdvancesAcrossMultipleTicks_thenExpiresCueAndPromotion() {
+        var currentSeconds = 1_700_000_000L
+        val mutableClock = object : Clock() {
+            override fun getZone() = ZoneOffset.UTC
+            override fun withZone(zone: java.time.ZoneId) = this
+            override fun instant(): Instant = Instant.ofEpochSecond(currentSeconds)
+        }
+        // 90 seconds left in the 1-hour window so expiration requires more than one 60s tick.
+        val timestamp = currentSeconds - 3_510L
+        composeTestRule.mainClock.autoAdvance = false
+        composeTestRule.setContent {
+            BigBrotherTheme {
+                CompositionLocalProvider(LocalWallClock provides mutableClock) {
+                    JailApp(expanded = null) { state ->
+                        state.copy(recentActivity = mapOf(SandboxItem.CAMERA to timestamp))
+                    }
+                }
+            }
+        }
+        composeTestRule.mainClock.advanceTimeBy(1_000)
+        composeTestRule.onNodeWithText("Camera").assertIsDisplayed()
+
+        currentSeconds += 60
+        composeTestRule.mainClock.advanceTimeBy(60_000)
+        composeTestRule.onNodeWithText("Camera").assertIsDisplayed()
+
+        currentSeconds += 31
+        composeTestRule.mainClock.advanceTimeBy(31_000)
+        composeTestRule.mainClock.advanceTimeBy(1_000)
+        composeTestRule.onNodeWithText("Camera").assertDoesNotExist()
     }
 
     @Test

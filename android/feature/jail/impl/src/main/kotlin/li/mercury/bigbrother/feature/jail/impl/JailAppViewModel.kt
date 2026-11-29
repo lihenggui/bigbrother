@@ -24,6 +24,7 @@ import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -73,6 +74,8 @@ data class JailAppUiState(
     /** How many destinations it reached in the last 24 hours; null if not read. */
     val destinations: Int? = null,
     val destinationsFailure: LoadFailure? = null,
+    /** Latest recorded access (epochSeconds) within the last hour for each sandbox item. */
+    val recentActivity: Map<SandboxItem, Long> = emptyMap(),
     val loading: Boolean = true,
     val failure: LoadFailure? = null,
     /** Why the last change was not made, to be told once. */
@@ -129,7 +132,10 @@ class JailAppViewModel @AssistedInject constructor(
                 val info = appInfoRepository.getAppInfo(packageName)
                 val requested = installedAppRepository.getRequestedPermissions(packageName)
                 load.update { it.copy(info = info, requested = requested, loading = false, failure = null) }
-                readDestinations()
+                coroutineScope {
+                    launch { readDestinations() }
+                    launch { readRecentActivity() }
+                }
             } catch (e: RecordsException) {
                 load.update { it.copy(loading = false, failure = e.toLoadFailure()) }
             }
@@ -205,6 +211,25 @@ class JailAppViewModel @AssistedInject constructor(
         } catch (e: RecordsException) {
             load.update { it.copy(destinations = null, destinationsFailure = e.toLoadFailure()) }
         }
+    }
+
+    /** Reads the last hour's records so isolated items touched recently can be highlighted. */
+    private suspend fun readRecentActivity() {
+        val app = sandboxRepository.apps.value?.firstOrNull { it.uid == uid && it.enabled }
+        if (app == null) {
+            load.update { it.copy(recentActivity = emptyMap()) }
+            return
+        }
+        val recent = try {
+            sandboxRepository.getRecentActivity(packageName, app.userId)
+        } catch (e: RecordsException.ModuleOutdated) {
+            load.update { it.copy(error = e.toLoadFailure()) }
+            emptyMap()
+        } catch (_: RecordsException) {
+            // Recording may be stopped or unreadable; keep Jail settings usable without hints.
+            emptyMap()
+        }
+        load.update { it.copy(recentActivity = recent) }
     }
 
     fun release() {

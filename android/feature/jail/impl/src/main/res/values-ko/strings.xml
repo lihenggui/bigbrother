@@ -71,6 +71,7 @@
     <string name="jail_fewer_items">간략히 보기</string>
     <string name="jail_restart_note">항목을 켜거나 저장소 또는 프로세서 정보를 변경하면 앱이 다시 시작됩니다.</string>
     <string name="jail_custom">맞춤</string>
+    <string name="jail_item_recent_access">최근 요청 · %s</string>
     <string name="jail_choices_shown">펼쳐짐</string>
     <string name="jail_choices_hidden">접힘</string>
     <string name="jail_show_choices">선택 항목 표시</string>

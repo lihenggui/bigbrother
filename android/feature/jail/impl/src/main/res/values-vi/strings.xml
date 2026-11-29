@@ -71,6 +71,7 @@
     <string name="jail_fewer_items">Hiển thị ít hơn</string>
     <string name="jail_restart_note">Bật một mục hoặc thay đổi thông tin bộ nhớ hoặc bộ xử lý sẽ khởi động lại ứng dụng.</string>
     <string name="jail_custom">tùy chỉnh</string>
+    <string name="jail_item_recent_access">Đã yêu cầu · %s</string>
     <string name="jail_choices_shown">Đã mở rộng</string>
     <string name="jail_choices_hidden">Đã thu gọn</string>
     <string name="jail_show_choices">Hiển thị lựa chọn</string>

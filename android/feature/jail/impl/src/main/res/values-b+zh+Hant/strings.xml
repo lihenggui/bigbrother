@@ -71,6 +71,7 @@
     <string name="jail_fewer_items">收起</string>
     <string name="jail_restart_note">開啟項目，或變更儲存空間或處理器資訊時，應用程式會重新啟動。</string>
     <string name="jail_custom">自訂</string>
+    <string name="jail_item_recent_access">最近要求 · %s</string>
     <string name="jail_choices_shown">已展開</string>
     <string name="jail_choices_hidden">已收合</string>
     <string name="jail_show_choices">顯示選項</string>
