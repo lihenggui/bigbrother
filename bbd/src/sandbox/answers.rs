@@ -80,6 +80,10 @@ pub struct ListedApp {
     /// epoch, if they are.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub recording_since: Option<i64>,
+    /// When auto-isolation put this app in the sandbox, in seconds since the
+    /// epoch; absent for apps added manually or disabled.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auto_isolated_at: Option<i64>,
 }
 
 /// The answer to `sandbox.global` and `sandbox.set_global`: every item,

@@ -402,7 +402,7 @@ impl Sandbox {
             current == uid && !packages.is_system(app_id_of(uid)),
             "the package changed during the scan"
         );
-        self.enable_uid(writer, packages, package, uid, crate::clock::now())?;
+        self.enable_uid(writer, packages, package, uid, crate::clock::now(), true)?;
         Ok(())
     }
 

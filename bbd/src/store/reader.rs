@@ -169,7 +169,11 @@ impl Reader {
             [],
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
         )?;
-        let mut stmt = self.conn.prepare("SELECT key, value FROM meta")?;
+        let mut stmt = self.conn.prepare(
+            "SELECT key, value FROM meta
+             WHERE key NOT LIKE 'sandbox_session:%'
+               AND key NOT LIKE 'sandbox_auto_added:%'",
+        )?;
         let meta = stmt
             .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
             .collect::<Result<_, _>>()?;
@@ -328,6 +332,43 @@ mod tests {
         );
         let one = r.history_of(10200, &[photo.to_string()], 0).unwrap();
         assert_eq!(one[0].path, None);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn stats_excludes_per_uid_sandbox_meta_keys() {
+        let dir = std::env::temp_dir().join(format!("bbd-stats-meta-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = dir.join("bb.db");
+        let mut w = Writer::open(&db).unwrap();
+        w.commit_sandbox_enable(
+            &crate::store::SandboxEntry {
+                uid: 10230,
+                package: "com.example.new".into(),
+                enabled: true,
+                android_id: "0123456789abcdef".into(),
+                saved_ops: String::new(),
+                saved_permissions: String::new(),
+                created: 1_700_000_000,
+                settings: String::new(),
+                install_id: "a".repeat(32),
+            },
+            1_700_000_100,
+            &["com.example.new".into()],
+            true,
+        )
+        .unwrap();
+        w.flush(&Counters::default(), 1_700_000_200).unwrap();
+
+        let stats = Reader::open(&db).unwrap().stats().unwrap();
+        assert!(
+            stats
+                .meta
+                .iter()
+                .all(|(k, _)| !k.starts_with("sandbox_session:")
+                    && !k.starts_with("sandbox_auto_added:"))
+        );
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

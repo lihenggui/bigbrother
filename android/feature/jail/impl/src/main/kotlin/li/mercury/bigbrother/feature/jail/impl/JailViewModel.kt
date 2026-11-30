@@ -46,6 +46,12 @@ import li.mercury.bigbrother.core.model.labelOrPackageName
 import timber.log.Timber
 import javax.inject.Inject
 
+/** Window during which an auto-isolated app stays highlighted at the top of Jail. */
+internal const val NEWLY_ISOLATED_WINDOW_SECONDS: Long = 24L * 3600L
+
+/** Small future-clock tolerance for NTP adjustments on newly auto-isolated timestamps. */
+internal const val NEWLY_ISOLATED_FUTURE_SKEW_SECONDS: Long = 300L
+
 /**
  * An app in the jail, with its name and icon if it is installed, and
  * [otherUser], the Android user it belongs to, if not the one this app runs as.
@@ -54,11 +60,18 @@ data class IsolatedApp(val app: SandboxedApp, val info: AppInfo?, val otherUser:
     val name: String get() = info.labelOrPackageName(app.packageName)
 }
 
+internal fun IsolatedApp.isNewlyAutoIsolated(nowSeconds: Long): Boolean {
+    val at = app.autoIsolatedAt ?: return false
+    val age = nowSeconds - at
+    return age in -NEWLY_ISOLATED_FUTURE_SKEW_SECONDS until NEWLY_ISOLATED_WINDOW_SECONDS
+}
+
 @Immutable
 data class JailUiState(
     /** The apps in the sandbox, by name; null until read. */
     val apps: List<IsolatedApp>? = null,
     val global: Map<SandboxItem, SandboxMode> = emptyMap(),
+    val autoIsolate: Boolean = false,
     /** Null until known; as it bears on the apps in the sandbox. */
     val status: SandboxStatus? = null,
     val refreshing: Boolean = false,
@@ -107,8 +120,18 @@ class JailViewModel @Inject constructor(
         enabled.map { IsolatedApp(it, infos[it.packageName], it.userId.takeIf { user -> user != currentUserId }) }.sortedByName { it.name }
     }
 
-    val uiState: StateFlow<JailUiState> = combine(isolated, sandboxRepository.global, load) { apps, global, loaded ->
-        loaded.copy(apps = apps, global = global.orEmpty(), status = loaded.status?.relevantTo(apps.orEmpty().map { it.app }))
+    val uiState: StateFlow<JailUiState> = combine(
+        isolated,
+        sandboxRepository.global,
+        sandboxRepository.autoIsolate,
+        load,
+    ) { apps, global, autoIsolate, loaded ->
+        loaded.copy(
+            apps = apps,
+            global = global.orEmpty(),
+            autoIsolate = autoIsolate == true,
+            status = loaded.status?.relevantTo(apps.orEmpty().map { it.app }),
+        )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), JailUiState())
 
     fun refresh() {

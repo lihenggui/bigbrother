@@ -324,7 +324,7 @@ impl Sandbox {
         now: i64,
     ) -> anyhow::Result<Enabled> {
         let uid = uid_of(packages, package, user)?;
-        let enabled = self.enable_uid(writer, packages, package, uid, now)?;
+        let enabled = self.enable_uid(writer, packages, package, uid, now, false)?;
         self.auto_enabled(writer, uid, package);
         Ok(enabled)
     }
@@ -336,6 +336,7 @@ impl Sandbox {
         package: &str,
         uid: u32,
         now: i64,
+        auto_isolated: bool,
     ) -> anyhow::Result<Enabled> {
         self.require_recovered(uid)?;
         let sharing = packages.packages_of(app_id_of(uid)).to_vec();
@@ -384,7 +385,9 @@ impl Sandbox {
         }
         let change = Change::Enable(&items);
         self.stage_and_apply(writer, &mut entry, &sharing, change, true)?;
-        if let Err(error) = writer.commit_sandbox_enable(&entry, now, &verified_packages) {
+        if let Err(error) =
+            writer.commit_sandbox_enable(&entry, now, &verified_packages, auto_isolated)
+        {
             self.snapshot_write().remove(&uid);
             self.reverse_completed(&mut entry, &sharing, change);
             return Err(error);

@@ -44,6 +44,7 @@ impl Sandbox {
         let global = self.global_read();
         let status = self.status();
         let (rules, recording) = (writer.net_rule_counts()?, writer.net_recording()?);
+        let auto_isolated = writer.sandbox_auto_isolated_times()?;
         let apps = writer
             .sandbox_entries()?
             .into_iter()
@@ -86,6 +87,10 @@ impl Sandbox {
                         0
                     },
                     recording_since: recording.get(&entry.uid).copied(),
+                    auto_isolated_at: entry
+                        .enabled
+                        .then(|| auto_isolated.get(&entry.uid).copied())
+                        .flatten(),
                     uid: entry.uid,
                     package: entry.package,
                     install_id: entry.install_id,

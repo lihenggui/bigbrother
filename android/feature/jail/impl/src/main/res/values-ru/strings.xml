@@ -108,6 +108,16 @@
     <string name="jail_settings_subtitle">Для изолированных приложений без собственных настроек</string>
     <string name="jail_auto_isolate">Изолировать новые приложения</string>
     <string name="jail_auto_isolate_summary">Используйте настройки ниже для будущих установок</string>
+    <string name="jail_section_newly_isolated">Недавно изолированные</string>
+    <string name="jail_auto_isolated_age">Автоизоляция · %1$s</string>
+    <string name="jail_summary_auto_isolate">Автоизоляция включена</string>
+    <string name="jail_preset_title">Профиль по умолчанию</string>
+    <string name="jail_preset_balanced">Сбалансированный</string>
+    <string name="jail_preset_strict">Строгий</string>
+    <string name="jail_preset_balanced_summary">Задаёт для камеры, микрофона и геолокации режим только при использовании, для медиа — выбранные фото и видео, а для остальных пунктов ниже — изоляцию. Доступ к сети не меняется.</string>
+    <string name="jail_preset_balanced_summary_legacy">Задаёт для камеры, микрофона и геолокации режим только при использовании, а для остальных пунктов ниже — изоляцию. Доступ к сети не меняется.</string>
+    <string name="jail_preset_strict_summary">Задаёт самый строгий режим по умолчанию для всех пунктов ниже. Доступ к сети не меняется.</string>
+    <string name="jail_preset_custom_summary">Пользовательская комбинация. Выберите профиль, чтобы сбросить все пункты ниже.</string>
     <string name="jail_group_files">Файлы</string>
     <string name="jail_group_personal">Персональные данные</string>
     <string name="jail_group_sensors">Местоположение и датчики</string>

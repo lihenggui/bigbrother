@@ -275,6 +275,7 @@ mod tests {
                     },
                     session_started,
                     &owned,
+                    false,
                 )
                 .unwrap();
         }

@@ -98,6 +98,16 @@
     <string name="jail_settings_subtitle">Kendi ayarları olmayan yalıtılmış uygulamalar için</string>
     <string name="jail_auto_isolate">Yeni yüklenen uygulamaları yalıt</string>
     <string name="jail_auto_isolate_summary">Gelecekteki yüklemeler için aşağıdaki ayarları kullanın</string>
+    <string name="jail_section_newly_isolated">Yeni yalıtılanlar</string>
+    <string name="jail_auto_isolated_age">Otomatik yalıtıldı · %1$s</string>
+    <string name="jail_summary_auto_isolate">Otomatik yalıtım açık</string>
+    <string name="jail_preset_title">Varsayılan profil</string>
+    <string name="jail_preset_balanced">Dengeli</string>
+    <string name="jail_preset_strict">Sıkı</string>
+    <string name="jail_preset_balanced_summary">Kamera, mikrofon ve konumu yalnızca kullanım sırasında, medyayı seçilen fotoğraflar ve videolar, aşağıdaki diğer öğeleri ise yalıtılmış olarak ayarlar. Ağ erişimi değişmez.</string>
+    <string name="jail_preset_balanced_summary_legacy">Kamera, mikrofon ve konumu yalnızca kullanım sırasında, aşağıdaki diğer öğeleri ise yalıtılmış olarak ayarlar. Ağ erişimi değişmez.</string>
+    <string name="jail_preset_strict_summary">Aşağıdaki tüm yalıtım öğelerini en sıkı varsayılana ayarlar. Ağ erişimi değişmez.</string>
+    <string name="jail_preset_custom_summary">Özel seçim. Aşağıdaki tüm öğeleri sıfırlamak için bir profil seçin.</string>
     <string name="jail_group_files">Dosyalar</string>
     <string name="jail_group_personal">Kişisel veriler</string>
     <string name="jail_group_sensors">Konum ve sensörler</string>

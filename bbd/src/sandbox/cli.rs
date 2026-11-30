@@ -362,6 +362,7 @@ mod tests {
                         network_rules: 0,
                         name_rules_not_in_effect: 0,
                         recording_since: None,
+                        auto_isolated_at: None,
                     },
                     ListedApp {
                         uid: 10200,
@@ -380,6 +381,7 @@ mod tests {
                         network_rules: 0,
                         name_rules_not_in_effect: 0,
                         recording_since: None,
+                        auto_isolated_at: None,
                     },
                 ],
             },

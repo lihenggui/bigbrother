@@ -16,6 +16,7 @@
 
 package li.mercury.bigbrother.feature.jail.impl
 
+import android.os.Build
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -27,6 +28,8 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import li.mercury.bigbrother.core.data.RecordsException
 import li.mercury.bigbrother.core.data.repository.AppInfoRepository
 import li.mercury.bigbrother.core.data.repository.SandboxRepository
@@ -62,6 +65,8 @@ data class JailSettingsUiState(
     val error: LoadFailure? = null,
     /** How many apps releasing them all left in the sandbox, to be told once. */
     val notReleased: Int = 0,
+    /** True while applying a global preset across isolated apps. */
+    val applyingPreset: Boolean = false,
 )
 
 private data class ReleasedStorageItem(
@@ -85,6 +90,7 @@ class JailSettingsViewModel @Inject constructor(
 ) : ViewModel() {
     private val load = MutableStateFlow(JailSettingsUiState())
     private val releasedStorage = MutableStateFlow(ReleasedStorageSnapshot())
+    private val mutationMutex = Mutex()
 
     init {
         viewModelScope.launch {
@@ -150,6 +156,28 @@ class JailSettingsViewModel @Inject constructor(
         change { sandboxRepository.setAutoIsolate(on) }
     }
 
+    fun applyPreset(preset: GlobalPreset, sdkInt: Int = Build.VERSION.SDK_INT) {
+        if (load.value.applyingPreset) return
+        viewModelScope.launch {
+            load.update { it.copy(applyingPreset = true) }
+            val succeeded = try {
+                mutationMutex.withLock {
+                    val current = sandboxRepository.global.value ?: return@withLock false
+                    val changes = preset.changesFrom(current, sdkInt)
+                    if (changes.isEmpty()) return@withLock false
+                    sandboxRepository.setGlobal(changes)
+                    true
+                }
+            } catch (e: RecordsException) {
+                load.update { it.copy(error = e.toLoadFailure()) }
+                false
+            } finally {
+                load.update { it.copy(applyingPreset = false) }
+            }
+            if (succeeded) refreshStatus()
+        }
+    }
+
     fun releaseAll() {
         change {
             val left = sandboxRepository.releaseAll()
@@ -188,7 +216,7 @@ class JailSettingsViewModel @Inject constructor(
     private fun change(block: suspend () -> Unit) {
         viewModelScope.launch {
             try {
-                block()
+                mutationMutex.withLock { block() }
             } catch (e: RecordsException) {
                 load.update { it.copy(error = e.toLoadFailure()) }
                 return@launch

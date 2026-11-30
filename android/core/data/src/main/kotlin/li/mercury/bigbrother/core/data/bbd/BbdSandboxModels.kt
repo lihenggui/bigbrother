@@ -44,6 +44,7 @@ internal data class BbdSandboxedApp(
     val nameRulesNotInEffect: Int = 0,
     val hookHealth: Map<SandboxPart, SandboxHookState> = emptyMap(),
     val installId: String = "",
+    val autoIsolatedAt: Long? = null,
 )
 
 internal fun BbdSandboxedApp.asExternalModel(): SandboxedApp = SandboxedApp(
@@ -60,6 +61,7 @@ internal fun BbdSandboxedApp.asExternalModel(): SandboxedApp = SandboxedApp(
     recordingSince = recordingSince,
     hookHealth = hookHealth,
     installId = installId,
+    autoIsolatedAt = autoIsolatedAt,
 )
 
 internal data class BbdSandboxStatus(

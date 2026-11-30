@@ -93,6 +93,16 @@
     <string name="jail_settings_subtitle">個別の設定がない隔離済みアプリが対象</string>
     <string name="jail_auto_isolate">新しくインストールしたアプリを隔離</string>
     <string name="jail_auto_isolate_summary">今後インストールするアプリには以下の設定を適用します</string>
+    <string name="jail_section_newly_isolated">最近自動隔離されたアプリ</string>
+    <string name="jail_auto_isolated_age">自動隔離 · %1$s</string>
+    <string name="jail_summary_auto_isolate">自動隔離オン</string>
+    <string name="jail_preset_title">デフォルトプリセット</string>
+    <string name="jail_preset_balanced">バランス</string>
+    <string name="jail_preset_strict">厳格</string>
+    <string name="jail_preset_balanced_summary">カメラ・マイク・位置情報を使用中のみ、メディアを選択した写真と動画のみ、その他の下記項目を隔離に設定します。ネットワークアクセスは変更されません。</string>
+    <string name="jail_preset_balanced_summary_legacy">カメラ・マイク・位置情報を使用中のみ、その他の下記項目を隔離に設定します。ネットワークアクセスは変更されません。</string>
+    <string name="jail_preset_strict_summary">以下のすべての隔離項目を最も厳格な既定値に設定します。ネットワークアクセスは変更されません。</string>
+    <string name="jail_preset_custom_summary">カスタム設定です。プリセットを選ぶと下の項目をまとめてリセットできます。</string>
     <string name="jail_group_files">ファイル</string>
     <string name="jail_group_personal">個人データ</string>
     <string name="jail_group_sensors">位置情報とセンサー</string>

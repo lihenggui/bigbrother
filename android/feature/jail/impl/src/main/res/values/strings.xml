@@ -155,6 +155,26 @@
     <string name="jail_auto_isolate">Isolate newly installed apps</string>
     <!-- Security: The global choices will apply to future app installs. -->
     <string name="jail_auto_isolate_summary">Use the settings below for future installs</string>
+    <!-- Heading for apps recently added by auto-isolation. -->
+    <string name="jail_section_newly_isolated">Newly isolated</string>
+    <!-- %1$s: localized relative time such as "5 minutes ago". -->
+    <string name="jail_auto_isolated_age">Auto-isolated · %1$s</string>
+    <!-- Compact summary when auto-isolation of newly installed apps is enabled. -->
+    <string name="jail_summary_auto_isolate">Auto-isolate on</string>
+    <!-- Heading for one-tap global isolation presets. -->
+    <string name="jail_preset_title">Default preset</string>
+    <!-- Balanced global isolation preset name. -->
+    <string name="jail_preset_balanced">Balanced</string>
+    <!-- Strict global isolation preset name. -->
+    <string name="jail_preset_strict">Strict</string>
+    <!-- Security: Balanced preset summary on Android 14+ with selected photos. -->
+    <string name="jail_preset_balanced_summary">Sets camera, microphone and location to only while in use, media to selected photos and videos, and other items below to isolated. Network access stays as set.</string>
+    <!-- Security: Balanced preset summary on Android 13 and older without selected photos. -->
+    <string name="jail_preset_balanced_summary_legacy">Sets camera, microphone and location to only while in use, and other items below to isolated. Network access stays as set.</string>
+    <!-- Security: Strict preset summary. -->
+    <string name="jail_preset_strict_summary">Sets every item below to its strictest default. Network access stays as set.</string>
+    <!-- Shown when individual global settings differ from built-in presets. -->
+    <string name="jail_preset_custom_summary">Custom selection. Pick a preset to reset all items below.</string>
     <string name="jail_group_files">Files</string>
     <string name="jail_group_personal">Personal data</string>
     <string name="jail_group_sensors">Location and sensors</string>

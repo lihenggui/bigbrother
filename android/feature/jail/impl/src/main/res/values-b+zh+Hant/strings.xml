@@ -93,6 +93,16 @@
     <string name="jail_settings_subtitle">適用於未單獨設定的已隔離應用程式</string>
     <string name="jail_auto_isolate">自動隔離新安裝的應用程式</string>
     <string name="jail_auto_isolate_summary">對之後安裝的應用程式使用以下設定</string>
+    <string name="jail_section_newly_isolated">最近自動隔離</string>
+    <string name="jail_auto_isolated_age">自動隔離 · %1$s</string>
+    <string name="jail_summary_auto_isolate">自動隔離已開啟</string>
+    <string name="jail_preset_title">預設策略</string>
+    <string name="jail_preset_balanced">日常均衡</string>
+    <string name="jail_preset_strict">嚴格隔離</string>
+    <string name="jail_preset_balanced_summary">將相機、麥克風與位置設為僅限使用期間允許，媒體設為僅限選取的相片與影片，其餘項目設為隔離；網路存取維持不變。</string>
+    <string name="jail_preset_balanced_summary_legacy">將相機、麥克風與位置設為僅限使用期間允許，其餘項目設為隔離；網路存取維持不變。</string>
+    <string name="jail_preset_strict_summary">將下方所有隔離項目設為最嚴格預設值；網路存取維持不變。</string>
+    <string name="jail_preset_custom_summary">目前為自訂組合；選擇預設可一鍵重設下方隔離項目。</string>
     <string name="jail_group_files">檔案</string>
     <string name="jail_group_personal">個人資料</string>
     <string name="jail_group_sensors">位置與感測器</string>

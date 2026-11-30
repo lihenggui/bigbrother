@@ -95,6 +95,7 @@ fun JailSettingsScreen(
         onSetOn = viewModel::setOn,
         onChoose = viewModel::choose,
         onSetAutoIsolate = viewModel::setAutoIsolate,
+        onSelectPreset = viewModel::applyPreset,
         onReleaseAll = viewModel::releaseAll,
         onErrorDismiss = viewModel::dismissError,
         onAllowNetwork = viewModel::setNetworkAllowed,
@@ -117,6 +118,7 @@ internal fun JailSettingsScreen(
     onErrorDismiss: () -> Unit,
     onAllowNetwork: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    onSelectPreset: (GlobalPreset) -> Unit = {},
     onOpenReleasedStorage: () -> Unit = {},
 ) {
     val snackbar = remember { SnackbarHostState() }
@@ -164,6 +166,7 @@ internal fun JailSettingsScreen(
                         onSetOn = onSetOn,
                         onChoose = onChoose,
                         onSetAutoIsolate = onSetAutoIsolate,
+                        onSelectPreset = onSelectPreset,
                         onAllowNetwork = onAllowNetwork,
                         onOpenReleasedStorage = onOpenReleasedStorage,
                         onConfirmRelease = { confirming = true },
@@ -194,6 +197,7 @@ private fun JailSettingsList(
     onSetOn: (SandboxItem, Boolean) -> Unit,
     onChoose: (SandboxItem, SandboxMode) -> Unit,
     onSetAutoIsolate: (Boolean) -> Unit,
+    onSelectPreset: (GlobalPreset) -> Unit,
     onAllowNetwork: (Boolean) -> Unit,
     onOpenReleasedStorage: () -> Unit,
     onConfirmRelease: () -> Unit,
@@ -211,7 +215,7 @@ private fun JailSettingsList(
         ),
         verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
     ) {
-        globalItemsSection(state, global, expanded, onExpand, onSetOn, onChoose, onSetAutoIsolate, onAllowNetwork)
+        globalItemsSection(state, global, expanded, onExpand, onSetOn, onChoose, onSetAutoIsolate, onSelectPreset, onAllowNetwork)
         val holdNeeded = SandboxItem.entries.any { it != SandboxItem.NETWORK_RECORD && (global[it] ?: it.default).isOn }
         statusSection(state, holdNeeded, onOpenReleasedStorage, onConfirmRelease)
     }
@@ -225,6 +229,7 @@ private fun LazyListScope.globalItemsSection(
     onSetOn: (SandboxItem, Boolean) -> Unit,
     onChoose: (SandboxItem, SandboxMode) -> Unit,
     onSetAutoIsolate: (Boolean) -> Unit,
+    onSelectPreset: (GlobalPreset) -> Unit,
     onAllowNetwork: (Boolean) -> Unit,
 ) {
     item(key = "auto_isolate", contentType = "switch") {
@@ -234,8 +239,16 @@ private fun LazyListScope.globalItemsSection(
             checked = state.autoIsolate,
             onCheckedChange = onSetAutoIsolate,
             leadingContent = { ShapedIcon(Icons.Outlined.InstallMobile) },
-            modifier = Modifier.animatedRow(this, MaterialTheme.motionScheme).padding(top = 8.dp, bottom = 16.dp),
+            modifier = Modifier.animatedRow(this, MaterialTheme.motionScheme).padding(top = 8.dp, bottom = 12.dp),
             showThumbIcon = true,
+        )
+    }
+    item(key = "preset", contentType = "preset") {
+        GlobalPresetCard(
+            active = matchingGlobalPreset(global),
+            applying = state.applyingPreset,
+            onSelect = onSelectPreset,
+            modifier = Modifier.animatedRow(this, MaterialTheme.motionScheme).padding(bottom = 16.dp),
         )
     }
     item(key = "summary", contentType = "note") { Note(stringResource(R.string.jail_items_summary), Modifier.animatedRow(this, MaterialTheme.motionScheme)) }

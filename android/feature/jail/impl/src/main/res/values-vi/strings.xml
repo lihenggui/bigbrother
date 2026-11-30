@@ -93,6 +93,16 @@
     <string name="jail_settings_subtitle">Dành cho các ứng dụng bị cách ly không có cài đặt riêng</string>
     <string name="jail_auto_isolate">Cách ly các ứng dụng mới cài đặt</string>
     <string name="jail_auto_isolate_summary">Sử dụng các cài đặt bên dưới để cài đặt trong tương lai</string>
+    <string name="jail_section_newly_isolated">Mới cách ly</string>
+    <string name="jail_auto_isolated_age">Tự động cách ly · %1$s</string>
+    <string name="jail_summary_auto_isolate">Đang bật tự động cách ly</string>
+    <string name="jail_preset_title">Chế độ mặc định</string>
+    <string name="jail_preset_balanced">Cân bằng</string>
+    <string name="jail_preset_strict">Nghiêm ngặt</string>
+    <string name="jail_preset_balanced_summary">Đặt máy ảnh, micrô và vị trí ở mức chỉ khi đang dùng, phương tiện ở ảnh và video đã chọn, và các mục khác bên dưới ở mức cách ly. Quyền truy cập mạng giữ nguyên.</string>
+    <string name="jail_preset_balanced_summary_legacy">Đặt máy ảnh, micrô và vị trí ở mức chỉ khi đang dùng, và các mục khác bên dưới ở mức cách ly. Quyền truy cập mạng giữ nguyên.</string>
+    <string name="jail_preset_strict_summary">Đặt mọi mục bên dưới về mức mặc định nghiêm ngặt nhất. Quyền truy cập mạng giữ nguyên.</string>
+    <string name="jail_preset_custom_summary">Tùy chỉnh riêng. Chọn một chế độ để đặt lại toàn bộ các mục bên dưới.</string>
     <string name="jail_group_files">Tệp</string>
     <string name="jail_group_personal">Dữ liệu cá nhân</string>
     <string name="jail_group_sensors">Vị trí và cảm biến</string>

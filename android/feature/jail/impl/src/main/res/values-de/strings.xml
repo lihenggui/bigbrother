@@ -98,6 +98,16 @@
     <string name="jail_settings_subtitle">Für isolierte Apps ohne eigene Einstellung</string>
     <string name="jail_auto_isolate">Neu installierte Apps isolieren</string>
     <string name="jail_auto_isolate_summary">Verwenden Sie die folgenden Einstellungen für zukünftige Installationen</string>
+    <string name="jail_section_newly_isolated">Neu isoliert</string>
+    <string name="jail_auto_isolated_age">Automatisch isoliert · %1$s</string>
+    <string name="jail_summary_auto_isolate">Auto-Isolation aktiv</string>
+    <string name="jail_preset_title">Standard-Voreinstellung</string>
+    <string name="jail_preset_balanced">Ausgewogen</string>
+    <string name="jail_preset_strict">Streng</string>
+    <string name="jail_preset_balanced_summary">Stellt Kamera, Mikrofon und Standort auf Nutzung im Vordergrund, Medien auf ausgewählte Fotos und Videos und übrige Punkte unten auf isoliert. Netzwerkzugriff bleibt unverändert.</string>
+    <string name="jail_preset_balanced_summary_legacy">Stellt Kamera, Mikrofon und Standort auf Nutzung im Vordergrund und übrige Punkte unten auf isoliert. Netzwerkzugriff bleibt unverändert.</string>
+    <string name="jail_preset_strict_summary">Stellt jeden Punkt unten auf die strengste Voreinstellung. Netzwerkzugriff bleibt unverändert.</string>
+    <string name="jail_preset_custom_summary">Benutzerdefinierte Auswahl. Wähle eine Voreinstellung, um alle Punkte unten zurückzusetzen.</string>
     <string name="jail_group_files">Dateien</string>
     <string name="jail_group_personal">Persönliche Daten</string>
     <string name="jail_group_sensors">Standort und Sensoren</string>

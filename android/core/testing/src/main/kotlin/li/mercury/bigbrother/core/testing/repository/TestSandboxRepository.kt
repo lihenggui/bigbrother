@@ -63,6 +63,7 @@ class TestSandboxRepository(
     val isolated = mutableListOf<String>()
     val released = mutableListOf<String>()
     val releaseGuards = mutableListOf<Pair<Int?, String?>>()
+    val setGlobalCalls = mutableListOf<Map<SandboxItem, SandboxMode>>()
 
     private val globalModes = global.toMutableMap()
     private val stored = apps.toMutableList()
@@ -106,7 +107,7 @@ class TestSandboxRepository(
         isolated += packageName
         val index = stored.indexOfFirst { it.packageName == packageName }
         if (index >= 0) {
-            stored[index] = stored[index].copy(enabled = true)
+            stored[index] = stored[index].copy(enabled = true, autoIsolatedAt = null)
         } else {
             stored += SandboxedApp(FIRST_APPLICATION_UID + stored.size, packageName, true, 0, emptyMap(), emptyMap())
         }
@@ -137,7 +138,7 @@ class TestSandboxRepository(
         }
         released += packageName
         releaseGuards += uid to installId
-        stored.replaceAll { if (it.packageName == packageName) it.copy(enabled = false) else it }
+        stored.replaceAll { if (it.packageName == packageName) it.copy(enabled = false, autoIsolatedAt = null) else it }
         if (refresh) refreshAfterChange()
     }
 
@@ -167,6 +168,7 @@ class TestSandboxRepository(
 
     override suspend fun setGlobal(changes: Map<SandboxItem, SandboxMode>) {
         check()
+        setGlobalCalls += changes
         globalModes += changes
         refreshAfterChange()
     }

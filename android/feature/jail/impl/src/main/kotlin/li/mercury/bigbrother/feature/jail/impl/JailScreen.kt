@@ -55,6 +55,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -68,6 +69,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.delay
 import li.mercury.bigbrother.core.designsystem.component.BigBrotherLoadingIndicator
 import li.mercury.bigbrother.core.designsystem.component.BigBrotherPullToRefreshBox
 import li.mercury.bigbrother.core.designsystem.component.ShapedIcon
@@ -81,6 +83,7 @@ import li.mercury.bigbrother.core.ui.ContentKind
 import li.mercury.bigbrother.core.ui.FadeThrough
 import li.mercury.bigbrother.core.ui.LoadFailureMessage
 import li.mercury.bigbrother.core.ui.LocalShowsDetailBesideList
+import li.mercury.bigbrother.core.ui.LocalWallClock
 import li.mercury.bigbrother.core.ui.Pop
 import li.mercury.bigbrother.core.ui.SectionHeader
 import li.mercury.bigbrother.core.ui.animatedRow
@@ -88,6 +91,7 @@ import li.mercury.bigbrother.core.ui.appLabelArgument
 import li.mercury.bigbrother.core.ui.appLabelStyle
 import li.mercury.bigbrother.core.ui.appNameWithUser
 import li.mercury.bigbrother.core.ui.failureReason
+import li.mercury.bigbrother.core.ui.relativeTime
 import li.mercury.bigbrother.core.ui.R as UiR
 
 /**
@@ -207,6 +211,21 @@ private fun JailList(
     onAdd: () -> Unit,
 ) {
     val beside = LocalShowsDetailBesideList.current
+    val clock = LocalWallClock.current
+    var tick by remember(clock) { mutableIntStateOf(0) }
+    val nowMillis = remember(clock, apps, tick) { clock.millis() }
+    val nowSeconds = nowMillis / 1_000L
+    val (newlyIsolated, otherIsolated) = remember(apps, nowSeconds) {
+        val (fresh, rest) = apps.partition { it.isNewlyAutoIsolated(nowSeconds) }
+        fresh.sortedWith(compareByDescending<IsolatedApp> { it.app.autoIsolatedAt ?: Long.MIN_VALUE }.thenBy { it.name }) to rest
+    }
+    LaunchedEffect(newlyIsolated, clock) {
+        if (newlyIsolated.isEmpty()) return@LaunchedEffect
+        while (true) {
+            delay(60_000L)
+            tick++
+        }
+    }
     val effectiveGlobal = remember(state.global) {
         SandboxItem.entries.associateWith { state.global[it] ?: it.default }
     }
@@ -225,28 +244,30 @@ private fun JailList(
         if (apps.isEmpty()) {
             item(key = "empty", contentType = "empty") { EmptyJail(onAdd, Modifier.animatedRow(this, MaterialTheme.motionScheme)) }
         } else {
-            item(key = "isolated", contentType = "section") {
-                SectionHeader(stringResource(R.string.jail_section_isolated), Modifier.animatedRow(this, MaterialTheme.motionScheme), trailing = apps.size.toString())
+            if (newlyIsolated.isNotEmpty()) {
+                item(key = "newly_isolated", contentType = "section") {
+                    SectionHeader(stringResource(R.string.jail_section_newly_isolated), Modifier.animatedRow(this, MaterialTheme.motionScheme), trailing = newlyIsolated.size.toString())
+                }
+                isolatedAppRows(newlyIsolated, beside, selectedUid, nowMillis, showAutoAge = true, onOpenApp = onOpenApp)
             }
-            itemsIndexed(apps, key = { _, app -> app.app.uid }, contentType = { _, _ -> "isolated-app" }) { index, app ->
-                LinkRow(
-                    title = appNameWithUser(app.name, app.otherUser, app.app.packageName),
-                    titleStyle = { appLabelStyle(app.name, app.app.packageName, app.otherUser) },
-                    supporting = itemsSummary(app.app.items),
-                    onClick = { onOpenApp(app) },
-                    index = index,
-                    count = apps.size,
-                    leading = { IsolatedAppIcon(app.info, app.name) },
-                    selected = if (beside) app.app.uid == selectedUid else null,
-                    modifier = Modifier.animatedRow(this, MaterialTheme.motionScheme),
-                )
+            if (otherIsolated.isNotEmpty()) {
+                item(key = "isolated", contentType = "section") {
+                    SectionHeader(stringResource(R.string.jail_section_isolated), Modifier.animatedRow(this, MaterialTheme.motionScheme), trailing = otherIsolated.size.toString())
+                }
+                isolatedAppRows(otherIsolated, beside, selectedUid, nowMillis, showAutoAge = false, onOpenApp = onOpenApp)
             }
         }
         item(key = "settings", contentType = "section") { SectionHeader(stringResource(R.string.jail_section_settings), Modifier.animatedRow(this, MaterialTheme.motionScheme)) }
         item(key = "global", contentType = "link") {
+            val globalSummary = itemsSummary(effectiveGlobal)
+            val supporting = if (state.autoIsolate) {
+                listOf(globalSummary, stringResource(R.string.jail_summary_auto_isolate)).joinToString(stringResource(R.string.jail_summary_separator))
+            } else {
+                globalSummary
+            }
             LinkRow(
                 title = stringResource(R.string.jail_global_settings),
-                supporting = itemsSummary(effectiveGlobal),
+                supporting = supporting,
                 onClick = onOpenSettings,
                 index = 0,
                 count = 1,
@@ -255,6 +276,38 @@ private fun JailList(
                 selected = if (beside) settingsSelected else null,
             )
         }
+    }
+}
+
+private fun androidx.compose.foundation.lazy.LazyListScope.isolatedAppRows(
+    apps: List<IsolatedApp>,
+    beside: Boolean,
+    selectedUid: Int?,
+    nowMillis: Long,
+    showAutoAge: Boolean,
+    onOpenApp: (IsolatedApp) -> Unit,
+) {
+    itemsIndexed(apps, key = { _, app -> app.app.uid }, contentType = { _, _ -> "isolated-app" }) { index, app ->
+        val summary = itemsSummary(app.app.items)
+        val supporting = if (showAutoAge && app.app.autoIsolatedAt != null) {
+            listOf(
+                stringResource(R.string.jail_auto_isolated_age, relativeTime(app.app.autoIsolatedAt!!, nowMillis)),
+                summary,
+            ).joinToString(stringResource(R.string.jail_summary_separator))
+        } else {
+            summary
+        }
+        LinkRow(
+            title = appNameWithUser(app.name, app.otherUser, app.app.packageName),
+            titleStyle = { appLabelStyle(app.name, app.app.packageName, app.otherUser) },
+            supporting = supporting,
+            onClick = { onOpenApp(app) },
+            index = index,
+            count = apps.size,
+            leading = { IsolatedAppIcon(app.info, app.name) },
+            selected = if (beside) app.app.uid == selectedUid else null,
+            modifier = Modifier.animatedRow(this, MaterialTheme.motionScheme),
+        )
     }
 }
 

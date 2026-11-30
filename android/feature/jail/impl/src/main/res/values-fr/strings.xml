@@ -103,6 +103,16 @@
     <string name="jail_settings_subtitle">Pour les applications isolées sans leur propre paramètre</string>
     <string name="jail_auto_isolate">Isoler les applications nouvellement installées</string>
     <string name="jail_auto_isolate_summary">Utilisez les paramètres ci-dessous pour les futures installations</string>
+    <string name="jail_section_newly_isolated">Récemment isolées</string>
+    <string name="jail_auto_isolated_age">Isolée automatiquement · %1$s</string>
+    <string name="jail_summary_auto_isolate">Isolation auto activée</string>
+    <string name="jail_preset_title">Préréglage par défaut</string>
+    <string name="jail_preset_balanced">Équilibré</string>
+    <string name="jail_preset_strict">Strict</string>
+    <string name="jail_preset_balanced_summary">Règle l\'appareil photo, le micro et la position sur l\'utilisation active, les médias sur les photos et vidéos sélectionnées et les autres éléments ci-dessous sur isolés. L\'accès réseau reste inchangé.</string>
+    <string name="jail_preset_balanced_summary_legacy">Règle l\'appareil photo, le micro et la position sur l\'utilisation active et les autres éléments ci-dessous sur isolés. L\'accès réseau reste inchangé.</string>
+    <string name="jail_preset_strict_summary">Règle chaque élément ci-dessous sur sa valeur par défaut la plus stricte. L\'accès réseau reste inchangé.</string>
+    <string name="jail_preset_custom_summary">Sélection personnalisée. Choisissez un préréglage pour réinitialiser tous les éléments ci-dessous.</string>
     <string name="jail_group_files">Fichiers</string>
     <string name="jail_group_personal">Données personnelles</string>
     <string name="jail_group_sensors">Localisation et capteurs</string>

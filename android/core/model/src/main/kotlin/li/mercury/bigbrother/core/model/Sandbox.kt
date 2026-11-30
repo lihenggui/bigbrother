@@ -243,6 +243,8 @@ data class SandboxedApp(
     val hookHealth: Map<SandboxPart, SandboxHookState> = emptyMap(),
     /** Installation cookie for this sandbox entry, used to guard release and storage actions. */
     val installId: String = "",
+    /** When auto-isolation put this app in Jail, in seconds since the epoch; null for manually added apps. */
+    val autoIsolatedAt: Long? = null,
 ) {
     val userId: Int get() = userIdOf(uid)
 

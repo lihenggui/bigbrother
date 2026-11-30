@@ -458,6 +458,7 @@ internal fun SandboxWarningCard(title: String, body: String, modifier: Modifier 
 internal fun itemsSummary(items: Map<SandboxItem, SandboxMode>): String {
     val off = ITEM_ORDER.filter { items[it] == SandboxMode.OFF }
     val isolation = when {
+        off.isEmpty() && matchingGlobalPreset(items) == GlobalPreset.BALANCED -> stringResource(R.string.jail_preset_balanced)
         off.isEmpty() -> stringResource(R.string.jail_all_items_on)
         off.size == ITEM_ORDER.size -> stringResource(R.string.jail_no_items_on)
         else -> stringResource(R.string.jail_items_off, off.map { stringResource(it.title) }.joinToString(stringResource(R.string.jail_list_separator)))

@@ -121,6 +121,16 @@ class BbdSandboxTest {
     }
 
     @Test
+    fun givenSandboxListWithAutoIsolatedTimestamp_whenRead_thenParsesOptionalTimestamp() = runTest {
+        val listJson = JSONObject(bbdFixture("sandbox-apps"))
+        listJson.getJSONArray("apps").getJSONObject(0).put("auto_isolated_at", 1_700_005_000L)
+
+        val app = RootShellBbdDataSource(TestBbdRootShell(listJson.toString()), Dispatchers.Unconfined).listSandboxApps().single()
+
+        assertEquals(1_700_005_000L, app.asExternalModel().autoIsolatedAt)
+    }
+
+    @Test
     fun givenSandboxMutations_whenRun_thenKeepsSubcommandsAndFlags() = runTest {
         val shell = TestBbdRootShell("")
         val source = RootShellBbdDataSource(shell, Dispatchers.Unconfined)

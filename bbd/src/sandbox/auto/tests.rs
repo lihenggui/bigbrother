@@ -1032,3 +1032,57 @@ fn a_package_that_moves_during_classification_is_left_for_the_next_scan() {
     sandbox.isolate_new(&f.writer, &mut f.packages);
     assert_eq!(sandboxed(&sandbox), [10231]);
 }
+
+#[test]
+fn auto_isolated_timestamp_is_reported_only_for_auto_enabled_apps() {
+    let mut f = Fixture::new("auto-isolated-timestamp");
+    let mut sandbox = f.sandbox();
+    sandbox.set_auto(&f.writer, &mut f.packages, true).unwrap();
+    f.list(&[
+        "com.example.old 10200 0 /d default:targetSdkVersion=34 none 0 1 1 com.android.vending",
+        NEW,
+    ]);
+    f.install(0, "com.example.new");
+
+    let list_json = |sandbox: &mut Sandbox, f: &mut Fixture| -> serde_json::Value {
+        serde_json::from_str(&sandbox.answer(
+            r#"{"cmd":"sandbox.list"}"#,
+            &f.writer,
+            &mut f.packages,
+        ))
+        .unwrap()
+    };
+    let auto_ts = |json: &serde_json::Value, uid: u64| -> Option<i64> {
+        json["apps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|app| app["uid"].as_u64() == Some(uid))
+            .and_then(|app| app.get("auto_isolated_at"))
+            .and_then(|v| v.as_i64())
+    };
+
+    sandbox.isolate_new(&f.writer, &mut f.packages);
+    let listed = list_json(&mut sandbox, &mut f);
+    assert!(auto_ts(&listed, 10230).is_some());
+
+    // Manually enabling an existing app sets no auto_isolated_at.
+    sandbox
+        .enable(&f.writer, &mut f.packages, "com.example.old", 0, 5000)
+        .unwrap();
+    let listed = list_json(&mut sandbox, &mut f);
+    assert_eq!(auto_ts(&listed, 10200), None);
+
+    // Disabling and manually re-enabling clears auto_isolated_at.
+    sandbox
+        .disable(&f.writer, &mut f.packages, "com.example.new", 0)
+        .unwrap();
+    let listed = list_json(&mut sandbox, &mut f);
+    assert_eq!(auto_ts(&listed, 10230), None);
+
+    sandbox
+        .enable(&f.writer, &mut f.packages, "com.example.new", 0, 6000)
+        .unwrap();
+    let listed = list_json(&mut sandbox, &mut f);
+    assert_eq!(auto_ts(&listed, 10230), None);
+}

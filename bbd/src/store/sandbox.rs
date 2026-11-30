@@ -12,7 +12,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use rusqlite::{Connection, OptionalExtension as _, Transaction, TransactionBehavior, params};
 
@@ -62,6 +62,7 @@ impl Writer {
         )?;
         if !entry.enabled {
             Self::clear_sandbox_session(tx, entry.uid)?;
+            Self::clear_sandbox_auto_added(tx, entry.uid)?;
         }
         Ok(())
     }
@@ -79,6 +80,27 @@ impl Writer {
         tx.execute(
             "DELETE FROM meta WHERE key = ?1",
             params![sandbox_session_key(uid)],
+        )?;
+        Ok(())
+    }
+
+    fn write_sandbox_auto_added(
+        tx: &Transaction<'_>,
+        uid: u32,
+        started: i64,
+    ) -> anyhow::Result<()> {
+        tx.execute(
+            "INSERT INTO meta (key, value) VALUES (?1, ?2)
+             ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+            params![sandbox_auto_added_key(uid), started],
+        )?;
+        Ok(())
+    }
+
+    fn clear_sandbox_auto_added(tx: &Transaction<'_>, uid: u32) -> anyhow::Result<()> {
+        tx.execute(
+            "DELETE FROM meta WHERE key = ?1",
+            params![sandbox_auto_added_key(uid)],
         )?;
         Ok(())
     }
@@ -145,21 +167,46 @@ impl Writer {
         Ok(())
     }
 
-    /// Commit an enabled sandbox entry together with its Jail session start
-    /// and package aliases in one transaction.
+    /// Commit an enabled sandbox entry together with its Jail session start,
+    /// package aliases, and whether auto-isolation placed it in Jail.
     pub fn commit_sandbox_enable(
         &self,
         entry: &SandboxEntry,
         started: i64,
         packages: &[String],
+        auto_isolated: bool,
     ) -> anyhow::Result<()> {
         self.write_sandbox(|tx| {
             Self::write_sandbox_entry(tx, entry)?;
             Self::write_sandbox_session(tx, entry.uid, started)?;
+            if auto_isolated {
+                Self::write_sandbox_auto_added(tx, entry.uid, started)?;
+            } else {
+                Self::clear_sandbox_auto_added(tx, entry.uid)?;
+            }
             Self::write_sandbox_packages(tx, entry.uid, packages)?;
             Self::delete_appops_undo(tx, entry.uid)?;
             Ok(())
         })
+    }
+
+    /// Timestamps at which auto-isolation placed currently-marked UIDs in Jail.
+    pub fn sandbox_auto_isolated_times(&self) -> anyhow::Result<BTreeMap<u32, i64>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT key, value FROM meta WHERE key LIKE 'sandbox_auto_added:%'")?;
+        let mut times = BTreeMap::new();
+        let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))?;
+        for row in rows {
+            let (key, value) = row?;
+            if let Some(uid) = key
+                .strip_prefix(SANDBOX_AUTO_ADDED_PREFIX)
+                .and_then(|rest| rest.parse::<u32>().ok())
+            {
+                times.insert(uid, value);
+            }
+        }
+        Ok(times)
     }
 
     /// The committed settings and recovery records cross the commit point together.
@@ -378,6 +425,13 @@ const SANDBOX_AUTO: &str = "sandbox_auto";
 /// The `meta` key holding when `uid` entered its current Jail session.
 fn sandbox_session_key(uid: u32) -> String {
     format!("sandbox_session:{uid}")
+}
+
+/// The `meta` key prefix holding when auto-isolation put `uid` in Jail.
+const SANDBOX_AUTO_ADDED_PREFIX: &str = "sandbox_auto_added:";
+
+fn sandbox_auto_added_key(uid: u32) -> String {
+    format!("{SANDBOX_AUTO_ADDED_PREFIX}{uid}")
 }
 
 impl Writer {

@@ -16,11 +16,14 @@
 
 package li.mercury.bigbrother.feature.jail.impl
 
+import android.os.Build
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import li.mercury.bigbrother.core.data.RecordsException
+import li.mercury.bigbrother.core.data.repository.SandboxRepository
 import li.mercury.bigbrother.core.domain.GetAppVisibilityUseCase
 import li.mercury.bigbrother.core.model.AppIconSource
 import li.mercury.bigbrother.core.model.AppInfo
@@ -107,6 +110,82 @@ class JailSettingsViewModelTest {
 
         viewModel.choose(SandboxItem.STORAGE, SandboxMode.SELECTED_PHOTOS)
         assertEquals(SandboxMode.SELECTED_PHOTOS, viewModel.uiState.value.global?.get(SandboxItem.STORAGE))
+    }
+
+    @Test
+    fun givenStrictDefaults_whenBalancedPresetApplied_thenUpdatesChangedItemsAtomicallyAndLeavesNetworkAlone() = runTest {
+        sandboxRepository.setGlobal(mapOf(SandboxItem.NETWORK to SandboxMode.ON))
+        sandboxRepository.setGlobalCalls.clear()
+        val viewModel = viewModel()
+
+        viewModel.applyPreset(GlobalPreset.BALANCED, sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+
+        assertEquals(
+            listOf(
+                mapOf(
+                    SandboxItem.STORAGE to SandboxMode.SELECTED_PHOTOS,
+                    SandboxItem.LOCATION to SandboxMode.FOREGROUND,
+                    SandboxItem.CAMERA to SandboxMode.FOREGROUND,
+                    SandboxItem.MICROPHONE to SandboxMode.FOREGROUND,
+                ),
+            ),
+            sandboxRepository.setGlobalCalls,
+        )
+        assertEquals(SandboxMode.ON, viewModel.uiState.value.global?.get(SandboxItem.NETWORK))
+        assertFalse(viewModel.uiState.value.applyingPreset)
+
+        // Re-applying the active preset performs no additional root call.
+        viewModel.applyPreset(GlobalPreset.BALANCED, sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+        assertEquals(1, sandboxRepository.setGlobalCalls.size)
+
+        viewModel.applyPreset(GlobalPreset.STRICT, sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+        assertEquals(2, sandboxRepository.setGlobalCalls.size)
+        assertEquals(SandboxMode.ON, viewModel.uiState.value.global?.get(SandboxItem.STORAGE))
+        assertEquals(SandboxMode.ON, viewModel.uiState.value.global?.get(SandboxItem.CAMERA))
+        assertEquals(SandboxMode.ON, viewModel.uiState.value.global?.get(SandboxItem.NETWORK))
+    }
+
+    @Test
+    fun givenPresetWriteFailure_whenBalancedApplied_thenSurfacesErrorAndClearsApplyingFlag() = runTest {
+        val viewModel = viewModel()
+        sandboxRepository.failure = RecordsException.CommandFailed()
+
+        viewModel.applyPreset(GlobalPreset.BALANCED, sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+
+        assertFalse(viewModel.uiState.value.applyingPreset)
+        assertEquals(LoadFailure.Operation.COMMAND_FAILED, viewModel.uiState.value.error)
+    }
+
+    @Test
+    fun givenInFlightGlobalWrite_whenPresetApplied_thenComputesDiffAfterPreviousWriteCompletes() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val gatedRepo = object : SandboxRepository by sandboxRepository {
+            var blockNext = false
+            override suspend fun setGlobal(changes: Map<SandboxItem, SandboxMode>) {
+                if (blockNext) {
+                    blockNext = false
+                    gate.await()
+                }
+                sandboxRepository.setGlobal(changes)
+            }
+        }
+        val viewModel = JailSettingsViewModel(
+            gatedRepo,
+            storageRepository,
+            appInfoRepository,
+            GetAppVisibilityUseCase(userDataRepository, ownPackage = "li.mercury.bigbrother"),
+        )
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+        viewModel.refresh()
+
+        gatedRepo.blockNext = true
+        viewModel.setOn(SandboxItem.CONTACTS, on = false)
+        viewModel.applyPreset(GlobalPreset.STRICT, sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+
+        gate.complete(Unit)
+
+        assertEquals(SandboxMode.ON, viewModel.uiState.value.global?.get(SandboxItem.CONTACTS))
+        assertFalse(viewModel.uiState.value.applyingPreset)
     }
 
     @Test

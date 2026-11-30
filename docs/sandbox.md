@@ -167,7 +167,9 @@ $bbd sandbox auto on    # or off; without an argument, says which it is
   update adds, are never put in.
 - An app installed afterwards is put in for each user it is installed for,
   and for a user it is installed for later. Each is put in once: an app taken
-  out of the sandbox stays out.
+  out of the sandbox stays out. `bbd sandbox list --json` reports when
+  auto-isolation put an enabled app in the sandbox as `auto_isolated_at`
+  (omitted for apps added manually or disabled).
 - An update is not a new app. An app uninstalled and installed again is.
   Packages that share an app id count as one app, for as long as any of
   them is installed. A replacement installation gets its own entry even

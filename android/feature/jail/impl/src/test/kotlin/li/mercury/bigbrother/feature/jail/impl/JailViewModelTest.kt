@@ -64,6 +64,31 @@ class JailViewModelTest {
 
         assertEquals(listOf("Arctic Weather", "Notes"), viewModel.uiState.value.apps?.map { it.name })
         assertNotNull(viewModel.uiState.value.status)
+        assertEquals(false, viewModel.uiState.value.autoIsolate)
+    }
+
+    @Test
+    fun givenAutoIsolateEnabled_whenRefreshed_thenExposesAutoIsolateState() = runTest {
+        val repository = TestSandboxRepository(autoIsolate = true)
+        val viewModel = viewModel(repository)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+
+        viewModel.refresh()
+
+        assertEquals(true, viewModel.uiState.value.autoIsolate)
+    }
+
+    @Test
+    fun givenAutoIsolatedTimestamp_whenCheckedAgainstWindow_thenRespects24hAndClockSkew() {
+        val now = 1_700_100_000L
+        fun appWith(at: Long?) = IsolatedApp(sandboxed(10156, "com.example.notes", enabled = true).copy(autoIsolatedAt = at), info = null)
+
+        assertEquals(false, appWith(null).isNewlyAutoIsolated(now))
+        assertEquals(true, appWith(now - 60L).isNewlyAutoIsolated(now))
+        assertEquals(true, appWith(now + NEWLY_ISOLATED_FUTURE_SKEW_SECONDS).isNewlyAutoIsolated(now))
+        assertEquals(false, appWith(now + NEWLY_ISOLATED_FUTURE_SKEW_SECONDS + 1L).isNewlyAutoIsolated(now))
+        assertEquals(true, appWith(now - NEWLY_ISOLATED_WINDOW_SECONDS + 1L).isNewlyAutoIsolated(now))
+        assertEquals(false, appWith(now - NEWLY_ISOLATED_WINDOW_SECONDS).isNewlyAutoIsolated(now))
     }
 
     @Test

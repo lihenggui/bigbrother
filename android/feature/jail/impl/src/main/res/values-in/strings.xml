@@ -93,6 +93,16 @@
     <string name="jail_settings_subtitle">Untuk aplikasi terisolasi tanpa setelannya sendiri</string>
     <string name="jail_auto_isolate">Isolasi aplikasi yang baru diinstal</string>
     <string name="jail_auto_isolate_summary">Gunakan setelan di bawah untuk aplikasi yang dipasang nanti</string>
+    <string name="jail_section_newly_isolated">Baru diisolasi</string>
+    <string name="jail_auto_isolated_age">Diisolasi otomatis · %1$s</string>
+    <string name="jail_summary_auto_isolate">Isolasi otomatis aktif</string>
+    <string name="jail_preset_title">Preset bawaan</string>
+    <string name="jail_preset_balanced">Seimbang</string>
+    <string name="jail_preset_strict">Ketat</string>
+    <string name="jail_preset_balanced_summary">Mengatur kamera, mikrofon, dan lokasi ke hanya saat digunakan, media ke foto dan video terpilih, serta item lain di bawah ke terisolasi. Akses jaringan tetap sama.</string>
+    <string name="jail_preset_balanced_summary_legacy">Mengatur kamera, mikrofon, dan lokasi ke hanya saat digunakan, serta item lain di bawah ke terisolasi. Akses jaringan tetap sama.</string>
+    <string name="jail_preset_strict_summary">Mengatur setiap item di bawah ke bawaan paling ketat. Akses jaringan tetap sama.</string>
+    <string name="jail_preset_custom_summary">Pilihan kustom. Pilih preset untuk mengatur ulang semua item di bawah.</string>
     <string name="jail_group_files">File</string>
     <string name="jail_group_personal">Data pribadi</string>
     <string name="jail_group_sensors">Lokasi dan sensor</string>

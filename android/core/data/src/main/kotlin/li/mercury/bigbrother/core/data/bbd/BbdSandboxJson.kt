@@ -61,6 +61,7 @@ internal fun JSONObject.toBbdSandboxedApp(hookHealth: Map<SandboxPart, SandboxHo
     nameRulesNotInEffect = optInt("name_rules_not_in_effect"),
     recordingSince = if (isNull("recording_since")) null else getLong("recording_since"),
     installId = optString("install_id"),
+    autoIsolatedAt = if (isNull("auto_isolated_at")) null else getLong("auto_isolated_at"),
 )
 
 internal fun JSONObject?.toHookHealth(): Map<SandboxPart, SandboxHookState> = this?.keys()?.asSequence()?.mapNotNull { key ->
