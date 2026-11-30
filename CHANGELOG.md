@@ -2,6 +2,44 @@
 
 ## [Unreleased]
 
+## [v0.6.0] - 2026-11-30
+
+### Added
+
+- Eleven new languages — Traditional Chinese, Russian, Spanish, Brazilian
+  Portuguese, Indonesian, Vietnamese, Turkish, Japanese, Korean, German and
+  French — bringing the app and store listings to 13 shipped languages, with
+  locale-aware time and size formatting, left-to-right isolation for technical
+  values, and automated translation completeness checks.
+- Browse, export, move and clear files inside apps' isolated storage from
+  Jail and via `bbd sandbox storage list|export|clear`, with crash-safe
+  `fsync`-before-remove moves, MediaStore indexing on exported roots, and
+  recovery for retired or uninstalled apps.
+- Show recent access activity per Jail item (`bbd sandbox recent`), and watch
+  nearby-device ops (`bluetooth_scan`, `bluetooth_connect`,
+  `nearby_wifi_devices`) and Android 16 body-sensor ops (`read_heart_rate`,
+  `read_skin_temperature`, `read_oxygen_saturation`).
+- Add a **Selected photos and videos** (`selected_photos`) mode for Jail
+  storage on Android 14+ (API 34+), allowing access to photos and videos
+  chosen in the system picker while keeping storage mounts, persisted URI
+  grant withholding and broad media restrictions active, with live switching.
+- Add **Balanced** and **Strict** global Jail presets and highlight apps
+  auto-isolated within the last 24 hours at the top of Jail.
+- Publish both `big_brother-<version>.apk` and
+  `big_brother-<version>.apk.zip` (identical signed bytes) in GitHub
+  Releases, both covered by SHA-256 checksums and build provenance
+  attestations.
+
+### Changed
+
+- Reorganize user and internal documentation around current recording and
+  Jail features.
+- Skip permission-matrix emulator shards for Android app-only pull requests
+  in CI.
+- Update dependencies (`clap` 4.6.10, Gradle 9.9.3, Android Gradle plugin
+  9.5.3, Android Lint 32.5.3) and group `com.android.test` and
+  `com.android.tools.lint*` under `agp` in Dependabot.
+
 ## [v0.5.0] - 2026-11-26
 
 ### Added
@@ -146,7 +184,8 @@
   as an APK.
 - Update the installed module from the app without rebooting.
 
-[Unreleased]: https://github.com/lihenggui/bigbrother/compare/v0.5.0...main
+[Unreleased]: https://github.com/lihenggui/bigbrother/compare/v0.6.0...main
+[v0.6.0]: https://github.com/lihenggui/bigbrother/compare/v0.5.0...v0.6.0
 [v0.5.0]: https://github.com/lihenggui/bigbrother/compare/v0.4.2...v0.5.0
 [v0.4.2]: https://github.com/lihenggui/bigbrother/compare/v0.4.1...v0.4.2
 [v0.4.1]: https://github.com/lihenggui/bigbrother/compare/v0.4.0...v0.4.1
