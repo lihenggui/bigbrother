@@ -162,10 +162,9 @@ class JailSettingsViewModel @Inject constructor(
             load.update { it.copy(applyingPreset = true) }
             val succeeded = try {
                 mutationMutex.withLock {
-                    val current = sandboxRepository.global.value ?: return@withLock false
-                    val changes = preset.changesFrom(current, sdkInt)
-                    if (changes.isEmpty()) return@withLock false
-                    sandboxRepository.setGlobal(changes)
+                    // Send the full preset map so the daemon diffs against its authoritative
+                    // settings even if the cached global map became stale via CLI changes.
+                    sandboxRepository.setGlobal(preset.modes(sdkInt))
                     true
                 }
             } catch (e: RecordsException) {

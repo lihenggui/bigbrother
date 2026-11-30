@@ -63,28 +63,4 @@ class GlobalPresetsTest {
         val custom = balanced + (SandboxItem.CONTACTS to SandboxMode.OFF)
         assertNull(matchingGlobalPreset(custom, Build.VERSION_CODES.UPSIDE_DOWN_CAKE))
     }
-
-    @Test
-    fun givenStrictDefaults_whenDiffComputedForBalanced_thenIncludesOnlyChangedItems() {
-        val strict = SandboxItem.entries.associateWith { it.default }
-
-        assertEquals(
-            mapOf(
-                SandboxItem.STORAGE to SandboxMode.SELECTED_PHOTOS,
-                SandboxItem.LOCATION to SandboxMode.FOREGROUND,
-                SandboxItem.CAMERA to SandboxMode.FOREGROUND,
-                SandboxItem.MICROPHONE to SandboxMode.FOREGROUND,
-            ),
-            GlobalPreset.BALANCED.changesFrom(strict, Build.VERSION_CODES.UPSIDE_DOWN_CAKE),
-        )
-        assertEquals(
-            mapOf(
-                SandboxItem.LOCATION to SandboxMode.FOREGROUND,
-                SandboxItem.CAMERA to SandboxMode.FOREGROUND,
-                SandboxItem.MICROPHONE to SandboxMode.FOREGROUND,
-            ),
-            GlobalPreset.BALANCED.changesFrom(strict, Build.VERSION_CODES.TIRAMISU),
-        )
-        assertEquals(emptyMap(), GlobalPreset.STRICT.changesFrom(strict, Build.VERSION_CODES.UPSIDE_DOWN_CAKE))
-    }
 }

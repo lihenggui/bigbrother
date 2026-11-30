@@ -457,15 +457,20 @@ internal fun SandboxWarningCard(title: String, body: String, modifier: Modifier 
 @Composable
 internal fun itemsSummary(items: Map<SandboxItem, SandboxMode>): String {
     val off = ITEM_ORDER.filter { items[it] == SandboxMode.OFF }
+    val balanced = off.isEmpty() && matchingGlobalPreset(items) == GlobalPreset.BALANCED
     val isolation = when {
-        off.isEmpty() && matchingGlobalPreset(items) == GlobalPreset.BALANCED -> stringResource(R.string.jail_preset_balanced)
+        balanced -> stringResource(R.string.jail_preset_balanced)
         off.isEmpty() -> stringResource(R.string.jail_all_items_on)
         off.size == ITEM_ORDER.size -> stringResource(R.string.jail_no_items_on)
         else -> stringResource(R.string.jail_items_off, off.map { stringResource(it.title) }.joinToString(stringResource(R.string.jail_list_separator)))
     }
-    val network = listOfNotNull(
+    val selectedPhotos = !balanced &&
+        items[SandboxItem.STORAGE] == SandboxMode.SELECTED_PHOTOS &&
+        isModeSupported(SandboxMode.SELECTED_PHOTOS)
+    val extras = listOfNotNull(
+        stringResource(R.string.jail_mode_selected_photos).takeIf { selectedPhotos },
         stringResource(R.string.jail_summary_no_network).takeIf { items[SandboxItem.NETWORK]?.isOn == true },
         stringResource(R.string.jail_summary_recording).takeIf { items[SandboxItem.NETWORK_RECORD]?.isOn == true },
     )
-    return (listOf(isolation) + network).joinToString(stringResource(R.string.jail_summary_separator))
+    return (listOf(isolation) + extras).joinToString(stringResource(R.string.jail_summary_separator))
 }

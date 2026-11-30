@@ -113,7 +113,7 @@ class JailSettingsViewModelTest {
     }
 
     @Test
-    fun givenStrictDefaults_whenBalancedPresetApplied_thenUpdatesChangedItemsAtomicallyAndLeavesNetworkAlone() = runTest {
+    fun givenStrictDefaults_whenBalancedPresetApplied_thenSendsFullPresetMapAndLeavesNetworkAlone() = runTest {
         sandboxRepository.setGlobal(mapOf(SandboxItem.NETWORK to SandboxMode.ON))
         sandboxRepository.setGlobalCalls.clear()
         val viewModel = viewModel()
@@ -121,25 +121,18 @@ class JailSettingsViewModelTest {
         viewModel.applyPreset(GlobalPreset.BALANCED, sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
 
         assertEquals(
-            listOf(
-                mapOf(
-                    SandboxItem.STORAGE to SandboxMode.SELECTED_PHOTOS,
-                    SandboxItem.LOCATION to SandboxMode.FOREGROUND,
-                    SandboxItem.CAMERA to SandboxMode.FOREGROUND,
-                    SandboxItem.MICROPHONE to SandboxMode.FOREGROUND,
-                ),
-            ),
+            listOf(GlobalPreset.BALANCED.modes(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)),
             sandboxRepository.setGlobalCalls,
         )
         assertEquals(SandboxMode.ON, viewModel.uiState.value.global?.get(SandboxItem.NETWORK))
         assertFalse(viewModel.uiState.value.applyingPreset)
 
-        // Re-applying the active preset performs no additional root call.
-        viewModel.applyPreset(GlobalPreset.BALANCED, sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
-        assertEquals(1, sandboxRepository.setGlobalCalls.size)
-
+        // Applying Strict sends all ITEM_ORDER items (without network) so stale caches cannot miss overrides.
         viewModel.applyPreset(GlobalPreset.STRICT, sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
-        assertEquals(2, sandboxRepository.setGlobalCalls.size)
+        assertEquals(
+            GlobalPreset.STRICT.modes(Build.VERSION_CODES.UPSIDE_DOWN_CAKE),
+            sandboxRepository.setGlobalCalls.last(),
+        )
         assertEquals(SandboxMode.ON, viewModel.uiState.value.global?.get(SandboxItem.STORAGE))
         assertEquals(SandboxMode.ON, viewModel.uiState.value.global?.get(SandboxItem.CAMERA))
         assertEquals(SandboxMode.ON, viewModel.uiState.value.global?.get(SandboxItem.NETWORK))

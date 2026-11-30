@@ -74,14 +74,6 @@ enum class GlobalPreset {
             }
         }
     }
-
-    /** Minimal diff from [global] to reach this preset. */
-    fun changesFrom(
-        global: Map<SandboxItem, SandboxMode>,
-        sdkInt: Int = Build.VERSION.SDK_INT,
-    ): Map<SandboxItem, SandboxMode> = modes(sdkInt).filter { (item, target) ->
-        (global[item] ?: item.default) != target
-    }
 }
 
 /** The preset that matches every item in [ITEM_ORDER], or null for a custom combination. */
