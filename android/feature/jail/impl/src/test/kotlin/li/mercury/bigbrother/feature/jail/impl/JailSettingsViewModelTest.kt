@@ -21,12 +21,21 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import li.mercury.bigbrother.core.data.RecordsException
+import li.mercury.bigbrother.core.domain.GetAppVisibilityUseCase
+import li.mercury.bigbrother.core.model.AppIconSource
+import li.mercury.bigbrother.core.model.AppInfo
 import li.mercury.bigbrother.core.model.LoadFailure
+import li.mercury.bigbrother.core.model.SandboxFile
+import li.mercury.bigbrother.core.model.SandboxFileKind
 import li.mercury.bigbrother.core.model.SandboxItem
 import li.mercury.bigbrother.core.model.SandboxMode
 import li.mercury.bigbrother.core.model.SandboxPart
+import li.mercury.bigbrother.core.model.SandboxStorageSummary
 import li.mercury.bigbrother.core.testing.MainDispatcherRule
+import li.mercury.bigbrother.core.testing.repository.TestAppInfoRepository
 import li.mercury.bigbrother.core.testing.repository.TestSandboxRepository
+import li.mercury.bigbrother.core.testing.repository.TestSandboxStorageRepository
+import li.mercury.bigbrother.core.testing.repository.TestUserDataRepository
 import org.junit.Rule
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -46,8 +55,17 @@ class JailSettingsViewModelTest {
         ),
     )
 
+    private val storageRepository = TestSandboxStorageRepository()
+    private val appInfoRepository = TestAppInfoRepository()
+    private val userDataRepository = TestUserDataRepository()
+
     private fun TestScope.viewModel(): JailSettingsViewModel {
-        val viewModel = JailSettingsViewModel(sandboxRepository)
+        val viewModel = JailSettingsViewModel(
+            sandboxRepository,
+            storageRepository,
+            appInfoRepository,
+            GetAppVisibilityUseCase(userDataRepository, ownPackage = "li.mercury.bigbrother"),
+        )
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
         viewModel.refresh()
         return viewModel
@@ -176,5 +194,97 @@ class JailSettingsViewModelTest {
 
         assertEquals(true, viewModel.uiState.value.status?.appOps)
         assertEquals(emptySet(), viewModel.uiState.value.status?.unmet(SandboxItem.CONTACTS))
+    }
+
+    @Test
+    fun givenReleasedAppsWithSavedFiles_whenLoaded_thenAggregatesReleasedStorageOnly() = runTest {
+        storageRepository.setAppFiles(
+            uid = 10156,
+            packageName = "com.example.notes",
+            enabled = true,
+            files = listOf(SandboxFile("Pictures/isolated.jpg", 999, 1_700_000_000L, SandboxFileKind.IMAGE)),
+        )
+        storageRepository.setAppFiles(
+            uid = 10204,
+            packageName = "com.example.shopping",
+            enabled = false,
+            files = listOf(
+                SandboxFile("Download/receipt.pdf", 4000, 1_700_000_000L, SandboxFileKind.DOCUMENT),
+                SandboxFile("Pictures/item.jpg", 1000, 1_700_000_100L, SandboxFileKind.IMAGE),
+            ),
+        )
+
+        val viewModel = viewModel()
+
+        assertEquals(1, viewModel.uiState.value.releasedStorageApps)
+        assertEquals(2, viewModel.uiState.value.releasedStorageFiles)
+        assertEquals(5000L, viewModel.uiState.value.releasedStorageBytes)
+        assertFalse(viewModel.uiState.value.storageLocked)
+    }
+
+    @Test
+    fun givenLockedUsersInSummary_whenLoaded_thenReportsStorageLocked() = runTest {
+        storageRepository.summary = SandboxStorageSummary(lockedUsers = setOf(10))
+
+        val viewModel = viewModel()
+
+        assertTrue(viewModel.uiState.value.storageLocked)
+        assertEquals(0, viewModel.uiState.value.releasedStorageApps)
+    }
+
+    @Test
+    fun givenReleasedSystemApp_whenShowSystemAppsToggled_thenTotalsFollowVisibility() = runTest {
+        val sysPkg = "com.example.sysapp"
+        appInfoRepository.apps += sysPkg to AppInfo("System App", AppIconSource(sysPkg, 10299, 0L), isSystem = true)
+        storageRepository.setAppFiles(
+            uid = 10299,
+            packageName = sysPkg,
+            enabled = false,
+            files = listOf(SandboxFile("Download/a.bin", 512, 1_700_000_000L, SandboxFileKind.OTHER)),
+        )
+
+        val viewModel = viewModel()
+        assertEquals(0, viewModel.uiState.value.releasedStorageApps)
+
+        userDataRepository.setShowSystemApps(true)
+        assertEquals(1, viewModel.uiState.value.releasedStorageApps)
+        assertEquals(512L, viewModel.uiState.value.releasedStorageBytes)
+    }
+
+    @Test
+    fun givenCrossUserReleasedSystemApp_whenShowSystemAppsToggled_thenTotalsFollowVisibility() = runTest {
+        val workSysPkg = "com.example.worksys"
+        appInfoRepository.systemPackages += workSysPkg
+        storageRepository.setAppFiles(
+            uid = 1_010_299,
+            packageName = workSysPkg,
+            enabled = false,
+            files = listOf(SandboxFile("Download/a.bin", 1024, 1_700_000_000L, SandboxFileKind.OTHER)),
+        )
+
+        val viewModel = viewModel()
+        assertEquals(0, viewModel.uiState.value.releasedStorageApps)
+
+        userDataRepository.setShowSystemApps(true)
+        assertEquals(1, viewModel.uiState.value.releasedStorageApps)
+        assertEquals(1024L, viewModel.uiState.value.releasedStorageBytes)
+    }
+
+    @Test
+    fun givenStorageReadFailure_whenRefreshed_thenClearsStaleTotalsAndSurfacesFailure() = runTest {
+        storageRepository.setAppFiles(
+            uid = 10204,
+            packageName = "com.example.shopping",
+            enabled = false,
+            files = listOf(SandboxFile("Download/receipt.pdf", 4000, 1_700_000_000L, SandboxFileKind.DOCUMENT)),
+        )
+        val viewModel = viewModel()
+        assertEquals(1, viewModel.uiState.value.releasedStorageApps)
+
+        storageRepository.summaryFailure = RecordsException.CommandFailed(LoadFailure.Operation.DATABASE_BUSY)
+        viewModel.refresh()
+
+        assertEquals(0, viewModel.uiState.value.releasedStorageApps)
+        assertEquals(LoadFailure.Operation.DATABASE_BUSY, viewModel.uiState.value.releasedStorageFailure)
     }
 }

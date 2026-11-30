@@ -299,4 +299,69 @@
     <string name="jail_net_add_label">도메인, IP 주소 또는 주소:포트</string>
     <string name="jail_net_add_supporting">도메인에는 하위 도메인이 포함됩니다.</string>
     <string name="jail_net_add_invalid">도메인이나 IP 주소가 아닙니다</string>
+
+    <!-- Isolated storage files and export. -->
+    <string name="jail_storage_title">격리 저장공간</string>
+    <string name="jail_storage_empty_summary">저장된 파일 없음</string>
+    <string name="jail_storage_locked_summary">접근하려면 기기 잠금 해제</string>
+    <string name="jail_storage_export_all">모두 내보내기</string>
+    <string name="jail_storage_export">내보내기</string>
+    <string name="jail_storage_clear_all">모두 삭제</string>
+    <string name="jail_storage_delete">삭제</string>
+    <string name="jail_storage_select_all">모두 선택</string>
+    <string name="jail_storage_clear_selection">선택 해제</string>
+    <string name="jail_storage_export_note">내보낸 파일은 Pictures, DCIM, Movies, Music 또는 Download 아래 BigBrother 폴더에 저장됩니다.</string>
+    <string name="jail_storage_truncated_note">처음 %1$d개 파일만 표시됩니다. 나머지를 보려면 파일을 내보내거나 삭제하세요.</string>
+    <string name="jail_storage_empty_title">저장된 파일 없음</string>
+    <string name="jail_storage_empty_body">격리 중에 이 앱이 저장한 파일이 여기에 표시됩니다.</string>
+    <string name="jail_storage_export_all_title">모든 파일을 내보낼까요?</string>
+    <string name="jail_storage_export_move">내보낸 후 격리 저장공간에서 제거</string>
+    <string name="jail_storage_clear_all_title">격리된 파일을 모두 삭제할까요?</string>
+    <string name="jail_storage_delete_body">삭제한 파일은 복구할 수 없습니다.</string>
+    <string name="jail_storage_export_none">내보낸 파일이 없습니다.</string>
+    <string name="jail_storage_export_more_remain">격리 저장공간에 파일이 더 남아 있습니다.</string>
+    <string name="jail_storage_release_title">격리 저장공간에 파일이 있음</string>
+    <string name="jail_storage_release_export">내보내고 격리 해제</string>
+    <string name="jail_storage_release_only">격리만 해제</string>
+    <string name="jail_storage_release_incomplete">일부 파일을 이동하지 못했습니다. 확인한 뒤 격리를 해제하세요.</string>
+    <string name="jail_storage_released_title">격리 해제된 앱의 저장공간</string>
+    <string name="jail_storage_released_subtitle">격리 해제 후 보관된 파일</string>
+    <string name="jail_storage_released_empty_title">남은 파일 없음</string>
+    <string name="jail_storage_released_empty_body">격리 해제된 앱 중 격리 저장공간에 파일이 남은 앱이 없습니다.</string>
+    <plurals name="jail_storage_file_count">
+        <item quantity="other">파일 %1$d개</item>
+    </plurals>
+    <plurals name="jail_storage_file_count_plus">
+        <item quantity="other">파일 %1$d+개</item>
+    </plurals>
+    <plurals name="jail_storage_selected_count">
+        <item quantity="other">%1$d개 선택됨</item>
+    </plurals>
+    <plurals name="jail_storage_omitted_note">
+        <item quantity="other">지원되지 않는 파일 이름의 항목 %1$d개는 표시할 수 없습니다. 모두 삭제로 제거할 수 있습니다.</item>
+    </plurals>
+    <plurals name="jail_storage_export_selected_title">
+        <item quantity="other">파일 %1$d개를 내보낼까요?</item>
+    </plurals>
+    <plurals name="jail_storage_delete_selected_title">
+        <item quantity="other">파일 %1$d개를 삭제할까요?</item>
+    </plurals>
+    <plurals name="jail_storage_exported_count">
+        <item quantity="other">파일 %1$d개를 내보냈습니다</item>
+    </plurals>
+    <plurals name="jail_storage_kept_count">
+        <item quantity="other">%1$d개는 격리 저장공간에 보관됨</item>
+    </plurals>
+    <plurals name="jail_storage_skipped_count">
+        <item quantity="other">%1$d개 건너뜀</item>
+    </plurals>
+    <plurals name="jail_storage_deleted_count">
+        <item quantity="other">파일 %1$d개를 삭제했습니다</item>
+    </plurals>
+    <plurals name="jail_storage_release_body">
+        <item quantity="other">이 앱이 격리 저장공간에 파일 %1$d개(%2$s)를 저장했습니다. 격리를 해제해도 자동으로 되돌려지지 않습니다.</item>
+    </plurals>
+    <plurals name="jail_storage_released_apps">
+        <item quantity="other">앱 %1$d개</item>
+    </plurals>
 </resources>

@@ -51,5 +51,6 @@ sealed interface LoadFailure {
         FILE_ACCESS_DENIED,
         INSTALLED_APPS_UNAVAILABLE,
         LOG_EXPORT_FAILED,
+        STORAGE_LOCKED,
     }
 }

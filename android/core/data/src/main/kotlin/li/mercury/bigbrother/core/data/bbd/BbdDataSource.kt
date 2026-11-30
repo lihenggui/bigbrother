@@ -67,7 +67,12 @@ internal interface BbdDataSource {
 
     suspend fun enableSandbox(packageName: String, userId: Int)
 
-    suspend fun disableSandbox(packageName: String, userId: Int)
+    suspend fun disableSandbox(
+        packageName: String,
+        userId: Int,
+        uid: Int? = null,
+        installId: String? = null,
+    )
 
     /** A malformed reply throws [li.mercury.bigbrother.core.data.RecordsException.BadResponse] after the command ran. */
     suspend fun disableAllSandboxes(): BbdSandboxReleaseResult
@@ -77,4 +82,27 @@ internal interface BbdDataSource {
     suspend fun setSandboxGlobal(changes: Map<SandboxItem, SandboxMode>): BbdSandboxGlobal?
 
     suspend fun setSandboxAuto(on: Boolean): Boolean?
+
+    suspend fun getSandboxStorageSummary(userId: Int? = null): BbdSandboxStorageSummary
+
+    suspend fun listSandboxFiles(
+        uid: Int,
+        packageName: String,
+        installId: String? = null,
+    ): BbdSandboxStorageListing
+
+    suspend fun exportSandboxFiles(
+        uid: Int,
+        packageName: String,
+        paths: List<String>?,
+        move: Boolean,
+        installId: String? = null,
+    ): BbdSandboxExportResult
+
+    suspend fun clearSandboxFiles(
+        uid: Int,
+        packageName: String,
+        paths: List<String>?,
+        installId: String? = null,
+    ): BbdSandboxClearResult
 }

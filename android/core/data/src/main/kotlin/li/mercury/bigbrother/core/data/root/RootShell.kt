@@ -51,15 +51,28 @@ open class RootShell @Inject constructor(
     /**
      * Runs [command], logging how long it took under [label]. The label is
      * all that is logged of it: commands carry paths and search text.
+     * Pass [timeoutMs] = null for long-running disk operations (such as large
+     * isolated-storage exports) that must finish before follow-up steps run.
+     * Pass [bulk] = true to run on a dedicated bulk root shell so long file
+     * operations never block unrelated interactive commands.
      *
      * @throws RecordsException.NoRoot if the app has not been granted root.
      * @throws RecordsException.CommandFailed if the wait for the command times out.
      */
-    open suspend fun run(command: String, label: String = "root command"): CommandResult = withContext(ioDispatcher) {
+    open suspend fun run(
+        command: String,
+        label: String = "root command",
+        timeoutMs: Long? = COMMAND_TIMEOUT_MS,
+        bulk: Boolean = false,
+    ): CommandResult = withContext(ioDispatcher) {
         val start = SystemClock.elapsedRealtime()
         val output = ShellOutput()
         val error = ShellOutput()
-        val result = withTimeoutOrNull(COMMAND_TIMEOUT_MS) { submit(command, output, error) }
+        val result = if (timeoutMs != null) {
+            withTimeoutOrNull(timeoutMs) { submit(command, output, error, bulk) }
+        } else {
+            submit(command, output, error, bulk)
+        }
         val elapsed = SystemClock.elapsedRealtime() - start
         if (result == null) {
             Timber.w("%s: timed out after %d ms", label, elapsed)
@@ -69,15 +82,21 @@ open class RootShell @Inject constructor(
         CommandResult(result.isSuccess, result.code, output.text(), error.text())
     }
 
-    private suspend fun submit(command: String, output: ShellOutput, error: ShellOutput): Shell.Result {
-        shellSlot.acquire()
+    private suspend fun submit(
+        command: String,
+        output: ShellOutput,
+        error: ShellOutput,
+        bulk: Boolean,
+    ): Shell.Result {
+        val slot = if (bulk) bulkSlot else shellSlot
+        slot.acquire()
         val finished = CompletableDeferred<Shell.Result>()
         try {
             // Opening su may block while the root manager asks for a grant.
             // The caller can time out even if that prompt is still active.
-            shellExecutor.execute { startCommand(command, output, error, finished) }
+            shellExecutor.execute { startCommand(command, output, error, bulk, slot, finished) }
         } catch (e: Exception) {
-            shellSlot.release()
+            slot.release()
             throw e
         }
         try {
@@ -87,14 +106,21 @@ open class RootShell @Inject constructor(
         }
     }
 
-    private fun startCommand(command: String, output: ShellOutput, error: ShellOutput, finished: CompletableDeferred<Shell.Result>) {
+    private fun startCommand(
+        command: String,
+        output: ShellOutput,
+        error: ShellOutput,
+        bulk: Boolean,
+        slot: Semaphore,
+        finished: CompletableDeferred<Shell.Result>,
+    ) {
         var submitted = false
         try {
             if (!finished.isActive) return
-            val shell = rootShell()
+            val shell = if (bulk) bulkRootShell() else rootShell()
             if (!finished.isActive) return
             shell.newJob().add(command).to(output, error).submit(null) { result ->
-                shellSlot.release()
+                slot.release()
                 finished.complete(result)
             }
             submitted = true
@@ -103,8 +129,31 @@ open class RootShell @Inject constructor(
         } finally {
             // libsu 6 cannot abort a submitted job. Keep the slot occupied
             // until the callback so cancelled commands cannot build up.
-            if (!submitted) shellSlot.release()
+            if (!submitted) slot.release()
         }
+    }
+
+    /**
+     * A dedicated root shell for bulk storage work, serialized by [bulkSlot]
+     * so long exports and clears never starve interactive commands on [shellSlot].
+     */
+    private fun bulkRootShell(): Shell {
+        val existing = bulkShell
+        if (existing?.isAlive == true && existing.isRoot) return existing
+        existing?.close()
+        val created = try {
+            Shell.Builder.create().build()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            throw RecordsException.NoRoot()
+        }
+        if (!created.isRoot) {
+            created.close()
+            throw RecordsException.NoRoot()
+        }
+        bulkShell = created
+        return created
     }
 
     /**
@@ -145,9 +194,11 @@ open class RootShell @Inject constructor(
         fun text(): String = buffer.toString()
     }
 
-    private companion object {
+    internal companion object {
         const val COMMAND_TIMEOUT_MS = 60_000L
-        val shellSlot = Semaphore(1)
+        private val shellSlot = Semaphore(1)
+        private val bulkSlot = Semaphore(1)
+        private var bulkShell: Shell? = null
     }
 }
 

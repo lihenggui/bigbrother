@@ -24,10 +24,13 @@ import li.mercury.bigbrother.core.model.PackageDetails
 class TestAppInfoRepository(
     var apps: Map<String, AppInfo> = emptyMap(),
     var details: Map<String, PackageDetails> = emptyMap(),
+    var systemPackages: Set<String> = emptySet(),
 ) : AppInfoRepository {
     override suspend fun getAppInfo(packageName: String): AppInfo? = apps[packageName]
 
     override suspend fun getAppInfo(packageNames: Collection<String>): Map<String, AppInfo> = apps.filterKeys { it in packageNames }
 
     override suspend fun getPackageDetails(packageName: String): PackageDetails? = details[packageName]
+
+    override suspend fun isSystemPackage(packageName: String): Boolean = apps[packageName]?.isSystem == true || packageName in systemPackages
 }

@@ -299,4 +299,69 @@
     <string name="jail_net_add_label">ドメイン、IPアドレス、またはアドレス:ポート</string>
     <string name="jail_net_add_supporting">ドメインを指定すると、サブドメインも対象になります。</string>
     <string name="jail_net_add_invalid">ドメインまたはIPアドレスではありません</string>
+
+    <!-- Isolated storage files and export. -->
+    <string name="jail_storage_title">隔離ストレージ</string>
+    <string name="jail_storage_empty_summary">保存されたファイルはありません</string>
+    <string name="jail_storage_locked_summary">アクセスするにはロックを解除</string>
+    <string name="jail_storage_export_all">すべてエクスポート</string>
+    <string name="jail_storage_export">エクスポート</string>
+    <string name="jail_storage_clear_all">すべて削除</string>
+    <string name="jail_storage_delete">削除</string>
+    <string name="jail_storage_select_all">すべて選択</string>
+    <string name="jail_storage_clear_selection">選択を解除</string>
+    <string name="jail_storage_export_note">エクスポートされたファイルは Pictures、DCIM、Movies、Music、または Download 内の BigBrother フォルダーに保存されます。</string>
+    <string name="jail_storage_truncated_note">最初の %1$d 件を表示しています。残りを表示するにはエクスポートまたは削除してください。</string>
+    <string name="jail_storage_empty_title">保存されたファイルはありません</string>
+    <string name="jail_storage_empty_body">隔離中にこのアプリが保存したファイルがここに表示されます。</string>
+    <string name="jail_storage_export_all_title">すべてのファイルをエクスポートしますか？</string>
+    <string name="jail_storage_export_move">エクスポート後に隔離ストレージから削除する</string>
+    <string name="jail_storage_clear_all_title">隔離ストレージのファイルをすべて削除しますか？</string>
+    <string name="jail_storage_delete_body">削除したファイルは復元できません。</string>
+    <string name="jail_storage_export_none">エクスポートされたファイルはありません。</string>
+    <string name="jail_storage_export_more_remain">隔離ストレージにまだファイルが残っています。</string>
+    <string name="jail_storage_release_title">隔離ストレージにファイルがあります</string>
+    <string name="jail_storage_release_export">エクスポートして隔離を解除</string>
+    <string name="jail_storage_release_only">隔離を解除のみ</string>
+    <string name="jail_storage_release_incomplete">一部のファイルを移動できませんでした。確認してから隔離を解除してください。</string>
+    <string name="jail_storage_released_title">隔離を解除したアプリのストレージ</string>
+    <string name="jail_storage_released_subtitle">隔離解除後も保持されているファイル</string>
+    <string name="jail_storage_released_empty_title">残っているファイルはありません</string>
+    <string name="jail_storage_released_empty_body">隔離を解除したアプリの隔離ストレージに保存されたファイルはありません。</string>
+    <plurals name="jail_storage_file_count">
+        <item quantity="other">%1$d 件のファイル</item>
+    </plurals>
+    <plurals name="jail_storage_file_count_plus">
+        <item quantity="other">%1$d+ 件のファイル</item>
+    </plurals>
+    <plurals name="jail_storage_selected_count">
+        <item quantity="other">%1$d 件を選択中</item>
+    </plurals>
+    <plurals name="jail_storage_omitted_note">
+        <item quantity="other">対応していないファイル名の %1$d 件は一覧表示できません。「すべて削除」で削除できます。</item>
+    </plurals>
+    <plurals name="jail_storage_export_selected_title">
+        <item quantity="other">%1$d 件のファイルをエクスポートしますか？</item>
+    </plurals>
+    <plurals name="jail_storage_delete_selected_title">
+        <item quantity="other">%1$d 件のファイルを削除しますか？</item>
+    </plurals>
+    <plurals name="jail_storage_exported_count">
+        <item quantity="other">%1$d 件のファイルをエクスポートしました</item>
+    </plurals>
+    <plurals name="jail_storage_kept_count">
+        <item quantity="other">%1$d 件を隔離ストレージに保持</item>
+    </plurals>
+    <plurals name="jail_storage_skipped_count">
+        <item quantity="other">%1$d 件をスキップ</item>
+    </plurals>
+    <plurals name="jail_storage_deleted_count">
+        <item quantity="other">%1$d 件のファイルを削除しました</item>
+    </plurals>
+    <plurals name="jail_storage_release_body">
+        <item quantity="other">このアプリは隔離ストレージに %1$d 件のファイル（%2$s）を保存しています。隔離を解除しても自動的には移動されません。</item>
+    </plurals>
+    <plurals name="jail_storage_released_apps">
+        <item quantity="other">%1$d 件のアプリ</item>
+    </plurals>
 </resources>

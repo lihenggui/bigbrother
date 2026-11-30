@@ -41,7 +41,7 @@ data class AppVisibility(val showSystemApps: Boolean, private val ownPackage: St
     fun visibleApps(records: AppRecords): VisibleApps {
         var hiddenCount = 0
         val apps = records.apps.filter { app ->
-            val shown = isShown(app.packageName, isHiddenByDefault(records.appInfo[app.packageName], app.isUnattributedIsolated))
+            val shown = isPackageShown(app.packageName, isHiddenByDefault(records.appInfo[app.packageName], app.isUnattributedIsolated))
             if (!shown && app.packageName != ownPackage) hiddenCount++
             shown
         }
@@ -49,10 +49,12 @@ data class AppVisibility(val showSystemApps: Boolean, private val ownPackage: St
     }
 
     fun visibleEntries(entries: List<TimelineEntry>, appInfo: Map<String, AppInfo>): List<TimelineEntry> = entries.filter { entry ->
-        isShown(entry.packageName, isHiddenByDefault(appInfo[entry.packageName], entry.isUnattributedIsolated))
+        isPackageShown(entry.packageName, isHiddenByDefault(appInfo[entry.packageName], entry.isUnattributedIsolated))
     }
 
-    fun isShown(app: InstalledApp): Boolean = isShown(app.packageName, app.info.isSystem)
+    fun isShown(app: InstalledApp): Boolean = isPackageShown(app.packageName, app.info.isSystem)
+
+    fun isShown(packageName: String, isSystem: Boolean): Boolean = isPackageShown(packageName, isSystem)
 
     /**
      * System apps read data as part of their work, and unattributed isolated
@@ -62,7 +64,7 @@ data class AppVisibility(val showSystemApps: Boolean, private val ownPackage: St
     private fun isHiddenByDefault(info: AppInfo?, isUnattributedIsolated: Boolean): Boolean = info?.isSystem == true || isUnattributedIsolated
 
     /** The app's own lookups stay hidden regardless of the system apps setting. */
-    private fun isShown(packageName: String, hiddenByDefault: Boolean): Boolean = packageName != ownPackage && (showSystemApps || !hiddenByDefault)
+    private fun isPackageShown(packageName: String, hiddenByDefault: Boolean): Boolean = packageName != ownPackage && (showSystemApps || !hiddenByDefault)
 }
 
 /** [hiddenCount] excludes this app, whose records cannot be shown through settings. */

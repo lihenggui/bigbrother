@@ -31,10 +31,14 @@ internal class TestBbdRootShell(private val answer: (label: String) -> CommandRe
 
     val lines = mutableListOf<String>()
     val labels = mutableListOf<String>()
+    val timeouts = mutableListOf<Long?>()
+    val bulkFlags = mutableListOf<Boolean>()
 
-    override suspend fun run(command: String, label: String): CommandResult {
+    override suspend fun run(command: String, label: String, timeoutMs: Long?, bulk: Boolean): CommandResult {
         lines += command
         labels += label
+        timeouts += timeoutMs
+        bulkFlags += bulk
         return answer(label)
     }
 }

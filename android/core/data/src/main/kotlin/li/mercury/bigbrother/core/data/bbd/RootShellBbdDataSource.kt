@@ -34,6 +34,7 @@ import li.mercury.bigbrother.core.model.NetworkTarget
 import li.mercury.bigbrother.core.model.SandboxItem
 import li.mercury.bigbrother.core.model.SandboxMode
 import li.mercury.bigbrother.core.model.TimeRange
+import li.mercury.bigbrother.core.model.userIdOf
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -185,7 +186,16 @@ internal class RootShellBbdDataSource @Inject constructor(
 
     override suspend fun enableSandbox(packageName: String, userId: Int) = sandboxChange("enable ${packageName.shellQuoted()} --user $userId")
 
-    override suspend fun disableSandbox(packageName: String, userId: Int) = sandboxChange("disable ${packageName.shellQuoted()} --user $userId")
+    override suspend fun disableSandbox(
+        packageName: String,
+        userId: Int,
+        uid: Int?,
+        installId: String?,
+    ) {
+        val uidArg = uid?.let { " --uid $it" } ?: ""
+        val installArg = installIdArg(installId)
+        sandboxChange("disable ${packageName.shellQuoted()} --user $userId$uidArg$installArg")
+    }
 
     override suspend fun disableAllSandboxes(): BbdSandboxReleaseResult = decode {
         val answer = JSONObject(sandbox("disable --all"))
@@ -217,6 +227,170 @@ internal class RootShellBbdDataSource @Inject constructor(
             null
         }
     }
+
+    override suspend fun getSandboxStorageSummary(userId: Int?): BbdSandboxStorageSummary = decode {
+        val userArg = userId?.let { " --user $it" } ?: ""
+        JSONObject(sandbox("storage summary$userArg")).toBbdSandboxStorageSummary()
+    }
+
+    override suspend fun listSandboxFiles(
+        uid: Int,
+        packageName: String,
+        installId: String?,
+    ): BbdSandboxStorageListing = decode {
+        val userId = userIdOf(uid)
+        val installArg = installIdArg(installId)
+        JSONObject(sandbox("storage list ${packageName.shellQuoted()} --user $userId --uid $uid$installArg")).toBbdSandboxStorageListing()
+    }
+
+    override suspend fun exportSandboxFiles(
+        uid: Int,
+        packageName: String,
+        paths: List<String>?,
+        move: Boolean,
+        installId: String?,
+    ): BbdSandboxExportResult = decode {
+        val userId = userIdOf(uid)
+        val installArg = installIdArg(installId)
+        val moveFlag = if (move) " --move" else ""
+        if (paths == null) {
+            return@decode JSONObject(
+                rootShell.bbd(
+                    "sandbox",
+                    " storage export ${packageName.shellQuoted()} --user $userId --uid $uid$installArg --all$moveFlag",
+                    json = true,
+                    timeoutMs = null,
+                    bulk = true,
+                ),
+            ).toBbdSandboxExportResult()
+        }
+        if (paths.isEmpty()) {
+            return@decode BbdSandboxExportResult(0, 0, 0, 0, 0, false, emptyList())
+        }
+        exportSandboxPathBatches(packageName, userId, uid, installArg, moveFlag, paths)
+    }
+
+    private suspend fun exportSandboxPathBatches(
+        packageName: String,
+        userId: Int,
+        uid: Int,
+        installArg: String,
+        moveFlag: String,
+        paths: List<String>,
+    ): BbdSandboxExportResult {
+        var exported = 0
+        var removed = 0
+        var kept = 0
+        var skipped = 0
+        var totalBytes = 0L
+        var truncated = false
+        val exportedPaths = mutableListOf<String>()
+        var completedBatches = 0
+        for (chunk in chunkStoragePaths(paths)) {
+            val part = try {
+                val payload = JSONArray(chunk).toString()
+                JSONObject(
+                    rootShell.bbd(
+                        "sandbox",
+                        " storage export ${packageName.shellQuoted()} --user $userId --uid $uid$installArg --paths-json$moveFlag",
+                        json = true,
+                        stdin = payload,
+                        timeoutMs = null,
+                        bulk = true,
+                    ),
+                ).toBbdSandboxExportResult()
+            } catch (e: RecordsException) {
+                if (completedBatches == 0) throw e
+                return BbdSandboxExportResult(
+                    exported,
+                    removed,
+                    kept,
+                    skipped,
+                    totalBytes,
+                    truncated,
+                    exportedPaths,
+                    partialFailure = e.toLoadFailure(),
+                )
+            }
+            completedBatches++
+            exported += part.exported
+            removed += part.removed
+            kept += part.kept
+            skipped += part.skipped
+            totalBytes += part.totalBytes
+            truncated = truncated || part.truncated
+            exportedPaths += part.exportedPaths
+            if (part.partialFailure != null) {
+                return BbdSandboxExportResult(
+                    exported,
+                    removed,
+                    kept,
+                    skipped,
+                    totalBytes,
+                    truncated,
+                    exportedPaths,
+                    partialFailure = part.partialFailure,
+                )
+            }
+        }
+        return BbdSandboxExportResult(exported, removed, kept, skipped, totalBytes, truncated, exportedPaths)
+    }
+
+    override suspend fun clearSandboxFiles(
+        uid: Int,
+        packageName: String,
+        paths: List<String>?,
+        installId: String?,
+    ): BbdSandboxClearResult = decode {
+        val userId = userIdOf(uid)
+        val installArg = installIdArg(installId)
+        if (paths == null) {
+            return@decode JSONObject(
+                rootShell.bbd(
+                    "sandbox",
+                    " storage clear ${packageName.shellQuoted()} --user $userId --uid $uid$installArg --all",
+                    json = true,
+                    timeoutMs = null,
+                    bulk = true,
+                ),
+            ).toBbdSandboxClearResult()
+        }
+        if (paths.isEmpty()) {
+            return@decode BbdSandboxClearResult(0, 0, false)
+        }
+        var deleted = 0
+        var freedBytes = 0L
+        var truncated = false
+        var completedBatches = 0
+        for (chunk in chunkStoragePaths(paths)) {
+            val part = try {
+                val payload = JSONArray(chunk).toString()
+                JSONObject(
+                    rootShell.bbd(
+                        "sandbox",
+                        " storage clear ${packageName.shellQuoted()} --user $userId --uid $uid$installArg --paths-json",
+                        json = true,
+                        stdin = payload,
+                        timeoutMs = null,
+                        bulk = true,
+                    ),
+                ).toBbdSandboxClearResult()
+            } catch (e: RecordsException) {
+                if (completedBatches == 0) throw e
+                return@decode BbdSandboxClearResult(deleted, freedBytes, truncated, partialFailure = e.toLoadFailure())
+            }
+            completedBatches++
+            deleted += part.deleted
+            freedBytes += part.freedBytes
+            truncated = truncated || part.truncated
+            if (part.partialFailure != null) {
+                return@decode BbdSandboxClearResult(deleted, freedBytes, truncated, partialFailure = part.partialFailure)
+            }
+        }
+        BbdSandboxClearResult(deleted, freedBytes, truncated)
+    }
+
+    private fun installIdArg(installId: String?): String = installId?.takeIf { it.isNotBlank() }?.let { " --install-id ${it.shellQuoted()}" } ?: ""
 
     private fun TimeRange.argument(): String = if (hours > 0) " --hours $hours" else ""
 
@@ -266,5 +440,31 @@ internal class RootShellBbdDataSource @Inject constructor(
 
     private companion object {
         const val MOST_BUCKETS = 1000
+        const val STORAGE_PATH_BATCH_SIZE = 200
+        const val STORAGE_BATCH_MAX_BYTES = 32_768
+    }
+
+    /**
+     * Splits [paths] into JSON-array batches bounded by both item count and
+     * encoded UTF-8 byte size so long or non-ASCII paths stay well below shell
+     * and pipe limits.
+     */
+    private fun chunkStoragePaths(paths: List<String>): List<List<String>> {
+        val batches = mutableListOf<List<String>>()
+        var current = mutableListOf<String>()
+        var currentBytes = 2 // "[]"
+        for (path in paths) {
+            // Match JSONArray's exact escaping (e.g. `\/`) plus the separating comma.
+            val itemBytes = JSONArray().put(path).toString().toByteArray(Charsets.UTF_8).size - 2 + if (current.isEmpty()) 0 else 1
+            if (current.isNotEmpty() && (current.size >= STORAGE_PATH_BATCH_SIZE || currentBytes + itemBytes > STORAGE_BATCH_MAX_BYTES)) {
+                batches += current
+                current = mutableListOf()
+                currentBytes = 2
+            }
+            current += path
+            currentBytes += itemBytes
+        }
+        if (current.isNotEmpty()) batches += current
+        return batches
     }
 }

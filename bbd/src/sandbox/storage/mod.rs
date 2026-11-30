@@ -60,6 +60,7 @@ pub struct StorageSummary {
 pub struct AppStorageSummary {
     pub uid: u32,
     pub package: String,
+    pub install_id: String,
     pub enabled: bool,
     pub file_count: usize,
     pub total_bytes: u64,
@@ -71,6 +72,7 @@ pub struct AppStorageSummary {
 pub struct StorageListing {
     pub uid: u32,
     pub package: String,
+    pub install_id: String,
     pub enabled: bool,
     pub total_bytes: u64,
     pub truncated: bool,
@@ -128,12 +130,21 @@ pub fn summary_command(db: &Path, user: Option<u32>, json: bool) -> anyhow::Resu
 }
 
 /// CLI entrypoint for `bbd sandbox storage list`.
-pub fn list_command(db: &Path, package: &str, user: u32, json: bool) -> anyhow::Result<()> {
+pub fn list_command(
+    db: &Path,
+    package: &str,
+    user: u32,
+    uid: Option<u32>,
+    install_id: Option<&str>,
+    json: bool,
+) -> anyhow::Result<()> {
     let reader = Reader::open(db)?;
     let listing = list(
         &reader,
         package,
         user,
+        uid,
+        install_id,
         &default_media,
         &Dir::is_fscrypt_locked,
         Some(Path::new(USER_DE_ROOT)),
@@ -156,10 +167,13 @@ pub fn list_command(db: &Path, package: &str, user: u32, json: bool) -> anyhow::
 }
 
 /// CLI entrypoint for `bbd sandbox storage export`.
+#[allow(clippy::too_many_arguments)]
 pub fn export_command(
     db: &Path,
     package: &str,
     user: u32,
+    uid: Option<u32>,
+    install_id: Option<&str>,
     selection: Selection,
     move_files: bool,
     json: bool,
@@ -169,6 +183,8 @@ pub fn export_command(
         &reader,
         package,
         user,
+        uid,
+        install_id,
         selection,
         move_files,
         &default_media,
@@ -192,6 +208,9 @@ pub fn export_command(
             "Warning: export truncated at scan limit; more files remain in isolated storage."
         )?;
     }
+    if let Some(err) = result.partial_error {
+        anyhow::bail!("{err}");
+    }
     Ok(())
 }
 
@@ -200,6 +219,8 @@ pub fn clear_command(
     db: &Path,
     package: &str,
     user: u32,
+    uid: Option<u32>,
+    install_id: Option<&str>,
     selection: Selection,
     json: bool,
 ) -> anyhow::Result<()> {
@@ -208,6 +229,8 @@ pub fn clear_command(
         &reader,
         package,
         user,
+        uid,
+        install_id,
         selection,
         &default_media,
         &Dir::is_fscrypt_locked,
@@ -229,6 +252,9 @@ pub fn clear_command(
             stdout,
             "Warning: clear truncated at scan limit; more files remain in isolated storage."
         )?;
+    }
+    if let Some(err) = result.partial_error {
+        anyhow::bail!("{err}");
     }
     Ok(())
 }
@@ -299,6 +325,7 @@ pub(crate) fn summary(
                 apps.push(AppStorageSummary {
                     uid: entry.uid,
                     package: entry.package,
+                    install_id: entry.install_id,
                     enabled: entry.enabled,
                     file_count: scan.files.len(),
                     total_bytes: scan.total_bytes,
@@ -318,21 +345,32 @@ pub(crate) fn summary(
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn list(
     reader: &Reader,
     package: &str,
     user: u32,
+    uid_filter: Option<u32>,
+    install_id_filter: Option<&str>,
     media_for: &dyn Fn(u32) -> PathBuf,
     is_locked: &dyn Fn(&Dir) -> io::Result<bool>,
     user_data: Option<&Path>,
     keeper: u32,
 ) -> anyhow::Result<StorageListing> {
-    let entry = resolve_entry(reader, package, user, user_data)?;
+    let entry = resolve_entry(
+        reader,
+        package,
+        user,
+        uid_filter,
+        install_id_filter,
+        user_data,
+    )?;
     let media = media_for(user);
     let Some((sandbox, _)) = open_unlocked(&media, keeper, &entry, is_locked)? else {
         return Ok(StorageListing {
             uid: entry.uid,
             package: entry.package,
+            install_id: entry.install_id,
             enabled: entry.enabled,
             total_bytes: 0,
             truncated: false,
@@ -344,6 +382,7 @@ pub(crate) fn list(
     Ok(StorageListing {
         uid: entry.uid,
         package: entry.package,
+        install_id: entry.install_id,
         enabled: entry.enabled,
         total_bytes: scan.total_bytes,
         truncated: scan.truncated,
@@ -357,6 +396,8 @@ pub(crate) fn export(
     reader: &Reader,
     package: &str,
     user: u32,
+    uid_filter: Option<u32>,
+    install_id_filter: Option<&str>,
     selection: Selection,
     move_files: bool,
     media_for: &dyn Fn(u32) -> PathBuf,
@@ -364,7 +405,14 @@ pub(crate) fn export(
     user_data: Option<&Path>,
     keeper: u32,
 ) -> anyhow::Result<ExportResult> {
-    let entry = resolve_entry(reader, package, user, user_data)?;
+    let entry = resolve_entry(
+        reader,
+        package,
+        user,
+        uid_filter,
+        install_id_filter,
+        user_data,
+    )?;
     let media = media_for(user);
     let Some((sandbox, sandboxes)) = open_unlocked(&media, keeper, &entry, is_locked)? else {
         return Ok(ExportResult::default());
@@ -400,13 +448,22 @@ pub(crate) fn clear(
     reader: &Reader,
     package: &str,
     user: u32,
+    uid_filter: Option<u32>,
+    install_id_filter: Option<&str>,
     selection: Selection,
     media_for: &dyn Fn(u32) -> PathBuf,
     is_locked: &dyn Fn(&Dir) -> io::Result<bool>,
     user_data: Option<&Path>,
     keeper: u32,
 ) -> anyhow::Result<ClearResult> {
-    let entry = resolve_entry(reader, package, user, user_data)?;
+    let entry = resolve_entry(
+        reader,
+        package,
+        user,
+        uid_filter,
+        install_id_filter,
+        user_data,
+    )?;
     let media = media_for(user);
     let Some((sandbox, _)) = open_unlocked(&media, keeper, &entry, is_locked)? else {
         return Ok(ClearResult::default());
@@ -422,11 +479,19 @@ fn resolve_entry(
     reader: &Reader,
     package: &str,
     user: u32,
+    uid_filter: Option<u32>,
+    install_id_filter: Option<&str>,
     user_data: Option<&Path>,
 ) -> anyhow::Result<SandboxEntry> {
     let mut best: Option<SandboxEntry> = None;
     for entry in reader.sandbox_entries()? {
         if user_of(entry.uid) != user {
+            continue;
+        }
+        if uid_filter.is_some_and(|want| entry.uid != want) {
+            continue;
+        }
+        if install_id_filter.is_some_and(|want| entry.install_id != want) {
             continue;
         }
         let matches = if entry.package == package {

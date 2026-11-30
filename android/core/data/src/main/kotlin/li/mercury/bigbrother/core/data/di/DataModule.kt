@@ -30,16 +30,20 @@ import li.mercury.bigbrother.core.data.repository.FileAccessRepository
 import li.mercury.bigbrother.core.data.repository.FirstLaunchRepository
 import li.mercury.bigbrother.core.data.repository.InstalledAppRepository
 import li.mercury.bigbrother.core.data.repository.LocalFirstLaunchRepository
+import li.mercury.bigbrother.core.data.repository.MediaFileScanner
 import li.mercury.bigbrother.core.data.repository.ModuleRepository
 import li.mercury.bigbrother.core.data.repository.NetworkRepository
 import li.mercury.bigbrother.core.data.repository.PackageManagerAppInfoRepository
 import li.mercury.bigbrother.core.data.repository.PackageManagerInstalledAppRepository
 import li.mercury.bigbrother.core.data.repository.RootAccessRepository
 import li.mercury.bigbrother.core.data.repository.RootFileAccessRepository
+import li.mercury.bigbrother.core.data.repository.RootMediaFileScanner
 import li.mercury.bigbrother.core.data.repository.RootModuleRepository
 import li.mercury.bigbrother.core.data.repository.RootNetworkRepository
 import li.mercury.bigbrother.core.data.repository.RootSandboxRepository
+import li.mercury.bigbrother.core.data.repository.RootSandboxStorageRepository
 import li.mercury.bigbrother.core.data.repository.SandboxRepository
+import li.mercury.bigbrother.core.data.repository.SandboxStorageRepository
 import li.mercury.bigbrother.core.data.repository.UserDataRepository
 import li.mercury.bigbrother.core.data.repository.ZipDiagnosticsRepository
 
@@ -78,6 +82,12 @@ internal abstract class DataModule {
 
     @Binds
     abstract fun bindsSandboxRepository(repository: RootSandboxRepository): SandboxRepository
+
+    @Binds
+    abstract fun bindsSandboxStorageRepository(repository: RootSandboxStorageRepository): SandboxStorageRepository
+
+    @Binds
+    abstract fun bindsMediaFileScanner(scanner: RootMediaFileScanner): MediaFileScanner
 
     @Binds
     abstract fun bindsNetworkRepository(repository: RootNetworkRepository): NetworkRepository

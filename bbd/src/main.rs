@@ -270,6 +270,12 @@ enum SandboxCommand {
         /// Android user the app is installed for.
         #[arg(long, default_value_t = 0)]
         user: u32,
+        /// Require the entry to match this exact Linux UID before disabling.
+        #[arg(long, conflicts_with = "all")]
+        uid: Option<u32>,
+        /// Require the entry to match this exact sandbox installation ID before disabling.
+        #[arg(long, conflicts_with = "all")]
+        install_id: Option<String>,
         /// Take every app out.
         #[arg(long, conflicts_with = "package")]
         all: bool,
@@ -332,6 +338,12 @@ enum StorageCommand {
         /// Android user the app is installed for.
         #[arg(long, default_value_t = 0)]
         user: u32,
+        /// Restrict lookup to one exact sandbox UID (avoids targeting a reinstalled UID).
+        #[arg(long)]
+        uid: Option<u32>,
+        /// Restrict lookup to one exact sandbox installation cookie.
+        #[arg(long)]
+        install_id: Option<String>,
     },
     /// Export files from isolated storage to shared storage under BigBrother/.
     Export {
@@ -339,6 +351,12 @@ enum StorageCommand {
         /// Android user the app is installed for.
         #[arg(long, default_value_t = 0)]
         user: u32,
+        /// Restrict lookup to one exact sandbox UID.
+        #[arg(long)]
+        uid: Option<u32>,
+        /// Restrict lookup to one exact sandbox installation cookie.
+        #[arg(long)]
+        install_id: Option<String>,
         /// Export every user file in isolated storage.
         #[arg(long, conflicts_with_all = ["path", "paths_json"])]
         all: bool,
@@ -358,6 +376,12 @@ enum StorageCommand {
         /// Android user the app is installed for.
         #[arg(long, default_value_t = 0)]
         user: u32,
+        /// Restrict lookup to one exact sandbox UID.
+        #[arg(long)]
+        uid: Option<u32>,
+        /// Restrict lookup to one exact sandbox installation cookie.
+        #[arg(long)]
+        install_id: Option<String>,
         /// Delete every user file in isolated storage.
         #[arg(long, conflicts_with_all = ["path", "paths_json"])]
         all: bool,
@@ -414,8 +438,15 @@ fn sandbox_command(db: &Path, command: SandboxCommand, json: bool) -> anyhow::Re
         SandboxCommand::Disable {
             package: Some(package),
             user,
+            uid,
+            install_id,
             ..
-        } => control::Request::SandboxDisable { package, user },
+        } => control::Request::SandboxDisable {
+            package,
+            user,
+            uid,
+            install_id,
+        },
         // Without a package only with `--all`.
         SandboxCommand::Disable { package: None, .. } => control::Request::SandboxDisableAll,
         SandboxCommand::List => control::Request::SandboxList,
@@ -446,29 +477,53 @@ fn sandbox_command(db: &Path, command: SandboxCommand, json: bool) -> anyhow::Re
 fn storage_command(db: &Path, command: StorageCommand, json: bool) -> anyhow::Result<()> {
     match command {
         StorageCommand::Summary { user } => sandbox::storage::summary_command(db, user, json),
-        StorageCommand::List { package, user } => {
-            sandbox::storage::list_command(db, &package, user, json)
-        }
+        StorageCommand::List {
+            package,
+            user,
+            uid,
+            install_id,
+        } => sandbox::storage::list_command(db, &package, user, uid, install_id.as_deref(), json),
         StorageCommand::Export {
             package,
             user,
+            uid,
+            install_id,
             all,
             path,
             paths_json,
             move_files,
         } => {
             let selection = storage_selection(all, path, paths_json)?;
-            sandbox::storage::export_command(db, &package, user, selection, move_files, json)
+            sandbox::storage::export_command(
+                db,
+                &package,
+                user,
+                uid,
+                install_id.as_deref(),
+                selection,
+                move_files,
+                json,
+            )
         }
         StorageCommand::Clear {
             package,
             user,
+            uid,
+            install_id,
             all,
             path,
             paths_json,
         } => {
             let selection = storage_selection(all, path, paths_json)?;
-            sandbox::storage::clear_command(db, &package, user, selection, json)
+            sandbox::storage::clear_command(
+                db,
+                &package,
+                user,
+                uid,
+                install_id.as_deref(),
+                selection,
+                json,
+            )
         }
     }
 }

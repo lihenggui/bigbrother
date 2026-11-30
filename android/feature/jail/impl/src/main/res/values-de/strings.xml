@@ -318,4 +318,81 @@
     <string name="jail_net_add_label">Domäne, IP-Adresse oder Adresse:Port</string>
     <string name="jail_net_add_supporting">Eine Domain umfasst ihre Subdomains.</string>
     <string name="jail_net_add_invalid">Keine Domäne oder IP-Adresse</string>
+
+    <!-- Isolated storage files and export. -->
+    <string name="jail_storage_title">Isolierter Speicher</string>
+    <string name="jail_storage_empty_summary">Keine gespeicherten Dateien</string>
+    <string name="jail_storage_locked_summary">Zum Zugriff Gerät entsperren</string>
+    <string name="jail_storage_export_all">Alle exportieren</string>
+    <string name="jail_storage_export">Exportieren</string>
+    <string name="jail_storage_clear_all">Alle löschen</string>
+    <string name="jail_storage_delete">Löschen</string>
+    <string name="jail_storage_select_all">Alle auswählen</string>
+    <string name="jail_storage_clear_selection">Auswahl aufheben</string>
+    <string name="jail_storage_export_note">Exportierte Dateien landen in BigBrother-Ordnern unter Pictures, DCIM, Movies, Music oder Download.</string>
+    <string name="jail_storage_truncated_note">Die ersten %1$d Dateien werden angezeigt. Exportiere oder lösche Dateien, um den Rest zu sehen.</string>
+    <string name="jail_storage_empty_title">Keine gespeicherten Dateien</string>
+    <string name="jail_storage_empty_body">Dateien, die diese App während der Isolation speichert, erscheinen hier.</string>
+    <string name="jail_storage_export_all_title">Alle Dateien exportieren?</string>
+    <string name="jail_storage_export_move">Nach dem Export aus dem isolierten Speicher entfernen</string>
+    <string name="jail_storage_clear_all_title">Alle isolierten Dateien löschen?</string>
+    <string name="jail_storage_delete_body">Gelöschte Dateien können nicht wiederhergestellt werden.</string>
+    <string name="jail_storage_export_none">Es wurden keine Dateien exportiert.</string>
+    <string name="jail_storage_export_more_remain">Im isolierten Speicher sind weitere Dateien vorhanden.</string>
+    <string name="jail_storage_release_title">Dateien im isolierten Speicher</string>
+    <string name="jail_storage_release_export">Exportieren und Isolation beenden</string>
+    <string name="jail_storage_release_only">Nur Isolation beenden</string>
+    <string name="jail_storage_release_incomplete">Einige Dateien konnten nicht verschoben werden. Prüfe sie vor dem Beenden der Isolation.</string>
+    <string name="jail_storage_released_title">Speicher freigegebener Apps</string>
+    <string name="jail_storage_released_subtitle">Nach dem Beenden der Isolation behaltene Dateien</string>
+    <string name="jail_storage_released_empty_title">Keine verbliebenen Dateien</string>
+    <string name="jail_storage_released_empty_body">Keine freigegebene App hat gespeicherte Dateien im isolierten Speicher.</string>
+    <plurals name="jail_storage_file_count">
+        <item quantity="one">%1$d Datei</item>
+        <item quantity="other">%1$d Dateien</item>
+    </plurals>
+    <plurals name="jail_storage_file_count_plus">
+        <item quantity="one">%1$d+ Datei</item>
+        <item quantity="other">%1$d+ Dateien</item>
+    </plurals>
+    <plurals name="jail_storage_selected_count">
+        <item quantity="one">%1$d ausgewählt</item>
+        <item quantity="other">%1$d ausgewählt</item>
+    </plurals>
+    <plurals name="jail_storage_omitted_note">
+        <item quantity="one">%1$d Eintrag mit nicht unterstütztem Dateinamen kann nicht angezeigt werden. „Alle löschen“ entfernt ihn.</item>
+        <item quantity="other">%1$d Einträge mit nicht unterstützten Dateinamen können nicht angezeigt werden. „Alle löschen“ entfernt sie.</item>
+    </plurals>
+    <plurals name="jail_storage_export_selected_title">
+        <item quantity="one">%1$d Datei exportieren?</item>
+        <item quantity="other">%1$d Dateien exportieren?</item>
+    </plurals>
+    <plurals name="jail_storage_delete_selected_title">
+        <item quantity="one">%1$d Datei löschen?</item>
+        <item quantity="other">%1$d Dateien löschen?</item>
+    </plurals>
+    <plurals name="jail_storage_exported_count">
+        <item quantity="one">%1$d Datei exportiert</item>
+        <item quantity="other">%1$d Dateien exportiert</item>
+    </plurals>
+    <plurals name="jail_storage_kept_count">
+        <item quantity="one">%1$d im isolierten Speicher belassen</item>
+        <item quantity="other">%1$d im isolierten Speicher belassen</item>
+    </plurals>
+    <plurals name="jail_storage_skipped_count">
+        <item quantity="one">%1$d übersprungen</item>
+        <item quantity="other">%1$d übersprungen</item>
+    </plurals>
+    <plurals name="jail_storage_deleted_count">
+        <item quantity="one">%1$d Datei gelöscht</item>
+        <item quantity="other">%1$d Dateien gelöscht</item>
+    </plurals>
+    <plurals name="jail_storage_release_body">
+        <item quantity="one">Diese App hat %1$d Datei (%2$s) im isolierten Speicher abgelegt. Beim Beenden der Isolation wird sie nicht automatisch verschoben.</item>
+        <item quantity="other">Diese App hat %1$d Dateien (%2$s) im isolierten Speicher abgelegt. Beim Beenden der Isolation werden sie nicht automatisch verschoben.</item>
+    </plurals>
+    <plurals name="jail_storage_released_apps">
+        <item quantity="one">%1$d App</item>
+        <item quantity="other">%1$d Apps</item>
+    </plurals>
 </resources>

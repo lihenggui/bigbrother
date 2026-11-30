@@ -204,4 +204,5 @@
     <string name="daemon_not_reporting">시작되었지만 아직 아무것도 기록되지 않았습니다. 이 문제가 지속되면 버그 신고를 위해 설정에서 로그를 내보내세요.</string>
     <string name="file_access_denied">공유 저장공간에 접근할 수 없습니다. root 권한이 허용되었는지 확인하세요.</string>
     <string name="export_logs_failed">로그를 수집할 수 없습니다.</string>
+    <string name="storage_locked">격리 저장공간에 접근하려면 기기의 잠금을 해제하세요.</string>
 </resources>

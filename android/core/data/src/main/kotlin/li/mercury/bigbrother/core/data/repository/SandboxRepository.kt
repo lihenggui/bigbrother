@@ -68,8 +68,18 @@ interface SandboxRepository {
     /** Puts an app, with every package that shares its uid, in the sandbox. Batch callers can defer the list read. */
     suspend fun isolate(packageName: String, userId: Int, refresh: Boolean = true)
 
-    /** Takes an app out of the sandbox; it keeps its settings. Batch callers can defer the list read. */
-    suspend fun release(packageName: String, userId: Int, refresh: Boolean = true)
+    /**
+     * Takes an app out of the sandbox; it keeps its settings. Batch callers
+     * can defer the list read. When [uid] or [installId] is provided, the
+     * daemon refuses if a replacement installation now owns the package.
+     */
+    suspend fun release(
+        packageName: String,
+        userId: Int,
+        refresh: Boolean = true,
+        uid: Int? = null,
+        installId: String? = null,
+    )
 
     /** Takes every app out of the sandbox; returns how many are in it still. */
     suspend fun releaseAll(): Int
@@ -125,8 +135,14 @@ internal class RootSandboxRepository @Inject constructor(
         if (refresh) refreshAfter("enable")
     }
 
-    override suspend fun release(packageName: String, userId: Int, refresh: Boolean) {
-        bbd.disableSandbox(packageName, userId)
+    override suspend fun release(
+        packageName: String,
+        userId: Int,
+        refresh: Boolean,
+        uid: Int?,
+        installId: String?,
+    ) {
+        bbd.disableSandbox(packageName, userId, uid, installId)
         if (refresh) refreshAfter("disable")
     }
 

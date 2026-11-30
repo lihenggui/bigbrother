@@ -220,4 +220,5 @@
     <string name="daemon_not_reporting">Se inició pero aún no ha registrado nada. Si esto persiste, exporte los registros en Configuración para obtener un informe de error.</string>
     <string name="file_access_denied">No se puede acceder al almacenamiento compartido. Compruebe que se haya concedido acceso de root.</string>
     <string name="export_logs_failed">No se pudieron recopilar los registros.</string>
+    <string name="storage_locked">Desbloquea el dispositivo para acceder al almacenamiento aislado.</string>
 </resources>

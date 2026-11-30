@@ -357,4 +357,105 @@
     <string name="jail_net_add_label">Домен, IP-адрес или адрес:порт</string>
     <string name="jail_net_add_supporting">Домен включает в себя свои поддомены.</string>
     <string name="jail_net_add_invalid">Не домен или IP-адрес</string>
+
+    <!-- Isolated storage files and export. -->
+    <string name="jail_storage_title">Изолированное хранилище</string>
+    <string name="jail_storage_empty_summary">Нет сохранённых файлов</string>
+    <string name="jail_storage_locked_summary">Разблокируйте устройство для доступа</string>
+    <string name="jail_storage_export_all">Экспортировать всё</string>
+    <string name="jail_storage_export">Экспортировать</string>
+    <string name="jail_storage_clear_all">Очистить всё</string>
+    <string name="jail_storage_delete">Удалить</string>
+    <string name="jail_storage_select_all">Выбрать всё</string>
+    <string name="jail_storage_clear_selection">Снять выделение</string>
+    <string name="jail_storage_export_note">Экспортированные файлы сохраняются в папках BigBrother в Pictures, DCIM, Movies, Music или Download.</string>
+    <string name="jail_storage_truncated_note">Показаны первые %1$d файлов. Экспортируйте или удалите их, чтобы увидеть остальные.</string>
+    <string name="jail_storage_empty_title">Нет сохранённых файлов</string>
+    <string name="jail_storage_empty_body">Здесь появляются файлы, которые приложение сохраняет в изоляции.</string>
+    <string name="jail_storage_export_all_title">Экспортировать все файлы?</string>
+    <string name="jail_storage_export_move">Удалить из изолированного хранилища после экспорта</string>
+    <string name="jail_storage_clear_all_title">Удалить все изолированные файлы?</string>
+    <string name="jail_storage_delete_body">Удалённые файлы нельзя восстановить.</string>
+    <string name="jail_storage_export_none">Файлы не были экспортированы.</string>
+    <string name="jail_storage_export_more_remain">В изолированном хранилище остались другие файлы.</string>
+    <string name="jail_storage_release_title">Файлы в изолированном хранилище</string>
+    <string name="jail_storage_release_export">Экспортировать и снять изоляцию</string>
+    <string name="jail_storage_release_only">Только снять изоляцию</string>
+    <string name="jail_storage_release_incomplete">Некоторые файлы не удалось перенести. Проверьте их перед снятием изоляции.</string>
+    <string name="jail_storage_released_title">Хранилище выведенных приложений</string>
+    <string name="jail_storage_released_subtitle">Файлы, сохранённые после снятия изоляции</string>
+    <string name="jail_storage_released_empty_title">Нет оставшихся файлов</string>
+    <string name="jail_storage_released_empty_body">У приложений со снятой изоляцией нет сохранённых файлов в изолированном хранилище.</string>
+    <plurals name="jail_storage_file_count">
+        <item quantity="one">%1$d файл</item>
+        <item quantity="few">%1$d файла</item>
+        <item quantity="many">%1$d файлов</item>
+        <item quantity="other">%1$d файла</item>
+    </plurals>
+    <plurals name="jail_storage_file_count_plus">
+        <item quantity="one">%1$d+ файл</item>
+        <item quantity="few">%1$d+ файла</item>
+        <item quantity="many">%1$d+ файлов</item>
+        <item quantity="other">%1$d+ файла</item>
+    </plurals>
+    <plurals name="jail_storage_selected_count">
+        <item quantity="one">Выбран %1$d</item>
+        <item quantity="few">Выбрано %1$d</item>
+        <item quantity="many">Выбрано %1$d</item>
+        <item quantity="other">Выбрано %1$d</item>
+    </plurals>
+    <plurals name="jail_storage_omitted_note">
+        <item quantity="one">%1$d объект с неподдерживаемым именем нельзя показать. «Очистить всё» удалит его.</item>
+        <item quantity="few">%1$d объекта с неподдерживаемыми именами нельзя показать. «Очистить всё» удалит их.</item>
+        <item quantity="many">%1$d объектов с неподдерживаемыми именами нельзя показать. «Очистить всё» удалит их.</item>
+        <item quantity="other">%1$d объекта с неподдерживаемыми именами нельзя показать. «Очистить всё» удалит их.</item>
+    </plurals>
+    <plurals name="jail_storage_export_selected_title">
+        <item quantity="one">Экспортировать %1$d файл?</item>
+        <item quantity="few">Экспортировать %1$d файла?</item>
+        <item quantity="many">Экспортировать %1$d файлов?</item>
+        <item quantity="other">Экспортировать %1$d файла?</item>
+    </plurals>
+    <plurals name="jail_storage_delete_selected_title">
+        <item quantity="one">Удалить %1$d файл?</item>
+        <item quantity="few">Удалить %1$d файла?</item>
+        <item quantity="many">Удалить %1$d файлов?</item>
+        <item quantity="other">Удалить %1$d файла?</item>
+    </plurals>
+    <plurals name="jail_storage_exported_count">
+        <item quantity="one">Экспортирован %1$d файл</item>
+        <item quantity="few">Экспортировано %1$d файла</item>
+        <item quantity="many">Экспортировано %1$d файлов</item>
+        <item quantity="other">Экспортировано %1$d файла</item>
+    </plurals>
+    <plurals name="jail_storage_kept_count">
+        <item quantity="one">%1$d остался в изолированном хранилище</item>
+        <item quantity="few">%1$d остались в изолированном хранилище</item>
+        <item quantity="many">%1$d остались в изолированном хранилище</item>
+        <item quantity="other">%1$d остались в изолированном хранилище</item>
+    </plurals>
+    <plurals name="jail_storage_skipped_count">
+        <item quantity="one">пропущен %1$d</item>
+        <item quantity="few">пропущено %1$d</item>
+        <item quantity="many">пропущено %1$d</item>
+        <item quantity="other">пропущено %1$d</item>
+    </plurals>
+    <plurals name="jail_storage_deleted_count">
+        <item quantity="one">Удалён %1$d файл</item>
+        <item quantity="few">Удалено %1$d файла</item>
+        <item quantity="many">Удалено %1$d файлов</item>
+        <item quantity="other">Удалено %1$d файла</item>
+    </plurals>
+    <plurals name="jail_storage_release_body">
+        <item quantity="one">Приложение сохранило %1$d файл (%2$s) в изолированном хранилище. Снятие изоляции не перенесёт его автоматически.</item>
+        <item quantity="few">Приложение сохранило %1$d файла (%2$s) в изолированном хранилище. Снятие изоляции не перенесёт их автоматически.</item>
+        <item quantity="many">Приложение сохранило %1$d файлов (%2$s) в изолированном хранилище. Снятие изоляции не перенесёт их автоматически.</item>
+        <item quantity="other">Приложение сохранило %1$d файла (%2$s) в изолированном хранилище. Снятие изоляции не перенесёт их автоматически.</item>
+    </plurals>
+    <plurals name="jail_storage_released_apps">
+        <item quantity="one">%1$d приложение</item>
+        <item quantity="few">%1$d приложения</item>
+        <item quantity="many">%1$d приложений</item>
+        <item quantity="other">%1$d приложения</item>
+    </plurals>
 </resources>

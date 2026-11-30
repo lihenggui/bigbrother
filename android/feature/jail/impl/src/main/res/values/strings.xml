@@ -506,4 +506,81 @@
     <string name="jail_net_add_supporting">A domain includes its subdomains.</string>
     <!-- The typed input could not be parsed as a supported destination. -->
     <string name="jail_net_add_invalid">Not a domain or IP address</string>
+
+    <!-- Isolated storage files and export. -->
+    <string name="jail_storage_title">Isolated storage</string>
+    <string name="jail_storage_empty_summary">No saved files</string>
+    <string name="jail_storage_locked_summary">Unlock device to access</string>
+    <string name="jail_storage_export_all">Export all</string>
+    <string name="jail_storage_export">Export</string>
+    <string name="jail_storage_clear_all">Clear all</string>
+    <string name="jail_storage_delete">Delete</string>
+    <string name="jail_storage_select_all">Select all</string>
+    <string name="jail_storage_clear_selection">Clear selection</string>
+    <string name="jail_storage_export_note">Exported files go to BigBrother folders in Pictures, DCIM, Movies, Music or Download.</string>
+    <string name="jail_storage_truncated_note">Showing the first %1$d files. Export or delete files to view the rest.</string>
+    <string name="jail_storage_empty_title">No saved files</string>
+    <string name="jail_storage_empty_body">Files this app saves while isolated appear here.</string>
+    <string name="jail_storage_export_all_title">Export all files?</string>
+    <string name="jail_storage_export_move">Remove from isolated storage after export</string>
+    <string name="jail_storage_clear_all_title">Delete all isolated files?</string>
+    <string name="jail_storage_delete_body">Deleted files cannot be recovered.</string>
+    <string name="jail_storage_export_none">No files were exported.</string>
+    <string name="jail_storage_export_more_remain">More files remain in isolated storage.</string>
+    <string name="jail_storage_release_title">Files in isolated storage</string>
+    <string name="jail_storage_release_export">Export and end isolation</string>
+    <string name="jail_storage_release_only">End isolation only</string>
+    <string name="jail_storage_release_incomplete">Some files could not be moved. Review them before ending isolation.</string>
+    <string name="jail_storage_released_title">Released apps’ storage</string>
+    <string name="jail_storage_released_subtitle">Saved files kept after ending isolation</string>
+    <string name="jail_storage_released_empty_title">No leftover files</string>
+    <string name="jail_storage_released_empty_body">No released apps have saved files in isolated storage.</string>
+    <plurals name="jail_storage_file_count">
+        <item quantity="one">%1$d file</item>
+        <item quantity="other">%1$d files</item>
+    </plurals>
+    <plurals name="jail_storage_file_count_plus">
+        <item quantity="one">%1$d+ file</item>
+        <item quantity="other">%1$d+ files</item>
+    </plurals>
+    <plurals name="jail_storage_selected_count">
+        <item quantity="one">%1$d selected</item>
+        <item quantity="other">%1$d selected</item>
+    </plurals>
+    <plurals name="jail_storage_omitted_note">
+        <item quantity="one">%1$d entry with an unsupported filename cannot be listed. Clear all removes it.</item>
+        <item quantity="other">%1$d entries with unsupported filenames cannot be listed. Clear all removes them.</item>
+    </plurals>
+    <plurals name="jail_storage_export_selected_title">
+        <item quantity="one">Export %1$d file?</item>
+        <item quantity="other">Export %1$d files?</item>
+    </plurals>
+    <plurals name="jail_storage_delete_selected_title">
+        <item quantity="one">Delete %1$d file?</item>
+        <item quantity="other">Delete %1$d files?</item>
+    </plurals>
+    <plurals name="jail_storage_exported_count">
+        <item quantity="one">Exported %1$d file</item>
+        <item quantity="other">Exported %1$d files</item>
+    </plurals>
+    <plurals name="jail_storage_kept_count">
+        <item quantity="one">%1$d kept in isolated storage</item>
+        <item quantity="other">%1$d kept in isolated storage</item>
+    </plurals>
+    <plurals name="jail_storage_skipped_count">
+        <item quantity="one">%1$d skipped</item>
+        <item quantity="other">%1$d skipped</item>
+    </plurals>
+    <plurals name="jail_storage_deleted_count">
+        <item quantity="one">Deleted %1$d file</item>
+        <item quantity="other">Deleted %1$d files</item>
+    </plurals>
+    <plurals name="jail_storage_release_body">
+        <item quantity="one">This app saved %1$d file (%2$s) in isolated storage. Ending isolation does not move it back automatically.</item>
+        <item quantity="other">This app saved %1$d files (%2$s) in isolated storage. Ending isolation does not move them back automatically.</item>
+    </plurals>
+    <plurals name="jail_storage_released_apps">
+        <item quantity="one">%1$d app</item>
+        <item quantity="other">%1$d apps</item>
+    </plurals>
 </resources>

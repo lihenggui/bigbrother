@@ -27,6 +27,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.HourglassEmpty
 import androidx.compose.material.icons.outlined.InstallMobile
 import androidx.compose.material3.AlertDialog
@@ -69,12 +70,15 @@ import li.mercury.bigbrother.core.ui.LoadFailureMessage
 import li.mercury.bigbrother.core.ui.LocalShowsDetailBesideList
 import li.mercury.bigbrother.core.ui.SectionHeader
 import li.mercury.bigbrother.core.ui.animatedRow
+import li.mercury.bigbrother.core.ui.failureReason
+import li.mercury.bigbrother.feature.jail.impl.network.formatBytes
 import li.mercury.bigbrother.feature.jail.impl.network.globalNetworkSection
 
 /** The global settings of the jail, item by item, and what works on this device. */
 @Composable
 fun JailSettingsScreen(
     onBack: () -> Unit,
+    onOpenReleasedStorage: () -> Unit,
     viewModel: JailSettingsViewModel,
     modifier: Modifier = Modifier,
 ) {
@@ -94,6 +98,7 @@ fun JailSettingsScreen(
         onReleaseAll = viewModel::releaseAll,
         onErrorDismiss = viewModel::dismissError,
         onAllowNetwork = viewModel::setNetworkAllowed,
+        onOpenReleasedStorage = onOpenReleasedStorage,
         modifier = modifier,
     )
 }
@@ -112,6 +117,7 @@ internal fun JailSettingsScreen(
     onErrorDismiss: () -> Unit,
     onAllowNetwork: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenReleasedStorage: () -> Unit = {},
 ) {
     val snackbar = remember { SnackbarHostState() }
     ErrorEffect(state.error, snackbar, onErrorDismiss)
@@ -159,6 +165,7 @@ internal fun JailSettingsScreen(
                         onChoose = onChoose,
                         onSetAutoIsolate = onSetAutoIsolate,
                         onAllowNetwork = onAllowNetwork,
+                        onOpenReleasedStorage = onOpenReleasedStorage,
                         onConfirmRelease = { confirming = true },
                     )
                 }
@@ -188,6 +195,7 @@ private fun JailSettingsList(
     onChoose: (SandboxItem, SandboxMode) -> Unit,
     onSetAutoIsolate: (Boolean) -> Unit,
     onAllowNetwork: (Boolean) -> Unit,
+    onOpenReleasedStorage: () -> Unit,
     onConfirmRelease: () -> Unit,
 ) {
     LazyColumn(
@@ -205,7 +213,7 @@ private fun JailSettingsList(
     ) {
         globalItemsSection(state, global, expanded, onExpand, onSetOn, onChoose, onSetAutoIsolate, onAllowNetwork)
         val holdNeeded = SandboxItem.entries.any { it != SandboxItem.NETWORK_RECORD && (global[it] ?: it.default).isOn }
-        statusSection(state, holdNeeded, onConfirmRelease)
+        statusSection(state, holdNeeded, onOpenReleasedStorage, onConfirmRelease)
     }
 }
 
@@ -265,16 +273,52 @@ private fun LazyListScope.globalItemsSection(
     )
 }
 
-private fun LazyListScope.statusSection(state: JailSettingsUiState, holdNeeded: Boolean, onConfirmRelease: () -> Unit) {
+private fun LazyListScope.statusSection(
+    state: JailSettingsUiState,
+    holdNeeded: Boolean,
+    onOpenReleasedStorage: () -> Unit,
+    onConfirmRelease: () -> Unit,
+) {
+    val showReleasedStorage = state.releasedStorageApps > 0 || state.storageLocked || state.releasedStorageFailure != null
+    val count = if (showReleasedStorage) 3 else 2
     item(key = "status_header", contentType = "section") { SectionHeader(stringResource(R.string.jail_section_status), Modifier.animatedRow(this, MaterialTheme.motionScheme)) }
-    item(key = "status", contentType = "status") { StatusRow(state.status, state.autoIsolate && holdNeeded, Modifier.animatedRow(this, MaterialTheme.motionScheme)) }
+    item(key = "status", contentType = "status") { StatusRow(state.status, state.autoIsolate && holdNeeded, count, Modifier.animatedRow(this, MaterialTheme.motionScheme)) }
+    if (showReleasedStorage) {
+        item(key = "released_storage", contentType = "released-storage") {
+            val separator = stringResource(R.string.jail_summary_separator)
+            val supporting = when {
+                state.releasedStorageFailure != null -> failureReason(state.releasedStorageFailure)
+
+                state.releasedStorageApps > 0 -> {
+                    val appsText = pluralStringResource(R.plurals.jail_storage_released_apps, state.releasedStorageApps, state.releasedStorageApps)
+                    val filesText = if (state.releasedStorageTruncated) {
+                        pluralStringResource(R.plurals.jail_storage_file_count_plus, state.releasedStorageFiles, state.releasedStorageFiles)
+                    } else {
+                        pluralStringResource(R.plurals.jail_storage_file_count, state.releasedStorageFiles, state.releasedStorageFiles)
+                    }
+                    listOf(appsText, filesText, formatBytes(state.releasedStorageBytes)).joinToString(separator)
+                }
+
+                else -> stringResource(R.string.jail_storage_locked_summary)
+            }
+            LinkRow(
+                title = stringResource(R.string.jail_storage_released_title),
+                supporting = supporting,
+                onClick = onOpenReleasedStorage,
+                index = 1,
+                count = count,
+                leading = { ShapedIcon(Icons.Outlined.Folder) },
+                modifier = Modifier.animatedRow(this, MaterialTheme.motionScheme),
+            )
+        }
+    }
     item(key = "release_all", contentType = "release") {
         LinkRow(
             title = stringResource(R.string.jail_release_all),
             supporting = stringResource(R.string.jail_release_all_summary),
             onClick = onConfirmRelease,
-            index = 1,
-            count = 2,
+            index = count - 1,
+            count = count,
             leading = { ShapedIcon(CageIcons.Open) },
             modifier = Modifier.animatedRow(this, MaterialTheme.motionScheme),
         )
@@ -299,7 +343,7 @@ private fun ReleaseAllDialog(isolated: Int, onDismiss: () -> Unit, onConfirm: ()
 /** Which parts of the sandbox work on this device; until known, neither good nor bad. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun StatusRow(status: SandboxStatus?, holdExpected: Boolean, modifier: Modifier = Modifier) {
+private fun StatusRow(status: SandboxStatus?, holdExpected: Boolean, count: Int, modifier: Modifier = Modifier) {
     val problems = buildList {
         if (status != null && !status.gate) add(stringResource(R.string.jail_status_gate_missing))
         if (status != null) {
@@ -332,7 +376,7 @@ private fun StatusRow(status: SandboxStatus?, holdExpected: Boolean, modifier: M
     val colors = MaterialTheme.colorScheme
     ListItem(
         modifier = modifier,
-        shapes = ListItemDefaults.segmentedShapes(0, 2),
+        shapes = ListItemDefaults.segmentedShapes(0, count),
         colors = ListItemDefaults.segmentedColors(),
         // The status arrives after the screen opens, and can change while it
         // is open: icon and text fade through to it in place.

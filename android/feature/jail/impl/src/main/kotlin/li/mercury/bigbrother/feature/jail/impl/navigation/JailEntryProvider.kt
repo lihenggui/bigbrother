@@ -34,12 +34,16 @@ import li.mercury.bigbrother.feature.jail.api.navigation.JailAppNavKey
 import li.mercury.bigbrother.feature.jail.api.navigation.JailDestinationNavKey
 import li.mercury.bigbrother.feature.jail.api.navigation.JailNavKey
 import li.mercury.bigbrother.feature.jail.api.navigation.JailNetworkNavKey
+import li.mercury.bigbrother.feature.jail.api.navigation.JailReleasedStorageNavKey
 import li.mercury.bigbrother.feature.jail.api.navigation.JailSettingsNavKey
+import li.mercury.bigbrother.feature.jail.api.navigation.JailStorageNavKey
 import li.mercury.bigbrother.feature.jail.api.navigation.closeJailApp
 import li.mercury.bigbrother.feature.jail.api.navigation.navigateToJailApp
 import li.mercury.bigbrother.feature.jail.api.navigation.navigateToJailDestination
 import li.mercury.bigbrother.feature.jail.api.navigation.navigateToJailNetwork
+import li.mercury.bigbrother.feature.jail.api.navigation.navigateToJailReleasedStorage
 import li.mercury.bigbrother.feature.jail.api.navigation.navigateToJailSettings
+import li.mercury.bigbrother.feature.jail.api.navigation.navigateToJailStorage
 import li.mercury.bigbrother.feature.jail.impl.JailAppScreen
 import li.mercury.bigbrother.feature.jail.impl.JailAppViewModel
 import li.mercury.bigbrother.feature.jail.impl.JailScreen
@@ -51,6 +55,10 @@ import li.mercury.bigbrother.feature.jail.impl.network.DestinationScreen
 import li.mercury.bigbrother.feature.jail.impl.network.DestinationViewModel
 import li.mercury.bigbrother.feature.jail.impl.network.NetworkActivityScreen
 import li.mercury.bigbrother.feature.jail.impl.network.NetworkActivityViewModel
+import li.mercury.bigbrother.feature.jail.impl.storage.ReleasedStorageScreen
+import li.mercury.bigbrother.feature.jail.impl.storage.ReleasedStorageViewModel
+import li.mercury.bigbrother.feature.jail.impl.storage.SandboxFilesScreen
+import li.mercury.bigbrother.feature.jail.impl.storage.SandboxFilesViewModel
 
 /**
  * Registers the jail. On wide screens its list of apps is the list pane, and
@@ -77,6 +85,7 @@ fun EntryProviderScope<NavKey>.jailEntries(navigator: Navigator) {
             onBack = navigator::goBack,
             onOpenRecords = { uid, packageName -> navigator.navigateToAppDetail(uid, packageName, TimeRange.DAY) },
             onOpenNetwork = navigator::navigateToJailNetwork,
+            onOpenStorage = navigator::navigateToJailStorage,
             onLeave = { navigator.closeJailApp(key.uid, key.packageName) },
             viewModel = hiltViewModel<JailAppViewModel, JailAppViewModel.Factory>(key = "jail:${key.uid}") { factory ->
                 factory.create(key.uid, key.packageName)
@@ -84,7 +93,28 @@ fun EntryProviderScope<NavKey>.jailEntries(navigator: Navigator) {
         )
     }
     entry<JailSettingsNavKey>(metadata = ListDetailSceneStrategy.detailPane()) {
-        JailSettingsScreen(onBack = navigator::goBack, viewModel = hiltViewModel<JailSettingsViewModel>())
+        JailSettingsScreen(
+            onBack = navigator::goBack,
+            onOpenReleasedStorage = navigator::navigateToJailReleasedStorage,
+            viewModel = hiltViewModel<JailSettingsViewModel>(),
+        )
+    }
+    entry<JailStorageNavKey>(metadata = ListDetailSceneStrategy.detailPane()) { key ->
+        SandboxFilesScreen(
+            onBack = navigator::goBack,
+            viewModel = hiltViewModel<SandboxFilesViewModel, SandboxFilesViewModel.Factory>(
+                key = "storage:${key.uid}:${key.packageName}:${key.installId.orEmpty()}",
+            ) { factory ->
+                factory.create(key.uid, key.packageName, key.installId)
+            },
+        )
+    }
+    entry<JailReleasedStorageNavKey>(metadata = ListDetailSceneStrategy.detailPane()) {
+        ReleasedStorageScreen(
+            onBack = navigator::goBack,
+            onOpenStorage = navigator::navigateToJailStorage,
+            viewModel = hiltViewModel<ReleasedStorageViewModel>(),
+        )
     }
     entry<JailNetworkNavKey>(metadata = ListDetailSceneStrategy.detailPane()) { key ->
         // The destination open beside the page, whose row is marked as selected.
@@ -123,15 +153,25 @@ internal fun shownBesideList(stack: List<NavKey>): NavKey? {
     if (index < 0) return null
     val shown = stack[index]
     val above = stack.subList(index + 1, stack.size)
-    return shown.takeIf { above.all { key -> shown is JailAppNavKey && key.recordsOf() == shown.uid } }
+    return shown.takeIf {
+        when (shown) {
+            is JailAppNavKey -> above.all { key -> key.recordsOf() == shown.uid }
+            is JailSettingsNavKey -> above.isSettingsSubStack()
+            else -> false
+        }
+    }
 }
 
-/** The uid of the app whose records or network this screen shows, if it is one of them. */
+private fun List<NavKey>.isSettingsSubStack(): Boolean = isEmpty() ||
+    (first() is JailReleasedStorageNavKey && drop(1).all { it is JailStorageNavKey })
+
+/** The uid of the app whose records, storage or network this screen shows, if it is one of them. */
 private fun NavKey.recordsOf(): Int? = when (this) {
     is AppDetailNavKey -> uid
     is AppFilesNavKey -> uid
     is RecordNavKey -> uid
     is JailNetworkNavKey -> uid
     is JailDestinationNavKey -> uid
+    is JailStorageNavKey -> uid
     else -> null
 }

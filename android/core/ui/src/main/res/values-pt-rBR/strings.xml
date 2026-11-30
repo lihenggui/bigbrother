@@ -221,4 +221,5 @@
     <string name="daemon_not_reporting">Foi iniciado mas ainda não gravou nada. Se isso persistir, exporte os logs em Configurações para obter um relatório de bug.</string>
     <string name="file_access_denied">O armazenamento compartilhado não está acessível. Verifique se o acesso root foi concedido.</string>
     <string name="export_logs_failed">Os logs não puderam ser coletados.</string>
+    <string name="storage_locked">Desbloqueie o dispositivo para acessar o armazenamento isolado.</string>
 </resources>

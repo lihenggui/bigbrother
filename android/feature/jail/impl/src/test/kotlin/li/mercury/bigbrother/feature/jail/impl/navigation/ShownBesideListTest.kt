@@ -24,7 +24,9 @@ import li.mercury.bigbrother.feature.appdetail.api.navigation.AppDetailNavKey
 import li.mercury.bigbrother.feature.appdetail.api.navigation.RecordNavKey
 import li.mercury.bigbrother.feature.jail.api.navigation.JailAppNavKey
 import li.mercury.bigbrother.feature.jail.api.navigation.JailNavKey
+import li.mercury.bigbrother.feature.jail.api.navigation.JailReleasedStorageNavKey
 import li.mercury.bigbrother.feature.jail.api.navigation.JailSettingsNavKey
+import li.mercury.bigbrother.feature.jail.api.navigation.JailStorageNavKey
 import li.mercury.bigbrother.feature.jail.api.navigation.navigateToJailApp
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -80,5 +82,15 @@ class ShownBesideListTest {
     fun givenOtherAppOpenedFromSearch_whenListShown_thenNothingMarked() {
         assertNull(shownBesideList(listOf(JailNavKey, notes, AppDetailNavKey(10187, "com.example.weather", 24))))
         assertNull(shownBesideList(listOf(JailNavKey, JailSettingsNavKey, AppDetailNavKey(10156, "com.example.notes", 24))))
+    }
+
+    @Test
+    fun givenStorageOpenedFromAppOrSettings_whenListShown_thenParentStillMarked() {
+        assertEquals(notes, shownBesideList(listOf(JailNavKey, notes, JailStorageNavKey(notes.uid, notes.packageName))))
+        assertEquals(JailSettingsNavKey, shownBesideList(listOf(JailNavKey, JailSettingsNavKey, JailReleasedStorageNavKey)))
+        assertEquals(
+            JailSettingsNavKey,
+            shownBesideList(listOf(JailNavKey, JailSettingsNavKey, JailReleasedStorageNavKey, JailStorageNavKey(10204, "com.example.shopping"))),
+        )
     }
 }

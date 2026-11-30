@@ -96,6 +96,9 @@ pub struct ExportResult {
     pub total_bytes: u64,
     pub truncated: bool,
     pub exported_paths: Vec<String>,
+    /// Set when an error stopped the operation after earlier files already changed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub partial_error: Option<String>,
 }
 
 #[derive(Debug, Default, PartialEq, Eq, Serialize)]
@@ -103,6 +106,9 @@ pub struct ClearResult {
     pub deleted: usize,
     pub freed_bytes: u64,
     pub truncated: bool,
+    /// Set when an error stopped the operation after earlier files were deleted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub partial_error: Option<String>,
 }
 
 type DevIno = (u64, u64);
@@ -297,7 +303,7 @@ pub fn export_files(
     let mut result = ExportResult::default();
 
     for components in &parsed {
-        export_one(
+        if let Err(err) = export_one(
             sandbox,
             &stage.dir,
             &media_dir,
@@ -308,7 +314,13 @@ pub fn export_files(
             owner,
             move_files,
             &mut result,
-        )?;
+        ) {
+            if result.exported > 0 {
+                result.partial_error = Some(err.to_string());
+                break;
+            }
+            return Err(err);
+        }
     }
     Ok(result)
 }
@@ -528,7 +540,13 @@ pub fn clear_files(sandbox: &Dir, paths: Option<&[String]>) -> io::Result<ClearR
     let android = android_dir_id(sandbox)?;
     match paths {
         None => {
-            clear_tree(sandbox, 0, android, &mut result)?;
+            if let Err(err) = clear_tree(sandbox, 0, android, &mut result) {
+                if result.deleted > 0 {
+                    result.partial_error = Some(err.to_string());
+                } else {
+                    return Err(err);
+                }
+            }
         }
         Some(list) => {
             // Validate every path before unlinking anything.
@@ -537,7 +555,13 @@ pub fn clear_files(sandbox: &Dir, paths: Option<&[String]>) -> io::Result<ClearR
                 .map(|rel| parse_rel_path(rel))
                 .collect::<io::Result<_>>()?;
             for components in &parsed {
-                clear_one(sandbox, components, android, &mut result)?;
+                if let Err(err) = clear_one(sandbox, components, android, &mut result) {
+                    if result.deleted > 0 {
+                        result.partial_error = Some(err.to_string());
+                        break;
+                    }
+                    return Err(err);
+                }
             }
         }
     }

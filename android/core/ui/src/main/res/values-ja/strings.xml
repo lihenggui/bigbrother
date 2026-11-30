@@ -204,4 +204,5 @@
     <string name="daemon_not_reporting">記録機能は起動しましたが、まだ何も記録されていません。この状態が続く場合は、不具合報告用のログを「設定」からエクスポートしてください。</string>
     <string name="file_access_denied">共有ストレージにアクセスできません。rootアクセスが許可されていることを確認してください。</string>
     <string name="export_logs_failed">ログを収集できませんでした。</string>
+    <string name="storage_locked">隔離ストレージにアクセスするにはデバイスのロックを解除してください。</string>
 </resources>

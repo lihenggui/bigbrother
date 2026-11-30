@@ -204,4 +204,5 @@
     <string name="daemon_not_reporting">Nó đã được bắt đầu nhưng chưa ghi lại bất cứ điều gì. Nếu tình trạng này vẫn tiếp diễn, hãy xuất nhật ký trong Cài đặt để báo cáo lỗi.</string>
     <string name="file_access_denied">Bộ nhớ chia sẻ không thể truy cập được. Kiểm tra xem quyền truy cập root có được cấp hay không.</string>
     <string name="export_logs_failed">Nhật ký không thể được thu thập.</string>
+    <string name="storage_locked">Mở khóa thiết bị để truy cập bộ nhớ cách ly.</string>
 </resources>

@@ -338,4 +338,93 @@
     <string name="jail_net_add_label">Domaine, adresse IP ou adresse : port</string>
     <string name="jail_net_add_supporting">Une règle de domaine s’applique aussi à ses sous-domaines.</string>
     <string name="jail_net_add_invalid">Ni un domaine ni une adresse IP</string>
+
+    <!-- Isolated storage files and export. -->
+    <string name="jail_storage_title">Stockage isolé</string>
+    <string name="jail_storage_empty_summary">Aucun fichier enregistré</string>
+    <string name="jail_storage_locked_summary">Déverrouillez l’appareil pour y accéder</string>
+    <string name="jail_storage_export_all">Tout exporter</string>
+    <string name="jail_storage_export">Exporter</string>
+    <string name="jail_storage_clear_all">Tout effacer</string>
+    <string name="jail_storage_delete">Supprimer</string>
+    <string name="jail_storage_select_all">Tout sélectionner</string>
+    <string name="jail_storage_clear_selection">Effacer la sélection</string>
+    <string name="jail_storage_export_note">Les fichiers exportés sont placés dans des dossiers BigBrother sous Pictures, DCIM, Movies, Music ou Download.</string>
+    <string name="jail_storage_truncated_note">Affichage des %1$d premiers fichiers. Exportez ou supprimez des fichiers pour voir le reste.</string>
+    <string name="jail_storage_empty_title">Aucun fichier enregistré</string>
+    <string name="jail_storage_empty_body">Les fichiers enregistrés par cette application pendant son isolement apparaissent ici.</string>
+    <string name="jail_storage_export_all_title">Exporter tous les fichiers ?</string>
+    <string name="jail_storage_export_move">Retirer du stockage isolé après l’exportation</string>
+    <string name="jail_storage_clear_all_title">Supprimer tous les fichiers isolés ?</string>
+    <string name="jail_storage_delete_body">Les fichiers supprimés ne peuvent pas être récupérés.</string>
+    <string name="jail_storage_export_none">Aucun fichier n’a été exporté.</string>
+    <string name="jail_storage_export_more_remain">D’autres fichiers restent dans le stockage isolé.</string>
+    <string name="jail_storage_release_title">Fichiers dans le stockage isolé</string>
+    <string name="jail_storage_release_export">Exporter et lever l’isolement</string>
+    <string name="jail_storage_release_only">Lever l’isolement uniquement</string>
+    <string name="jail_storage_release_incomplete">Certains fichiers n’ont pas pu être déplacés. Vérifiez-les avant de lever l’isolement.</string>
+    <string name="jail_storage_released_title">Stockage des applications libérées</string>
+    <string name="jail_storage_released_subtitle">Fichiers conservés après la levée de l’isolement</string>
+    <string name="jail_storage_released_empty_title">Aucun fichier restant</string>
+    <string name="jail_storage_released_empty_body">Aucune application libérée n’a de fichiers dans le stockage isolé.</string>
+    <plurals name="jail_storage_file_count">
+        <item quantity="one">%1$d fichier</item>
+        <item quantity="many">%1$d fichiers</item>
+        <item quantity="other">%1$d fichiers</item>
+    </plurals>
+    <plurals name="jail_storage_file_count_plus">
+        <item quantity="one">%1$d+ fichier</item>
+        <item quantity="many">%1$d+ fichiers</item>
+        <item quantity="other">%1$d+ fichiers</item>
+    </plurals>
+    <plurals name="jail_storage_selected_count">
+        <item quantity="one">%1$d sélectionné</item>
+        <item quantity="many">%1$d sélectionnés</item>
+        <item quantity="other">%1$d sélectionnés</item>
+    </plurals>
+    <plurals name="jail_storage_omitted_note">
+        <item quantity="one">%1$d élément au nom non pris en charge ne peut pas être affiché. « Tout effacer » le supprime.</item>
+        <item quantity="many">%1$d éléments aux noms non pris en charge ne peuvent pas être affichés. « Tout effacer » les supprime.</item>
+        <item quantity="other">%1$d éléments aux noms non pris en charge ne peuvent pas être affichés. « Tout effacer » les supprime.</item>
+    </plurals>
+    <plurals name="jail_storage_export_selected_title">
+        <item quantity="one">Exporter %1$d fichier ?</item>
+        <item quantity="many">Exporter %1$d fichiers ?</item>
+        <item quantity="other">Exporter %1$d fichiers ?</item>
+    </plurals>
+    <plurals name="jail_storage_delete_selected_title">
+        <item quantity="one">Supprimer %1$d fichier ?</item>
+        <item quantity="many">Supprimer %1$d fichiers ?</item>
+        <item quantity="other">Supprimer %1$d fichiers ?</item>
+    </plurals>
+    <plurals name="jail_storage_exported_count">
+        <item quantity="one">%1$d fichier exporté</item>
+        <item quantity="many">%1$d fichiers exportés</item>
+        <item quantity="other">%1$d fichiers exportés</item>
+    </plurals>
+    <plurals name="jail_storage_kept_count">
+        <item quantity="one">%1$d conservé dans le stockage isolé</item>
+        <item quantity="many">%1$d conservés dans le stockage isolé</item>
+        <item quantity="other">%1$d conservés dans le stockage isolé</item>
+    </plurals>
+    <plurals name="jail_storage_skipped_count">
+        <item quantity="one">%1$d ignoré</item>
+        <item quantity="many">%1$d ignorés</item>
+        <item quantity="other">%1$d ignorés</item>
+    </plurals>
+    <plurals name="jail_storage_deleted_count">
+        <item quantity="one">%1$d fichier supprimé</item>
+        <item quantity="many">%1$d fichiers supprimés</item>
+        <item quantity="other">%1$d fichiers supprimés</item>
+    </plurals>
+    <plurals name="jail_storage_release_body">
+        <item quantity="one">Cette application a enregistré %1$d fichier (%2$s) dans le stockage isolé. Lever l’isolement ne le déplace pas automatiquement.</item>
+        <item quantity="many">Cette application a enregistré %1$d fichiers (%2$s) dans le stockage isolé. Lever l’isolement ne les déplace pas automatiquement.</item>
+        <item quantity="other">Cette application a enregistré %1$d fichiers (%2$s) dans le stockage isolé. Lever l’isolement ne les déplace pas automatiquement.</item>
+    </plurals>
+    <plurals name="jail_storage_released_apps">
+        <item quantity="one">%1$d application</item>
+        <item quantity="many">%1$d applications</item>
+        <item quantity="other">%1$d applications</item>
+    </plurals>
 </resources>

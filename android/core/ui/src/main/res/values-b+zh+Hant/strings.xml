@@ -204,4 +204,5 @@
     <string name="daemon_not_reporting">記錄功能已啟動，但尚未寫入任何記錄。若情況持續，請從「設定」匯出日誌，以便回報問題。</string>
     <string name="file_access_denied">無法存取共用儲存空間。請確認已授予 root 權限。</string>
     <string name="export_logs_failed">無法收集日誌。</string>
+    <string name="storage_locked">解鎖裝置後即可存取隔離儲存空間。</string>
 </resources>

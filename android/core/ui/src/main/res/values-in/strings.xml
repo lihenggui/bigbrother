@@ -204,4 +204,5 @@
     <string name="daemon_not_reporting">Perekaman telah dimulai, tetapi belum ada yang tercatat. Jika masalah berlanjut, ekspor log dari Setelan untuk laporan bug.</string>
     <string name="file_access_denied">Penyimpanan bersama tidak dapat diakses. Periksa apakah akses root diberikan.</string>
     <string name="export_logs_failed">Log tidak dapat dikumpulkan.</string>
+    <string name="storage_locked">Buka kunci perangkat untuk mengakses penyimpanan terisolasi.</string>
 </resources>

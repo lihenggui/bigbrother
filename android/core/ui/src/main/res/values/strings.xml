@@ -265,4 +265,5 @@
     <!-- Security: Big Brother could not open shared storage via root. -->
     <string name="file_access_denied">Shared storage is not accessible. Check that root access is granted.</string>
     <string name="export_logs_failed">The logs could not be collected.</string>
+    <string name="storage_locked">Unlock the device to access isolated storage.</string>
 </resources>

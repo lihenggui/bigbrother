@@ -299,4 +299,69 @@
     <string name="jail_net_add_label">網域名稱、IP 位址或位址:連接埠</string>
     <string name="jail_net_add_supporting">網域名稱封鎖規則也適用於其子網域。</string>
     <string name="jail_net_add_invalid">並非網域名稱或 IP 位址</string>
+
+    <!-- Isolated storage files and export. -->
+    <string name="jail_storage_title">隔離儲存空間</string>
+    <string name="jail_storage_empty_summary">尚無已儲存的檔案</string>
+    <string name="jail_storage_locked_summary">解鎖裝置後即可存取</string>
+    <string name="jail_storage_export_all">全部匯出</string>
+    <string name="jail_storage_export">匯出</string>
+    <string name="jail_storage_clear_all">全部清除</string>
+    <string name="jail_storage_delete">刪除</string>
+    <string name="jail_storage_select_all">全選</string>
+    <string name="jail_storage_clear_selection">取消選取</string>
+    <string name="jail_storage_export_note">匯出的檔案會儲存到 Pictures、DCIM、Movies、Music 或 Download 下的 BigBrother 資料夾中。</string>
+    <string name="jail_storage_truncated_note">僅顯示前 %1$d 個檔案，匯出或刪除後可查看其餘檔案。</string>
+    <string name="jail_storage_empty_title">尚無已儲存的檔案</string>
+    <string name="jail_storage_empty_body">應用程式在隔離期間儲存的檔案會顯示在這裡。</string>
+    <string name="jail_storage_export_all_title">匯出全部檔案？</string>
+    <string name="jail_storage_export_move">匯出後從隔離儲存空間移除</string>
+    <string name="jail_storage_clear_all_title">刪除全部隔離檔案？</string>
+    <string name="jail_storage_delete_body">刪除後無法復原。</string>
+    <string name="jail_storage_export_none">未匯出任何檔案。</string>
+    <string name="jail_storage_export_more_remain">隔離儲存空間中仍有更多檔案。</string>
+    <string name="jail_storage_release_title">隔離儲存空間中有已儲存的檔案</string>
+    <string name="jail_storage_release_export">匯出並解除隔離</string>
+    <string name="jail_storage_release_only">僅解除隔離</string>
+    <string name="jail_storage_release_incomplete">部分檔案未能移出，請查看後再解除隔離。</string>
+    <string name="jail_storage_released_title">已解除隔離應用程式的儲存空間</string>
+    <string name="jail_storage_released_subtitle">解除隔離後保留的檔案</string>
+    <string name="jail_storage_released_empty_title">沒有殘留檔案</string>
+    <string name="jail_storage_released_empty_body">已解除隔離的應用程式在隔離儲存空間中均無殘留檔案。</string>
+    <plurals name="jail_storage_file_count">
+        <item quantity="other">%1$d 個檔案</item>
+    </plurals>
+    <plurals name="jail_storage_file_count_plus">
+        <item quantity="other">%1$d+ 個檔案</item>
+    </plurals>
+    <plurals name="jail_storage_selected_count">
+        <item quantity="other">已選取 %1$d 項</item>
+    </plurals>
+    <plurals name="jail_storage_omitted_note">
+        <item quantity="other">有 %1$d 項檔案名稱不受支援，無法列出。「全部清除」可將其移除。</item>
+    </plurals>
+    <plurals name="jail_storage_export_selected_title">
+        <item quantity="other">匯出 %1$d 個檔案？</item>
+    </plurals>
+    <plurals name="jail_storage_delete_selected_title">
+        <item quantity="other">刪除 %1$d 個檔案？</item>
+    </plurals>
+    <plurals name="jail_storage_exported_count">
+        <item quantity="other">已匯出 %1$d 個檔案</item>
+    </plurals>
+    <plurals name="jail_storage_kept_count">
+        <item quantity="other">%1$d 個保留在隔離儲存空間</item>
+    </plurals>
+    <plurals name="jail_storage_skipped_count">
+        <item quantity="other">略過 %1$d 個</item>
+    </plurals>
+    <plurals name="jail_storage_deleted_count">
+        <item quantity="other">已刪除 %1$d 個檔案</item>
+    </plurals>
+    <plurals name="jail_storage_release_body">
+        <item quantity="other">此應用程式在隔離儲存空間中儲存了 %1$d 個檔案（%2$s），解除隔離不會自動將其移回真實目錄。</item>
+    </plurals>
+    <plurals name="jail_storage_released_apps">
+        <item quantity="other">%1$d 個應用程式</item>
+    </plurals>
 </resources>

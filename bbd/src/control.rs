@@ -177,6 +177,12 @@ pub enum Request {
         package: String,
         #[serde(default)]
         user: u32,
+        /// Optional exact UID guard so release cannot hit a reinstalled app.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        uid: Option<u32>,
+        /// Optional exact installation ID guard so release cannot hit a same-UID replacement.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        install_id: Option<String>,
     },
     /// Take every app out: what is done before the module is removed.
     #[serde(rename = "sandbox.disable_all")]
@@ -663,6 +669,8 @@ mod tests {
             &Request::SandboxDisable {
                 package: "com.b".into(),
                 user: 0,
+                uid: None,
+                install_id: None,
             },
         )
         .unwrap_err();
@@ -708,7 +716,9 @@ mod tests {
             Request::parse(r#"{"cmd":"sandbox.disable","package":"p","user":10}"#),
             Ok(Request::SandboxDisable {
                 package: "p".into(),
-                user: 10
+                user: 10,
+                uid: None,
+                install_id: None,
             })
         );
         assert_eq!(

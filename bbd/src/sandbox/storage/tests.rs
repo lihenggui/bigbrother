@@ -143,6 +143,8 @@ fn lists_and_summarizes_user_files_excluding_android_and_symlinks() {
         &f.reader(),
         "com.example.social",
         user,
+        None,
+        None,
         &media_fn,
         &Dir::is_fscrypt_locked,
         None,
@@ -180,6 +182,8 @@ fn exports_media_and_distinct_non_media_trees_without_collision() {
         &f.reader(),
         "com.example.social",
         user,
+        None,
+        None,
         Selection::All,
         false,
         &f.media_fn(),
@@ -237,6 +241,8 @@ fn export_move_numbers_collisions_and_prunes_empty_custom_dirs() {
         &f.reader(),
         "com.example.social",
         user,
+        None,
+        None,
         Selection::All,
         false,
         &media_fn,
@@ -251,6 +257,8 @@ fn export_move_numbers_collisions_and_prunes_empty_custom_dirs() {
         &f.reader(),
         "com.example.social",
         user,
+        None,
+        None,
         Selection::All,
         true,
         &media_fn,
@@ -305,6 +313,8 @@ fn export_move_keeps_source_when_open_for_writing_or_hard_linked() {
         &f.reader(),
         "com.example.busy",
         user,
+        None,
+        None,
         Selection::Paths(vec![
             "Download/active.txt".into(),
             "Download/linked.txt".into(),
@@ -351,6 +361,8 @@ fn export_refuses_symlinks_path_traversal_and_validates_all_paths_first() {
             &f.reader(),
             "com.example.evil",
             user,
+            None,
+            None,
             Selection::Paths(vec!["Download/valid.txt".into(), "../outside.txt".into()]),
             true,
             &media_fn,
@@ -369,6 +381,8 @@ fn export_refuses_symlinks_path_traversal_and_validates_all_paths_first() {
             &f.reader(),
             "com.example.evil",
             user,
+            None,
+            None,
             Selection::Paths(vec!["Download/valid.txt".into(), "android/data/foo".into()]),
             &media_fn,
             &Dir::is_fscrypt_locked,
@@ -384,6 +398,8 @@ fn export_refuses_symlinks_path_traversal_and_validates_all_paths_first() {
         &f.reader(),
         "com.example.evil",
         user,
+        None,
+        None,
         Selection::Paths(vec!["Download/escape.txt".into()]),
         true,
         &media_fn,
@@ -395,8 +411,16 @@ fn export_refuses_symlinks_path_traversal_and_validates_all_paths_first() {
     assert_eq!(res.exported, 0);
     assert_eq!(res.skipped, 1);
     assert_eq!(fs::read_to_string(&outside).unwrap(), "top-secret");
+}
 
-    // Planted symlink at destination directory causes refusal instead of writing outside.
+#[test]
+fn export_refuses_planted_symlink_at_destination() {
+    let f = StorageFixture::new("export-dest-symlink");
+    let sandbox = f.add_entry("com.example.evil", true, "cccccccccccccccccccccccccccccccd");
+    let user = user_of(f.uid);
+    let media = f.media(user);
+    fs::write(sandbox.join("Download/valid.txt"), "keep-intact").unwrap();
+
     let planted_dir = f.dir.join("planted");
     fs::create_dir(&planted_dir).unwrap();
     fs::create_dir_all(media.join("Download")).unwrap();
@@ -406,9 +430,11 @@ fn export_refuses_symlinks_path_traversal_and_validates_all_paths_first() {
             &f.reader(),
             "com.example.evil",
             user,
+            None,
+            None,
             Selection::Paths(vec!["Download/valid.txt".into()]),
             false,
-            &media_fn,
+            &f.media_fn(),
             &Dir::is_fscrypt_locked,
             None,
             f.uid,
@@ -441,6 +467,8 @@ fn clear_removes_files_and_symlinks_while_keeping_android_and_standard_dirs() {
         &f.reader(),
         "com.example.app",
         user,
+        None,
+        None,
         Selection::All,
         &media_fn,
         &Dir::is_fscrypt_locked,
@@ -482,6 +510,8 @@ fn reports_non_utf8_names_as_omitted_and_clears_them_losslessly() {
         &f.reader(),
         "com.example.raw",
         user,
+        None,
+        None,
         &media_fn,
         &Dir::is_fscrypt_locked,
         None,
@@ -495,6 +525,8 @@ fn reports_non_utf8_names_as_omitted_and_clears_them_losslessly() {
         &f.reader(),
         "com.example.raw",
         user,
+        None,
+        None,
         Selection::All,
         false,
         &media_fn,
@@ -510,6 +542,8 @@ fn reports_non_utf8_names_as_omitted_and_clears_them_losslessly() {
         &f.reader(),
         "com.example.raw",
         user,
+        None,
+        None,
         Selection::All,
         &media_fn,
         &Dir::is_fscrypt_locked,
@@ -540,6 +574,8 @@ fn reports_truncation_on_depth_and_wide_directory_budget() {
         &f.reader(),
         "com.example.deep",
         user,
+        None,
+        None,
         &media_fn,
         &Dir::is_fscrypt_locked,
         None,
@@ -554,6 +590,8 @@ fn reports_truncation_on_depth_and_wide_directory_budget() {
         &f.reader(),
         "com.example.deep",
         user,
+        None,
+        None,
         Selection::All,
         false,
         &media_fn,
@@ -568,6 +606,8 @@ fn reports_truncation_on_depth_and_wide_directory_budget() {
         &f.reader(),
         "com.example.deep",
         user,
+        None,
+        None,
         Selection::All,
         &media_fn,
         &Dir::is_fscrypt_locked,
@@ -613,6 +653,8 @@ fn distinguishes_locked_storage_from_absent_sandbox_directory() {
         &f.reader(),
         "com.example.unlaunched",
         user,
+        None,
+        None,
         &media_fn,
         &Dir::is_fscrypt_locked,
         None,
@@ -628,6 +670,8 @@ fn distinguishes_locked_storage_from_absent_sandbox_directory() {
             &f.reader(),
             "com.example.unlaunched",
             user,
+            None,
+            None,
             &media_fn,
             &always_locked,
             None,
@@ -667,6 +711,8 @@ fn selective_clear_and_deduplicated_export_handle_edge_cases() {
         &f.reader(),
         "com.example.sel",
         user,
+        None,
+        None,
         Selection::Paths(vec!["Pictures/one.jpg".into(), "Pictures/one.jpg".into()]),
         false,
         &media_fn,
@@ -691,6 +737,8 @@ fn selective_clear_and_deduplicated_export_handle_edge_cases() {
         &f.reader(),
         "com.example.sel",
         user,
+        None,
+        None,
         Selection::Paths(vec![
             "Pictures/one.jpg".into(),
             "Pictures/missing.jpg".into(),
@@ -705,4 +753,211 @@ fn selective_clear_and_deduplicated_export_handle_edge_cases() {
     assert_eq!(cleared.freed_bytes, 3);
     assert!(!sandbox.join("Pictures/one.jpg").exists());
     assert!(sandbox.join("Pictures/two.jpg").exists());
+}
+
+#[test]
+fn uid_filter_targets_exact_sandbox_when_package_reinstalled_under_new_uid() {
+    let f = StorageFixture::new("uid-filter");
+    let sandbox = f.add_entry("com.example.app", false, "11111111111111111111111111111111");
+    fs::write(sandbox.join("Download/old.txt"), "old").unwrap();
+
+    // Simulate a newer enabled installation of the same package under a different UID.
+    let new_uid = f.uid + 1;
+    let writer = Writer::open(&f.db).unwrap();
+    writer
+        .put_sandbox(&SandboxEntry {
+            uid: new_uid,
+            package: "com.example.app".into(),
+            enabled: true,
+            android_id: "fedcba9876543210".into(),
+            saved_ops: String::new(),
+            saved_permissions: String::new(),
+            created: 2000,
+            settings: String::new(),
+            install_id: "22222222222222222222222222222222".into(),
+        })
+        .unwrap();
+
+    let user = user_of(f.uid);
+    let media_fn = f.media_fn();
+
+    // Without uid_filter, resolution picks the newer enabled entry (which has no files yet).
+    let latest = list(
+        &f.reader(),
+        "com.example.app",
+        user,
+        None,
+        None,
+        &media_fn,
+        &Dir::is_fscrypt_locked,
+        None,
+        f.uid,
+    )
+    .unwrap();
+    assert_eq!(latest.uid, new_uid);
+    assert!(latest.files.is_empty());
+
+    // With uid_filter = Some(f.uid), resolution targets the exact released sandbox.
+    let old = list(
+        &f.reader(),
+        "com.example.app",
+        user,
+        Some(f.uid),
+        None,
+        &media_fn,
+        &Dir::is_fscrypt_locked,
+        None,
+        f.uid,
+    )
+    .unwrap();
+    assert_eq!(old.uid, f.uid);
+    assert_eq!(old.files.len(), 1);
+    assert_eq!(old.files[0].path, "Download/old.txt");
+
+    // Wrong UID fails cleanly instead of falling back to another sandbox.
+    assert!(
+        list(
+            &f.reader(),
+            "com.example.app",
+            user,
+            Some(f.uid + 99),
+            None,
+            &media_fn,
+            &Dir::is_fscrypt_locked,
+            None,
+            f.uid,
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn install_id_filter_rejects_replacement_installation_reusing_same_uid() {
+    let f = StorageFixture::new("install-id-filter");
+    let old_id = "11111111111111111111111111111111";
+    let new_id = "22222222222222222222222222222222";
+    let old_sandbox = f.add_entry("com.example.app", true, old_id);
+    fs::write(old_sandbox.join("Download/old.txt"), "old").unwrap();
+
+    let user = user_of(f.uid);
+    let media_fn = f.media_fn();
+
+    let initial = list(
+        &f.reader(),
+        "com.example.app",
+        user,
+        Some(f.uid),
+        Some(old_id),
+        &media_fn,
+        &Dir::is_fscrypt_locked,
+        None,
+        f.uid,
+    )
+    .unwrap();
+    assert_eq!(initial.install_id, old_id);
+    assert_eq!(initial.files.len(), 1);
+
+    // Replace the sandbox entry under the same UID with a new installation ID.
+    let new_sandbox = f.add_entry("com.example.app", true, new_id);
+    fs::write(new_sandbox.join("Download/new.txt"), "new").unwrap();
+
+    let sum = summary(
+        &f.reader(),
+        Some(user),
+        &media_fn,
+        &Dir::is_fscrypt_locked,
+        f.uid,
+    )
+    .unwrap();
+    assert_eq!(sum.apps.len(), 1);
+    assert_eq!(sum.apps[0].install_id, new_id);
+
+    // Requests pinned to the previous install_id fail without touching the replacement's files.
+    assert!(
+        list(
+            &f.reader(),
+            "com.example.app",
+            user,
+            Some(f.uid),
+            Some(old_id),
+            &media_fn,
+            &Dir::is_fscrypt_locked,
+            None,
+            f.uid,
+        )
+        .is_err()
+    );
+    assert!(
+        export(
+            &f.reader(),
+            "com.example.app",
+            user,
+            Some(f.uid),
+            Some(old_id),
+            Selection::All,
+            true,
+            &media_fn,
+            &Dir::is_fscrypt_locked,
+            None,
+            f.uid,
+        )
+        .is_err()
+    );
+    assert!(
+        clear(
+            &f.reader(),
+            "com.example.app",
+            user,
+            Some(f.uid),
+            Some(old_id),
+            Selection::All,
+            &media_fn,
+            &Dir::is_fscrypt_locked,
+            None,
+            f.uid,
+        )
+        .is_err()
+    );
+    assert!(new_sandbox.join("Download/new.txt").exists());
+}
+
+#[test]
+fn export_preserves_partial_counts_when_later_file_fails() {
+    let f = StorageFixture::new("export-partial");
+    let sandbox = f.add_entry("com.example.part", true, "33333333333333333333333333333333");
+    let user = user_of(f.uid);
+    let media = f.media(user);
+    fs::write(sandbox.join("Pictures/ok.jpg"), "image-bytes").unwrap();
+    fs::write(sandbox.join("Download/fail.txt"), "doc-bytes").unwrap();
+
+    // Plant a symlink only at Download/BigBrother so the first file exports cleanly
+    // and the second fails mid-command.
+    let planted_dir = f.dir.join("planted");
+    fs::create_dir(&planted_dir).unwrap();
+    fs::create_dir_all(media.join("Download")).unwrap();
+    symlink(&planted_dir, media.join("Download/BigBrother")).unwrap();
+
+    let res = export(
+        &f.reader(),
+        "com.example.part",
+        user,
+        Some(f.uid),
+        None,
+        Selection::Paths(vec!["Pictures/ok.jpg".into(), "Download/fail.txt".into()]),
+        true,
+        &f.media_fn(),
+        &Dir::is_fscrypt_locked,
+        None,
+        f.uid,
+    )
+    .unwrap();
+    assert_eq!(res.exported, 1);
+    assert_eq!(res.removed, 1);
+    assert!(res.partial_error.is_some());
+    assert!(
+        media
+            .join("Pictures/BigBrother/com.example.part/ok.jpg")
+            .exists()
+    );
+    assert!(sandbox.join("Download/fail.txt").exists());
 }

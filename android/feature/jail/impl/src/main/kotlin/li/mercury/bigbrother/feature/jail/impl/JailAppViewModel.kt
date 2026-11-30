@@ -23,7 +23,9 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,12 +39,14 @@ import kotlinx.coroutines.flow.runningReduce
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import li.mercury.bigbrother.core.common.di.ApplicationScope
 import li.mercury.bigbrother.core.common.di.CurrentUserId
 import li.mercury.bigbrother.core.data.RecordsException
 import li.mercury.bigbrother.core.data.repository.AppInfoRepository
 import li.mercury.bigbrother.core.data.repository.InstalledAppRepository
 import li.mercury.bigbrother.core.data.repository.NetworkRepository
 import li.mercury.bigbrother.core.data.repository.SandboxRepository
+import li.mercury.bigbrother.core.data.repository.SandboxStorageRepository
 import li.mercury.bigbrother.core.data.toLoadFailure
 import li.mercury.bigbrother.core.model.AppInfo
 import li.mercury.bigbrother.core.model.LoadFailure
@@ -53,6 +57,8 @@ import li.mercury.bigbrother.core.model.SandboxedApp
 import li.mercury.bigbrother.core.model.labelOrPackageName
 import li.mercury.bigbrother.core.model.userIdOf
 import li.mercury.bigbrother.feature.jail.impl.network.networkMode
+import li.mercury.bigbrother.feature.jail.impl.storage.AppStorageSummaryState
+import li.mercury.bigbrother.feature.jail.impl.storage.ReleasePrompt
 
 @Immutable
 data class JailAppUiState(
@@ -76,10 +82,16 @@ data class JailAppUiState(
     val destinationsFailure: LoadFailure? = null,
     /** Latest recorded access (epochSeconds) within the last hour for each sandbox item. */
     val recentActivity: Map<SandboxItem, Long> = emptyMap(),
+    /** Summary of files stored inside this app's isolated storage directory; null if omitted. */
+    val storage: AppStorageSummaryState? = null,
     val loading: Boolean = true,
+    val releasing: Boolean = false,
+    val releasePrompt: ReleasePrompt? = null,
     val failure: LoadFailure? = null,
     /** Why the last change was not made, to be told once. */
     val error: LoadFailure? = null,
+    /** Set when export-before-release could not move every file, to be told once. */
+    val releaseIncomplete: Boolean = false,
     /**
      * The app is no longer in the sandbox, taken out from here or elsewhere,
      * or uninstalled: the page leaves.
@@ -95,9 +107,11 @@ class JailAppViewModel @AssistedInject constructor(
     @Assisted private val uid: Int,
     @Assisted private val packageName: String,
     private val sandboxRepository: SandboxRepository,
+    private val storageRepository: SandboxStorageRepository,
     private val appInfoRepository: AppInfoRepository,
     private val installedAppRepository: InstalledAppRepository,
     private val networkRepository: NetworkRepository,
+    @ApplicationScope private val applicationScope: CoroutineScope,
     @CurrentUserId currentUserId: Int,
 ) : ViewModel() {
     @AssistedFactory
@@ -105,8 +119,13 @@ class JailAppViewModel @AssistedInject constructor(
         fun create(uid: Int, packageName: String): JailAppViewModel
     }
 
-    private val initial = JailAppUiState(packageName = packageName, otherUser = userIdOf(uid).takeIf { it != currentUserId })
+    private val initial = JailAppUiState(
+        packageName = packageName,
+        otherUser = userIdOf(uid).takeIf { it != currentUserId },
+        storage = AppStorageSummaryState.Loading,
+    )
     private val load = MutableStateFlow(initial)
+    private var storageReadJob: Job? = null
 
     /** Taken out from here: the page leaves even if the list is not read again. */
     private val releasedHere = MutableStateFlow(false)
@@ -135,6 +154,8 @@ class JailAppViewModel @AssistedInject constructor(
                 coroutineScope {
                     launch { readDestinations() }
                     launch { readRecentActivity() }
+                    val storageJob = launch { readStorageSummary() }
+                    storageReadJob = storageJob
                 }
             } catch (e: RecordsException) {
                 load.update { it.copy(loading = false, failure = e.toLoadFailure()) }
@@ -232,20 +253,214 @@ class JailAppViewModel @AssistedInject constructor(
         load.update { it.copy(recentActivity = recent) }
     }
 
-    fun release() {
-        val app = shownApp() ?: return
+    /** Summarizes saved files inside this exact sandbox without scanning sibling sandboxes. */
+    private suspend fun readStorageSummary() {
+        val app = sandboxRepository.apps.value?.firstOrNull { it.uid == uid && it.enabled }
+        if (app == null) {
+            load.update { it.copy(storage = AppStorageSummaryState.Unavailable()) }
+            return
+        }
+        val state = try {
+            val listing = storageRepository.listFiles(uid, packageName)
+            AppStorageSummaryState.Ready(
+                fileCount = listing.files.size,
+                totalBytes = listing.totalBytes,
+                truncated = listing.truncated,
+                omitted = listing.omitted,
+                installId = listing.installId,
+            )
+        } catch (e: RecordsException.CommandFailed) {
+            val failure = e.toLoadFailure()
+            if (failure == LoadFailure.Operation.STORAGE_LOCKED) {
+                AppStorageSummaryState.Locked
+            } else {
+                AppStorageSummaryState.Unavailable(failure)
+            }
+        } catch (e: RecordsException.ModuleOutdated) {
+            val failure = e.toLoadFailure()
+            load.update { it.copy(error = failure) }
+            AppStorageSummaryState.Unavailable(failure)
+        } catch (e: RecordsException) {
+            // Keep Jail settings usable while recording why storage could not be checked.
+            AppStorageSummaryState.Unavailable(e.toLoadFailure())
+        }
+        load.update { it.copy(storage = state) }
+    }
+
+    /**
+     * Decides whether ending isolation can proceed immediately or needs confirmation
+     * because isolated storage has files (or could not be verified).
+     */
+    fun requestRelease() {
+        shownApp() ?: return
+        if (load.value.releasing) return
         viewModelScope.launch {
+            load.update { it.copy(releasing = true) }
             try {
-                sandboxRepository.release(app.packageName, app.userId)
-                releasedHere.value = true
-            } catch (e: RecordsException) {
-                load.update { it.copy(error = e.toLoadFailure()) }
+                // Join an in-flight scan, or re-scan right before releasing so files
+                // saved after the screen opened are never missed.
+                val inFlight = storageReadJob
+                if (inFlight?.isActive == true) {
+                    inFlight.join()
+                    if (load.value.storage is AppStorageSummaryState.Loading) readStorageSummary()
+                } else {
+                    readStorageSummary()
+                }
+            } finally {
+                load.update { it.copy(releasing = false) }
+            }
+            val app = shownApp() ?: return@launch
+            when (val storage = load.value.storage) {
+                is AppStorageSummaryState.Ready -> {
+                    val installId = storage.installId.ifBlank { app.installId }
+                    if (storage.hasContent) {
+                        load.update {
+                            it.copy(
+                                releasePrompt = ReleasePrompt.WithFiles(
+                                    fileCount = storage.fileCount,
+                                    totalBytes = storage.totalBytes,
+                                    omitted = storage.omitted,
+                                    truncated = storage.truncated,
+                                    installId = installId,
+                                ),
+                            )
+                        }
+                    } else {
+                        release()
+                    }
+                }
+
+                AppStorageSummaryState.Locked -> {
+                    load.update {
+                        it.copy(
+                            releasePrompt = ReleasePrompt.StorageUnavailable(
+                                failure = LoadFailure.Operation.STORAGE_LOCKED,
+                                installId = app.installId,
+                            ),
+                        )
+                    }
+                }
+
+                is AppStorageSummaryState.Unavailable -> {
+                    load.update {
+                        it.copy(
+                            releasePrompt = ReleasePrompt.StorageUnavailable(
+                                failure = storage.failure,
+                                installId = app.installId,
+                            ),
+                        )
+                    }
+                }
+
+                AppStorageSummaryState.Loading, null -> {
+                    load.update {
+                        it.copy(
+                            releasePrompt = ReleasePrompt.StorageUnavailable(
+                                failure = LoadFailure.Operation.COMMAND_FAILED,
+                                installId = app.installId,
+                            ),
+                        )
+                    }
+                }
             }
         }
     }
 
+    fun dismissReleasePrompt() {
+        load.update { it.copy(releasePrompt = null) }
+    }
+
+    fun release() {
+        val app = shownApp() ?: return
+        if (load.value.releasing) return
+        val installId = currentInstallId(app)
+        // Refuse stale confirmations if a replacement installation already took this UID.
+        if (installId != null && app.installId.isNotBlank() && app.installId != installId) {
+            load.update { it.copy(releasePrompt = null, error = LoadFailure.Operation.COMMAND_FAILED) }
+            return
+        }
+        load.update { it.copy(releasing = true, releasePrompt = null, error = null, releaseIncomplete = false) }
+        viewModelScope.launch {
+            try {
+                sandboxRepository.release(app.packageName, app.userId, uid = uid, installId = installId)
+                releasedHere.value = true
+            } catch (e: RecordsException) {
+                load.update { it.copy(releasing = false, error = e.toLoadFailure()) }
+            }
+        }
+    }
+
+    /**
+     * Exports and moves all isolated files before ending isolation. Runs on
+     * [applicationScope] so navigating away cannot abandon release after files moved.
+     */
+    fun exportAndRelease() {
+        val app = shownApp() ?: return
+        if (load.value.releasing) return
+        val installId = currentInstallId(app)
+        if (installId != null && app.installId.isNotBlank() && app.installId != installId) {
+            load.update { it.copy(releasePrompt = null, error = LoadFailure.Operation.COMMAND_FAILED) }
+            return
+        }
+        load.update { it.copy(releasing = true, releasePrompt = null, error = null, releaseIncomplete = false) }
+        val work = applicationScope.async { runExportAndRelease(app, installId) }
+        viewModelScope.launch {
+            when (val outcome = work.await()) {
+                ExportAndReleaseOutcome.Released -> releasedHere.value = true
+
+                ExportAndReleaseOutcome.Incomplete -> {
+                    readStorageSummary()
+                    load.update { it.copy(releasing = false, releaseIncomplete = true) }
+                }
+
+                is ExportAndReleaseOutcome.Failed -> {
+                    readStorageSummary()
+                    load.update { it.copy(releasing = false, error = outcome.failure) }
+                }
+            }
+        }
+    }
+
+    private fun currentInstallId(app: SandboxedApp): String? {
+        val fromPrompt = when (val prompt = load.value.releasePrompt) {
+            is ReleasePrompt.WithFiles -> prompt.installId
+            is ReleasePrompt.StorageUnavailable -> prompt.installId
+            null -> ""
+        }
+        return fromPrompt.ifBlank {
+            (load.value.storage as? AppStorageSummaryState.Ready)?.installId.orEmpty()
+        }.ifBlank { app.installId }.takeIf { it.isNotBlank() }
+    }
+
+    private suspend fun runExportAndRelease(app: SandboxedApp, installId: String?): ExportAndReleaseOutcome = try {
+        val exported = storageRepository.exportFiles(uid, app.packageName, paths = null, move = true, installId = installId)
+        if (exported.partialFailure != null) {
+            ExportAndReleaseOutcome.Failed(exported.partialFailure!!)
+        } else if (exported.truncated || exported.kept > 0 || exported.skipped > 0) {
+            ExportAndReleaseOutcome.Incomplete
+        } else {
+            // Re-check isolated storage after export in case the app saved new files while export ran.
+            val remaining = storageRepository.listFiles(uid, app.packageName, installId)
+            if (remaining.files.isNotEmpty() || remaining.omitted > 0 || remaining.truncated) {
+                ExportAndReleaseOutcome.Incomplete
+            } else {
+                val verifiedInstallId = installId ?: remaining.installId.takeIf { it.isNotBlank() }
+                sandboxRepository.release(app.packageName, app.userId, uid = uid, installId = verifiedInstallId)
+                ExportAndReleaseOutcome.Released
+            }
+        }
+    } catch (e: RecordsException) {
+        ExportAndReleaseOutcome.Failed(e.toLoadFailure())
+    }
+
     fun dismissError() {
-        load.update { it.copy(error = null) }
+        load.update { it.copy(error = null, releaseIncomplete = false) }
+    }
+
+    private sealed interface ExportAndReleaseOutcome {
+        data object Released : ExportAndReleaseOutcome
+        data object Incomplete : ExportAndReleaseOutcome
+        data class Failed(val failure: LoadFailure) : ExportAndReleaseOutcome
     }
 
     /** The app, while it is in the sandbox: once it has left, nothing is changed. */

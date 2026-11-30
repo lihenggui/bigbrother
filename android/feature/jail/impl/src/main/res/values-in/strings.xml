@@ -299,4 +299,69 @@
     <string name="jail_net_add_label">Domain, alamat IP atau alamat:port</string>
     <string name="jail_net_add_supporting">Aturan untuk domain juga berlaku bagi subdomainnya.</string>
     <string name="jail_net_add_invalid">Bukan nama domain atau alamat IP</string>
+
+    <!-- Isolated storage files and export. -->
+    <string name="jail_storage_title">Penyimpanan terisolasi</string>
+    <string name="jail_storage_empty_summary">Tidak ada file tersimpan</string>
+    <string name="jail_storage_locked_summary">Buka kunci perangkat untuk mengakses</string>
+    <string name="jail_storage_export_all">Ekspor semua</string>
+    <string name="jail_storage_export">Ekspor</string>
+    <string name="jail_storage_clear_all">Hapus semua</string>
+    <string name="jail_storage_delete">Hapus</string>
+    <string name="jail_storage_select_all">Pilih semua</string>
+    <string name="jail_storage_clear_selection">Batalkan pilihan</string>
+    <string name="jail_storage_export_note">File yang diekspor disimpan di folder BigBrother dalam Pictures, DCIM, Movies, Music, atau Download.</string>
+    <string name="jail_storage_truncated_note">Menampilkan %1$d file pertama. Ekspor atau hapus file untuk melihat sisanya.</string>
+    <string name="jail_storage_empty_title">Tidak ada file tersimpan</string>
+    <string name="jail_storage_empty_body">File yang disimpan aplikasi ini saat terisolasi muncul di sini.</string>
+    <string name="jail_storage_export_all_title">Ekspor semua file?</string>
+    <string name="jail_storage_export_move">Hapus dari penyimpanan terisolasi setelah diekspor</string>
+    <string name="jail_storage_clear_all_title">Hapus semua file terisolasi?</string>
+    <string name="jail_storage_delete_body">File yang dihapus tidak dapat dipulihkan.</string>
+    <string name="jail_storage_export_none">Tidak ada file yang diekspor.</string>
+    <string name="jail_storage_export_more_remain">Masih ada file lain di penyimpanan terisolasi.</string>
+    <string name="jail_storage_release_title">File di penyimpanan terisolasi</string>
+    <string name="jail_storage_release_export">Ekspor dan akhiri isolasi</string>
+    <string name="jail_storage_release_only">Akhiri isolasi saja</string>
+    <string name="jail_storage_release_incomplete">Sebagian file tidak dapat dipindahkan. Tinjau sebelum mengakhiri isolasi.</string>
+    <string name="jail_storage_released_title">Penyimpanan aplikasi yang dilepas</string>
+    <string name="jail_storage_released_subtitle">File tersimpan setelah isolasi diakhiri</string>
+    <string name="jail_storage_released_empty_title">Tidak ada file tersisa</string>
+    <string name="jail_storage_released_empty_body">Tidak ada aplikasi yang dilepas yang memiliki file di penyimpanan terisolasi.</string>
+    <plurals name="jail_storage_file_count">
+        <item quantity="other">%1$d file</item>
+    </plurals>
+    <plurals name="jail_storage_file_count_plus">
+        <item quantity="other">%1$d+ file</item>
+    </plurals>
+    <plurals name="jail_storage_selected_count">
+        <item quantity="other">%1$d dipilih</item>
+    </plurals>
+    <plurals name="jail_storage_omitted_note">
+        <item quantity="other">%1$d entri dengan nama file yang tidak didukung tidak dapat ditampilkan. Hapus semua akan menghapusnya.</item>
+    </plurals>
+    <plurals name="jail_storage_export_selected_title">
+        <item quantity="other">Ekspor %1$d file?</item>
+    </plurals>
+    <plurals name="jail_storage_delete_selected_title">
+        <item quantity="other">Hapus %1$d file?</item>
+    </plurals>
+    <plurals name="jail_storage_exported_count">
+        <item quantity="other">%1$d file diekspor</item>
+    </plurals>
+    <plurals name="jail_storage_kept_count">
+        <item quantity="other">%1$d tetap di penyimpanan terisolasi</item>
+    </plurals>
+    <plurals name="jail_storage_skipped_count">
+        <item quantity="other">%1$d dilewati</item>
+    </plurals>
+    <plurals name="jail_storage_deleted_count">
+        <item quantity="other">%1$d file dihapus</item>
+    </plurals>
+    <plurals name="jail_storage_release_body">
+        <item quantity="other">Aplikasi ini menyimpan %1$d file (%2$s) di penyimpanan terisolasi. Mengakhiri isolasi tidak memindahkannya kembali secara otomatis.</item>
+    </plurals>
+    <plurals name="jail_storage_released_apps">
+        <item quantity="other">%1$d aplikasi</item>
+    </plurals>
 </resources>

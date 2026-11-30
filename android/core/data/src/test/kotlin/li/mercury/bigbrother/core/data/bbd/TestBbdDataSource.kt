@@ -67,7 +67,12 @@ internal open class TestBbdDataSource : BbdDataSource {
 
     override suspend fun enableSandbox(packageName: String, userId: Int): Unit = error("Unexpected enableSandbox call")
 
-    override suspend fun disableSandbox(packageName: String, userId: Int): Unit = error("Unexpected disableSandbox call")
+    override suspend fun disableSandbox(
+        packageName: String,
+        userId: Int,
+        uid: Int?,
+        installId: String?,
+    ): Unit = error("Unexpected disableSandbox call")
 
     override suspend fun disableAllSandboxes(): BbdSandboxReleaseResult = error("Unexpected disableAllSandboxes call")
 
@@ -76,4 +81,27 @@ internal open class TestBbdDataSource : BbdDataSource {
     override suspend fun setSandboxGlobal(changes: Map<SandboxItem, SandboxMode>): BbdSandboxGlobal? = error("Unexpected setSandboxGlobal call")
 
     override suspend fun setSandboxAuto(on: Boolean): Boolean? = error("Unexpected setSandboxAuto call")
+
+    override suspend fun getSandboxStorageSummary(userId: Int?): BbdSandboxStorageSummary = error("Unexpected getSandboxStorageSummary call")
+
+    override suspend fun listSandboxFiles(
+        uid: Int,
+        packageName: String,
+        installId: String?,
+    ): BbdSandboxStorageListing = error("Unexpected listSandboxFiles call")
+
+    override suspend fun exportSandboxFiles(
+        uid: Int,
+        packageName: String,
+        paths: List<String>?,
+        move: Boolean,
+        installId: String?,
+    ): BbdSandboxExportResult = error("Unexpected exportSandboxFiles call")
+
+    override suspend fun clearSandboxFiles(
+        uid: Int,
+        packageName: String,
+        paths: List<String>?,
+        installId: String?,
+    ): BbdSandboxClearResult = error("Unexpected clearSandboxFiles call")
 }

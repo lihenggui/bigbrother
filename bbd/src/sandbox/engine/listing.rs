@@ -88,6 +88,7 @@ impl Sandbox {
                     recording_since: recording.get(&entry.uid).copied(),
                     uid: entry.uid,
                     package: entry.package,
+                    install_id: entry.install_id,
                     enabled: entry.enabled,
                     created: entry.created,
                     settings,

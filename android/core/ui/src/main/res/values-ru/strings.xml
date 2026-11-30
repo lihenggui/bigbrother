@@ -230,4 +230,5 @@
     <string name="daemon_not_reporting">Запись запущена, но данных пока нет. Если это не изменится, экспортируйте журналы в разделе «Настройки» для отчёта об ошибке.</string>
     <string name="file_access_denied">Общее хранилище недоступно. Проверьте, предоставлен ли root-доступ.</string>
     <string name="export_logs_failed">Журналы не удалось собрать.</string>
+    <string name="storage_locked">Разблокируйте устройство, чтобы получить доступ к изолированному хранилищу.</string>
 </resources>

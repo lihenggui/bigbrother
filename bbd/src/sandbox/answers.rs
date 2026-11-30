@@ -56,6 +56,8 @@ pub struct Listed {
 pub struct ListedApp {
     pub uid: u32,
     pub package: String,
+    #[serde(default)]
+    pub install_id: String,
     pub enabled: bool,
     /// When it was first put in the sandbox, in seconds since the epoch.
     pub created: i64,

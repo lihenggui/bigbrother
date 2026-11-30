@@ -48,6 +48,7 @@ internal fun daemonCommandFailure(error: String): RecordsException.CommandFailed
         headline.startsWith("unsupported database schema ") -> LoadFailure.Operation.DATABASE_INCOMPATIBLE
         headline.endsWith(" is not installed") -> LoadFailure.Operation.APP_MISSING
         headline == "no such destination" -> LoadFailure.Operation.DESTINATION_MISSING
+        headline == "isolated storage is unavailable until the user unlocks the device" -> LoadFailure.Operation.STORAGE_LOCKED
         headline == "timed out" -> LoadFailure.Operation.TIMED_OUT
         else -> LoadFailure.Operation.COMMAND_FAILED
     }
@@ -58,14 +59,27 @@ internal fun daemonCommandFailure(error: String): RecordsException.CommandFailed
  * Runs a daemon command and returns what it printed. Arguments from apps or
  * users must already be quoted. [args] starts with a space when present.
  * With [json], the first argument is a static subcommand that can be logged.
+ * When [stdin] is provided, it must be single-line (e.g. compact JSON) and is
+ * streamed via a quoted heredoc so it neither enters [label] nor hits
+ * Android's external `printf` single-argument limit.
  */
-internal suspend fun RootShell.bbd(command: String, args: String = "", json: Boolean = false): String {
+internal suspend fun RootShell.bbd(
+    command: String,
+    args: String = "",
+    json: Boolean = false,
+    stdin: String? = null,
+    timeoutMs: Long? = RootShell.COMMAND_TIMEOUT_MS,
+    bulk: Boolean = false,
+): String {
     val format = if (json) " --json" else ""
     val label = if (json) "bbd $command ${args.trimStart().substringBefore(' ')}" else "bbd $command"
-    val result = run(
-        "$LOCATE; if [ -x $BBD ]; then $BBD $command$args$format; else echo $BBD_MISSING_MARKER >&2; false; fi",
-        label = label,
-    )
+    val script = if (stdin != null) {
+        require('\n' !in stdin && '\r' !in stdin) { "stdin payload must be single-line" }
+        "$LOCATE\nif [ -x $BBD ]; then\n$BBD $command$args$format <<'__BB_STDIN__'\n$stdin\n__BB_STDIN__\nelse\necho $BBD_MISSING_MARKER >&2; false\nfi"
+    } else {
+        "$LOCATE; if [ -x $BBD ]; then $BBD $command$args$format; else echo $BBD_MISSING_MARKER >&2; false; fi"
+    }
+    val result = run(script, label = label, timeoutMs = timeoutMs, bulk = bulk)
     result.bbdFailure()?.let { throw it }
     return result.output
 }

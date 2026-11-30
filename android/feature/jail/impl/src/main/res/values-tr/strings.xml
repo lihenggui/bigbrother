@@ -318,4 +318,81 @@
     <string name="jail_net_add_label">Etki alanı, IP adresi veya adres:bağlantı noktası</string>
     <string name="jail_net_add_supporting">Bir alan adı, alt alan adlarını içerir.</string>
     <string name="jail_net_add_invalid">Alan adı veya IP adresi değil</string>
+
+    <!-- Isolated storage files and export. -->
+    <string name="jail_storage_title">Yalıtılmış depolama</string>
+    <string name="jail_storage_empty_summary">Kaydedilen dosya yok</string>
+    <string name="jail_storage_locked_summary">Erişmek için cihazın kilidini açın</string>
+    <string name="jail_storage_export_all">Tümünü dışa aktar</string>
+    <string name="jail_storage_export">Dışa aktar</string>
+    <string name="jail_storage_clear_all">Tümünü temizle</string>
+    <string name="jail_storage_delete">Sil</string>
+    <string name="jail_storage_select_all">Tümünü seç</string>
+    <string name="jail_storage_clear_selection">Seçimi temizle</string>
+    <string name="jail_storage_export_note">Dışa aktarılan dosyalar Pictures, DCIM, Movies, Music veya Download altındaki BigBrother klasörlerine kaydedilir.</string>
+    <string name="jail_storage_truncated_note">İlk %1$d dosya gösteriliyor. Kalanları görmek için dosyaları dışa aktarın veya silin.</string>
+    <string name="jail_storage_empty_title">Kaydedilen dosya yok</string>
+    <string name="jail_storage_empty_body">Bu uygulamanın yalıtım sırasında kaydettiği dosyalar burada görünür.</string>
+    <string name="jail_storage_export_all_title">Tüm dosyalar dışa aktarılsın mı?</string>
+    <string name="jail_storage_export_move">Dışa aktardıktan sonra yalıtılmış depolamadan kaldır</string>
+    <string name="jail_storage_clear_all_title">Tüm yalıtılmış dosyalar silinsin mi?</string>
+    <string name="jail_storage_delete_body">Silinen dosyalar kurtarılamaz.</string>
+    <string name="jail_storage_export_none">Hiç dosya dışa aktarılmadı.</string>
+    <string name="jail_storage_export_more_remain">Yalıtılmış depolamada başka dosyalar kaldı.</string>
+    <string name="jail_storage_release_title">Yalıtılmış depolamada dosyalar var</string>
+    <string name="jail_storage_release_export">Dışa aktar ve yalıtımı kaldır</string>
+    <string name="jail_storage_release_only">Yalnızca yalıtımı kaldır</string>
+    <string name="jail_storage_release_incomplete">Bazı dosyalar taşınamadı. Yalıtımı kaldırmadan önce kontrol edin.</string>
+    <string name="jail_storage_released_title">Yalıtımı kaldırılan uygulamaların depolaması</string>
+    <string name="jail_storage_released_subtitle">Yalıtım kaldırıldıktan sonra tutulan dosyalar</string>
+    <string name="jail_storage_released_empty_title">Kalan dosya yok</string>
+    <string name="jail_storage_released_empty_body">Yalıtımı kaldırılan hiçbir uygulamanın yalıtılmış depolamada kayıtlı dosyası yok.</string>
+    <plurals name="jail_storage_file_count">
+        <item quantity="one">%1$d dosya</item>
+        <item quantity="other">%1$d dosya</item>
+    </plurals>
+    <plurals name="jail_storage_file_count_plus">
+        <item quantity="one">%1$d+ dosya</item>
+        <item quantity="other">%1$d+ dosya</item>
+    </plurals>
+    <plurals name="jail_storage_selected_count">
+        <item quantity="one">%1$d seçildi</item>
+        <item quantity="other">%1$d seçildi</item>
+    </plurals>
+    <plurals name="jail_storage_omitted_note">
+        <item quantity="one">Desteklenmeyen dosya adına sahip %1$d öğe listelenemiyor. Tümünü temizle bunu kaldırır.</item>
+        <item quantity="other">Desteklenmeyen dosya adlarına sahip %1$d öğe listelenemiyor. Tümünü temizle bunları kaldırır.</item>
+    </plurals>
+    <plurals name="jail_storage_export_selected_title">
+        <item quantity="one">%1$d dosya dışa aktarılsın mı?</item>
+        <item quantity="other">%1$d dosya dışa aktarılsın mı?</item>
+    </plurals>
+    <plurals name="jail_storage_delete_selected_title">
+        <item quantity="one">%1$d dosya silinsin mi?</item>
+        <item quantity="other">%1$d dosya silinsin mi?</item>
+    </plurals>
+    <plurals name="jail_storage_exported_count">
+        <item quantity="one">%1$d dosya dışa aktarıldı</item>
+        <item quantity="other">%1$d dosya dışa aktarıldı</item>
+    </plurals>
+    <plurals name="jail_storage_kept_count">
+        <item quantity="one">%1$d yalıtılmış depolamada kaldı</item>
+        <item quantity="other">%1$d yalıtılmış depolamada kaldı</item>
+    </plurals>
+    <plurals name="jail_storage_skipped_count">
+        <item quantity="one">%1$d atlandı</item>
+        <item quantity="other">%1$d atlandı</item>
+    </plurals>
+    <plurals name="jail_storage_deleted_count">
+        <item quantity="one">%1$d dosya silindi</item>
+        <item quantity="other">%1$d dosya silindi</item>
+    </plurals>
+    <plurals name="jail_storage_release_body">
+        <item quantity="one">Bu uygulama yalıtılmış depolamaya %1$d dosya (%2$s) kaydetti. Yalıtımı kaldırmak dosyayı otomatik olarak geri taşımaz.</item>
+        <item quantity="other">Bu uygulama yalıtılmış depolamaya %1$d dosya (%2$s) kaydetti. Yalıtımı kaldırmak dosyaları otomatik olarak geri taşımaz.</item>
+    </plurals>
+    <plurals name="jail_storage_released_apps">
+        <item quantity="one">%1$d uygulama</item>
+        <item quantity="other">%1$d uygulama</item>
+    </plurals>
 </resources>

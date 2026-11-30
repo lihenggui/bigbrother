@@ -205,4 +205,5 @@
     <string name="daemon_not_reporting">已启动，但尚未写入任何记录。如持续出现，可在“设置”中导出日志并报告问题。</string>
     <string name="file_access_denied">无法访问共享存储，请确认已授予 root 权限。</string>
     <string name="export_logs_failed">无法收集日志。</string>
+    <string name="storage_locked">解锁设备后即可访问隔离存储。</string>
 </resources>

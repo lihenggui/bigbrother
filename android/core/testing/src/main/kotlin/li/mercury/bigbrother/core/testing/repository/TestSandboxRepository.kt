@@ -62,6 +62,7 @@ class TestSandboxRepository(
     /** The packages put in and taken out, in order. */
     val isolated = mutableListOf<String>()
     val released = mutableListOf<String>()
+    val releaseGuards = mutableListOf<Pair<Int?, String?>>()
 
     private val globalModes = global.toMutableMap()
     private val stored = apps.toMutableList()
@@ -112,10 +113,30 @@ class TestSandboxRepository(
         if (refresh) refreshAfterChange()
     }
 
-    override suspend fun release(packageName: String, userId: Int, refresh: Boolean) {
+    /** Replaces a stored entry (e.g. simulating a same-UID reinstall with a new installId). */
+    fun replaceEntry(app: SandboxedApp) {
+        stored.replaceAll { if (it.uid == app.uid) app else it }
+        _apps.value = stored.map { it.copy(items = applies(it.settings)) }
+    }
+
+    override suspend fun release(
+        packageName: String,
+        userId: Int,
+        refresh: Boolean,
+        uid: Int?,
+        installId: String?,
+    ) {
         check()
         failsToRelease[packageName]?.let { throw it }
+        val current = stored.firstOrNull { it.packageName == packageName }
+        if (current != null && uid != null && current.uid != uid) {
+            throw RecordsException.CommandFailed()
+        }
+        if (current != null && !installId.isNullOrBlank() && current.installId.isNotBlank() && current.installId != installId) {
+            throw RecordsException.CommandFailed()
+        }
         released += packageName
+        releaseGuards += uid to installId
         stored.replaceAll { if (it.packageName == packageName) it.copy(enabled = false) else it }
         if (refresh) refreshAfterChange()
     }

@@ -150,6 +150,7 @@ internal fun failureBodyId(failure: LoadFailure): Int = when (failure) {
         LoadFailure.Operation.FILE_ACCESS_DENIED -> R.string.file_access_denied
         LoadFailure.Operation.INSTALLED_APPS_UNAVAILABLE -> R.string.installed_apps_unavailable
         LoadFailure.Operation.LOG_EXPORT_FAILED -> R.string.export_logs_failed
+        LoadFailure.Operation.STORAGE_LOCKED -> R.string.storage_locked
     }
 }
 

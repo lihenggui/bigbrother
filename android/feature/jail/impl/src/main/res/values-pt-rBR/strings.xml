@@ -338,4 +338,93 @@
     <string name="jail_net_add_label">Domínio, endereço IP ou endereço:porta</string>
     <string name="jail_net_add_supporting">Um domínio inclui seus subdomínios.</string>
     <string name="jail_net_add_invalid">Não é um domínio ou endereço IP</string>
+
+    <!-- Isolated storage files and export. -->
+    <string name="jail_storage_title">Armazenamento isolado</string>
+    <string name="jail_storage_empty_summary">Nenhum arquivo salvo</string>
+    <string name="jail_storage_locked_summary">Desbloqueie o dispositivo para acessar</string>
+    <string name="jail_storage_export_all">Exportar tudo</string>
+    <string name="jail_storage_export">Exportar</string>
+    <string name="jail_storage_clear_all">Limpar tudo</string>
+    <string name="jail_storage_delete">Excluir</string>
+    <string name="jail_storage_select_all">Selecionar tudo</string>
+    <string name="jail_storage_clear_selection">Limpar seleção</string>
+    <string name="jail_storage_export_note">Os arquivos exportados vão para pastas BigBrother em Pictures, DCIM, Movies, Music ou Download.</string>
+    <string name="jail_storage_truncated_note">Mostrando os primeiros %1$d arquivos. Exporte ou exclua arquivos para ver o restante.</string>
+    <string name="jail_storage_empty_title">Nenhum arquivo salvo</string>
+    <string name="jail_storage_empty_body">Os arquivos que este app salvar durante o isolamento aparecem aqui.</string>
+    <string name="jail_storage_export_all_title">Exportar todos os arquivos?</string>
+    <string name="jail_storage_export_move">Remover do armazenamento isolado após exportar</string>
+    <string name="jail_storage_clear_all_title">Excluir todos os arquivos isolados?</string>
+    <string name="jail_storage_delete_body">Arquivos excluídos não podem ser recuperados.</string>
+    <string name="jail_storage_export_none">Nenhum arquivo foi exportado.</string>
+    <string name="jail_storage_export_more_remain">Ainda há mais arquivos no armazenamento isolado.</string>
+    <string name="jail_storage_release_title">Arquivos no armazenamento isolado</string>
+    <string name="jail_storage_release_export">Exportar e encerrar isolamento</string>
+    <string name="jail_storage_release_only">Apenas encerrar isolamento</string>
+    <string name="jail_storage_release_incomplete">Alguns arquivos não puderam ser movidos. Revise-os antes de encerrar o isolamento.</string>
+    <string name="jail_storage_released_title">Armazenamento de apps liberados</string>
+    <string name="jail_storage_released_subtitle">Arquivos mantidos após encerrar o isolamento</string>
+    <string name="jail_storage_released_empty_title">Nenhum arquivo restante</string>
+    <string name="jail_storage_released_empty_body">Nenhum app liberado tem arquivos salvos no armazenamento isolado.</string>
+    <plurals name="jail_storage_file_count">
+        <item quantity="one">%1$d arquivo</item>
+        <item quantity="many">%1$d arquivos</item>
+        <item quantity="other">%1$d arquivos</item>
+    </plurals>
+    <plurals name="jail_storage_file_count_plus">
+        <item quantity="one">%1$d+ arquivo</item>
+        <item quantity="many">%1$d+ arquivos</item>
+        <item quantity="other">%1$d+ arquivos</item>
+    </plurals>
+    <plurals name="jail_storage_selected_count">
+        <item quantity="one">%1$d selecionado</item>
+        <item quantity="many">%1$d selecionados</item>
+        <item quantity="other">%1$d selecionados</item>
+    </plurals>
+    <plurals name="jail_storage_omitted_note">
+        <item quantity="one">%1$d item com nome não compatível não pode ser listado. «Limpar tudo» o remove.</item>
+        <item quantity="many">%1$d itens com nomes não compatíveis não podem ser listados. «Limpar tudo» os remove.</item>
+        <item quantity="other">%1$d itens com nomes não compatíveis não podem ser listados. «Limpar tudo» os remove.</item>
+    </plurals>
+    <plurals name="jail_storage_export_selected_title">
+        <item quantity="one">Exportar %1$d arquivo?</item>
+        <item quantity="many">Exportar %1$d arquivos?</item>
+        <item quantity="other">Exportar %1$d arquivos?</item>
+    </plurals>
+    <plurals name="jail_storage_delete_selected_title">
+        <item quantity="one">Excluir %1$d arquivo?</item>
+        <item quantity="many">Excluir %1$d arquivos?</item>
+        <item quantity="other">Excluir %1$d arquivos?</item>
+    </plurals>
+    <plurals name="jail_storage_exported_count">
+        <item quantity="one">%1$d arquivo exportado</item>
+        <item quantity="many">%1$d arquivos exportados</item>
+        <item quantity="other">%1$d arquivos exportados</item>
+    </plurals>
+    <plurals name="jail_storage_kept_count">
+        <item quantity="one">%1$d mantido no armazenamento isolado</item>
+        <item quantity="many">%1$d mantidos no armazenamento isolado</item>
+        <item quantity="other">%1$d mantidos no armazenamento isolado</item>
+    </plurals>
+    <plurals name="jail_storage_skipped_count">
+        <item quantity="one">%1$d ignorado</item>
+        <item quantity="many">%1$d ignorados</item>
+        <item quantity="other">%1$d ignorados</item>
+    </plurals>
+    <plurals name="jail_storage_deleted_count">
+        <item quantity="one">%1$d arquivo excluído</item>
+        <item quantity="many">%1$d arquivos excluídos</item>
+        <item quantity="other">%1$d arquivos excluídos</item>
+    </plurals>
+    <plurals name="jail_storage_release_body">
+        <item quantity="one">Este app salvou %1$d arquivo (%2$s) no armazenamento isolado. Encerrar o isolamento não o move de volta automaticamente.</item>
+        <item quantity="many">Este app salvou %1$d arquivos (%2$s) no armazenamento isolado. Encerrar o isolamento não os move de volta automaticamente.</item>
+        <item quantity="other">Este app salvou %1$d arquivos (%2$s) no armazenamento isolado. Encerrar o isolamento não os move de volta automaticamente.</item>
+    </plurals>
+    <plurals name="jail_storage_released_apps">
+        <item quantity="one">%1$d app</item>
+        <item quantity="many">%1$d apps</item>
+        <item quantity="other">%1$d apps</item>
+    </plurals>
 </resources>

@@ -19,7 +19,6 @@ package li.mercury.bigbrother.feature.jail.impl
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -30,16 +29,12 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MediumFlexibleTopAppBar
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -47,7 +42,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -58,18 +52,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import li.mercury.bigbrother.core.designsystem.component.BigBrotherLoadingIndicator
 import li.mercury.bigbrother.core.designsystem.icon.CageIcons
-import li.mercury.bigbrother.core.model.LoadFailure
 import li.mercury.bigbrother.core.model.SandboxItem
 import li.mercury.bigbrother.core.model.SandboxMode
 import li.mercury.bigbrother.core.model.SandboxedApp
@@ -84,12 +75,12 @@ import li.mercury.bigbrother.core.ui.SectionHeader
 import li.mercury.bigbrother.core.ui.animatedRow
 import li.mercury.bigbrother.core.ui.appLabelStyle
 import li.mercury.bigbrother.core.ui.appNameWithUser
-import li.mercury.bigbrother.core.ui.failureReason
 import li.mercury.bigbrother.core.ui.ltrContent
-import li.mercury.bigbrother.core.ui.rawTextSemantics
 import li.mercury.bigbrother.feature.jail.impl.network.NetworkSectionActions
 import li.mercury.bigbrother.feature.jail.impl.network.networkSection
-import li.mercury.bigbrother.core.ui.R as UiR
+import li.mercury.bigbrother.feature.jail.impl.storage.AppStorageSummaryState
+import li.mercury.bigbrother.feature.jail.impl.storage.JailAppReleaseDialog
+import li.mercury.bigbrother.feature.jail.impl.storage.storageSection
 
 /** What the sandbox keeps from one app in the jail, item by item. */
 @Composable
@@ -97,6 +88,7 @@ fun JailAppScreen(
     onBack: () -> Unit,
     onOpenRecords: (uid: Int, packageName: String) -> Unit,
     onOpenNetwork: (uid: Int, packageName: String) -> Unit,
+    onOpenStorage: (uid: Int, packageName: String, installId: String?) -> Unit,
     onLeave: () -> Unit,
     viewModel: JailAppViewModel,
     modifier: Modifier = Modifier,
@@ -114,7 +106,10 @@ fun JailAppScreen(
         onBack = onBack,
         onRefresh = viewModel::refresh,
         onOpenRecords = onOpenRecords,
-        onRelease = viewModel::release,
+        onRelease = viewModel::requestRelease,
+        onConfirmReleaseOnly = viewModel::release,
+        onExportAndRelease = viewModel::exportAndRelease,
+        onDismissReleasePrompt = viewModel::dismissReleasePrompt,
         onSetOn = viewModel::setOn,
         onChoose = viewModel::choose,
         onReset = viewModel::reset,
@@ -122,6 +117,7 @@ fun JailAppScreen(
         onAllowNetwork = viewModel::setNetworkAllowed,
         onSetRecording = viewModel::setRecording,
         onOpenNetwork = onOpenNetwork,
+        onOpenStorage = onOpenStorage,
         modifier = modifier,
     )
 }
@@ -143,10 +139,15 @@ internal fun JailAppScreen(
     onSetRecording: (Boolean) -> Unit,
     onOpenNetwork: (uid: Int, packageName: String) -> Unit,
     modifier: Modifier = Modifier,
+    onConfirmReleaseOnly: () -> Unit = onRelease,
+    onExportAndRelease: () -> Unit = onRelease,
+    onDismissReleasePrompt: () -> Unit = {},
+    onOpenStorage: (uid: Int, packageName: String, installId: String?) -> Unit = { _, _, _ -> },
     initiallyExpanded: SandboxItem? = null,
 ) {
     val snackbar = remember { SnackbarHostState() }
     ErrorEffect(state.error, snackbar, onErrorDismiss)
+    ReleaseIncompleteEffect(state.releaseIncomplete, snackbar, onErrorDismiss)
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val background = MaterialTheme.colorScheme.surfaceContainer
     Scaffold(
@@ -169,40 +170,89 @@ internal fun JailAppScreen(
             )
         },
     ) { padding ->
-        FadeThrough(state, kind = { it.kind() }) { shown ->
-            val app = shown.app
-            when {
-                shown.failure != null -> LoadFailureMessage(shown.failure, onRetry = onRefresh, modifier = Modifier.padding(padding))
+        JailAppBody(
+            state = state,
+            padding = padding,
+            initiallyExpanded = initiallyExpanded,
+            onRefresh = onRefresh,
+            onRelease = onRelease,
+            onOpenRecords = onOpenRecords,
+            onOpenNetwork = onOpenNetwork,
+            onOpenStorage = onOpenStorage,
+            onReset = onReset,
+            onSetOn = onSetOn,
+            onChoose = onChoose,
+            onAllowNetwork = onAllowNetwork,
+            onSetRecording = onSetRecording,
+        )
+    }
+    JailAppReleaseDialog(
+        prompt = state.releasePrompt,
+        onExportAndRelease = onExportAndRelease,
+        onReleaseOnly = onConfirmReleaseOnly,
+        onDismiss = onDismissReleasePrompt,
+    )
+}
 
-                shown.loading -> BigBrotherLoadingIndicator(Modifier.fillMaxSize().padding(padding))
+@Composable
+private fun JailAppBody(
+    state: JailAppUiState,
+    padding: PaddingValues,
+    initiallyExpanded: SandboxItem?,
+    onRefresh: () -> Unit,
+    onRelease: () -> Unit,
+    onOpenRecords: (uid: Int, packageName: String) -> Unit,
+    onOpenNetwork: (uid: Int, packageName: String) -> Unit,
+    onOpenStorage: (uid: Int, packageName: String, installId: String?) -> Unit,
+    onReset: () -> Unit,
+    onSetOn: (SandboxItem, Boolean) -> Unit,
+    onChoose: (SandboxItem, SandboxMode?) -> Unit,
+    onAllowNetwork: (Boolean) -> Unit,
+    onSetRecording: (Boolean) -> Unit,
+) {
+    FadeThrough(state, kind = { it.kind() }) { shown ->
+        val app = shown.app
+        when {
+            shown.failure != null -> LoadFailureMessage(shown.failure, onRetry = onRefresh, modifier = Modifier.padding(padding))
 
-                // Only while the page leaves, for an app that was not in the
-                // sandbox when it opened.
-                app == null -> Unit
+            shown.loading -> BigBrotherLoadingIndicator(Modifier.fillMaxSize().padding(padding))
 
-                else -> {
-                    var expanded by rememberSaveable { mutableStateOf(initiallyExpanded) }
-                    var showAll by rememberSaveable { mutableStateOf(false) }
-                    JailAppItems(
-                        state = shown,
-                        app = app,
-                        padding = padding,
-                        expanded = expanded,
-                        showAll = showAll,
-                        onExpand = { expanded = it },
-                        onToggleShowAll = { showAll = !showAll },
-                        onRelease = onRelease,
-                        onOpenRecords = onOpenRecords,
-                        onOpenNetwork = onOpenNetwork,
-                        onReset = onReset,
-                        onSetOn = onSetOn,
-                        onChoose = onChoose,
-                        onAllowNetwork = onAllowNetwork,
-                        onSetRecording = onSetRecording,
-                    )
-                }
+            // Only while the page leaves, for an app that was not in the sandbox when it opened.
+            app == null -> Unit
+
+            else -> {
+                var expanded by rememberSaveable { mutableStateOf(initiallyExpanded) }
+                var showAll by rememberSaveable { mutableStateOf(false) }
+                JailAppItems(
+                    state = shown,
+                    app = app,
+                    padding = padding,
+                    expanded = expanded,
+                    showAll = showAll,
+                    onExpand = { expanded = it },
+                    onToggleShowAll = { showAll = !showAll },
+                    onRelease = onRelease,
+                    onOpenRecords = onOpenRecords,
+                    onOpenNetwork = onOpenNetwork,
+                    onOpenStorage = onOpenStorage,
+                    onReset = onReset,
+                    onSetOn = onSetOn,
+                    onChoose = onChoose,
+                    onAllowNetwork = onAllowNetwork,
+                    onSetRecording = onSetRecording,
+                )
             }
         }
+    }
+}
+
+@Composable
+private fun ReleaseIncompleteEffect(incomplete: Boolean, snackbar: SnackbarHostState, onDismiss: () -> Unit) {
+    val text = stringResource(R.string.jail_storage_release_incomplete)
+    LaunchedEffect(incomplete) {
+        if (!incomplete) return@LaunchedEffect
+        snackbar.showSnackbar(text)
+        onDismiss()
     }
 }
 
@@ -218,35 +268,6 @@ private fun LeavingContent(left: Boolean, onLeave: () -> Unit) {
     LaunchedEffect(left) { if (left) onLeave() }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-internal fun JailAppTopBar(
-    title: String,
-    subtitle: String,
-    showBack: Boolean,
-    background: Color,
-    scrollBehavior: TopAppBarScrollBehavior,
-    onBack: () -> Unit,
-    titleStyle: @Composable TextStyle.() -> TextStyle = { this },
-    subtitleStyle: @Composable TextStyle.() -> TextStyle = { this },
-    actions: @Composable RowScope.() -> Unit = {},
-) {
-    MediumFlexibleTopAppBar(
-        title = { Text(title, modifier = Modifier.rawTextSemantics(title), style = LocalTextStyle.current.titleStyle()) },
-        subtitle = { Text(subtitle, style = LocalTextStyle.current.subtitleStyle()) },
-        navigationIcon = {
-            if (showBack) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(UiR.string.back))
-                }
-            }
-        },
-        colors = TopAppBarDefaults.topAppBarColors(containerColor = background, scrolledContainerColor = background),
-        actions = actions,
-        scrollBehavior = scrollBehavior,
-    )
-}
-
 @Composable
 private fun JailAppItems(
     state: JailAppUiState,
@@ -259,6 +280,7 @@ private fun JailAppItems(
     onRelease: () -> Unit,
     onOpenRecords: (uid: Int, packageName: String) -> Unit,
     onOpenNetwork: (uid: Int, packageName: String) -> Unit,
+    onOpenStorage: (uid: Int, packageName: String, installId: String?) -> Unit,
     onReset: () -> Unit,
     onSetOn: (SandboxItem, Boolean) -> Unit,
     onChoose: (SandboxItem, SandboxMode?) -> Unit,
@@ -280,9 +302,20 @@ private fun JailAppItems(
         verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
     ) {
         item(key = "header", contentType = "actions") {
-            Actions(onRelease = onRelease, onOpenRecords = { onOpenRecords(app.uid, app.packageName) }, modifier = Modifier.animatedRow(this, MaterialTheme.motionScheme))
+            Actions(
+                onRelease = onRelease,
+                onOpenRecords = { onOpenRecords(app.uid, app.packageName) },
+                releasing = state.releasing,
+                modifier = Modifier.animatedRow(this, MaterialTheme.motionScheme),
+            )
         }
         jailAppItemSection(state, app, activeRecent, expanded, showAll, onExpand, onToggleShowAll, onSetOn, onChoose, onReset)
+        val storageInstallId = (state.storage as? AppStorageSummaryState.Ready)?.installId?.takeIf { it.isNotBlank() }
+        storageSection(
+            app = app,
+            storage = state.storage,
+            onOpenStorage = { onOpenStorage(app.uid, app.packageName, storageInstallId) },
+        )
         networkSection(
             app = app,
             globalMode = state.global[SandboxItem.NETWORK] ?: SandboxItem.NETWORK.default,
@@ -420,9 +453,14 @@ private fun ShowAllToggle(showAll: Boolean, count: Int, onClick: () -> Unit, mod
 
 /** What can be done with the app: take it out of the sandbox, or see what it did. */
 @Composable
-private fun Actions(onRelease: () -> Unit, onOpenRecords: () -> Unit, modifier: Modifier = Modifier) {
+private fun Actions(
+    onRelease: () -> Unit,
+    onOpenRecords: () -> Unit,
+    releasing: Boolean,
+    modifier: Modifier = Modifier,
+) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = modifier.padding(top = 8.dp)) {
-        OutlinedButton(onClick = onRelease, modifier = Modifier.weight(1f)) {
+        OutlinedButton(onClick = onRelease, enabled = !releasing, modifier = Modifier.weight(1f)) {
             Icon(CageIcons.Open, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.size(8.dp))
             Text(stringResource(R.string.jail_release))
@@ -432,33 +470,5 @@ private fun Actions(onRelease: () -> Unit, onOpenRecords: () -> Unit, modifier: 
             Spacer(Modifier.size(8.dp))
             Text(stringResource(R.string.jail_records))
         }
-    }
-}
-
-@Composable
-internal fun Note(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text,
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
-    )
-}
-
-/** Why a change was not made, in a line. */
-@Composable
-internal fun failureText(failure: LoadFailure): String = when (failure) {
-    LoadFailure.NoRoot, LoadFailure.ModuleMissing, LoadFailure.ModuleOutdated -> failureReason(failure)
-    else -> stringResource(R.string.jail_failed, failureReason(failure))
-}
-
-/** Tells once why a change was not made. */
-@Composable
-internal fun ErrorEffect(error: LoadFailure?, snackbar: SnackbarHostState, onDismiss: () -> Unit) {
-    val text = error?.let { failureText(it) }
-    LaunchedEffect(error) {
-        if (text == null) return@LaunchedEffect
-        snackbar.showSnackbar(text)
-        onDismiss()
     }
 }

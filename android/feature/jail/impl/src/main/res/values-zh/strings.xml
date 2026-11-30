@@ -299,4 +299,69 @@
     <string name="jail_net_add_label">域名、IP 地址或地址:端口</string>
     <string name="jail_net_add_supporting">域名包含其子域名。</string>
     <string name="jail_net_add_invalid">不是有效的域名或 IP 地址</string>
+
+    <!-- Isolated storage files and export. -->
+    <string name="jail_storage_title">隔离存储</string>
+    <string name="jail_storage_empty_summary">暂无已保存的文件</string>
+    <string name="jail_storage_locked_summary">解锁设备后可访问</string>
+    <string name="jail_storage_export_all">全部导出</string>
+    <string name="jail_storage_export">导出</string>
+    <string name="jail_storage_clear_all">全部清除</string>
+    <string name="jail_storage_delete">删除</string>
+    <string name="jail_storage_select_all">全选</string>
+    <string name="jail_storage_clear_selection">取消选择</string>
+    <string name="jail_storage_export_note">导出的文件会保存到 Pictures、DCIM、Movies、Music 或 Download 下的 BigBrother 目录中。</string>
+    <string name="jail_storage_truncated_note">仅显示前 %1$d 个文件，导出或删除后可查看其余文件。</string>
+    <string name="jail_storage_empty_title">暂无已保存的文件</string>
+    <string name="jail_storage_empty_body">应用在隔离期间保存的文件会显示在这里。</string>
+    <string name="jail_storage_export_all_title">导出全部文件？</string>
+    <string name="jail_storage_export_move">导出后从隔离存储移除</string>
+    <string name="jail_storage_clear_all_title">删除全部隔离文件？</string>
+    <string name="jail_storage_delete_body">删除后无法恢复。</string>
+    <string name="jail_storage_export_none">未导出任何文件。</string>
+    <string name="jail_storage_export_more_remain">隔离存储中仍有更多文件。</string>
+    <string name="jail_storage_release_title">隔离存储中有已保存的文件</string>
+    <string name="jail_storage_release_export">导出并解除隔离</string>
+    <string name="jail_storage_release_only">仅解除隔离</string>
+    <string name="jail_storage_release_incomplete">部分文件未能移出，请查看后再解除隔离。</string>
+    <string name="jail_storage_released_title">已解除隔离应用的存储</string>
+    <string name="jail_storage_released_subtitle">解除隔离后保留的文件</string>
+    <string name="jail_storage_released_empty_title">没有残留文件</string>
+    <string name="jail_storage_released_empty_body">已解除隔离的应用在隔离存储中均无残留文件。</string>
+    <plurals name="jail_storage_file_count">
+        <item quantity="other">%1$d 个文件</item>
+    </plurals>
+    <plurals name="jail_storage_file_count_plus">
+        <item quantity="other">%1$d+ 个文件</item>
+    </plurals>
+    <plurals name="jail_storage_selected_count">
+        <item quantity="other">已选 %1$d 项</item>
+    </plurals>
+    <plurals name="jail_storage_omitted_note">
+        <item quantity="other">有 %1$d 项文件名不受支持，无法列出。「全部清除」可将其移除。</item>
+    </plurals>
+    <plurals name="jail_storage_export_selected_title">
+        <item quantity="other">导出 %1$d 个文件？</item>
+    </plurals>
+    <plurals name="jail_storage_delete_selected_title">
+        <item quantity="other">删除 %1$d 个文件？</item>
+    </plurals>
+    <plurals name="jail_storage_exported_count">
+        <item quantity="other">已导出 %1$d 个文件</item>
+    </plurals>
+    <plurals name="jail_storage_kept_count">
+        <item quantity="other">%1$d 个保留在隔离存储</item>
+    </plurals>
+    <plurals name="jail_storage_skipped_count">
+        <item quantity="other">跳过 %1$d 个</item>
+    </plurals>
+    <plurals name="jail_storage_deleted_count">
+        <item quantity="other">已删除 %1$d 个文件</item>
+    </plurals>
+    <plurals name="jail_storage_release_body">
+        <item quantity="other">该应用在隔离存储中保存了 %1$d 个文件（%2$s），解除隔离不会自动将其移回真实目录。</item>
+    </plurals>
+    <plurals name="jail_storage_released_apps">
+        <item quantity="other">%1$d 个应用</item>
+    </plurals>
 </resources>

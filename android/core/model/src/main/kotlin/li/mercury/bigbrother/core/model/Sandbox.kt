@@ -237,6 +237,8 @@ data class SandboxedApp(
     /** Whether the daemon is still checking this app's Android restrictions. */
     val appOpsChecking: Boolean = false,
     val hookHealth: Map<SandboxPart, SandboxHookState> = emptyMap(),
+    /** Installation cookie for this sandbox entry, used to guard release and storage actions. */
+    val installId: String = "",
 ) {
     val userId: Int get() = userIdOf(uid)
 

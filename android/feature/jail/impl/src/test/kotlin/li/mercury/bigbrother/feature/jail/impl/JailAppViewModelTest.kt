@@ -16,9 +16,14 @@
 
 package li.mercury.bigbrother.feature.jail.impl
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.plus
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -27,6 +32,9 @@ import kotlinx.coroutines.test.runTest
 import li.mercury.bigbrother.core.data.RecordsException
 import li.mercury.bigbrother.core.data.repository.SandboxRepository
 import li.mercury.bigbrother.core.model.LoadFailure
+import li.mercury.bigbrother.core.model.SandboxExportResult
+import li.mercury.bigbrother.core.model.SandboxFile
+import li.mercury.bigbrother.core.model.SandboxFileKind
 import li.mercury.bigbrother.core.model.SandboxItem
 import li.mercury.bigbrother.core.model.SandboxMode
 import li.mercury.bigbrother.core.model.SandboxPart
@@ -36,7 +44,10 @@ import li.mercury.bigbrother.core.testing.repository.TestAppInfoRepository
 import li.mercury.bigbrother.core.testing.repository.TestInstalledAppRepository
 import li.mercury.bigbrother.core.testing.repository.TestNetworkRepository
 import li.mercury.bigbrother.core.testing.repository.TestSandboxRepository
+import li.mercury.bigbrother.core.testing.repository.TestSandboxStorageRepository
 import li.mercury.bigbrother.feature.jail.impl.network.emptyActivity
+import li.mercury.bigbrother.feature.jail.impl.storage.AppStorageSummaryState
+import li.mercury.bigbrother.feature.jail.impl.storage.ReleasePrompt
 import org.junit.Rule
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -57,19 +68,23 @@ class JailAppViewModelTest {
     )
 
     private val networkRepository = TestNetworkRepository(emptyActivity())
+    private val storageRepository = TestSandboxStorageRepository()
 
     private fun TestScope.viewModel(
         uid: Int = UID,
         packageName: String = PACKAGE,
         sandboxRepository: SandboxRepository = this@JailAppViewModelTest.sandboxRepository,
+        applicationScope: CoroutineScope = backgroundScope + UnconfinedTestDispatcher(testScheduler),
     ): JailAppViewModel {
         val viewModel = JailAppViewModel(
             uid,
             packageName,
             sandboxRepository,
+            storageRepository,
             TestAppInfoRepository(),
             installedAppRepository,
             networkRepository,
+            applicationScope,
             currentUserId = 0,
         )
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
@@ -368,6 +383,246 @@ class JailAppViewModelTest {
         assertEquals(LoadFailure.ModuleOutdated, viewModel.uiState.value.error)
         assertTrue(viewModel.app().enabled)
         assertTrue(viewModel.uiState.value.recentActivity.isEmpty())
+    }
+
+    @Test
+    fun givenSavedFilesInIsolatedStorage_whenLoaded_thenShowsStorageSummary() = runTest {
+        storageRepository.setAppFiles(
+            uid = UID,
+            packageName = PACKAGE,
+            enabled = true,
+            files = listOf(
+                SandboxFile("Pictures/a.jpg", 2048, 1_700_000_000L, SandboxFileKind.IMAGE),
+                SandboxFile("Download/b.pdf", 4096, 1_700_000_100L, SandboxFileKind.DOCUMENT),
+            ),
+        )
+
+        val viewModel = viewModel()
+
+        assertEquals(
+            AppStorageSummaryState.Ready(fileCount = 2, totalBytes = 6144L),
+            viewModel.uiState.value.storage,
+        )
+    }
+
+    @Test
+    fun givenLockedUserStorage_whenLoaded_thenShowsLockedStorageState() = runTest {
+        storageRepository.listFailure = RecordsException.CommandFailed(LoadFailure.Operation.STORAGE_LOCKED)
+
+        val viewModel = viewModel()
+
+        assertEquals(AppStorageSummaryState.Locked, viewModel.uiState.value.storage)
+    }
+
+    @Test
+    fun givenSavedFiles_whenExportAndReleaseSucceeds_thenMovesFilesAndReleasesApp() = runTest {
+        storageRepository.setAppFiles(
+            uid = UID,
+            packageName = PACKAGE,
+            enabled = true,
+            files = listOf(SandboxFile("Pictures/a.jpg", 2048, 1_700_000_000L, SandboxFileKind.IMAGE)),
+        )
+        val viewModel = viewModel()
+
+        viewModel.exportAndRelease()
+
+        assertEquals(1, storageRepository.exportCalls.size)
+        assertNull(storageRepository.exportCalls.single().paths)
+        assertTrue(storageRepository.exportCalls.single().move)
+        assertTrue(viewModel.uiState.value.left)
+        assertFalse(viewModel.uiState.value.releaseIncomplete)
+    }
+
+    @Test
+    fun givenFileKeptDuringMove_whenExportAndReleaseRuns_thenKeepsAppIsolatedAndWarns() = runTest {
+        storageRepository.setAppFiles(
+            uid = UID,
+            packageName = PACKAGE,
+            enabled = true,
+            files = listOf(SandboxFile("Download/open.txt", 128, 1_700_000_000L, SandboxFileKind.DOCUMENT)),
+        )
+        storageRepository.exportOverride = { _, _, _, _ ->
+            SandboxExportResult(exported = 1, removed = 0, kept = 1, skipped = 0, totalBytes = 128)
+        }
+        val viewModel = viewModel()
+
+        viewModel.exportAndRelease()
+
+        assertFalse(viewModel.uiState.value.left)
+        assertTrue(viewModel.app().enabled)
+        assertTrue(viewModel.uiState.value.releaseIncomplete)
+        assertFalse(viewModel.uiState.value.releasing)
+        viewModel.dismissError()
+        assertFalse(viewModel.uiState.value.releaseIncomplete)
+    }
+
+    @Test
+    fun givenExportFailure_whenExportAndReleaseRuns_thenDoesNotReleaseApp() = runTest {
+        storageRepository.setAppFiles(
+            uid = UID,
+            packageName = PACKAGE,
+            enabled = true,
+            files = listOf(SandboxFile("Download/a.txt", 128, 1_700_000_000L, SandboxFileKind.DOCUMENT)),
+        )
+        storageRepository.exportFailure = RecordsException.CommandFailed()
+        val viewModel = viewModel()
+
+        viewModel.exportAndRelease()
+
+        assertFalse(viewModel.uiState.value.left)
+        assertTrue(viewModel.app().enabled)
+        assertEquals(LoadFailure.Operation.COMMAND_FAILED, viewModel.uiState.value.error)
+        assertFalse(viewModel.uiState.value.releasing)
+    }
+
+    @Test
+    fun givenPendingStorageCheck_whenReleaseRequested_thenWaitsAndPromptsWhenFilesExist() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        storageRepository.setAppFiles(
+            uid = UID,
+            packageName = PACKAGE,
+            enabled = true,
+            files = listOf(SandboxFile("Pictures/a.jpg", 2048, 1_700_000_000L, SandboxFileKind.IMAGE)),
+        )
+        storageRepository.onListFiles = { gate.await() }
+        val viewModel = viewModel()
+        assertEquals(AppStorageSummaryState.Loading, viewModel.uiState.value.storage)
+
+        viewModel.requestRelease()
+        assertFalse(viewModel.uiState.value.left)
+        assertNull(viewModel.uiState.value.releasePrompt)
+
+        gate.complete(Unit)
+        runCurrent()
+
+        assertFalse(viewModel.uiState.value.left)
+        assertEquals(ReleasePrompt.WithFiles(1, 2048L), viewModel.uiState.value.releasePrompt)
+        viewModel.dismissReleasePrompt()
+        assertNull(viewModel.uiState.value.releasePrompt)
+    }
+
+    @Test
+    fun givenEmptyStorage_whenReleaseRequested_thenReleasesImmediately() = runTest {
+        val viewModel = viewModel()
+
+        viewModel.requestRelease()
+
+        assertTrue(viewModel.uiState.value.left)
+        assertNull(viewModel.uiState.value.releasePrompt)
+    }
+
+    @Test
+    fun givenFileSavedAfterInitialEmptyLoad_whenReleaseRequested_thenRechecksAndPrompts() = runTest {
+        val viewModel = viewModel()
+        assertEquals(AppStorageSummaryState.Ready(fileCount = 0, totalBytes = 0L), viewModel.uiState.value.storage)
+
+        // The app writes a file while its Jail page stays open.
+        storageRepository.setAppFiles(
+            uid = UID,
+            packageName = PACKAGE,
+            enabled = true,
+            files = listOf(SandboxFile("Pictures/fresh.jpg", 4096, 1_700_000_200L, SandboxFileKind.IMAGE)),
+            installId = "install-fresh",
+        )
+
+        viewModel.requestRelease()
+
+        assertFalse(viewModel.uiState.value.left)
+        assertEquals(
+            ReleasePrompt.WithFiles(fileCount = 1, totalBytes = 4096L, installId = "install-fresh"),
+            viewModel.uiState.value.releasePrompt,
+        )
+
+        viewModel.exportAndRelease()
+
+        assertEquals("install-fresh", storageRepository.exportCalls.single().installId)
+        assertEquals(listOf<Pair<Int?, String?>>(UID to "install-fresh"), sandboxRepository.releaseGuards)
+        assertTrue(viewModel.uiState.value.left)
+    }
+
+    @Test
+    fun givenFileSavedDuringExport_whenExportAndReleaseRuns_thenDetectsNewFileAndStaysIsolated() = runTest {
+        storageRepository.setAppFiles(
+            uid = UID,
+            packageName = PACKAGE,
+            enabled = true,
+            files = listOf(SandboxFile("Pictures/first.jpg", 1024, 1_700_000_000L, SandboxFileKind.IMAGE)),
+            installId = "install-1",
+        )
+        storageRepository.exportOverride = { _, _, _, _ ->
+            // Simulate the app writing a new file while the export runs.
+            storageRepository.setAppFiles(
+                uid = UID,
+                packageName = PACKAGE,
+                enabled = true,
+                files = listOf(SandboxFile("Pictures/new_during_export.jpg", 2048, 1_700_000_500L, SandboxFileKind.IMAGE)),
+                installId = "install-1",
+            )
+            SandboxExportResult(exported = 1, removed = 1, kept = 0, skipped = 0, totalBytes = 1024)
+        }
+        val viewModel = viewModel()
+
+        viewModel.exportAndRelease()
+
+        assertFalse(viewModel.uiState.value.left)
+        assertTrue(viewModel.app().enabled)
+        assertTrue(viewModel.uiState.value.releaseIncomplete)
+        assertTrue(sandboxRepository.released.isEmpty())
+    }
+
+    @Test
+    fun givenLockedStorage_whenReleaseRequested_thenPromptsReleaseOnly() = runTest {
+        storageRepository.listFailure = RecordsException.CommandFailed(LoadFailure.Operation.STORAGE_LOCKED)
+        val viewModel = viewModel()
+
+        viewModel.requestRelease()
+
+        assertFalse(viewModel.uiState.value.left)
+        assertEquals(
+            ReleasePrompt.StorageUnavailable(LoadFailure.Operation.STORAGE_LOCKED),
+            viewModel.uiState.value.releasePrompt,
+        )
+    }
+
+    @Test
+    fun givenLockedStorageAndSameUidReplacement_whenReleaseConfirmed_thenMakesNoReleaseCall() = runTest {
+        val original = sandboxed(UID, PACKAGE, enabled = true).copy(installId = "install-old")
+        val replacement = original.copy(installId = "install-new")
+        val repository = TestSandboxRepository(apps = listOf(original))
+        storageRepository.listFailure = RecordsException.CommandFailed(LoadFailure.Operation.STORAGE_LOCKED)
+        val viewModel = viewModel(sandboxRepository = repository)
+
+        viewModel.requestRelease()
+        assertEquals(
+            ReleasePrompt.StorageUnavailable(LoadFailure.Operation.STORAGE_LOCKED, installId = "install-old"),
+            viewModel.uiState.value.releasePrompt,
+        )
+
+        // Package reinstalled and re-jailed under the same UID while the dialog was open.
+        repository.replaceEntry(replacement)
+
+        viewModel.release()
+
+        assertTrue(repository.released.isEmpty())
+        assertFalse(viewModel.uiState.value.left)
+        assertEquals(LoadFailure.Operation.COMMAND_FAILED, viewModel.uiState.value.error)
+    }
+
+    @Test
+    fun givenSlowExport_whenAppScopeSurvivesScreenClose_thenReleaseStillCompletes() = runTest {
+        val appScope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler))
+        storageRepository.setAppFiles(
+            uid = UID,
+            packageName = PACKAGE,
+            enabled = true,
+            files = listOf(SandboxFile("Pictures/a.jpg", 2048, 1_700_000_000L, SandboxFileKind.IMAGE)),
+        )
+        val viewModel = viewModel(applicationScope = appScope)
+
+        viewModel.exportAndRelease()
+
+        assertTrue(sandboxRepository.apps.value.orEmpty().none { it.uid == UID && it.enabled })
+        appScope.cancel()
     }
 
     private companion object {

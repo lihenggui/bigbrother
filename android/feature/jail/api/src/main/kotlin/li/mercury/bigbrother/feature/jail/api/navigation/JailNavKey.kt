@@ -35,6 +35,18 @@ data class JailAppNavKey(
 @Serializable
 data object JailSettingsNavKey : NavKey
 
+/** Files saved in one app's isolated storage, isolated or released. */
+@Serializable
+data class JailStorageNavKey(
+    val uid: Int,
+    val packageName: String,
+    val installId: String? = null,
+) : NavKey
+
+/** Released apps that still keep saved files in isolated storage. */
+@Serializable
+data object JailReleasedStorageNavKey : NavKey
+
 /** Where an app in the jail connected to, and what is blocked for it. */
 @Serializable
 data class JailNetworkNavKey(
@@ -86,6 +98,18 @@ fun Navigator.navigateToJailApp(uid: Int, packageName: String) {
  */
 fun Navigator.closeJailApp(uid: Int, packageName: String) {
     state.subStacks[JailNavKey]?.remove(JailAppNavKey(uid, packageName))
+}
+
+/** Opens an app's isolated storage files above its page or the released-apps list. */
+fun Navigator.navigateToJailStorage(uid: Int, packageName: String, installId: String? = null) {
+    state.currentSubStack.removeAll { it is JailStorageNavKey }
+    navigate(JailStorageNavKey(uid, packageName, installId))
+}
+
+/** Opens the list of released apps that still have files in isolated storage. */
+fun Navigator.navigateToJailReleasedStorage() {
+    state.currentSubStack.removeAll { it is JailReleasedStorageNavKey || it is JailStorageNavKey }
+    navigate(JailReleasedStorageNavKey)
 }
 
 /** Opens the global settings, in place of everything opened beside the list. */

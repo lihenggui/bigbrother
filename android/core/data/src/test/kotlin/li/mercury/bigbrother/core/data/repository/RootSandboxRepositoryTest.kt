@@ -172,7 +172,12 @@ class RootSandboxRepositoryTest {
 
         override suspend fun enableSandbox(packageName: String, userId: Int) = record("enable")
 
-        override suspend fun disableSandbox(packageName: String, userId: Int) = record("disable")
+        override suspend fun disableSandbox(
+            packageName: String,
+            userId: Int,
+            uid: Int?,
+            installId: String?,
+        ) = record("disable")
 
         override suspend fun disableAllSandboxes(): BbdSandboxReleaseResult {
             record("disable all")

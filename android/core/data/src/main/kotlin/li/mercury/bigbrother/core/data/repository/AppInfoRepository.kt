@@ -46,6 +46,12 @@ interface AppInfoRepository {
      * Not cached, since they change whenever the app is updated.
      */
     suspend fun getPackageDetails(packageName: String): PackageDetails?
+
+    /**
+     * Whether [packageName] is a system package, even when it is only
+     * installed for another Android user.
+     */
+    suspend fun isSystemPackage(packageName: String): Boolean = getAppInfo(packageName)?.isSystem == true
 }
 
 /**
@@ -109,6 +115,16 @@ internal class PackageManagerAppInfoRepository @Inject constructor(
             )
         } catch (_: PackageManager.NameNotFoundException) {
             null
+        }
+    }
+
+    override suspend fun isSystemPackage(packageName: String): Boolean = withContext(ioDispatcher) {
+        cachedOrLoad(packageName, context.resources.configuration.locales)?.let { return@withContext it.isSystem }
+        try {
+            val info = packageManager.getApplicationInfo(packageName, PackageManager.MATCH_UNINSTALLED_PACKAGES)
+            info.flags and ApplicationInfo.FLAG_SYSTEM != 0
+        } catch (_: PackageManager.NameNotFoundException) {
+            false
         }
     }
 

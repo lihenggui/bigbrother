@@ -771,3 +771,55 @@ fn a_stale_undo_whose_delete_failed_is_cleared_without_applying_it() {
     );
     assert!(sent.iter().all(|line| !line.starts_with("undo ")));
 }
+
+#[test]
+fn disable_matching_rejects_mismatched_uid_or_install_id() {
+    let mut f = Fixture::new("sandbox-disable-matching");
+    let mut sandbox = f.sandbox();
+    sandbox
+        .enable(&f.writer, &mut f.packages, "com.app", 0, 0)
+        .unwrap();
+    let entry = f.writer.sandbox_entry(10100).unwrap().unwrap();
+
+    // Wrong UID refuses without disabling the live sandbox entry.
+    assert!(
+        sandbox
+            .disable_matching(
+                &f.writer,
+                &mut f.packages,
+                "com.app",
+                0,
+                Some(10199),
+                Some(&entry.install_id),
+            )
+            .is_err()
+    );
+    // Wrong install_id refuses without disabling the live sandbox entry.
+    assert!(
+        sandbox
+            .disable_matching(
+                &f.writer,
+                &mut f.packages,
+                "com.app",
+                0,
+                Some(10100),
+                Some("00000000000000000000000000000000"),
+            )
+            .is_err()
+    );
+    assert!(f.writer.sandbox_entry(10100).unwrap().unwrap().enabled);
+
+    // Exact match disables cleanly.
+    let disabled = sandbox
+        .disable_matching(
+            &f.writer,
+            &mut f.packages,
+            "com.app",
+            0,
+            Some(10100),
+            Some(&entry.install_id),
+        )
+        .unwrap();
+    assert!(disabled.was_enabled);
+    assert!(!f.writer.sandbox_entry(10100).unwrap().unwrap().enabled);
+}

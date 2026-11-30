@@ -212,4 +212,5 @@
     <string name="daemon_not_reporting">Başlatıldı ancak henüz bir şey kaydedilmedi. Bu durum devam ederse, bir hata raporu için günlükleri Ayarlar\'a aktarın.</string>
     <string name="file_access_denied">Paylaşılan depolama alanına erişilemiyor. root erişimi verildiğini kontrol edin.</string>
     <string name="export_logs_failed">Günlükler toplanamadı.</string>
+    <string name="storage_locked">Yalıtılmış depolamaya erişmek için cihazın kilidini açın.</string>
 </resources>

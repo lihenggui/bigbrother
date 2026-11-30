@@ -243,7 +243,7 @@ impl Sandbox {
         if !self.appops_undo.is_empty() {
             match &request {
                 Request::SandboxEnable { package, user }
-                | Request::SandboxDisable { package, user }
+                | Request::SandboxDisable { package, user, .. }
                 | Request::SandboxSet { package, user, .. } => {
                     if let Ok(uid) = self.uid_of_entry(writer, packages, package, *user) {
                         self.retry_appops(writer, uid);
@@ -264,8 +264,13 @@ impl Sandbox {
             Request::SandboxEnable { package, user } => self
                 .enable(writer, packages, &package, user, crate::clock::now())
                 .map(control::success),
-            Request::SandboxDisable { package, user } => self
-                .disable(writer, packages, &package, user)
+            Request::SandboxDisable {
+                package,
+                user,
+                uid,
+                install_id,
+            } => self
+                .disable_matching(writer, packages, &package, user, uid, install_id.as_deref())
                 .map(control::success),
             Request::SandboxDisableAll => Ok(control::success(self.disable_all(writer))),
             Request::SandboxList => self.list(writer).map(control::success),
@@ -555,6 +560,7 @@ impl Sandbox {
     /// the sandbox. Its entry is kept, disabled, so that enabling it again
     /// gives the app the identity it had. Nothing is done for an app that is
     /// not sandboxed, and the answer says so.
+    #[cfg(test)]
     pub fn disable(
         &mut self,
         writer: &Writer,
@@ -562,8 +568,34 @@ impl Sandbox {
         package: &str,
         user: u32,
     ) -> anyhow::Result<Disabled> {
+        self.disable_matching(writer, packages, package, user, None, None)
+    }
+
+    /// Take an app out of the sandbox only if its live entry still matches the
+    /// expected UID and installation ID (when supplied).
+    pub fn disable_matching(
+        &mut self,
+        writer: &Writer,
+        packages: &mut Packages,
+        package: &str,
+        user: u32,
+        expected_uid: Option<u32>,
+        expected_install_id: Option<&str>,
+    ) -> anyhow::Result<Disabled> {
         // An app uninstalled while sandboxed is found by its entry.
         let uid = self.uid_of_entry(writer, packages, package, user)?;
+        if expected_uid.is_some_and(|want| uid != want) {
+            anyhow::bail!("app installation changed");
+        }
+        if let Some(want) = expected_install_id {
+            let matches = self
+                .snapshot_read()
+                .get(&uid)
+                .is_some_and(|entry| entry.install_id == want);
+            if !matches {
+                anyhow::bail!("app installation changed");
+            }
+        }
         let sharing = packages.for_uid(uid).to_vec();
         self.disable_uid(writer, uid, &sharing)
     }

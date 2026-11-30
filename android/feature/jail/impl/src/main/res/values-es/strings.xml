@@ -337,4 +337,93 @@
     <string name="jail_net_add_label">Dominio, dirección IP o dirección:puerto</string>
     <string name="jail_net_add_supporting">Un dominio incluye sus subdominios.</string>
     <string name="jail_net_add_invalid">No es un dominio ni una dirección IP</string>
+
+    <!-- Isolated storage files and export. -->
+    <string name="jail_storage_title">Almacenamiento aislado</string>
+    <string name="jail_storage_empty_summary">Sin archivos guardados</string>
+    <string name="jail_storage_locked_summary">Desbloquea el dispositivo para acceder</string>
+    <string name="jail_storage_export_all">Exportar todo</string>
+    <string name="jail_storage_export">Exportar</string>
+    <string name="jail_storage_clear_all">Borrar todo</string>
+    <string name="jail_storage_delete">Eliminar</string>
+    <string name="jail_storage_select_all">Seleccionar todo</string>
+    <string name="jail_storage_clear_selection">Limpiar selección</string>
+    <string name="jail_storage_export_note">Los archivos exportados se guardan en carpetas BigBrother dentro de Pictures, DCIM, Movies, Music o Download.</string>
+    <string name="jail_storage_truncated_note">Se muestran los primeros %1$d archivos. Exporta o elimina archivos para ver el resto.</string>
+    <string name="jail_storage_empty_title">Sin archivos guardados</string>
+    <string name="jail_storage_empty_body">Los archivos que esta aplicación guarda mientras está aislada aparecen aquí.</string>
+    <string name="jail_storage_export_all_title">¿Exportar todos los archivos?</string>
+    <string name="jail_storage_export_move">Quitar del almacenamiento aislado tras exportar</string>
+    <string name="jail_storage_clear_all_title">¿Eliminar todos los archivos aislados?</string>
+    <string name="jail_storage_delete_body">Los archivos eliminados no se pueden recuperar.</string>
+    <string name="jail_storage_export_none">No se exportó ningún archivo.</string>
+    <string name="jail_storage_export_more_remain">Quedan más archivos en el almacenamiento aislado.</string>
+    <string name="jail_storage_release_title">Archivos en el almacenamiento aislado</string>
+    <string name="jail_storage_release_export">Exportar y quitar aislamiento</string>
+    <string name="jail_storage_release_only">Solo quitar aislamiento</string>
+    <string name="jail_storage_release_incomplete">Algunos archivos no se pudieron mover. Revísalos antes de quitar el aislamiento.</string>
+    <string name="jail_storage_released_title">Almacenamiento de apps liberadas</string>
+    <string name="jail_storage_released_subtitle">Archivos conservados tras quitar el aislamiento</string>
+    <string name="jail_storage_released_empty_title">Sin archivos pendientes</string>
+    <string name="jail_storage_released_empty_body">Ninguna aplicación liberada tiene archivos guardados en el almacenamiento aislado.</string>
+    <plurals name="jail_storage_file_count">
+        <item quantity="one">%1$d archivo</item>
+        <item quantity="many">%1$d archivos</item>
+        <item quantity="other">%1$d archivos</item>
+    </plurals>
+    <plurals name="jail_storage_file_count_plus">
+        <item quantity="one">%1$d+ archivo</item>
+        <item quantity="many">%1$d+ archivos</item>
+        <item quantity="other">%1$d+ archivos</item>
+    </plurals>
+    <plurals name="jail_storage_selected_count">
+        <item quantity="one">%1$d seleccionado</item>
+        <item quantity="many">%1$d seleccionados</item>
+        <item quantity="other">%1$d seleccionados</item>
+    </plurals>
+    <plurals name="jail_storage_omitted_note">
+        <item quantity="one">%1$d elemento con un nombre no compatible no se puede mostrar. «Borrar todo» lo elimina.</item>
+        <item quantity="many">%1$d elementos con nombres no compatibles no se pueden mostrar. «Borrar todo» los elimina.</item>
+        <item quantity="other">%1$d elementos con nombres no compatibles no se pueden mostrar. «Borrar todo» los elimina.</item>
+    </plurals>
+    <plurals name="jail_storage_export_selected_title">
+        <item quantity="one">¿Exportar %1$d archivo?</item>
+        <item quantity="many">¿Exportar %1$d archivos?</item>
+        <item quantity="other">¿Exportar %1$d archivos?</item>
+    </plurals>
+    <plurals name="jail_storage_delete_selected_title">
+        <item quantity="one">¿Eliminar %1$d archivo?</item>
+        <item quantity="many">¿Eliminar %1$d archivos?</item>
+        <item quantity="other">¿Eliminar %1$d archivos?</item>
+    </plurals>
+    <plurals name="jail_storage_exported_count">
+        <item quantity="one">Se exportó %1$d archivo</item>
+        <item quantity="many">Se exportaron %1$d archivos</item>
+        <item quantity="other">Se exportaron %1$d archivos</item>
+    </plurals>
+    <plurals name="jail_storage_kept_count">
+        <item quantity="one">%1$d se conservó en almacenamiento aislado</item>
+        <item quantity="many">%1$d se conservaron en almacenamiento aislado</item>
+        <item quantity="other">%1$d se conservaron en almacenamiento aislado</item>
+    </plurals>
+    <plurals name="jail_storage_skipped_count">
+        <item quantity="one">%1$d omitido</item>
+        <item quantity="many">%1$d omitidos</item>
+        <item quantity="other">%1$d omitidos</item>
+    </plurals>
+    <plurals name="jail_storage_deleted_count">
+        <item quantity="one">Se eliminó %1$d archivo</item>
+        <item quantity="many">Se eliminaron %1$d archivos</item>
+        <item quantity="other">Se eliminaron %1$d archivos</item>
+    </plurals>
+    <plurals name="jail_storage_release_body">
+        <item quantity="one">Esta aplicación guardó %1$d archivo (%2$s) en el almacenamiento aislado. Quitar el aislamiento no lo moverá automáticamente.</item>
+        <item quantity="many">Esta aplicación guardó %1$d archivos (%2$s) en el almacenamiento aislado. Quitar el aislamiento no los moverá automáticamente.</item>
+        <item quantity="other">Esta aplicación guardó %1$d archivos (%2$s) en el almacenamiento aislado. Quitar el aislamiento no los moverá automáticamente.</item>
+    </plurals>
+    <plurals name="jail_storage_released_apps">
+        <item quantity="one">%1$d aplicación</item>
+        <item quantity="many">%1$d aplicaciones</item>
+        <item quantity="other">%1$d aplicaciones</item>
+    </plurals>
 </resources>

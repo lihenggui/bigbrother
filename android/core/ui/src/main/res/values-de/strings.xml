@@ -212,4 +212,5 @@
     <string name="daemon_not_reporting">Es wurde gestartet, hat aber noch nichts aufgezeichnet. Wenn das Problem weiterhin besteht, exportieren Sie die Protokolle in den Einstellungen für einen Fehlerbericht.</string>
     <string name="file_access_denied">Auf den freigegebenen Speicher kann nicht zugegriffen werden. Überprüfen Sie, ob root-Zugriff gewährt wird.</string>
     <string name="export_logs_failed">Die Protokolle konnten nicht erfasst werden.</string>
+    <string name="storage_locked">Gerät entsperren, um auf den isolierten Speicher zuzugreifen.</string>
 </resources>

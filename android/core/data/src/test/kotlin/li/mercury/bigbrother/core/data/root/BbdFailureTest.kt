@@ -74,6 +74,18 @@ class BbdFailureTest {
     }
 
     @Test
+    fun givenLockedStorage_whenClassified_thenStorageLocked() {
+        val result = CommandResult(
+            isSuccess = false,
+            code = 1,
+            output = "",
+            error = "Error: isolated storage is unavailable until the user unlocks the device",
+        )
+
+        assertEquals(LoadFailure.Operation.STORAGE_LOCKED, assertIs<RecordsException.CommandFailed>(result.bbdFailure()).toLoadFailure())
+    }
+
+    @Test
     fun givenSilentFailure_whenClassified_thenGenericCommandFailure() {
         val result = CommandResult(isSuccess = false, code = 126, output = "", error = "")
 

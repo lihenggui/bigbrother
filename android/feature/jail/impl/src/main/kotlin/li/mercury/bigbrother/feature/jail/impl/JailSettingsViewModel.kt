@@ -23,13 +23,18 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import li.mercury.bigbrother.core.data.RecordsException
+import li.mercury.bigbrother.core.data.repository.AppInfoRepository
 import li.mercury.bigbrother.core.data.repository.SandboxRepository
+import li.mercury.bigbrother.core.data.repository.SandboxStorageRepository
 import li.mercury.bigbrother.core.data.toLoadFailure
+import li.mercury.bigbrother.core.domain.GetAppVisibilityUseCase
 import li.mercury.bigbrother.core.model.LoadFailure
+import li.mercury.bigbrother.core.model.SandboxAppStorage
 import li.mercury.bigbrother.core.model.SandboxItem
 import li.mercury.bigbrother.core.model.SandboxMode
 import li.mercury.bigbrother.core.model.SandboxStatus
@@ -45,6 +50,13 @@ data class JailSettingsUiState(
     val status: SandboxStatus? = null,
     /** How many apps are in the sandbox. */
     val isolated: Int = 0,
+    /** Released apps that still retain saved files in isolated storage. */
+    val releasedStorageApps: Int = 0,
+    val releasedStorageFiles: Int = 0,
+    val releasedStorageBytes: Long = 0,
+    val releasedStorageTruncated: Boolean = false,
+    val storageLocked: Boolean = false,
+    val releasedStorageFailure: LoadFailure? = null,
     val failure: LoadFailure? = null,
     /** Why the last change was not made, to be told once. */
     val error: LoadFailure? = null,
@@ -52,14 +64,35 @@ data class JailSettingsUiState(
     val notReleased: Int = 0,
 )
 
+private data class ReleasedStorageItem(
+    val storage: SandboxAppStorage,
+    val isSystem: Boolean,
+)
+
+private data class ReleasedStorageSnapshot(
+    val apps: List<ReleasedStorageItem> = emptyList(),
+    val locked: Boolean = false,
+    val failure: LoadFailure? = null,
+)
+
 /** The global settings of the jail, which apps follow unless they have their own. */
 @HiltViewModel
 class JailSettingsViewModel @Inject constructor(
     private val sandboxRepository: SandboxRepository,
+    private val storageRepository: SandboxStorageRepository,
+    private val appInfoRepository: AppInfoRepository,
+    getAppVisibility: GetAppVisibilityUseCase,
 ) : ViewModel() {
     private val load = MutableStateFlow(JailSettingsUiState())
+    private val releasedStorage = MutableStateFlow(ReleasedStorageSnapshot())
 
-    val uiState: StateFlow<JailSettingsUiState> = combine(
+    init {
+        viewModelScope.launch {
+            storageRepository.revision.drop(1).collect { refreshReleasedStorage() }
+        }
+    }
+
+    private val repoState = combine(
         sandboxRepository.apps,
         sandboxRepository.global,
         sandboxRepository.autoIsolate,
@@ -71,6 +104,22 @@ class JailSettingsViewModel @Inject constructor(
             status = loaded.status?.relevantTo(apps.orEmpty()),
             isolated = apps.orEmpty().count { it.enabled },
         )
+    }
+
+    val uiState: StateFlow<JailSettingsUiState> = combine(
+        repoState,
+        releasedStorage,
+        getAppVisibility(),
+    ) { base, storage, visibility ->
+        val visible = storage.apps.filter { visibility.isShown(it.storage.packageName, it.isSystem) }
+        base.copy(
+            releasedStorageApps = visible.size,
+            releasedStorageFiles = visible.sumOf { it.storage.fileCount },
+            releasedStorageBytes = visible.sumOf { it.storage.totalBytes },
+            releasedStorageTruncated = visible.any { it.storage.truncated },
+            storageLocked = storage.locked,
+            releasedStorageFailure = storage.failure,
+        )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), JailSettingsUiState())
 
     fun refresh() {
@@ -78,6 +127,7 @@ class JailSettingsViewModel @Inject constructor(
             try {
                 if (sandboxRepository.global.value == null) sandboxRepository.refresh()
                 refreshStatus()
+                refreshReleasedStorage()
             } catch (e: RecordsException) {
                 load.update { it.copy(failure = e.toLoadFailure()) }
             }
@@ -104,11 +154,35 @@ class JailSettingsViewModel @Inject constructor(
         change {
             val left = sandboxRepository.releaseAll()
             load.update { it.copy(notReleased = left) }
+            refreshReleasedStorage()
         }
     }
 
     fun dismissError() {
         load.update { it.copy(error = null, notReleased = 0) }
+    }
+
+    private suspend fun refreshReleasedStorage() {
+        try {
+            val summary = storageRepository.getSummary()
+            val released = summary.apps.filter { !it.enabled && it.hasContent }
+            val infos = appInfoRepository.getAppInfo(released.map { it.packageName })
+            releasedStorage.value = ReleasedStorageSnapshot(
+                apps = released.map { app ->
+                    val isSystem = infos[app.packageName]?.isSystem ?: appInfoRepository.isSystemPackage(app.packageName)
+                    ReleasedStorageItem(app, isSystem)
+                },
+                locked = summary.lockedUsers.isNotEmpty(),
+                failure = null,
+            )
+        } catch (e: RecordsException) {
+            val failure = e.toLoadFailure()
+            if (e is RecordsException.ModuleOutdated) {
+                load.update { it.copy(error = failure) }
+            }
+            // Clear stale counts and surface the read failure on the released-storage row.
+            releasedStorage.value = ReleasedStorageSnapshot(failure = failure)
+        }
     }
 
     private fun change(block: suspend () -> Unit) {
