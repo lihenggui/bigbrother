@@ -40,8 +40,10 @@ updates:
       agp:
         patterns:
           - "com.android.tools.build*"
+          - "com.android.tools.lint*"
           - "com.android.application"
           - "com.android.library"
+          - "com.android.test"
 
   # The daemon and the eBPF programs.
   - package-ecosystem: cargo
