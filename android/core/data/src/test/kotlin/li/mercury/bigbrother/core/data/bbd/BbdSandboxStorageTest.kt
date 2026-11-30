@@ -51,6 +51,7 @@ class BbdSandboxStorageTest {
 
         assertContains(shell.lines.single(), "sandbox storage summary --user 0 --json")
         assertEquals(listOf("bbd sandbox storage"), shell.labels)
+        assertEquals(listOf(true), shell.bulkFlags)
         assertEquals(2, summary.apps.size)
         assertEquals("com.example.social", summary.apps[0].packageName)
         assertEquals("aaaa", summary.apps[0].installId)
@@ -88,6 +89,7 @@ class BbdSandboxStorageTest {
 
         assertContains(shell.lines.single(), "sandbox storage list 'com.example.social' --user 0 --uid 10123 --install-id '1111' --json")
         assertEquals(listOf("bbd sandbox storage"), shell.labels)
+        assertEquals(listOf(true), shell.bulkFlags)
         assertEquals("1111", listing.installId)
         assertEquals(2, listing.files.size)
         assertEquals(SandboxFileKind.IMAGE, listing.files[0].kind)

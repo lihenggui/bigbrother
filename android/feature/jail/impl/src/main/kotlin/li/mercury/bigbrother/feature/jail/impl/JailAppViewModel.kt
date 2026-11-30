@@ -446,11 +446,25 @@ class JailAppViewModel @AssistedInject constructor(
             } else {
                 val verifiedInstallId = installId ?: remaining.installId.takeIf { it.isNotBlank() }
                 sandboxRepository.release(app.packageName, app.userId, uid = uid, installId = verifiedInstallId)
+                // Sweep any file written in the race window between the pre-release check
+                // and isolation ending; the app can no longer write into isolated storage now.
+                sweepPostReleaseLeftovers(app.packageName, verifiedInstallId)
                 ExportAndReleaseOutcome.Released
             }
         }
     } catch (e: RecordsException) {
         ExportAndReleaseOutcome.Failed(e.toLoadFailure())
+    }
+
+    private suspend fun sweepPostReleaseLeftovers(packageName: String, installId: String?) {
+        try {
+            val afterRelease = storageRepository.listFiles(uid, packageName, installId)
+            if (afterRelease.files.isNotEmpty()) {
+                storageRepository.exportFiles(uid, packageName, paths = null, move = true, installId = installId)
+            }
+        } catch (_: RecordsException) {
+            // Best-effort post-release sweep; any remaining files stay accessible under Released apps' storage.
+        }
     }
 
     fun dismissError() {

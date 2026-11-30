@@ -16,6 +16,7 @@
 
 package li.mercury.bigbrother.feature.jail.impl.storage
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -113,6 +114,7 @@ internal fun SandboxFilesScreen(
     val snackbar = remember { SnackbarHostState() }
     ErrorEffect(state.error, snackbar, actions.onErrorDismiss)
     StorageMessageEffect(state.message, snackbar, actions.onMessageDismiss)
+    BackHandler(enabled = state.selecting && !state.busy, onBack = actions.onClearSelection)
     // Never persist destructive confirmations across process restoration.
     var dialog by remember { mutableStateOf(initialDialog) }
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()

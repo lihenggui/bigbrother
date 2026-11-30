@@ -16,6 +16,7 @@
 
 package li.mercury.bigbrother.feature.jail.impl.storage
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -52,6 +53,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -173,11 +175,13 @@ internal fun StorageActionsBar(
         ) {
             Icon(Icons.Outlined.FileDownload, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.size(8.dp))
-            Text(
-                stringResource(if (selecting) R.string.jail_storage_export else R.string.jail_storage_export_all),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            FadeThrough(selecting, kind = { it }) { isSelecting ->
+                Text(
+                    stringResource(if (isSelecting) R.string.jail_storage_export else R.string.jail_storage_export_all),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
         OutlinedButton(
             onClick = if (selecting) onClearSelection else onClearAll,
@@ -187,11 +191,13 @@ internal fun StorageActionsBar(
         ) {
             Icon(Icons.Outlined.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.size(8.dp))
-            Text(
-                stringResource(if (selecting) R.string.jail_storage_delete else R.string.jail_storage_clear_all),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            FadeThrough(selecting, kind = { it }) { isSelecting ->
+                Text(
+                    stringResource(if (isSelecting) R.string.jail_storage_delete else R.string.jail_storage_clear_all),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
@@ -209,6 +215,12 @@ internal fun SandboxFileRow(
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
+    val defaultColors = ListItemDefaults.segmentedColors()
+    val containerColor by animateColorAsState(
+        targetValue = if (selected) colors.secondaryContainer else defaultColors.containerColor,
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        label = "file-row-color",
+    )
     val separator = stringResource(R.string.jail_summary_separator)
     val supporting = listOfNotNull(
         file.folder.takeIf { it.isNotEmpty() }?.let(::isolateLtr),
@@ -226,11 +238,7 @@ internal fun SandboxFileRow(
                 onValueChange = { onToggle() },
             ),
         shapes = ListItemDefaults.segmentedShapes(index, count),
-        colors = if (selected) {
-            ListItemDefaults.segmentedColors(containerColor = colors.secondaryContainer)
-        } else {
-            ListItemDefaults.segmentedColors()
-        },
+        colors = ListItemDefaults.segmentedColors(containerColor = containerColor),
         leadingContent = {
             FadeThrough(selected, kind = { it }) { checked ->
                 if (checked) {

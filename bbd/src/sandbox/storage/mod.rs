@@ -17,7 +17,9 @@
 //! Runs directly in the CLI process against SQLite (read-only) and the
 //! filesystem so large exports never stall the daemon's main loop.
 
-mod ops;
+mod clear;
+mod export;
+mod scan;
 #[cfg(test)]
 mod tests;
 
@@ -38,7 +40,9 @@ use crate::{
 
 use super::dirs::{self, SandboxDir};
 
-pub use ops::{ClearResult, ExportResult, StorageFile};
+pub use clear::ClearResult;
+pub use export::ExportResult;
+pub use scan::StorageFile;
 
 const USER_DE_ROOT: &str = "/data/user_de";
 
@@ -305,44 +309,91 @@ pub(crate) fn summary(
 ) -> anyhow::Result<StorageSummary> {
     let mut apps = Vec::new();
     let mut locked = BTreeSet::new();
+    let mut seen = BTreeSet::new();
     for entry in reader.sandbox_entries()? {
-        let user = user_of(entry.uid);
-        if user_filter.is_some_and(|want| want != user) {
+        seen.insert((entry.uid, entry.install_id.clone()));
+        summarize_entry(
+            entry,
+            false,
+            user_filter,
+            media_for,
+            is_locked,
+            keeper,
+            &mut apps,
+            &mut locked,
+        )?;
+    }
+    // Include retired installations whose isolated storage still holds files
+    // after their UID was reused, so users can still recover or clear them.
+    for entry in reader.sandbox_retired_entries()? {
+        if !seen.insert((entry.uid, entry.install_id.clone())) {
             continue;
         }
-        let media = media_for(user);
-        match dirs::open_sandbox_state_with(
-            &media,
-            keeper,
-            entry.uid,
-            &generation_of(&entry),
+        summarize_entry(
+            entry,
+            true,
+            user_filter,
+            media_for,
             is_locked,
-        )
-        .context("opening isolated storage")?
-        {
-            SandboxDir::Open { sandbox, .. } => {
-                let scan = ops::scan_sandbox(&sandbox).context("scanning isolated storage")?;
-                apps.push(AppStorageSummary {
-                    uid: entry.uid,
-                    package: entry.package,
-                    install_id: entry.install_id,
-                    enabled: entry.enabled,
-                    file_count: scan.files.len(),
-                    total_bytes: scan.total_bytes,
-                    truncated: scan.truncated,
-                    omitted: scan.omitted,
-                });
-            }
-            SandboxDir::Absent => {}
-            SandboxDir::Locked => {
-                locked.insert(user);
-            }
-        }
+            keeper,
+            &mut apps,
+            &mut locked,
+        )?;
     }
     Ok(StorageSummary {
         apps,
         locked_users: locked.into_iter().collect(),
     })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn summarize_entry(
+    entry: SandboxEntry,
+    require_content: bool,
+    user_filter: Option<u32>,
+    media_for: &dyn Fn(u32) -> PathBuf,
+    is_locked: &dyn Fn(&Dir) -> io::Result<bool>,
+    keeper: u32,
+    apps: &mut Vec<AppStorageSummary>,
+    locked: &mut BTreeSet<u32>,
+) -> anyhow::Result<()> {
+    let user = user_of(entry.uid);
+    if user_filter.is_some_and(|want| want != user) {
+        return Ok(());
+    }
+    let media = media_for(user);
+    match dirs::open_sandbox_state_with(
+        &media,
+        keeper,
+        entry.uid,
+        &generation_of(&entry),
+        is_locked,
+    )
+    .context("opening isolated storage")?
+    {
+        SandboxDir::Open { sandbox, .. } => {
+            let scan = scan::scan_sandbox(&sandbox).context("scanning isolated storage")?;
+            let has_content = !scan.files.is_empty() || scan.omitted > 0 || scan.truncated;
+            if require_content && !has_content {
+                return Ok(());
+            }
+            apps.push(AppStorageSummary {
+                uid: entry.uid,
+                package: entry.package,
+                install_id: entry.install_id,
+                enabled: entry.enabled,
+                file_count: scan.files.len(),
+                total_bytes: scan.total_bytes,
+                truncated: scan.truncated,
+                omitted: scan.omitted,
+            });
+        }
+        SandboxDir::Absent => {}
+        SandboxDir::Locked => {
+            locked.insert(user);
+        }
+    }
+    Ok(())
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -378,7 +429,7 @@ pub(crate) fn list(
             files: Vec::new(),
         });
     };
-    let scan = ops::scan_sandbox(&sandbox).context("listing isolated storage")?;
+    let scan = scan::scan_sandbox(&sandbox).context("listing isolated storage")?;
     Ok(StorageListing {
         uid: entry.uid,
         package: entry.package,
@@ -419,7 +470,7 @@ pub(crate) fn export(
     };
     let (paths, truncated, omitted) = match selection {
         Selection::All => {
-            let scan = ops::scan_sandbox(&sandbox).context("scanning isolated storage")?;
+            let scan = scan::scan_sandbox(&sandbox).context("scanning isolated storage")?;
             (
                 scan.files.into_iter().map(|f| f.path).collect(),
                 scan.truncated,
@@ -428,7 +479,7 @@ pub(crate) fn export(
         }
         Selection::Paths(paths) => (dedup_paths(paths), false, 0),
     };
-    let mut res = ops::export_files(
+    let mut res = export::export_files(
         &sandbox,
         &sandboxes,
         &media,
@@ -472,7 +523,7 @@ pub(crate) fn clear(
         Selection::All => None,
         Selection::Paths(paths) => Some(dedup_paths(paths)),
     };
-    ops::clear_files(&sandbox, paths.as_deref()).context("clearing isolated storage")
+    clear::clear_files(&sandbox, paths.as_deref()).context("clearing isolated storage")
 }
 
 fn resolve_entry(
@@ -517,7 +568,21 @@ fn resolve_entry(
             best = Some(entry);
         }
     }
-    best.context("app has no sandbox entry for this user")
+    if let Some(entry) = best {
+        return Ok(entry);
+    }
+    // Retired installations are reachable only via an explicit UID + install_id
+    // pair so an unpinned command can never touch an archived generation.
+    if let (Some(want_uid), Some(want_id)) = (uid_filter, install_id_filter)
+        && user_of(want_uid) == user
+        && let Some(retired) = reader
+            .sandbox_retired_entries()?
+            .into_iter()
+            .find(|e| e.uid == want_uid && e.install_id == want_id && e.package == package)
+    {
+        return Ok(retired);
+    }
+    anyhow::bail!("app has no sandbox entry for this user")
 }
 
 fn generation_of(entry: &SandboxEntry) -> String {

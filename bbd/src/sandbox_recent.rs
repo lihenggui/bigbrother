@@ -94,27 +94,21 @@ pub fn query(
     user: u32,
     since: i64,
 ) -> anyhow::Result<RecentActivity> {
-    let Some((entry, packages)) = find_active_entry(reader, package, user)? else {
+    let Some((entry, _)) = find_active_entry(reader, package, user)? else {
         return Ok(RecentActivity::default());
     };
-    // Exclude records from before the current Jail session (including activity
-    // between release/re-enable and any previous owner of a recycled UID).
+    // Exclude records from before or at the exact second the current Jail
+    // session started (timestamps have 1s granularity, so same-second records
+    // may belong to pre-Jail access or a prior owner of a recycled UID).
     let session_bound = entry
         .created
         .max(reader.sandbox_session(entry.uid)?.unwrap_or(0));
-    let lower = since.max(session_bound);
+    let lower = since.max(session_bound.saturating_add(1));
     let mut items = BTreeMap::new();
-    if let Some(ts) = latest_storage(reader, entry.uid, lower, session_bound, &packages)? {
+    if let Some(ts) = latest_storage(reader, entry.uid, lower)? {
         items.insert(Item::Storage, ts);
     }
-    collect_non_storage(
-        reader,
-        entry.uid,
-        lower,
-        session_bound,
-        &packages,
-        &mut items,
-    )?;
+    collect_non_storage(reader, entry.uid, lower, &mut items)?;
     Ok(RecentActivity { items })
 }
 
@@ -140,31 +134,13 @@ fn find_active_entry(
     Ok(best)
 }
 
-fn latest_storage(
-    reader: &Reader,
-    uid: u32,
-    since: i64,
-    session_bound: i64,
-    packages: &BTreeSet<String>,
-) -> anyhow::Result<Option<i64>> {
+fn latest_storage(reader: &Reader, uid: u32, since: i64) -> anyhow::Result<Option<i64>> {
     let mut stmt = reader.connection().prepare(
-        "SELECT pkg, max(last_ts)
+        "SELECT max(last_ts)
          FROM access
-         WHERE uid = ?1 AND last_ts >= ?2 AND cat IN ('storage', 'provider')
-         GROUP BY pkg",
+         WHERE uid = ?1 AND last_ts >= ?2 AND cat IN ('storage', 'provider')",
     )?;
-    let rows = stmt.query_map(params![uid, since], |r| {
-        Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))
-    })?;
-    let mut latest = None;
-    for row in rows {
-        let (pkg, ts) = row?;
-        // Same-hour upserts on a recycled UID keep the earlier row's pkg name,
-        // so any timestamp strictly after the current session began is valid.
-        if ts > session_bound || pkg.is_empty() || packages.contains(&pkg) {
-            latest = Some(latest.map_or(ts, |prev: i64| prev.max(ts)));
-        }
-    }
+    let latest: Option<i64> = stmt.query_row(params![uid, since], |r| r.get(0))?;
     Ok(latest)
 }
 
@@ -172,30 +148,24 @@ fn collect_non_storage(
     reader: &Reader,
     uid: u32,
     since: i64,
-    session_bound: i64,
-    packages: &BTreeSet<String>,
     items: &mut BTreeMap<Item, i64>,
 ) -> anyhow::Result<()> {
     let mut stmt = reader.connection().prepare(
-        "SELECT cat, path, pkg, max(last_ts)
+        "SELECT cat, path, max(last_ts)
          FROM access
          WHERE uid = ?1 AND last_ts >= ?2
            AND cat IN ('system', 'personal', 'service', 'permission')
-         GROUP BY cat, path, pkg",
+         GROUP BY cat, path",
     )?;
     let rows = stmt.query_map(params![uid, since], |r| {
         Ok((
             r.get::<_, String>(0)?,
             r.get::<_, String>(1)?,
-            r.get::<_, String>(2)?,
-            r.get::<_, i64>(3)?,
+            r.get::<_, i64>(2)?,
         ))
     })?;
     for row in rows {
-        let (cat, path, pkg, ts) = row?;
-        if ts <= session_bound && !pkg.is_empty() && !packages.contains(&pkg) {
-            continue;
-        }
+        let (cat, path, ts) = row?;
         let Some(item) = classify(&cat, &path) else {
             continue;
         };
@@ -532,6 +502,14 @@ mod tests {
             Category::Permission,
             "appop:android:camera",
             1600,
+        );
+        // Same-second access at Jail entry is ambiguous and also excluded.
+        f.record(
+            10100,
+            "com.example.app",
+            Category::Permission,
+            "appop:android:camera",
+            1700,
         );
         f.add_sandbox_session(10100, "com.example.app", 1000, 1700, &["com.example.app"]);
 

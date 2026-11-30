@@ -230,7 +230,9 @@ internal class RootShellBbdDataSource @Inject constructor(
 
     override suspend fun getSandboxStorageSummary(userId: Int?): BbdSandboxStorageSummary = decode {
         val userArg = userId?.let { " --user $it" } ?: ""
-        JSONObject(sandbox("storage summary$userArg")).toBbdSandboxStorageSummary()
+        JSONObject(
+            rootShell.bbd("sandbox", " storage summary$userArg", json = true, bulk = true),
+        ).toBbdSandboxStorageSummary()
     }
 
     override suspend fun listSandboxFiles(
@@ -240,7 +242,14 @@ internal class RootShellBbdDataSource @Inject constructor(
     ): BbdSandboxStorageListing = decode {
         val userId = userIdOf(uid)
         val installArg = installIdArg(installId)
-        JSONObject(sandbox("storage list ${packageName.shellQuoted()} --user $userId --uid $uid$installArg")).toBbdSandboxStorageListing()
+        JSONObject(
+            rootShell.bbd(
+                "sandbox",
+                " storage list ${packageName.shellQuoted()} --user $userId --uid $uid$installArg",
+                json = true,
+                bulk = true,
+            ),
+        ).toBbdSandboxStorageListing()
     }
 
     override suspend fun exportSandboxFiles(

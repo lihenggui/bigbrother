@@ -19,7 +19,7 @@ use std::{
     path::PathBuf,
 };
 
-use super::{ops::FileKind, *};
+use super::{scan::FileKind, *};
 use crate::store::{Reader, SandboxEntry, Writer};
 
 struct StorageFixture {
@@ -561,7 +561,7 @@ fn reports_truncation_on_depth_and_wide_directory_budget() {
     let f = StorageFixture::new("depth");
     let sandbox = f.add_entry("com.example.deep", true, "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee");
     let mut cur = sandbox.join("Download");
-    for i in 0..=ops::MAX_DEPTH + 2 {
+    for i in 0..=scan::MAX_DEPTH + 2 {
         cur = cur.join(format!("d{i}"));
     }
     fs::create_dir_all(&cur).unwrap();
@@ -621,7 +621,7 @@ fn reports_truncation_on_depth_and_wide_directory_budget() {
         fs::write(sandbox.join(format!("Pictures/p{i}.jpg")), "x").unwrap();
     }
     let dir = Dir::open(&sandbox).unwrap();
-    let limited = ops::scan_sandbox_with_budget(&dir, 100, 4).unwrap();
+    let limited = scan::scan_sandbox_with_budget(&dir, 100, 4).unwrap();
     assert!(limited.truncated);
     assert!(limited.files.len() <= 4);
 }
@@ -832,17 +832,43 @@ fn uid_filter_targets_exact_sandbox_when_package_reinstalled_under_new_uid() {
 }
 
 #[test]
-fn install_id_filter_rejects_replacement_installation_reusing_same_uid() {
-    let f = StorageFixture::new("install-id-filter");
+fn retired_installation_remains_recoverable_by_exact_uid_and_install_id() {
+    let f = StorageFixture::new("retired-recovery");
     let old_id = "11111111111111111111111111111111";
     let new_id = "22222222222222222222222222222222";
     let old_sandbox = f.add_entry("com.example.app", true, old_id);
     fs::write(old_sandbox.join("Download/old.txt"), "old").unwrap();
 
+    // Replace the sandbox entry under the same UID with a new installation ID.
+    let new_sandbox = f.add_entry("com.example.app", true, new_id);
+    fs::write(new_sandbox.join("Download/new.txt"), "new").unwrap();
+
     let user = user_of(f.uid);
     let media_fn = f.media_fn();
 
-    let initial = list(
+    // Summary exposes both the live installation and the retired one with leftover files.
+    let sum = summary(
+        &f.reader(),
+        Some(user),
+        &media_fn,
+        &Dir::is_fscrypt_locked,
+        f.uid,
+    )
+    .unwrap();
+    assert_eq!(sum.apps.len(), 2);
+    assert!(
+        sum.apps
+            .iter()
+            .any(|app| app.install_id == new_id && app.enabled)
+    );
+    assert!(
+        sum.apps
+            .iter()
+            .any(|app| app.install_id == old_id && !app.enabled && app.file_count == 1)
+    );
+
+    // Pinned (uid, old_id) recovers ONLY the retired installation without touching the replacement.
+    let retired = list(
         &f.reader(),
         "com.example.app",
         user,
@@ -854,48 +880,45 @@ fn install_id_filter_rejects_replacement_installation_reusing_same_uid() {
         f.uid,
     )
     .unwrap();
-    assert_eq!(initial.install_id, old_id);
-    assert_eq!(initial.files.len(), 1);
+    assert!(!retired.enabled);
+    assert_eq!(retired.files.len(), 1);
+    assert_eq!(retired.files[0].path, "Download/old.txt");
 
-    // Replace the sandbox entry under the same UID with a new installation ID.
-    let new_sandbox = f.add_entry("com.example.app", true, new_id);
-    fs::write(new_sandbox.join("Download/new.txt"), "new").unwrap();
-
-    let sum = summary(
+    let cleared_old = clear(
         &f.reader(),
-        Some(user),
+        "com.example.app",
+        user,
+        Some(f.uid),
+        Some(old_id),
+        Selection::All,
         &media_fn,
         &Dir::is_fscrypt_locked,
+        None,
         f.uid,
     )
     .unwrap();
-    assert_eq!(sum.apps.len(), 1);
-    assert_eq!(sum.apps[0].install_id, new_id);
+    assert_eq!(cleared_old.deleted, 1);
+    assert!(new_sandbox.join("Download/new.txt").exists());
+}
 
-    // Requests pinned to the previous install_id fail without touching the replacement's files.
+#[test]
+fn unknown_install_id_fails_without_touching_replacement_files() {
+    let f = StorageFixture::new("install-id-reject");
+    let new_id = "22222222222222222222222222222222";
+    let new_sandbox = f.add_entry("com.example.app", true, new_id);
+    fs::write(new_sandbox.join("Download/new.txt"), "new").unwrap();
+
+    let user = user_of(f.uid);
+    let media_fn = f.media_fn();
+    let wrong_id = "99999999999999999999999999999999";
+
     assert!(
         list(
             &f.reader(),
             "com.example.app",
             user,
             Some(f.uid),
-            Some(old_id),
-            &media_fn,
-            &Dir::is_fscrypt_locked,
-            None,
-            f.uid,
-        )
-        .is_err()
-    );
-    assert!(
-        export(
-            &f.reader(),
-            "com.example.app",
-            user,
-            Some(f.uid),
-            Some(old_id),
-            Selection::All,
-            true,
+            Some(wrong_id),
             &media_fn,
             &Dir::is_fscrypt_locked,
             None,
@@ -909,7 +932,7 @@ fn install_id_filter_rejects_replacement_installation_reusing_same_uid() {
             "com.example.app",
             user,
             Some(f.uid),
-            Some(old_id),
+            Some(wrong_id),
             Selection::All,
             &media_fn,
             &Dir::is_fscrypt_locked,
@@ -919,6 +942,55 @@ fn install_id_filter_rejects_replacement_installation_reusing_same_uid() {
         .is_err()
     );
     assert!(new_sandbox.join("Download/new.txt").exists());
+}
+
+#[test]
+fn export_collision_truncates_long_utf8_filename_within_component_limit() {
+    let long_stem = "图".repeat(83); // 249 bytes + ".jpg" (4 bytes) = 253 bytes
+    let candidate = export::numbered_name(&long_stem, Some("jpg"), 1);
+    assert!(candidate.len() <= 255);
+    assert!(candidate.ends_with(" (1).jpg"));
+
+    let f = StorageFixture::new("long-name-collision");
+    let sandbox = f.add_entry("com.example.long", true, "44444444444444444444444444444444");
+    let user = user_of(f.uid);
+    let media_fn = f.media_fn();
+    let name = format!("{long_stem}.jpg");
+    fs::write(sandbox.join("Pictures").join(&name), "v1").unwrap();
+    let first = export(
+        &f.reader(),
+        "com.example.long",
+        user,
+        None,
+        None,
+        Selection::All,
+        false,
+        &media_fn,
+        &Dir::is_fscrypt_locked,
+        None,
+        f.uid,
+    )
+    .unwrap();
+    assert_eq!(first.exported, 1);
+
+    // Second export collides and must succeed without ENAMETOOLONG.
+    let second = export(
+        &f.reader(),
+        "com.example.long",
+        user,
+        None,
+        None,
+        Selection::All,
+        true,
+        &media_fn,
+        &Dir::is_fscrypt_locked,
+        None,
+        f.uid,
+    )
+    .unwrap();
+    assert_eq!(second.exported, 1);
+    assert_eq!(second.removed, 1);
+    assert!(second.exported_paths[0].ends_with(" (1).jpg"));
 }
 
 #[test]

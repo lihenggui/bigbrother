@@ -315,6 +315,23 @@ fn sandbox_entries(conn: &Connection) -> anyhow::Result<Vec<SandboxEntry>> {
     Ok(rows.collect::<Result<_, _>>()?)
 }
 
+fn sandbox_retired_entries(conn: &Connection) -> anyhow::Result<Vec<SandboxEntry>> {
+    let has_table: bool = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'sandbox_retired')",
+        [],
+        |r| r.get(0),
+    )?;
+    if !has_table {
+        return Ok(Vec::new());
+    }
+    let mut stmt = conn.prepare(
+        "SELECT uid, package, 0, android_id, saved_ops, saved_permissions, created, settings, install_id
+         FROM sandbox_retired ORDER BY uid, created DESC",
+    )?;
+    let rows = stmt.query_map([], sandbox_entry)?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
 fn sandbox_packages(conn: &Connection, uid: u32) -> anyhow::Result<BTreeSet<String>> {
     let mut stmt = conn.prepare("SELECT package FROM sandbox_packages WHERE uid = ?1")?;
     let rows = stmt.query_map(params![uid], |r| r.get(0))?;
@@ -425,6 +442,11 @@ impl Reader {
     /// Every sandbox entry, enabled or not, by uid.
     pub fn sandbox_entries(&self) -> anyhow::Result<Vec<SandboxEntry>> {
         sandbox_entries(self.connection())
+    }
+
+    /// Archived installations whose UID was later reused by another install.
+    pub fn sandbox_retired_entries(&self) -> anyhow::Result<Vec<SandboxEntry>> {
+        sandbox_retired_entries(self.connection())
     }
 
     /// The packages that ran under `uid` when its entry was last looked at.
