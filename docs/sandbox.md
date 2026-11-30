@@ -3,7 +3,8 @@
 An app put in the sandbox keeps running, with its permissions shown as
 granted, but is given an empty or made-up answer where it would read the
 device's files, the user's personal data or the device's identity. It can
-also be kept from the network.
+also be kept from the network. For the threat model, safeguards, and known
+boundaries, see [SECURITY.md](../SECURITY.md).
 
 The app's Jail tab puts apps in the sandbox and sets its items. The same
 can be done from a root shell:
@@ -127,6 +128,13 @@ otherwise, except `network` and `network_record`, which are off: an app put
 in the sandbox keeps the network until it is taken from it, and its
 connections are recorded only once that is turned on for it. An app keeps its own settings when
 it leaves the sandbox.
+
+In the app's **Jail › Global settings**, two one-tap presets apply every
+non-network item in a single `bbd sandbox global` update without changing
+`network` or `network_record`: **Balanced** sets `camera`, `microphone`, and
+`location` to `foreground`, sets `storage` to `selected_photos` on Android 14+
+(or `on` on Android 13 and earlier), and sets every other privacy item to `on`;
+**Strict** sets every privacy item to `on`.
 
 ```sh
 $bbd sandbox global camera=off microphone=off
@@ -646,7 +654,7 @@ readbacks. When isolation is applied, the declaring canary must move
 `MANAGE_EXTERNAL_STORAGE` and `GET_USAGE_STATS` to ignored once each. The
 canary without the two declarations must keep its original modes. Both
 are released after the check. Device CI runs this after the mount and
-hold-latency checks on API 33–36.
+hold-latency checks on API 33 to 36.
 
 ```sh
 (cd android && ./gradlew :canary:assembleDebug :canary:assembleNoDeclarations)

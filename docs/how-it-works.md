@@ -31,7 +31,7 @@ app      reads the daemon's JSON output as root
   link-local and multicast addresses leave it. A connection to a port the
   app itself listens on is not recorded. Destinations on the internet leave
   it only of an app in the sandbox whose connections the user has recorded
-  (docs/sandbox.md), and are kept apart from the other records.
+  ([sandbox.md](sandbox.md)), and are kept apart from the other records.
 - The kernel side timestamps each event and keeps it in a buffer. The daemon
   takes the events in and writes them to the database every 30 seconds, or
   sooner if the buffer is filling up. Each query from the app has it write
@@ -94,8 +94,10 @@ app      reads the daemon's JSON output as root
 
 ## The sandbox
 
-Besides recording, the daemon can give an app a view of the device with
-nothing of the user's in it. That is described in [sandbox.md](sandbox.md).
+Besides recording, the daemon can give an app isolated storage, empty personal
+data, virtual device identifiers, and network restrictions. The mechanics are
+described in [sandbox.md](sandbox.md), and the device safeguards and security
+boundaries are summarized in [SECURITY.md](../SECURITY.md).
 
 ## Components
 
@@ -105,7 +107,7 @@ nothing of the user's in it. That is described in [sandbox.md](sandbox.md).
 | `bb-common/` | Types shared between the eBPF programs and the daemon |
 | `bbd/` | Daemon and query CLI |
 | `module/` | Module scripts, packaged into the APK |
-| `android/` | App, LSPosed hook, and the canary test app |
+| `android/` | App, root helpers (`helper/`), LSPosed hook (`hook/`), and the canary test app |
 | `scripts/` | Build and test scripts |
 
 The daemon runs as `bbd run` under `module/supervise.sh`, which restarts it
