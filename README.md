@@ -64,10 +64,9 @@ Development and device testing target Android 16 with kernel 6.6 and KernelSU.
 
 ## Installation
 
-1. Download `big_brother-<version>.apk.zip` from the
+1. Download and install `big_brother-<version>.apk` from the
    [latest release](https://github.com/lihenggui/bigbrother/releases/latest).
-2. Remove the final `.zip` from the filename and install the APK.
-3. Open Big Brother, grant root access, and tap **Set up recording**. Recording
+2. Open Big Brother, grant root access, and tap **Set up recording**. Recording
    starts right away without a reboot, and **Settings** shows **Recording** once
    it is running.
 
@@ -83,9 +82,10 @@ To build from source, see [CONTRIBUTING.md](CONTRIBUTING.md#building).
 
 ### Installing as a root module
 
-`big_brother-<version>.apk.zip` is also a flashable module for KernelSU,
-Magisk, and APatch. Flash it in your root manager if you want to manage Big
-Brother alongside your other modules; flashing installs the app too.
+`big_brother-<version>.apk.zip` is the same signed file under a `.zip` name,
+which makes it a flashable module for KernelSU, Magisk, and APatch. Flash it
+in your root manager if you want to manage Big Brother alongside your other
+modules; flashing installs the app too.
 
 - **KernelSU** applies the module immediately.
 - **Magisk** and **APatch** apply it after a reboot.
@@ -315,9 +315,9 @@ boot and recovery safeguards, known boundaries, and vulnerability reporting.
 Both run the exact same daemon and store data in `/data/adb/big_brother`.
 Flashing `big_brother-<version>.apk.zip` registers Big Brother inside KernelSU,
 Magisk, or APatch so you can enable, disable, or remove it from the root
-manager. Installing the renamed APK sets up recording directly from inside the
-app without rebooting, and still starts at boot on KernelSU, Magisk, and
-APatch.
+manager. Installing `big_brother-<version>.apk` sets up recording directly from
+inside the app without rebooting, and still starts at boot on KernelSU, Magisk,
+and APatch.
 
 ### Can I use Big Brother without LSPosed?
 

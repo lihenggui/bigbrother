@@ -48,9 +48,8 @@ root 模块不修改 `/system` 分区，不包含 `post-fs-data` 脚本或 SELin
 
 ## 安装
 
-1. 前往 [Releases](https://github.com/lihenggui/bigbrother/releases/latest) 下载 `big_brother-<version>.apk.zip`。
-2. 去掉文件名末尾的 `.zip`，安装得到的 APK。
-3. 打开 Big Brother，授予 root 权限，点击 **启用记录**。记录会立即启动，无需重启；运行后在 **设置** 中会显示 **正在记录**。
+1. 前往 [Releases](https://github.com/lihenggui/bigbrother/releases/latest) 下载并安装 `big_brother-<version>.apk`。
+2. 打开 Big Brother，授予 root 权限，点击 **启用记录**。记录会立即启动，无需重启；运行后在 **设置** 中会显示 **正在记录**。
 
 如果设备装有 LSPosed，请在 LSPosed 中启用 Big Brother，保留推荐作用域并重启设备：
 
@@ -61,7 +60,7 @@ root 模块不修改 `/system` 分区，不包含 `post-fs-data` 脚本或 SELin
 
 ### 作为 root 模块安装
 
-同一份 `big_brother-<version>.apk.zip` 也是 KernelSU、Magisk 和 APatch 可直接刷入的模块包。如果你希望在 root 管理器里统一管理 Big Brother，直接刷入该文件即可，刷入过程会一并安装应用本体：
+`big_brother-<version>.apk.zip` 与 `.apk` 是完全相同的已签名文件，可直接作为 KernelSU、Magisk 和 APatch 的模块包刷入。如果你希望在 root 管理器里统一管理 Big Brother，直接刷入该文件即可，刷入过程会一并安装应用本体：
 
 - **KernelSU** 刷入后立即生效。
 - **Magisk** 和 **APatch** 需重启后生效。
@@ -170,7 +169,7 @@ Big Brother 不具备网络访问能力：构建清单已移除 `INTERNET` 权�
 
 ### 直接装 APK 和在 root 管理器里刷模块有什么区别？
 
-两者的守护进程完全一致，共用 `/data/adb/big_brother` 目录下的数据。通过 KernelSU、Magisk 或 APatch 刷入 `big_brother-<version>.apk.zip`，可以在管理器中直接启停或卸载模块；把文件改名为 `.apk` 直接安装，则可在应用内免重启立即启用记录，在 KernelSU、Magisk 和 APatch 上同样支持开机自启。
+两者的守护进程完全一致，共用 `/data/adb/big_brother` 目录下的数据。通过 KernelSU、Magisk 或 APatch 刷入 `big_brother-<version>.apk.zip`，可以在管理器中直接启停或卸载模块；直接安装 `big_brother-<version>.apk`，则可在应用内免重启立即启用记录，在 KernelSU、Magisk 和 APatch 上同样支持开机自启。
 
 ### 没有安装 LSPosed 能用吗？
 

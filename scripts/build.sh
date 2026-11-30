@@ -91,10 +91,13 @@ done
 # the daemons in out/ into the root of the archive.
 (cd android && ./gradlew --quiet :app:assembleRelease)
 version="$(sed -n 's/^version=//p' module/module.prop)"
-# The final .zip lets root managers select this file, and removing it
-# gives the APK its installable name without changing the signed bytes.
+# The same signed bytes under both names: .apk for direct installation and
+# app stores, and .apk.zip for root managers that filter on .zip.
+apk="out/big_brother-$version.apk"
 zip="out/big_brother-$version.apk.zip"
-cp android/app/build/outputs/apk/release/app-release.apk "$zip"
+cp android/app/build/outputs/apk/release/app-release.apk "$apk"
+cp "$apk" "$zip"
+echo "built: $apk ($(du -h "$apk" | cut -f1))"
 echo "built: $zip ($(du -h "$zip" | cut -f1))"
 
 # R8's mapping for this build: what turns a stack trace from the app's log

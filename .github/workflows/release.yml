@@ -1,7 +1,7 @@
 name: Release
 
-# Pushing a version tag builds the signed .zip and publishes it as a
-# GitHub release. The signing key comes from the repository secrets
+# Pushing a version tag builds the signed .apk and .apk.zip and publishes
+# them as a GitHub release. The signing key comes from the repository secrets
 # SIGNING_KEYSTORE_BASE64 (the keystore, base64-encoded),
 # SIGNING_STORE_PASSWORD, SIGNING_KEY_ALIAS and SIGNING_KEY_PASSWORD.
 on:
@@ -78,18 +78,23 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           cd out
-          sha256sum "big_brother-$TAG.apk.zip" "big_brother-$TAG-mapping.txt" >"big_brother-$TAG-SHA256SUMS.txt"
+          sha256sum "big_brother-$TAG.apk" "big_brother-$TAG.apk.zip" "big_brother-$TAG-mapping.txt" >"big_brother-$TAG-SHA256SUMS.txt"
 
       - name: Attest build provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: out/big_brother-${{ github.ref_name }}.apk.zip
+          subject-path: |
+            out/big_brother-${{ github.ref_name }}.apk
+            out/big_brother-${{ github.ref_name }}.apk.zip
 
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          gh release create "$TAG" out/big_brother-"$TAG".apk.zip \
-            out/big_brother-"$TAG"-mapping.txt out/big_brother-"$TAG"-SHA256SUMS.txt \
+          gh release create "$TAG" \
+            out/big_brother-"$TAG".apk \
+            out/big_brother-"$TAG".apk.zip \
+            out/big_brother-"$TAG"-mapping.txt \
+            out/big_brother-"$TAG"-SHA256SUMS.txt \
             --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --title "$TAG"

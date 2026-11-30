@@ -20,10 +20,11 @@ Prerequisites:
 ```
 
 This builds the eBPF programs, the daemon for each architecture and the
-app, and writes `out/big_brother-<version>.apk.zip` together with the R8
-mapping. The file is both the app's APK and the flashable module. It is
-signed with the debug key unless `android/keystore.properties` exists, with
-the keys `storeFile`, `storePassword`, `keyAlias` and `keyPassword`.
+app, and writes `out/big_brother-<version>.apk` and
+`out/big_brother-<version>.apk.zip` (identical signed bytes) together with
+the R8 mapping. The file is both the app's APK and the flashable module. It
+is signed with the debug key unless `android/keystore.properties` exists,
+with the keys `storeFile`, `storePassword`, `keyAlias` and `keyPassword`.
 
 ## Testing
 
@@ -247,7 +248,7 @@ Keep the installation and upgrade steps in both READMEs current.
 Set `version` and increase `versionCode` in `module/module.prop`. Update
 the app's badging baseline if it changes. After the release commit passes
 CI, push a tag that matches `version`.
-`release.yml` builds and attests the signed `.zip`, then publishes it with
-the R8 mapping and a SHA-256 checksum file for both assets. It needs the
+`release.yml` builds and attests the signed `.apk` and `.apk.zip`, then
+publishes them with the R8 mapping and a SHA-256 checksum file. It needs the
 repository secrets `SIGNING_KEYSTORE_BASE64`, `SIGNING_STORE_PASSWORD`,
 `SIGNING_KEY_ALIAS` and `SIGNING_KEY_PASSWORD`.
