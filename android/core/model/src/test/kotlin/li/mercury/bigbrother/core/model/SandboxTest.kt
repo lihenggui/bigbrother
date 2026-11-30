@@ -20,6 +20,7 @@ import li.mercury.bigbrother.core.model.SandboxMode.COARSE
 import li.mercury.bigbrother.core.model.SandboxMode.FOREGROUND
 import li.mercury.bigbrother.core.model.SandboxMode.OFF
 import li.mercury.bigbrother.core.model.SandboxMode.ON
+import li.mercury.bigbrother.core.model.SandboxMode.SELECTED_PHOTOS
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -28,12 +29,13 @@ import kotlin.test.assertTrue
 class SandboxTest {
     @Test
     fun givenEachItem_whenModesListed_thenOnlyWhileInUseForLocationCameraAndMicrophone() {
+        assertEquals(listOf(ON, SELECTED_PHOTOS, OFF), SandboxItem.STORAGE.modes)
         assertEquals(listOf(ON, COARSE, FOREGROUND, OFF), SandboxItem.LOCATION.modes)
         assertEquals(listOf(ON, FOREGROUND, OFF), SandboxItem.CAMERA.modes)
         assertEquals(listOf(ON, FOREGROUND, OFF), SandboxItem.MICROPHONE.modes)
         val network = setOf(SandboxItem.NETWORK, SandboxItem.NETWORK_RECORD)
         network.forEach { assertEquals(listOf(OFF, ON), it.modes, it.id) }
-        val others = SandboxItem.entries - setOf(SandboxItem.LOCATION, SandboxItem.CAMERA, SandboxItem.MICROPHONE) - network
+        val others = SandboxItem.entries - setOf(SandboxItem.STORAGE, SandboxItem.LOCATION, SandboxItem.CAMERA, SandboxItem.MICROPHONE) - network
         others.forEach { assertEquals(listOf(ON, OFF), it.modes, it.id) }
     }
 
@@ -50,6 +52,7 @@ class SandboxTest {
     fun givenModeNamesFromTheDaemon_whenParsed_thenEachModeAndNothingElse() {
         SandboxMode.entries.forEach { assertEquals(it, SandboxMode.fromId(it.id)) }
         assertEquals(FOREGROUND, SandboxMode.fromId("foreground"))
+        assertEquals(SELECTED_PHOTOS, SandboxMode.fromId("selected_photos"))
         assertNull(SandboxMode.fromId("deny"))
     }
 
@@ -57,5 +60,6 @@ class SandboxTest {
     fun givenOnlyWhileInUse_whenAskedWhetherOn_thenOn() {
         assertTrue(FOREGROUND.isOn)
         assertTrue(COARSE.isOn)
+        assertTrue(SELECTED_PHOTOS.isOn)
     }
 }

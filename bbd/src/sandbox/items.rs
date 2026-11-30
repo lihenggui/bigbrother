@@ -108,14 +108,16 @@ impl Item {
     }
 
     /// Whether the item can be set to `mode`. Every item can be off or on;
-    /// only location can be made coarse, and only what Android itself
-    /// grants while an app is in use (location, the camera and the
-    /// microphone) can be left to the app in the foreground.
+    /// only storage can keep user-selected photos readable; only location can
+    /// be made coarse; and only what Android itself grants while an app is in
+    /// use (location, the camera and the microphone) can be left to the app
+    /// in the foreground.
     pub fn allows(self, mode: Mode) -> bool {
         match mode {
             Mode::Off | Mode::On => true,
             Mode::Coarse => self == Item::Location,
             Mode::Foreground => matches!(self, Item::Location | Item::Camera | Item::Microphone),
+            Mode::SelectedPhotos => self == Item::Storage,
         }
     }
 
@@ -173,6 +175,12 @@ impl Item {
         }
     }
 }
+
+/// The Android 14+ app op for reading only the photos and videos the user
+/// chose in the system permission dialog. Left unheld when [`Item::Storage`]
+/// is in [`Mode::SelectedPhotos`], while all broad storage and media ops stay
+/// ignored and the isolated storage mount stays in place.
+pub const SELECTED_PHOTOS_OP: &str = "android:read_media_visual_user_selected";
 
 /// The runtime permission location made coarse takes from the app. The
 /// system's own "approximate location" is this permission revoked with the
@@ -422,6 +430,13 @@ impl Settings {
                 .iter()
                 .map(|op| (*op, OpMode::Foreground))
                 .collect(),
+            Mode::SelectedPhotos => item
+                .ops()
+                .iter()
+                .copied()
+                .filter(|op| *op != SELECTED_PHOTOS_OP)
+                .map(|op| (op, OpMode::Ignored))
+                .collect(),
             Mode::Off | Mode::Coarse => Vec::new(),
         }
     }
@@ -515,13 +530,20 @@ pub fn mode_name(mode: Mode) -> &'static str {
         Mode::On => "on",
         Mode::Coarse => "coarse",
         Mode::Foreground => "foreground",
+        Mode::SelectedPhotos => "selected_photos",
     }
 }
 
 pub fn parse_mode(name: &str) -> Option<Mode> {
-    [Mode::Off, Mode::On, Mode::Coarse, Mode::Foreground]
-        .into_iter()
-        .find(|mode| mode_name(*mode) == name)
+    [
+        Mode::Off,
+        Mode::On,
+        Mode::Coarse,
+        Mode::Foreground,
+        Mode::SelectedPhotos,
+    ]
+    .into_iter()
+    .find(|mode| mode_name(*mode) == name)
 }
 
 #[cfg(test)]
@@ -818,5 +840,53 @@ mod tests {
             serde_json::to_string(&Mode::Foreground).unwrap(),
             "\"foreground\""
         );
+        assert_eq!(parse_mode("selected_photos"), Some(Mode::SelectedPhotos));
+        assert_eq!(
+            serde_json::to_string(&Mode::SelectedPhotos).unwrap(),
+            "\"selected_photos\""
+        );
+    }
+
+    #[test]
+    fn selected_photos_is_storage_only_and_leaves_user_selected_op_unheld() {
+        for item in Item::ALL {
+            assert_eq!(item.allows(Mode::SelectedPhotos), item == Item::Storage);
+        }
+        assert_eq!(
+            Settings::parse("storage=selected_photos,camera=selected_photos").to_text(),
+            "storage=selected_photos"
+        );
+
+        let mut own = Settings::default();
+        for item in Item::ALL {
+            own.set(item, Some(Mode::Off)).unwrap();
+        }
+        own.set(Item::Storage, Some(Mode::SelectedPhotos)).unwrap();
+        let selected = own.over(&Settings::default());
+        assert!(selected.mounts().storage);
+        assert!(selected.any_held_by_a_process());
+        assert!(selected.taken_permissions().is_empty());
+
+        let targets = selected.op_targets();
+        assert_eq!(targets.len(), Item::Storage.ops().len() - 1);
+        assert!(!targets.iter().any(|(op, _)| *op == SELECTED_PHOTOS_OP));
+        for op in Item::Storage.ops() {
+            if *op != SELECTED_PHOTOS_OP {
+                assert!(targets.contains(&(*op, OpMode::Ignored)), "missing {op}");
+            }
+        }
+
+        let in_place = InPlace {
+            mounts: true,
+            uri_grants_hook: true,
+            ..InPlace::default()
+        };
+        assert!(
+            selected
+                .unmet(&in_place, |op| op != SELECTED_PHOTOS_OP)
+                .is_empty()
+        );
+        let unmet = selected.unmet(&in_place, |op| op != "android:read_media_images");
+        assert_eq!(unmet[&Item::Storage], [Part::AppOps]);
     }
 }

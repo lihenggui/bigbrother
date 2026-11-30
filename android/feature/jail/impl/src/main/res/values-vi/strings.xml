@@ -176,6 +176,9 @@
     <string name="jail_mode_coarse_detail">Vị trí chính xác đã tắt; chỉ có một vị trí gần đúng có sẵn.</string>
     <string name="jail_mode_foreground">Chỉ khi dùng ứng dụng</string>
     <string name="jail_mode_foreground_detail">Khả dụng khi ứng dụng đang được sử dụng, không phải ở chế độ nền.</string>
+    <string name="jail_mode_selected_photos">Ảnh và video đã chọn</string>
+    <string name="jail_mode_selected_photos_detail">Bộ nhớ cách ly; ảnh và video do bạn chọn trong trình chọn quyền của Android vẫn có thể đọc được.</string>
+    <string name="jail_mode_selected_photos_unsupported">Ảnh đã chọn yêu cầu Android 14+; bộ nhớ vẫn được cách ly</string>
     <string name="jail_mode_off">Dữ liệu thực</string>
     <string name="jail_mode_off_detail">Ứng dụng nhận được những gì hệ thống cung cấp cho nó.</string>
     <string name="jail_mode_global">Sử dụng cài đặt chung</string>

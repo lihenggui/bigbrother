@@ -16,6 +16,7 @@
 
 package li.mercury.bigbrother.feature.jail.impl
 
+import android.os.Build
 import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.DirectionsRun
@@ -169,9 +170,27 @@ internal fun modeLabel(item: SandboxItem, mode: SandboxMode): String = stringRes
         SandboxMode.ON -> item.onLabel
         SandboxMode.COARSE -> R.string.jail_mode_coarse
         SandboxMode.FOREGROUND -> R.string.jail_mode_foreground
+        SandboxMode.SELECTED_PHOTOS -> R.string.jail_mode_selected_photos
         SandboxMode.OFF -> if (item == SandboxItem.NETWORK) R.string.jail_network_allowed else R.string.jail_mode_off
     },
 )
+
+/** Whether [mode] can take effect on [sdkInt]. */
+internal fun isModeSupported(mode: SandboxMode, sdkInt: Int = Build.VERSION.SDK_INT): Boolean = mode != SandboxMode.SELECTED_PHOTOS || sdkInt >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+
+/**
+ * Modes offered in the UI for this item on [sdkInt]. Android 14 introduced
+ * `READ_MEDIA_VISUAL_USER_SELECTED`, so older releases omit [SandboxMode.SELECTED_PHOTOS]
+ * unless it is explicitly selected on this row (so the user can change away from it).
+ */
+internal fun SandboxItem.availableModes(
+    choice: SandboxMode?,
+    sdkInt: Int = Build.VERSION.SDK_INT,
+): List<SandboxMode> {
+    if (this != SandboxItem.STORAGE || isModeSupported(SandboxMode.SELECTED_PHOTOS, sdkInt)) return modes
+    if (choice == SandboxMode.SELECTED_PHOTOS) return modes
+    return modes.filterNot { it == SandboxMode.SELECTED_PHOTOS }
+}
 
 /** A missing mount or packet filter changes what the whole item can do. */
 @StringRes
@@ -221,6 +240,7 @@ internal fun modeDetail(item: SandboxItem, mode: SandboxMode): String = stringRe
         SandboxMode.ON -> item.onDetail
         SandboxMode.COARSE -> R.string.jail_mode_coarse_detail
         SandboxMode.FOREGROUND -> R.string.jail_mode_foreground_detail
+        SandboxMode.SELECTED_PHOTOS -> R.string.jail_mode_selected_photos_detail
         SandboxMode.OFF -> if (item == SandboxItem.NETWORK) R.string.jail_network_allowed_detail else R.string.jail_mode_off_detail
     },
 )

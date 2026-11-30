@@ -206,6 +206,9 @@
     <string name="jail_mode_coarse_detail">Точное местоположение отключено; доступно только приблизительное местоположение.</string>
     <string name="jail_mode_foreground">Когда открыто приложение</string>
     <string name="jail_mode_foreground_detail">Доступно, пока приложение используется, а не в фоновом режиме.</string>
+    <string name="jail_mode_selected_photos">Выбранные фото и видео</string>
+    <string name="jail_mode_selected_photos_detail">Изолированное хранилище; фото и видео, выбранные вручную в окне разрешений Android, остаются доступными для чтения.</string>
+    <string name="jail_mode_selected_photos_unsupported">Выбранные фото доступны с Android 14+; хранилище остаётся изолированным</string>
     <string name="jail_mode_off">Реальные данные</string>
     <string name="jail_mode_off_detail">Приложение получает то, что дает ему система.</string>
     <string name="jail_mode_global">Общие настройки</string>

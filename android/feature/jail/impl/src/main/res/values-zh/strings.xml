@@ -176,6 +176,9 @@
     <string name="jail_mode_coarse_detail">确切位置已关闭，仅能获取大致位置。</string>
     <string name="jail_mode_foreground">仅在使用期间允许</string>
     <string name="jail_mode_foreground_detail">应用使用期间可用，在后台时不可用。</string>
+    <string name="jail_mode_selected_photos">仅选定照片和视频</string>
+    <string name="jail_mode_selected_photos_detail">保持独立存储；在系统权限弹窗中手动选定的照片和视频仍可读取。</string>
+    <string name="jail_mode_selected_photos_unsupported">选定照片需要 Android 14 及以上；存储保持隔离</string>
     <string name="jail_mode_off">使用真实数据</string>
     <string name="jail_mode_off_detail">应用获得系统提供的数据。</string>
     <string name="jail_mode_global">跟随全局设置</string>

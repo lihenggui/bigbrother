@@ -263,7 +263,10 @@ private fun RowScope.ItemRowHeader(
             TitleWithTag(title, tagged = tagged)
             val inEffect = unmet.isEmpty() || !mode.isOn
             val checking = appOpsChecking && unmet == setOf(SandboxPart.APP_OPS) && mode.isOn
+            val unsupportedMode = inEffect && !isModeSupported(mode)
             val status = when {
+                unsupportedMode -> stringResource(R.string.jail_mode_selected_photos_unsupported)
+
                 inEffect -> modeLabel(item, mode)
 
                 checking -> stringResource(R.string.jail_checking_app_ops)
@@ -277,7 +280,7 @@ private fun RowScope.ItemRowHeader(
                     }
                 }
             }
-            val color = if (inEffect || checking) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
+            val color = if ((inEffect && !unsupportedMode) || checking) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
             // A new status, or the same one turning into a problem, fades through in place.
             FadeThrough(status to color, kind = { it }) { (text, tint) ->
                 Text(text, style = MaterialTheme.typography.bodyMedium, color = tint)
@@ -338,7 +341,7 @@ private fun ModeChoices(
                 onClick = { onChoose(null) },
             )
         }
-        for (mode in item.modes) {
+        for (mode in item.availableModes(choice)) {
             ModeChoice(
                 title = modeLabel(item, mode),
                 detail = modeDetail(item, mode),

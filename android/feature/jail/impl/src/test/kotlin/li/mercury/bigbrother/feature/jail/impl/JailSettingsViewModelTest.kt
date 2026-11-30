@@ -102,6 +102,14 @@ class JailSettingsViewModelTest {
     }
 
     @Test
+    fun givenStorageOn_whenSelectedPhotosChosen_thenGlobalModeFollows() = runTest {
+        val viewModel = viewModel()
+
+        viewModel.choose(SandboxItem.STORAGE, SandboxMode.SELECTED_PHOTOS)
+        assertEquals(SandboxMode.SELECTED_PHOTOS, viewModel.uiState.value.global?.get(SandboxItem.STORAGE))
+    }
+
+    @Test
     fun givenAutoIsolateOff_whenTurnedOnAndOff_thenStateFollows() = runTest {
         val viewModel = viewModel()
         assertFalse(viewModel.uiState.value.autoIsolate)

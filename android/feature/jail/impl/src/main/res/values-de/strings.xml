@@ -186,6 +186,9 @@
     <string name="jail_mode_coarse_detail">Präziser Standort ausgeschaltet; Es ist nur ein ungefährer Standort verfügbar.</string>
     <string name="jail_mode_foreground">Nur während der App-Nutzung</string>
     <string name="jail_mode_foreground_detail">Verfügbar, während die App verwendet wird, nicht im Hintergrund.</string>
+    <string name="jail_mode_selected_photos">Ausgewählte Fotos und Videos</string>
+    <string name="jail_mode_selected_photos_detail">Isolierter Speicher; Fotos und Videos, die in der Android-Berechtigungsauswahl freigegeben wurden, bleiben lesbar.</string>
+    <string name="jail_mode_selected_photos_unsupported">Ausgewählte Fotos erfordern Android 14+; Speicher bleibt isoliert</string>
     <string name="jail_mode_off">Echte Daten</string>
     <string name="jail_mode_off_detail">Die App bekommt, was das System ihr gibt.</string>
     <string name="jail_mode_global">Globaler Standard</string>

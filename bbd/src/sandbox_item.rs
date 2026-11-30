@@ -71,4 +71,8 @@ pub enum Mode {
     /// while the app is in use, and nothing in the background, as Android's
     /// "only while using the app".
     Foreground,
+    /// For storage on Android 14+: isolated shared storage with broad media
+    /// permissions ignored, while photos and videos the user chose in
+    /// Android's permission picker remain readable via `MediaStore`.
+    SelectedPhotos,
 }

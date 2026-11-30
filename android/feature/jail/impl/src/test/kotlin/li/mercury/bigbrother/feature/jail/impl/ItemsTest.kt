@@ -16,13 +16,33 @@
 
 package li.mercury.bigbrother.feature.jail.impl
 
+import android.os.Build
 import li.mercury.bigbrother.core.model.SandboxHookState
 import li.mercury.bigbrother.core.model.SandboxItem
+import li.mercury.bigbrother.core.model.SandboxMode
 import li.mercury.bigbrother.core.model.SandboxPart
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class ItemsTest {
+    @Test
+    fun givenAndroidVersion_whenStorageModesListed_thenSelectedPhotosOfferedFromAndroid14OrWhenExplicitlyChosen() {
+        assertEquals(
+            listOf(SandboxMode.ON, SandboxMode.SELECTED_PHOTOS, SandboxMode.OFF),
+            SandboxItem.STORAGE.availableModes(choice = null, sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE),
+        )
+        assertEquals(
+            listOf(SandboxMode.ON, SandboxMode.OFF),
+            SandboxItem.STORAGE.availableModes(choice = null, sdkInt = Build.VERSION_CODES.TIRAMISU),
+        )
+        assertEquals(
+            listOf(SandboxMode.ON, SandboxMode.SELECTED_PHOTOS, SandboxMode.OFF),
+            SandboxItem.STORAGE.availableModes(choice = SandboxMode.SELECTED_PHOTOS, sdkInt = Build.VERSION_CODES.TIRAMISU),
+        )
+        assertEquals(false, isModeSupported(SandboxMode.SELECTED_PHOTOS, sdkInt = Build.VERSION_CODES.TIRAMISU))
+        assertEquals(true, isModeSupported(SandboxMode.SELECTED_PHOTOS, sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE))
+    }
+
     @Test
     fun givenDifferentHookStates_whenAnItemIsUnavailable_thenOnlyMissingScopeSuggestsLSPosed() {
         val item = SandboxItem.DEVICE_IDS

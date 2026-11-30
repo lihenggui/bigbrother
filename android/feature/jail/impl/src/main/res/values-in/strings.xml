@@ -176,6 +176,9 @@
     <string name="jail_mode_coarse_detail">Lokasi tepatnya dimatikan; hanya perkiraan lokasi yang tersedia.</string>
     <string name="jail_mode_foreground">Hanya saat menggunakan aplikasi</string>
     <string name="jail_mode_foreground_detail">Tersedia saat aplikasi sedang digunakan, bukan di latar belakang.</string>
+    <string name="jail_mode_selected_photos">Foto dan video terpilih</string>
+    <string name="jail_mode_selected_photos_detail">Penyimpanan terisolasi; foto dan video yang dipilih melalui pemilih izin Android tetap dapat dibaca.</string>
+    <string name="jail_mode_selected_photos_unsupported">Foto terpilih memerlukan Android 14+; penyimpanan tetap terisolasi</string>
     <string name="jail_mode_off">Data asli</string>
     <string name="jail_mode_off_detail">Aplikasi mendapatkan apa yang diberikan sistem.</string>
     <string name="jail_mode_global">Gunakan setelan global</string>

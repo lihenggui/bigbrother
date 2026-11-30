@@ -94,7 +94,8 @@ declare -A ITEM_OPS=(
 # The canary is told which ops to report the mode of.
 ALL_OPS="$(echo "${ITEM_OPS[*]}" | tr -s ' ' ',')"
 # Granted to the canary, so that what it gets is up to the sandbox.
-PERMISSIONS="READ_CONTACTS READ_CALENDAR READ_SMS READ_CALL_LOG READ_MEDIA_IMAGES ACCESS_FINE_LOCATION
+PERMISSIONS="READ_CONTACTS READ_CALENDAR READ_SMS READ_CALL_LOG READ_MEDIA_IMAGES
+READ_MEDIA_VISUAL_USER_SELECTED ACCESS_FINE_LOCATION
 ACCESS_COARSE_LOCATION CAMERA RECORD_AUDIO BODY_SENSORS ACTIVITY_RECOGNITION READ_PHONE_STATE READ_PHONE_NUMBERS
 BLUETOOTH_SCAN BLUETOOTH_CONNECT NEARBY_WIFI_DEVICES"
 # What the check puts on the device for the canary to find outside the
@@ -665,6 +666,34 @@ check "and in front the app has them" \
     [ "$(op_mode "$coarse" android:camera)" = 0 -a "$(op_mode "$coarse" android:record_audio)" = 0 ]
 as_root "$BBD sandbox set $PACKAGE location=on camera=on microphone=on" >/dev/null
 check "the precise permission is back as it was" [ "$(precise)" = "$precise_before" ]
+
+# Selected-photos mode keeps isolated storage and broad media restrictions in
+# place while releasing android:read_media_visual_user_selected on Android 14+.
+echo "with storage in selected_photos mode:"
+pids="$(adb shell pidof "$PACKAGE" | tr -d '\r')"
+as_root "$BBD sandbox set $PACKAGE storage=selected_photos" >/dev/null
+check "switching storage to selected_photos keeps the app running" [ "$(adb shell pidof "$PACKAGE" | tr -d '\r')" = "$pids" ]
+run_canary
+selected_photos="$view"
+check "isolated storage mount stays in place" has_sandbox_settled
+check "real files stay hidden in selected_photos mode ($(seen "$selected_photos" marker))" \
+    grep -q '^refused' <<<"$(seen "$selected_photos" marker)"
+check "broad image access stays ignored" [ "$(op_mode "$selected_photos" android:read_media_images)" = 1 ]
+check "broad image library stays empty in selected_photos mode ($(seen "$selected_photos" images))" \
+    [ "$(seen "$selected_photos" images)" = 0 ]
+selected_outside="$(op_mode "$outside" android:read_media_visual_user_selected)"
+if [[ "$selected_outside" != none ]]; then
+    check "selected-photos op is released ($(op_mode "$selected_photos" android:read_media_visual_user_selected), outside $selected_outside)" \
+        [ "$(op_mode "$selected_photos" android:read_media_visual_user_selected)" = "$selected_outside" ]
+else
+    skip "selected-photos op: Android version does not have read_media_visual_user_selected"
+fi
+as_root "$BBD sandbox set $PACKAGE storage=on" >/dev/null
+if [[ "$selected_outside" != none ]]; then
+    run_canary
+    check "switching storage back to on re-ignores selected-photos op" \
+        [ "$(op_mode "$view" android:read_media_visual_user_selected)" = 1 ]
+fi
 
 echo "with the network kept from the app:"
 network=no

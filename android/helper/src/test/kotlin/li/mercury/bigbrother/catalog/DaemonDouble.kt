@@ -256,6 +256,10 @@ internal class DaemonDouble(private val android: FakeAndroid) {
             "on" -> ops += "android:camera=1"
             "foreground" -> ops += "android:camera=4"
         }
+        when (items["storage"]) {
+            "on" -> ops += listOf("${FakeAndroid.READ_MEDIA_IMAGES_OP_NAME}=1", "${FakeAndroid.READ_MEDIA_VISUAL_USER_SELECTED_OP_NAME}=1")
+            "selected_photos" -> ops += "${FakeAndroid.READ_MEDIA_IMAGES_OP_NAME}=1"
+        }
         if (items["notification_content"] == "on") permissions += "android.permission.BIND_NOTIFICATION_LISTENER_SERVICE=revoked"
         if (items["screen_content"] == "on") permissions += "android.permission.BIND_ACCESSIBILITY_SERVICE=revoked"
         return (ops + permissions).joinToString(",")

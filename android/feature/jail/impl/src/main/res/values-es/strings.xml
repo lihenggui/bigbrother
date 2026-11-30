@@ -196,6 +196,9 @@
     <string name="jail_mode_coarse_detail">Ubicación precisa desactivada; Sólo una ubicación aproximada está disponible.</string>
     <string name="jail_mode_foreground">Solo mientras se usa la aplicación</string>
     <string name="jail_mode_foreground_detail">Disponible mientras la aplicación está en uso, no en segundo plano.</string>
+    <string name="jail_mode_selected_photos">Fotos y videos seleccionados</string>
+    <string name="jail_mode_selected_photos_detail">Almacenamiento aislado; las fotos y los videos elegidos en el selector de permisos de Android siguen siendo legibles.</string>
+    <string name="jail_mode_selected_photos_unsupported">Las fotos seleccionadas requieren Android 14+; el almacenamiento sigue aislado</string>
     <string name="jail_mode_off">Datos reales</string>
     <string name="jail_mode_off_detail">La aplicación obtiene lo que le da el sistema.</string>
     <string name="jail_mode_global">Usar ajuste global</string>

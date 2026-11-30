@@ -186,6 +186,9 @@
     <string name="jail_mode_coarse_detail">Kesin konum kapatıldı; yalnızca yaklaşık bir konum mevcuttur.</string>
     <string name="jail_mode_foreground">Sadece uygulama kullanılırken</string>
     <string name="jail_mode_foreground_detail">Arka planda değil, uygulama kullanımdayken kullanılabilir.</string>
+    <string name="jail_mode_selected_photos">Seçilen fotoğraflar ve videolar</string>
+    <string name="jail_mode_selected_photos_detail">Yalıtılmış depolama; Android izin seçicisinde seçilen fotoğraflar ve videolar okunabilir kalır.</string>
+    <string name="jail_mode_selected_photos_unsupported">Seçilen fotoğraflar için Android 14+ gerekir; depolama yalıtılmış kalır</string>
     <string name="jail_mode_off">Gerçek veriler</string>
     <string name="jail_mode_off_detail">Uygulama, sistemin ona verdiğini alır.</string>
     <string name="jail_mode_global">Genel ayarı kullan</string>

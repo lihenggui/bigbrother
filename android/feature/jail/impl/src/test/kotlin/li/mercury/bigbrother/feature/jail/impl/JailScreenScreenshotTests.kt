@@ -237,6 +237,37 @@ class JailScreenScreenshotTests {
     }
 
     @Test
+    fun givenIsolatedAppWithSelectedPhotos_whenStorageExpanded_thenShowsSelectedPhotosChoice() {
+        composeTestRule.captureForDevice("phone", DefaultTestDevices.PHONE.spec, "JailAppSelectedPhotos") {
+            JailApp(expanded = SandboxItem.STORAGE) { state ->
+                val app = checkNotNull(state.app)
+                state.copy(
+                    app = app.copy(
+                        settings = app.settings + (SandboxItem.STORAGE to SandboxMode.SELECTED_PHOTOS),
+                        items = app.items + (SandboxItem.STORAGE to SandboxMode.SELECTED_PHOTOS),
+                    ),
+                )
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "zh-rCN")
+    fun givenIsolatedAppWithSelectedPhotos_whenStorageExpandedInChinese_thenMatchesGolden() {
+        composeTestRule.captureForDevice("phone_zh", DefaultTestDevices.PHONE.spec, "JailAppSelectedPhotos") {
+            JailApp(expanded = SandboxItem.STORAGE) { state ->
+                val app = checkNotNull(state.app)
+                state.copy(
+                    app = app.copy(
+                        settings = app.settings + (SandboxItem.STORAGE to SandboxMode.SELECTED_PHOTOS),
+                        items = app.items + (SandboxItem.STORAGE to SandboxMode.SELECTED_PHOTOS),
+                    ),
+                )
+            }
+        }
+    }
+
+    @Test
     fun givenItemsNotInEffect_whenOpened_thenSaysWhyForEach() {
         composeTestRule.captureForDevice("phone", DefaultTestDevices.PHONE.spec, "JailAppNotInEffect") {
             JailApp(

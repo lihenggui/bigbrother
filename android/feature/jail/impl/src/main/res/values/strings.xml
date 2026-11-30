@@ -295,6 +295,12 @@
     <string name="jail_mode_foreground">Only while in use</string>
     <!-- Security: The restriction applies in the background. -->
     <string name="jail_mode_foreground_detail">Available while the app is in use, not in the background.</string>
+    <!-- Security: Android 14+ allows reading only user-selected photos and videos. Use the system Settings term. -->
+    <string name="jail_mode_selected_photos">Selected photos and videos</string>
+    <!-- Security: Storage stays isolated while user-selected photos and videos remain readable. -->
+    <string name="jail_mode_selected_photos_detail">Isolated storage, while photos and videos chosen in Android’s permission picker remain readable.</string>
+    <!-- Security: Selected-photo access requires Android 14+; storage remains isolated on older Android versions. -->
+    <string name="jail_mode_selected_photos_unsupported">Selected photos require Android 14+; storage stays isolated</string>
     <!-- Security: Jail leaves this item to Android’s normal access rules. -->
     <string name="jail_mode_off">Real data</string>
     <!-- Security: Android’s existing permission rules still apply. -->

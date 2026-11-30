@@ -119,6 +119,14 @@ internal class FakeAndroid(wifiScanSharesCoarseLocation: Boolean = true) :
             COARSE.takeIf { wifiScanSharesCoarseLocation },
         ),
         GuardedOp("android:camera", CAMERA_OP, CAMERA_OP, MODE_ALLOWED, CAMERA),
+        GuardedOp(READ_MEDIA_IMAGES_OP_NAME, READ_MEDIA_IMAGES_OP, READ_MEDIA_IMAGES_OP, MODE_ALLOWED, READ_MEDIA_IMAGES),
+        GuardedOp(
+            READ_MEDIA_VISUAL_USER_SELECTED_OP_NAME,
+            READ_MEDIA_VISUAL_USER_SELECTED_OP,
+            READ_MEDIA_VISUAL_USER_SELECTED_OP,
+            MODE_ALLOWED,
+            READ_MEDIA_VISUAL_USER_SELECTED,
+        ),
         GuardedOp(ALL_FILES_OP_NAME, ALL_FILES_OP, ALL_FILES_OP, MODE_DEFAULT, ALL_FILES),
         // As on Android 13 and 14, which do not map usage access back to its op.
         GuardedOp(USAGE_OP_NAME, USAGE_OP, USAGE_OP, MODE_DEFAULT, permission = null, declaredBy = USAGE),
@@ -403,6 +411,10 @@ internal class FakeAndroid(wifiScanSharesCoarseLocation: Boolean = true) :
         const val COARSE = "android.permission.ACCESS_COARSE_LOCATION"
         const val BACKGROUND = "android.permission.ACCESS_BACKGROUND_LOCATION"
         const val CAMERA = "android.permission.CAMERA"
+        const val READ_MEDIA_IMAGES = "android.permission.READ_MEDIA_IMAGES"
+        const val READ_MEDIA_IMAGES_OP_NAME = "android:read_media_images"
+        const val READ_MEDIA_VISUAL_USER_SELECTED = "android.permission.READ_MEDIA_VISUAL_USER_SELECTED"
+        const val READ_MEDIA_VISUAL_USER_SELECTED_OP_NAME = "android:read_media_visual_user_selected"
 
         /** Not a runtime permission: the app has it if it requests it and the user allows it. */
         const val ALL_FILES = "android.permission.MANAGE_EXTERNAL_STORAGE"
@@ -415,7 +427,16 @@ internal class FakeAndroid(wifiScanSharesCoarseLocation: Boolean = true) :
         // Not one the app requests.
         private const val BACKGROUND_CAMERA = "android.permission.BACKGROUND_CAMERA"
 
-        private val REQUESTED = setOf(CONTACTS, CALENDAR, FINE, COARSE, BACKGROUND, CAMERA)
+        private val REQUESTED = setOf(
+            CONTACTS,
+            CALENDAR,
+            FINE,
+            COARSE,
+            BACKGROUND,
+            CAMERA,
+            READ_MEDIA_IMAGES,
+            READ_MEDIA_VISUAL_USER_SELECTED,
+        )
         private val RUNTIME = REQUESTED + BACKGROUND_CAMERA
         private val BACKGROUND_OF = mapOf(FINE to BACKGROUND, COARSE to BACKGROUND, CAMERA to BACKGROUND_CAMERA)
         private val FOREGROUND_OF_BACKGROUND = listOf(FINE, COARSE)
@@ -428,6 +449,8 @@ internal class FakeAndroid(wifiScanSharesCoarseLocation: Boolean = true) :
         private const val CAMERA_OP = 26
         private const val ALL_FILES_OP = 92
         private const val USAGE_OP = 43
+        private const val READ_MEDIA_IMAGES_OP = 123
+        private const val READ_MEDIA_VISUAL_USER_SELECTED_OP = 127
 
         /** The permission each switch op stands for (`AppOpsManager.opToPermission`). */
         private val PERMISSION_OF_SWITCH = mapOf(
@@ -436,6 +459,8 @@ internal class FakeAndroid(wifiScanSharesCoarseLocation: Boolean = true) :
             READ_CONTACTS_OP to CONTACTS,
             READ_CALENDAR_OP to CALENDAR,
             CAMERA_OP to CAMERA,
+            READ_MEDIA_IMAGES_OP to READ_MEDIA_IMAGES,
+            READ_MEDIA_VISUAL_USER_SELECTED_OP to READ_MEDIA_VISUAL_USER_SELECTED,
         )
         private val SWITCH_OF = PERMISSION_OF_SWITCH.entries.associate { (switch, permission) -> permission to switch }
     }

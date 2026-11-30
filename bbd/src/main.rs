@@ -807,6 +807,10 @@ mod tests {
             parse_global_setting("location=coarse"),
             Ok((Item::Location, Mode::Coarse))
         );
+        assert_eq!(
+            parse_global_setting("storage=selected_photos"),
+            Ok((Item::Storage, Mode::SelectedPhotos))
+        );
     }
 
     #[test]

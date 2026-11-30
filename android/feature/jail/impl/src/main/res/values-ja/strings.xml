@@ -176,6 +176,9 @@
     <string name="jail_mode_coarse_detail">正確な位置情報はオフです。おおよその現在地のみ取得できます。</string>
     <string name="jail_mode_foreground">アプリの使用中のみ</string>
     <string name="jail_mode_foreground_detail">アプリの使用中のみ利用できます。バックグラウンドでは利用できません。</string>
+    <string name="jail_mode_selected_photos">選択した写真と動画のみ</string>
+    <string name="jail_mode_selected_photos_detail">独立したストレージを維持しつつ、Android の権限ピッカーで手動選択した写真と動画のみ読み取れます。</string>
+    <string name="jail_mode_selected_photos_unsupported">選択した写真機能は Android 14 以降が必要です（ストレージは隔離維持）</string>
     <string name="jail_mode_off">実際のデータ</string>
     <string name="jail_mode_off_detail">アプリはシステムが許可したデータを受け取ります。</string>
     <string name="jail_mode_global">共通設定を使用</string>
