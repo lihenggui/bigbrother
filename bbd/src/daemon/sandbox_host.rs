@@ -42,7 +42,7 @@ use crate::{
         names::{self, Names, RefusedLookups, Serving},
         network::Network,
     },
-    store::Writer,
+    store::{SandboxStore, Writer},
     syscalls,
     tracer::Tracer,
 };
@@ -94,9 +94,11 @@ pub(super) fn start(
     // sandbox's thread, before the flush socket, which is what tells a
     // client that the daemon is up.
     let (net_cleared_sender, net_cleared) = mpsc::channel();
-    let sandbox = sandbox.and_then(|sandbox| {
+    let sandbox = sandbox.and_then(|(sandbox, mut store)| {
+        store.tell_net_cleared(net_cleared_sender);
         SandboxThread::start(SandboxParts {
             sandbox,
+            store,
             db: opts.db.to_owned(),
             packages_list: opts.packages_list.to_owned(),
             new_starts,
@@ -104,7 +106,6 @@ pub(super) fn start(
             helper_restarted,
             names_stopped,
             storage_ready,
-            net_cleared: net_cleared_sender,
         })
         .inspect_err(|e| eprintln!("bbd: warning: the sandbox is off: {e:#}"))
         .ok()
@@ -130,7 +131,27 @@ struct SandboxStart<'a> {
 /// The gate sends `new_starts` the uid of each new app whose
 /// start it ended (see `sandbox::auto`), and the app ops helper wakes
 /// `found` when it finds a permission changed by the user.
-fn start_sandbox(context: SandboxStart<'_>) -> Option<LiveSandbox> {
+fn open_loaded_sandbox(db: &Path) -> Option<(SandboxStore, Sandbox)> {
+    let store = match SandboxStore::open(db) {
+        Ok(store) => store,
+        Err(e) => {
+            eprintln!("bbd: warning: the sandbox is off: {e:#}");
+            release_orphaned_starts();
+            return None;
+        }
+    };
+    let sandbox = match Sandbox::load(&store, Vec::new(), Some(Path::new(USER_DATA))) {
+        Ok(sandbox) => sandbox,
+        Err(e) => {
+            eprintln!("bbd: warning: the sandbox is off: {e:#}");
+            release_orphaned_starts();
+            return None;
+        }
+    };
+    Some((store, sandbox))
+}
+
+fn start_sandbox(context: SandboxStart<'_>) -> Option<(LiveSandbox, SandboxStore)> {
     let SandboxStart {
         probes,
         tracer,
@@ -142,15 +163,7 @@ fn start_sandbox(context: SandboxStart<'_>) -> Option<LiveSandbox> {
         storage_ready,
         appops,
     } = context;
-    let user_data = Path::new(USER_DATA);
-    let mut sandbox = match Sandbox::load(&tracer.writer, Vec::new(), Some(user_data)) {
-        Ok(sandbox) => sandbox,
-        Err(e) => {
-            eprintln!("bbd: warning: the sandbox is off: {e:#}");
-            release_orphaned_starts();
-            return None;
-        }
-    };
+    let (store, mut sandbox) = open_loaded_sandbox(db)?;
     let relay = Serving::default();
     let storage = Storage::recover(Some(&sandbox)).and_then(|()| {
         attach_gate(
@@ -198,19 +211,30 @@ fn start_sandbox(context: SandboxStart<'_>) -> Option<LiveSandbox> {
         &sandbox.snapshot(),
         &sandbox.global(),
     )));
-    build_net_effects(probes, tracer, &mut sandbox, destinations, network, names);
+    build_net_effects(
+        probes,
+        tracer,
+        &store,
+        &mut sandbox,
+        destinations,
+        network,
+        names,
+    );
     // Adding the UID to the storage gate lets a held start proceed. Its
     // other policies must already be in place at that point.
     sandbox.add_effect(storage);
     sandbox.add_effect(Box::new(restart));
-    sandbox.resume(&tracer.writer, &mut tracer.packages);
-    sandbox.note_recording(&tracer.writer);
-    sandbox.resume_auto(new_apps, &tracer.writer, &mut tracer.packages);
-    Some(LiveSandbox {
-        sandbox,
-        relay,
-        recording_covers,
-    })
+    sandbox.resume(&store, &mut tracer.packages);
+    sandbox.note_recording(&store);
+    sandbox.resume_auto(new_apps, &store, &mut tracer.packages);
+    Some((
+        LiveSandbox {
+            sandbox,
+            relay,
+            recording_covers,
+        },
+        store,
+    ))
 }
 
 fn release_orphaned_starts() {
@@ -325,6 +349,7 @@ fn build_storage_effect(
 fn build_net_effects(
     probes: &mut Probes,
     tracer: &mut Tracer,
+    store: &SandboxStore,
     sandbox: &mut Sandbox,
     destinations: anyhow::Result<Destinations>,
     network: anyhow::Result<Network>,
@@ -348,7 +373,7 @@ fn build_net_effects(
                 Ok(Some(1))
             ));
             destinations.with_names(names);
-            if let Err(e) = destinations.load_addresses(&tracer.writer) {
+            if let Err(e) = destinations.load_addresses(store) {
                 eprintln!("bbd: warning: cannot restore saved name addresses: {e:#}");
             }
             sandbox.add_effect(Box::new(destinations));
@@ -389,6 +414,7 @@ impl Drop for LiveSandbox {
 /// What the sandbox's thread is started with.
 struct SandboxParts {
     sandbox: LiveSandbox,
+    store: SandboxStore,
     db: std::path::PathBuf,
     packages_list: String,
     /// Starts the gate ended for a new app or a stale entry.
@@ -399,9 +425,6 @@ struct SandboxParts {
     helper_restarted: Arc<Notify>,
     names_stopped: Arc<Notify>,
     storage_ready: Arc<Notify>,
-    /// The apps whose network records the sandbox cleared, for the event
-    /// loop to drop what it holds of them.
-    net_cleared: mpsc::Sender<u32>,
 }
 
 /// The sandbox, run on a thread of its own. Carrying out a command waits
@@ -449,6 +472,7 @@ async fn run_sandbox(
 ) {
     let SandboxParts {
         sandbox: mut live,
+        store,
         db,
         packages_list,
         mut new_starts,
@@ -456,15 +480,10 @@ async fn run_sandbox(
         helper_restarted,
         names_stopped,
         storage_ready,
-        net_cleared,
     } = parts;
+    // `store` is already open and ready before binding the command socket.
     let commands = listen_commands(&db);
     let _ = listening.send(());
-    // A connection of its own: the event loop's writes and the sandbox's
-    // wait for each other only while one commits.
-    let Some(writer) = open_sandbox_writer(&db, net_cleared) else {
-        return;
-    };
     let mut packages = Packages::new(&packages_list);
     let mut command_reads = tokio::task::JoinSet::new();
     let mut command_read_errors = Limited::new(RECURRING_INTERVAL, Policy::ResetOnChange);
@@ -472,23 +491,31 @@ async fn run_sandbox(
     let mut package_watch = auto::watch::Watch::default();
     let mut package_versions = PackageVersions::default();
     packages.updated_app_ids(&mut package_versions);
+    let mut store_maintain = tokio::time::interval(std::time::Duration::from_secs(3600));
+    store_maintain.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    store_maintain.tick().await; // skip immediate tick at startup
     loop {
         watch_package_updates(
             &mut package_watch,
             &mut live.sandbox,
-            &writer,
+            &store,
             &mut packages,
             &mut package_versions,
         );
         let due = maintenance_deadline(&mut live.sandbox, Instant::now(), clock::now());
         tokio::select! {
             _ = &mut stopped => break,
-            _ = found.notified() => live.sandbox.keep_found(&writer),
-            _ = helper_restarted.notified() => live.sandbox.auto_helper_restarted(&writer, &mut packages),
-            _ = names_stopped.notified() => stop_relay(&mut live, &writer),
-            _ = storage_ready.notified() => live.sandbox.storage_ready(&writer, &mut packages),
+            _ = found.notified() => live.sandbox.keep_found(&store),
+            _ = helper_restarted.notified() => live.sandbox.auto_helper_restarted(&store, &mut packages),
+            _ = names_stopped.notified() => stop_relay(&mut live, &db),
+            _ = storage_ready.notified() => live.sandbox.storage_ready(&store, &mut packages),
             _ = sleep_until(due), if due.is_some() => {
-                maintain(&mut live.sandbox, &writer, &mut packages);
+                maintain(&mut live.sandbox, &store, &mut packages);
+            }
+            _ = store_maintain.tick() => {
+                if let Err(e) = store.maintain(clock::now()) {
+                    eprintln!("bbd: warning: sandbox store maintenance failed: {e:#}");
+                }
             }
             // A command is read without holding up the others, and carried
             // out once it has arrived.
@@ -501,24 +528,24 @@ async fn run_sandbox(
                 continue;
             }
             Some(read) = command_reads.join_next(), if !command_reads.is_empty() => {
-                respond_to_command(read, &mut live.sandbox, &writer, &mut packages, &mut command_read_errors);
+                respond_to_command(read, &mut live.sandbox, &store, &mut packages, &mut command_read_errors);
             }
             // An app was installed, updated or removed.
             changed = package_watch.changed(), if package_watch.armed() => {
                 handle_package_change(
                     changed, &mut package_watch, &mut live.sandbox,
-                    &writer, &mut packages, &mut package_versions,
+                    &store, &mut packages, &mut package_versions,
                 );
             }
             // The gate ended a start for a new app or a stale entry.
             Some(uid) = new_starts.recv() => {
-                handle_new_starts(uid, &mut new_starts, &mut live.sandbox, &writer, &mut packages);
+                handle_new_starts(uid, &mut new_starts, &mut live.sandbox, &store, &mut packages);
             }
         }
     }
-    stop_relay(&mut live, &writer);
+    stop_relay(&mut live, &db);
     control::unlisten_commands(&db);
-    live.sandbox.keep_found(&writer);
+    live.sandbox.keep_found(&store);
 }
 
 fn maintenance_deadline(sandbox: &mut Sandbox, at: Instant, wall: i64) -> Option<Instant> {
@@ -533,17 +560,17 @@ fn maintenance_deadline(sandbox: &mut Sandbox, at: Instant, wall: i64) -> Option
     .min()
 }
 
-fn maintain(sandbox: &mut Sandbox, writer: &Writer, packages: &mut Packages) {
+fn maintain(sandbox: &mut Sandbox, store: &SandboxStore, packages: &mut Packages) {
     let at = Instant::now();
     let due = |time: Option<Instant>| time.is_some_and(|time| time <= at);
     if due(sandbox.next_appops_recovery()) {
-        sandbox.recover_appops(writer, packages);
+        sandbox.recover_appops(store, packages);
     }
     if due(sandbox.next_found_save()) {
-        sandbox.keep_found(writer);
+        sandbox.keep_found(store);
     }
     if due(sandbox.auto_next_look()) {
-        sandbox.isolate_new(writer, packages);
+        sandbox.isolate_new(store, packages);
     }
     sandbox.run_network_work(Instant::now(), clock::now());
 }
@@ -551,7 +578,7 @@ fn maintain(sandbox: &mut Sandbox, writer: &Writer, packages: &mut Packages) {
 fn watch_package_updates(
     watch: &mut auto::watch::Watch,
     sandbox: &mut Sandbox,
-    writer: &Writer,
+    store: &SandboxStore,
     packages: &mut Packages,
     versions: &mut PackageVersions,
 ) {
@@ -562,8 +589,8 @@ fn watch_package_updates(
         auto.then_some(Path::new(USER_DATA)),
     ) {
         // Read changes that happened before inotify could report them.
-        sandbox.package_list_changed(writer, packages, versions);
-        sandbox.isolate_new(writer, packages);
+        sandbox.package_list_changed(store, packages, versions);
+        sandbox.isolate_new(store, packages);
     }
 }
 
@@ -571,16 +598,16 @@ fn handle_package_change(
     changed: std::io::Result<auto::watch::Change>,
     watch: &mut auto::watch::Watch,
     sandbox: &mut Sandbox,
-    writer: &Writer,
+    store: &SandboxStore,
     packages: &mut Packages,
     versions: &mut PackageVersions,
 ) {
     match changed {
         Ok(change) => {
             if change.packages {
-                sandbox.package_list_changed(writer, packages, versions);
+                sandbox.package_list_changed(store, packages, versions);
             }
-            sandbox.auto_packages_changed(writer, packages);
+            sandbox.auto_packages_changed(store, packages);
         }
         Err(e) => watch.give_up(&e),
     }
@@ -590,7 +617,7 @@ fn handle_new_starts(
     uid: u32,
     new_starts: &mut tokio::sync::mpsc::Receiver<u32>,
     sandbox: &mut Sandbox,
-    writer: &Writer,
+    store: &SandboxStore,
     packages: &mut Packages,
 ) {
     let mut starts = BTreeSet::from([uid]);
@@ -598,28 +625,14 @@ fn handle_new_starts(
         starts.insert(uid);
     }
     // A stale installed UID can be reported before the package-list event.
-    sandbox.release_reassigned(writer, packages);
-    sandbox.auto_started(writer, packages, starts);
+    sandbox.release_reassigned(store, packages);
+    sandbox.auto_started(store, packages, starts);
 }
 
-fn stop_relay(live: &mut LiveSandbox, writer: &Writer) {
+fn stop_relay(live: &mut LiveSandbox, db: &Path) {
     live.stop_relay();
-    if let Err(e) = writer.set_meta("coverage_net_names", 0) {
+    if let Err(e) = Writer::try_set_meta_at(db, "coverage_net_names", 0) {
         eprintln!("bbd: warning: could not update resolver coverage: {e:#}");
-    }
-}
-
-fn open_sandbox_writer(db: &Path, net_cleared: mpsc::Sender<u32>) -> Option<Writer> {
-    match Writer::open(db) {
-        Ok(mut writer) => {
-            writer.tell_net_cleared(net_cleared);
-            Some(writer)
-        }
-        Err(e) => {
-            eprintln!("bbd: warning: the sandbox cannot write: {e:#}");
-            control::unlisten_commands(db);
-            None
-        }
     }
 }
 
@@ -636,13 +649,13 @@ fn listen_commands(db: &Path) -> Option<UnixListener> {
 fn respond_to_command(
     read: Result<Option<(UnixStream, String)>, tokio::task::JoinError>,
     sandbox: &mut Sandbox,
-    writer: &Writer,
+    store: &SandboxStore,
     packages: &mut Packages,
     command_read_errors: &mut Limited,
 ) {
     match read {
         Ok(Some((stream, line))) => {
-            let answer = sandbox.answer(&line, writer, packages);
+            let answer = sandbox.answer(&line, store, packages);
             control::send_answer(stream, answer);
         }
         Ok(None) => {}

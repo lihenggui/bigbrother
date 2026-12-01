@@ -37,6 +37,7 @@ import li.mercury.bigbrother.core.model.AppInfo
 import li.mercury.bigbrother.core.model.AppSummary
 import li.mercury.bigbrother.core.model.Category
 import li.mercury.bigbrother.core.model.LoadFailure
+import li.mercury.bigbrother.core.model.RecordingPause
 import li.mercury.bigbrother.core.model.TimeRange
 import li.mercury.bigbrother.core.testing.MainDispatcherRule
 import li.mercury.bigbrother.core.testing.repository.TestAccessRepository
@@ -131,6 +132,48 @@ class OverviewViewModelTest {
         val files = viewModel.uiState.value.files
         assertEquals(listOf("com.example.notes"), files?.readers?.map { it.packageName })
         assertEquals(true, viewModel.uiState.value.recording)
+        assertEquals(null, viewModel.uiState.value.recordingPause)
+    }
+
+    @Test
+    fun givenRecordingPauseTransitions_whenRefreshed_thenTracksPauseAndRecovery() = runTest {
+        accessRepository.status = accessRepository.status.copy(
+            recording = true,
+            pause = RecordingPause.LOW_STORAGE,
+        )
+        val viewModel = collectedViewModel()
+        advanceUntilIdle()
+        assertEquals(RecordingPause.LOW_STORAGE, viewModel.uiState.value.recordingPause)
+
+        accessRepository.status = accessRepository.status.copy(
+            recording = true,
+            pause = RecordingPause.STORAGE_BUSY,
+        )
+        viewModel.refresh()
+        advanceUntilIdle()
+        assertEquals(RecordingPause.STORAGE_BUSY, viewModel.uiState.value.recordingPause)
+
+        accessRepository.status = accessRepository.status.copy(recording = true, pause = null)
+        viewModel.refresh()
+        advanceUntilIdle()
+        assertEquals(null, viewModel.uiState.value.recordingPause)
+    }
+
+    @Test
+    fun givenCommandFailedWhileDaemonStopped_whenLoaded_thenStartsDaemonAutomatically() = runTest {
+        accessRepository.status = accessRepository.status.copy(recording = false)
+        moduleRepository.installedByApp = true
+        accessRepository.appsFailure = RecordsException.CommandFailed(LoadFailure.Operation.COMMAND_FAILED)
+        moduleRepository.onStartDaemon = {
+            accessRepository.appsFailure = null
+            accessRepository.status = accessRepository.status.copy(recording = true)
+        }
+        val viewModel = collectedViewModel()
+        advanceUntilIdle()
+
+        assertEquals(1, moduleRepository.starts)
+        assertEquals(true, viewModel.uiState.value.recording)
+        assertEquals(null, viewModel.uiState.value.failure)
     }
 
     @Test

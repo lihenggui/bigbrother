@@ -16,7 +16,7 @@ use std::{collections::HashMap, path::PathBuf};
 
 use crate::{
     packages::Packages,
-    store::Writer,
+    store::SandboxStore,
     test_sync::{Rc, RefCell},
 };
 
@@ -24,7 +24,7 @@ use super::{Effect, Entry, Resumed, Sandbox, Status, items::Settings};
 
 pub(super) struct Fixture {
     pub(super) dir: PathBuf,
-    pub(super) writer: Writer,
+    pub(super) writer: SandboxStore,
     pub(super) packages: Packages,
 }
 
@@ -45,7 +45,7 @@ impl Fixture {
         )
         .unwrap();
         let packages = Packages::new(list.to_str().unwrap());
-        let writer = Writer::open(&dir.join("bb.db")).unwrap();
+        let writer = SandboxStore::open(&dir.join("bb.db")).unwrap();
         Self {
             dir,
             writer,

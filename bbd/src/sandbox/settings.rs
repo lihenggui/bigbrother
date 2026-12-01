@@ -19,7 +19,7 @@ use anyhow::Context as _;
 use crate::{
     packages::{Packages, app_id_of},
     sandbox_item::{Item, Mode},
-    store::Writer,
+    store::SandboxStore,
     sync::write,
 };
 
@@ -46,7 +46,7 @@ impl Sandbox {
     /// carried out at once, and undone if it cannot all be.
     pub fn configure(
         &mut self,
-        writer: &Writer,
+        writer: &SandboxStore,
         packages: &mut Packages,
         package: &str,
         user: u32,
@@ -111,7 +111,7 @@ impl Sandbox {
     /// apps changed already are put back and the settings stay as they were.
     pub fn set_global(
         &mut self,
-        writer: &Writer,
+        writer: &SandboxStore,
         packages: &mut Packages,
         changes: &BTreeMap<Item, Mode>,
     ) -> anyhow::Result<GlobalItems> {
@@ -193,7 +193,7 @@ impl Sandbox {
 
     fn update_global_entries(
         &mut self,
-        writer: &Writer,
+        writer: &SandboxStore,
         packages: &mut Packages,
         uids: Vec<u32>,
         old: &Settings,

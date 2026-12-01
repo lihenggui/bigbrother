@@ -54,6 +54,9 @@ class TestAccessRepository(
     val timelineCursors = mutableListOf<Long?>()
     var failure: RecordsException? = null
 
+    /** Thrown by [getApps] alone, e.g. a legacy schema awaiting daemon migration. */
+    var appsFailure: RecordsException? = null
+
     /** Thrown by [getSensorSessions] alone, as by a module that does not keep sensor sessions. */
     var sensorSessionsFailure: RecordsException? = null
     val appRefreshes = mutableListOf<Boolean>()
@@ -72,6 +75,7 @@ class TestAccessRepository(
 
     override suspend fun getApps(range: TimeRange, forceRefresh: Boolean): List<AppSummary> {
         check()
+        appsFailure?.let { throw it }
         appReads++
         appRefreshes += forceRefresh
         return apps

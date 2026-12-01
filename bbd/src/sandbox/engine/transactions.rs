@@ -19,7 +19,7 @@ use anyhow::Context as _;
 use super::{AppOpsUndoState, Sandbox};
 use crate::{
     sandbox::{Entry, appops::StalePreimage, effect::Change, items::Settings},
-    store::{AppOpsUndo, Writer},
+    store::{AppOpsUndo, SandboxStore},
 };
 
 const STALE_ATTEMPTS: u32 = 3;
@@ -32,7 +32,7 @@ impl Sandbox {
     /// while effects run. Global changes publish their entries at batch commit.
     pub(in crate::sandbox) fn stage_and_apply(
         &mut self,
-        writer: &Writer,
+        writer: &SandboxStore,
         entry: &mut Entry,
         packages: &[String],
         change: Change<'_>,
@@ -84,7 +84,7 @@ impl Sandbox {
         }
     }
 
-    fn clear_unused_undo(&mut self, writer: &Writer, uid: u32) -> anyhow::Result<()> {
+    fn clear_unused_undo(&mut self, writer: &SandboxStore, uid: u32) -> anyhow::Result<()> {
         let state = self
             .appops_undo
             .get_mut(&uid)
@@ -99,7 +99,7 @@ impl Sandbox {
 
     fn stage_change(
         &mut self,
-        writer: &Writer,
+        writer: &SandboxStore,
         entry: &mut Entry,
         before: Option<&Settings>,
         after: Option<&Settings>,

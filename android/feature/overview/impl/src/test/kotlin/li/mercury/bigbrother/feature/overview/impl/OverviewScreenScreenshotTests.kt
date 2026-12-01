@@ -25,6 +25,7 @@ import li.mercury.bigbrother.core.domain.AppRecords
 import li.mercury.bigbrother.core.domain.AppVisibility
 import li.mercury.bigbrother.core.model.AppSummary
 import li.mercury.bigbrother.core.model.LoadFailure
+import li.mercury.bigbrother.core.model.RecordingPause
 import li.mercury.bigbrother.core.model.TimeRange
 import li.mercury.bigbrother.core.screenshottesting.DefaultTestDevices
 import li.mercury.bigbrother.core.screenshottesting.DemoClockRule
@@ -143,6 +144,20 @@ class OverviewScreenScreenshotTests {
     @Test
     fun givenDaemonStopped_whenShown_thenOffersToStartIt() {
         capturePhone("OverviewStopped") { Overview { it.copy(recording = false) } }
+    }
+
+    @Test
+    fun givenLowStorage_whenShown_thenWarnsRecordingPaused() {
+        capturePhone("OverviewStorageLow") {
+            Overview { it.copy(recording = true, recordingPause = RecordingPause.LOW_STORAGE) }
+        }
+    }
+
+    @Test
+    fun givenStorageBusy_whenShown_thenWarnsRecordingPaused() {
+        capturePhone("OverviewStorageBusy") {
+            Overview { it.copy(recording = true, recordingPause = RecordingPause.STORAGE_BUSY) }
+        }
     }
 
     @Test

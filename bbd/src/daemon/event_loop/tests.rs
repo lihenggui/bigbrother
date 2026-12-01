@@ -174,7 +174,7 @@ fn clear_notifications_drop_only_the_named_apps_pending_and_written_network_rows
 
     send.send(APP).unwrap();
     send.send(APP).unwrap();
-    drop_cleared_net(&mut f.tracer, &receive);
+    drop_cleared_net(&mut f.tracer, &receive, None);
     f.tracer.writer.flush(&f.tracer.counters, 102).unwrap();
 
     assert!(f.reader.net_rows(APP, 0, 3600).unwrap().is_empty());
@@ -214,7 +214,7 @@ async fn flush_expires_missing_syscall_results_at_the_deadline_and_persists_them
     let (_clear, net) = mpsc::channel();
     stage_open(&mut f.tracer, 100);
 
-    flush_records(&mut f.tracer, &mut permissions, &net, false, || 109).await;
+    flush_records(&mut f.tracer, &mut permissions, &net, None, false, || 109).await;
     assert!(
         f.reader
             .history(APP, "/proc/cpuinfo", 0)
@@ -223,13 +223,13 @@ async fn flush_expires_missing_syscall_results_at_the_deadline_and_persists_them
     );
     assert_eq!(f.tracer.writer.meta("last_flush").unwrap(), None);
 
-    flush_records(&mut f.tracer, &mut permissions, &net, true, || 110).await;
+    flush_records(&mut f.tracer, &mut permissions, &net, None, true, || 110).await;
     let rows = f.reader.history(APP, "/proc/cpuinfo", 0).unwrap();
     assert_eq!(rows.len(), 1);
     assert_eq!((rows[0].ts, rows[0].ok, rows[0].fail), (100, 1, 0));
     assert_eq!(f.tracer.writer.meta("last_flush").unwrap(), Some(110));
 
-    flush_records(&mut f.tracer, &mut permissions, &net, true, || 120).await;
+    flush_records(&mut f.tracer, &mut permissions, &net, None, true, || 120).await;
     assert_eq!(f.tracer.writer.meta("last_flush").unwrap(), Some(110));
     assert_eq!(f.reader.history(APP, "/proc/cpuinfo", 0).unwrap()[0].ok, 1);
 }

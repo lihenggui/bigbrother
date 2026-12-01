@@ -52,6 +52,9 @@
 
     <string name="status_stopped">Запись остановлена</string>
     <string name="daemon_stopped">Доступ в это время не записывается.</string>
+    <string name="status_storage_low">Запись приостановлена</string>
+    <string name="status_storage_low_body">Хранилище почти заполнено. Освободите место, чтобы возобновить запись.</string>
+    <string name="status_storage_busy_body">Сейчас не удалось записать новые события. Запись возобновится автоматически, когда освободится место.</string>
     <string name="daemon_starting">Запуск записи…</string>
     <string name="start_daemon">Начать запись</string>
     <string name="install_module">Настроить запись</string>

@@ -51,6 +51,7 @@ import li.mercury.bigbrother.core.domain.GetAppRecordsUseCase
 import li.mercury.bigbrother.core.domain.GetAppVisibilityUseCase
 import li.mercury.bigbrother.core.model.AppInfo
 import li.mercury.bigbrother.core.model.LoadFailure
+import li.mercury.bigbrother.core.model.RecordingPause
 import li.mercury.bigbrother.core.model.TimeRange
 import li.mercury.bigbrother.core.ui.UserSettingsWriter
 import timber.log.Timber
@@ -73,6 +74,8 @@ data class OverviewUiState(
     val appInfo: Map<String, AppInfo> = emptyMap(),
     /** Whether the daemon is recording; null until known. */
     val recording: Boolean? = null,
+    /** Why recording is paused while the daemon runs, if it is. */
+    val recordingPause: RecordingPause? = null,
     val refreshing: Boolean = false,
     val failure: LoadFailure? = null,
     val moduleSetup: ModuleSetup = ModuleSetup.Idle,
@@ -157,6 +160,8 @@ class OverviewViewModel @Inject constructor(
             completed = request
             if (shouldUpdate) {
                 updateModule()
+            } else if (failure == LoadFailure.Operation.COMMAND_FAILED && shouldStartAutomatically()) {
+                startRecording(automatic = true)
             } else if (failure != null) {
                 updateState { it.copy(failure = failure) }
             } else if (shouldStartAutomatically()) {
@@ -187,6 +192,7 @@ class OverviewViewModel @Inject constructor(
                 records = records,
                 ui = it.ui.copy(
                     recording = status.recording,
+                    recordingPause = status.pause,
                     refreshing = false,
                     failure = null,
                     // An installation may still be in progress when the records arrive.
@@ -205,8 +211,25 @@ class OverviewViewModel @Inject constructor(
         if (failure == LoadFailure.ModuleMissing) {
             val pending = isUpdatePending()
             updateState { it.copy(modulePendingReboot = pending) }
+        } else if (failure == LoadFailure.Operation.COMMAND_FAILED) {
+            // If an upgraded binary awaits first startup to migrate an older DB,
+            // reading stats reveals the daemon is stopped so auto-start can run.
+            probeStoppedStatus()
         }
         failure
+    }
+
+    private suspend fun probeStoppedStatus() {
+        val status = try {
+            withContext(defaultDispatcher) { accessRepository.getRecorderStatus() }
+        } catch (e: RecordsException) {
+            Timber.w("Recorder status probe failed: %s", e.toLoadFailure())
+            return
+        }
+        if (!status.recording) {
+            val pending = isUpdatePending()
+            updateState { it.copy(recording = false, recordingPause = null, modulePendingReboot = pending) }
+        }
     }
 
     private suspend fun isUpdatePending(): Boolean = try {

@@ -38,6 +38,7 @@ class TestModuleRepository(
     var updateFailure: RecordsException? = null
     var versionFailure: RecordsException? = null
     var beforeVersionRead: suspend () -> Unit = {}
+    var onStartDaemon: () -> Unit = {}
 
     var comparisons = 0
         private set
@@ -94,5 +95,6 @@ class TestModuleRepository(
         if (turnedOff) throw RecordsException.CommandFailed(LoadFailure.Operation.MODULE_DISABLED)
         startFailure?.let { throw it }
         starts++
+        onStartDaemon()
     }
 }

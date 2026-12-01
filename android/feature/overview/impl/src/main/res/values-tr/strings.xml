@@ -41,6 +41,9 @@
 
     <string name="status_stopped">Kayıt durduruldu</string>
     <string name="daemon_stopped">Kayıt durduğunda gerçekleşen erişimler kaydedilmez.</string>
+    <string name="status_storage_low">Kayıt duraklatıldı</string>
+    <string name="status_storage_low_body">Depolama alanı neredeyse dolu. Kayda devam etmek için yer açın.</string>
+    <string name="status_storage_busy_body">Şu anda yeni kayıt yazılamıyor. Yer açıldığında kayıt otomatik olarak devam eder.</string>
     <string name="daemon_starting">Kayıt başlatılıyor…</string>
     <string name="start_daemon">Kaydı başlat</string>
     <string name="install_module">Kaydı ayarla</string>

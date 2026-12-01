@@ -556,6 +556,9 @@ struct StatsOutput {
     stats: store::Stats,
     /// Whether the daemon is running.
     daemon_running: bool,
+    /// Why recording is paused, if it is (`low_storage` or `storage_busy`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    recording_pause: Option<&'static str>,
 }
 
 fn print_json(value: &impl Serialize) -> anyhow::Result<()> {
@@ -646,10 +649,7 @@ fn main() -> anyhow::Result<()> {
         Command::Sensors { uid, hours } => {
             print_json(&store::Reader::open(&cli.db)?.sensor_sessions(uid, since(hours))?)
         }
-        Command::Stats => print_json(&StatsOutput {
-            stats: store::Reader::open(&cli.db)?.stats()?,
-            daemon_running: control::daemon_running(&cli.db),
-        }),
+        Command::Stats => print_stats(&cli.db),
         Command::Selftest => run_selftest(),
         Command::ModuleCheckDb => store::check_module_database(&cli.db),
         Command::Sandbox { json, command } => sandbox_command(&cli.db, command, json),
@@ -660,6 +660,34 @@ fn main() -> anyhow::Result<()> {
         Command::SandboxDetachCovers => sandbox::resolver::detach_recording_covers(&cli.db),
         Command::SandboxRemoveNetwork => sandbox::remove_network(&cli.db),
     }
+}
+
+fn print_stats(db: &Path) -> anyhow::Result<()> {
+    let stats = store::Reader::open(db)?.stats()?;
+    let free_space = match store::has_free_space(db, store::FREE_RESERVE) {
+        Ok(has_room) => Some(has_room),
+        Err(e) => {
+            eprintln!("bbd: could not check free space for stats: {e:#}");
+            None
+        }
+    };
+    let meta_pause = stats
+        .meta
+        .get("storage_paused")
+        .copied()
+        .and_then(store::PauseReason::from_meta);
+    let pause = match free_space {
+        Some(false) => Some(store::PauseReason::LowStorage),
+        // Do not report a stale `low_storage` meta flag when our live statvfs
+        // probe confirms free space has already been freed.
+        Some(true) => meta_pause.filter(|p| *p != store::PauseReason::LowStorage),
+        None => meta_pause,
+    };
+    print_json(&StatsOutput {
+        stats,
+        daemon_running: control::daemon_running(db),
+        recording_pause: pause.map(store::PauseReason::as_str),
+    })
 }
 
 fn run_daemon(options: daemon::Options<'_>) -> anyhow::Result<()> {

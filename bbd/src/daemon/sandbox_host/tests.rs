@@ -50,7 +50,7 @@ impl Effect for RecordingGate {
 
 #[test]
 fn an_idle_sandbox_has_no_timer_to_arm() {
-    let writer = Writer::open(Path::new(":memory:")).unwrap();
+    let writer = SandboxStore::open(Path::new(":memory:")).unwrap();
     let mut sandbox = Sandbox::load(&writer, Vec::new(), None).unwrap();
     assert_eq!(
         maintenance_deadline(&mut sandbox, Instant::now(), 100),
@@ -60,7 +60,7 @@ fn an_idle_sandbox_has_no_timer_to_arm() {
 
 #[test]
 fn a_pending_appops_recovery_arms_the_timer_at_startup() {
-    let writer = Writer::open(Path::new(":memory:")).unwrap();
+    let writer = SandboxStore::open(Path::new(":memory:")).unwrap();
     writer
         .stage_appops(&crate::store::AppOpsUndo {
             uid: 10100,
@@ -115,7 +115,7 @@ impl Effect for ExpiringGate {
 
 #[test]
 fn a_network_expiry_arms_only_until_the_address_expires() {
-    let writer = Writer::open(Path::new(":memory:")).unwrap();
+    let writer = SandboxStore::open(Path::new(":memory:")).unwrap();
     let mut sandbox =
         Sandbox::load(&writer, vec![Box::new(ExpiringGate(Some(102)))], None).unwrap();
     let now = Instant::now();
@@ -129,7 +129,7 @@ fn a_network_expiry_arms_only_until_the_address_expires() {
 
 #[test]
 fn relay_loss_and_shutdown_start_the_recording_cover_cleanup_once() {
-    let writer = Writer::open(Path::new(":memory:")).unwrap();
+    let writer = SandboxStore::open(Path::new(":memory:")).unwrap();
     let cleanups = Arc::new(AtomicUsize::new(0));
     let live = || LiveSandbox {
         sandbox: Sandbox::load(
@@ -143,7 +143,7 @@ fn relay_loss_and_shutdown_start_the_recording_cover_cleanup_once() {
     };
 
     let mut after_loss = live();
-    stop_relay(&mut after_loss, &writer);
+    stop_relay(&mut after_loss, Path::new(":memory:"));
     assert_eq!(cleanups.load(Ordering::Relaxed), 1);
     drop(after_loss);
     assert_eq!(cleanups.load(Ordering::Relaxed), 1);

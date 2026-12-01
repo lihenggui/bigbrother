@@ -36,6 +36,9 @@
 
     <string name="status_stopped">Đã dừng ghi</string>
     <string name="daemon_stopped">Lượt truy cập trong thời gian này không được ghi lại.</string>
+    <string name="status_storage_low">Đã tạm dừng ghi</string>
+    <string name="status_storage_low_body">Bộ nhớ gần đầy. Hãy giải phóng dung lượng để tiếp tục ghi.</string>
+    <string name="status_storage_busy_body">Hiện không thể ghi bản ghi mới. Quá trình ghi sẽ tự động tiếp tục khi có dung lượng.</string>
     <string name="daemon_starting">Đang bắt đầu ghi nhật ký…</string>
     <string name="start_daemon">Bắt đầu ghi</string>
     <string name="install_module">Thiết lập ghi nhật ký</string>

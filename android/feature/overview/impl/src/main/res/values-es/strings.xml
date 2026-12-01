@@ -46,6 +46,9 @@
 
     <string name="status_stopped">Registro detenido</string>
     <string name="daemon_stopped">Mientras tanto, el acceso no queda registrado.</string>
+    <string name="status_storage_low">Registro en pausa</string>
+    <string name="status_storage_low_body">El almacenamiento está casi lleno. Libera espacio para reanudar el registro.</string>
+    <string name="status_storage_busy_body">No se pueden escribir nuevos registros ahora mismo. El registro se reanudará automáticamente cuando haya espacio disponible.</string>
     <string name="daemon_starting">Iniciando el registro…</string>
     <string name="start_daemon">Iniciar registro</string>
     <string name="install_module">Configurar registro</string>

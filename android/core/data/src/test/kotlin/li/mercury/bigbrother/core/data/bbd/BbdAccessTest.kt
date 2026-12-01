@@ -26,6 +26,7 @@ import li.mercury.bigbrother.core.data.root.CommandResult
 import li.mercury.bigbrother.core.data.root.ModulePaths.BBD
 import li.mercury.bigbrother.core.data.root.ModulePaths.LOCATE
 import li.mercury.bigbrother.core.model.Category
+import li.mercury.bigbrother.core.model.RecordingPause
 import li.mercury.bigbrother.core.model.TimeRange
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -142,7 +143,38 @@ class BbdAccessTest {
 
         assertEquals(true, status.recording)
         assertEquals(listOf("binder", "sensors"), status.unavailable)
+        assertNull(status.pause)
         assertContains(shell.lines.single(), "bbd stats;")
+    }
+
+    @Test
+    fun givenOlderDaemonStatsWithoutPauseFields_whenStatsRead_thenPauseIsNull() = runTest {
+        val shell = TestBbdRootShell("""{"daemon_running":true,"meta":{}}""")
+        val source = RootShellBbdDataSource(shell, Dispatchers.Unconfined)
+
+        val status = source.getRecorderStatus().asExternalModel()
+
+        assertEquals(true, status.recording)
+        assertNull(status.pause)
+    }
+
+    @Test
+    fun givenPauseReasonInStats_whenStatsRead_thenMapsEachReason() = runTest {
+        val low = RootShellBbdDataSource(
+            TestBbdRootShell(
+                """{"rows":1,"apps":1,"meta":{"storage_paused":1},"daemon_running":true,"recording_pause":"low_storage"}""",
+            ),
+            Dispatchers.Unconfined,
+        ).getRecorderStatus().asExternalModel()
+        val busy = RootShellBbdDataSource(
+            TestBbdRootShell(
+                """{"rows":1,"apps":1,"meta":{"storage_paused":2},"daemon_running":true,"recording_pause":"storage_busy"}""",
+            ),
+            Dispatchers.Unconfined,
+        ).getRecorderStatus().asExternalModel()
+
+        assertEquals(RecordingPause.LOW_STORAGE, low.pause)
+        assertEquals(RecordingPause.STORAGE_BUSY, busy.pause)
     }
 
     @Test

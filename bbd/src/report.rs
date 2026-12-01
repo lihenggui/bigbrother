@@ -188,6 +188,7 @@ fn any_of(values: impl Iterator<Item = String>) -> Option<String> {
 
 /// One row per uid, most recently active first.
 pub fn apps(reader: &Reader, since: i64) -> anyhow::Result<Vec<AppRow>> {
+    reader.require_current_schema()?;
     let mut apps = app_rows(reader, since)?;
     attach_folders(reader, since, &mut apps)?;
     attach_topics(reader, since, &mut apps)?;
@@ -197,18 +198,18 @@ pub fn apps(reader: &Reader, since: i64) -> anyhow::Result<Vec<AppRow>> {
 fn app_rows(reader: &Reader, since: i64) -> anyhow::Result<Vec<AppRow>> {
     let mut stmt = reader.connection().prepare(
         "SELECT uid, max(pkg),
-                    count(DISTINCT CASE WHEN cat = 'storage' THEN path END),
-                    count(DISTINCT CASE WHEN cat = 'device' THEN path END),
-                    count(DISTINCT CASE WHEN cat = 'system' THEN path END),
-                    count(DISTINCT CASE WHEN cat = 'process' THEN path END),
-                    count(DISTINCT CASE WHEN cat = 'provider' THEN path END),
-                    count(DISTINCT CASE WHEN cat = 'network' THEN path END),
-                    count(DISTINCT CASE WHEN cat = 'command' THEN path END),
-                    count(DISTINCT CASE WHEN cat = 'personal' THEN path END),
-                    count(DISTINCT CASE WHEN cat = 'service' THEN path END),
-                    count(DISTINCT CASE WHEN cat = 'permission' THEN path END),
+                    count(DISTINCT CASE WHEN cat = 'storage' THEN path_id END),
+                    count(DISTINCT CASE WHEN cat = 'device' THEN path_id END),
+                    count(DISTINCT CASE WHEN cat = 'system' THEN path_id END),
+                    count(DISTINCT CASE WHEN cat = 'process' THEN path_id END),
+                    count(DISTINCT CASE WHEN cat = 'provider' THEN path_id END),
+                    count(DISTINCT CASE WHEN cat = 'network' THEN path_id END),
+                    count(DISTINCT CASE WHEN cat = 'command' THEN path_id END),
+                    count(DISTINCT CASE WHEN cat = 'personal' THEN path_id END),
+                    count(DISTINCT CASE WHEN cat = 'service' THEN path_id END),
+                    count(DISTINCT CASE WHEN cat = 'permission' THEN path_id END),
                     count(DISTINCT CASE WHEN cat = 'storage' AND ok > 0 AND (mode & ?2) = 0
-                                             AND (mode & ?3) != 0 THEN path END),
+                                             AND (mode & ?3) != 0 THEN path_id END),
                     sum(ok), sum(fail), max(last_ts)
              FROM access WHERE last_ts >= ?1
              GROUP BY uid ORDER BY max(last_ts) DESC",
@@ -247,9 +248,11 @@ fn attach_folders(reader: &Reader, since: i64, apps: &mut [AppRow]) -> anyhow::R
     let mut read: HashMap<u32, HashMap<String, u32>> = HashMap::new();
     let mut touched: HashMap<u32, HashMap<String, u32>> = HashMap::new();
     let mut stmt = reader.connection().prepare(
-        "SELECT uid, path, max(ok > 0 AND (mode & ?2) = 0 AND (mode & ?3) != 0)
-             FROM access WHERE cat = 'storage' AND last_ts >= ?1
-             GROUP BY uid, path",
+        "SELECT access.uid, path.path, max(access.ok > 0 AND (access.mode & ?2) = 0 AND (access.mode & ?3) != 0)
+             FROM access
+             JOIN path ON path.id = access.path_id
+             WHERE access.cat = 'storage' AND access.last_ts >= ?1
+             GROUP BY access.uid, access.path_id",
     )?;
     let mut paths = stmt.query(params![since, NOT_FILE_OPEN, FILE_OPEN])?;
     while let Some(row) = paths.next()? {
@@ -294,8 +297,10 @@ fn attach_topics(reader: &Reader, since: i64, apps: &mut [AppRow]) -> anyhow::Re
     // What kinds of information each app went after, besides user files.
     let mut topics: HashMap<u32, std::collections::BTreeSet<&'static str>> = HashMap::new();
     let mut stmt = reader.connection().prepare(
-        "SELECT DISTINCT uid, path FROM access
-             WHERE cat NOT IN ('storage', 'provider') AND last_ts >= ?1",
+        "SELECT DISTINCT access.uid, path.path
+             FROM access
+             JOIN path ON path.id = access.path_id
+             WHERE access.cat NOT IN ('storage', 'provider') AND access.last_ts >= ?1",
     )?;
     let mut paths = stmt.query(params![since])?;
     while let Some(row) = paths.next()? {
@@ -326,6 +331,7 @@ pub fn files(
     limit: u32,
     offset: u32,
 ) -> anyhow::Result<Vec<FileRow>> {
+    reader.require_current_schema()?;
     let conn = reader.connection();
     let (sql, uid_params) = files_query(conn, uids)?;
     let mut stmt = conn.prepare(&sql)?;
@@ -363,34 +369,36 @@ fn files_query(conn: &Connection, uids: &[u32]) -> anyhow::Result<(String, Vec<V
         .saturating_sub(6) as usize;
     let (filter, params) = match uids {
         [] => (String::new(), Vec::new()),
-        [uid] => ("AND uid = ?7".into(), vec![Value::from(*uid)]),
+        [uid] => ("AND access.uid = ?7".into(), vec![Value::from(*uid)]),
         uids if uids.len() <= uid_slots => {
             let placeholders = (7..7 + uids.len())
                 .map(|index| format!("?{index}"))
                 .collect::<Vec<_>>()
                 .join(", ");
             (
-                format!("AND uid IN ({placeholders})"),
+                format!("AND access.uid IN ({placeholders})"),
                 uids.iter().copied().map(Value::from).collect(),
             )
         }
         // Keep a single global sort and pagination even for larger UID lists.
         uids => (
-            "AND uid IN (SELECT value FROM json_each(?7))".into(),
+            "AND access.uid IN (SELECT value FROM json_each(?7))".into(),
             vec![Value::from(serde_json::to_string(uids)?)],
         ),
     };
     let sql = format!(
-        "SELECT uid, max(pkg), cat, path, mode, sum(ok), sum(fail), min(first_ts), max(last_ts),
-                    max(items)
+        "SELECT access.uid, max(access.pkg), access.cat, path.path, access.mode,
+                sum(access.ok), sum(access.fail), min(access.first_ts), max(access.last_ts),
+                max(access.items)
              FROM access
-             WHERE last_ts >= ?1
-               AND (?2 IS NULL OR substr(path, 1, length(?2)) = ?2)
-               AND (?3 IS NULL OR instr(?3, ',' || cat || ',') > 0)
-               AND (?4 IS NULL OR instr(lower(path), lower(?4)) > 0)
+             JOIN path ON path.id = access.path_id
+             WHERE access.last_ts >= ?1
+               AND (?2 IS NULL OR substr(path.path, 1, length(?2)) = ?2)
+               AND (?3 IS NULL OR instr(?3, ',' || access.cat || ',') > 0)
+               AND (?4 IS NULL OR instr(lower(path.path), lower(?4)) > 0)
                {filter}
-             GROUP BY uid, path, mode
-             ORDER BY max(last_ts) DESC, path, uid, mode
+             GROUP BY access.uid, access.path_id, access.mode
+             ORDER BY max(access.last_ts) DESC, path.path, access.uid, access.mode
              LIMIT ?5 OFFSET ?6",
     );
     Ok((sql, params))
@@ -407,6 +415,7 @@ pub fn timeline(
     before: i64,
     limit: usize,
 ) -> anyhow::Result<Timeline> {
+    reader.require_current_schema()?;
     let oldest: Option<i64> = reader.connection().query_row(
         "SELECT min(hour) FROM access WHERE last_ts >= ?1",
         params![since],
@@ -423,9 +432,11 @@ pub fn timeline(
     let mut end = (before - 1).div_euclid(3600) + 1;
     let mut entries = Vec::new();
     let mut stmt = reader.connection().prepare(
-        "SELECT hour, uid, pkg, cat, path, mode, ok, fail, first_ts, last_ts, items
+        "SELECT access.hour, access.uid, access.pkg, access.cat, path.path, access.mode,
+                access.ok, access.fail, access.first_ts, access.last_ts, access.items
              FROM access
-             WHERE hour >= ?1 AND hour < ?2 AND last_ts >= ?3",
+             JOIN path ON path.id = access.path_id
+             WHERE access.hour >= ?1 AND access.hour < ?2 AND access.last_ts >= ?3",
     )?;
     while end > floor {
         let start = (end - TIMELINE_WINDOW_HOURS).max(floor);
@@ -531,7 +542,9 @@ fn group_hours(rows: &mut Rows<'_>) -> rusqlite::Result<HourGroups> {
                 last_ts,
                 ..TimelineAcc::default()
             });
-        if acc.pkg.is_empty() {
+        // Pick a deterministic representative package regardless of path_id scan order,
+        // matching `max(pkg)` in `apps` and `files`.
+        if !pkg.is_empty() && (acc.pkg.is_empty() || pkg > acc.pkg) {
             acc.pkg = pkg;
         }
         if is_storage && ok > 0 && mode & NOT_FILE_OPEN == 0 && mode & FILE_OPEN != 0 {
@@ -934,6 +947,44 @@ mod tests {
         let other = files(&r, &[10300], &[], None, Some("img_1"), 0, 10, 0).unwrap();
         assert!(other.is_empty());
         drop(r);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn timeline_picks_package_deterministically_regardless_of_path_id_order() {
+        let dir = std::env::temp_dir().join(format!("bbd-test-tlpkg-{}", std::process::id()));
+        let db = dir.join("bb.db");
+        let mut w = Writer::open(&db).unwrap();
+        let t = 2_000_000 * 3600 + 10;
+        // Intern `/z` before `/a` so `/z` gets the lower path_id, with lower pkg name.
+        w.record(
+            10100,
+            "com.a",
+            Category::Storage,
+            "/storage/emulated/0/DCIM/z.jpg".into(),
+            MODE_READ,
+            true,
+            t,
+            0,
+        );
+        w.flush(&Counters::default(), t).unwrap();
+        w.record(
+            10100,
+            "com.z",
+            Category::Storage,
+            "/storage/emulated/0/DCIM/a.jpg".into(),
+            MODE_READ,
+            true,
+            t,
+            0,
+        );
+        w.flush(&Counters::default(), t + 1).unwrap();
+
+        let r = Reader::open(&db).unwrap();
+        let tl = timeline(&r, 0, t + 3600, 10).unwrap();
+        assert_eq!(tl.entries.len(), 1);
+        assert_eq!(tl.entries[0].pkg, "com.z");
+        drop((r, w));
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

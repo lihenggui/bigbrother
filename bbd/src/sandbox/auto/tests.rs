@@ -18,7 +18,7 @@ use super::*;
 
 pub(super) struct Fixture {
     pub(super) dir: PathBuf,
-    pub(super) writer: Writer,
+    pub(super) writer: SandboxStore,
     pub(super) packages: Packages,
 }
 
@@ -28,7 +28,7 @@ impl Fixture {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let packages = Packages::new(dir.join("packages.list").to_str().unwrap());
-        let writer = Writer::open(&dir.join("bb.db")).unwrap();
+        let writer = SandboxStore::open(&dir.join("bb.db")).unwrap();
         let mut fixture = Self {
             dir,
             writer,
@@ -800,7 +800,8 @@ fn an_app_of_two_packages_stays_in_while_either_is_installed() {
 #[test]
 fn an_app_given_a_uid_still_held_for_another_is_put_in_once_that_is_out() {
     let mut f = Fixture::new("auto-release-fails");
-    let conn = rusqlite::Connection::open(f.dir.join("bb.db")).unwrap();
+    let conn =
+        rusqlite::Connection::open(crate::store::sandbox_path(&f.dir.join("bb.db"))).unwrap();
     let mut sandbox = f.sandbox();
     sandbox.set_auto(&f.writer, &mut f.packages, true).unwrap();
     f.list(&[NEW]);
@@ -978,7 +979,8 @@ fn a_known_app_is_written_again_after_a_failed_write() {
     sandbox.set_auto(&f.writer, &mut f.packages, true).unwrap();
     f.list(&[NEW]);
     f.install(0, "com.example.new");
-    let conn = rusqlite::Connection::open(f.dir.join("bb.db")).unwrap();
+    let conn =
+        rusqlite::Connection::open(crate::store::sandbox_path(&f.dir.join("bb.db"))).unwrap();
     conn.execute_batch(
         "CREATE TRIGGER refuse_known BEFORE INSERT ON sandbox_known
          BEGIN SELECT RAISE(ABORT, 'refuse known app'); END;",

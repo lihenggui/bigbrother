@@ -215,7 +215,7 @@ fn a_permission_change_is_written_again_after_a_failed_write() {
         .enable(&f.writer, &mut f.packages, "com.app", 0, 1000)
         .unwrap();
     let db = f.dir.join("bb.db");
-    let connection = rusqlite::Connection::open(&db).unwrap();
+    let connection = rusqlite::Connection::open(crate::store::sandbox_path(&db)).unwrap();
     connection
         .execute_batch(
             "CREATE TRIGGER fail_saved_permission BEFORE UPDATE OF saved_permissions ON sandbox
@@ -239,7 +239,7 @@ fn a_permission_change_is_written_again_after_a_failed_write() {
         .execute_batch("DROP TRIGGER fail_saved_permission")
         .unwrap();
     sandbox.keep_found(&f.writer);
-    let reopened = Writer::open(&db).unwrap();
+    let reopened = SandboxStore::open(&db).unwrap();
     assert_eq!(
         reopened
             .sandbox_entry(10100)
@@ -607,7 +607,7 @@ fn a_failed_enable_commit_leaves_the_preimage_until_the_restart_can_clear_it() {
             }
         }
     });
-    let db = rusqlite::Connection::open(f.dir.join("bb.db")).unwrap();
+    let db = rusqlite::Connection::open(crate::store::sandbox_path(&f.dir.join("bb.db"))).unwrap();
     db.execute_batch(
         "CREATE TRIGGER fail_commit BEFORE INSERT ON sandbox
          BEGIN SELECT RAISE(ABORT, 'injected commit failure'); END;",
@@ -665,13 +665,13 @@ fn a_failed_enable_commit_leaves_the_preimage_until_the_restart_can_clear_it() {
 
 #[test]
 fn a_stale_enable_clears_the_unused_undo_before_capturing_again() {
-    use crate::{sandbox::appops::tests::helper_rejecting_stale_changes, store::Reader};
+    use crate::{sandbox::appops::tests::helper_rejecting_stale_changes, store::SandboxReader};
 
     let mut f = Fixture::new("sandbox-stale-enable");
     let db = f.dir.join("bb.db");
     let mut attempts = 0;
     let (effect, sent) = helper_rejecting_stale_changes(move |command| {
-        let reader = Reader::open(&db).unwrap();
+        let reader = SandboxReader::open(&db).unwrap();
         if command.starts_with("capture ") {
             assert!(reader.appops_undo().unwrap().is_empty());
         }
@@ -743,7 +743,7 @@ fn a_stale_undo_whose_delete_failed_is_cleared_without_applying_it() {
 
     let mut f = Fixture::new("sandbox-stale-delete");
     let (effect, sent) = helper_rejecting_stale_changes(|command| command.starts_with("set "));
-    let db = rusqlite::Connection::open(f.dir.join("bb.db")).unwrap();
+    let db = rusqlite::Connection::open(crate::store::sandbox_path(&f.dir.join("bb.db"))).unwrap();
     db.execute_batch(
         "CREATE TRIGGER fail_clear BEFORE DELETE ON sandbox_appops_undo
          BEGIN SELECT RAISE(ABORT, 'injected clear failure'); END;",

@@ -36,6 +36,9 @@
 
     <string name="status_stopped">Perekaman dihentikan</string>
     <string name="daemon_stopped">Akses selama perekaman berhenti tidak dicatat.</string>
+    <string name="status_storage_low">Perekaman dijeda</string>
+    <string name="status_storage_low_body">Penyimpanan hampir penuh. Kosongkan ruang untuk melanjutkan perekaman.</string>
+    <string name="status_storage_busy_body">Catatan baru tidak dapat ditulis saat ini. Perekaman akan dilanjutkan secara otomatis saat ruang tersedia.</string>
     <string name="daemon_starting">Mulai merekam…</string>
     <string name="start_daemon">Mulai merekam</string>
     <string name="install_module">Siapkan rekaman</string>

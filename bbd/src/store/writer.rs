@@ -24,7 +24,12 @@ use rusqlite::{
 
 use crate::record::{Category, Mode, SensorSession};
 
-use super::{net, schema::create_schema};
+use super::{
+    budget::{self, Budget, DB_BYTES, DB_LOW_WATERMARK, FREE_RESERVE, PauseReason, Room},
+    net,
+    sandbox_schema::migrate_if_legacy,
+    schema::{create_telemetry_schema, maybe_compact_auto_vacuum},
+};
 
 #[derive(Hash, PartialEq, Eq)]
 struct Key {
@@ -70,16 +75,20 @@ struct EventKey {
 
 // Bound telemetry independently of the state required to undo sandbox changes.
 const BUFFER_BYTES: usize = 4 * 1024 * 1024;
-const DB_BYTES: u64 = 256 * 1024 * 1024;
-const FREE_RESERVE: u64 = 64 * 1024 * 1024;
+const RETAINED_CLOSES_CAP: usize = 4096;
 
 pub struct Writer {
     recording_pages: u32,
-    recovery_pages: u32,
+    budget_bytes: u64,
+    low_watermark_bytes: u64,
+    pause_reason: Option<PauseReason>,
+    pause_persisted: bool,
+    #[cfg(test)]
+    full_retries: u32,
     buffered_bytes: std::cell::Cell<usize>,
     dropped: u64,
     pub(super) conn: Connection,
-    /// Where the database is, to find the one set aside next to it.
+    /// Where the telemetry database is, to locate its WAL and companion files.
     path: PathBuf,
     /// One owned copy of each buffered path, shared by both kinds of record.
     paths: HashMap<String, usize>,
@@ -92,38 +101,40 @@ pub struct Writer {
     pub(super) net: std::cell::RefCell<net::Pending>,
     /// The counters last written.
     written: Option<Counters>,
-    /// Told the uids whose network records `net_clear` deletes, when
-    /// another connection holds records not written yet.
-    pub(super) net_cleared: Option<std::sync::mpsc::Sender<u32>>,
 }
 
 impl Writer {
-    /// Open the current database, creating it only when empty so a schema
-    /// mismatch cannot discard the sandbox's saved grants.
+    /// Open the telemetry database (`bb.db`), atomically splitting a legacy
+    /// v12–v15 unified database into `sandbox.db` + v16 `bb.db` first so
+    /// saved grants are preserved before any telemetry migration runs.
     pub fn open(path: &Path) -> anyhow::Result<Self> {
-        if let Some(dir) = path.parent() {
+        if let Some(dir) = path.parent()
+            && !dir.as_os_str().is_empty()
+        {
             std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
         }
+        migrate_if_legacy(path)?;
         let mut conn =
             Connection::open(path).with_context(|| format!("opening {}", path.display()))?;
         conn.pragma_update(None, "foreign_keys", true)?;
-        create_schema(&mut conn)?;
+        create_telemetry_schema(&mut conn)?;
         // WAL lets `bbd` query commands read while the daemon writes.
         conn.pragma_update(None, "journal_mode", "WAL")?;
         conn.pragma_update(None, "synchronous", "NORMAL")?;
         conn.pragma_update(None, "journal_size_limit", 8 * 1024 * 1024)?;
         let page_size: u32 = conn.pragma_query_value(None, "page_size", |r| r.get(0))?;
-        let pages: u32 = conn.pragma_query_value(None, "page_count", |r| r.get(0))?;
-        // A transaction can overshoot the telemetry watermark. Preserve room
-        // for sandbox recovery on devices that already have a larger database.
-        let limit = u64::from(pages).max(DB_BYTES / u64::from(page_size))
-            + FREE_RESERVE / u64::from(page_size);
-        conn.pragma_update(None, "max_page_count", limit as i64)?;
+        let recording_pages = (DB_BYTES / u64::from(page_size)) as u32;
+        conn.pragma_update(None, "max_page_count", recording_pages)?;
         Ok(Self {
             conn,
             path: path.to_owned(),
-            recording_pages: (DB_BYTES / u64::from(page_size)) as u32,
-            recovery_pages: limit.min(u64::from(u32::MAX)) as u32,
+            recording_pages,
+            budget_bytes: DB_BYTES,
+            low_watermark_bytes: DB_LOW_WATERMARK,
+            pause_reason: None,
+            pause_persisted: false,
+            #[cfg(test)]
+            full_retries: 0,
             buffered_bytes: std::cell::Cell::new(0),
             dropped: 0,
             paths: HashMap::new(),
@@ -132,21 +143,35 @@ impl Writer {
             sessions: Vec::new(),
             net: std::cell::RefCell::new(HashMap::new()),
             written: None,
-            net_cleared: None,
         })
     }
 
+    #[cfg(test)]
+    fn set_recording_pages(&mut self, pages: u32) {
+        self.recording_pages = pages;
+        self.conn
+            .pragma_update(None, "max_page_count", pages)
+            .unwrap();
+    }
+
     /// Write a sensor session with the next flush, over what was written of
-    /// it before.
+    /// it before. Close updates (`end_ts.is_some()`) are admitted even when the
+    /// sample buffer is full (up to `RETAINED_CLOSES_CAP`) so persisted open
+    /// sessions are not left stuck open under pressure.
     pub fn sensor_session(&mut self, session: SensorSession) {
-        if self.reserve_sample(session.sensor.len() + 128) {
+        let cost = session.sensor.len() + 128;
+        if self.reserve_sample(cost) {
+            self.sessions.push(session);
+        } else if session.end_ts.is_some() && self.sessions.len() < RETAINED_CLOSES_CAP {
+            self.buffered_bytes
+                .set(self.buffered_bytes.get().saturating_add(cost));
             self.sessions.push(session);
         }
     }
 
     pub(super) fn reserve_sample(&mut self, bytes: usize) -> bool {
         let buffered = self.buffered_bytes.get();
-        if bytes > BUFFER_BYTES - buffered {
+        if bytes > BUFFER_BYTES.saturating_sub(buffered) {
             self.dropped = self.dropped.saturating_add(1);
             return false;
         }
@@ -155,7 +180,8 @@ impl Writer {
     }
 
     pub(super) fn release_samples(&self, bytes: usize) {
-        self.buffered_bytes.set(self.buffered_bytes.get() - bytes);
+        self.buffered_bytes
+            .set(self.buffered_bytes.get().saturating_sub(bytes));
     }
 
     /// The sensor sessions not ended: those a previous run left open.
@@ -238,7 +264,7 @@ impl Writer {
                 0
             };
         let buffered = self.buffered_bytes.get();
-        if bytes > BUFFER_BYTES - buffered {
+        if bytes > BUFFER_BYTES.saturating_sub(buffered) {
             self.dropped = self.dropped.saturating_add(1);
             return;
         }
@@ -284,37 +310,140 @@ impl Writer {
         if !self.has_rows() {
             return Ok(false);
         }
-        self.write(counters, now)
+        self.write(counters, now, false)
     }
 
     /// Flush for a query that is about to read: the counters are written
-    /// too if they changed. Returns whether rows were dropped as in `flush`.
+    /// too if they changed, or if recording was paused so recovery clears
+    /// `storage_paused` even when counters stayed unchanged.
     pub fn flush_for_query(&mut self, counters: &Counters, now: i64) -> anyhow::Result<bool> {
-        if self.written.as_ref() == Some(counters) && !self.has_rows() {
+        let needs_status_check = self.pause_reason.is_some() || !self.pause_persisted;
+        if self.written.as_ref() == Some(counters) && !self.has_rows() && !needs_status_check {
             return Ok(false);
         }
-        self.write(counters, now)
+        self.write(counters, now, true)
     }
 
-    fn write(&mut self, counters: &Counters, now: i64) -> anyhow::Result<bool> {
-        if !self.room_for_records()? {
-            let dropped = self.has_rows();
-            self.dropped = self.dropped.saturating_add(
-                self.events
-                    .values()
-                    .map(|(ok, fail)| u64::from(*ok) + u64::from(*fail))
-                    .sum::<u64>()
-                    + self.sessions.len() as u64,
-            );
-            self.clear_batch();
-            return Ok(dropped);
+    fn budget(&self) -> Budget {
+        Budget {
+            recording_pages: self.recording_pages,
+            budget_bytes: self.budget_bytes,
+            low_watermark: self.low_watermark_bytes,
         }
-        self.conn
-            .pragma_update(None, "max_page_count", self.recording_pages)?;
+    }
+
+    fn write(&mut self, counters: &Counters, now: i64, for_query: bool) -> anyhow::Result<bool> {
+        if let Room::Paused(reason) =
+            budget::ensure_room(&self.conn, &self.path, self.budget(), now, for_query)?
+        {
+            self.persist_pause_reason(Some(reason));
+            return Ok(self.discard_batch_for_space());
+        }
         let result = self.write_batch(counters, now);
-        self.conn
-            .pragma_update(None, "max_page_count", self.recovery_pages)?;
-        result.map(|()| false)
+        let result = match result {
+            Err(err) if !for_query && is_sqlite_full(&err) => {
+                // One bounded reclaim-and-retry on periodic flushes; query
+                // flushes skip synchronous eviction to honor the 1s socket deadline.
+                let evicted =
+                    match budget::reclaim_after_full(&self.conn, &self.path, self.budget(), now) {
+                        Ok(evicted) => evicted,
+                        Err(reclaim_err) => {
+                            eprintln!("bbd: could not reclaim after SQLITE_FULL: {reclaim_err:#}");
+                            0
+                        }
+                    };
+                if evicted > 0 {
+                    #[cfg(test)]
+                    {
+                        self.full_retries += 1;
+                    }
+                    self.write_batch(counters, now)
+                } else {
+                    Err(err)
+                }
+            }
+            other => other,
+        };
+        match result {
+            Ok(()) => {
+                self.pause_reason = None;
+                self.pause_persisted = true;
+                Ok(false)
+            }
+            Err(err) => {
+                if is_sqlite_full(&err) {
+                    self.persist_pause_reason(Some(PauseReason::StorageBusy));
+                }
+                Err(err)
+            }
+        }
+    }
+
+    fn persist_pause_reason(&mut self, reason: Option<PauseReason>) {
+        if self.pause_reason == reason && self.pause_persisted {
+            return;
+        }
+        self.pause_reason = reason;
+        let code = reason.map_or(0, |r| r as i64);
+        // Track whether persistence succeeded so a failed write is retried later.
+        self.pause_persisted = self.set_meta("storage_paused", code).is_ok();
+    }
+
+    fn discard_batch_for_space(&mut self) -> bool {
+        let mut dropped_events = self
+            .events
+            .values()
+            .map(|(ok, fail)| u64::from(*ok) + u64::from(*fail))
+            .sum::<u64>();
+        let mut retained_closes: Vec<SensorSession> = Vec::new();
+        let mut retained_bytes = 0usize;
+        // Keep close updates for sessions that may already be persisted with
+        // `end_ts IS NULL`, so a storage pause does not leave them stuck open.
+        // If a newer reopen (`end_ts == None`) arrives for the same key, drop
+        // the superseded close so recovery cannot mark a live session as ended.
+        for session in self.sessions.drain(..) {
+            let key = (
+                session.uid,
+                session.pid,
+                session.connection,
+                session.handle,
+                session.start_ts,
+            );
+            let existing = retained_closes
+                .iter()
+                .position(|s| (s.uid, s.pid, s.connection, s.handle, s.start_ts) == key);
+            if session.end_ts.is_some() {
+                if let Some(pos) = existing {
+                    retained_bytes -= retained_closes[pos].sensor.len() + 128;
+                    retained_bytes += session.sensor.len() + 128;
+                    retained_closes[pos] = session;
+                } else if retained_closes.len() < RETAINED_CLOSES_CAP {
+                    retained_bytes += session.sensor.len() + 128;
+                    retained_closes.push(session);
+                } else {
+                    dropped_events = dropped_events.saturating_add(1);
+                }
+            } else {
+                if let Some(pos) = existing {
+                    let removed = retained_closes.remove(pos);
+                    retained_bytes -= removed.sensor.len() + 128;
+                }
+                dropped_events = dropped_events.saturating_add(1);
+            }
+        }
+        let had_rows = !self.pending.is_empty()
+            || !self.events.is_empty()
+            || !self.net.borrow().is_empty()
+            || dropped_events > 0
+            || !retained_closes.is_empty();
+        self.dropped = self.dropped.saturating_add(dropped_events);
+        self.pending.clear();
+        self.events.clear();
+        self.paths.clear();
+        self.net.get_mut().clear();
+        self.sessions = retained_closes;
+        self.buffered_bytes.set(retained_bytes);
+        had_rows
     }
 
     fn write_batch(&mut self, counters: &Counters, now: i64) -> anyhow::Result<()> {
@@ -326,20 +455,21 @@ impl Writer {
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         {
+            let mut intern = tx.prepare_cached("INSERT OR IGNORE INTO path (path) VALUES (?1)")?;
+            let mut path_id = tx.prepare_cached("SELECT id FROM path WHERE path = ?1")?;
+            let ids = intern_paths(&mut intern, &mut path_id, &paths)?;
             let mut upsert = tx.prepare_cached(
                 "INSERT INTO access
-                     (hour, uid, pkg, cat, path, mode, ok, fail, first_ts, last_ts, items)
+                     (hour, uid, pkg, cat, path_id, mode, ok, fail, first_ts, last_ts, items)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
-                 ON CONFLICT (hour, uid, path, mode) DO UPDATE SET
+                 ON CONFLICT (hour, uid, path_id, mode) DO UPDATE SET
                      ok = ok + excluded.ok,
                      fail = fail + excluded.fail,
                      first_ts = min(first_ts, excluded.first_ts),
                      last_ts = max(last_ts, excluded.last_ts),
                      items = max(items, excluded.items)",
             )?;
-            upsert_aggregates(&mut upsert, &self.pending, &paths)?;
-            let mut intern = tx.prepare_cached("INSERT OR IGNORE INTO path (path) VALUES (?1)")?;
-            let mut path_id = tx.prepare_cached("SELECT id FROM path WHERE path = ?1")?;
+            upsert_aggregates(&mut upsert, &self.pending, &ids)?;
             let mut insert_event = tx.prepare_cached(
                 "INSERT INTO event (uid, path_id, mode, ts, ok, fail)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6)
@@ -347,13 +477,7 @@ impl Writer {
                      ok = ok + excluded.ok,
                      fail = fail + excluded.fail",
             )?;
-            insert_events(
-                &mut intern,
-                &mut path_id,
-                &mut insert_event,
-                &self.events,
-                &paths,
-            )?;
+            insert_events(&mut insert_event, &self.events, &ids)?;
             let mut session = tx.prepare_cached(
                 "INSERT INTO sensor_session
                      (uid, pid, proc_start, connection, handle, sensor, continuous, period_ns,
@@ -391,31 +515,6 @@ impl Writer {
         self.buffered_bytes.set(0);
     }
 
-    fn room_for_records(&self) -> anyhow::Result<bool> {
-        let page_size: u64 = self
-            .conn
-            .pragma_query_value(None, "page_size", |r| r.get::<_, u32>(0).map(u64::from))?;
-        let pages: u64 = self
-            .conn
-            .pragma_query_value(None, "page_count", |r| r.get::<_, u32>(0).map(u64::from))?;
-        let free: u64 = self.conn.pragma_query_value(None, "freelist_count", |r| {
-            r.get::<_, u32>(0).map(u64::from)
-        })?;
-        let mut wal = self.path.as_os_str().to_owned();
-        wal.push("-wal");
-        let wal_bytes = std::fs::metadata(wal).map_or(0, |m| m.len());
-        if pages.saturating_sub(free).saturating_mul(page_size) + wal_bytes >= DB_BYTES {
-            return Ok(false);
-        }
-        let path = std::ffi::CString::new(self.path.as_os_str().as_encoded_bytes())?;
-        let mut space = std::mem::MaybeUninit::uninit();
-        if unsafe { libc::statvfs(path.as_ptr(), space.as_mut_ptr()) } != 0 {
-            return Err(std::io::Error::last_os_error().into());
-        }
-        let space = unsafe { space.assume_init() };
-        Ok((space.f_bavail as u128) * (space.f_frsize as u128) >= u128::from(FREE_RESERVE))
-    }
-
     pub fn set_meta(&self, key: &str, value: i64) -> anyhow::Result<()> {
         self.conn.execute(
             "INSERT INTO meta (key, value) VALUES (?1, ?2)
@@ -425,21 +524,53 @@ impl Writer {
         Ok(())
     }
 
-    /// Delete rows older than `days`. Returns the number removed.
-    pub fn prune(&self, days: u32, now: i64) -> anyhow::Result<usize> {
-        let cutoff = now - i64::from(days) * 86_400;
-        let tx = Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate)?;
-        tx.execute("DELETE FROM event WHERE ts < ?1", params![cutoff])?;
-        tx.execute(
-            "DELETE FROM sensor_session WHERE end_ts < ?1",
-            params![cutoff],
+    /// Best-effort telemetry metadata update from an independent subsystem
+    /// (such as the sandbox thread) without coupling its lifecycle to `bb.db`.
+    pub fn try_set_meta_at(path: &Path, key: &str, value: i64) -> anyhow::Result<()> {
+        if path == Path::new(":memory:") || !path.try_exists()? {
+            return Ok(());
+        }
+        let conn = Connection::open(path)?;
+        conn.execute(
+            "INSERT INTO meta (key, value) VALUES (?1, ?2)
+             ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+            params![key, value],
         )?;
-        Self::delete_unused_paths(&tx)?;
-        Self::prune_net(&tx, cutoff)?;
-        Self::prune_name_addresses(&tx, now)?;
-        let removed = tx.execute("DELETE FROM access WHERE last_ts < ?1", params![cutoff])?;
-        tx.commit()?;
-        Ok(removed)
+        Ok(())
+    }
+
+    /// Delete telemetry rows older than `days`. Returns the number of `access` rows removed.
+    pub fn prune(&self, days: u32, now: i64) -> anyhow::Result<usize> {
+        budget::prune_expired(&self.conn, &self.path, days, now)
+    }
+
+    /// Evict oldest telemetry when the database is over its byte budget.
+    pub fn reclaim_budget(&self, now: i64) -> anyhow::Result<usize> {
+        budget::reclaim_if_over_budget(&self.conn, &self.path, self.budget(), now)
+    }
+
+    /// Retry enabling `auto_vacuum = INCREMENTAL` + `VACUUM` if a migrated
+    /// database could not compact on its first v16 open.
+    pub fn compact_if_legacy_vacuum(&self) {
+        maybe_compact_auto_vacuum(&self.conn, &self.path);
+    }
+
+    /// Probe actual free space and budget at startup and persist the matching
+    /// `storage_paused` status instead of blindly clearing it.
+    pub fn refresh_storage_status(&mut self) -> anyhow::Result<()> {
+        let reason = budget::probe_pause_reason(&self.conn, &self.path, self.budget())?;
+        self.pause_reason = reason;
+        let code = reason.map_or(0, |r| r as i64);
+        match self.set_meta("storage_paused", code) {
+            Ok(()) => {
+                self.pause_persisted = true;
+                Ok(())
+            }
+            Err(e) => {
+                self.pause_persisted = false;
+                Err(e)
+            }
+        }
     }
 
     /// Delete what was recorded of system paths that `recorded` no longer
@@ -447,40 +578,68 @@ impl Writer {
     /// would otherwise stay on every app's page until they age out. Returns
     /// the number of paths forgotten.
     pub fn forget_system_paths(&self, recorded: impl Fn(&str) -> bool) -> anyhow::Result<usize> {
-        let tx = Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate)?;
-        let dropped: Vec<String> = tx
-            .prepare("SELECT DISTINCT path FROM access WHERE cat IN ('device', 'system', 'process') AND path LIKE '/%'")?
-            .query_map([], |row| row.get::<_, String>(0))?
-            .filter(|path| !path.as_ref().is_ok_and(|path| recorded(path)))
-            .collect::<Result<_, _>>()?;
-        for path in &dropped {
-            tx.execute("DELETE FROM access WHERE path = ?1", params![path])?;
-            tx.execute(
-                "DELETE FROM event WHERE path_id IN (SELECT id FROM path WHERE path = ?1)",
-                params![path],
-            )?;
+        if !budget::has_free_space(&self.path, FREE_RESERVE)?
+            || budget::checkpoint_truncate(&self.conn).is_blocked()
+        {
+            return Ok(0);
         }
+        let tx = Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate)?;
+        let dropped: Vec<i64> = tx
+            .prepare(
+                "SELECT DISTINCT path.id, path.path
+                 FROM access
+                 JOIN path ON path.id = access.path_id
+                 WHERE access.cat IN ('device', 'system', 'process') AND path.path LIKE '/%'",
+            )?
+            .query_map([], |row| {
+                Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
+            })?
+            .filter_map(|entry| match entry {
+                Ok((id, path)) if !recorded(&path) => Some(Ok(id)),
+                Ok(_) => None,
+                Err(e) => Some(Err(e)),
+            })
+            .collect::<Result<_, _>>()?;
         if !dropped.is_empty() {
-            Self::delete_unused_paths(&tx)?;
+            let ids = serde_json::to_string(&dropped)?;
+            tx.execute(
+                "DELETE FROM access WHERE path_id IN (SELECT value FROM json_each(?1))",
+                params![ids],
+            )?;
+            tx.execute(
+                "DELETE FROM event WHERE path_id IN (SELECT value FROM json_each(?1))",
+                params![ids],
+            )?;
+            budget::delete_unused_paths(&tx)?;
         }
         tx.commit()?;
         Ok(dropped.len())
     }
+}
 
-    /// Drop paths that no event refers to any more.
-    fn delete_unused_paths(tx: &Transaction<'_>) -> anyhow::Result<()> {
-        tx.execute(
-            "DELETE FROM path WHERE NOT EXISTS (SELECT 1 FROM event WHERE path_id = path.id)",
-            [],
-        )?;
-        Ok(())
-    }
+fn is_sqlite_full(err: &anyhow::Error) -> bool {
+    err.downcast_ref::<rusqlite::Error>()
+        .is_some_and(|e| matches!(e.sqlite_error_code(), Some(rusqlite::ErrorCode::DiskFull)))
+}
+
+fn intern_paths(
+    intern: &mut Statement<'_>,
+    path_id: &mut Statement<'_>,
+    paths: &[&str],
+) -> rusqlite::Result<Vec<i64>> {
+    paths
+        .iter()
+        .map(|path| {
+            intern.execute([path])?;
+            path_id.query_row([path], |r| r.get(0))
+        })
+        .collect()
 }
 
 fn upsert_aggregates(
     upsert: &mut Statement<'_>,
     pending: &HashMap<Key, Agg>,
-    paths: &[&str],
+    path_ids: &[i64],
 ) -> rusqlite::Result<()> {
     for (k, a) in pending {
         upsert.execute(params![
@@ -488,7 +647,7 @@ fn upsert_aggregates(
             k.uid,
             a.pkg,
             a.cat.as_str(),
-            paths[k.path],
+            path_ids[k.path],
             k.mode,
             a.ok,
             a.fail,
@@ -501,21 +660,12 @@ fn upsert_aggregates(
 }
 
 fn insert_events(
-    intern: &mut Statement<'_>,
-    path_id: &mut Statement<'_>,
     insert_event: &mut Statement<'_>,
     events: &HashMap<EventKey, (u32, u32)>,
-    paths: &[&str],
+    path_ids: &[i64],
 ) -> rusqlite::Result<()> {
-    let ids: Vec<i64> = paths
-        .iter()
-        .map(|path| {
-            intern.execute([path])?;
-            path_id.query_row([path], |r| r.get(0))
-        })
-        .collect::<Result<_, _>>()?;
     for (k, (ok, fail)) in events {
-        insert_event.execute(params![k.uid, ids[k.path], k.mode, k.ts, ok, fail])?;
+        insert_event.execute(params![k.uid, path_ids[k.path], k.mode, k.ts, ok, fail])?;
     }
     Ok(())
 }
@@ -556,6 +706,7 @@ fn write_meta(
         ),
         ("dns_lookups_dropped", counters.dns_lookups_dropped as i64),
         ("last_flush", now),
+        ("storage_paused", 0),
     ] {
         meta.execute(params![key, value])?;
     }
@@ -568,13 +719,15 @@ mod tests {
     use crate::{
         record::*,
         report,
-        store::{Reader, reader::HistoryRow, tests::sandbox_entry_for},
+        store::{Reader, SandboxStore, reader::HistoryRow, tests::sandbox_entry_for},
     };
 
     #[test]
     fn telemetry_over_budget_leaves_room_for_sandbox_recovery() {
         let dir = std::env::temp_dir().join(format!("bbd-buffer-limit-{}", std::process::id()));
-        let mut w = Writer::open(&dir.join("bb.db")).unwrap();
+        let db = dir.join("bb.db");
+        let mut w = Writer::open(&db).unwrap();
+        let sb = SandboxStore::open(&db).unwrap();
         w.record(
             10100,
             "example",
@@ -587,9 +740,9 @@ mod tests {
         );
         assert!(w.events.is_empty() && w.pending.is_empty());
         assert_eq!(w.dropped, 1);
-        w.put_sandbox(&sandbox_entry_for(10100)).unwrap();
-        assert!(w.sandbox_entry(10100).unwrap().is_some());
-        drop(w);
+        sb.put_sandbox(&sandbox_entry_for(10100)).unwrap();
+        assert!(sb.sandbox_entry(10100).unwrap().is_some());
+        drop((w, sb));
         std::fs::remove_dir_all(dir).unwrap();
     }
 
@@ -637,12 +790,15 @@ mod tests {
     #[test]
     fn a_full_telemetry_transaction_preserves_the_sandbox_write_allowance() {
         let dir = std::env::temp_dir().join(format!("bbd-recording-pages-{}", std::process::id()));
-        let mut w = Writer::open(&dir.join("bb.db")).unwrap();
+        let db = dir.join("bb.db");
+        let mut w = Writer::open(&db).unwrap();
+        let sb = SandboxStore::open(&db).unwrap();
         let normal = w.recording_pages;
-        w.recording_pages = w
+        let current_pages: u32 = w
             .conn
             .pragma_query_value(None, "page_count", |row| row.get(0))
             .unwrap();
+        w.set_recording_pages(current_pages);
         w.record(
             10100,
             "example",
@@ -655,12 +811,12 @@ mod tests {
         );
         assert!(w.flush(&Counters::default(), 1).is_err());
         assert_eq!(w.events.len(), 1);
-        w.put_sandbox(&sandbox_entry_for(10100)).unwrap();
-        w.recording_pages = normal;
+        sb.put_sandbox(&sandbox_entry_for(10100)).unwrap();
+        w.set_recording_pages(normal);
         w.flush(&Counters::default(), 2).unwrap();
         assert!(w.events.is_empty());
-        assert!(w.sandbox_entry(10100).unwrap().is_some());
-        drop(w);
+        assert!(sb.sandbox_entry(10100).unwrap().is_some());
+        drop((w, sb));
         std::fs::remove_dir_all(dir).unwrap();
     }
 
@@ -691,7 +847,7 @@ mod tests {
                 "INSERT INTO path VALUES (1, '/expired'), (2, '/kept');
              INSERT INTO event VALUES (10100, 1, 1, 100, 1, 0), (10100, 2, 1, 7300, 1, 0);
              INSERT INTO access VALUES
-                 (0, 10100, 'com.a', 'files', '/expired', 1, 1, 0, 100, 100, 0);
+                 (0, 10100, 'com.a', 'storage', 1, 1, 1, 0, 100, 100, 0);
              INSERT INTO net_dest VALUES
                  (10100, 0, '', '203.0.113.1', 443, 1, 0, 0, 0, 0, 100, 100);
              CREATE TRIGGER fail_prune BEFORE DELETE ON access
@@ -1089,6 +1245,669 @@ mod tests {
             report::files(&r, &[10100], &[Category::Provider], None, None, 0, 10, 0).unwrap();
         assert_eq!((files.len(), files[0].ok, files[0].items), (1, 3, 3214));
         assert_eq!(report::apps(&r, 0).unwrap()[0].provider, 1);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn prune_keeps_both_hourly_access_and_events_within_retention_window() {
+        let dir = std::env::temp_dir().join(format!("bbd-test-retention-{}", std::process::id()));
+        let db = dir.join("bb.db");
+        let mut w = Writer::open(&db).unwrap();
+        let now = 2_000_000 * 3600;
+        let old_ts = now - 10 * 86_400;
+        let expired_ts = now - 35 * 86_400;
+        w.record(
+            10100,
+            "com.a",
+            Category::Storage,
+            "/storage/emulated/0/DCIM/day10.jpg".into(),
+            MODE_READ,
+            true,
+            old_ts,
+            0,
+        );
+        w.record(
+            10100,
+            "com.a",
+            Category::Storage,
+            "/storage/emulated/0/DCIM/day35.jpg".into(),
+            MODE_READ,
+            true,
+            expired_ts,
+            0,
+        );
+        w.flush(&Counters::default(), now).unwrap();
+
+        assert_eq!(w.prune(30, now).unwrap(), 1);
+        let r = Reader::open(&db).unwrap();
+        let files = report::files(&r, &[10100], &[], None, None, 0, 10, 0).unwrap();
+        assert_eq!(files.len(), 1);
+        assert_eq!(files[0].path, "/storage/emulated/0/DCIM/day10.jpg");
+        // Within the 30-day window, exact history is preserved when under budget.
+        assert_eq!(
+            r.history(10100, "/storage/emulated/0/DCIM/day10.jpg", 0)
+                .unwrap()
+                .len(),
+            1
+        );
+        assert!(
+            r.history(10100, "/storage/emulated/0/DCIM/day35.jpg", 0)
+                .unwrap()
+                .is_empty()
+        );
+        drop((r, w));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn incremental_vacuum_reclaims_multiple_freelist_pages() {
+        let dir = std::env::temp_dir().join(format!("bbd-test-incvac-{}", std::process::id()));
+        let db = dir.join("bb.db");
+        let mut w = Writer::open(&db).unwrap();
+        let t = 2_000_000 * 3600;
+        for i in 0..800_i64 {
+            w.record(
+                10100,
+                "com.a",
+                Category::Storage,
+                format!("/storage/emulated/0/DCIM/vac{i:04}_{}.jpg", "v".repeat(96)),
+                MODE_READ,
+                true,
+                t + i,
+                0,
+            );
+        }
+        w.flush(&Counters::default(), t + 1000).unwrap();
+        budget::checkpoint_truncate(&w.conn);
+        let pages_before: u32 = w
+            .conn
+            .pragma_query_value(None, "page_count", |r| r.get(0))
+            .unwrap();
+        assert!(pages_before > 80);
+
+        w.conn.execute("DELETE FROM event", []).unwrap();
+        w.conn.execute("DELETE FROM access", []).unwrap();
+        w.conn.execute("DELETE FROM path", []).unwrap();
+        let free_before: u32 = w
+            .conn
+            .pragma_query_value(None, "freelist_count", |r| r.get(0))
+            .unwrap();
+        assert!(free_before > 50);
+
+        let reclaimed = budget::incremental_vacuum(&w.conn, 4096);
+        assert_eq!(reclaimed, free_before);
+        let free_after: u32 = w
+            .conn
+            .pragma_query_value(None, "freelist_count", |r| r.get(0))
+            .unwrap();
+        let pages_after: u32 = w
+            .conn
+            .pragma_query_value(None, "page_count", |r| r.get(0))
+            .unwrap();
+        assert_eq!(free_after, 0);
+        assert!(pages_after < pages_before - 50);
+        drop(w);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn sqlite_full_mid_batch_evicts_and_retries_successfully() {
+        let dir = std::env::temp_dir().join(format!("bbd-test-fullretry-{}", std::process::id()));
+        let db = dir.join("bb.db");
+        let mut w = Writer::open(&db).unwrap();
+        let base = 2_000_000 * 3600;
+        for i in 0..400_i64 {
+            w.record(
+                10100,
+                "com.a",
+                Category::Storage,
+                format!("/storage/emulated/0/DCIM/old{i:04}_{}.jpg", "o".repeat(80)),
+                MODE_READ,
+                true,
+                base + i,
+                0,
+            );
+        }
+        w.flush(&Counters::default(), base + 500).unwrap();
+        budget::checkpoint_truncate(&w.conn);
+        let pages: u32 = w
+            .conn
+            .pragma_query_value(None, "page_count", |r| r.get(0))
+            .unwrap();
+        // Allow 1 spare page so pre-write admission passes, then overflow
+        // `recording_pages` mid-transaction to exercise the SQLITE_FULL retry.
+        w.set_recording_pages(pages + 1);
+        let newest_ts = base + 10 * 86_400;
+        let newest_path = format!("/storage/emulated/0/DCIM/new_{}.jpg", "n".repeat(32 * 1024));
+        w.record(
+            10100,
+            "com.a",
+            Category::Storage,
+            newest_path.clone(),
+            MODE_READ,
+            true,
+            newest_ts,
+            0,
+        );
+        assert!(!w.flush(&Counters::default(), newest_ts).unwrap());
+        assert_eq!(w.full_retries, 1);
+        assert_eq!(w.meta("storage_paused").unwrap(), Some(0));
+        let r = Reader::open(&db).unwrap();
+        assert_eq!(r.history(10100, &newest_path, 0).unwrap().len(), 1);
+        drop((r, w));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn fallback_eviction_respects_strict_fifo_across_tables() {
+        let dir = std::env::temp_dir().join(format!("bbd-test-fifo-{}", std::process::id()));
+        let db = dir.join("bb.db");
+        let w = Writer::open(&db).unwrap();
+        w.conn
+            .execute_batch(
+                "INSERT INTO path VALUES (1, '/p0'), (2, '/p1'), (3, '/p99');
+                 INSERT INTO event VALUES (10100, 1, 1, 0, 1, 0), (10100, 3, 1, 99, 1, 0);
+                 INSERT INTO access VALUES (0, 10100, 'com.a', 'storage', 2, 1, 1, 0, 1, 1, 0);",
+            )
+            .unwrap();
+
+        // Both events are inside the recent hour (now=100), so fallback eviction
+        // runs: it must delete event(0) without leapfrogging access(1) to delete event(99).
+        let (deleted, touched_access) = budget::evict_one_batch(&w.conn, 100).unwrap();
+        assert_eq!((deleted, touched_access), (1, false));
+        let remaining_events: Vec<i64> = w
+            .conn
+            .prepare("SELECT ts FROM event ORDER BY ts")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(remaining_events, [99]);
+        let access_count: i64 = w
+            .conn
+            .query_row("SELECT count(*) FROM access", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(access_count, 1);
+        drop(w);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn storage_pause_drops_superseded_sensor_close_when_reopened_same_second() {
+        let dir = std::env::temp_dir().join(format!("bbd-test-sreopen-{}", std::process::id()));
+        let db = dir.join("bb.db");
+        let mut w = Writer::open(&db).unwrap();
+        let t = 2_000_000 * 3600;
+        let open = SensorSession {
+            uid: 10100,
+            pid: 42,
+            proc_start: 1,
+            connection: 2,
+            handle: 3,
+            sensor: "android.sensor.accelerometer".into(),
+            continuous: true,
+            period_ns: 100,
+            start_ts: t,
+            end_ts: None,
+        };
+        w.sensor_session(open.clone());
+        w.flush(&Counters::default(), t).unwrap();
+
+        // Pause: close arrives followed by a same-second reopen for the same key.
+        w.budget_bytes = 4096;
+        w.low_watermark_bytes = 0;
+        let mut closed = open.clone();
+        closed.end_ts = Some(t);
+        w.sensor_session(closed);
+        w.sensor_session(open);
+        assert!(w.flush(&Counters::default(), t).unwrap());
+
+        // Recovery must not mark the reopened live session as ended.
+        w.budget_bytes = DB_BYTES;
+        w.low_watermark_bytes = DB_LOW_WATERMARK;
+        assert!(!w.flush(&Counters::default(), t + 1).unwrap());
+        assert_eq!(w.open_sensor_sessions().unwrap().len(), 1);
+        drop(w);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn sensor_close_admitted_past_full_buffer_does_not_underflow_next_admission() {
+        let dir = std::env::temp_dir().join(format!("bbd-test-closebuf-{}", std::process::id()));
+        let db = dir.join("bb.db");
+        let mut w = Writer::open(&db).unwrap();
+        let t = 2_000_000 * 3600;
+        // Fill the 4 MiB sample buffer nearly to capacity so the close exceeds it.
+        w.record(
+            10100,
+            "com.a",
+            Category::Storage,
+            "x".repeat(BUFFER_BYTES - 350),
+            MODE_READ,
+            true,
+            t,
+            0,
+        );
+        // Admit a close past BUFFER_BYTES, then try another record & open session.
+        let closed = SensorSession {
+            uid: 10100,
+            pid: 42,
+            proc_start: 1,
+            connection: 2,
+            handle: 3,
+            sensor: "android.sensor.accelerometer".into(),
+            continuous: true,
+            period_ns: 100,
+            start_ts: t,
+            end_ts: Some(t + 1),
+        };
+        w.sensor_session(closed);
+        assert!(w.buffered_bytes.get() > BUFFER_BYTES);
+        let dropped_before = w.dropped;
+        w.record(
+            10100,
+            "com.a",
+            Category::Storage,
+            "/storage/emulated/0/DCIM/after_close.jpg".into(),
+            MODE_READ,
+            true,
+            t + 2,
+            0,
+        );
+        w.sensor_session(SensorSession {
+            uid: 10100,
+            pid: 42,
+            proc_start: 1,
+            connection: 2,
+            handle: 4,
+            sensor: "android.sensor.gyroscope".into(),
+            continuous: true,
+            period_ns: 100,
+            start_ts: t + 2,
+            end_ts: None,
+        });
+        assert_eq!(w.dropped, dropped_before + 2);
+        assert_eq!(w.sessions.len(), 1);
+        drop(w);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn pinned_wal_skips_destructive_eviction_and_allows_sandbox_writes() {
+        let dir = std::env::temp_dir().join(format!("bbd-test-pinwal-{}", std::process::id()));
+        let db = dir.join("bb.db");
+        let mut w = Writer::open(&db).unwrap();
+        let sandbox = SandboxStore::open(&db).unwrap();
+        sandbox.put_sandbox(&sandbox_entry_for(10100)).unwrap();
+        let base = 2_000_000 * 3600;
+        for i in 0..200_i64 {
+            w.record(
+                10100,
+                "com.a",
+                Category::Storage,
+                format!("/storage/emulated/0/DCIM/pin{i:04}_{}.jpg", "p".repeat(80)),
+                MODE_READ,
+                true,
+                base + i,
+                0,
+            );
+        }
+        w.flush(&Counters::default(), base + 300).unwrap();
+
+        // Hold an open read transaction to pin the WAL.
+        let reader = Reader::open(&db).unwrap();
+        let snap = reader.connection().unchecked_transaction().unwrap();
+        let _ = reader.stats().unwrap();
+
+        let used = budget::used_bytes(&w.conn).unwrap();
+        w.budget_bytes = used - 4096;
+        w.low_watermark_bytes = used / 2;
+        let before_events: i64 = w
+            .conn
+            .query_row("SELECT count(*) FROM event", [], |r| r.get(0))
+            .unwrap();
+        w.record(
+            10100,
+            "com.a",
+            Category::Storage,
+            "/storage/emulated/0/DCIM/while_pinned.jpg".into(),
+            MODE_READ,
+            true,
+            base + 400,
+            0,
+        );
+        // Must pause cleanly rather than evicting onto the pinned WAL.
+        assert!(w.flush(&Counters::default(), base + 400).unwrap());
+        assert_eq!(
+            w.meta("storage_paused").unwrap(),
+            Some(PauseReason::StorageBusy as i64)
+        );
+        let after_events: i64 = w
+            .conn
+            .query_row("SELECT count(*) FROM event", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(after_events, before_events);
+        // Sandbox writes on a separate connection still succeed while paused.
+        sandbox.put_sandbox(&sandbox_entry_for(10200)).unwrap();
+        assert!(sandbox.sandbox_entry(10200).unwrap().is_some());
+
+        // Release the pinned reader; eviction and recording now resume cleanly.
+        snap.commit().unwrap();
+        drop(reader);
+        w.record(
+            10100,
+            "com.a",
+            Category::Storage,
+            "/storage/emulated/0/DCIM/after_unpin.jpg".into(),
+            MODE_READ,
+            true,
+            base + 5 * 86_400,
+            0,
+        );
+        assert!(!w.flush(&Counters::default(), base + 5 * 86_400).unwrap());
+        assert_eq!(w.meta("storage_paused").unwrap(), Some(0));
+        drop((sandbox, w));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn same_timestamp_burst_and_future_outlier_evict_safely() {
+        let dir = std::env::temp_dir().join(format!("bbd-test-burst-{}", std::process::id()));
+        let db = dir.join("bb.db");
+        let mut w = Writer::open(&db).unwrap();
+        let now = 2_000_000 * 3600;
+        // Mix of ts=0 burst, normal recent rows, and an i64::MAX outlier.
+        for i in 0..100_i64 {
+            w.record(
+                10100,
+                "com.a",
+                Category::Storage,
+                format!(
+                    "/storage/emulated/0/DCIM/zero_{i:03}_{}.jpg",
+                    "z".repeat(64)
+                ),
+                MODE_READ,
+                true,
+                0,
+                0,
+            );
+        }
+        w.record(
+            10100,
+            "com.a",
+            Category::Storage,
+            "/storage/emulated/0/DCIM/recent.jpg".into(),
+            MODE_READ,
+            true,
+            now - 10,
+            0,
+        );
+        w.record(
+            10100,
+            "com.a",
+            Category::Storage,
+            "/storage/emulated/0/DCIM/outlier.jpg".into(),
+            MODE_READ,
+            true,
+            i64::MAX,
+            0,
+        );
+        w.flush(&Counters::default(), now).unwrap();
+
+        let used = budget::used_bytes(&w.conn).unwrap();
+        let schema_floor = 110 * 1024;
+        w.budget_bytes = used - 4096;
+        w.low_watermark_bytes = (used - 12 * 1024).max(schema_floor);
+        w.reclaim_budget(now).unwrap();
+
+        // Recent valid event survived despite the i64::MAX outlier.
+        let r = Reader::open(&db).unwrap();
+        assert_eq!(
+            r.history(10100, "/storage/emulated/0/DCIM/recent.jpg", 0)
+                .unwrap()
+                .len(),
+            1
+        );
+        drop((r, w));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn storage_pause_retains_sensor_session_closes_until_recovery() {
+        let dir = std::env::temp_dir().join(format!("bbd-test-sclose-{}", std::process::id()));
+        let db = dir.join("bb.db");
+        let mut w = Writer::open(&db).unwrap();
+        let t = 2_000_000 * 3600;
+        let open = SensorSession {
+            uid: 10100,
+            pid: 42,
+            proc_start: 1,
+            connection: 2,
+            handle: 3,
+            sensor: "android.sensor.accelerometer".into(),
+            continuous: true,
+            period_ns: 100,
+            start_ts: t,
+            end_ts: None,
+        };
+        w.sensor_session(open.clone());
+        w.flush(&Counters::default(), t).unwrap();
+        assert_eq!(w.open_sensor_sessions().unwrap().len(), 1);
+
+        // Force a storage pause while the session close arrives.
+        w.budget_bytes = 4096;
+        w.low_watermark_bytes = 0;
+        let mut closed = open;
+        closed.end_ts = Some(t + 10);
+        w.sensor_session(closed);
+        assert!(w.flush(&Counters::default(), t + 10).unwrap());
+
+        // Restore space; the retained close commits on the next flush.
+        w.budget_bytes = DB_BYTES;
+        w.low_watermark_bytes = DB_LOW_WATERMARK;
+        assert!(!w.flush(&Counters::default(), t + 20).unwrap());
+        assert!(w.open_sensor_sessions().unwrap().is_empty());
+        drop(w);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn query_flush_clears_storage_paused_even_when_counters_are_unchanged() {
+        let dir = std::env::temp_dir().join(format!("bbd-test-qclear-{}", std::process::id()));
+        let db = dir.join("bb.db");
+        let mut w = Writer::open(&db).unwrap();
+        let t = 2_000_000 * 3600;
+        let counters = Counters::default();
+        w.record(
+            10100,
+            "com.a",
+            Category::Storage,
+            "/storage/emulated/0/DCIM/init.jpg".into(),
+            MODE_READ,
+            true,
+            t,
+            0,
+        );
+        w.flush(&counters, t).unwrap();
+
+        // Pause on budget, discarding a batch without changing `counters`.
+        w.budget_bytes = 4096;
+        w.low_watermark_bytes = 0;
+        w.record(
+            10100,
+            "com.a",
+            Category::Storage,
+            "/storage/emulated/0/DCIM/drop.jpg".into(),
+            MODE_READ,
+            true,
+            t + 1,
+            0,
+        );
+        assert!(w.flush(&counters, t + 1).unwrap());
+        assert_eq!(
+            w.meta("storage_paused").unwrap(),
+            Some(PauseReason::StorageBusy as i64)
+        );
+
+        // Recover space: a query flush with unchanged counters and no rows clears the pause.
+        w.budget_bytes = DB_BYTES;
+        w.low_watermark_bytes = DB_LOW_WATERMARK;
+        assert!(!w.flush_for_query(&counters, t + 2).unwrap());
+        assert_eq!(w.meta("storage_paused").unwrap(), Some(0));
+        drop(w);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn budget_eviction_reclaims_oldest_events_before_access_and_keeps_recording() {
+        let dir = std::env::temp_dir().join(format!("bbd-test-evict-{}", std::process::id()));
+        let db = dir.join("bb.db");
+        let mut w = Writer::open(&db).unwrap();
+        let sb = SandboxStore::open(&db).unwrap();
+        sb.put_sandbox(&sandbox_entry_for(10100)).unwrap();
+        let base = 2_000_000 * 3600;
+        // Seed 5 days of records so active pages exceed a tight test budget.
+        for day in 0..5_i64 {
+            let ts = base + day * 86_400;
+            for i in 0..200_i64 {
+                w.record(
+                    10100,
+                    "com.a",
+                    Category::Storage,
+                    format!(
+                        "/storage/emulated/0/DCIM/day{day}_{i:04}_{}.jpg",
+                        "x".repeat(64)
+                    ),
+                    MODE_READ,
+                    true,
+                    ts + i,
+                    0,
+                );
+            }
+            w.flush(&Counters::default(), ts + 300).unwrap();
+        }
+        let before_bytes = budget::used_bytes(&w.conn).unwrap();
+        assert!(before_bytes > 100 * 1024);
+
+        // Set budget right below current footprint so the next flush triggers FIFO eviction.
+        w.budget_bytes = before_bytes - 4096;
+        w.low_watermark_bytes = before_bytes / 2;
+        let newest_ts = base + 5 * 86_400;
+        let newest_path = "/storage/emulated/0/DCIM/newest.jpg".to_string();
+        w.record(
+            10100,
+            "com.a",
+            Category::Storage,
+            newest_path.clone(),
+            MODE_READ,
+            true,
+            newest_ts,
+            0,
+        );
+        let dropped = w.flush(&Counters::default(), newest_ts).unwrap();
+        assert!(!dropped);
+        assert_eq!(w.meta("storage_paused").unwrap(), Some(0));
+
+        // Newest record was written, sandbox entry survived, and footprint dropped.
+        let r = Reader::open(&db).unwrap();
+        assert_eq!(r.history(10100, &newest_path, 0).unwrap().len(), 1);
+        assert_eq!(sb.sandbox_entries().unwrap().len(), 1);
+        assert!(budget::used_bytes(&w.conn).unwrap() < before_bytes);
+        drop((r, w, sb));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn wal_checkpoint_reclaims_budget_without_dropping_records() {
+        let dir =
+            std::env::temp_dir().join(format!("bbd-test-wal-checkpoint-{}", std::process::id()));
+        let db = dir.join("bb.db");
+        let mut w = Writer::open(&db).unwrap();
+        let t = 2_000_000 * 3600;
+        for i in 0..50_i64 {
+            w.record(
+                10100,
+                "com.a",
+                Category::Storage,
+                format!("/storage/emulated/0/DCIM/w{i:04}_{}.jpg", "a".repeat(80)),
+                MODE_READ,
+                true,
+                t + i,
+                0,
+            );
+        }
+        w.flush(&Counters::default(), t + 60).unwrap();
+        let used = budget::used_bytes(&w.conn).unwrap();
+        let wal = budget::wal_bytes(&db);
+        assert!(wal > 0);
+        // Set budget between `used` and `used + wal`: truncating the WAL alone must suffice.
+        w.budget_bytes = used + wal / 2 + 4096;
+        w.low_watermark_bytes = used;
+        let before_access: i64 = w
+            .conn
+            .query_row("SELECT count(*) FROM access", [], |r| r.get(0))
+            .unwrap();
+        w.record(
+            10100,
+            "com.a",
+            Category::Storage,
+            "/storage/emulated/0/DCIM/after_wal.jpg".into(),
+            MODE_READ,
+            true,
+            t + 100,
+            0,
+        );
+        assert!(!w.flush(&Counters::default(), t + 100).unwrap());
+        let after_access: i64 = w
+            .conn
+            .query_row("SELECT count(*) FROM access", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(after_access, before_access + 1);
+        drop(w);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn unrecoverable_budget_sets_and_clears_storage_paused() {
+        let dir = std::env::temp_dir().join(format!("bbd-test-paused-{}", std::process::id()));
+        let db = dir.join("bb.db");
+        let mut w = Writer::open(&db).unwrap();
+        let t = 2_000_000 * 3600;
+        // Budget smaller than SQLite's empty schema footprint forces a drop.
+        w.budget_bytes = 4096;
+        w.low_watermark_bytes = 0;
+        w.record(
+            10100,
+            "com.a",
+            Category::Storage,
+            "/storage/emulated/0/DCIM/dropped.jpg".into(),
+            MODE_READ,
+            true,
+            t,
+            0,
+        );
+        assert!(w.flush(&Counters::default(), t).unwrap());
+        assert_eq!(
+            w.meta("storage_paused").unwrap(),
+            Some(PauseReason::StorageBusy as i64)
+        );
+
+        w.budget_bytes = DB_BYTES;
+        w.low_watermark_bytes = DB_LOW_WATERMARK;
+        w.record(
+            10100,
+            "com.a",
+            Category::Storage,
+            "/storage/emulated/0/DCIM/resumed.jpg".into(),
+            MODE_READ,
+            true,
+            t + 1,
+            0,
+        );
+        assert!(!w.flush(&Counters::default(), t + 1).unwrap());
+        assert_eq!(w.meta("storage_paused").unwrap(), Some(0));
+        drop(w);
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

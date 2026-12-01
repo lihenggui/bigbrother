@@ -18,16 +18,19 @@
 //! (hour, uid, path, access mode) with success/failure counters. An app that
 //! reads the same photo 500 times in an hour costs one row.
 
+mod budget;
 mod reader;
 mod sandbox;
+mod sandbox_schema;
 mod schema;
 mod writer;
 
 pub mod net;
 
+pub use budget::{FREE_RESERVE, PauseReason, has_free_space};
 pub use reader::{Reader, Stats};
-pub use sandbox::{AppOpsUndo, KnownApp, KnownKind, SandboxEntry};
-pub use schema::check_module_database;
+pub use sandbox::{AppOpsUndo, KnownApp, KnownKind, SandboxEntry, SandboxReader, SandboxStore};
+pub use sandbox_schema::{check_module_database, sandbox_path};
 pub use writer::{Counters, Writer};
 
 pub const DEFAULT_DB: &str = "/data/adb/big_brother/bb.db";

@@ -80,10 +80,14 @@ app      reads the daemon's JSON output as root
   spools relative to verified directory descriptors and accepts regular,
   single-link files owned by the provider. The hook drops personal item
   identifiers before queueing a record.
-- Telemetry has a 4 MiB buffer budget. Recording pauses at a 256 MiB
-  database watermark or below 64 MiB of free space. A full buffer drops new
-  samples. Existing history follows its retention period, and sandbox
-  recovery writes have a separate allowance.
+- Telemetry has a 4 MiB in-memory buffer budget and a 256 MiB database budget.
+  Records are kept for 30 days when they fit within the budget. When the
+  database approaches 256 MiB, the daemon checkpoints the WAL and evicts the
+  oldest telemetry in bounded batches (per-second history first, then oldest
+  hourly aggregates) down to 208 MiB so recording keeps running. Recording
+  pauses only when device free space drops below 64 MiB or the budget cannot be
+  reclaimed (such as a pinned WAL), and sandbox recovery writes always keep a
+  separate allowance.
 - The LSPosed hook intercepts `ContentProvider.Transport` in the provider
   processes and takes the caller's uid from Binder. The observed apps are not
   hooked.
@@ -111,8 +115,10 @@ boundaries are summarized in [SECURITY.md](../SECURITY.md).
 | `scripts/` | Build and test scripts |
 
 The daemon runs as `bbd run` under `module/supervise.sh`, which restarts it
-with increasing delays if it exits. Its database is
-`/data/adb/big_brother/bb.db` and its log `/data/adb/big_brother/bbd.log`.
+with increasing delays if it exits. Its telemetry database is
+`/data/adb/big_brother/bb.db`, its Jail control-plane and recovery database is
+`/data/adb/big_brother/sandbox.db`, and its log is
+`/data/adb/big_brother/bbd.log`.
 The app runs the same binary for its queries (`bbd apps`, `bbd files`,
 `bbd timeline`, `bbd sensors`, `bbd stats` and others), which print JSON.
 `bbd sandbox` sends commands to the running daemon instead.

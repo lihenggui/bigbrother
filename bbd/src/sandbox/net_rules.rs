@@ -18,7 +18,7 @@ use anyhow::Context as _;
 
 use crate::{
     packages::Packages,
-    store::{Writer, net::RuleChange},
+    store::{SandboxStore, net::RuleChange},
     sync::lock,
 };
 
@@ -32,7 +32,7 @@ pub(super) const NETWORK_RETRY_DELAY: Duration = Duration::from_secs(30);
 impl Sandbox {
     /// Write down which apps have their connections recorded now, with
     /// since when: those in the sandbox with the item on.
-    pub fn note_recording(&self, writer: &Writer) {
+    pub fn note_recording(&self, writer: &SandboxStore) {
         let recorded: Vec<u32> = {
             let global = self.global_read();
             self.snapshot_read()
@@ -51,7 +51,7 @@ impl Sandbox {
     /// while it is.
     pub(super) fn net_block(
         &mut self,
-        writer: &Writer,
+        writer: &SandboxStore,
         packages: &mut Packages,
         package: &str,
         user: u32,
@@ -86,7 +86,7 @@ impl Sandbox {
 
     pub(super) fn net_unblock(
         &mut self,
-        writer: &Writer,
+        writer: &SandboxStore,
         packages: &mut Packages,
         package: &str,
         user: u32,
@@ -100,7 +100,7 @@ impl Sandbox {
 
     fn change_net_rule(
         &mut self,
-        writer: &Writer,
+        writer: &SandboxStore,
         uid: u32,
         target: &Target,
         change: RuleChange,

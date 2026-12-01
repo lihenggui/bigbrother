@@ -16,7 +16,7 @@ use std::collections::BTreeSet;
 
 use crate::{
     packages::{PackageVersions, Packages, app_id_of},
-    store::Writer,
+    store::SandboxStore,
     sync::lock,
 };
 
@@ -29,7 +29,7 @@ const RELEASE_LOG_INTERVAL: std::time::Duration = std::time::Duration::from_secs
 impl Sandbox {
     /// Put the apps that were sandboxed when the daemon last stopped back
     /// in. To be called once, when the daemon starts.
-    pub fn resume(&mut self, writer: &Writer, packages: &mut Packages) {
+    pub fn resume(&mut self, writer: &SandboxStore, packages: &mut Packages) {
         if packages.refresh() && !packages.is_empty() {
             self.reconcile_entries(writer, packages, None);
         }
@@ -72,7 +72,7 @@ impl Sandbox {
 
     pub fn package_list_changed(
         &mut self,
-        writer: &Writer,
+        writer: &SandboxStore,
         packages: &mut Packages,
         previous: &mut PackageVersions,
     ) {
@@ -88,7 +88,7 @@ impl Sandbox {
         self.reconcile(writer, packages, None);
     }
 
-    pub fn storage_ready(&mut self, writer: &Writer, packages: &mut Packages) {
+    pub fn storage_ready(&mut self, writer: &SandboxStore, packages: &mut Packages) {
         if !self.awaiting_storage.is_empty() {
             self.release_reassigned(writer, packages);
         }
@@ -111,7 +111,7 @@ impl Sandbox {
 
     /// Read the current package list and retire entries whose installation
     /// is gone. A verified shared UID member can continue to own the sandbox.
-    pub(crate) fn release_reassigned(&mut self, writer: &Writer, packages: &mut Packages) {
+    pub(crate) fn release_reassigned(&mut self, writer: &SandboxStore, packages: &mut Packages) {
         if !self.snapshot_read().is_empty() && packages.refresh() && !packages.is_empty() {
             self.reconcile(writer, packages, None);
         }
@@ -119,7 +119,7 @@ impl Sandbox {
 
     pub(super) fn reconcile(
         &mut self,
-        writer: &Writer,
+        writer: &SandboxStore,
         packages: &mut Packages,
         until: Option<std::time::Instant>,
     ) {
@@ -136,7 +136,7 @@ impl Sandbox {
 
     fn reconcile_entries(
         &mut self,
-        writer: &Writer,
+        writer: &SandboxStore,
         packages: &Packages,
         until: Option<std::time::Instant>,
     ) -> bool {
@@ -243,7 +243,7 @@ impl Sandbox {
 
     pub(super) fn remember_packages(
         &self,
-        writer: &Writer,
+        writer: &SandboxStore,
         entry: &Entry,
         current: &[String],
         recorded: &BTreeSet<String>,

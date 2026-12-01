@@ -97,6 +97,7 @@ internal fun JSONObject.toBbdRecorderStatus(): BbdRecorderStatus {
         coverage = meta.keys().asSequence()
             .filter { it.startsWith(COVERAGE_PREFIX) }
             .associate { it.removePrefix(COVERAGE_PREFIX) to meta.optLong(it) },
+        recordingPause = optString("recording_pause").ifEmpty { null },
     )
 }
 

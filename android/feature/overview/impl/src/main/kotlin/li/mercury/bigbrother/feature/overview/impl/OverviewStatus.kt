@@ -46,6 +46,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import li.mercury.bigbrother.core.data.repository.ModuleUpdate
 import li.mercury.bigbrother.core.model.LoadFailure
+import li.mercury.bigbrother.core.model.RecordingPause
 import li.mercury.bigbrother.core.ui.FadeThrough
 import li.mercury.bigbrother.core.ui.Message
 import li.mercury.bigbrother.core.ui.Reveal
@@ -80,6 +81,21 @@ internal fun RecorderStatusCards(state: OverviewUiState, onUpdateModule: () -> U
         RevealNotNull(update.takeIf { updateShown }) { ModuleUpdateCard(it, onUpdateModule, onStartDaemon) }
         Reveal(!pending && stopped && update != ModuleUpdate.Updating) {
             StoppedCard(state, updateFailure, onStartDaemon)
+        }
+        RevealNotNull(
+            state.recordingPause.takeIf { !pending && state.recording == true && update != ModuleUpdate.Updating },
+        ) { pause ->
+            RecorderStatusCard(
+                icon = Icons.Filled.ErrorOutline,
+                title = stringResource(R.string.status_storage_low),
+                body = stringResource(
+                    when (pause) {
+                        RecordingPause.LOW_STORAGE -> R.string.status_storage_low_body
+                        RecordingPause.STORAGE_BUSY -> R.string.status_storage_busy_body
+                    },
+                ),
+                error = true,
+            )
         }
     }
 }

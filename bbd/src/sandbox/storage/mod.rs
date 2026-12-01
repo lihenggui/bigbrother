@@ -35,7 +35,7 @@ use serde::Serialize;
 use crate::{
     dir::Dir,
     packages::user_of,
-    store::{Reader, SandboxEntry},
+    store::{SandboxEntry, SandboxReader},
 };
 
 use super::dirs::{self, SandboxDir};
@@ -86,7 +86,7 @@ pub struct StorageListing {
 
 /// CLI entrypoint for `bbd sandbox storage summary`.
 pub fn summary_command(db: &Path, user: Option<u32>, json: bool) -> anyhow::Result<()> {
-    let reader = Reader::open(db)?;
+    let reader = SandboxReader::open(db)?;
     let out = summary(&reader, user, &default_media, &Dir::is_fscrypt_locked, 0)?;
     if json {
         println!("{}", serde_json::to_string(&out)?);
@@ -142,7 +142,7 @@ pub fn list_command(
     install_id: Option<&str>,
     json: bool,
 ) -> anyhow::Result<()> {
-    let reader = Reader::open(db)?;
+    let reader = SandboxReader::open(db)?;
     let listing = list(
         &reader,
         package,
@@ -182,7 +182,7 @@ pub fn export_command(
     move_files: bool,
     json: bool,
 ) -> anyhow::Result<()> {
-    let reader = Reader::open(db)?;
+    let reader = SandboxReader::open(db)?;
     let result = export(
         &reader,
         package,
@@ -228,7 +228,7 @@ pub fn clear_command(
     selection: Selection,
     json: bool,
 ) -> anyhow::Result<()> {
-    let reader = Reader::open(db)?;
+    let reader = SandboxReader::open(db)?;
     let result = clear(
         &reader,
         package,
@@ -301,7 +301,7 @@ fn default_media(user: u32) -> PathBuf {
 }
 
 pub(crate) fn summary(
-    reader: &Reader,
+    reader: &SandboxReader,
     user_filter: Option<u32>,
     media_for: &dyn Fn(u32) -> PathBuf,
     is_locked: &dyn Fn(&Dir) -> io::Result<bool>,
@@ -398,7 +398,7 @@ fn summarize_entry(
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn list(
-    reader: &Reader,
+    reader: &SandboxReader,
     package: &str,
     user: u32,
     uid_filter: Option<u32>,
@@ -444,7 +444,7 @@ pub(crate) fn list(
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn export(
-    reader: &Reader,
+    reader: &SandboxReader,
     package: &str,
     user: u32,
     uid_filter: Option<u32>,
@@ -496,7 +496,7 @@ pub(crate) fn export(
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn clear(
-    reader: &Reader,
+    reader: &SandboxReader,
     package: &str,
     user: u32,
     uid_filter: Option<u32>,
@@ -527,7 +527,7 @@ pub(crate) fn clear(
 }
 
 fn resolve_entry(
-    reader: &Reader,
+    reader: &SandboxReader,
     package: &str,
     user: u32,
     uid_filter: Option<u32>,

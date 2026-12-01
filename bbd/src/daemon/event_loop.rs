@@ -37,7 +37,7 @@ use crate::{
     probes::dropped_events,
     proc::process_alive,
     spool::Spool,
-    store::Writer,
+    store::{SandboxStore, Writer},
     tracer::Tracer,
 };
 
@@ -80,6 +80,7 @@ pub(super) struct Recording {
     pub(super) events: KernelEvents,
     pub(super) permissions: PermissionUses,
     pub(super) net_cleared: Receiver<u32>,
+    pub(super) sandbox_store: Option<SandboxStore>,
 }
 
 impl Recording {
@@ -130,9 +131,17 @@ impl Recording {
                     None => continue,
                 },
                 _ = prune_tick.tick() => {
-                    if let Err(e) = self.tracer.writer.prune(retention_days, now()) {
+                    let current = now();
+                    if let Some(store) = self.sandbox_store.as_ref() {
+                        drain_pending_net_clears(&mut self.tracer, store);
+                    }
+                    if let Err(e) = self.tracer.writer.prune(retention_days, current) {
                         eprintln!("bbd: could not prune old records: {e:#}");
                     }
+                    if let Err(e) = self.tracer.writer.reclaim_budget(current) {
+                        eprintln!("bbd: could not reclaim storage budget: {e:#}");
+                    }
+                    self.tracer.writer.compact_if_legacy_vacuum();
                     continue;
                 }
                 // The kernel side's buffer is filling up.
@@ -155,6 +164,7 @@ impl Recording {
             &mut self.tracer,
             &mut self.permissions,
             &self.net_cleared,
+            self.sandbox_store.as_ref(),
             request.is_some(),
             now,
         )
@@ -176,6 +186,7 @@ impl Recording {
             self.permissions.ingest_initial(tracer, reading);
         }
         self.permissions.read(tracer, FlushKind::Shutdown).await;
+        drop_cleared_net(tracer, &self.net_cleared, self.sandbox_store.as_ref());
         tracer.flush(false, now())?;
         // Sensors still on when it stopped were on at least until now; the next
         // run ends them here if their apps have ended by then.
@@ -193,6 +204,7 @@ async fn flush_records(
     tracer: &mut Tracer,
     permissions: &mut PermissionUses,
     net_cleared: &Receiver<u32>,
+    sandbox_store: Option<&SandboxStore>,
     query: bool,
     now: impl Fn() -> i64,
 ) {
@@ -211,7 +223,7 @@ async fn flush_records(
         )
         .await;
     tracer.settle_sensors(SENSOR_LIST_WAIT);
-    drop_cleared_net(tracer, net_cleared);
+    drop_cleared_net(tracer, net_cleared, sandbox_store);
 
     // A failed write keeps the batch for the next attempt.
     if let Err(e) = tracer.flush(query, now()) {
@@ -221,14 +233,57 @@ async fn flush_records(
     }
 }
 
-fn drop_cleared_net(tracer: &mut Tracer, net_cleared: &Receiver<u32>) {
+fn drop_cleared_net(
+    tracer: &mut Tracer,
+    net_cleared: &Receiver<u32>,
+    sandbox_store: Option<&SandboxStore>,
+) {
     // What the sandbox cleared of an app's network is not written from
     // what was held of it.
+    let mut saw_clear = false;
     while let Ok(uid) = net_cleared.try_recv() {
+        saw_clear = true;
         if let Err(e) = tracer.writer.net_clear(uid) {
             tracer
                 .write_errors
                 .log(format_args!("bbd: could not clear network records: {e:#}"));
+        }
+    }
+    if saw_clear && let Some(store) = sandbox_store {
+        drain_pending_net_clears(tracer, store);
+    }
+}
+
+pub(super) fn drain_pending_net_clears(tracer: &mut Tracer, store: &SandboxStore) {
+    let pending = match store.pending_net_clears() {
+        Ok(rows) => rows,
+        Err(e) => {
+            tracer.write_errors.log(format_args!(
+                "bbd: could not read pending network clears: {e:#}"
+            ));
+            return;
+        }
+    };
+    for (uid, before_ts) in pending {
+        let cutoff = match store.sandbox_entry(uid) {
+            Ok(Some(entry)) if entry.enabled => Some(before_ts),
+            Ok(_) => None,
+            Err(_) => Some(before_ts),
+        };
+        match tracer.writer.net_clear_durable(uid, cutoff) {
+            Ok(true) => {}
+            Ok(false) => continue,
+            Err(e) => {
+                tracer
+                    .write_errors
+                    .log(format_args!("bbd: could not clear network records: {e:#}"));
+                continue;
+            }
+        }
+        if let Err(e) = store.complete_net_clear(uid, before_ts) {
+            tracer.write_errors.log(format_args!(
+                "bbd: could not complete network clear for uid {uid}: {e:#}"
+            ));
         }
     }
 }

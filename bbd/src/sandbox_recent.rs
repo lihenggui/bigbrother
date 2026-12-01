@@ -34,7 +34,7 @@ use crate::{
     record::Category,
     rules,
     sandbox_item::Item,
-    store::{Reader, SandboxEntry},
+    store::{Reader, SandboxEntry, SandboxReader},
     topic,
 };
 
@@ -69,8 +69,9 @@ pub struct RecentActivity {
 
 /// CLI entrypoint for `bbd sandbox recent`.
 pub fn command(db: &Path, package: &str, user: u32, since: i64, json: bool) -> anyhow::Result<()> {
+    let sandbox = SandboxReader::open(db)?;
     let reader = Reader::open(db)?;
-    let recent = query(&reader, package, user, since)?;
+    let recent = query(&sandbox, &reader, package, user, since)?;
     if json {
         println!("{}", serde_json::to_string(&recent)?);
         return Ok(());
@@ -89,20 +90,29 @@ pub fn command(db: &Path, package: &str, user: u32, since: i64, json: bool) -> a
 /// Latest recorded access timestamp per sandbox item for the active sandbox
 /// installation of `package` under `user` since `since`.
 pub fn query(
+    sandbox: &SandboxReader,
     reader: &Reader,
     package: &str,
     user: u32,
     since: i64,
 ) -> anyhow::Result<RecentActivity> {
-    let Some((entry, _)) = find_active_entry(reader, package, user)? else {
-        return Ok(RecentActivity::default());
+    reader.require_current_schema()?;
+    // Pin a single control-plane snapshot across entries, packages, and session.
+    let (entry, session_bound) = {
+        let snap = sandbox.connection().unchecked_transaction()?;
+        let Some((entry, _)) = find_active_entry(sandbox, package, user)? else {
+            snap.commit()?;
+            return Ok(RecentActivity::default());
+        };
+        let session_bound = entry
+            .created
+            .max(sandbox.sandbox_session(entry.uid)?.unwrap_or(0));
+        snap.commit()?;
+        (entry, session_bound)
     };
     // Exclude records from before or at the exact second the current Jail
     // session started (timestamps have 1s granularity, so same-second records
     // may belong to pre-Jail access or a prior owner of a recycled UID).
-    let session_bound = entry
-        .created
-        .max(reader.sandbox_session(entry.uid)?.unwrap_or(0));
     let lower = since.max(session_bound.saturating_add(1));
     let mut items = BTreeMap::new();
     if let Some(ts) = latest_storage(reader, entry.uid, lower)? {
@@ -113,7 +123,7 @@ pub fn query(
 }
 
 fn find_active_entry(
-    reader: &Reader,
+    reader: &SandboxReader,
     package: &str,
     user: u32,
 ) -> anyhow::Result<Option<(SandboxEntry, BTreeSet<String>)>> {
@@ -151,11 +161,12 @@ fn collect_non_storage(
     items: &mut BTreeMap<Item, i64>,
 ) -> anyhow::Result<()> {
     let mut stmt = reader.connection().prepare(
-        "SELECT cat, path, max(last_ts)
+        "SELECT access.cat, path.path, max(access.last_ts)
          FROM access
-         WHERE uid = ?1 AND last_ts >= ?2
-           AND cat IN ('system', 'personal', 'service', 'permission')
-         GROUP BY cat, path",
+         JOIN path ON path.id = access.path_id
+         WHERE access.uid = ?1 AND access.last_ts >= ?2
+           AND access.cat IN ('system', 'personal', 'service', 'permission')
+         GROUP BY access.cat, access.path_id",
     )?;
     let rows = stmt.query_map(params![uid, since], |r| {
         Ok((
@@ -229,6 +240,7 @@ mod tests {
     struct Fixture {
         dir: std::path::PathBuf,
         writer: Writer,
+        sandbox: crate::store::SandboxStore,
     }
 
     impl Fixture {
@@ -239,12 +251,26 @@ mod tests {
             ));
             let _ = std::fs::remove_dir_all(&dir);
             std::fs::create_dir_all(&dir).unwrap();
-            let writer = Writer::open(&dir.join("bb.db")).unwrap();
-            Self { dir, writer }
+            let db = dir.join("bb.db");
+            let writer = Writer::open(&db).unwrap();
+            let sandbox = crate::store::SandboxStore::open(&db).unwrap();
+            Self {
+                dir,
+                writer,
+                sandbox,
+            }
         }
 
-        fn reader(&self) -> Reader {
-            Reader::open(&self.dir.join("bb.db")).unwrap()
+        fn query(&self, package: &str, user: u32, since: i64) -> RecentActivity {
+            let db = self.dir.join("bb.db");
+            query(
+                &SandboxReader::open(&db).unwrap(),
+                &Reader::open(&db).unwrap(),
+                package,
+                user,
+                since,
+            )
+            .unwrap()
         }
 
         fn add_sandbox(&self, uid: u32, package: &str, created: i64, packages: &[&str]) {
@@ -260,7 +286,7 @@ mod tests {
             packages: &[&str],
         ) {
             let owned: Vec<String> = packages.iter().map(|p| (*p).into()).collect();
-            self.writer
+            self.sandbox
                 .commit_sandbox_enable(
                     &SandboxEntry {
                         uid,
@@ -319,7 +345,7 @@ mod tests {
             );
         }
 
-        let recent = query(&f.reader(), "com.example.social", 0, 1000).unwrap();
+        let recent = f.query("com.example.social", 0, 1000);
         assert_eq!(recent.items.get(&Item::Camera), Some(&1100));
         assert_eq!(recent.items.get(&Item::Storage), Some(&1799));
     }
@@ -358,7 +384,7 @@ mod tests {
             2050,
         );
 
-        let recent = query(&f.reader(), "com.example.shared", 0, 1000).unwrap();
+        let recent = f.query("com.example.shared", 0, 1000);
         assert_eq!(recent.items.len(), 1);
         assert_eq!(recent.items.get(&Item::NearbyDevices), Some(&2050));
     }
@@ -403,7 +429,7 @@ mod tests {
             1130,
         );
 
-        let recent = query(&f.reader(), "com.example.app", 0, 1000).unwrap();
+        let recent = f.query("com.example.app", 0, 1000);
         assert_eq!(recent.items.get(&Item::BodySensors), Some(&1120));
         assert_eq!(recent.items.get(&Item::ClipboardAccounts), Some(&1130));
         assert_eq!(recent.items.len(), 2);
@@ -487,7 +513,7 @@ mod tests {
             f.record(10100, "com.example.app", cat, path, ts);
         }
 
-        let recent = query(&f.reader(), "com.example.app", 0, 1000).unwrap();
+        let recent = f.query("com.example.app", 0, 1000);
         for (_, _, ts, item) in cases {
             assert_eq!(recent.items.get(&item), Some(&ts), "{item:?}");
         }
@@ -514,7 +540,7 @@ mod tests {
         );
         f.add_sandbox_session(10100, "com.example.app", 1000, 1700, &["com.example.app"]);
 
-        let recent = query(&f.reader(), "com.example.app", 0, 1000).unwrap();
+        let recent = f.query("com.example.app", 0, 1000);
         assert!(recent.items.is_empty());
 
         // Activity after the current session began is shown.
@@ -525,7 +551,7 @@ mod tests {
             "appop:android:camera",
             1750,
         );
-        let recent = query(&f.reader(), "com.example.app", 0, 1000).unwrap();
+        let recent = f.query("com.example.app", 0, 1000);
         assert_eq!(recent.items.get(&Item::Camera), Some(&1750));
     }
 
@@ -550,7 +576,7 @@ mod tests {
             1250,
         );
 
-        let recent = query(&f.reader(), "com.example.new", 0, 1000).unwrap();
+        let recent = f.query("com.example.new", 0, 1000);
         assert_eq!(recent.items.get(&Item::Camera), Some(&1250));
     }
 
@@ -560,7 +586,7 @@ mod tests {
         f.add_sandbox(10100, "com.example.app", 1000, &["com.example.app"]);
         // Shell root check is not filtered by Installed apps.
         f.record(10100, "com.example.app", Category::Command, "exec:su", 1100);
-        let recent = query(&f.reader(), "com.example.app", 0, 1000).unwrap();
+        let recent = f.query("com.example.app", 0, 1000);
         assert!(recent.items.is_empty());
 
         // Binder package lookup targeting a root manager is covered by Installed apps.
@@ -571,7 +597,7 @@ mod tests {
             "binder:android.content.pm.IPackageManager/getPackageInfo#com.topjohnwu.magisk",
             1200,
         );
-        let recent = query(&f.reader(), "com.example.app", 0, 1000).unwrap();
+        let recent = f.query("com.example.app", 0, 1000);
         assert_eq!(recent.items.get(&Item::InstalledApps), Some(&1200));
     }
 }

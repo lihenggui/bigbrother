@@ -36,6 +36,9 @@
 
     <string name="status_stopped">記録停止中</string>
     <string name="daemon_stopped">その間のアクセスは記録されません。</string>
+    <string name="status_storage_low">記録を一時停止中</string>
+    <string name="status_storage_low_body">ストレージの空き容量が不足しています。空き容量を確保すると記録が再開されます。</string>
+    <string name="status_storage_busy_body">現在新しい記録を書き込めません。空き容量が確保されると記録は自動的に再開されます。</string>
     <string name="daemon_starting">記録を開始しています…</string>
     <string name="start_daemon">記録を開始</string>
     <string name="install_module">記録をセットアップ</string>

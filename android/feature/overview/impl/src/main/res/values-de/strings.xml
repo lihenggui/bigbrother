@@ -41,6 +41,9 @@
 
     <string name="status_stopped">Aufzeichnung gestoppt</string>
     <string name="daemon_stopped">Zwischenzeitliche Zugriffe werden nicht erfasst.</string>
+    <string name="status_storage_low">Aufzeichnung pausiert</string>
+    <string name="status_storage_low_body">Der Speicher ist fast voll. Geben Sie Speicherplatz frei, um die Aufzeichnung fortzusetzen.</string>
+    <string name="status_storage_busy_body">Neue Einträge können derzeit nicht geschrieben werden. Die Aufzeichnung wird automatisch fortgesetzt, sobald Platz verfügbar ist.</string>
     <string name="daemon_starting">Aufzeichnung wird gestartet…</string>
     <string name="start_daemon">Aufzeichnung starten</string>
     <string name="install_module">Aufnahme einrichten</string>

@@ -25,7 +25,7 @@ use crate::{
         target::Target,
     },
     sandbox_item::Item,
-    store::Writer,
+    store::SandboxStore,
     sync::lock,
 };
 
@@ -40,7 +40,7 @@ impl Sandbox {
     }
 
     /// Every entry, enabled or not.
-    pub(super) fn list(&self, writer: &Writer) -> anyhow::Result<Listed> {
+    pub(super) fn list(&self, writer: &SandboxStore) -> anyhow::Result<Listed> {
         let global = self.global_read();
         let status = self.status();
         let (rules, recording) = (writer.net_rule_counts()?, writer.net_recording()?);

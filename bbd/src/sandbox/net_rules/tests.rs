@@ -84,7 +84,7 @@ fn sandbox_with_network(f: &mut Fixture) -> (Sandbox, Rc<RefCell<RefreshState>>)
     let mut sandbox = f.sandbox();
     let state = Rc::new(RefCell::new(RefreshState::default()));
     sandbox.add_effect(Box::new(NetworkEffect {
-        db: f.dir.join("bb.db"),
+        db: crate::store::sandbox_path(&f.dir.join("bb.db")),
         book: sandbox.book(),
         state: state.clone(),
     }));
@@ -94,7 +94,7 @@ fn sandbox_with_network(f: &mut Fixture) -> (Sandbox, Rc<RefCell<RefreshState>>)
     (sandbox, state)
 }
 
-fn block(sandbox: &mut Sandbox, writer: &Writer) -> anyhow::Result<()> {
+fn block(sandbox: &mut Sandbox, writer: &SandboxStore) -> anyhow::Result<()> {
     sandbox.change_net_rule(
         writer,
         UID,
@@ -106,7 +106,7 @@ fn block(sandbox: &mut Sandbox, writer: &Writer) -> anyhow::Result<()> {
     )
 }
 
-fn unblock(sandbox: &mut Sandbox, writer: &Writer) -> anyhow::Result<()> {
+fn unblock(sandbox: &mut Sandbox, writer: &SandboxStore) -> anyhow::Result<()> {
     sandbox.change_net_rule(
         writer,
         UID,
@@ -156,7 +156,7 @@ fn failed_restoration_retries_the_committed_policy_until_it_succeeds() {
     let (mut sandbox, state) = sandbox_with_network(&mut f);
     block(&mut sandbox, &f.writer).unwrap();
     let existing = f.writer.net_rules().unwrap();
-    let db = Connection::open(f.dir.join("bb.db")).unwrap();
+    let db = Connection::open(crate::store::sandbox_path(&f.dir.join("bb.db"))).unwrap();
     db.execute_batch(
         "CREATE TRIGGER reject_unblock BEFORE DELETE ON net_rule
          BEGIN SELECT RAISE(ABORT, 'injected commit failure'); END;",

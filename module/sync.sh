@@ -39,7 +39,6 @@ done
 rm -f "$NEXT/bin/bbd" "$NEXT/helper.apk"
 unzip -p "$APK" "$DAEMON" > "$NEXT/bin/bbd" && [ -s "$NEXT/bin/bbd" ] || exit 1
 chmod 755 "$NEXT/bin/bbd"
-"$NEXT/bin/bbd" module-check-db
 if ! unzip -p "$APK" helper.apk > "$NEXT/helper.apk" || [ ! -s "$NEXT/helper.apk" ]; then
     echo "Failed to extract helper.apk" >&2
     exit 1
@@ -58,6 +57,9 @@ else
     mv "$STAGED/previous" "$BACKUP"
 fi
 sync
+# Verify database compatibility and upgrade scratch space after all staging
+# copies are written, before stopping the live daemon.
+"$NEXT/bin/bbd" module-check-db
 [ ! -e "$MODDIR/remove" ] && [ ! -e "$MODDIR/disable" ] || exit 1
 "$NEXT/bin/bbd" module-stop "$MODDIR"
 if ! "$NEXT/bin/bbd" module-exchange "$NEXT" "$MODDIR"; then

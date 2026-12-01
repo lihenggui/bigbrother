@@ -49,6 +49,12 @@
     <string name="status_stopped">Recording stopped</string>
     <!-- Security: Access while recording is stopped will be absent from the records. -->
     <string name="daemon_stopped">Access in the meantime is not recorded.</string>
+    <!-- Security: Recording is paused because device storage is nearly full. -->
+    <string name="status_storage_low">Recording paused</string>
+    <!-- Security: New records cannot be written until space is freed. -->
+    <string name="status_storage_low_body">Storage is nearly full. Free up space to resume recording.</string>
+    <!-- Security: New records could not be written right now because the database could not reclaim room. -->
+    <string name="status_storage_busy_body">New records could not be written right now. Recording resumes automatically when space is available.</string>
     <!-- Security: The recording process is still starting. -->
     <string name="daemon_starting">Starting recording…</string>
     <!-- Start the already installed recording module. -->

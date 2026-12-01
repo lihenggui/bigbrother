@@ -94,12 +94,23 @@ daemon loop build on the lower layers, with the CLI at the top.
 
 ## Database
 
-- SQLite at `/data/adb/big_brother/bb.db`, records kept 30 days.
-- The schema is in `src/store/schema.rs`, at `SCHEMA_VERSION`. Change both when
-  the layout changes. The daemon creates the current schema in an empty
-  database. The daemon and query commands reject incompatible versions so
-  the database and its saved grants stay on disk. Add a migration when a
-  schema change affects a supported release (see CONTRIBUTING.md).
+- Telemetry SQLite at `/data/adb/big_brother/bb.db` (`synchronous = NORMAL`,
+  WAL), records kept 30 days and bounded within the telemetry byte budget by
+  FIFO eviction (oldest per-second events first, then oldest hourly aggregates)
+  so recording does not stall when the budget is reached.
+- Control-plane SQLite at `/data/adb/big_brother/sandbox.db`
+  (`synchronous = FULL`, WAL, no telemetry cap or eviction) holds Jail
+  configuration, saved grants, AppOps undo journals, retired installs, and
+  network rules so Jail writes and offline recovery stay isolated from
+  telemetry growth, WAL pinning and compaction.
+- The telemetry schema is in `src/store/schema.rs` (`SCHEMA_VERSION`) and the
+  control-plane schema is in `src/store/sandbox_schema.rs`
+  (`SANDBOX_SCHEMA_VERSION`). Change the version when a layout changes. The
+  daemon creates the current schema in an empty database and atomically splits
+  legacy v0.3.0+ control-plane tables into `sandbox.db` before migrating
+  `bb.db`. The daemon and query commands reject incompatible versions so the
+  databases and saved grants stay on disk. Add a migration when a schema change
+  affects a supported release (see CONTRIBUTING.md).
 
 ## Power and performance
 

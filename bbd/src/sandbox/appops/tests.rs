@@ -246,7 +246,7 @@ fn original_app_ops_and_permission_flags_are_committed_before_set() {
     use crate::{
         packages::Packages,
         sandbox::Sandbox,
-        store::{Reader, Writer},
+        store::{SandboxReader, SandboxStore},
     };
 
     let dir = std::env::temp_dir().join(format!("bbd-appops-capture-{}", std::process::id()));
@@ -259,7 +259,7 @@ fn original_app_ops_and_permission_flags_are_committed_before_set() {
     .unwrap();
     let mut packages = Packages::new(list.to_str().unwrap());
     let db = dir.join("bb.db");
-    let writer = Writer::open(&db).unwrap();
+    let writer = SandboxStore::open(&db).unwrap();
     writer
         .put_sandbox_global(&[("location", "coarse")])
         .unwrap();
@@ -272,7 +272,7 @@ fn original_app_ops_and_permission_flags_are_committed_before_set() {
         None,
     )
     .unwrap();
-    let fault = rusqlite::Connection::open(&db).unwrap();
+    let fault = rusqlite::Connection::open(crate::store::sandbox_path(&db)).unwrap();
     fault
         .execute_batch(
             "CREATE TRIGGER fail_enable BEFORE INSERT ON sandbox_appops_undo
@@ -298,7 +298,7 @@ fn original_app_ops_and_permission_flags_are_committed_before_set() {
     let witness = db.clone();
     let (input, sent) = stand_in(&shared, move |_, uid| {
         // Open a new connection as a restarted daemon would see it.
-        let reader = Reader::open(&witness).unwrap();
+        let reader = SandboxReader::open(&witness).unwrap();
         assert!(reader.sandbox_entries().unwrap().is_empty());
         let journal = reader.appops_undo().unwrap();
         assert_eq!(journal.len(), 1);

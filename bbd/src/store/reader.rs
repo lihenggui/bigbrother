@@ -20,7 +20,7 @@ use serde::Serialize;
 
 use crate::record::{Mode, is_high_rate};
 
-use super::schema::has_schema;
+use super::schema::{has_schema, require_current_schema};
 
 /// Most entries returned for one path's history.
 const HISTORY_LIMIT: u32 = 2000;
@@ -75,7 +75,7 @@ pub struct Reader {
 }
 
 impl Reader {
-    /// Query commands require the same database layout as the daemon.
+    /// Open the telemetry database (`bb.db`) read-only.
     pub fn open(path: &Path) -> anyhow::Result<Self> {
         let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
             .with_context(|| format!("opening {} (has the daemon run yet?)", path.display()))?;
@@ -88,14 +88,19 @@ impl Reader {
         Ok(Self { conn })
     }
 
-    /// Reports use the same read-only, schema-checked connection.
+    /// Reports use the read-only, schema-checked telemetry connection.
     pub(crate) fn connection(&self) -> &Connection {
         &self.conn
     }
 
+    /// Require `SCHEMA_VERSION` before running queries that depend on v16 columns.
+    pub(crate) fn require_current_schema(&self) -> anyhow::Result<()> {
+        require_current_schema(&self.conn)
+    }
+
     /// When one app touched one path, most recent first.
     pub fn history(&self, uid: u32, path: &str, since: i64) -> anyhow::Result<Vec<HistoryRow>> {
-        let mut stmt = self.conn.prepare(
+        let mut stmt = self.connection().prepare(
             "SELECT e.ts, e.mode, e.ok, e.fail
              FROM event e JOIN path p ON p.id = e.path_id
              WHERE e.uid = ?1 AND p.path = ?2 AND e.ts >= ?3
@@ -141,7 +146,7 @@ impl Reader {
     /// The periods one app had sensors on that overlap the time from
     /// `since`, most recent start first.
     pub fn sensor_sessions(&self, uid: u32, since: i64) -> anyhow::Result<Vec<SensorSessionRow>> {
-        let mut stmt = self.conn.prepare(
+        let mut stmt = self.connection().prepare(
             "SELECT sensor, continuous, period_ns, start_ts, end_ts FROM sensor_session
              WHERE uid = ?1 AND (end_ts IS NULL OR end_ts >= ?2)
              ORDER BY start_ts DESC, sensor
@@ -164,15 +169,15 @@ impl Reader {
     }
 
     pub fn stats(&self) -> anyhow::Result<Stats> {
-        let (rows, apps, oldest_ts, newest_ts) = self.conn.query_row(
+        let (rows, apps, oldest_ts, newest_ts) = self.connection().query_row(
             "SELECT count(*), count(DISTINCT uid), min(first_ts), max(last_ts) FROM access",
             [],
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
         )?;
-        let mut stmt = self.conn.prepare(
+        let mut stmt = self.connection().prepare(
             "SELECT key, value FROM meta
-             WHERE key NOT LIKE 'sandbox_session:%'
-               AND key NOT LIKE 'sandbox_auto_added:%'",
+             WHERE key NOT GLOB 'sandbox_session:*'
+               AND key NOT GLOB 'sandbox_auto_added:*'",
         )?;
         let meta = stmt
             .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
@@ -342,7 +347,8 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let db = dir.join("bb.db");
         let mut w = Writer::open(&db).unwrap();
-        w.commit_sandbox_enable(
+        let sb = crate::store::SandboxStore::open(&db).unwrap();
+        sb.commit_sandbox_enable(
             &crate::store::SandboxEntry {
                 uid: 10230,
                 package: "com.example.new".into(),

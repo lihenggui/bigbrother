@@ -74,7 +74,7 @@ use super::{
 use crate::{
     helper::{Guard, Pipe},
     log::{Limited, Policy, SANDBOX_INTERVAL},
-    store::{AppOpsUndo, Writer},
+    store::{AppOpsUndo, SandboxStore},
 };
 
 mod protocol;
@@ -498,7 +498,7 @@ impl Effect for AppOps {
         true
     }
 
-    fn restore_preimage(&mut self, undo: &AppOpsUndo, writer: &Writer) -> anyhow::Result<()> {
+    fn restore_preimage(&mut self, undo: &AppOpsUndo, writer: &SandboxStore) -> anyhow::Result<()> {
         const RECOVERY_ATTEMPTS: u32 = 3;
         self.shared.bind(undo.uid, &undo.package, &undo.install_id);
         let answer = if undo.attempts < RECOVERY_ATTEMPTS {

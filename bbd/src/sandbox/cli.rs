@@ -32,7 +32,7 @@ use super::{
 /// which may run before the daemon has started, or after it failed to take
 /// every app out.
 pub fn restore_lines(db: &Path) -> anyhow::Result<Vec<String>> {
-    let reader = crate::store::Reader::open(db)?;
+    let reader = crate::store::SandboxReader::open(db)?;
     let global = Settings::parse(&reader.sandbox_global()?);
     let mut pending: BTreeMap<_, _> = reader
         .appops_undo()?

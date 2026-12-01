@@ -64,7 +64,7 @@ use super::{
     items_of,
     names::{NETD as SOCKET, RELAY_SOCKET, Serving, SocketId, socket_id},
 };
-use crate::{proc::Process, store::Reader};
+use crate::{proc::Process, store::SandboxReader};
 
 /// What is mounted over the socket: there in every namespace, of the same
 /// filesystem as the socket, and nothing can be connected to it.
@@ -236,10 +236,16 @@ pub(super) fn optional_cover(items: &Settings, has_name_rules: bool) -> bool {
     !items.network_refused() && !has_name_rules
 }
 
+fn has_sandbox_policy(db: &Path) -> anyhow::Result<bool> {
+    let sb = crate::store::sandbox_path(db);
+    Ok(sb.try_exists().context("checking for sandbox policy")?
+        || db.try_exists().context("checking for sandbox policy")?)
+}
+
 /// Recover DNS after the supervisor has reaped the daemon. Only the
 /// committed policies can still require a resolver cover.
 pub fn detach_recording_covers(db: &Path) -> anyhow::Result<()> {
-    if !db.try_exists().context("checking for sandbox policy")? {
+    if !has_sandbox_policy(db)? {
         return Ok(());
     }
     let entries = offline_recording_covers(db).map_err(|_| {
@@ -251,10 +257,10 @@ pub fn detach_recording_covers(db: &Path) -> anyhow::Result<()> {
 /// The daemon is stopped before uninstall. Include disabled entries because
 /// a failed release may have left a cover in a running process.
 pub fn detach_all_covers(db: &Path) -> anyhow::Result<()> {
-    if !db.try_exists().context("checking for sandbox policy")? {
+    if !has_sandbox_policy(db)? {
         return Ok(());
     }
-    let entries = Reader::open(db)
+    let entries = SandboxReader::open(db)
         .and_then(|reader| reader.sandbox_entries())
         .map_err(|_| anyhow::anyhow!("cannot read sandbox policy for resolver cleanup"))?;
     change(
@@ -267,7 +273,7 @@ pub fn detach_all_covers(db: &Path) -> anyhow::Result<()> {
 }
 
 fn offline_recording_covers(db: &Path) -> anyhow::Result<Vec<Entry>> {
-    let reader = Reader::open(db)?;
+    let reader = SandboxReader::open(db)?;
     let global = Settings::parse(&reader.sandbox_global()?);
     let protected = reader.net_uids_with_non_address_rules()?;
     Ok(reader

@@ -20,7 +20,7 @@ use std::{
 };
 
 use super::{scan::FileKind, *};
-use crate::store::{Reader, SandboxEntry, Writer};
+use crate::store::{SandboxEntry, SandboxReader, SandboxStore};
 
 struct StorageFixture {
     dir: PathBuf,
@@ -38,7 +38,7 @@ impl StorageFixture {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         let db = dir.join("bb.db");
-        let _ = Writer::open(&db).unwrap();
+        let _ = SandboxStore::open(&db).unwrap();
         let (uid, gid) = unsafe { (libc::getuid(), libc::getgid()) };
         Self { dir, db, uid, gid }
     }
@@ -50,7 +50,7 @@ impl StorageFixture {
     }
 
     fn add_entry(&self, package: &str, enabled: bool, install_id: &str) -> PathBuf {
-        let writer = Writer::open(&self.db).unwrap();
+        let writer = SandboxStore::open(&self.db).unwrap();
         let entry = SandboxEntry {
             uid: self.uid,
             package: package.into(),
@@ -85,8 +85,8 @@ impl StorageFixture {
         media.join(hidden).join(generation)
     }
 
-    fn reader(&self) -> Reader {
-        Reader::open(&self.db).unwrap()
+    fn reader(&self) -> SandboxReader {
+        SandboxReader::open(&self.db).unwrap()
     }
 
     fn media_fn(&self) -> impl Fn(u32) -> PathBuf + '_ {
@@ -629,7 +629,7 @@ fn reports_truncation_on_depth_and_wide_directory_budget() {
 #[test]
 fn distinguishes_locked_storage_from_absent_sandbox_directory() {
     let f = StorageFixture::new("locked-vs-absent");
-    let writer = Writer::open(&f.db).unwrap();
+    let writer = SandboxStore::open(&f.db).unwrap();
     writer
         .put_sandbox(&SandboxEntry {
             uid: f.uid,
@@ -763,7 +763,7 @@ fn uid_filter_targets_exact_sandbox_when_package_reinstalled_under_new_uid() {
 
     // Simulate a newer enabled installation of the same package under a different UID.
     let new_uid = f.uid + 1;
-    let writer = Writer::open(&f.db).unwrap();
+    let writer = SandboxStore::open(&f.db).unwrap();
     writer
         .put_sandbox(&SandboxEntry {
             uid: new_uid,

@@ -39,7 +39,7 @@ use crate::{
     proc::{process_alive, uid_of_pid},
     sandbox::appops::AppOps,
     selftest, sensors,
-    store::Writer,
+    store::{SandboxStore, Writer},
     tracer::Tracer,
 };
 
@@ -89,11 +89,20 @@ pub struct Options<'a> {
 }
 
 pub async fn run(opts: Options<'_>) -> anyhow::Result<()> {
-    let writer = Writer::open(opts.db)?;
-    let pruned = writer.prune(opts.retention_days, now())?;
-    writer.forget_system_paths(|path| crate::rules::topic_of(path).is_some())?;
+    // Initialize `sandbox.db` before `bb.db` when Jail is enabled so an
+    // interrupted first startup never leaves a v16 `bb.db` without `sandbox.db`.
+    let sandbox_store = if opts.sandbox {
+        SandboxStore::open(opts.db)
+            .inspect_err(|e| eprintln!("bbd: warning: could not open sandbox store: {e:#}"))
+            .ok()
+    } else {
+        None
+    };
+    let (writer, pruned) = prepare_database(opts.db, opts.retention_days)?;
     let sensors = adopt_sensor_sessions(&writer)?;
-    writer.set_meta("started_at", now())?;
+    if let Err(e) = writer.set_meta("started_at", now()) {
+        eprintln!("bbd: could not record startup time: {e:#}");
+    }
 
     // Held for the daemon's lifetime: timing stays on while this fd is open.
     let _stats = if opts.profile {
@@ -137,6 +146,9 @@ pub async fn run(opts: Options<'_>) -> anyhow::Result<()> {
     run_probe_selfcheck(&mut tracer, &mut events, &probes)?;
     watch_fixed_services(&mut tracer, binder.watch.as_mut());
     let (sandbox, net_cleared) = sandbox_host::start(&opts, &mut probes, &mut tracer, appops);
+    if let Some(store) = sandbox_store.as_ref() {
+        event_loop::drain_pending_net_clears(&mut tracer, store);
+    }
 
     // Queries ask for what is held to be written first (see `control`).
     let requests = match control::listen(opts.db) {
@@ -151,12 +163,41 @@ pub async fn run(opts: Options<'_>) -> anyhow::Result<()> {
         events,
         permissions,
         net_cleared,
+        sandbox_store,
     };
     let outcome = recording
         .run_loop(requests.as_ref(), opts.retention_days, &mut binder)
         .await;
     let stopped = shutdown(&opts, &probes, &mut binder, sandbox, &mut recording).await;
     outcome.and(stopped)
+}
+
+/// Open the database and run startup telemetry maintenance without letting
+/// optional cleanup block Jail startup.
+fn prepare_database(db: &Path, retention_days: u32) -> anyhow::Result<(Writer, usize)> {
+    let mut writer = Writer::open(db)?;
+    let current = now();
+    let pruned = match writer.prune(retention_days, current) {
+        Ok(pruned) => pruned,
+        Err(e) => {
+            eprintln!("bbd: could not prune old records at startup: {e:#}");
+            0
+        }
+    };
+    match writer.reclaim_budget(current) {
+        Ok(evicted) if evicted > 0 => {
+            eprintln!("bbd: evicted {evicted} oldest records to stay within storage budget");
+        }
+        Ok(_) => {}
+        Err(e) => eprintln!("bbd: could not reclaim storage budget at startup: {e:#}"),
+    }
+    if let Err(e) = writer.forget_system_paths(|path| crate::rules::topic_of(path).is_some()) {
+        eprintln!("bbd: could not forget dropped system paths at startup: {e:#}");
+    }
+    if let Err(e) = writer.refresh_storage_status() {
+        eprintln!("bbd: could not refresh storage status at startup: {e:#}");
+    }
+    Ok((writer, pruned))
 }
 
 fn adopt_sensor_sessions(writer: &Writer) -> anyhow::Result<sensors::Sensors> {

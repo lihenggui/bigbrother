@@ -25,7 +25,7 @@ use bb_common::{FIRST_APPLICATION_UID, PER_USER_RANGE};
 use crate::{
     control::{self, Request},
     packages::{Packages, app_id_of, user_of},
-    store::{AppOpsUndo, Writer},
+    store::{AppOpsUndo, SandboxStore},
     sync::{lock, read, write},
 };
 
@@ -111,7 +111,7 @@ impl Sandbox {
     /// apps enabled and disabled from now on. The snapshot holds the enabled
     /// entries.
     pub fn load(
-        writer: &Writer,
+        writer: &SandboxStore,
         effects: Vec<Box<dyn Effect>>,
         user_data: Option<&Path>,
     ) -> anyhow::Result<Self> {
@@ -198,7 +198,7 @@ impl Sandbox {
     /// Keep in the entries, and write, what the effects found changed by
     /// the user while the apps were sandboxed (`Effect::found`). Commands
     /// also give the effects a chance to save these before restoring grants.
-    pub fn keep_found(&mut self, writer: &Writer) {
+    pub fn keep_found(&mut self, writer: &SandboxStore) {
         let pending = std::mem::take(&mut self.unsaved_permissions);
         let to_write: Vec<_> = {
             let mut entries = write(&self.snapshot);
@@ -234,7 +234,7 @@ impl Sandbox {
     }
 
     /// Answer a request line from `bbd.ctl`.
-    pub fn answer(&mut self, line: &str, writer: &Writer, packages: &mut Packages) -> String {
+    pub fn answer(&mut self, line: &str, writer: &SandboxStore, packages: &mut Packages) -> String {
         let request = match Request::parse(line) {
             Ok(request) => request,
             Err(e) => return control::failure(&e),
@@ -306,7 +306,7 @@ impl Sandbox {
                 .net_unblock(writer, packages, &package, user, &target)
                 .map(control::success),
             Request::NetClear { package, user } => uid_of(packages, &package, user)
-                .and_then(|uid| writer.net_clear(uid))
+                .and_then(|uid| writer.request_net_clear(uid, crate::clock::now()))
                 .map(|deleted| control::success(serde_json::json!({"deleted": deleted}))),
         };
         self.note_recording(writer);
@@ -317,7 +317,7 @@ impl Sandbox {
     /// with every package that shares its uid.
     pub fn enable(
         &mut self,
-        writer: &Writer,
+        writer: &SandboxStore,
         packages: &mut Packages,
         package: &str,
         user: u32,
@@ -331,7 +331,7 @@ impl Sandbox {
 
     pub(super) fn enable_uid(
         &mut self,
-        writer: &Writer,
+        writer: &SandboxStore,
         packages: &Packages,
         package: &str,
         uid: u32,
@@ -438,7 +438,7 @@ impl Sandbox {
         Ok(())
     }
 
-    fn retry_appops(&mut self, writer: &Writer, uid: u32) {
+    fn retry_appops(&mut self, writer: &SandboxStore, uid: u32) {
         if self.appops_undo.contains_key(&uid) {
             match writer.retry_appops_recovery(uid) {
                 Ok(()) => self.next_recovery = Some(Instant::now()),
@@ -462,7 +462,7 @@ impl Sandbox {
         }
     }
 
-    pub fn recover_appops(&mut self, writer: &Writer, packages: &mut Packages) {
+    pub fn recover_appops(&mut self, writer: &SandboxStore, packages: &mut Packages) {
         self.next_recovery = None;
         if self.appops_undo.is_empty() {
             return;
@@ -513,7 +513,7 @@ impl Sandbox {
 
     fn recover_appops_entry(
         &mut self,
-        writer: &Writer,
+        writer: &SandboxStore,
         packages: &Packages,
         undo: &AppOpsUndo,
     ) -> anyhow::Result<()> {
@@ -566,7 +566,7 @@ impl Sandbox {
     #[cfg(test)]
     pub fn disable(
         &mut self,
-        writer: &Writer,
+        writer: &SandboxStore,
         packages: &mut Packages,
         package: &str,
         user: u32,
@@ -578,7 +578,7 @@ impl Sandbox {
     /// expected UID and installation ID (when supplied).
     pub fn disable_matching(
         &mut self,
-        writer: &Writer,
+        writer: &SandboxStore,
         packages: &mut Packages,
         package: &str,
         user: u32,
@@ -605,7 +605,7 @@ impl Sandbox {
 
     fn disable_uid(
         &mut self,
-        writer: &Writer,
+        writer: &SandboxStore,
         uid: u32,
         sharing: &[String],
     ) -> anyhow::Result<Disabled> {
@@ -628,7 +628,7 @@ impl Sandbox {
     }
 
     /// Take every app out of the sandbox, going on past one that cannot be.
-    pub fn disable_all(&mut self, writer: &Writer) -> DisabledAll {
+    pub fn disable_all(&mut self, writer: &SandboxStore) -> DisabledAll {
         let mut uids: Vec<u32> = self.snapshot_read().keys().copied().collect();
         uids.sort_unstable();
         let mut answer = DisabledAll {
@@ -729,7 +729,7 @@ impl Sandbox {
     /// uninstalled while it was sandboxed, the uid of its entry.
     pub(super) fn uid_of_entry(
         &self,
-        writer: &Writer,
+        writer: &SandboxStore,
         packages: &mut Packages,
         package: &str,
         user: u32,

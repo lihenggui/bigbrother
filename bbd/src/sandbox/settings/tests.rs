@@ -51,7 +51,7 @@ impl Effect for Witness {
         _: &Settings,
         _: &Settings,
     ) -> anyhow::Result<()> {
-        let written = Writer::open(&self.db)?;
+        let written = SandboxStore::open(&self.db)?;
         let row = written.sandbox_entry(entry.uid)?.context("no row")?;
         let global = Settings::parse(&written.sandbox_global()?);
         self.seen.borrow_mut().push(items_of(&row, &global));
@@ -371,7 +371,7 @@ fn watch_camera_updates(f: &mut Fixture) -> (Sandbox, Rc<RefCell<Vec<CameraUpdat
             .enable(&f.writer, &mut f.packages, package, 0, 1000)
             .unwrap();
     }
-    rusqlite::Connection::open(f.dir.join("bb.db"))
+    rusqlite::Connection::open(crate::store::sandbox_path(&f.dir.join("bb.db")))
         .unwrap()
         .execute_batch(
             "CREATE TRIGGER fail_saving_camera BEFORE UPDATE OF saved_ops ON sandbox
@@ -453,7 +453,8 @@ fn sandbox_with_foreground_location(f: &mut Fixture) -> Sandbox {
 }
 
 fn reject_global_commit(f: &Fixture) -> rusqlite::Connection {
-    let fault = rusqlite::Connection::open(f.dir.join("bb.db")).unwrap();
+    let fault =
+        rusqlite::Connection::open(crate::store::sandbox_path(&f.dir.join("bb.db"))).unwrap();
     fault
         .execute_batch(
             "CREATE TRIGGER fail_global BEFORE INSERT ON sandbox_global
@@ -463,7 +464,7 @@ fn reject_global_commit(f: &Fixture) -> rusqlite::Connection {
     fault
 }
 
-fn assert_foreground_location_unchanged(writer: &Writer, before: &[Entry]) {
+fn assert_foreground_location_unchanged(writer: &SandboxStore, before: &[Entry]) {
     assert_eq!(writer.sandbox_global().unwrap(), "location=foreground");
     assert_eq!(writer.sandbox_entries().unwrap(), before);
 }

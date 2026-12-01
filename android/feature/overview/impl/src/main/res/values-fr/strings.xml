@@ -47,6 +47,9 @@
 
     <string name="status_stopped">L\'enregistrement s\'est arrêté</string>
     <string name="daemon_stopped">Entre-temps, l\'accès n\'est pas enregistré.</string>
+    <string name="status_storage_low">Enregistrement en pause</string>
+    <string name="status_storage_low_body">Le stockage est presque plein. Libérez de l\'espace pour reprendre l\'enregistrement.</string>
+    <string name="status_storage_busy_body">Impossible d\'écrire de nouveaux enregistrements pour le moment. L\'enregistrement reprendra automatiquement dès que de l\'espace sera disponible.</string>
     <string name="daemon_starting">Démarrage de l\'enregistrement…</string>
     <string name="start_daemon">Commencer l\'enregistrement</string>
     <string name="install_module">Configurer l\'enregistrement</string>

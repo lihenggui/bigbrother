@@ -23,6 +23,7 @@ import li.mercury.bigbrother.core.model.AppSummary
 import li.mercury.bigbrother.core.model.Category
 import li.mercury.bigbrother.core.model.PathMatch
 import li.mercury.bigbrother.core.model.RecorderStatus
+import li.mercury.bigbrother.core.model.RecordingPause
 import li.mercury.bigbrother.core.model.SensorSession
 import li.mercury.bigbrother.core.model.SubjectCount
 import li.mercury.bigbrother.core.model.TimelineEntry
@@ -182,12 +183,18 @@ internal fun BbdSubjectCount.asExternalModel(): SubjectCount = SubjectCount(
 internal data class BbdRecorderStatus(
     val daemonRunning: Boolean,
     val coverage: Map<String, Long>,
+    val recordingPause: String? = null,
 )
 
 internal fun BbdRecorderStatus.asExternalModel(): RecorderStatus = RecorderStatus(
     recording = daemonRunning,
     // Only a definite zero indicates a kind the daemon cannot record.
     unavailable = coverage.filterValues { it == 0L }.keys.sorted(),
+    pause = when (recordingPause) {
+        "low_storage" -> RecordingPause.LOW_STORAGE
+        "storage_busy" -> RecordingPause.STORAGE_BUSY
+        else -> null
+    },
 )
 
 internal data class BbdDiagnostics(

@@ -51,7 +51,7 @@ use super::{
 use crate::{
     clock,
     log::{Limited, Policy, SANDBOX_INTERVAL},
-    store::{Writer, net::NameAddress},
+    store::{SandboxStore, net::NameAddress},
     sync::{lock, read},
 };
 
@@ -280,7 +280,7 @@ impl Destinations {
         self.names = Some(names);
     }
 
-    pub fn load_addresses(&mut self, writer: &Writer) -> anyhow::Result<()> {
+    pub fn load_addresses(&mut self, writer: &SandboxStore) -> anyhow::Result<()> {
         let now = clock::now();
         for row in writer.name_addresses(now)? {
             let (Some(target), Ok(ip)) = (Target::parse(&row.target), row.address.parse()) else {
@@ -835,12 +835,12 @@ mod tests {
         );
     }
 
-    fn seed_network_history(writer: &mut Writer, ip: IpAddr) {
-        record_connection(writer, ip, 10100, "saved.example");
-        record_connection(writer, ip, 10200, "other.example");
-        writer.flush(&Counters::default(), 1000).unwrap();
-        writer.set_net_recording(&[10100, 10200], 1000).unwrap();
-        record_connection(writer, ip, 10100, "buffered.example");
+    fn seed_network_history(telemetry: &mut Writer, sandbox: &SandboxStore, ip: IpAddr) {
+        record_connection(telemetry, ip, 10100, "saved.example");
+        record_connection(telemetry, ip, 10200, "other.example");
+        telemetry.flush(&Counters::default(), 1000).unwrap();
+        sandbox.set_net_recording(&[10100, 10200], 1000).unwrap();
+        record_connection(telemetry, ip, 10100, "buffered.example");
     }
 
     #[test]
@@ -900,7 +900,7 @@ mod tests {
             .unwrap();
         assert!(kernel.borrow().rules.contains(&rule_key));
         let db = f.dir.join("bb.db");
-        let writer = Writer::open(&db).unwrap();
+        let writer = SandboxStore::open(&db).unwrap();
         let restore = |sandbox: &mut Sandbox| {
             let Fixture {
                 mut effect, kernel, ..
@@ -915,7 +915,7 @@ mod tests {
         restarted.resume(&writer, &mut f.packages);
         assert!(kernel.borrow().rules.contains(&rule_key));
 
-        let db = rusqlite::Connection::open(db).unwrap();
+        let db = rusqlite::Connection::open(crate::store::sandbox_path(&db)).unwrap();
         db.execute("UPDATE net_name_address SET expires = 0", [])
             .unwrap();
         let mut expired = f.sandbox();
@@ -942,7 +942,7 @@ mod tests {
 
     #[test]
     fn failed_address_expiry_backs_off_and_disarms_after_success() {
-        let writer = Writer::open(std::path::Path::new(":memory:")).unwrap();
+        let writer = SandboxStore::open(std::path::Path::new(":memory:")).unwrap();
         let entry = entry(10100);
         writer.put_sandbox(&entry).unwrap();
         let mut sandbox = Sandbox::load(&writer, Vec::new(), None).unwrap();
@@ -1017,12 +1017,15 @@ mod tests {
         sandbox
             .net_block(&f.writer, &mut f.packages, "com.app", 0, target, true)
             .unwrap();
+        let db = f.dir.join("bb.db");
+        let (cleared_tx, cleared_rx) = std::sync::mpsc::channel();
+        f.writer.tell_net_cleared(cleared_tx);
+        let mut telemetry = Writer::open(&db).unwrap();
         let rule = f.writer.net_rules().unwrap();
         let original = f.writer.sandbox_entry(10100).unwrap().unwrap();
-        seed_network_history(&mut f.writer, ip);
+        seed_network_history(&mut telemetry, &f.writer, ip);
 
-        let db = f.dir.join("bb.db");
-        let connection = rusqlite::Connection::open(&db).unwrap();
+        let connection = rusqlite::Connection::open(crate::store::sandbox_path(&db)).unwrap();
         connection
             .execute_batch(
                 "CREATE TRIGGER fail_retired_rule_delete BEFORE DELETE ON net_rule
@@ -1035,7 +1038,7 @@ mod tests {
         )
         .unwrap();
         sandbox.release_reassigned(&f.writer, &mut f.packages);
-        let reloaded = Writer::open(&db).unwrap();
+        let reloaded = SandboxStore::open(&db).unwrap();
         assert_eq!(
             reloaded.sandbox_entry(10100).unwrap(),
             Some(original.clone())
@@ -1046,9 +1049,12 @@ mod tests {
         assert_eq!(reloaded.net_recording().unwrap().get(&10100), Some(&1000));
         let reader = Reader::open(&db).unwrap();
         assert_eq!(reader.net_rows(10100, 0, 3600).unwrap().len(), 1);
-        f.writer.flush(&Counters::default(), 1001).unwrap();
+        for uid in cleared_rx.try_iter() {
+            telemetry.net_clear(uid).unwrap();
+        }
+        telemetry.flush(&Counters::default(), 1001).unwrap();
         assert_eq!(reader.net_rows(10100, 0, 3600).unwrap().len(), 2);
-        record_connection(&mut f.writer, ip, 10100, "pending.example");
+        record_connection(&mut telemetry, ip, 10100, "pending.example");
 
         connection
             .execute_batch("DROP TRIGGER fail_retired_rule_delete")
@@ -1064,7 +1070,10 @@ mod tests {
         assert_eq!(reloaded.net_recording().unwrap().get(&10200), Some(&1000));
         assert!(!kernel.borrow().rules.contains(&key));
         assert!(!names.refused(10100, ip));
-        f.writer.flush(&Counters::default(), 1002).unwrap();
+        for uid in cleared_rx.try_iter() {
+            telemetry.net_clear(uid).unwrap();
+        }
+        telemetry.flush(&Counters::default(), 1002).unwrap();
         assert!(reader.net_rows(10100, 0, 3600).unwrap().is_empty());
         assert_eq!(reader.net_rows(10200, 0, 3600).unwrap().len(), 1);
 
@@ -1128,7 +1137,7 @@ mod tests {
         let rules = f.writer.net_rules().unwrap();
 
         let db = f.dir.join("bb.db");
-        let connection = rusqlite::Connection::open(&db).unwrap();
+        let connection = rusqlite::Connection::open(crate::store::sandbox_path(&db)).unwrap();
         connection
             .execute_batch(
                 "CREATE TRIGGER fail_rule_delete BEFORE DELETE ON net_rule
@@ -1141,7 +1150,7 @@ mod tests {
         assert!(format!("{error:#}").contains("injected rule delete failure"));
         assert!(kernel.borrow().rules.contains(&key));
         assert!(names.refused(10100, ip));
-        let reloaded = Writer::open(&db).unwrap();
+        let reloaded = SandboxStore::open(&db).unwrap();
         assert_eq!(reloaded.net_rules().unwrap(), rules);
         let reloaded = Sandbox::load(&reloaded, Vec::new(), None).unwrap();
         assert_eq!(
@@ -1170,7 +1179,7 @@ mod tests {
         kernel.borrow_mut().rules_fail = true;
 
         let db = f.dir.join("bb.db");
-        let connection = rusqlite::Connection::open(&db).unwrap();
+        let connection = rusqlite::Connection::open(crate::store::sandbox_path(&db)).unwrap();
         connection
             .execute_batch(
                 "CREATE TRIGGER reject_compensating_delete BEFORE DELETE ON net_rule
@@ -1192,7 +1201,13 @@ mod tests {
                 .get(&10100)
                 .is_none_or(BTreeSet::is_empty)
         );
-        assert!(Writer::open(&db).unwrap().net_rules().unwrap().is_empty());
+        assert!(
+            SandboxStore::open(&db)
+                .unwrap()
+                .net_rules()
+                .unwrap()
+                .is_empty()
+        );
     }
 
     struct RefreshWitness(Rc<Cell<usize>>);
@@ -1243,7 +1258,7 @@ mod tests {
 
         // The DELETE is accepted, but COMMIT fails after the effects ran.
         let db = f.dir.join("bb.db");
-        let connection = rusqlite::Connection::open(&db).unwrap();
+        let connection = rusqlite::Connection::open(crate::store::sandbox_path(&db)).unwrap();
         connection
             .execute_batch(
                 "CREATE TABLE commit_parent (id INTEGER PRIMARY KEY);
@@ -1273,7 +1288,7 @@ mod tests {
         assert!(format!("{error:#}").contains("FOREIGN KEY constraint failed"));
         assert_eq!(refreshed.get(), 2);
         assert!(!kernel.borrow().rules.contains(&key));
-        assert_eq!(Writer::open(&db).unwrap().net_rules().unwrap(), rules);
+        assert_eq!(SandboxStore::open(&db).unwrap().net_rules().unwrap(), rules);
 
         kernel.borrow_mut().fail_insert = None;
         let at = Instant::now();

@@ -72,12 +72,23 @@ SH
 case "$1" in
 module-stop) echo "$2" >>"$state/stopped" ;;
 sandbox-remove-network)
-    [ -f "$state/stopped" ] && [ -f "$state/data/adb/big_brother/bb.db" ] || exit 2
+    [ -f "$state/stopped" ] && { [ -f "$state/data/adb/big_brother/sandbox.db" ] || [ -f "$state/data/adb/big_brother/bb.db" ]; } || exit 2
     touch "$state/network-removed"
     ;;
 sandbox-restore-lines)
-    echo 'bound com.example.owner aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa restore 10100 android:camera=4'
-    echo 'bound com.example.profile bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb restore 1010101 android:camera=4'
+    if [ -f "$state/restore-lines" ]; then
+        cat "$state/restore-lines"
+    else
+        echo 'bound com.example.owner aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa restore 10100 android:camera=4'
+        echo 'bound com.example.profile bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb restore 1010101 android:camera=4'
+    fi
+    ;;
+sandbox)
+    if [ "$2" = disable ] && [ -f "$state/online-release-ok" ]; then
+        echo '{"ok":true,"failed":[]}'
+        exit 0
+    fi
+    exit 1
     ;;
 run) touch "$state/running" ;;
 *) exit 1 ;;
@@ -87,7 +98,7 @@ SH
 #!/bin/sh
 [ "$(cat "$state/boot")" = 1 ] || exit 2
 read -r bound package token op uid values
-[ "$bound" = bound ] && [ "$op" = restore ] &&
+[ "$bound" = bound ] && { [ "$op" = restore ] || [ "$op" = undo ]; } &&
     [ "${#token}" -eq 32 ] && [ "$3" = --recover ] && [ -f "$CLASSPATH" ] || exit 2
 if [ ! -f "$4" ]; then
     printf '%s\n' "$values" >"$4"
@@ -248,6 +259,25 @@ direct_install_yields_to_a_module_at_boot() (
     [[ ! -e "$state/read-boot" && ! -e "$state/stopped" && -d "$mod" ]]
 )
 
+sandbox_only_and_journal_only_uninstall_stages_recovery() (
+    fixture journal-only
+    printf '1\n' >"$state/boot"
+    # Remove telemetry bb.db so only sandbox.db remains, simulate online
+    # `disable --all` reporting `"failed":[]`, and leave a pending AppOps undo
+    # journal from an interrupted enable.
+    rm -f "$data/bb.db"
+    printf 'sandbox fixture\n' >"$data/sandbox.db"
+    touch "$state/online-release-ok"
+    printf 'bound com.example.interrupted cccccccccccccccccccccccccccccccc undo 10300 android:camera=4\n' >"$state/restore-lines"
+    sh "$mod/uninstall.sh"
+    [[ -f "$state/network-removed" && ! -e "$data" ]]
+    check="journal-only uninstall recovery to restore uid 10300"
+    await test -f "$state/writes"
+    await grep -qx '10300' "$state/writes"
+    check="uninstall recovery worker to clean up"
+    await test ! -e "${hook%/*}/big_brother_recover.sh"
+)
+
 case "${1:-all}" in
 guard) boot_guard_restores_after_boot ;;
 toggle) manager_toggle_retries_and_reenables ;;
@@ -264,6 +294,7 @@ all)
     direct_install_restores_when_disabled
     module_takes_over_from_a_direct_install
     direct_install_yields_to_a_module_at_boot
+    sandbox_only_and_journal_only_uninstall_stages_recovery
     ;;
 *) exit 2 ;;
 esac

@@ -12,37 +12,208 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
-use std::collections::{BTreeMap, BTreeSet};
+//! Control-plane store (`sandbox.db`) for Jail configuration, saved grants,
+//! AppOps undo journals, retired installs, and network rules.
+
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::{Path, PathBuf},
+    sync::mpsc,
+};
 
 use rusqlite::{Connection, OptionalExtension as _, Transaction, TransactionBehavior, params};
 
-use super::{Reader, Writer};
+use super::{
+    budget::{self, FREE_RESERVE, checkpoint_truncate, has_free_space, incremental_vacuum},
+    sandbox_schema::{
+        has_appops_undo, open_sandbox_connection, open_sandbox_reader_connection, sandbox_path,
+        table_exists,
+    },
+};
 
-impl Writer {
-    /// Write a sandbox entry over whatever was stored for its uid: enabling
-    /// and disabling both write the whole entry, since what the sandbox
-    /// does to the app may change more of it than `enabled`. Unlike the
-    /// records, it is written at once, and through to the disk: the sandbox
-    /// changes rarely, and the entry holds what the app's app ops were
-    /// before, which is nowhere else once they are changed. It must survive
-    /// the daemon stopping, and the power going, right after.
+const NAME_ADDRESS_PRUNE_BATCH: i64 = 1000;
+const NAME_ADDRESS_PRUNE_STEPS: usize = 8;
+const SANDBOX_WAL_CHECKPOINT_THRESHOLD: u64 = 1024 * 1024;
+const SANDBOX_VACUUM_PAGES: u32 = 256;
+
+/// Durable control-plane writer backed exclusively by `sandbox.db`
+/// (`synchronous = FULL`, WAL, `auto_vacuum = INCREMENTAL`, no telemetry cap).
+pub struct SandboxStore {
+    pub(super) conn: Connection,
+    path: PathBuf,
+    telemetry_db: PathBuf,
+    /// Notifies the telemetry writer to drop buffered `net_dest` rows and
+    /// drain `net_clear_pending` for cleared or retired UIDs.
+    net_cleared: Option<mpsc::Sender<u32>>,
+}
+
+/// Read-only control-plane reader backed by `sandbox.db` (or a legacy pre-v16
+/// `bb.db` before upgrade has split it).
+pub struct SandboxReader {
+    conn: Connection,
+}
+
+impl SandboxStore {
+    /// Open `sandbox.db` for durable writes, atomically splitting a legacy
+    /// v12–v15 `bb.db` first when present.
+    pub fn open(telemetry_db: &Path) -> anyhow::Result<Self> {
+        let conn = open_sandbox_connection(telemetry_db)?;
+        Ok(Self {
+            conn,
+            path: sandbox_path(telemetry_db),
+            telemetry_db: telemetry_db.to_owned(),
+            net_cleared: None,
+        })
+    }
+
+    /// Connect the telemetry channel so `request_net_clear` and
+    /// `retire_sandbox` notify the recording loop to drop buffered rows and
+    /// delete `net_dest` in `bb.db`.
+    pub fn tell_net_cleared(&mut self, cleared: mpsc::Sender<u32>) {
+        self.net_cleared = Some(cleared);
+    }
+
+    /// Run an atomic, durable (`synchronous = FULL`) transaction on `sandbox.db`.
+    pub(super) fn write_sandbox(
+        &self,
+        write: impl FnOnce(&Transaction<'_>) -> anyhow::Result<()>,
+    ) -> anyhow::Result<()> {
+        let tx = Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate)?;
+        write(&tx)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Write a sandbox entry over whatever was stored for its uid.
     pub fn put_sandbox(&self, entry: &SandboxEntry) -> anyhow::Result<()> {
         self.write_sandbox(|tx| Self::write_sandbox_entry(tx, entry))
     }
 
-    /// Take an old installation out and discard the network state tied to
-    /// its UID together, so that either both are done or retirement can be
-    /// tried again on the next check for a changed installation.
+    /// Take an old installation out and discard the network control state tied
+    /// to its UID atomically in `sandbox.db`, recording a durable
+    /// `net_clear_pending` tombstone so stale `net_dest` rows in `bb.db` are
+    /// hidden immediately and deleted as soon as telemetry is writable.
     pub fn retire_sandbox(&self, entry: &SandboxEntry) -> anyhow::Result<()> {
         let mut retired = entry.clone();
         retired.enabled = false;
+        let now = crate::clock::now();
         self.write_sandbox(|tx| {
             Self::write_sandbox_entry(tx, &retired)?;
-            Self::delete_net_for_uid(tx, entry.uid)?;
+            tx.execute("DELETE FROM net_rule WHERE uid = ?1", params![entry.uid])?;
+            tx.execute(
+                "DELETE FROM net_recording WHERE uid = ?1",
+                params![entry.uid],
+            )?;
+            Self::record_net_clear_pending(tx, entry.uid, now)?;
             Ok(())
         })?;
-        self.forget_pending_net(entry.uid);
+        self.dispatch_net_clear(entry.uid, now);
         Ok(())
+    }
+
+    /// Durably mark `uid`'s network history as cleared up to `now`, notify the
+    /// telemetry writer to drop buffered rows, and delete persisted `net_dest`
+    /// rows when `bb.db` is writable.
+    pub fn request_net_clear(&self, uid: u32, now: i64) -> anyhow::Result<usize> {
+        self.write_sandbox(|tx| Self::record_net_clear_pending(tx, uid, now))?;
+        Ok(self.dispatch_net_clear(uid, now))
+    }
+
+    fn record_net_clear_pending(
+        tx: &Transaction<'_>,
+        uid: u32,
+        before_ts: i64,
+    ) -> anyhow::Result<()> {
+        tx.execute(
+            "INSERT INTO net_clear_pending (uid, before_ts) VALUES (?1, ?2)
+             ON CONFLICT (uid) DO UPDATE SET before_ts = max(before_ts, excluded.before_ts)",
+            params![uid, before_ts],
+        )?;
+        Ok(())
+    }
+
+    fn dispatch_net_clear(&self, uid: u32, before_ts: i64) -> usize {
+        let mut deleted = 0usize;
+        if let Some(cleared) = &self.net_cleared {
+            // Notify the recording loop to drop buffered rows and drain pending clears.
+            let _ = cleared.send(uid);
+        }
+        if self.telemetry_db != Path::new(":memory:")
+            && self.telemetry_db.exists()
+            && let Ok(conn) = Connection::open(&self.telemetry_db)
+            && let Ok(n) = conn.execute("DELETE FROM net_dest WHERE uid = ?1", params![uid])
+        {
+            deleted = n;
+            // Only clear the tombstone here when no separate recording loop holds
+            // in-memory buffered rows for `uid` that have not been dropped yet.
+            if self.net_cleared.is_none() {
+                let _ = self.complete_net_clear(uid, before_ts);
+            }
+        }
+        deleted
+    }
+
+    /// Pending UID network-history deletions awaiting telemetry cleanup.
+    pub fn pending_net_clears(&self) -> anyhow::Result<Vec<(u32, i64)>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT uid, before_ts FROM net_clear_pending ORDER BY uid")?;
+        let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    /// Remove a pending network-history deletion once telemetry has cleared
+    /// rows up to at least `before_ts`.
+    pub fn complete_net_clear(&self, uid: u32, before_ts: i64) -> anyhow::Result<()> {
+        self.write_sandbox(|tx| {
+            tx.execute(
+                "DELETE FROM net_clear_pending WHERE uid = ?1 AND before_ts <= ?2",
+                params![uid, before_ts],
+            )?;
+            Ok(())
+        })
+    }
+
+    /// Bounded control-plane maintenance: prune expired learned name addresses,
+    /// reclaim freelist pages, and truncate the `sandbox.db` WAL when idle.
+    pub fn maintain(&self, now: i64) -> anyhow::Result<usize> {
+        if !has_free_space(&self.path, FREE_RESERVE)? {
+            checkpoint_truncate(&self.conn);
+            return Ok(0);
+        }
+        let mut removed = 0usize;
+        for _ in 0..NAME_ADDRESS_PRUNE_STEPS {
+            let batch = {
+                let tx = Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate)?;
+                let deleted = tx.execute(
+                    "DELETE FROM net_name_address
+                     WHERE (uid, target, install_id, address) IN (
+                         SELECT uid, target, install_id, address
+                         FROM net_name_address
+                         WHERE expires <= ?1
+                         ORDER BY expires
+                         LIMIT ?2
+                     )",
+                    params![now, NAME_ADDRESS_PRUNE_BATCH],
+                )?;
+                tx.commit()?;
+                deleted
+            };
+            removed += batch;
+            if (batch as i64) < NAME_ADDRESS_PRUNE_BATCH {
+                break;
+            }
+            if checkpoint_truncate(&self.conn).is_blocked() {
+                return Ok(removed);
+            }
+        }
+        let needs_checkpoint =
+            removed > 0 || budget::wal_bytes(&self.path) >= SANDBOX_WAL_CHECKPOINT_THRESHOLD;
+        if needs_checkpoint && !checkpoint_truncate(&self.conn).is_blocked() && removed > 0 {
+            incremental_vacuum(&self.conn, SANDBOX_VACUUM_PAGES);
+            checkpoint_truncate(&self.conn);
+        }
+        Ok(removed)
     }
 
     fn write_sandbox_entry(tx: &Transaction<'_>, entry: &SandboxEntry) -> anyhow::Result<()> {
@@ -103,25 +274,6 @@ impl Writer {
             params![sandbox_auto_added_key(uid)],
         )?;
         Ok(())
-    }
-
-    /// Sync the WAL at commit, even when readers prevent a checkpoint.
-    pub(super) fn write_sandbox(
-        &self,
-        write: impl FnOnce(&Transaction<'_>) -> anyhow::Result<()>,
-    ) -> anyhow::Result<()> {
-        self.conn.pragma_update(None, "synchronous", "FULL")?;
-        let result = (|| {
-            let tx = Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate)?;
-            write(&tx)?;
-            tx.commit()?;
-            Ok(())
-        })();
-        if let Err(e) = self.conn.pragma_update(None, "synchronous", "NORMAL") {
-            // A commit may already have succeeded. Report the transaction result.
-            eprintln!("bbd: could not restore the recording sync mode: {e}");
-        }
-        result
     }
 
     pub fn stage_appops(&self, undo: &AppOpsUndo) -> anyhow::Result<()> {
@@ -194,7 +346,7 @@ impl Writer {
     pub fn sandbox_auto_isolated_times(&self) -> anyhow::Result<BTreeMap<u32, i64>> {
         let mut stmt = self
             .conn
-            .prepare("SELECT key, value FROM meta WHERE key LIKE 'sandbox_auto_added:%'")?;
+            .prepare("SELECT key, value FROM meta WHERE key GLOB 'sandbox_auto_added:*'")?;
         let mut times = BTreeMap::new();
         let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))?;
         for row in rows {
@@ -232,8 +384,7 @@ impl Writer {
         sandbox_packages(&self.conn, uid)
     }
 
-    /// Replace the packages that run under `uid`, written through to the
-    /// disk with the entries.
+    /// Replace the packages that run under `uid`.
     pub fn put_sandbox_packages(&self, uid: u32, packages: &[String]) -> anyhow::Result<()> {
         self.write_sandbox(|tx| Self::write_sandbox_packages(tx, uid, packages))
     }
@@ -275,8 +426,7 @@ impl Writer {
         sandbox_global(&self.conn)
     }
 
-    /// Replace the global settings of the sandbox with `pairs` of item and
-    /// mode. Written through to the disk, as the entries are.
+    /// Replace the global settings of the sandbox with `pairs` of item and mode.
     #[cfg(test)]
     pub fn put_sandbox_global(&self, pairs: &[(&str, &str)]) -> anyhow::Result<()> {
         self.write_sandbox(|tx| Self::write_sandbox_global(tx, pairs))
@@ -292,6 +442,133 @@ impl Writer {
         }
         Ok(())
     }
+
+    /// Whether newly installed apps are isolated, and what is known of the
+    /// installed ones, read together from one consistent snapshot.
+    pub fn sandbox_auto(&self) -> anyhow::Result<(bool, Vec<KnownApp>)> {
+        let tx = self.conn.unchecked_transaction()?;
+        let on = tx
+            .query_row(
+                "SELECT value FROM meta WHERE key = ?1",
+                params![SANDBOX_AUTO],
+                |r| r.get::<_, i64>(0),
+            )
+            .optional()?
+            .is_some_and(|on| on != 0);
+        let known = {
+            let mut stmt = tx.prepare(
+                "SELECT app_id, user, package, library FROM sandbox_known
+                 ORDER BY app_id, user, package",
+            )?;
+            let rows = stmt.query_map([], |r| {
+                Ok(KnownApp {
+                    app_id: r.get(0)?,
+                    user: u32::try_from(r.get::<_, i64>(1)?).ok(),
+                    package: r.get(2)?,
+                    kind: match r.get::<_, i64>(3)? {
+                        0 => KnownKind::App,
+                        1 => KnownKind::Library,
+                        2 => KnownKind::Failed,
+                        3 => KnownKind::MissingProfile,
+                        _ => return Err(rusqlite::Error::InvalidQuery),
+                    },
+                })
+            })?;
+            rows.collect::<Result<Vec<_>, _>>()?
+        };
+        tx.commit()?;
+        Ok((on, known))
+    }
+
+    /// Replace both auto-isolation state and known apps atomically.
+    pub fn put_sandbox_auto(&self, on: bool, known: &[KnownApp]) -> anyhow::Result<()> {
+        self.write_sandbox(|tx| {
+            tx.execute(
+                "INSERT INTO meta (key, value) VALUES (?1, ?2)
+                 ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+                params![SANDBOX_AUTO, on],
+            )?;
+            tx.execute("DELETE FROM sandbox_known", [])?;
+            let mut insert = tx.prepare(
+                "INSERT INTO sandbox_known (app_id, user, package, library)
+                 VALUES (?1, ?2, ?3, ?4)",
+            )?;
+            for app in known {
+                insert.execute(params![
+                    app.app_id,
+                    app.user.map_or(-1, i64::from),
+                    app.package,
+                    app.kind as i64
+                ])?;
+            }
+            Ok(())
+        })
+    }
+}
+
+impl SandboxReader {
+    /// Open the control-plane database read-only (`sandbox.db`, or an
+    /// authoritative legacy v12–v15 `bb.db` prior to upgrade).
+    pub fn open(telemetry_db: &Path) -> anyhow::Result<Self> {
+        let conn = open_sandbox_reader_connection(telemetry_db)?;
+        Ok(Self { conn })
+    }
+
+    pub(crate) fn connection(&self) -> &Connection {
+        &self.conn
+    }
+
+    pub fn appops_undo(&self) -> anyhow::Result<Vec<AppOpsUndo>> {
+        appops_undo(&self.conn)
+    }
+
+    /// Every sandbox entry, enabled or not, by uid.
+    pub fn sandbox_entries(&self) -> anyhow::Result<Vec<SandboxEntry>> {
+        sandbox_entries(&self.conn)
+    }
+
+    /// Archived installations whose UID was later reused by another install.
+    pub fn sandbox_retired_entries(&self) -> anyhow::Result<Vec<SandboxEntry>> {
+        sandbox_retired_entries(&self.conn)
+    }
+
+    /// The packages that ran under `uid` when its entry was last looked at.
+    pub fn sandbox_packages(&self, uid: u32) -> anyhow::Result<BTreeSet<String>> {
+        sandbox_packages(&self.conn, uid)
+    }
+
+    /// When `uid` entered its current Jail session, if recorded.
+    pub fn sandbox_session(&self, uid: u32) -> anyhow::Result<Option<i64>> {
+        self.conn
+            .query_row(
+                "SELECT value FROM meta WHERE key = ?1",
+                params![sandbox_session_key(uid)],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(Into::into)
+    }
+
+    /// The global settings of the sandbox, as `item=mode,...`.
+    pub fn sandbox_global(&self) -> anyhow::Result<String> {
+        sandbox_global(&self.conn)
+    }
+
+    /// Cutoff timestamp up to which `uid`'s network telemetry has been retired
+    /// or cleared and is awaiting deletion from `bb.db`.
+    pub fn net_clear_pending_before(&self, uid: u32) -> anyhow::Result<Option<i64>> {
+        if !table_exists(&self.conn, "net_clear_pending")? {
+            return Ok(None);
+        }
+        self.conn
+            .query_row(
+                "SELECT before_ts FROM net_clear_pending WHERE uid = ?1",
+                params![uid],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(Into::into)
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -304,7 +581,7 @@ pub struct AppOpsUndo {
 }
 
 fn appops_undo(conn: &Connection) -> anyhow::Result<Vec<AppOpsUndo>> {
-    if !super::schema::has_appops_undo(conn)? {
+    if !has_appops_undo(conn)? {
         return Ok(Vec::new());
     }
     let mut stmt = conn.prepare(
@@ -363,12 +640,7 @@ fn sandbox_entries(conn: &Connection) -> anyhow::Result<Vec<SandboxEntry>> {
 }
 
 fn sandbox_retired_entries(conn: &Connection) -> anyhow::Result<Vec<SandboxEntry>> {
-    let has_table: bool = conn.query_row(
-        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'sandbox_retired')",
-        [],
-        |r| r.get(0),
-    )?;
-    if !has_table {
+    if !table_exists(conn, "sandbox_retired")? {
         return Ok(Vec::new());
     }
     let mut stmt = conn.prepare(
@@ -385,7 +657,17 @@ fn sandbox_packages(conn: &Connection, uid: u32) -> anyhow::Result<BTreeSet<Stri
     Ok(rows.collect::<Result<_, _>>()?)
 }
 
+#[cfg(test)]
 pub(super) fn sandbox_global(conn: &Connection) -> anyhow::Result<String> {
+    sandbox_global_inner(conn)
+}
+
+#[cfg(not(test))]
+fn sandbox_global(conn: &Connection) -> anyhow::Result<String> {
+    sandbox_global_inner(conn)
+}
+
+fn sandbox_global_inner(conn: &Connection) -> anyhow::Result<String> {
     let mut stmt = conn.prepare("SELECT item, mode FROM sandbox_global ORDER BY item")?;
     let pairs = stmt
         .query_map([], |r| {
@@ -434,98 +716,6 @@ fn sandbox_auto_added_key(uid: u32) -> String {
     format!("{SANDBOX_AUTO_ADDED_PREFIX}{uid}")
 }
 
-impl Writer {
-    /// Whether newly installed apps are isolated, and what is known of the
-    /// installed ones.
-    pub fn sandbox_auto(&self) -> anyhow::Result<(bool, Vec<KnownApp>)> {
-        let on = self.meta(SANDBOX_AUTO)?.is_some_and(|on| on != 0);
-        let mut stmt = self.conn.prepare(
-            "SELECT app_id, user, package, library FROM sandbox_known
-             ORDER BY app_id, user, package",
-        )?;
-        let rows = stmt.query_map([], |r| {
-            Ok(KnownApp {
-                app_id: r.get(0)?,
-                user: u32::try_from(r.get::<_, i64>(1)?).ok(),
-                package: r.get(2)?,
-                kind: match r.get::<_, i64>(3)? {
-                    0 => KnownKind::App,
-                    1 => KnownKind::Library,
-                    2 => KnownKind::Failed,
-                    3 => KnownKind::MissingProfile,
-                    _ => return Err(rusqlite::Error::InvalidQuery),
-                },
-            })
-        })?;
-        Ok((on, rows.collect::<Result<_, _>>()?))
-    }
-
-    /// Replace both at once, written through to the disk as the sandbox's
-    /// entries are: what is known decides which apps are put in the
-    /// sandbox.
-    pub fn put_sandbox_auto(&self, on: bool, known: &[KnownApp]) -> anyhow::Result<()> {
-        self.write_sandbox(|tx| {
-            tx.execute(
-                "INSERT INTO meta (key, value) VALUES (?1, ?2)
-                 ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-                params![SANDBOX_AUTO, on],
-            )?;
-            tx.execute("DELETE FROM sandbox_known", [])?;
-            let mut insert = tx.prepare(
-                "INSERT INTO sandbox_known (app_id, user, package, library)
-                 VALUES (?1, ?2, ?3, ?4)",
-            )?;
-            for app in known {
-                insert.execute(params![
-                    app.app_id,
-                    app.user.map_or(-1, i64::from),
-                    app.package,
-                    app.kind as i64
-                ])?;
-            }
-            Ok(())
-        })
-    }
-}
-
-impl Reader {
-    pub fn appops_undo(&self) -> anyhow::Result<Vec<AppOpsUndo>> {
-        appops_undo(self.connection())
-    }
-
-    /// Every sandbox entry, enabled or not, by uid.
-    pub fn sandbox_entries(&self) -> anyhow::Result<Vec<SandboxEntry>> {
-        sandbox_entries(self.connection())
-    }
-
-    /// Archived installations whose UID was later reused by another install.
-    pub fn sandbox_retired_entries(&self) -> anyhow::Result<Vec<SandboxEntry>> {
-        sandbox_retired_entries(self.connection())
-    }
-
-    /// The packages that ran under `uid` when its entry was last looked at.
-    pub fn sandbox_packages(&self, uid: u32) -> anyhow::Result<BTreeSet<String>> {
-        sandbox_packages(self.connection(), uid)
-    }
-
-    /// When `uid` entered its current Jail session, if recorded.
-    pub fn sandbox_session(&self, uid: u32) -> anyhow::Result<Option<i64>> {
-        self.connection()
-            .query_row(
-                "SELECT value FROM meta WHERE key = ?1",
-                params![sandbox_session_key(uid)],
-                |r| r.get(0),
-            )
-            .optional()
-            .map_err(Into::into)
-    }
-
-    /// The global settings of the sandbox, as `item=mode,...`.
-    pub fn sandbox_global(&self) -> anyhow::Result<String> {
-        sandbox_global(self.connection())
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use std::time::Duration;
@@ -533,15 +723,18 @@ mod tests {
     use rusqlite::OpenFlags;
 
     use super::*;
-    use crate::store::tests::sandbox_entry_for;
+    use crate::store::{Writer, tests::sandbox_entry_for};
 
     #[test]
     fn sandbox_commits_are_durable_while_a_reader_holds_an_old_snapshot() {
         let dir = std::env::temp_dir().join(format!("bbd-sandbox-sync-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
         let db = dir.join("bb.db");
-        let writer = Writer::open(&db).unwrap();
-        writer.conn.busy_timeout(Duration::ZERO).unwrap();
-        writer
+        let sb = sandbox_path(&db);
+        let telemetry = Writer::open(&db).unwrap();
+        let store = SandboxStore::open(&db).unwrap();
+        store.conn.busy_timeout(Duration::ZERO).unwrap();
+        store
             .conn
             .execute_batch(
                 "PRAGMA wal_autocheckpoint = 0;
@@ -552,7 +745,7 @@ mod tests {
                  END;",
             )
             .unwrap();
-        let reader = Connection::open_with_flags(&db, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
+        let reader = Connection::open_with_flags(&sb, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
         reader.execute_batch("BEGIN").unwrap();
         let count = || {
             reader
@@ -560,13 +753,13 @@ mod tests {
                 .unwrap()
         };
         assert_eq!(count(), 0);
-        writer.put_sandbox(&sandbox_entry_for(10100)).unwrap();
-        let mode: u32 = writer
+        store.put_sandbox(&sandbox_entry_for(10100)).unwrap();
+        let mode: u32 = store
             .conn
             .query_row("SELECT value FROM sync_mode", [], |r| r.get(0))
             .unwrap();
         assert_eq!(mode, 2, "the sandbox write must use synchronous=FULL");
-        let mode: u32 = writer
+        let mode: u32 = telemetry
             .conn
             .pragma_query_value(None, "synchronous", |r| r.get(0))
             .unwrap();
@@ -574,8 +767,7 @@ mod tests {
         assert_eq!(count(), 0);
         reader.execute_batch("ROLLBACK").unwrap();
         assert_eq!(count(), 1);
-        drop(reader);
-        drop(writer);
+        drop((reader, store, telemetry));
         std::fs::remove_dir_all(dir).unwrap();
     }
 
@@ -583,7 +775,7 @@ mod tests {
     fn the_global_settings_are_written_over() {
         let dir = std::env::temp_dir().join(format!("bbd-test-global-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        let w = Writer::open(&dir.join("bb.db")).unwrap();
+        let w = SandboxStore::open(&dir.join("bb.db")).unwrap();
         assert_eq!(w.sandbox_global().unwrap(), "");
         w.put_sandbox_global(&[("camera", "off"), ("location", "coarse")])
             .unwrap();
@@ -599,7 +791,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("bbd-test-known-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let db = dir.join("bb.db");
-        let w = Writer::open(&db).unwrap();
+        let w = SandboxStore::open(&db).unwrap();
         assert_eq!(w.sandbox_auto().unwrap(), (false, vec![]));
         let known = |app_id, user, package: &str| KnownApp {
             app_id,
@@ -619,17 +811,20 @@ mod tests {
         ];
         w.put_sandbox_auto(true, &rows).unwrap();
         drop(w);
-        let w = Writer::open(&db).unwrap();
+        let w = SandboxStore::open(&db).unwrap();
         assert_eq!(w.sandbox_auto().unwrap(), (true, rows.to_vec()));
         // Turned off, nothing is known.
         w.put_sandbox_auto(false, &[]).unwrap();
         assert_eq!(w.sandbox_auto().unwrap(), (false, vec![]));
+        drop(w);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
     fn replacing_an_installation_archives_its_previous_recovery_state() {
         let dir = std::env::temp_dir().join(format!("bbd-retired-install-{}", std::process::id()));
-        let w = Writer::open(&dir.join("bb.db")).unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        let w = SandboxStore::open(&dir.join("bb.db")).unwrap();
         let old = sandbox_entry_for(10100);
         let mut new = old.clone();
         new.install_id = "replacement".into();
@@ -653,8 +848,9 @@ mod tests {
     #[test]
     fn a_sandbox_entry_is_written_over_and_survives_reopening() {
         let dir = std::env::temp_dir().join(format!("bbd-sandbox-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
         let db = dir.join("bb.db");
-        let w = Writer::open(&db).unwrap();
+        let w = SandboxStore::open(&db).unwrap();
         assert_eq!(w.sandbox_entry(10100).unwrap(), None);
         w.put_sandbox(&sandbox_entry_for(10100)).unwrap();
         w.put_sandbox(&sandbox_entry_for(1_010_100)).unwrap();
@@ -664,13 +860,11 @@ mod tests {
         };
         w.put_sandbox(&disabled).unwrap();
         assert_eq!(w.sandbox_entry(10100).unwrap(), Some(disabled));
-        // Enabling again writes over the same row.
         w.put_sandbox(&sandbox_entry_for(10100)).unwrap();
         assert_eq!(
             w.sandbox_entries().unwrap(),
             [sandbox_entry_for(10100), sandbox_entry_for(1_010_100)]
         );
-        // The packages of a uid are written over, and go with its entry.
         let pair = ["com.a".to_string(), "com.b".to_string()];
         w.put_sandbox_packages(1_010_100, &pair).unwrap();
         assert_eq!(
@@ -680,9 +874,11 @@ mod tests {
         w.put_sandbox_packages(1_010_100, &pair[1..]).unwrap();
         assert_eq!(w.sandbox_packages(1_010_100).unwrap().len(), 1);
         drop(w);
-        // It survives the daemon starting again.
         assert_eq!(
-            Writer::open(&db).unwrap().sandbox_entry(10100).unwrap(),
+            SandboxStore::open(&db)
+                .unwrap()
+                .sandbox_entry(10100)
+                .unwrap(),
             Some(sandbox_entry_for(10100))
         );
         std::fs::remove_dir_all(dir).unwrap();

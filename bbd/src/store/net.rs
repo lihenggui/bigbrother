@@ -18,9 +18,9 @@
 
 use std::collections::{HashMap, HashSet};
 
-use rusqlite::{Transaction, TransactionBehavior, params};
+use rusqlite::{Transaction, params};
 
-use super::{Reader, Writer};
+use super::{Reader, SandboxReader, SandboxStore, Writer};
 
 /// What a `net_dest` row is about.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -143,21 +143,8 @@ impl Writer {
         Ok(())
     }
 
-    /// Delete the rows of hours before `cutoff` (unix time).
-    pub(super) fn prune_net(tx: &Transaction<'_>, cutoff: i64) -> rusqlite::Result<usize> {
-        tx.execute(
-            "DELETE FROM net_dest WHERE hour < ?1",
-            params![cutoff / 3600],
-        )
-    }
-
-    pub(super) fn prune_name_addresses(tx: &Transaction<'_>, now: i64) -> rusqlite::Result<()> {
-        tx.execute("DELETE FROM net_name_address WHERE expires <= ?1", [now])?;
-        Ok(())
-    }
-
     /// Delete what is recorded of the network of `uid`, written or not;
-    /// how many rows. The destinations it is kept from stay.
+    /// how many rows. The destinations it is kept from stay in `sandbox.db`.
     pub fn net_clear(&self, uid: u32) -> anyhow::Result<usize> {
         self.forget_pending_net(uid);
         Ok(self
@@ -165,14 +152,29 @@ impl Writer {
             .execute("DELETE FROM net_dest WHERE uid = ?1", params![uid])?)
     }
 
-    /// Tell `cleared` of every uid whose network records are cleared, for
-    /// the writer that records connections to drop what it holds of them.
-    pub fn tell_net_cleared(&mut self, cleared: std::sync::mpsc::Sender<u32>) {
-        self.net_cleared = Some(cleared);
+    /// Delete recorded `net_dest` rows for `uid` containing pre-clear data
+    /// (`first_ts <= before_ts`, or all rows when `before_ts` is `None`),
+    /// dropping buffered rows and checkpointing the telemetry WAL so the
+    /// deletion is durable on disk before the caller removes `net_clear_pending`.
+    /// Returns `true` when the deletion is durably checkpointed.
+    pub fn net_clear_durable(&self, uid: u32, before_ts: Option<i64>) -> anyhow::Result<bool> {
+        self.forget_pending_net(uid);
+        match before_ts {
+            Some(cutoff) => {
+                self.conn.execute(
+                    "DELETE FROM net_dest WHERE uid = ?1 AND first_ts <= ?2",
+                    params![uid, cutoff],
+                )?;
+            }
+            None => {
+                self.conn
+                    .execute("DELETE FROM net_dest WHERE uid = ?1", params![uid])?;
+            }
+        }
+        Ok(!super::budget::checkpoint_truncate(&self.conn).is_blocked())
     }
 
-    /// Drop what is held of the network of `uid`, here and, through
-    /// [`Self::tell_net_cleared`], on the writer that records connections.
+    /// Drop buffered `net_dest` rows for `uid` on this telemetry writer.
     pub(super) fn forget_pending_net(&self, uid: u32) {
         let mut released = 0;
         self.net.borrow_mut().retain(|key, _| {
@@ -183,20 +185,10 @@ impl Writer {
             false
         });
         self.release_samples(released);
-        if let Some(cleared) = &self.net_cleared {
-            // A recorder that has exited has no buffered rows to clear.
-            let _ = cleared.send(uid);
-        }
     }
+}
 
-    /// Delete network state for a UID as part of retiring its old owner.
-    pub(super) fn delete_net_for_uid(tx: &Transaction<'_>, uid: u32) -> rusqlite::Result<()> {
-        tx.execute("DELETE FROM net_dest WHERE uid = ?1", params![uid])?;
-        tx.execute("DELETE FROM net_rule WHERE uid = ?1", params![uid])?;
-        tx.execute("DELETE FROM net_recording WHERE uid = ?1", params![uid])?;
-        Ok(())
-    }
-
+impl SandboxStore {
     /// Every destination an app is kept from.
     pub fn net_rules(&self) -> anyhow::Result<Vec<NetRule>> {
         net_rules(&self.conn, None)
@@ -273,20 +265,20 @@ impl Writer {
     /// Note that the connections of `uids`, and of no other, are recorded
     /// now: one recorded already keeps the time it has been since.
     pub fn set_net_recording(&self, uids: &[u32], now: i64) -> anyhow::Result<()> {
-        let tx = Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate)?;
-        let had = net_recording(&tx)?;
-        let uids: HashSet<_> = uids.iter().copied().collect();
-        for uid in uids.iter().filter(|uid| !had.contains_key(uid)) {
-            tx.execute(
-                "INSERT INTO net_recording (uid, since) VALUES (?1, ?2)",
-                params![uid, now],
-            )?;
-        }
-        for uid in had.keys().filter(|uid| !uids.contains(uid)) {
-            tx.execute("DELETE FROM net_recording WHERE uid = ?1", params![uid])?;
-        }
-        tx.commit()?;
-        Ok(())
+        self.write_sandbox(|tx| {
+            let had = net_recording(tx)?;
+            let uids: HashSet<_> = uids.iter().copied().collect();
+            for uid in uids.iter().filter(|uid| !had.contains_key(uid)) {
+                tx.execute(
+                    "INSERT INTO net_recording (uid, since) VALUES (?1, ?2)",
+                    params![uid, now],
+                )?;
+            }
+            for uid in had.keys().filter(|uid| !uids.contains(uid)) {
+                tx.execute("DELETE FROM net_recording WHERE uid = ?1", params![uid])?;
+            }
+            Ok(())
+        })
     }
 }
 
@@ -318,7 +310,7 @@ fn net_rules(conn: &rusqlite::Connection, uid: Option<u32>) -> anyhow::Result<Ve
     Ok(rows.collect::<Result<_, _>>()?)
 }
 
-impl Reader {
+impl SandboxReader {
     /// The destinations `uid` is kept from, oldest first.
     pub fn net_rules(&self, uid: u32) -> anyhow::Result<Vec<NetRule>> {
         net_rules(self.connection(), Some(uid))
@@ -339,7 +331,9 @@ impl Reader {
     pub fn net_recording(&self) -> anyhow::Result<HashMap<u32, i64>> {
         net_recording(self.connection())
     }
+}
 
+impl Reader {
     /// What is recorded of the network of `uid` in the hours from `since`
     /// up to, not including, `until` (unix times).
     pub fn net_rows(&self, uid: u32, since: i64, until: i64) -> anyhow::Result<Vec<NetRow>> {
@@ -381,8 +375,8 @@ mod tests {
 
     #[test]
     fn deleting_a_rule_cascades_to_its_learned_addresses() {
-        let writer = Writer::open(std::path::Path::new(":memory:")).unwrap();
-        writer
+        let store = SandboxStore::open(std::path::Path::new(":memory:")).unwrap();
+        store
             .conn
             .execute_batch(
                 "INSERT INTO net_rule VALUES
@@ -393,15 +387,15 @@ mod tests {
                 (10200, 'domain:example.com', 'app2', '203.0.113.2', 200);",
             )
             .unwrap();
-        writer
+        store
             .conn
             .execute("DELETE FROM net_rule WHERE uid = 10100", [])
             .unwrap();
-        let remaining: i64 = writer
+        let remaining: i64 = store
             .conn
             .query_row("SELECT uid FROM net_name_address", [], |row| row.get(0))
             .unwrap();
-        let count: i64 = writer
+        let count: i64 = store
             .conn
             .query_row("SELECT count(*) FROM net_name_address", [], |row| {
                 row.get(0)
@@ -412,18 +406,18 @@ mod tests {
 
     #[test]
     fn a_failed_recording_status_update_rolls_back_the_whole_set() {
-        let writer = Writer::open(std::path::Path::new(":memory:")).unwrap();
-        writer.set_net_recording(&[10100, 10200], 100).unwrap();
-        writer
+        let store = SandboxStore::open(std::path::Path::new(":memory:")).unwrap();
+        store.set_net_recording(&[10100, 10200], 100).unwrap();
+        store
             .conn
             .execute_batch(
                 "CREATE TRIGGER fail_recording_update BEFORE DELETE ON net_recording
              BEGIN SELECT RAISE(ABORT, 'cannot delete recording status'); END;",
             )
             .unwrap();
-        assert!(writer.set_net_recording(&[10200, 10300], 200).is_err());
+        assert!(store.set_net_recording(&[10200, 10300], 200).is_err());
         assert_eq!(
-            writer.net_recording().unwrap(),
+            store.net_recording().unwrap(),
             HashMap::from([(10100, 100), (10200, 100)])
         );
     }
@@ -483,12 +477,15 @@ mod tests {
     #[test]
     fn clearing_network_drops_only_the_chosen_uids_written_and_buffered_rows() {
         let dir = std::env::temp_dir().join(format!("bbd-net-clear-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
         let db = dir.join("bb.db");
         let mut writer = Writer::open(&db).unwrap();
+        let sandbox = SandboxStore::open(&db).unwrap();
         let reader = Reader::open(&db).unwrap();
+        let sb_reader = SandboxReader::open(&db).unwrap();
         let counters = Counters::default();
         let (uid, other) = (10234, 10235);
-        writer
+        sandbox
             .change_net_rule(
                 uid,
                 "domain:example.com",
@@ -499,7 +496,7 @@ mod tests {
                 &[],
             )
             .unwrap();
-        writer.set_net_recording(&[uid], 3600).unwrap();
+        sandbox.set_net_recording(&[uid], 3600).unwrap();
         for uid in [uid, other] {
             record_connection(&mut writer, uid, 1);
         }
@@ -512,40 +509,42 @@ mod tests {
         writer.flush(&counters, 7200).unwrap();
         assert!(reader.net_rows(uid, 0, 10_800).unwrap().is_empty());
         assert_eq!(reader.net_rows(other, 0, 10_800).unwrap().len(), 2);
-        assert_eq!(reader.net_rules(uid).unwrap().len(), 1);
-        assert_eq!(reader.net_recording().unwrap().get(&uid), Some(&3600));
-        drop((reader, writer));
+        assert_eq!(sb_reader.net_rules(uid).unwrap().len(), 1);
+        assert_eq!(sb_reader.net_recording().unwrap().get(&uid), Some(&3600));
+        drop((reader, sb_reader, sandbox, writer));
         std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
     fn tells_the_registered_receiver_which_uid_was_cleared() {
         let dir = std::env::temp_dir().join(format!("bbd-net-notice-{}", std::process::id()));
-        let mut writer = Writer::open(&dir.join("bb.db")).unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        let db = dir.join("bb.db");
+        let mut sandbox = SandboxStore::open(&db).unwrap();
         let (cleared, told) = channel();
-        writer.tell_net_cleared(cleared);
-        record_connection(&mut writer, 10234, 1);
+        sandbox.tell_net_cleared(cleared);
         assert_eq!(told.try_recv(), Err(TryRecvError::Empty));
 
-        assert_eq!(writer.net_clear(10234).unwrap(), 0);
+        sandbox.request_net_clear(10234, 3600).unwrap();
         assert_eq!(told.try_recv().unwrap(), 10234);
         assert_eq!(told.try_recv(), Err(TryRecvError::Empty));
-        drop(writer);
+        drop(sandbox);
         std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
     fn network_cleared_on_another_connection_is_not_written_from_what_was_held() {
         let dir = std::env::temp_dir().join(format!("bbd-net-cleared-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
         let db = dir.join("bb.db");
         let mut recorder = Writer::open(&db).unwrap();
-        let mut sandbox = Writer::open(&db).unwrap();
+        let mut sandbox = SandboxStore::open(&db).unwrap();
         let (cleared, told) = channel();
         sandbox.tell_net_cleared(cleared);
         record_connection(&mut recorder, 10234, 1);
         record_connection(&mut recorder, 10235, 1);
 
-        sandbox.net_clear(10234).unwrap();
+        sandbox.request_net_clear(10234, 3600).unwrap();
         // As the event loop does before it writes.
         for uid in told.try_iter() {
             recorder.net_clear(uid).unwrap();

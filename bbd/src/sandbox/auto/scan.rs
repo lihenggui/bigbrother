@@ -26,7 +26,7 @@ use super::{Failed, Known, PackageState, Retry, is_app};
 use crate::{
     packages::{Packages, app_id_of, user_of},
     sandbox::{LAST_USER, OWN_PACKAGES, Sandbox, uid_of},
-    store::Writer,
+    store::SandboxStore,
 };
 
 pub(super) enum Look {
@@ -154,7 +154,7 @@ fn plan(
 impl Sandbox {
     /// Look at what is installed: forget what is not any more, know the
     /// system's new apps, and put new apps in the sandbox after startup.
-    pub(super) fn look(&mut self, writer: &Writer, packages: &mut Packages, look: Look) {
+    pub(super) fn look(&mut self, writer: &SandboxStore, packages: &mut Packages, look: Look) {
         let started = Instant::now();
         // Each question to the app ops helper and each app put in may wait
         // for it, on the loop that also records. As when taking every app
@@ -202,7 +202,7 @@ impl Sandbox {
 
     fn plan_look(
         &mut self,
-        writer: &Writer,
+        writer: &SandboxStore,
         packages: &mut Packages,
         isolate: bool,
         until: Instant,
@@ -284,7 +284,7 @@ impl Sandbox {
 
     fn put_in(
         &mut self,
-        writer: &Writer,
+        writer: &SandboxStore,
         packages: &mut Packages,
         plan: Plan,
         look: &Look,
@@ -392,7 +392,7 @@ impl Sandbox {
 
     fn enable_scanned_app(
         &mut self,
-        writer: &Writer,
+        writer: &SandboxStore,
         packages: &mut Packages,
         package: &str,
         uid: u32,
@@ -453,7 +453,7 @@ impl Sandbox {
         Ok(apps)
     }
 
-    pub(super) fn save_known(&mut self, writer: &Writer, known: Known) {
+    pub(super) fn save_known(&mut self, writer: &SandboxStore, known: Known) {
         if known != self.auto.known || self.auto.known_dirty {
             self.auto.known = known;
             self.sync_auto();

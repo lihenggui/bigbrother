@@ -48,7 +48,7 @@ pub trait Effect: Send {
     fn restore_preimage(
         &mut self,
         _undo: &crate::store::AppOpsUndo,
-        _writer: &crate::store::Writer,
+        _writer: &crate::store::SandboxStore,
     ) -> anyhow::Result<()> {
         Ok(())
     }

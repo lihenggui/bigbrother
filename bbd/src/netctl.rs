@@ -35,7 +35,7 @@ use crate::{
         target::{Target, site_of},
     },
     store::{
-        Reader,
+        Reader, SandboxReader,
         net::{NetRow, NetRule, NetSeen},
     },
 };
@@ -434,19 +434,29 @@ struct Read {
 }
 
 fn read(db: &Path, package: &str, user: u32, chart: &Chart) -> anyhow::Result<Read> {
+    let sandbox = SandboxReader::open(db)?;
     let reader = Reader::open(db)?;
-    // An app installed again has an entry for each uid it had: the one
-    // in the sandbox now, or else the one put in last.
-    let entry = reader
-        .sandbox_entries()?
-        .into_iter()
-        .filter(|entry| entry.package == package && user_of(entry.uid) == user)
-        .max_by_key(|entry| (entry.enabled, entry.created))
-        .with_context(|| format!("{package} was never in the sandbox"))?;
-    let global = Settings::parse(&reader.sandbox_global()?);
+    // Pin one control-plane snapshot across entry, global settings, rules,
+    // recording state, and any pending clear/retirement cutoff.
+    let (entry, global, rules, recording, pending_clear_before) = {
+        let snap = sandbox.connection().unchecked_transaction()?;
+        // An app installed again has an entry for each uid it had: the one
+        // in the sandbox now, or else the one put in last.
+        let entry = sandbox
+            .sandbox_entries()?
+            .into_iter()
+            .filter(|entry| entry.package == package && user_of(entry.uid) == user)
+            .max_by_key(|entry| (entry.enabled, entry.created))
+            .with_context(|| format!("{package} was never in the sandbox"))?;
+        let global = Settings::parse(&sandbox.sandbox_global()?);
+        let rules = sandbox.net_rules(entry.uid)?;
+        let recording = sandbox.net_recording()?.get(&entry.uid).copied();
+        let pending_clear_before = sandbox.net_clear_pending_before(entry.uid)?;
+        snap.commit()?;
+        (entry, global, rules, recording, pending_clear_before)
+    };
     let meta = reader.stats()?.meta;
     let can = |key: &str| meta.get(key).copied().unwrap_or(0) > 0;
-    let rules = reader.net_rules(entry.uid)?;
     let items = items_of(&entry, &global);
     let blocked = entry.enabled && items.network_refused();
     let names = entry.enabled
@@ -459,11 +469,15 @@ fn read(db: &Path, package: &str, user: u32, chart: &Chart) -> anyhow::Result<Re
                     Some(Target::Host(_) | Target::Domain(_))
                 )
             }));
+    let mut rows = reader.net_rows(entry.uid, chart.rows_since(), chart.until)?;
+    if let Some(cutoff) = pending_clear_before {
+        rows.retain(|row| row.first_ts > cutoff);
+    }
     Ok(Read {
         uid: entry.uid,
-        rows: reader.net_rows(entry.uid, chart.rows_since(), chart.until)?,
+        rows,
         rules,
-        recording: reader.net_recording()?.get(&entry.uid).copied(),
+        recording,
         blocked,
         traffic: can("coverage_net_traffic"),
         names,
@@ -827,7 +841,8 @@ mod tests {
         let since = midnight - 2 * HOUR;
         let until = midnight + 2 * HOUR;
         let mut writer = Writer::open(&db).unwrap();
-        writer
+        let sandbox = crate::store::SandboxStore::open(&db).unwrap();
+        sandbox
             .put_sandbox(&SandboxEntry {
                 uid: 10234,
                 package: "com.example.network".into(),
@@ -879,7 +894,93 @@ mod tests {
             assert_eq!(selected["buckets"][0], whole["buckets"][index]);
             assert_eq!(selected["destinations"][0]["conn"], connections);
         }
-        drop(writer);
+        drop((writer, sandbox));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn pending_clear_hides_stale_rows_until_telemetry_catches_up() {
+        let dir = std::env::temp_dir().join(format!("bbd-net-pending-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let db = dir.join("bb.db");
+        let mut writer = Writer::open(&db).unwrap();
+        let mut sandbox = crate::store::SandboxStore::open(&db).unwrap();
+        // Attach a channel so `request_net_clear` leaves the durable tombstone
+        // in `sandbox.db` until the telemetry loop drains it.
+        let (tx, _rx) = std::sync::mpsc::channel();
+        sandbox.tell_net_cleared(tx);
+        let since = DAY;
+        let until = DAY + 2 * HOUR;
+        sandbox
+            .put_sandbox(&SandboxEntry {
+                uid: 10234,
+                package: "com.example.network".into(),
+                enabled: true,
+                created: since,
+                install_id: "new-install".into(),
+                android_id: String::new(),
+                saved_ops: String::new(),
+                saved_permissions: String::new(),
+                settings: String::new(),
+            })
+            .unwrap();
+        // Seed an old row before cutoff and a fresh row after cutoff.
+        writer.net_record(
+            NetKey {
+                uid: 10234,
+                hour: since / HOUR,
+                host: "old.example".into(),
+                addr: "203.0.113.1".into(),
+                port: 443,
+            },
+            seen(2, 0, None),
+            since + 10,
+        );
+        writer.net_record(
+            NetKey {
+                uid: 10234,
+                hour: (since + HOUR) / HOUR,
+                host: "new.example".into(),
+                addr: "203.0.113.2".into(),
+                port: 443,
+            },
+            seen(3, 0, None),
+            since + HOUR + 10,
+        );
+        writer.flush(&Counters::default(), until).unwrap();
+
+        // Simulate a crash where `sandbox.db` persisted the clear cutoff while
+        // `bb.db` still contains the stale row (re-insert stale row after).
+        sandbox.request_net_clear(10234, since + 60).unwrap();
+        writer.net_record(
+            NetKey {
+                uid: 10234,
+                hour: since / HOUR,
+                host: "old.example".into(),
+                addr: "203.0.113.1".into(),
+                port: 443,
+            },
+            seen(2, 0, None),
+            since + 10,
+        );
+        writer.net_record(
+            NetKey {
+                uid: 10234,
+                hour: (since + HOUR) / HOUR,
+                host: "new.example".into(),
+                addr: "203.0.113.2".into(),
+                port: 443,
+            },
+            seen(3, 0, None),
+            since + HOUR + 10,
+        );
+        writer.flush(&Counters::default(), until).unwrap();
+
+        let chart = chart_options(since, until, "hour").into_chart().unwrap();
+        let got = read(&db, "com.example.network", 0, &chart).unwrap();
+        assert_eq!(got.rows.len(), 1);
+        assert_eq!(got.rows[0].host, "new.example");
+        drop((writer, sandbox));
         std::fs::remove_dir_all(dir).unwrap();
     }
 

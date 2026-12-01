@@ -66,7 +66,7 @@ use crate::{
     backoff::Backoff,
     log::{Limited, Policy, SANDBOX_INTERVAL},
     packages::{Packages, app_id_of, user_of},
-    store::{KnownApp, KnownKind, Writer},
+    store::{KnownApp, KnownKind, SandboxStore},
     sync::write,
 };
 
@@ -217,7 +217,7 @@ impl Retry {
 
 impl Auto {
     /// As last written.
-    pub fn load(writer: &Writer) -> anyhow::Result<Self> {
+    pub fn load(writer: &SandboxStore) -> anyhow::Result<Self> {
         let (on, rows) = writer.sandbox_auto()?;
         Ok(Self {
             on,
@@ -562,7 +562,7 @@ impl Sandbox {
     /// is put in.
     pub(super) fn set_auto(
         &mut self,
-        writer: &Writer,
+        writer: &SandboxStore,
         packages: &mut Packages,
         on: bool,
     ) -> anyhow::Result<Switch> {
@@ -601,7 +601,7 @@ impl Sandbox {
     /// Put the apps installed since this was turned on, and not dealt with
     /// yet, in the sandbox, and forget those uninstalled. Nothing is done
     /// while it is off.
-    pub fn isolate_new(&mut self, writer: &Writer, packages: &mut Packages) {
+    pub fn isolate_new(&mut self, writer: &SandboxStore, packages: &mut Packages) {
         if self.auto.on {
             self.look(writer, packages, scan::Look::New);
         }
@@ -628,7 +628,7 @@ impl Sandbox {
     pub fn resume_auto(
         &mut self,
         kernel: Option<Kernel>,
-        writer: &Writer,
+        writer: &SandboxStore,
         packages: &mut Packages,
     ) {
         self.auto.kernel = kernel;
@@ -638,13 +638,13 @@ impl Sandbox {
         self.sync_auto();
     }
 
-    pub fn auto_packages_changed(&mut self, writer: &Writer, packages: &mut Packages) {
+    pub fn auto_packages_changed(&mut self, writer: &SandboxStore, packages: &mut Packages) {
         if self.auto.on {
             self.look(writer, packages, scan::Look::Packages);
         }
     }
 
-    pub fn auto_helper_restarted(&mut self, writer: &Writer, packages: &mut Packages) {
+    pub fn auto_helper_restarted(&mut self, writer: &SandboxStore, packages: &mut Packages) {
         if self.auto.on && !self.auto.known.failed.is_empty() {
             self.auto
                 .recoveries
@@ -655,7 +655,7 @@ impl Sandbox {
 
     pub fn auto_started(
         &mut self,
-        writer: &Writer,
+        writer: &SandboxStore,
         packages: &mut Packages,
         starts: BTreeSet<u32>,
     ) {
@@ -674,7 +674,7 @@ impl Sandbox {
         }
     }
 
-    pub(super) fn auto_enabled(&mut self, writer: &Writer, uid: u32, package: &str) {
+    pub(super) fn auto_enabled(&mut self, writer: &SandboxStore, uid: u32, package: &str) {
         if let Some(failed) = self
             .auto
             .known

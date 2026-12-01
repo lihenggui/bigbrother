@@ -317,6 +317,15 @@ data class PathMatch(
     val access: Access,
 )
 
+/** Why a running daemon is not writing new records. */
+enum class RecordingPause {
+    /** Device free space dropped below the daemon's reserve. */
+    LOW_STORAGE,
+
+    /** The telemetry budget could not be reclaimed (e.g. a pinned WAL). */
+    STORAGE_BUSY,
+}
+
 /** What the daemon is doing. */
 data class RecorderStatus(
     /** Whether it is running and writing records. */
@@ -327,6 +336,8 @@ data class RecorderStatus(
      * for, not that nothing happened.
      */
     val unavailable: List<String> = emptyList(),
+    /** Why recording is currently paused while the daemon runs, if it is. */
+    val pause: RecordingPause? = null,
 )
 
 /** Selectable time ranges. */

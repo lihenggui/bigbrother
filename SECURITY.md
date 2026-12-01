@@ -36,7 +36,8 @@ not modified.
 - **Kernel observation**: The root daemon (`bbd`) loads eBPF kprobes and a
   `binder_ioctl` tracepoint using kernel struct offsets read from
   `/sys/kernel/btf/vmlinux`. Events pass through a kernel ring buffer to `bbd`
-  and are stored in `/data/adb/big_brother/bb.db`.
+  and are stored in `/data/adb/big_brother/bb.db` (separate from Jail policy
+  and recovery records in `/data/adb/big_brother/sandbox.db`).
 - **Content provider hook (optional)**: When enabled in LSPosed, the hook
   intercepts `ContentProvider.Transport` inside preinstalled provider
   processes (media, external storage, download, contacts, telephony, and
@@ -85,9 +86,11 @@ See [docs/how-it-works.md](docs/how-it-works.md) and
 - **Sanitized diagnostics**: Logs exported from **Settings › Export logs**
   contain operational app and daemon logs plus device and version metadata,
   never recorded file paths, package names, or search text.
-- **Bounded telemetry**: Telemetry uses a 4 MiB buffer budget and pauses new
-  recording at a 256 MiB database watermark or below 64 MiB of free space.
-  Sandbox recovery writes keep a separate allowance.
+- **Bounded telemetry**: Telemetry uses a 4 MiB in-memory buffer budget and a
+  256 MiB database budget, evicting the oldest telemetry (per-second history
+  before hourly aggregates) to stay within budget. Recording pauses only when
+  free space drops below 64 MiB or budget cannot be reclaimed, and sandbox
+  recovery writes keep a separate allowance.
 
 ### Boot, crash, and mount safeguards
 

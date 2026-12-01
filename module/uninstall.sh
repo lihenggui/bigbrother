@@ -67,9 +67,11 @@ stage_restore() (
     mkdir -p "$RECOVERY" || exit 1
     stage=$(mktemp -d "$RECOVERY/stage.XXXXXX") || exit 1
     trap 'rm -rf "$stage"' 0
-    if [ -f "$DATA/bb.db" ]; then
+    has_work=false
+    if [ -f "$DATA/sandbox.db" ] || [ -f "$DATA/bb.db" ]; then
         "$BBD" sandbox-restore-lines > "$stage/commands" || exit 1
         if [ -s "$stage/commands" ]; then
+            has_work=true
             cp "$MODDIR/helper.apk" "$stage/helper.apk" || exit 1
             while IFS=' ' read -r bound pkg cookie op uid values; do
                 case "$uid" in ''|*[!0-9]*) exit 1 ;; esac
@@ -79,6 +81,9 @@ stage_restore() (
             done < "$stage/commands"
         fi
         rm "$stage/commands" || exit 1
+    fi
+    if [ -z "${1:-}" ] && ! "$has_work"; then
+        exit 0
     fi
     sync
     destination=${1:-$RECOVERY/pending.${stage##*.}}
@@ -185,36 +190,33 @@ if [ "$0" = "$WORKER" ]; then
     exit 0
 fi
 
-released_all() {
-    answer=$("$BBD" sandbox disable --all --json 2>/dev/null) || return 1
-    case "$answer" in
-    *'"failed":[]'*) return 0 ;;
-    esac
-    return 1
-}
-
 stage_uninstall() {
-    # Carry over any completed work and journals when uninstalling during
-    # or after a disable period.
-    if [ -d "$DISABLED" ] || { ! "$online" && [ -f "$DATA/bb.db" ]; }; then
+    # Carry over any completed work and journals when uninstalling during or
+    # after a disable period, and always inspect on-disk restore and undo
+    # journals after stopping the daemon so interrupted enables are never lost.
+    if [ -d "$DISABLED" ]; then
         publish_worker "$WORKER" || return 1
-        if [ -d "$DISABLED" ]; then
-            slot=$(mktemp -d "$RECOVERY/stage.XXXXXX") || return 1
-            rmdir "$slot" || return 1
-            pending=$RECOVERY/pending.${slot##*.}
-            sync
-            [ ! -e "$pending" ] && mv "$DISABLED" "$pending" || return 1
-            sync
-        else
-            stage_restore || return 1
-        fi
+        slot=$(mktemp -d "$RECOVERY/stage.XXXXXX") || return 1
+        rmdir "$slot" || return 1
+        pending=$RECOVERY/pending.${slot##*.}
+        sync
+        [ ! -e "$pending" ] && mv "$DISABLED" "$pending" || return 1
+        sync
         sh "$WORKER" 8>&-
+    elif [ -f "$DATA/sandbox.db" ] || [ -f "$DATA/bb.db" ]; then
+        stage_restore || return 1
+        set -- "$RECOVERY"/pending.*
+        if [ -d "$1" ]; then
+            publish_worker "$WORKER" && sync || return 1
+            sh "$WORKER" 8>&-
+        fi
     fi
     rm -f "$DISABLE_WORKER"
 }
 
-online=false
-released_all && online=true
+# Best-effort online release while the daemon is up; stage_uninstall verifies
+# on-disk restore and undo journals after stopping the daemon.
+"$BBD" sandbox disable --all --json >/dev/null 2>&1 || true
 # shellcheck source=module/stop.sh
 . "$MODDIR/stop.sh"
 rm -rf /data/system/big_brother_sandbox /data/system/big_brother_sandbox.status \
