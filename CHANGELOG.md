@@ -2,6 +2,32 @@
 
 ## [Unreleased]
 
+## [v0.6.1] - 2026-12-01
+
+### Fixed
+
+- Prevent recording from permanently stalling once `bb.db` reaches the 256 MiB
+  telemetry cap by evicting the oldest telemetry in bounded FIFO batches
+  (per-second events older than an hour first, then strict cross-table
+  timestamp FIFO), truncating the WAL, and enabling incremental auto-vacuum.
+- Normalize `access` records to reference deduplicated `path_id` rows and drop
+  the redundant `event_path` index and foreign key, cutting existing telemetry
+  database size roughly in half during an in-place v0.3.0+ upgrade.
+- Split Jail configuration, saved grants, AppOps undo journals, retired
+  installs, and network rules into a dedicated `sandbox.db` (`synchronous = FULL`,
+  no telemetry cap or eviction) with crash-safe atomic migration and durable
+  network-clear tombstones so Jail writes and offline recovery stay isolated
+  from telemetry growth, compaction, or WAL pinning.
+- Inspect on-disk `sandbox-restore-lines` after stopping the daemon during
+  uninstall and sync the published recovery worker before removing data, so
+  pending AppOps undo journals from interrupted enables are preserved.
+
+### Added
+
+- Surface recording pause reasons (`low_storage` and `storage_busy`) in
+  `bbd stats` (`recording_pause`) and show localized pause banners on the
+  Overview screen across all 13 shipped languages.
+
 ## [v0.6.0] - 2026-11-30
 
 ### Added
@@ -184,7 +210,8 @@
   as an APK.
 - Update the installed module from the app without rebooting.
 
-[Unreleased]: https://github.com/lihenggui/bigbrother/compare/v0.6.0...main
+[Unreleased]: https://github.com/lihenggui/bigbrother/compare/v0.6.1...main
+[v0.6.1]: https://github.com/lihenggui/bigbrother/compare/v0.6.0...v0.6.1
 [v0.6.0]: https://github.com/lihenggui/bigbrother/compare/v0.5.0...v0.6.0
 [v0.5.0]: https://github.com/lihenggui/bigbrother/compare/v0.4.2...v0.5.0
 [v0.4.2]: https://github.com/lihenggui/bigbrother/compare/v0.4.1...v0.4.2
