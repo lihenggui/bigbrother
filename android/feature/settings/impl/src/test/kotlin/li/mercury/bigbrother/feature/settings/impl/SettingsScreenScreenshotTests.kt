@@ -42,7 +42,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.annotation.LooperMode
 
@@ -88,14 +87,6 @@ class SettingsScreenScreenshotTests {
     @Test
     fun givenRecording_whenShownInDarkTheme_thenMatchesGolden() {
         composeTestRule.captureForDevice("phone_dark", DefaultTestDevices.PHONE.spec, "Settings", darkMode = true) {
-            Settings(SettingsUiState(status = RECORDING))
-        }
-    }
-
-    @Test
-    @Config(qualifiers = "zh-rCN")
-    fun givenRecording_whenShownInChinese_thenMatchesGolden() {
-        composeTestRule.captureForDevice("phone_zh", DefaultTestDevices.PHONE.spec, "Settings") {
             Settings(SettingsUiState(status = RECORDING))
         }
     }

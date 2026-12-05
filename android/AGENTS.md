@@ -30,8 +30,9 @@ Run from `android/`:
 
 ```sh
 ./gradlew spotlessApply :build-logic:convention:spotlessApply   # ktlint and license headers
-./gradlew test                                                   # unit and screenshot tests
-./gradlew recordRoborazziDebug                                   # re-record screenshots after a UI change
+./gradlew test                                                   # unit tests (screenshots run in CI)
+./gradlew verifyRoborazziDebug                                   # verify screenshots
+./gradlew recordRoborazziDebug                                   # record screenshots
 ./gradlew :app:dependencyGuard :app:licenseeAndroidRelease :app:lintRelease
 ./gradlew :app:checkReleaseBadging                               # run separately from updateReleaseBadging
 ```
@@ -118,9 +119,13 @@ Assembling `:app` needs the daemons in `../out/` (`../scripts/build.sh`).
   place of mocks. Put shared fixtures in `core/testing/.../data/`.
 - Verify with `CI=true ./gradlew test`. Offline Robolectric has only SDKs 24
   (the library default) and 37. Use `@Config(sdk = [37])` for newer APIs.
-- Screenshot tests compare with checked-in images (`roborazzi.test.verify=true`),
-  so a UI change fails `./gradlew test` until the images are recorded again.
-  Sample data uses made-up apps under `com.example.*` only.
+- Screenshot tests are excluded from local `./gradlew test` and verified in CI
+  (`verifyRoborazziDebug`). On same-repo pull requests, CI records and pushes
+  changed baselines on failure; forks fail on the check. Keep screenshot tests
+  in English only, except for the localized shots referenced in README and store
+  listings (`fastlane/metadata/android/zh-CN/images/` and
+  `JailAppRecentActivity_phone_zh.png`). Sample data uses made-up apps under
+  `com.example.*` only.
 
 ## Dependencies and baselines
 

@@ -67,24 +67,8 @@ class JailPresetsScreenshotTests {
     }
 
     @Test
-    @Config(qualifiers = "zh-rCN")
-    fun givenBalancedPresetAndAutoIsolate_whenGlobalSettingsShownInChinese_thenMatchesGolden() {
-        composeTestRule.captureForDevice("phone_zh", DefaultTestDevices.PHONE.spec, "JailSettingsBalanced") {
-            BalancedSettings()
-        }
-    }
-
-    @Test
     fun givenNewlyAutoIsolatedApps_whenJailShown_thenGroupsThemAtTop() {
         composeTestRule.captureForDevice("phone", DefaultTestDevices.PHONE.spec, "JailNewlyIsolated") {
-            NewlyIsolatedJail()
-        }
-    }
-
-    @Test
-    @Config(qualifiers = "zh-rCN")
-    fun givenNewlyAutoIsolatedApps_whenJailShownInChinese_thenMatchesGolden() {
-        composeTestRule.captureForDevice("phone_zh", DefaultTestDevices.PHONE.spec, "JailNewlyIsolated") {
             NewlyIsolatedJail()
         }
     }

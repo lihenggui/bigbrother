@@ -101,17 +101,13 @@ the permission matrix on emulators of API 33 to 36, with the matrix shared
 between two more emulators of each (`--shard 1/2` and `--shard 2/2`). Without LSPosed there,
 the sandbox check skips what needs the hook.
 
-The unit tests include screenshot tests
-([Roborazzi](https://github.com/takahirom/roborazzi)), which render the
-screens with sample records and compare them with the checked-in images:
-the README's screenshots in `fastlane/metadata/android/<locale>/images/`,
-which also serve as store listing images, and the rest in each module's
-`src/test/screenshots/`. After a change to the user interface, record them
-again:
-
-```sh
-(cd android && ./gradlew recordRoborazziDebug)
-```
+Screenshot tests ([Roborazzi](https://github.com/takahirom/roborazzi)) render
+the screens with sample records and compare them with checked-in images:
+the README and store screenshots in `fastlane/metadata/android/<locale>/images/`,
+and the rest in each module's `src/test/screenshots/`. Local `./gradlew test`
+skips `*ScreenshotTests`; CI verifies them with `verifyRoborazziDebug`, and the
+`Update screenshots` workflow records and pushes changed baselines on same-repo
+pull requests.
 
 ## Baseline and startup profiles
 

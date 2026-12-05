@@ -51,7 +51,7 @@ private val StoreRoborazziOptions = RoborazziOptions(
  * locale the test runs in, set by its qualifiers (`@Config(qualifiers =
  * "zh-rCN")`), into fastlane's layout at the repository's root:
  * `fastlane/metadata/android/<locale>/images/<type>/<name>.png`. The README
- * shows the same files. They are golden images too: `./gradlew test`
+ * shows the same files. They are golden images too: `./gradlew verifyRoborazziDebug`
  * compares them, `./gradlew recordRoborazziDebug` writes them anew.
  */
 fun <A : ComponentActivity> AndroidComposeTestRule<ActivityScenarioRule<A>, A>.captureStoreScreenshot(

@@ -67,12 +67,6 @@ class RecordScreenScreenshotTests {
     }
 
     @Test
-    @Config(qualifiers = "zh-rCN")
-    fun givenSensorsTurnedOn_whenShownInChinese_thenMatchesGolden() {
-        captureSensors("phone_zh", DefaultTestDevices.PHONE.spec)
-    }
-
-    @Test
     @Config(qualifiers = "en-rUS")
     fun givenClipboardReadAndWritten_whenShownOnPhone_thenMatchesGolden() {
         capturePhone("ClipboardRecord") { Record(DemoApp.KEYBOARD, CLIPBOARD) }
