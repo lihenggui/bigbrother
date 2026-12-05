@@ -17,7 +17,10 @@
 package li.mercury.bigbrother.feature.jail.impl
 
 import android.os.Build
+import androidx.lifecycle.ViewModelStore
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -62,12 +65,21 @@ class JailSettingsViewModelTest {
     private val appInfoRepository = TestAppInfoRepository()
     private val userDataRepository = TestUserDataRepository()
 
-    private fun TestScope.viewModel(): JailSettingsViewModel {
+    private fun TestScope.mutations(repo: SandboxRepository = sandboxRepository): JailGlobalMutations {
+        val appScope = CoroutineScope(SupervisorJob(backgroundScope.coroutineContext[kotlinx.coroutines.Job]) + UnconfinedTestDispatcher(testScheduler))
+        return JailGlobalMutations(repo, appScope)
+    }
+
+    private fun TestScope.viewModel(
+        repo: SandboxRepository = sandboxRepository,
+        globalMutations: JailGlobalMutations = mutations(repo),
+    ): JailSettingsViewModel {
         val viewModel = JailSettingsViewModel(
-            sandboxRepository,
+            repo,
             storageRepository,
             appInfoRepository,
             GetAppVisibilityUseCase(userDataRepository, ownPackage = "li.mercury.bigbrother"),
+            globalMutations,
         )
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
         viewModel.refresh()
@@ -139,14 +151,116 @@ class JailSettingsViewModelTest {
     }
 
     @Test
-    fun givenPresetWriteFailure_whenBalancedApplied_thenSurfacesErrorAndClearsApplyingFlag() = runTest {
-        val viewModel = viewModel()
-        sandboxRepository.failure = RecordsException.CommandFailed()
+    fun givenPresetWriteFailure_whenBalancedApplied_thenShowsPendingPresetOnlyAndRollsBackOnFailure() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val gatedRepo = object : SandboxRepository by sandboxRepository {
+            override suspend fun setGlobal(changes: Map<SandboxItem, SandboxMode>) {
+                gate.await()
+                throw RecordsException.CommandFailed()
+            }
+        }
+        val viewModel = viewModel(gatedRepo)
 
         viewModel.applyPreset(GlobalPreset.BALANCED, sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
 
+        // Pending preset updates the preset selector immediately while item rows remain driven by readback.
+        assertTrue(viewModel.uiState.value.applyingPreset)
+        assertEquals(PendingPreset.Selected(GlobalPreset.BALANCED), viewModel.uiState.value.pendingPreset)
+        assertEquals(
+            GlobalPreset.STRICT,
+            matchingGlobalPreset(checkNotNull(viewModel.uiState.value.global), Build.VERSION_CODES.UPSIDE_DOWN_CAKE),
+        )
+
+        gate.complete(Unit)
+
         assertFalse(viewModel.uiState.value.applyingPreset)
+        assertEquals(PendingPreset.None, viewModel.uiState.value.pendingPreset)
+        assertEquals(
+            GlobalPreset.STRICT,
+            matchingGlobalPreset(checkNotNull(viewModel.uiState.value.global), Build.VERSION_CODES.UPSIDE_DOWN_CAKE),
+        )
         assertEquals(LoadFailure.Operation.COMMAND_FAILED, viewModel.uiState.value.error)
+    }
+
+    @Test
+    fun givenPresetInFlight_whenAnotherPresetAndManualEditQueued_thenExecutesInUserOrder() = runTest {
+        val firstGate = CompletableDeferred<Unit>()
+        var callCount = 0
+        val gatedRepo = object : SandboxRepository by sandboxRepository {
+            override suspend fun setGlobal(changes: Map<SandboxItem, SandboxMode>) {
+                if (++callCount == 1) firstGate.await()
+                sandboxRepository.setGlobal(changes)
+            }
+        }
+        val viewModel = viewModel(gatedRepo)
+
+        viewModel.applyPreset(GlobalPreset.BALANCED, sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+        assertEquals(PendingPreset.Selected(GlobalPreset.BALANCED), viewModel.uiState.value.pendingPreset)
+
+        viewModel.applyPreset(GlobalPreset.STRICT, sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+        assertEquals(PendingPreset.Selected(GlobalPreset.STRICT), viewModel.uiState.value.pendingPreset)
+
+        // Unrelated network edits keep the pending preset selected.
+        viewModel.setNetworkAllowed(allowed = false)
+        assertEquals(PendingPreset.Selected(GlobalPreset.STRICT), viewModel.uiState.value.pendingPreset)
+
+        // Queuing a manual edit to a preset item switches the pending card state to Custom so the saved preset stays re-selectable.
+        viewModel.setOn(SandboxItem.CAMERA, on = false)
+        assertEquals(PendingPreset.Custom, viewModel.uiState.value.pendingPreset)
+
+        firstGate.complete(Unit)
+
+        assertFalse(viewModel.uiState.value.applyingPreset)
+        assertEquals(PendingPreset.None, viewModel.uiState.value.pendingPreset)
+        assertEquals(
+            listOf(
+                GlobalPreset.BALANCED.modes(Build.VERSION_CODES.UPSIDE_DOWN_CAKE),
+                GlobalPreset.STRICT.modes(Build.VERSION_CODES.UPSIDE_DOWN_CAKE),
+                mapOf(SandboxItem.NETWORK to SandboxMode.ON),
+                mapOf(SandboxItem.CAMERA to SandboxMode.OFF),
+            ),
+            sandboxRepository.setGlobalCalls,
+        )
+        assertEquals(SandboxMode.ON, viewModel.uiState.value.global?.get(SandboxItem.NETWORK))
+        assertEquals(SandboxMode.OFF, viewModel.uiState.value.global?.get(SandboxItem.CAMERA))
+        assertNull(matchingGlobalPreset(checkNotNull(viewModel.uiState.value.global), Build.VERSION_CODES.UPSIDE_DOWN_CAKE))
+    }
+
+    @Test
+    fun givenQueuedPreset_whenSettingsReopened_thenSharedQueuePreservesWriteOrder() = runTest {
+        val autoGate = CompletableDeferred<Unit>()
+        val gatedRepo = object : SandboxRepository by sandboxRepository {
+            override suspend fun setAutoIsolate(on: Boolean) {
+                autoGate.await()
+                sandboxRepository.setAutoIsolate(on)
+            }
+        }
+        val sharedMutations = mutations(gatedRepo)
+        val firstStore = ViewModelStore()
+        val firstViewModel = viewModel(gatedRepo, sharedMutations)
+        firstStore.put("jail-settings", firstViewModel)
+
+        firstViewModel.setAutoIsolate(on = true)
+        firstViewModel.applyPreset(GlobalPreset.BALANCED, sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+
+        // Leaving and reopening Jail settings shares the queue so Strict cannot be overtaken by Balanced.
+        firstStore.clear()
+        val reopenedViewModel = viewModel(gatedRepo, sharedMutations)
+        assertEquals(PendingPreset.Selected(GlobalPreset.BALANCED), reopenedViewModel.uiState.value.pendingPreset)
+
+        reopenedViewModel.applyPreset(GlobalPreset.STRICT, sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+        assertEquals(PendingPreset.Selected(GlobalPreset.STRICT), reopenedViewModel.uiState.value.pendingPreset)
+
+        autoGate.complete(Unit)
+
+        assertEquals(
+            listOf(GlobalPreset.STRICT.modes(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)),
+            sandboxRepository.setGlobalCalls,
+        )
+        assertEquals(
+            GlobalPreset.STRICT,
+            matchingGlobalPreset(checkNotNull(sandboxRepository.global.value), Build.VERSION_CODES.UPSIDE_DOWN_CAKE),
+        )
     }
 
     @Test
@@ -162,14 +276,7 @@ class JailSettingsViewModelTest {
                 sandboxRepository.setGlobal(changes)
             }
         }
-        val viewModel = JailSettingsViewModel(
-            gatedRepo,
-            storageRepository,
-            appInfoRepository,
-            GetAppVisibilityUseCase(userDataRepository, ownPackage = "li.mercury.bigbrother"),
-        )
-        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
-        viewModel.refresh()
+        val viewModel = viewModel(gatedRepo)
 
         gatedRepo.blockNext = true
         viewModel.setOn(SandboxItem.CONTACTS, on = false)

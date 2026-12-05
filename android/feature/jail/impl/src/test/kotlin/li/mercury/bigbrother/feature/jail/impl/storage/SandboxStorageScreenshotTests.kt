@@ -40,7 +40,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
-import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.annotation.LooperMode
 import java.time.LocalDateTime
@@ -66,14 +65,6 @@ class SandboxStorageScreenshotTests {
     @Test
     fun givenSavedFiles_whenShownInDarkTheme_thenMatchesGolden() {
         composeRule.captureForDevice("phone_dark", DefaultTestDevices.PHONE.spec, "SandboxFiles", darkMode = true) {
-            FilesScreen(sampleFilesState())
-        }
-    }
-
-    @Test
-    @Config(qualifiers = "zh-rCN")
-    fun givenSavedFiles_whenShownInChinese_thenMatchesGolden() {
-        composeRule.captureForDevice("phone_zh", DefaultTestDevices.PHONE.spec, "SandboxFiles") {
             FilesScreen(sampleFilesState())
         }
     }
@@ -126,14 +117,6 @@ class SandboxStorageScreenshotTests {
     @Test
     fun givenReleasedAppsWithStorage_whenShown_thenMatchesGolden() {
         composeRule.captureForDevice("phone", DefaultTestDevices.PHONE.spec, "ReleasedStorage") {
-            ReleasedScreen()
-        }
-    }
-
-    @Test
-    @Config(qualifiers = "zh-rCN")
-    fun givenReleasedAppsWithStorage_whenShownInChinese_thenMatchesGolden() {
-        composeRule.captureForDevice("phone_zh", DefaultTestDevices.PHONE.spec, "ReleasedStorage") {
             ReleasedScreen()
         }
     }

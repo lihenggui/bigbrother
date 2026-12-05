@@ -110,5 +110,6 @@ fi
 MODULE_HOT_INSTALL_REQUEST=true
 # shellcheck disable=SC2034 # Read by KernelSU after sourcing this script.
 MODULE_HOT_RUN_SCRIPT=service.sh
+export MODULE_HOT_INSTALL_REQUEST MODULE_HOT_RUN_SCRIPT
 
 ui_print "- Records are stored in /data/adb/big_brother"

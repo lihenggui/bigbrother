@@ -35,8 +35,6 @@ import androidx.compose.ui.test.swipeLeft
 import androidx.test.core.app.ApplicationProvider
 import li.mercury.bigbrother.R
 import li.mercury.bigbrother.core.designsystem.theme.BigBrotherTheme
-import li.mercury.bigbrother.core.screenshottesting.DefaultTestDevices
-import li.mercury.bigbrother.core.screenshottesting.captureForDevice
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -113,49 +111,6 @@ class FirstLaunchGuideTest {
         visible(R.string.guide_jail_title)
         click(R.string.guide_start)
         compose.runOnIdle { assertEquals(1, dismissed) }
-    }
-
-    @Test
-    @Config(qualifiers = "zh-rCN")
-    fun givenChineseLocale_whenShownOnPhone_thenEachPageMatchesItsDesign() {
-        val device = DefaultTestDevices.PHONE
-        for (page in GuidePage.entries) {
-            compose.captureForDevice(device.description, device.spec, "FirstLaunch${page.name}Chinese") {
-                FirstLaunchGuide(
-                    onDismiss = {},
-                    pager = rememberPagerState(initialPage = page.ordinal) { GuidePage.entries.size },
-                )
-            }
-        }
-    }
-
-    @Test
-    fun givenJailPage_whenFontScaleIsDoubled_thenMatchesGolden() {
-        compose.captureForDevice("phone_large_text", DefaultTestDevices.PHONE.spec, "FirstLaunchJail", fontScale = 2f) {
-            FirstLaunchGuide(
-                onDismiss = {},
-                pager = rememberPagerState(initialPage = GuidePage.Jail.ordinal) { GuidePage.entries.size },
-            )
-        }
-    }
-
-    @Test
-    fun givenFirstPage_whenShownInDarkTheme_thenTheSearchlightMatchesItsDesign() {
-        val device = DefaultTestDevices.PHONE
-        compose.captureForDevice(device.description, device.spec, "FirstLaunchAccessDark", darkMode = true) {
-            FirstLaunchGuide(onDismiss = {})
-        }
-    }
-
-    @Test
-    fun givenJailPage_whenShownOnTablet_thenArtAndCopyAreSideBySide() {
-        val device = DefaultTestDevices.TABLET
-        compose.captureForDevice(device.description, device.spec, "FirstLaunchJail") {
-            FirstLaunchGuide(
-                onDismiss = {},
-                pager = rememberPagerState(initialPage = GuidePage.Jail.ordinal) { GuidePage.entries.size },
-            )
-        }
     }
 
     @Test

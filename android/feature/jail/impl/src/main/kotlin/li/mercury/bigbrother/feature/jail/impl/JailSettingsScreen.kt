@@ -245,7 +245,11 @@ private fun LazyListScope.globalItemsSection(
     }
     item(key = "preset", contentType = "preset") {
         GlobalPresetCard(
-            active = matchingGlobalPreset(global),
+            active = when (val pending = state.pendingPreset) {
+                PendingPreset.None -> matchingGlobalPreset(global)
+                is PendingPreset.Selected -> pending.preset
+                PendingPreset.Custom -> null
+            },
             applying = state.applyingPreset,
             onSelect = onSelectPreset,
             modifier = Modifier.animatedRow(this, MaterialTheme.motionScheme).padding(bottom = 16.dp),

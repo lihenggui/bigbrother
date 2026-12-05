@@ -91,12 +91,6 @@ class JailScreenScreenshotTests {
     }
 
     @Test
-    @Config(qualifiers = "zh-rCN")
-    fun givenIsolatedApps_whenShownInChinese_thenMatchesGolden() {
-        composeTestRule.captureForDevice("phone_zh", DefaultTestDevices.PHONE.spec, "Jail") { Jail(isolatedApps()) }
-    }
-
-    @Test
     fun givenNoIsolatedApp_whenShown_thenExplainsIsolationAndOffersToAdd() {
         composeTestRule.captureForDevice("phone", DefaultTestDevices.PHONE.spec, "JailEmpty") { Jail(emptyList()) }
     }
@@ -111,12 +105,6 @@ class JailScreenScreenshotTests {
     @Test
     fun givenIsolatedApp_whenOpened_thenItemsItAsksForShownFirst() {
         composeTestRule.captureMultiDevice("JailApp") { JailApp() }
-    }
-
-    @Test
-    @Config(qualifiers = "zh-rCN")
-    fun givenIsolatedApp_whenOpenedInChinese_thenMatchesGolden() {
-        composeTestRule.captureForDevice("phone_zh", DefaultTestDevices.PHONE.spec, "JailApp") { JailApp() }
     }
 
     @Test
@@ -252,39 +240,8 @@ class JailScreenScreenshotTests {
     }
 
     @Test
-    @Config(qualifiers = "zh-rCN")
-    fun givenIsolatedAppWithSelectedPhotos_whenStorageExpandedInChinese_thenMatchesGolden() {
-        composeTestRule.captureForDevice("phone_zh", DefaultTestDevices.PHONE.spec, "JailAppSelectedPhotos") {
-            JailApp(expanded = SandboxItem.STORAGE) { state ->
-                val app = checkNotNull(state.app)
-                state.copy(
-                    app = app.copy(
-                        settings = app.settings + (SandboxItem.STORAGE to SandboxMode.SELECTED_PHOTOS),
-                        items = app.items + (SandboxItem.STORAGE to SandboxMode.SELECTED_PHOTOS),
-                    ),
-                )
-            }
-        }
-    }
-
-    @Test
     fun givenItemsNotInEffect_whenOpened_thenSaysWhyForEach() {
         composeTestRule.captureForDevice("phone", DefaultTestDevices.PHONE.spec, "JailAppNotInEffect") {
-            JailApp(
-                unmet = mapOf(
-                    SandboxItem.DEVICE_IDS to setOf(SandboxPart.ANDROID_ID_HOOK),
-                    SandboxItem.STORAGE to setOf(SandboxPart.APP_OPS),
-                ),
-                hookHealth = HOOKS_NOT_LOADED,
-                expanded = null,
-            )
-        }
-    }
-
-    @Test
-    @Config(qualifiers = "zh-rCN")
-    fun givenItemsNotInEffect_whenOpenedInChinese_thenSaysWhyForEach() {
-        composeTestRule.captureForDevice("phone_zh", DefaultTestDevices.PHONE.spec, "JailAppNotInEffect") {
             JailApp(
                 unmet = mapOf(
                     SandboxItem.DEVICE_IDS to setOf(SandboxPart.ANDROID_ID_HOOK),

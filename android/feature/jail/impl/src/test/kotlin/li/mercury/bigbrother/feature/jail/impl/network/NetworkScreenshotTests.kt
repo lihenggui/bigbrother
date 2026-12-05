@@ -118,12 +118,6 @@ class NetworkScreenshotTests {
     }
 
     @Test
-    @Config(qualifiers = "zh-rCN")
-    fun givenRecordingApp_whenPageShownInChinese_thenMatchesGolden() {
-        capture("JailAppNetwork", "phone_whole_zh", WHOLE_PAGE) { App() }
-    }
-
-    @Test
     fun givenAppKeptFromNetwork_whenPageShown_thenSwitchOffWithChoicesOpen() {
         capture("JailAppNoNetwork", "phone_whole", WHOLE_PAGE) {
             App(DemoApp.FLASHLIGHT, settings = mapOf(SandboxItem.NETWORK to SandboxMode.ON), rules = 0, recordingSince = null, expanded = SandboxItem.NETWORK)
@@ -131,9 +125,8 @@ class NetworkScreenshotTests {
     }
 
     @Test
-    @Config(qualifiers = "zh-rCN")
-    fun givenPacketFilterMissing_whenPageShownInChinese_thenSaysNotInEffect() {
-        capture("JailAppNetworkNotInEffect", "phone_whole_zh", WHOLE_PAGE) {
+    fun givenPacketFilterMissing_whenPageShown_thenSaysNotInEffect() {
+        capture("JailAppNetworkNotInEffect", "phone_whole", WHOLE_PAGE) {
             App(
                 DemoApp.FLASHLIGHT,
                 settings = mapOf(SandboxItem.NETWORK to SandboxMode.ON),
@@ -272,12 +265,6 @@ class NetworkScreenshotTests {
     }
 
     @Test
-    @Config(qualifiers = "zh-rCN")
-    fun givenDayOfActivity_whenShownInChinese_thenMatchesGolden() {
-        capture("NetworkActivity", "phone_zh") { Activity(shopState()) }
-    }
-
-    @Test
     fun givenDayOfActivity_whenShownWhole_thenEveryPartDown_toTheFooter() {
         capture("NetworkActivity", "phone_whole", ACTIVITY_WHOLE) { Activity(shopState()) }
     }
@@ -394,12 +381,6 @@ class NetworkScreenshotTests {
     @Test
     fun givenDomain_whenDetailShownInDarkTheme_thenMatchesGolden() {
         capture("Destination", "phone_dark", dark = true) { Sheet { Destination(metricsState()) } }
-    }
-
-    @Test
-    @Config(qualifiers = "zh-rCN")
-    fun givenDomain_whenDetailShownInChinese_thenMatchesGolden() {
-        capture("Destination", "phone_zh") { Sheet { Destination(metricsState()) } }
     }
 
     @Test

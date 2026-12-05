@@ -28,8 +28,6 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import li.mercury.bigbrother.core.data.RecordsException
 import li.mercury.bigbrother.core.data.repository.AppInfoRepository
 import li.mercury.bigbrother.core.data.repository.SandboxRepository
@@ -67,6 +65,8 @@ data class JailSettingsUiState(
     val notReleased: Int = 0,
     /** True while applying a global preset across isolated apps. */
     val applyingPreset: Boolean = false,
+    /** Optimistic preset state shown on the preset card while mutations are in flight. */
+    val pendingPreset: PendingPreset = PendingPreset.None,
 )
 
 private data class ReleasedStorageItem(
@@ -87,10 +87,10 @@ class JailSettingsViewModel @Inject constructor(
     private val storageRepository: SandboxStorageRepository,
     private val appInfoRepository: AppInfoRepository,
     getAppVisibility: GetAppVisibilityUseCase,
+    private val globalMutations: JailGlobalMutations,
 ) : ViewModel() {
     private val load = MutableStateFlow(JailSettingsUiState())
     private val releasedStorage = MutableStateFlow(ReleasedStorageSnapshot())
-    private val mutationMutex = Mutex()
 
     init {
         viewModelScope.launch {
@@ -103,12 +103,15 @@ class JailSettingsViewModel @Inject constructor(
         sandboxRepository.global,
         sandboxRepository.autoIsolate,
         load,
-    ) { apps, global, autoIsolate, loaded ->
+        globalMutations.state,
+    ) { apps, global, autoIsolate, loaded, mutationState ->
         loaded.copy(
             global = global,
             autoIsolate = autoIsolate == true,
             status = loaded.status?.relevantTo(apps.orEmpty()),
             isolated = apps.orEmpty().count { it.enabled },
+            applyingPreset = mutationState.applyingPreset,
+            pendingPreset = mutationState.pendingPreset,
         )
     }
 
@@ -145,7 +148,12 @@ class JailSettingsViewModel @Inject constructor(
     }
 
     fun choose(item: SandboxItem, mode: SandboxMode) {
-        change { sandboxRepository.setGlobal(mapOf(item to mode)) }
+        globalMutations.choose(
+            item = item,
+            mode = mode,
+            onError = ::showError,
+            onSettled = ::refreshStatusAsync,
+        )
     }
 
     fun setNetworkAllowed(allowed: Boolean) {
@@ -153,32 +161,22 @@ class JailSettingsViewModel @Inject constructor(
     }
 
     fun setAutoIsolate(on: Boolean) {
-        change { sandboxRepository.setAutoIsolate(on) }
-    }
-
-    fun applyPreset(preset: GlobalPreset, sdkInt: Int = Build.VERSION.SDK_INT) {
-        if (load.value.applyingPreset) return
-        viewModelScope.launch {
-            load.update { it.copy(applyingPreset = true) }
-            val succeeded = try {
-                mutationMutex.withLock {
-                    // Send the full preset map so the daemon diffs against its authoritative
-                    // settings even if the cached global map became stale via CLI changes.
-                    sandboxRepository.setGlobal(preset.modes(sdkInt))
-                    true
-                }
-            } catch (e: RecordsException) {
-                load.update { it.copy(error = e.toLoadFailure()) }
-                false
-            } finally {
-                load.update { it.copy(applyingPreset = false) }
-            }
-            if (succeeded) refreshStatus()
+        globalMutations.enqueue(onError = ::showError, onSettled = ::refreshStatusAsync) {
+            sandboxRepository.setAutoIsolate(on)
         }
     }
 
+    fun applyPreset(preset: GlobalPreset, sdkInt: Int = Build.VERSION.SDK_INT) {
+        globalMutations.applyPreset(
+            preset = preset,
+            sdkInt = sdkInt,
+            onError = ::showError,
+            onSettled = ::refreshStatusAsync,
+        )
+    }
+
     fun releaseAll() {
-        change {
+        globalMutations.enqueue(onError = ::showError, onSettled = ::refreshStatusAsync) {
             val left = sandboxRepository.releaseAll()
             load.update { it.copy(notReleased = left) }
             refreshReleasedStorage()
@@ -212,18 +210,14 @@ class JailSettingsViewModel @Inject constructor(
         }
     }
 
-    private fun change(block: suspend () -> Unit) {
-        viewModelScope.launch {
-            try {
-                mutationMutex.withLock { block() }
-            } catch (e: RecordsException) {
-                load.update { it.copy(error = e.toLoadFailure()) }
-                return@launch
-            }
-            // A change can start or stop the helper. The old status no
-            // longer describes the restrictions that the app list shows.
-            refreshStatus()
-        }
+    private fun showError(failure: LoadFailure) {
+        load.update { it.copy(error = failure) }
+    }
+
+    private fun refreshStatusAsync() {
+        // A change can start or stop the helper. The old status no
+        // longer describes the restrictions that the app list shows.
+        viewModelScope.launch { refreshStatus() }
     }
 
     private suspend fun refreshStatus() {

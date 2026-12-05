@@ -18,9 +18,12 @@ package li.mercury.bigbrother
 
 import com.android.build.api.dsl.CommonExtension
 import org.gradle.api.JavaVersion
+import org.gradle.api.Project
+import org.gradle.api.tasks.testing.Test
+import org.gradle.kotlin.dsl.withType
 
 /** SDK levels and language level shared by every Android module. */
-internal fun configureKotlinAndroid(commonExtension: CommonExtension) {
+internal fun Project.configureKotlinAndroid(commonExtension: CommonExtension) {
     commonExtension.apply {
         // Compose 1.13 requires compiling against the 37.1 platform or later.
         compileSdk {
@@ -37,5 +40,38 @@ internal fun configureKotlinAndroid(commonExtension: CommonExtension) {
         // Unit tests run on the JVM: Android calls such as SystemClock and
         // Log return defaults there instead of failing.
         testOptions.unitTests.isReturnDefaultValues = true
+    }
+    configureScreenshotTests()
+}
+
+private fun Project.configureScreenshotTests() {
+    val includeScreenshotTests = providers.gradleProperty("includeScreenshotTests").orNull == "true"
+    val projectPath = path
+    val requestedPlainTest = gradle.startParameter.taskNames.any { name ->
+        val task = name.substringAfterLast(':')
+        !task.contains("Roborazzi", ignoreCase = true) &&
+            task.startsWith("test", ignoreCase = true) &&
+            (!name.contains(':') || name.substringBeforeLast(':') == projectPath)
+    }
+    val testTasks = tasks.withType<Test>()
+    // Inspect the resolved task graph so abbreviated task names (such as :app:vRD)
+    // and mixed unit+screenshot invocations apply the right filter per module.
+    gradle.taskGraph.whenReady {
+        val hasRoborazziInProject = allTasks.any { task ->
+            task.project.path == projectPath &&
+                (
+                    task.name.startsWith("verifyRoborazzi") ||
+                        task.name.startsWith("recordRoborazzi") ||
+                        task.name.startsWith("compareRoborazzi")
+                    )
+        }
+        testTasks.configureEach {
+            if (hasRoborazziInProject && !requestedPlainTest && !includeScreenshotTests) {
+                include("**/*ScreenshotTests.class", "**/*ScreenshotTests$*.class")
+                filter { isFailOnNoMatchingTests = false }
+            } else if (!hasRoborazziInProject && !includeScreenshotTests) {
+                exclude("**/*ScreenshotTests.class", "**/*ScreenshotTests$*.class")
+            }
+        }
     }
 }

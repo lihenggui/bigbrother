@@ -56,7 +56,7 @@ if [ "$(getprop sys.boot_completed)" != 1 ]; then
             sleep 2
         done
         rm -f "$BOOT_MARKER"
-    ) &
+    ) </dev/null >/dev/null 2>&1 &
 fi
 
 # Finish saved restores from an earlier removal before enabling fresh guards.
@@ -71,7 +71,7 @@ if [ -d "$1" ]; then
     exit 0
 fi
 
-sh "$MODDIR/supervise.sh" &
+sh "$MODDIR/supervise.sh" </dev/null >/dev/null 2>&1 &
 # Written here rather than by the supervisor, so that a stop request arriving
 # right away already finds it.
 echo $! >"$DATA/supervisor.pid"
