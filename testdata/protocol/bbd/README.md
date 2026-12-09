@@ -11,6 +11,7 @@ shared with the daemon are in [bbd-cli-errors.txt](../bbd-cli-errors.txt).
 | `files` (search) | `--contains=TEXT`, repeated `--cat CATEGORY` and `--uid UID`, `--limit LIMIT`, optional `--hours HOURS` | The same rows plus `uid` and `pkg` |
 | `history` | `--uid UID`, repeated `--path=PATH`, optional `--hours HOURS` | Array of `mode`, `ok`, `fail`, `ts`, `path` |
 | `sensors` | `--uid UID`, optional `--hours HOURS` | Array of `sensor`, `high_rate`, `period_ns`, `rate_hz`, `start_ts`, `end_ts` |
+| `screen` | `--uid UID`, optional `--hours HOURS` | Array of `kind` (`capture`, `display`, `reading` or `grant`; other kinds are skipped), `start_ts`, `end_ts` |
 | `timeline` | `--limit LIMIT`, optional `--before TIMESTAMP` and `--hours HOURS` | `next_before` and `entries` with `hour_ts`, `uid`, `pkg`, `cat`, `topic`, `paths`, `files_read`, `ok`, `fail`, `modes`, `items`, `folder`, `first_ts`, `last_ts`, and `subjects` rows with `path`, `ok`, `fail` |
 | `stats` | None | Recorder status reads `daemon_running`, optional `recording_pause` (`low_storage` or `storage_busy`), and the `coverage_*` keys under `meta`. Diagnostics exports the raw combined stdout and stderr. |
 | `net activity` | `PACKAGE --since SINCE`, optional `--until UNTIL`, `--bucket hour\|day`, optional `--day-starts=STARTS`, `--user USER --json` | `since`, `until`, `bucket`, `recording.on`, `recording.since`, `network`, `traffic`, `names`, `buckets`, `destinations`, `rules` |

@@ -78,11 +78,15 @@
     <string name="topic_camera_title">Камера</string>
     <string name="topic_microphone_title">Микрофон</string>
     <string name="topic_nearby_devices_title">Устройства поблизости</string>
+    <string name="topic_screen_capture_title">Запись экрана и скриншоты</string>
+    <string name="topic_screen_reading_title">Чтение экрана и клавиш через специальные возможности</string>
+    <string name="topic_virtual_display_title">Виртуальные экраны</string>
 
     <string name="category_messages">СМС и журнал вызовов</string>
     <string name="category_contacts">Контакты</string>
     <string name="category_location">Местоположение</string>
     <string name="category_sensors">Камера, микрофон и датчики</string>
+    <string name="category_screen">Экран</string>
     <string name="category_files">Файлы и медиаконтент</string>
     <string name="category_calendar">Календарь</string>
     <string name="category_personal_info">Личная информация</string>

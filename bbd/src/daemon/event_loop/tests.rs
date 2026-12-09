@@ -74,7 +74,9 @@ fn permission_uses() -> PermissionUses {
         bridge: Bridge::new(),
         initial,
         tracker: appops::Tracker::new(100),
+        screen: screen::Tracker::default(),
         coverage: COVERAGE_PENDING,
+        screen_coverage: COVERAGE_PENDING,
         schedule: PollSchedule::default(),
     }
 }
@@ -136,7 +138,7 @@ fn permission_readings_update_coverage_and_record_each_new_use_once() {
 
     let reading = "10100\tcom.example.app\tandroid:camera\t101000\t102000";
     for _ in 0..2 {
-        permissions.ingest(&mut f.tracer, Some(appops::parse(reading)));
+        permissions.ingest(&mut f.tracer, Some(Usage::parse(reading)));
     }
     f.tracer.writer.flush(&f.tracer.counters, 103).unwrap();
     assert_eq!(f.tracer.writer.meta("coverage_appops").unwrap(), Some(1));
@@ -144,6 +146,160 @@ fn permission_readings_update_coverage_and_record_each_new_use_once() {
     assert_eq!(rows.len(), 2);
     assert_eq!((rows[0].ts, rows[0].ok, rows[0].fail), (102, 0, 1));
     assert_eq!((rows[1].ts, rows[1].ok, rows[1].fail), (101, 1, 0));
+}
+
+#[test]
+fn screen_readings_keep_periods_and_record_reading_once_a_period() {
+    let mut f = Fixture::new("screen");
+    let mut permissions = permission_uses();
+    permissions.ingest(&mut f.tracer, None);
+    assert_eq!(f.tracer.writer.meta("coverage_screen").unwrap(), Some(0));
+
+    let first = "screen\twatching\tcapture,display,grant\n\
+        screen\tcapture\t10100\t0\t101000\t-1\n\
+        screen\tdisplay\t10100\t5\t101500\t102000\n\
+        screen\tcapture\t1000\t0\t101000\t-1\n\
+        10100\tcom.example.app\tandroid:access_accessibility\t101000\t-1\n";
+    permissions.ingest(&mut f.tracer, Some(Usage::parse(first)));
+    let later = "screen\twatching\tcapture,display,grant\n\
+        10100\tcom.example.app\tandroid:access_accessibility\t131000\t-1\n";
+    permissions.ingest(&mut f.tracer, Some(Usage::parse(later)));
+    f.tracer.writer.flush(&f.tracer.counters, 140).unwrap();
+
+    assert_eq!(f.tracer.writer.meta("coverage_screen").unwrap(), Some(1));
+    let periods = f.reader.screen_sessions(APP, 0).unwrap();
+    let periods: Vec<_> = periods
+        .iter()
+        .map(|p| (p.kind.as_str(), p.start_ts, p.end_ts))
+        .collect();
+    // The capture ended unseen between the readings: when last seen, the
+    // first reading, now. The system's own capture is not kept.
+    let [capture, display, reading] = periods[..] else {
+        panic!("{periods:?}");
+    };
+    assert_eq!(display, ("display", 101, Some(102)));
+    assert_eq!(reading, ("reading", 101, Some(131)));
+    assert_eq!(capture.0, "capture");
+    assert!(
+        capture.2.is_some_and(|end| end >= now() - 60),
+        "{capture:?}"
+    );
+    assert!(f.reader.screen_sessions(1000, 0).unwrap().is_empty());
+    let uses = f
+        .reader
+        .history(APP, "appop:android:access_accessibility", 0)
+        .unwrap();
+    assert_eq!(uses.len(), 1, "one record for the period, at its start");
+    assert_eq!(uses[0].ts, 101);
+}
+
+#[test]
+fn a_reply_stashed_during_a_poll_is_applied_before_the_fresh_reply() {
+    let mut f = Fixture::new("late-screen");
+    let mut permissions = permission_uses();
+    permissions.ingest_late(&mut f.tracer);
+    permissions
+        .bridge
+        .stash_late_usage("screen\twatching\tcapture\nscreen\tcapture\t10100\t0\t101000\t-1");
+    permissions.ingest_poll(
+        &mut f.tracer,
+        Ok(Usage::parse(
+            "screen\twatching\tcapture\nscreen\tcapture\t10100\t0\t101000\t102000",
+        )),
+    );
+    f.tracer.writer.flush(&f.tracer.counters, 103).unwrap();
+    let rows = f.reader.screen_sessions(APP, 0).unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!((rows[0].start_ts, rows[0].end_ts), (101, Some(102)));
+}
+
+#[test]
+fn restart_continues_the_latest_reading_period_without_a_second_record() {
+    let mut f = Fixture::new("resume-reading");
+    let mut old = permission_uses();
+    for ts in [101, 1000, 1010] {
+        old.ingest(
+            &mut f.tracer,
+            Some(Usage::parse(&format!(
+                "10100\tcom.example.app\tandroid:access_accessibility\t{}\t-1",
+                ts * 1000
+            ))),
+        );
+    }
+    f.tracer.writer.flush(&f.tracer.counters, 1010).unwrap();
+    let (_, initial) = tokio::sync::mpsc::channel(1);
+    let mut restarted = PermissionUses::start(&f.tracer.writer, Bridge::new(), initial).unwrap();
+    for ts in [1010, 1020] {
+        restarted.ingest(
+            &mut f.tracer,
+            Some(Usage::parse(&format!(
+                "10100\tcom.example.app\tandroid:access_accessibility\t{}\t-1",
+                ts * 1000
+            ))),
+        );
+    }
+    f.tracer.writer.flush(&f.tracer.counters, 1021).unwrap();
+    let rows = f.reader.screen_sessions(APP, 0).unwrap();
+    assert_eq!(rows.len(), 2);
+    assert_eq!((rows[0].start_ts, rows[0].end_ts), (1000, Some(1020)));
+    assert_eq!((rows[1].start_ts, rows[1].end_ts), (101, Some(101)));
+    let history = f.reader.history(APP, screen::READING_SUBJECT, 0).unwrap();
+    assert_eq!(
+        history.iter().map(|row| row.ts).collect::<Vec<_>>(),
+        [1000, 101]
+    );
+}
+
+#[test]
+fn a_new_boot_ends_open_captures_and_displays_and_keeps_grants() {
+    let mut f = Fixture::new("new-screen-boot");
+    let start = |writer: &Writer, boot| {
+        let (_, initial) = tokio::sync::mpsc::channel(1);
+        PermissionUses::start_on_boot(writer, Bridge::new(), initial, Some(boot)).unwrap()
+    };
+    let output = "screen\twatching\tcapture,display,grant\n\
+        screen\tcapture\t10100\t0\t-1\t-1\n\
+        screen\tdisplay\t10100\t7\t-1\t-1\n\
+        screen\tgrant\t10100\t0\t-1\t-1";
+    let snapshot = Usage::parse(output).screen.unwrap();
+    let mut before = start(&f.tracer.writer, "first");
+    f.tracer.record_screen(before.screen.take(&snapshot, 100));
+    f.tracer.writer.flush(&f.tracer.counters, 190).unwrap();
+    f.tracer.writer.set_meta("stopped_at", 200).unwrap();
+
+    let mut same_boot = start(&f.tracer.writer, "first");
+    assert!(same_boot.screen.take(&snapshot, 250).is_empty());
+
+    let mut restarted = start(&f.tracer.writer, "second");
+    let open = f.tracer.writer.open_screen_sessions().unwrap();
+    assert_eq!(open.len(), 1);
+    assert_eq!(open[0].kind.as_str(), "grant");
+    f.tracer
+        .record_screen(restarted.screen.take(&snapshot, 300));
+    f.tracer.writer.flush(&f.tracer.counters, 300).unwrap();
+
+    let periods = f.reader.screen_sessions(APP, 0).unwrap();
+    let periods: Vec<_> = periods
+        .iter()
+        .map(|row| (row.kind.as_str(), row.start_ts, row.end_ts))
+        .collect();
+    assert_eq!(
+        periods,
+        [
+            ("capture", 300, None),
+            ("display", 300, None),
+            ("grant", 100, None),
+            ("capture", 100, Some(200)),
+            ("display", 100, Some(200)),
+        ]
+    );
+    assert!(
+        !f.reader
+            .stats()
+            .unwrap()
+            .meta
+            .contains_key("screen_boot_id")
+    );
 }
 
 fn record_connection(writer: &mut Writer, uid: u32, at: i64) {

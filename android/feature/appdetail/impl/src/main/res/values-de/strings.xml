@@ -149,13 +149,20 @@
     <string name="record_history_partial">Angezeigte Zeiten für die aktuellsten Aufzeichnungen dieser Art.</string>
 
     <string name="sensor_sessions">Verwendung von Sensoren</string>
-    <string name="sensor_total">%s total</string>
+    <string name="period_total">%s total</string>
     <string name="session_span">%1$s – %2$s</string>
-    <string name="sensor_since">Seit %s</string>
+    <string name="period_since">Seit %s</string>
     <string name="sensor_still_on">Immer noch aktiv</string>
     <string name="high_rate">Hohe Abtastrate</string>
     <string name="rate_fastest">Am schnellsten</string>
     <string name="sensor_sessions_note">Angezeigt werden die angeforderten Abtastraten. Das System liefert möglicherweise weniger Ereignisse.</string>
+    <string name="screen_sessions">Bildschirmnutzung</string>
+    <string name="screen_capture_periods">Bildschirmaufnahme</string>
+    <string name="screen_display_periods">Virtueller Bildschirm</string>
+    <string name="screen_reading_periods">Lesen von Bildschirm oder Tasten</string>
+    <string name="period_ongoing">Läuft noch</string>
+    <string name="screen_capture_grant">Kann den Bildschirm ohne Nachfrage aufnehmen</string>
+    <string name="virtual_display_note">Ohne gleichzeitige Bildschirmaufnahme enthält ein virtueller Bildschirm nur, was die App selbst zeichnet.</string>
     <string name="duration_seconds">%d s</string>
     <string name="duration_minutes">%d min</string>
     <string name="duration_hours">%d h</string>

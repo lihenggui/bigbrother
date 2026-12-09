@@ -102,6 +102,49 @@ pub struct SensorSession {
     pub end_ts: Option<i64>,
 }
 
+/// What an app did with the screen in a period (see `screen`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum ScreenKind {
+    /// Had a screen capture the user agreed to.
+    Capture,
+    /// Had a virtual display of its own.
+    Display,
+    /// Received screen information or key presses through an accessibility service.
+    Reading,
+    /// Could have a screen capture without asking the user.
+    Grant,
+}
+
+impl ScreenKind {
+    pub const ALL: [Self; 4] = [Self::Capture, Self::Display, Self::Reading, Self::Grant];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Capture => "capture",
+            Self::Display => "display",
+            Self::Reading => "reading",
+            Self::Grant => "grant",
+        }
+    }
+
+    pub fn parse(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|kind| kind.as_str() == name)
+    }
+}
+
+/// One period of one [`ScreenKind`]: a `screen_session` row. `key` tells
+/// apart the periods of one kind an app has at once: the display's id for
+/// a virtual display, 0 for the others.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ScreenSession {
+    pub uid: u32,
+    pub kind: ScreenKind,
+    pub key: i64,
+    pub start_ts: i64,
+    /// `None` while it goes on.
+    pub end_ts: Option<i64>,
+}
+
 /// Sampling periods at or below this are a high rate: 5 ms, 200 Hz. It is
 /// the rate Android 12 and later hold apps to unless they have the
 /// HIGH_SAMPLING_RATE_SENSORS permission, since motion sampled faster can

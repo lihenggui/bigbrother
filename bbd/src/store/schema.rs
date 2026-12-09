@@ -19,7 +19,10 @@ use rusqlite::{Connection, TransactionBehavior};
 use super::budget::{FREE_RESERVE, checkpoint_truncate, file_bytes, has_free_space};
 
 /// Schema version stored in `bb.db`'s `user_version`. Bump it when the layout changes.
-pub(super) const SCHEMA_VERSION: i32 = 16;
+pub(super) const SCHEMA_VERSION: i32 = 17;
+/// The first schema without the control plane, which `sandbox.db` holds
+/// from it on; later ones are reached from it by adding to it.
+pub(super) const SPLIT_SCHEMA: i32 = 16;
 pub(super) const V030_SCHEMA: i32 = 12;
 pub(super) const LEGACY_LAST_UNIFIED_SCHEMA: i32 = 15;
 
@@ -34,6 +37,10 @@ pub(super) const LEGACY_LAST_UNIFIED_SCHEMA: i32 = 15;
 ///
 /// A `sensor_session` row is one period during which an app had a sensor on:
 /// one sensor on one connection of one process, at one rate (see `sensors`).
+///
+/// A `screen_session` row is one period of what an app did with the screen:
+/// a capture, a virtual display, reading through an accessibility service,
+/// or the permission to capture without asking (see `screen`).
 ///
 /// A `net_dest` row is one hour in which an app connected to a port of an
 /// address, under the name it had looked up for the address ('' where it
@@ -170,6 +177,19 @@ DELETE FROM meta
     OR key GLOB 'sandbox_auto_added:*';
 ";
 
+/// From v16: the periods of what apps did with the screen.
+const MIGRATE_TELEMETRY_V17: &str = "
+CREATE TABLE screen_session (
+    uid      INTEGER NOT NULL,
+    kind     TEXT    NOT NULL,   -- ScreenKind::as_str()
+    key      INTEGER NOT NULL,   -- the display's id for a display, else 0
+    start_ts INTEGER NOT NULL,
+    end_ts   INTEGER,            -- NULL while it goes on
+    PRIMARY KEY (uid, kind, key, start_ts)
+) WITHOUT ROWID;
+CREATE INDEX screen_session_end ON screen_session (end_ts);
+";
+
 pub(super) fn has_tables(conn: &Connection) -> rusqlite::Result<bool> {
     conn.query_row(
         "SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table')",
@@ -186,12 +206,12 @@ pub(super) fn has_schema(conn: &Connection) -> anyhow::Result<bool> {
     Ok(supported_version(conn)?.is_some())
 }
 
-/// Ensure the telemetry database is at `SCHEMA_VERSION` before running v16 queries.
-pub(super) fn require_current_schema(conn: &Connection) -> anyhow::Result<()> {
+/// Check the schema required by a query before preparing its SQL.
+pub(super) fn require_schema(conn: &Connection, minimum: i32) -> anyhow::Result<()> {
     let version = version_of(conn)?;
     anyhow::ensure!(
-        version == SCHEMA_VERSION,
-        "database schema {version} requires migration to {SCHEMA_VERSION} before querying records"
+        version >= minimum,
+        "database schema {version} requires migration to {minimum} before querying records"
     );
     Ok(())
 }
@@ -208,9 +228,9 @@ pub(super) fn supported_version(conn: &Connection) -> anyhow::Result<Option<i32>
     Ok(Some(version))
 }
 
-/// Initialize an empty telemetry database to `SCHEMA_VERSION`, or verify an
-/// already-migrated database is at `SCHEMA_VERSION`. Legacy v12–v15 databases
-/// must first be atomically split via `sandbox_schema::migrate_if_legacy`.
+/// Initialize an empty telemetry database to `SCHEMA_VERSION`, or bring a
+/// split one (v16 on) up to it. Legacy v12–v15 databases must first be
+/// atomically split via `sandbox_schema::migrate_if_legacy`.
 pub(super) fn create_telemetry_schema(conn: &mut Connection) -> anyhow::Result<()> {
     if version_of(conn)? == SCHEMA_VERSION {
         return Ok(());
@@ -223,6 +243,13 @@ pub(super) fn create_telemetry_schema(conn: &mut Connection) -> anyhow::Result<(
         Some(SCHEMA_VERSION) => Ok(()),
         None => {
             tx.execute_batch(SCHEMA)?;
+            tx.execute_batch(MIGRATE_TELEMETRY_V17)?;
+            tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
+            tx.commit()?;
+            Ok(())
+        }
+        Some(SPLIT_SCHEMA) => {
+            tx.execute_batch(MIGRATE_TELEMETRY_V17)?;
             tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
             tx.commit()?;
             Ok(())
@@ -558,14 +585,7 @@ mod tests {
         let net = before.net_rows(10100, 0, 3600).unwrap();
         let history = serde_json::to_value(before.history(10100, "/fixture", 0).unwrap()).unwrap();
         let sessions = before.sensor_sessions(10100, 0).unwrap();
-        // Reporting queries require migration before reading legacy access rows.
-        assert!(
-            report::apps(&before, 0)
-                .err()
-                .expect("legacy schema cannot run v16 reports")
-                .to_string()
-                .contains("requires migration")
-        );
+        assert_legacy_reports_require_migration(&before);
         assert_eq!(version_of(&conn).unwrap(), version);
         drop((before, before_sb));
 
@@ -621,6 +641,23 @@ mod tests {
         // Offline recovery must keep working even if telemetry `bb.db` is gone.
         assert_offline_recovery_without_telemetry(&db, &entries, &rules, version);
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    fn assert_legacy_reports_require_migration(reader: &Reader) {
+        assert!(
+            reader
+                .screen_sessions(10100, 0)
+                .unwrap_err()
+                .to_string()
+                .contains("requires migration to 17")
+        );
+        assert!(
+            report::apps(reader, 0)
+                .err()
+                .expect("legacy schema cannot run v16 reports")
+                .to_string()
+                .contains("requires migration to 16")
+        );
     }
 
     fn assert_offline_recovery_without_telemetry(

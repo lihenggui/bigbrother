@@ -28,7 +28,8 @@ use super::{
     budget::{INSTALLER_SCRATCH_MARGIN, file_bytes, has_free_space, migration_scratch_bytes},
     schema::{
         LEGACY_LAST_UNIFIED_SCHEMA, MAINTENANCE_INDEXES, MIGRATE_TELEMETRY_V16, SCHEMA_VERSION,
-        V030_SCHEMA, has_tables, maybe_compact_auto_vacuum, supported_version, version_of,
+        SPLIT_SCHEMA, V030_SCHEMA, has_tables, maybe_compact_auto_vacuum, supported_version,
+        version_of,
     },
 };
 
@@ -286,6 +287,13 @@ fn with_init_lock<T>(sb: &Path, action: impl FnOnce() -> anyhow::Result<T>) -> a
 
 /// Check both `sandbox.db` and `bb.db` before the installer replaces its daemon.
 pub fn check_module_database(telemetry_db: &Path) -> anyhow::Result<()> {
+    check_module_database_with_space(telemetry_db, has_free_space)
+}
+
+fn check_module_database_with_space(
+    telemetry_db: &Path,
+    has_space: impl FnOnce(&Path, u64) -> anyhow::Result<bool>,
+) -> anyhow::Result<()> {
     let sb = sandbox_path(telemetry_db);
     let sb_state = classify_sandbox_file(&sb)?;
     if let SandboxFileState::Invalid(msg) = sb_state {
@@ -302,11 +310,15 @@ pub fn check_module_database(telemetry_db: &Path) -> anyhow::Result<()> {
     if version == SCHEMA_VERSION {
         return Ok(());
     }
-    validate_legacy_tables(&conn, version)?;
-    let needed =
-        migration_scratch_bytes(&conn, telemetry_db)?.saturating_add(INSTALLER_SCRATCH_MARGIN);
+    let needed = if version == SPLIT_SCHEMA {
+        // Allow 1 MiB for the empty table, index and SQLite journal pages.
+        1024 * 1024
+    } else {
+        validate_legacy_tables(&conn, version)?;
+        migration_scratch_bytes(&conn, telemetry_db)?.saturating_add(INSTALLER_SCRATCH_MARGIN)
+    };
     anyhow::ensure!(
-        has_free_space(telemetry_db, needed)?,
+        has_space(telemetry_db, needed)?,
         "not enough free space to upgrade database schema from {version} to {SCHEMA_VERSION} (need at least {} MiB free)",
         needed.div_ceil(1024 * 1024)
     );
@@ -335,7 +347,8 @@ fn migrate_locked(telemetry_db: &Path, sb: &Path) -> anyhow::Result<()> {
     let upgraded = {
         let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         match supported_version(&tx)? {
-            None | Some(SCHEMA_VERSION) => return Ok(()),
+            None => return Ok(()),
+            Some(version) if version >= SPLIT_SCHEMA => return Ok(()),
             Some(version) => {
                 if let SandboxFileState::Invalid(msg) = classify_sandbox_file(sb)? {
                     anyhow::bail!("{msg}");
@@ -352,7 +365,8 @@ fn migrate_locked(telemetry_db: &Path, sb: &Path) -> anyhow::Result<()> {
                 stage_and_publish_sandbox(sb, Some((&tx, version)))?;
                 tx.execute_batch(MIGRATE_TELEMETRY_V16)?;
                 tx.execute_batch(MAINTENANCE_INDEXES)?;
-                tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
+                // The schemas after the split are added by `create_telemetry_schema`.
+                tx.pragma_update(None, "user_version", SPLIT_SCHEMA)?;
                 tx.commit()?;
                 true
             }
@@ -450,7 +464,9 @@ pub(super) fn open_sandbox_reader_connection(telemetry_db: &Path) -> anyhow::Res
             "{} has no records yet (has the daemon run yet?)",
             telemetry_db.display()
         ),
-        Some(SCHEMA_VERSION) => anyhow::bail!("sandbox database {} is missing", sb.display()),
+        Some(version) if version >= SPLIT_SCHEMA => {
+            anyhow::bail!("sandbox database {} is missing", sb.display())
+        }
         Some(_) => Ok(conn),
     }
 }
@@ -719,4 +735,36 @@ fn copy_net_control(src: &Connection, version: i32, tx: &Transaction<'_>) -> any
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::store::Writer;
+
+    #[test]
+    fn preflight_checks_additive_upgrade_space_without_migrating() {
+        let dir = std::env::temp_dir().join(format!("bbd-screen-preflight-{}", std::process::id()));
+        let db = dir.join("bb.db");
+        drop(Writer::open(&db).unwrap());
+        let conn = Connection::open(&db).unwrap();
+        conn.execute_batch("DROP TABLE screen_session; PRAGMA user_version = 16;")
+            .unwrap();
+        let low_space = check_module_database_with_space(&db, |path, bytes| {
+            assert_eq!(path, db);
+            assert_eq!(bytes, 1024 * 1024);
+            Ok(false)
+        })
+        .unwrap_err();
+        assert!(
+            low_space
+                .to_string()
+                .contains("not enough free space to upgrade database schema from 16 to 17")
+        );
+        check_module_database_with_space(&db, |_, _| Ok(true)).unwrap();
+        assert_eq!(version_of(&conn).unwrap(), SPLIT_SCHEMA);
+        assert!(!table_exists(&conn, "screen_session").unwrap());
+        drop(conn);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 }

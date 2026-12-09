@@ -78,11 +78,15 @@
     <string name="topic_camera_title">Câmera</string>
     <string name="topic_microphone_title">Microfone</string>
     <string name="topic_nearby_devices_title">Dispositivos por perto</string>
+    <string name="topic_screen_capture_title">Gravação e capturas de tela</string>
+    <string name="topic_screen_reading_title">Tela e teclas lidas via acessibilidade</string>
+    <string name="topic_virtual_display_title">Telas virtuais</string>
 
     <string name="category_messages">SMS e registros de chamadas</string>
     <string name="category_contacts">Contatos</string>
     <string name="category_location">Localização</string>
     <string name="category_sensors">Câmera, microfone e sensores</string>
+    <string name="category_screen">Tela</string>
     <string name="category_files">Arquivos e mídia</string>
     <string name="category_calendar">Agenda</string>
     <string name="category_personal_info">Informações pessoais</string>

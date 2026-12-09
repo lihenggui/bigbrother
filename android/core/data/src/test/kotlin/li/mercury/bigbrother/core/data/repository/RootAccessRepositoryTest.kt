@@ -24,6 +24,7 @@ import li.mercury.bigbrother.core.data.bbd.BbdAccessPeriod
 import li.mercury.bigbrother.core.data.bbd.BbdAppSummary
 import li.mercury.bigbrother.core.data.bbd.BbdPathMatch
 import li.mercury.bigbrother.core.data.bbd.BbdRecorderStatus
+import li.mercury.bigbrother.core.data.bbd.BbdScreenSession
 import li.mercury.bigbrother.core.data.bbd.BbdSensorSession
 import li.mercury.bigbrother.core.data.bbd.BbdSubjectCount
 import li.mercury.bigbrother.core.data.bbd.BbdTimelineEntry
@@ -31,6 +32,8 @@ import li.mercury.bigbrother.core.data.bbd.BbdTimelinePage
 import li.mercury.bigbrother.core.data.bbd.TestBbdDataSource
 import li.mercury.bigbrother.core.model.Action
 import li.mercury.bigbrother.core.model.Category
+import li.mercury.bigbrother.core.model.ScreenSession
+import li.mercury.bigbrother.core.model.ScreenSessionKind
 import li.mercury.bigbrother.core.model.SensorSession
 import li.mercury.bigbrother.core.model.SubjectCount
 import li.mercury.bigbrother.core.model.TimeRange
@@ -207,6 +210,23 @@ class RootAccessRepositoryTest {
         assertEquals(
             listOf(SensorSession("accelerometer", true, 10_000_000, 100.0, 5, null)),
             repository.getSensorSessions(UID, TimeRange.DAY),
+        )
+    }
+
+    @Test
+    fun givenScreenSessions_whenRead_thenMapsKindsAndOpenEnds() = runTest {
+        val dataSource = object : TestBbdDataSource() {
+            override suspend fun getScreenSessions(uid: Int, range: TimeRange): List<BbdScreenSession> {
+                assertEquals(UID, uid)
+                assertEquals(TimeRange.DAY, range)
+                return listOf(BbdScreenSession(ScreenSessionKind.CAPTURE, 20, null), BbdScreenSession(ScreenSessionKind.DISPLAY, 5, 9))
+            }
+        }
+        val repository = RootAccessRepository(dataSource, StandardTestDispatcher(testScheduler), backgroundScope)
+
+        assertEquals(
+            listOf(ScreenSession(ScreenSessionKind.CAPTURE, 20, null), ScreenSession(ScreenSessionKind.DISPLAY, 5, 9)),
+            repository.getScreenSessions(UID, TimeRange.DAY),
         )
     }
 

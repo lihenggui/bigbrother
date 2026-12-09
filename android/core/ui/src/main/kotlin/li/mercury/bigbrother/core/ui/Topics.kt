@@ -29,6 +29,7 @@ import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.Contacts
 import androidx.compose.material.icons.outlined.ContentPaste
+import androidx.compose.material.icons.outlined.DesktopWindows
 import androidx.compose.material.icons.outlined.DeveloperBoard
 import androidx.compose.material.icons.outlined.DevicesOther
 import androidx.compose.material.icons.outlined.Dns
@@ -46,6 +47,8 @@ import androidx.compose.material.icons.outlined.Policy
 import androidx.compose.material.icons.outlined.QueryStats
 import androidx.compose.material.icons.outlined.Radar
 import androidx.compose.material.icons.outlined.Router
+import androidx.compose.material.icons.outlined.ScreenSearchDesktop
+import androidx.compose.material.icons.outlined.Screenshot
 import androidx.compose.material.icons.outlined.SdStorage
 import androidx.compose.material.icons.outlined.Sensors
 import androidx.compose.material.icons.outlined.Settings
@@ -112,6 +115,9 @@ private val TOPICS: Map<String, TopicInfo> = mapOf(
     "sensors" to TopicInfo(R.string.topic_sensors_title, DataCategory.SENSORS, Icons.Outlined.Sensors),
     "android_id" to TopicInfo(R.string.topic_android_id_title, DataCategory.DEVICE_IDS, Icons.Outlined.Fingerprint),
     "device_name" to TopicInfo(R.string.topic_device_name_title, DataCategory.PERSONAL_INFO, Icons.Outlined.Smartphone),
+    "screen_capture" to TopicInfo(R.string.topic_screen_capture_title, DataCategory.SCREEN, Icons.Outlined.Screenshot),
+    "screen_reading" to TopicInfo(R.string.topic_screen_reading_title, DataCategory.SCREEN, Icons.Outlined.ScreenSearchDesktop),
+    "virtual_display" to TopicInfo(R.string.topic_virtual_display_title, DataCategory.SCREEN, Icons.Outlined.DesktopWindows),
     "camera" to TopicInfo(R.string.topic_camera_title, DataCategory.SENSORS, Icons.Outlined.PhotoCamera),
     "microphone" to TopicInfo(R.string.topic_microphone_title, DataCategory.SENSORS, Icons.Outlined.Mic),
     "nearby_devices" to TopicInfo(R.string.topic_nearby_devices_title, DataCategory.NETWORK, Icons.Outlined.DevicesOther),

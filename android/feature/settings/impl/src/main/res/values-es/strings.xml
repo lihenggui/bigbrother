@@ -29,6 +29,7 @@
     <string name="feature_netlink">Consultas Netlink</string>
     <string name="feature_binder">Llamadas de servicio del sistema</string>
     <string name="feature_appops">Uso de permisos</string>
+    <string name="feature_screen">Grabación de pantalla y pantallas virtuales</string>
     <string name="remove_module">Eliminar registro</string>
     <string name="remove_module_summary">Detiene el registro y elimina los registros</string>
     <string name="remove_module_removing">Eliminando registro…</string>

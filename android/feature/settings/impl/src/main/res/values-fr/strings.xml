@@ -29,6 +29,7 @@
     <string name="feature_netlink">Requêtes Netlink</string>
     <string name="feature_binder">Appels de service système</string>
     <string name="feature_appops">Utilisation des autorisations</string>
+    <string name="feature_screen">Enregistrement d’écran et écrans virtuels</string>
     <string name="remove_module">Supprimer l\'enregistrement</string>
     <string name="remove_module_summary">Arrête l\'enregistrement et supprime les enregistrements</string>
     <string name="remove_module_removing">Suppression de l\'enregistrement…</string>

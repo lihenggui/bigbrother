@@ -45,6 +45,7 @@ mod rules;
 mod sandbox;
 mod sandbox_item;
 mod sandbox_recent;
+mod screen;
 mod selftest;
 mod sensors;
 mod spool;
@@ -155,6 +156,15 @@ enum Command {
     },
     /// The periods one app had sensors on, most recent first.
     Sensors {
+        #[arg(long)]
+        uid: u32,
+        /// Only periods that overlap the last N hours (default: everything).
+        #[arg(long)]
+        hours: Option<u32>,
+    },
+    /// Screen captures, virtual displays, accessibility activity, and
+    /// permission to capture without asking for one app, open periods first.
+    Screen {
         #[arg(long)]
         uid: u32,
         /// Only periods that overlap the last N hours (default: everything).
@@ -648,6 +658,9 @@ fn main() -> anyhow::Result<()> {
         }
         Command::Sensors { uid, hours } => {
             print_json(&store::Reader::open(&cli.db)?.sensor_sessions(uid, since(hours))?)
+        }
+        Command::Screen { uid, hours } => {
+            print_json(&store::Reader::open(&cli.db)?.screen_sessions(uid, since(hours))?)
         }
         Command::Stats => print_stats(&cli.db),
         Command::Selftest => run_selftest(),

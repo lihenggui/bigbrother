@@ -44,6 +44,7 @@ import li.mercury.bigbrother.core.data.toLoadFailure
 import li.mercury.bigbrother.core.model.AccessPeriod
 import li.mercury.bigbrother.core.model.AppInfo
 import li.mercury.bigbrother.core.model.LoadFailure
+import li.mercury.bigbrother.core.model.ScreenSession
 import li.mercury.bigbrother.core.model.SensorSession
 import li.mercury.bigbrother.core.model.TimeRange
 
@@ -62,6 +63,12 @@ data class RecordUiState(
      */
     val sensorSessions: List<SensorSession>? = null,
     val sensorSessionsFailure: LoadFailure? = null,
+    /**
+     * For the screen: what the app did with it and whether it can capture it
+     * without asking, most recent first, once loaded.
+     */
+    val screenSessions: List<ScreenSession>? = null,
+    val screenSessionsFailure: LoadFailure? = null,
     val loaded: Boolean = false,
     val failure: LoadFailure? = null,
 )
@@ -98,7 +105,7 @@ class RecordViewModel @AssistedInject constructor(
     }
 
     private suspend fun load(forceRefresh: Boolean): Unit = coroutineScope {
-        _uiState.update { it.copy(failure = null, historyFailure = null, sensorSessionsFailure = null) }
+        _uiState.update { it.copy(failure = null, historyFailure = null, sensorSessionsFailure = null, screenSessionsFailure = null) }
         if (packageName.isNotEmpty()) {
             launch {
                 val info = appInfoRepository.getAppInfo(packageName)
@@ -116,6 +123,8 @@ class RecordViewModel @AssistedInject constructor(
             _uiState.update { it.copy(group = group, loaded = true, failure = null) }
             if (group != null) {
                 if (group.topic == SENSORS && group.source == RecordSource.APP) loadSensorSessions()
+                // Reading the screen is known from the system's permission records.
+                if (screenSessionKind(group.topic) != null && group.source != RecordSource.ISOLATED) loadScreenSessions()
                 loadHistory(group)
             }
         } catch (e: RecordsException) {
@@ -151,6 +160,17 @@ class RecordViewModel @AssistedInject constructor(
         } catch (e: RecordsException) {
             currentCoroutineContext().ensureActive()
             _uiState.update { it.copy(sensorSessions = null, sensorSessionsFailure = e.toLoadFailure()) }
+        }
+    }
+
+    private suspend fun loadScreenSessions() {
+        try {
+            val sessions = accessRepository.getScreenSessions(uid, range)
+            currentCoroutineContext().ensureActive()
+            _uiState.update { it.copy(screenSessions = sessions) }
+        } catch (e: RecordsException) {
+            currentCoroutineContext().ensureActive()
+            _uiState.update { it.copy(screenSessions = null, screenSessionsFailure = e.toLoadFailure()) }
         }
     }
 

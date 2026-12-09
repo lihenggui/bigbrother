@@ -41,6 +41,8 @@ internal open class TestBbdDataSource : BbdDataSource {
 
     override suspend fun getSensorSessions(uid: Int, range: TimeRange): List<BbdSensorSession> = error("Unexpected getSensorSessions call")
 
+    override suspend fun getScreenSessions(uid: Int, range: TimeRange): List<BbdScreenSession> = error("Unexpected getScreenSessions call")
+
     override suspend fun getTimeline(range: TimeRange, before: Long?, limit: Int): BbdTimelinePage = error("Unexpected getTimeline call")
 
     override suspend fun getRecorderStatus(): BbdRecorderStatus = error("Unexpected getRecorderStatus call")

@@ -188,7 +188,7 @@ fn any_of(values: impl Iterator<Item = String>) -> Option<String> {
 
 /// One row per uid, most recently active first.
 pub fn apps(reader: &Reader, since: i64) -> anyhow::Result<Vec<AppRow>> {
-    reader.require_current_schema()?;
+    reader.require_split_schema()?;
     let mut apps = app_rows(reader, since)?;
     attach_folders(reader, since, &mut apps)?;
     attach_topics(reader, since, &mut apps)?;
@@ -331,7 +331,7 @@ pub fn files(
     limit: u32,
     offset: u32,
 ) -> anyhow::Result<Vec<FileRow>> {
-    reader.require_current_schema()?;
+    reader.require_split_schema()?;
     let conn = reader.connection();
     let (sql, uid_params) = files_query(conn, uids)?;
     let mut stmt = conn.prepare(&sql)?;
@@ -415,7 +415,7 @@ pub fn timeline(
     before: i64,
     limit: usize,
 ) -> anyhow::Result<Timeline> {
-    reader.require_current_schema()?;
+    reader.require_split_schema()?;
     let oldest: Option<i64> = reader.connection().query_row(
         "SELECT min(hour) FROM access WHERE last_ts >= ?1",
         params![since],

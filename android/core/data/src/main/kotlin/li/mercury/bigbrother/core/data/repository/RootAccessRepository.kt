@@ -34,6 +34,7 @@ import li.mercury.bigbrother.core.model.AppSummary
 import li.mercury.bigbrother.core.model.Category
 import li.mercury.bigbrother.core.model.PathMatch
 import li.mercury.bigbrother.core.model.RecorderStatus
+import li.mercury.bigbrother.core.model.ScreenSession
 import li.mercury.bigbrother.core.model.SensorSession
 import li.mercury.bigbrother.core.model.TimeRange
 import li.mercury.bigbrother.core.model.TimelinePage
@@ -97,6 +98,10 @@ internal class RootAccessRepository @Inject constructor(
 
     override suspend fun getSensorSessions(uid: Int, range: TimeRange): List<SensorSession> = withContext(defaultDispatcher) {
         bbd.getSensorSessions(uid, range).map { it.asExternalModel() }
+    }
+
+    override suspend fun getScreenSessions(uid: Int, range: TimeRange): List<ScreenSession> = withContext(defaultDispatcher) {
+        bbd.getScreenSessions(uid, range).map { it.asExternalModel() }
     }
 
     override suspend fun getRecorderStatus(): RecorderStatus = try {

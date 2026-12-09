@@ -29,7 +29,7 @@
 
 use std::collections::HashMap;
 
-use crate::topic;
+use crate::{screen, topic};
 
 /// Prefix of a stored record.
 pub const SCHEME: &str = "appop:";
@@ -59,11 +59,23 @@ const OPS: &[(&str, &str)] = &[
     ("android:read_phone_state", topic::PHONE_IDENTITY),
     ("android:read_phone_numbers", topic::PHONE_IDENTITY),
     ("android:get_usage_stats", topic::USAGE_STATS),
+    // Accessibility service access; see `screen`.
+    (screen::READING_OP, topic::SCREEN_READING),
 ];
+
+/// Ops the system notes at every change on the screen. They are read with
+/// the others but not watched: a notice of each use would cost the system
+/// more than the reading.
+const UNWATCHED: &[&str] = &[screen::READING_OP];
 
 /// The op names to ask the system about.
 pub fn ops() -> impl Iterator<Item = &'static str> {
     OPS.iter().map(|(op, _)| *op)
+}
+
+/// The ops whose uses the system should not report as they happen.
+pub fn unwatched() -> impl Iterator<Item = &'static str> {
+    UNWATCHED.iter().copied()
 }
 
 /// What a stored record reveals. `None` if `subject` is not one.
@@ -130,6 +142,12 @@ impl Tracker {
             recorded: HashMap::new(),
             since,
         }
+    }
+
+    /// A period on disk already includes this use, but not necessarily the
+    /// last use the system saw before the daemon came back.
+    pub fn resume_allowed(&mut self, uid: u32, op: &'static str, last: i64) {
+        self.recorded.insert((uid, op), (last, self.since));
     }
 
     pub fn update(&mut self, entries: &[Entry]) -> Vec<Use> {

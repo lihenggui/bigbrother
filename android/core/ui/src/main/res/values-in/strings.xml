@@ -78,11 +78,15 @@
     <string name="topic_camera_title">Kamera</string>
     <string name="topic_microphone_title">Mikrofon</string>
     <string name="topic_nearby_devices_title">Perangkat di sekitar</string>
+    <string name="topic_screen_capture_title">Rekaman layar dan tangkapan layar</string>
+    <string name="topic_screen_reading_title">Layar dan tombol dibaca via aksesibilitas</string>
+    <string name="topic_virtual_display_title">Layar virtual</string>
 
     <string name="category_messages">SMS dan log panggilan</string>
     <string name="category_contacts">Kontak</string>
     <string name="category_location">Lokasi</string>
     <string name="category_sensors">Kamera, mikrofon, dan sensor</string>
+    <string name="category_screen">Layar</string>
     <string name="category_files">File dan media</string>
     <string name="category_calendar">Kalender</string>
     <string name="category_personal_info">Informasi pribadi</string>

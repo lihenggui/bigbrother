@@ -135,13 +135,20 @@
     <string name="record_history_partial">僅顯示此類最近幾筆記錄的時間。</string>
 
     <string name="sensor_sessions">感測器開啟時段</string>
-    <string name="sensor_total">累計 %s</string>
+    <string name="period_total">累計 %s</string>
     <string name="session_span">%1$s–%2$s</string>
-    <string name="sensor_since">自 %s 起</string>
+    <string name="period_since">自 %s 起</string>
     <string name="sensor_still_on">仍在採集</string>
     <string name="high_rate">高取樣率</string>
     <string name="rate_fastest">最快</string>
     <string name="sensor_sessions_note">顯示應用程式要求的取樣率。系統實際傳回的事件可能較少。</string>
+    <string name="screen_sessions">螢幕使用時段</string>
+    <string name="screen_capture_periods">螢幕錄製</string>
+    <string name="screen_display_periods">虛擬螢幕</string>
+    <string name="screen_reading_periods">讀取螢幕或按鍵</string>
+    <string name="period_ongoing">進行中</string>
+    <string name="screen_capture_grant">可不經確認錄製螢幕</string>
+    <string name="virtual_display_note">應用程式未同時錄製螢幕時，虛擬螢幕僅含應用程式自身繪製的內容。</string>
     <string name="duration_seconds">%d 秒</string>
     <string name="duration_minutes">%d 分鐘</string>
     <string name="duration_hours">%d 小時</string>

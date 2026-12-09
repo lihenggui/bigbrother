@@ -23,6 +23,7 @@ import li.mercury.bigbrother.core.model.AppSummary
 import li.mercury.bigbrother.core.model.Category
 import li.mercury.bigbrother.core.model.PathMatch
 import li.mercury.bigbrother.core.model.RecorderStatus
+import li.mercury.bigbrother.core.model.ScreenSession
 import li.mercury.bigbrother.core.model.SensorSession
 import li.mercury.bigbrother.core.model.TimeRange
 import li.mercury.bigbrother.core.model.TimelinePage
@@ -54,6 +55,13 @@ interface AccessRepository {
      * [range], most recent first.
      */
     suspend fun getSensorSessions(uid: Int, range: TimeRange): List<SensorSession>
+
+    /**
+     * The periods in which [uid] captured the screen, had a virtual display
+     * or read the screen, and could capture it without asking, that overlap
+     * [range], most recent first.
+     */
+    suspend fun getScreenSessions(uid: Int, range: TimeRange): List<ScreenSession>
 
     /** Whether the daemon is currently recording, and what it can't record. */
     suspend fun getRecorderStatus(): RecorderStatus

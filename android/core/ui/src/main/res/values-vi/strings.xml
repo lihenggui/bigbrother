@@ -78,11 +78,15 @@
     <string name="topic_camera_title">Camera</string>
     <string name="topic_microphone_title">Micrô</string>
     <string name="topic_nearby_devices_title">Thiết bị ở gần</string>
+    <string name="topic_screen_capture_title">Ghi màn hình và ảnh chụp màn hình</string>
+    <string name="topic_screen_reading_title">Đọc màn hình và phím qua hỗ trợ tiếp cận</string>
+    <string name="topic_virtual_display_title">Màn hình ảo</string>
 
     <string name="category_messages">Nhật ký cuộc gọi và tin nhắn SMS</string>
     <string name="category_contacts">Danh bạ</string>
     <string name="category_location">Vị trí</string>
     <string name="category_sensors">Máy ảnh, micrô và cảm biến</string>
+    <string name="category_screen">Màn hình</string>
     <string name="category_files">Tệp và nội dung nghe nhìn</string>
     <string name="category_calendar">Lịch</string>
     <string name="category_personal_info">Thông tin cá nhân</string>

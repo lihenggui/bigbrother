@@ -44,9 +44,9 @@ use crate::{
     proc::process_alive,
     record::{
         Category, MODE_CALL, MODE_CONNECT, MODE_DIR, MODE_EXEC, MODE_PROBE, MODE_QUERY, MODE_READ,
-        MODE_VIA_PROVIDER, MODE_WATCH, MODE_WRITE, Mode,
+        MODE_VIA_PROVIDER, MODE_WATCH, MODE_WRITE, Mode, ScreenSession,
     },
-    sandbox, selftest, sensors,
+    sandbox, screen, selftest, sensors,
     spool::{self, Spool},
     store::{Counters, Writer},
 };
@@ -333,10 +333,18 @@ impl Tracer {
     }
 
     /// Store what the system recorded about permissions being used.
-    pub(super) fn record_permission_uses(&mut self, uses: Vec<appops::Use>) {
+    pub(super) fn record_permission_uses(
+        &mut self,
+        uses: Vec<appops::Use>,
+        screen: &mut screen::Tracker,
+    ) {
         for used in uses {
             self.counters.seen += 1;
             if app_id_of(used.uid) < FIRST_APPLICATION_UID {
+                continue;
+            }
+            if used.subject == screen::READING_SUBJECT {
+                self.record_reading(used, screen);
                 continue;
             }
             self.store(
@@ -348,6 +356,36 @@ impl Tracer {
                 used.ts,
                 0,
             );
+        }
+    }
+
+    /// Store allowed accessibility access as a period, with one use at its start.
+    fn record_reading(&mut self, used: appops::Use, screen: &mut screen::Tracker) {
+        if !used.allowed || self.excluded(used.uid) {
+            return;
+        }
+        let (period, started) = screen.read(used.uid, used.ts);
+        self.writer.screen_session(period);
+        if started {
+            let (uid, ts) = (used.uid, used.ts);
+            self.store(
+                uid,
+                Category::Permission,
+                used.subject,
+                MODE_READ,
+                true,
+                ts,
+                0,
+            );
+        }
+    }
+
+    /// Store the periods of what apps did with the screen.
+    pub(super) fn record_screen(&mut self, sessions: Vec<ScreenSession>) {
+        for session in sessions {
+            if app_id_of(session.uid) >= FIRST_APPLICATION_UID && !self.excluded(session.uid) {
+                self.writer.screen_session(session);
+            }
         }
     }
 

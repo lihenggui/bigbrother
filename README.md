@@ -42,7 +42,7 @@ content providers and adds Jail controls that run inside System Framework.
 | --- | --- | --- |
 | Best for | Trying Big Brother quickly, kernel-level auditing, isolated storage, permission/app-ops isolation, and network control | Full coverage of content providers plus identity and app-list hiding in Jail |
 | Shared storage files | Direct file opens, directory listings, existence checks, inotify watches, and denied opens | Adds files opened through MediaStore, the Storage Access Framework, and the download provider |
-| Device probes, services, sensors, and permissions | `/proc`, `/sys`, `/dev` reads, system service binder calls, sensor sessions and rates, AppOps permission use, command probes, local connections, netlink, and process memory probes | Same |
+| Device probes, services, sensors, and permissions | `/proc`, `/sys`, `/dev` reads, system service binder calls, sensor sessions and rates, screen captures, virtual displays and accessibility activity, AppOps permission use, command probes, local connections, netlink, and process memory probes | Same |
 | Personal data queries | Recorded as permission use via AppOps | Also records which collection was queried (contacts, call log, messages, calendar), never individual items |
 | Jail: storage, data, and network | Isolated storage (and Android 14+ selected photos), masked `/proc/cpuinfo`, empty contacts/messages/calendar/clipboard/accounts, foreground or coarse location/camera/microphone, notification and accessibility isolation, full network block, connection recording, and per-destination blocks | Same, plus restricts persisted system file-picker grants to the current use |
 | Jail: identity and app visibility | Phone-state app ops only | Adds per-app virtual `ANDROID_ID`, zeroed advertising IDs and vendor OAIDs, and hides non-system installed apps |
@@ -175,6 +175,11 @@ Records are stored locally in SQLite and kept for 30 days.
   accounts, running apps, usage statistics, and `ANDROID_ID`.
 - **Sensors**: Which sensors an app enabled, when and for how long, and the
   requested sampling rate, with rates of 200 Hz and above flagged as high.
+- **Screen**: MediaProjection captures and how long each ran,
+  accessibility screenshot requests, `screencap` and
+  `screenrecord`, virtual displays an app created and how long each existed,
+  periods when an accessibility service received screen information or key
+  presses, and whether an app can capture without Android asking the user.
 - **Permission use**: Uses and refusals of the camera, microphone, location,
   and other sensitive permissions from Android's app-ops records.
 - **Personal data queries (LSPosed)**: Queries for contacts, the call log, text
@@ -270,6 +275,13 @@ boot and recovery safeguards, known boundaries, and vulnerability reporting.
   before the device's Binder method numbers are resolved are not recorded.
 - Sensors read via `SensorDirectChannel` (used for very high rates) are not
   recorded.
+- An app that draws its own windows into an image inside its own process, as
+  session-replay libraries do, makes no system call for it, and this is not
+  recorded. A virtual display without a screen capture holds only what the
+  app itself draws on it.
+- Android notes `android:access_accessibility` for events sent to a service,
+  window reads, screenshots and key events. Big Brother samples the latest
+  use with other permission uses. A period starts at the first use seen.
 - Permission use comes from Android's app-ops history, which keeps only the
   latest use and latest refusal per app and permission; multiple uses between
   reads count as one.
@@ -398,6 +410,7 @@ require the running daemon. Run `bbd --help` for full option lists.
 | `bbd history --uid <uid> --path <path> [--hours <n>]` | Every recorded touch of a path by one app. |
 | `bbd timeline [--hours <n>] [--before <unix>] [--limit <n>]` | Hourly activity across apps. |
 | `bbd sensors --uid <uid> [--hours <n>]` | Recorded sensor sessions and requested rates for one app. |
+| `bbd screen --uid <uid> [--hours <n>]` | Screen captures, virtual displays, accessibility activity, and capture-without-asking periods for one app. |
 | `bbd sandbox status` | Check whether each sandbox component works on this device. |
 | `bbd sandbox list` | List isolated and released apps with effective status. |
 | `bbd sandbox enable <package> [--user <n>]` | Isolate an app (and any packages sharing its UID). |

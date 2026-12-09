@@ -141,6 +141,7 @@ pub fn topic_of(subject: &str) -> Option<&'static str> {
         "mount" | "df" => topic::MOUNTS,
         "lsmod" => topic::KERNEL_MODULES,
         "getenforce" => topic::SELINUX_STATE,
+        "screencap" | "screenrecord" => topic::SCREEN_CAPTURE,
         _ => topic::SHELL_COMMAND,
     })
 }
@@ -354,6 +355,12 @@ mod tests {
             ("exec:ping -c 1 192.168.1.1", topic::NETWORK_STATE),
             ("exec:uname -a", topic::KERNEL_VERSION),
             ("exec:mount", topic::MOUNTS),
+            ("exec:screencap -p /sdcard/s.png", topic::SCREEN_CAPTURE),
+            ("exec:su -c screenrecord /sdcard/s.mp4", topic::ROOT_CHECK),
+            (
+                "exec:sh -c screenrecord /sdcard/s.mp4",
+                topic::SCREEN_CAPTURE,
+            ),
             ("exec:cat /proc/cpuinfo", topic::SHELL_COMMAND),
             ("exec:sh", topic::SHELL_COMMAND),
             ("exec:sh -c", topic::SHELL_COMMAND),

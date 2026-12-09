@@ -29,6 +29,7 @@
     <string name="feature_netlink">Truy vấn Netlink</string>
     <string name="feature_binder">Lệnh gọi dịch vụ hệ thống</string>
     <string name="feature_appops">Mức sử dụng quyền</string>
+    <string name="feature_screen">Ghi màn hình và màn hình ảo</string>
     <string name="remove_module">Xóa bản ghi</string>
     <string name="remove_module_summary">Dừng ghi và xóa bản ghi</string>
     <string name="remove_module_removing">Đang xóa bản ghi…</string>

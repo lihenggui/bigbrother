@@ -82,6 +82,27 @@ class RecordScreenScreenshotTests {
     }
 
     @Test
+    @Config(qualifiers = "en-rUS")
+    fun givenScreenRecordedWithoutAsking_whenShownOnPhone_thenMatchesGolden() {
+        capturePhone("ScreenCaptureRecord") { ScreenRecord(SCREEN_CAPTURE, PROJECTION_START) }
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS")
+    fun givenVirtualDisplays_whenShownOnPhone_thenMatchesGolden() {
+        capturePhone("VirtualDisplayRecord") { ScreenRecord(VIRTUAL_DISPLAY, CREATE_VIRTUAL_DISPLAY) }
+    }
+
+    @Test
+    fun givenScreenSessionsReadFailure_whenShown_thenShowsRetryWithHistory() {
+        capturePhone("ScreenCaptureRecordSessionsFailure") {
+            ScreenRecord(SCREEN_CAPTURE, PROJECTION_START) {
+                it.copy(screenSessions = null, screenSessionsFailure = LoadFailure.Operation.DAEMON_UNAVAILABLE)
+            }
+        }
+    }
+
+    @Test
     fun givenRecordOpening_whenShown_thenShowsLoadingIndicator() {
         capturePhone("RecordLoading") { Record(DemoApp.STEP_COUNTER, SENSORS) { RecordUiState(appInfo = it.appInfo) } }
     }
@@ -191,12 +212,47 @@ class RecordScreenScreenshotTests {
         )
     }
 
+    /**
+     * The record of [topic] by the chat app, which shared the screen in
+     * calls: a call to [path] at the start of each of its screen sessions
+     * of that kind.
+     */
+    @Composable
+    private fun ScreenRecord(topic: String, path: String, state: (RecordUiState) -> RecordUiState = { it }) {
+        val records = remember { DemoRecords(clock) }
+        val app = DemoApp.CHAT
+        val sessions = records.screenSessions(app)
+        val starts = sessions.filter { it.kind == screenSessionKind(topic) }.map { it.start }
+        val access = Access(Category.SERVICE, path, Action.CALL, viaProvider = false, items = 0, allowed = starts.size, denied = 0, lastSeen = starts.max(), topic = topic)
+        // The list of each access shows the date: a fixed day, not the day of the test.
+        val shift = clock.at(HISTORY_DAY.atStartOfDay()) - clock.todayAt(0, 0)
+        RecordScreen(
+            state = state(
+                RecordUiState(
+                    appInfo = records.appInfo.getValue(app.packageName),
+                    group = groupByCategory(listOf(access)).values.flatten().single(),
+                    periods = starts.map { AccessPeriod(Action.CALL, viaProvider = false, allowed = 1, denied = 0, time = it + shift, subject = null) },
+                    screenSessions = sessions,
+                    loaded = true,
+                ),
+            ),
+            uid = app.uid,
+            packageName = app.packageName,
+            onClose = {},
+            onRetry = {},
+        )
+    }
+
     private companion object {
         /** The day the list of each access is on: the list shows the date. */
         val HISTORY_DAY: LocalDate = LocalDate.of(2026, 11, 16)
 
         const val SENSORS = "sensors"
         const val CLIPBOARD = "clipboard"
+        const val SCREEN_CAPTURE = "screen_capture"
+        const val VIRTUAL_DISPLAY = "virtual_display"
+        const val PROJECTION_START = "binder:android.media.projection.IMediaProjection/start"
+        const val CREATE_VIRTUAL_DISPLAY = "binder:android.hardware.display.IDisplayManager/createVirtualDisplay"
 
         /** System properties an app read one by one: more than the sheet lists before asking. */
         val PROPERTIES = listOf(

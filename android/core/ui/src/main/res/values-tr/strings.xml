@@ -78,11 +78,15 @@
     <string name="topic_camera_title">Kamera</string>
     <string name="topic_microphone_title">Mikrofon</string>
     <string name="topic_nearby_devices_title">Yakındaki cihazlar</string>
+    <string name="topic_screen_capture_title">Ekran kaydı ve ekran görüntüleri</string>
+    <string name="topic_screen_reading_title">Erişilebilirlik ile ekran ve tuş okuma</string>
+    <string name="topic_virtual_display_title">Sanal ekranlar</string>
 
     <string name="category_messages">SMS ve çağrı kayıtları</string>
     <string name="category_contacts">Kişiler</string>
     <string name="category_location">Konum</string>
     <string name="category_sensors">Kamera, mikrofon ve sensörler</string>
+    <string name="category_screen">Ekran</string>
     <string name="category_files">Dosyalar ve medya</string>
     <string name="category_calendar">Takvim</string>
     <string name="category_personal_info">Kişisel bilgiler</string>

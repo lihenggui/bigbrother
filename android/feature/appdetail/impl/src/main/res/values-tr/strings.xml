@@ -149,13 +149,20 @@
     <string name="record_history_partial">Bu türden en yeni kayıtlar için gösterilen zamanlar.</string>
 
     <string name="sensor_sessions">Sensör kullanımı</string>
-    <string name="sensor_total">%s toplamı</string>
+    <string name="period_total">%s toplamı</string>
     <string name="session_span">%1$s – %2$s</string>
-    <string name="sensor_since">Başlangıç: %s</string>
+    <string name="period_since">Başlangıç: %s</string>
     <string name="sensor_still_on">Hala açık</string>
     <string name="high_rate">Yüksek örnekleme hızı</string>
     <string name="rate_fastest">En hızlı</string>
     <string name="sensor_sessions_note">İstenen örnekleme hızları gösterilir. Sistem daha az etkinlik iletebilir.</string>
+    <string name="screen_sessions">Ekran kullanımı</string>
+    <string name="screen_capture_periods">Ekran kaydı</string>
+    <string name="screen_display_periods">Sanal ekran</string>
+    <string name="screen_reading_periods">Ekran veya tuş okuma</string>
+    <string name="period_ongoing">Devam ediyor</string>
+    <string name="screen_capture_grant">Sormadan ekranı kaydedebilir</string>
+    <string name="virtual_display_note">Uygulama ekranı da kaydetmiyorsa sanal ekran yalnızca uygulamanın kendi çizdiklerini içerir.</string>
     <string name="duration_seconds">%d sn</string>
     <string name="duration_minutes">%d dk</string>
     <string name="duration_hours">%d sa</string>

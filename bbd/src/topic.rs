@@ -98,6 +98,15 @@ pub const ANDROID_ID: &str = "android_id";
 /// The name the user gave the device.
 pub const DEVICE_NAME: &str = "device_name";
 
+// The screen (`screen.rs`).
+/// Recorded or took pictures of the screen: a screen capture the user
+/// agreed to, an accessibility service's screenshot, `screencap`.
+pub const SCREEN_CAPTURE: &str = "screen_capture";
+/// An accessibility service received screen information or key presses.
+pub const SCREEN_READING: &str = "screen_reading";
+/// Made a display of its own, which the screen does not show.
+pub const VIRTUAL_DISPLAY: &str = "virtual_display";
+
 // The system's permission usage records (`appops.rs`).
 pub const CAMERA: &str = "camera";
 pub const MICROPHONE: &str = "microphone";

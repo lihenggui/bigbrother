@@ -29,6 +29,7 @@
     <string name="feature_netlink">Netlink sorguları</string>
     <string name="feature_binder">Sistem servis çağrıları</string>
     <string name="feature_appops">İzin kullanımı</string>
+    <string name="feature_screen">Ekran kaydı ve sanal ekranlar</string>
     <string name="remove_module">Kaydı kaldır</string>
     <string name="remove_module_summary">Kaydı durdurur ve kayıtları siler</string>
     <string name="remove_module_removing">Kayıt kaldırılıyor…</string>

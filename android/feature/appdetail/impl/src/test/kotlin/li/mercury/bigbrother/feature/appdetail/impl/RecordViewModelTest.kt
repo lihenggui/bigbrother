@@ -27,6 +27,8 @@ import li.mercury.bigbrother.core.model.AccessPeriod
 import li.mercury.bigbrother.core.model.Action
 import li.mercury.bigbrother.core.model.Category
 import li.mercury.bigbrother.core.model.LoadFailure
+import li.mercury.bigbrother.core.model.ScreenSession
+import li.mercury.bigbrother.core.model.ScreenSessionKind
 import li.mercury.bigbrother.core.model.SensorSession
 import li.mercury.bigbrother.core.model.TimeRange
 import li.mercury.bigbrother.core.testing.MainDispatcherRule
@@ -50,14 +52,18 @@ class RecordViewModelTest {
         start = 100,
         end = 200,
     )
+    private val screenSession = ScreenSession(ScreenSessionKind.CAPTURE, start = 100, end = null)
     private val period = AccessPeriod(Action.CALL, viaProvider = false, allowed = 1, denied = 0, time = 100)
     private val accessRepository = TestAccessRepository(
         accesses = listOf(
             call("binder:android.gui.SensorEventConnection/enableDisable@android.sensor.accelerometer", "sensors"),
             call("binder:android.content.IClipboard/getPrimaryClip", "clipboard"),
+            call("binder:android.media.projection.IMediaProjection/start", "screen_capture"),
+            Access(Category.PERMISSION, "appop:android:access_accessibility", Action.CALL, false, 0, 1, 0, 100, "screen_reading"),
         ),
         history = listOf(period),
         sensorSessions = listOf(session),
+        screenSessions = listOf(screenSession),
     )
 
     private fun call(path: String, topic: String) = Access(
@@ -72,7 +78,7 @@ class RecordViewModelTest {
         topic = topic,
     )
 
-    private fun viewModel(topic: String) = RecordViewModel(
+    private fun viewModel(topic: String, source: RecordSource = RecordSource.APP) = RecordViewModel(
         defaultDispatcher = mainDispatcherRule.testDispatcher,
         accessRepository = accessRepository,
         appInfoRepository = TestAppInfoRepository(),
@@ -80,7 +86,7 @@ class RecordViewModelTest {
         packageName = "com.example.steps",
         range = TimeRange.DAY,
         topic = topic,
-        source = RecordSource.APP.name,
+        source = source.name,
     )
 
     @Test
@@ -122,5 +128,48 @@ class RecordViewModelTest {
         assertNull(viewModel.uiState.value.sensorSessions)
         assertEquals(listOf(period), viewModel.uiState.value.periods)
         assertEquals(0, accessRepository.sensorSessionReads)
+        assertEquals(0, accessRepository.screenSessionReads)
+    }
+
+    @Test
+    fun givenScreenCaptureRecords_whenLoaded_thenScreenSessionsAndHistoryShown() = runTest {
+        val viewModel = viewModel("screen_capture")
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+        advanceUntilIdle()
+
+        assertEquals(listOf(screenSession), viewModel.uiState.value.screenSessions)
+        assertNull(viewModel.uiState.value.sensorSessions)
+        assertEquals(listOf(period), viewModel.uiState.value.periods)
+        assertEquals(1, accessRepository.screenSessionReads)
+    }
+
+    @Test
+    fun givenScreenReadingFromPermissionRecords_whenLoaded_thenScreenSessionsRead() = runTest {
+        val viewModel = viewModel("screen_reading", RecordSource.PERMISSIONS)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+        advanceUntilIdle()
+
+        assertEquals(listOf(screenSession), viewModel.uiState.value.screenSessions)
+        assertEquals(1, accessRepository.screenSessionReads)
+    }
+
+    @Test
+    fun givenScreenSessionReadFailure_whenRetried_thenFailureClearsAndSessionsShown() = runTest {
+        accessRepository.screenSessionsFailure = RecordsException.ModuleOutdated()
+        val viewModel = viewModel("screen_capture")
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+        advanceUntilIdle()
+
+        assertNull(viewModel.uiState.value.screenSessions)
+        assertEquals(LoadFailure.ModuleOutdated, viewModel.uiState.value.screenSessionsFailure)
+        assertNull(viewModel.uiState.value.failure)
+        assertEquals(listOf(period), viewModel.uiState.value.periods)
+
+        accessRepository.screenSessionsFailure = null
+        viewModel.retry()
+        advanceUntilIdle()
+
+        assertNull(viewModel.uiState.value.screenSessionsFailure)
+        assertEquals(listOf(screenSession), viewModel.uiState.value.screenSessions)
     }
 }

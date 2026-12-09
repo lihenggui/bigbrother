@@ -163,13 +163,20 @@
     <string name="record_history_partial">Horaires indiqués pour les enregistrements les plus récents de ce type.</string>
 
     <string name="sensor_sessions">Utilisation du capteur</string>
-    <string name="sensor_total">%s total</string>
+    <string name="period_total">%s total</string>
     <string name="session_span">%1$s – %2$s</string>
-    <string name="sensor_since">Depuis %s</string>
+    <string name="period_since">Depuis %s</string>
     <string name="sensor_still_on">Toujours allumé</string>
     <string name="high_rate">Échantillonnage rapide</string>
     <string name="rate_fastest">Le plus rapide</string>
     <string name="sensor_sessions_note">Les fréquences d’échantillonnage demandées sont affichées. Le système peut transmettre moins d’événements.</string>
+    <string name="screen_sessions">Utilisation de l’écran</string>
+    <string name="screen_capture_periods">Enregistrement d’écran</string>
+    <string name="screen_display_periods">Écran virtuel</string>
+    <string name="screen_reading_periods">Lecture de l’écran ou des touches</string>
+    <string name="period_ongoing">En cours</string>
+    <string name="screen_capture_grant">Peut enregistrer l’écran sans demander</string>
+    <string name="virtual_display_note">Si l’application n’enregistre pas aussi l’écran, un écran virtuel ne contient que ce qu’elle dessine.</string>
     <string name="duration_seconds">%d s</string>
     <string name="duration_minutes">%d min</string>
     <string name="duration_hours">%d h</string>

@@ -17,6 +17,7 @@
 package li.mercury.bigbrother.core.data.bbd
 
 import li.mercury.bigbrother.core.model.Category
+import li.mercury.bigbrother.core.model.ScreenSessionKind
 import org.json.JSONObject
 
 internal fun JSONObject.toBbdAppSummary(): BbdAppSummary = BbdAppSummary(
@@ -61,6 +62,12 @@ internal fun JSONObject.toBbdSensorSession(): BbdSensorSession = BbdSensorSessio
     start = getLong("start_ts"),
     end = optLongOrNull("end_ts"),
 )
+
+/** Skip a kind this build does not know. */
+internal fun JSONObject.toBbdScreenSession(): BbdScreenSession? {
+    val kind = ScreenSessionKind.fromId(getString("kind")) ?: return null
+    return BbdScreenSession(kind = kind, start = getLong("start_ts"), end = optLongOrNull("end_ts"))
+}
 
 internal fun JSONObject.toBbdTimelinePage(): BbdTimelinePage = BbdTimelinePage(
     entries = getJSONArray("entries").mapObjectsNotNull(JSONObject::toBbdTimelineEntry),

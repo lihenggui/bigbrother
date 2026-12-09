@@ -54,27 +54,6 @@ class SensorSessionsTest {
     }
 
     @Test
-    fun givenDurations_whenSplit_thenInTheUnitsTheyReadBestIn() {
-        assertEquals(DurationParts(seconds = 45), durationParts(45))
-        assertEquals(DurationParts(minutes = 15), durationParts(15 * 60))
-        assertEquals(DurationParts(minutes = 14), durationParts(14 * 60 + 59))
-        assertEquals(DurationParts(hours = 1, minutes = 12), durationParts(72 * 60))
-        assertEquals(DurationParts(hours = 2), durationParts(2 * 3600))
-        assertEquals(DurationParts(days = 1, hours = 3), durationParts(27 * 3600 + 10 * 60))
-        assertEquals(DurationParts(seconds = 0), durationParts(-5))
-    }
-
-    @Test
-    fun givenTimesShownToTheMinute_whenDurationTaken_thenTheMinutesBetweenThem() {
-        // 14:02:40 to 14:17:10 reads "2:02 PM – 2:17 PM": 15 minutes.
-        assertEquals(15 * 60L, shownDuration(start = at(14, 2, 40), end = at(14, 17, 10)))
-        assertEquals(15 * 60L, shownDuration(start = at(14, 2, 0), end = at(14, 17, 59)))
-        // Under a minute, as it was.
-        assertEquals(20L, shownDuration(start = at(14, 2, 50), end = at(14, 3, 10)))
-        assertEquals(0L, shownDuration(start = at(14, 3, 0), end = at(14, 2, 0)))
-    }
-
-    @Test
     fun givenRates_whenFormatted_thenWholeFromTenHertz() {
         val us = NumberFormat.getNumberInstance(Locale.US)
         val german = NumberFormat.getNumberInstance(Locale.GERMANY)
@@ -84,8 +63,6 @@ class SensorSessionsTest {
         assertEquals("0.5", formatRate(0.5, us))
         assertEquals("0,5", formatRate(0.5, german))
     }
-
-    private fun at(hour: Int, minute: Int, second: Int): Long = hour * 3600L + minute * 60L + second
 
     private companion object {
         const val ACCELEROMETER = "android.sensor.accelerometer"

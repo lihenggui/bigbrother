@@ -135,13 +135,20 @@
     <string name="record_history_partial">이러한 종류의 가장 최근 기록에 대해 표시된 시간입니다.</string>
 
     <string name="sensor_sessions">센서 사용</string>
-    <string name="sensor_total">%s 합계</string>
+    <string name="period_total">%s 합계</string>
     <string name="session_span">%1$s – %2$s</string>
-    <string name="sensor_since">%s부터</string>
+    <string name="period_since">%s부터</string>
     <string name="sensor_still_on">아직 켜져 있음</string>
     <string name="high_rate">높은 샘플링 빈도</string>
     <string name="rate_fastest">가장 빠른</string>
     <string name="sensor_sessions_note">앱이 요청한 샘플링 빈도입니다. 시스템은 이벤트를 더 적게 전달할 수 있습니다.</string>
+    <string name="screen_sessions">화면 사용</string>
+    <string name="screen_capture_periods">화면 녹화</string>
+    <string name="screen_display_periods">가상 디스플레이</string>
+    <string name="screen_reading_periods">화면 또는 키 읽기</string>
+    <string name="period_ongoing">진행 중</string>
+    <string name="screen_capture_grant">확인 없이 화면 녹화 가능</string>
+    <string name="virtual_display_note">앱이 화면 녹화도 하지 않는 한 가상 디스플레이에는 앱이 직접 그린 내용만 포함됩니다.</string>
     <string name="duration_seconds">%d초</string>
     <string name="duration_minutes">%d분</string>
     <string name="duration_hours">%d시간</string>

@@ -57,7 +57,10 @@ object FrameworkHelper {
     private fun runGuard(queries: HelperQueries, frames: HelperFrames, guard: AppOpsGuard, dirty: UsageDirty) {
         var service = Framework.connectAppOps(waitMs = 1000)
         while (service == null) service = Framework.connectAppOps(waitMs = 1000)
-        queries.usage = FrameworkUsage(service, dirty)
+        val screen = ScreenWatcher(FrameworkScreen(service), notify = dirty::mark)
+        // Waits for the services it watches, which can come up later than app ops.
+        thread(name = "screen", isDaemon = true, block = screen::run)
+        queries.usage = FrameworkUsage(service, dirty, screen)
         frames.ready("usage")
         try {
             Framework.attach(guard, service)
@@ -91,7 +94,8 @@ internal class HelperFrames(private val write: (String) -> Unit) {
 }
 
 internal interface HelperUsage {
-    fun configure(ops: List<String>)
+    /** Read [ops]; watch for the uses of those not in [unwatched]. */
+    fun configure(ops: List<String>, unwatched: Set<String>)
     fun poll(emit: (String) -> Unit)
 }
 
@@ -152,9 +156,13 @@ internal class HelperQueries(
         val reader = checkNotNull(usage)
         return when {
             body.startsWith("configure ") -> {
-                val ops = body.removePrefix("configure ").split(',')
-                require(ops.all { it.isNotEmpty() && it.none(Char::isWhitespace) })
-                reader.configure(ops)
+                // `configure <ops>[ unwatched <ops>]`, each list comma separated.
+                val words = body.removePrefix("configure ").split(' ')
+                require(words.size == 1 || (words.size == 3 && words[1] == "unwatched"))
+                val ops = words[0].split(',')
+                val unwatched = words.getOrNull(2)?.split(',')?.filter(String::isNotEmpty).orEmpty()
+                require((ops + unwatched).all { it.isNotEmpty() && it.none(Char::isWhitespace) })
+                reader.configure(ops, unwatched.toSet())
                 "ok"
             }
 

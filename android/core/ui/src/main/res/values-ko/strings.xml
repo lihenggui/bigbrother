@@ -78,11 +78,15 @@
     <string name="topic_camera_title">카메라</string>
     <string name="topic_microphone_title">마이크</string>
     <string name="topic_nearby_devices_title">근처 기기</string>
+    <string name="topic_screen_capture_title">화면 녹화 및 스크린샷</string>
+    <string name="topic_screen_reading_title">접근성을 통한 화면 및 키 읽기</string>
+    <string name="topic_virtual_display_title">가상 디스플레이</string>
 
     <string name="category_messages">SMS 및 통화 기록</string>
     <string name="category_contacts">연락처</string>
     <string name="category_location">위치</string>
     <string name="category_sensors">카메라, 마이크 및 센서</string>
+    <string name="category_screen">화면</string>
     <string name="category_files">파일 및 미디어</string>
     <string name="category_calendar">캘린더</string>
     <string name="category_personal_info">개인정보</string>

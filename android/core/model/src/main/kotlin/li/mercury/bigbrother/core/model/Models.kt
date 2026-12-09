@@ -277,6 +277,12 @@ data class SubjectCount(
     val denied: Int,
 )
 
+/** A period of time: Unix times, [end] null while it goes on. */
+interface TimeSpan {
+    val start: Long
+    val end: Long?
+}
+
 /**
  * One period in which an app had a sensor turned on: from when it turned
  * the sensor on until it turned it off, closed the connection or ended.
@@ -298,10 +304,43 @@ data class SensorSession(
     /** The rate the app asked for; null when [periodNs] is null or 0. */
     val rateHz: Double?,
     /** Unix time. */
-    val start: Long,
+    override val start: Long,
     /** Unix time; null while the sensor is still on. */
-    val end: Long?,
-)
+    override val end: Long?,
+) : TimeSpan
+
+/** What an app did with the screen in a [ScreenSession]. */
+enum class ScreenSessionKind(val id: String) {
+    /** Had a screen capture running (MediaProjection). */
+    CAPTURE("capture"),
+
+    /**
+     * Had a virtual display of its own. Unless the app also captures the
+     * screen, it holds only what the app draws on it.
+     */
+    DISPLAY("display"),
+
+    /** Read the screen or key presses through an accessibility service. */
+    READING("reading"),
+
+    /** Could start a screen capture without the system asking the user. A state, not activity. */
+    GRANT("grant"),
+    ;
+
+    companion object {
+        /** Null for a kind this build does not know. */
+        fun fromId(id: String): ScreenSessionKind? = entries.firstOrNull { it.id == id }
+    }
+}
+
+/** One period in which an app did something with the screen, or could. */
+data class ScreenSession(
+    val kind: ScreenSessionKind,
+    /** Unix time. */
+    override val start: Long,
+    /** Unix time; null while it goes on. */
+    override val end: Long?,
+) : TimeSpan
 
 /** A page of the timeline, most recent first. */
 data class TimelinePage(

@@ -92,12 +92,19 @@
     <string name="topic_camera_title">Camera</string>
     <string name="topic_microphone_title">Microphone</string>
     <string name="topic_nearby_devices_title">Nearby devices</string>
+    <!-- Security: An app recorded or took pictures of the screen: a screen recording the user agreed to, an accessibility service's screenshot, or the screencap and screenrecord commands. -->
+    <string name="topic_screen_capture_title">Screen recording and screenshots</string>
+    <!-- Security: Through an accessibility service, the app received events from the screen, read a window or took a screenshot, or received key presses. -->
+    <string name="topic_screen_reading_title">Screen and keys read via accessibility</string>
+    <!-- An app made a display of its own, which the screen does not show. -->
+    <string name="topic_virtual_display_title">Virtual displays</string>
 
     <!-- Categories of private data, as grouped in DataCategory. -->
     <string name="category_messages">SMS and call logs</string>
     <string name="category_contacts">Contacts</string>
     <string name="category_location">Location</string>
     <string name="category_sensors">Camera, microphone and sensors</string>
+    <string name="category_screen">Screen</string>
     <string name="category_files">Files and media</string>
     <string name="category_calendar">Calendar</string>
     <string name="category_personal_info">Personal info</string>
