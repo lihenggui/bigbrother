@@ -12,15 +12,8 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
+use super::test_parcels::string16;
 use super::*;
-
-fn string16(text: &str) -> Vec<u8> {
-    let units: Vec<u16> = text.encode_utf16().collect();
-    let mut bytes = (units.len() as i32).to_le_bytes().to_vec();
-    bytes.extend(units.iter().flat_map(|u| u.to_le_bytes()));
-    bytes.extend([0, 0]);
-    bytes
-}
 
 const CATALOG: &str = "android.content.pm.IPackageManager\t3\tgetPackageInfo\n\
     android.content.pm.IPackageManager\t70\tgetInstalledPackages\n\
@@ -320,47 +313,23 @@ fn topic_follows_the_method_and_the_package_asked_about() {
     assert_eq!(topic_of("exec:su"), None);
     // Everything watched has a topic.
     for (interface, groups) in WATCHED.iter().filter(|(name, _)| *name != CONTENT_PROVIDER) {
-        for method in groups.iter().flat_map(|(_, methods)| methods.iter()) {
+        for method in groups.iter().flat_map(|(_, _, methods)| methods.iter()) {
             assert!(topic_of(&format!("{SCHEME}{interface}/{method}")).is_some());
         }
     }
 }
 
 #[test]
-fn calls_are_read_from_their_arguments() {
-    let args = |values: &[&[u8]]| values.concat();
-    let enable = args(&[
-        &7i32.to_le_bytes(),
-        &1i32.to_le_bytes(),
-        &20_000_000i64.to_le_bytes(),
-        &0i64.to_le_bytes(),
-        &0i32.to_le_bytes(),
-    ]);
-    assert_eq!(
-        decode_sensor_request(ENABLE_DISABLE, &enable),
-        Some(SensorRequest::Enable {
-            handle: 7,
-            period_ns: 20_000_000
-        })
-    );
-    let disable = args(&[&7i32.to_le_bytes(), &0i32.to_le_bytes(), &[0; 20]]);
-    assert_eq!(
-        decode_sensor_request(ENABLE_DISABLE, &disable),
-        Some(SensorRequest::Disable { handle: 7 })
-    );
-    let rate = args(&[&(-2i32).to_le_bytes(), &5_000_000i64.to_le_bytes()]);
-    assert_eq!(
-        decode_sensor_request(SET_EVENT_RATE, &rate),
-        Some(SensorRequest::Rate {
-            handle: -2,
-            period_ns: 5_000_000
-        })
-    );
-    assert_eq!(
-        decode_sensor_request(DESTROY, &[]),
-        Some(SensorRequest::Close)
-    );
-    // Too short to hold the period.
-    assert_eq!(decode_sensor_request(ENABLE_DISABLE, &enable[..12]), None);
-    assert_eq!(decode_sensor_request("flush", &enable), None);
+fn fixed_codes_have_the_rules_of_their_watched_methods() {
+    for (interface, method, _, rule) in FIXED {
+        let id = WATCHED
+            .iter()
+            .position(|(name, _)| name == interface)
+            .unwrap();
+        match watched_method(id, method) {
+            Some((_, watched)) => assert_eq!(watched, *rule, "{interface}/{method}"),
+            // Followed only to keep track of a sensor, and never stored.
+            None => assert_eq!(*method, SET_EVENT_RATE),
+        }
+    }
 }
