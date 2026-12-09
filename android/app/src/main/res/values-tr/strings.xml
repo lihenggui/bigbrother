@@ -25,7 +25,7 @@
     <string name="guide_timeline_title">Zaman çizelgesini görüntüle</string>
     <string name="guide_timeline_body">Zaman çizelgesi erişimleri saate ve uygulamaya göre gruplandırır. Ayrıntılar için bir kayıt açın.</string>
     <string name="guide_jail_title">Seçili uygulamaları yalıt</string>
-    <string name="guide_jail_body">Hapishanede yalıtılan uygulamaya ayrı depolama alanı, boş bir pano ve sanal cihaz kimliği sağlanır. Her öğe ayrı ayrı değiştirilebilir.</string>
+    <string name="guide_jail_body">Hapishanede yalıtılan uygulamaya ayrı depolama alanı, boş bir pano ve sanal cihaz kimliği sağlanır. Her öğe bağımsız olarak değiştirilebilir.</string>
     <string name="guide_skip">Atla</string>
     <string name="guide_next">İleri</string>
     <string name="guide_back">Önceki sayfa</string>

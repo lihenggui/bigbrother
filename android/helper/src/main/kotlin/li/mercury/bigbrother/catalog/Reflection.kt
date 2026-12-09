@@ -14,8 +14,11 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
+@file:SuppressLint("PrivateApi") // The helper reaches the framework's internal services by design.
+
 package li.mercury.bigbrother.catalog
 
+import android.annotation.SuppressLint
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Method
 

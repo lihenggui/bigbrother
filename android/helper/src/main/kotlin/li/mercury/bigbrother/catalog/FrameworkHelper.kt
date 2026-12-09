@@ -16,6 +16,7 @@
 
 package li.mercury.bigbrother.catalog
 
+import android.annotation.SuppressLint
 import java.io.OutputStreamWriter
 import java.util.concurrent.ArrayBlockingQueue
 import kotlin.concurrent.thread
@@ -24,6 +25,8 @@ import kotlin.system.exitProcess
 private const val MAX_LINE = 4095
 
 object FrameworkHelper {
+    // The default handler would log the exception's message, which can name packages.
+    @SuppressLint("DefaultUncaughtExceptionDelegation")
     @JvmStatic
     fun main(args: Array<String>) {
         Thread.setDefaultUncaughtExceptionHandler { _, e ->

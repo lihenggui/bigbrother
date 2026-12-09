@@ -324,7 +324,9 @@
     <string name="jail_storage_select_all">すべて選択</string>
     <string name="jail_storage_clear_selection">選択を解除</string>
     <string name="jail_storage_export_note">エクスポートされたファイルは Pictures、DCIM、Movies、Music、または Download 内の BigBrother フォルダーに保存されます。</string>
-    <string name="jail_storage_truncated_note">最初の %1$d 件を表示しています。残りを表示するにはエクスポートまたは削除してください。</string>
+    <plurals name="jail_storage_truncated_note">
+        <item quantity="other">最初の %1$d 件を表示しています。残りを表示するにはエクスポートまたは削除してください。</item>
+    </plurals>
     <string name="jail_storage_empty_title">保存されたファイルはありません</string>
     <string name="jail_storage_empty_body">隔離中にこのアプリが保存したファイルがここに表示されます。</string>
     <string name="jail_storage_export_all_title">すべてのファイルをエクスポートしますか？</string>

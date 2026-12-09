@@ -544,7 +544,10 @@
     <string name="jail_storage_select_all">Select all</string>
     <string name="jail_storage_clear_selection">Clear selection</string>
     <string name="jail_storage_export_note">Exported files go to BigBrother folders in Pictures, DCIM, Movies, Music or Download.</string>
-    <string name="jail_storage_truncated_note">Showing the first %1$d files. Export or delete files to view the rest.</string>
+    <plurals name="jail_storage_truncated_note">
+        <item quantity="one">Showing the first %1$d file. Export or delete files to view the rest.</item>
+        <item quantity="other">Showing the first %1$d files. Export or delete files to view the rest.</item>
+    </plurals>
     <string name="jail_storage_empty_title">No saved files</string>
     <string name="jail_storage_empty_body">Files this app saves while isolated appear here.</string>
     <string name="jail_storage_export_all_title">Export all files?</string>

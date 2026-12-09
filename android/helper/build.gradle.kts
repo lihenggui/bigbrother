@@ -33,6 +33,11 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "consumer-rules.pro")
         }
     }
+
+    lint {
+        // Only the dex is shipped, and the helper has no resources to shrink.
+        disable += "NotShrinkingResources"
+    }
 }
 
 configurations.consumable("moduleHelper")

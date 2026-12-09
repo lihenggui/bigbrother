@@ -36,6 +36,7 @@ dependencies {
     api(projects.core.model)
 
     implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.core.ktx)
     implementation(libs.coil.compose)
     implementation(libs.robolectric)
     implementation(projects.core.designsystem)

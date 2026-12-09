@@ -382,7 +382,12 @@
     <string name="jail_storage_select_all">Выбрать всё</string>
     <string name="jail_storage_clear_selection">Снять выделение</string>
     <string name="jail_storage_export_note">Экспортированные файлы сохраняются в папках BigBrother в Pictures, DCIM, Movies, Music или Download.</string>
-    <string name="jail_storage_truncated_note">Показаны первые %1$d файлов. Экспортируйте или удалите их, чтобы увидеть остальные.</string>
+    <plurals name="jail_storage_truncated_note">
+        <item quantity="one">Показан первый %1$d файл. Экспортируйте или удалите их, чтобы увидеть остальные.</item>
+        <item quantity="few">Показаны первые %1$d файла. Экспортируйте или удалите их, чтобы увидеть остальные.</item>
+        <item quantity="many">Показаны первые %1$d файлов. Экспортируйте или удалите их, чтобы увидеть остальные.</item>
+        <item quantity="other">Показаны первые %1$d файлов. Экспортируйте или удалите их, чтобы увидеть остальные.</item>
+    </plurals>
     <string name="jail_storage_empty_title">Нет сохранённых файлов</string>
     <string name="jail_storage_empty_body">Здесь появляются файлы, которые приложение сохраняет в изоляции.</string>
     <string name="jail_storage_export_all_title">Экспортировать все файлы?</string>

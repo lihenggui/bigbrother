@@ -343,7 +343,10 @@
     <string name="jail_storage_select_all">Tümünü seç</string>
     <string name="jail_storage_clear_selection">Seçimi temizle</string>
     <string name="jail_storage_export_note">Dışa aktarılan dosyalar Pictures, DCIM, Movies, Music veya Download altındaki BigBrother klasörlerine kaydedilir.</string>
-    <string name="jail_storage_truncated_note">İlk %1$d dosya gösteriliyor. Kalanları görmek için dosyaları dışa aktarın veya silin.</string>
+    <plurals name="jail_storage_truncated_note">
+        <item quantity="one">İlk %1$d dosya gösteriliyor. Kalanları görmek için dosyaları dışa aktarın veya silin.</item>
+        <item quantity="other">İlk %1$d dosya gösteriliyor. Kalanları görmek için dosyaları dışa aktarın veya silin.</item>
+    </plurals>
     <string name="jail_storage_empty_title">Kaydedilen dosya yok</string>
     <string name="jail_storage_empty_body">Bu uygulamanın yalıtım sırasında kaydettiği dosyalar burada görünür.</string>
     <string name="jail_storage_export_all_title">Tüm dosyalar dışa aktarılsın mı?</string>

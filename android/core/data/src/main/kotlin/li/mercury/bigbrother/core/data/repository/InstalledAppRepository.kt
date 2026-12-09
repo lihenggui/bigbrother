@@ -16,6 +16,7 @@
 
 package li.mercury.bigbrother.core.data.repository
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -76,6 +77,8 @@ internal class PackageManagerInstalledAppRepository @Inject constructor(
         throw RecordsException.CommandFailed(LoadFailure.Operation.INSTALLED_APPS_UNAVAILABLE)
     }
 
+    // The app declares QUERY_ALL_PACKAGES, which this library module's lint does not see.
+    @SuppressLint("QueryPermissionsNeeded")
     private fun readInstalledApps(): List<InstalledApp> = packageManager.getInstalledPackages(0).mapNotNull { packageInfo ->
         val info = packageInfo.applicationInfo ?: return@mapNotNull null
         InstalledApp(

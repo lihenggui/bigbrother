@@ -324,7 +324,9 @@
     <string name="jail_storage_select_all">全选</string>
     <string name="jail_storage_clear_selection">取消选择</string>
     <string name="jail_storage_export_note">导出的文件会保存到 Pictures、DCIM、Movies、Music 或 Download 下的 BigBrother 目录中。</string>
-    <string name="jail_storage_truncated_note">仅显示前 %1$d 个文件，导出或删除后可查看其余文件。</string>
+    <plurals name="jail_storage_truncated_note">
+        <item quantity="other">仅显示前 %1$d 个文件，导出或删除后可查看其余文件。</item>
+    </plurals>
     <string name="jail_storage_empty_title">暂无已保存的文件</string>
     <string name="jail_storage_empty_body">应用在隔离期间保存的文件会显示在这里。</string>
     <string name="jail_storage_export_all_title">导出全部文件？</string>

@@ -29,6 +29,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.VectorGroup
 import androidx.compose.ui.graphics.vector.VectorPath
 import androidx.compose.ui.graphics.vector.toPath
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.withTranslation
 import coil3.annotation.ExperimentalCoilApi
 import coil3.asImage
 import coil3.compose.AsyncImagePreviewHandler
@@ -60,7 +62,7 @@ internal object DemoAppIcons {
 
     /** A disc in the app's colors with its glyph in the middle, as a round launcher mask shows an adaptive icon. */
     private fun draw(app: DemoApp): Bitmap {
-        val bitmap = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888)
+        val bitmap = createBitmap(SIZE, SIZE)
         val canvas = Canvas(bitmap)
         val radius = SIZE / 2f
         val background = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -87,28 +89,27 @@ internal object DemoAppIcons {
             this.color = color
             style = Paint.Style.FILL
         }
-        canvas.save()
-        canvas.translate(offset, offset)
-        canvas.scale(size / vector.viewportWidth, size / vector.viewportHeight)
-        // Material icons are flat: paths in groups without transformations.
-        fun draw(group: VectorGroup) {
-            for (node in group) {
-                when (node) {
-                    is VectorGroup -> draw(node)
+        canvas.withTranslation(offset, offset) {
+            scale(size / vector.viewportWidth, size / vector.viewportHeight)
+            // Material icons are flat: paths in groups without transformations.
+            fun draw(group: VectorGroup) {
+                for (node in group) {
+                    when (node) {
+                        is VectorGroup -> draw(node)
 
-                    is VectorPath -> {
-                        val path = node.pathData.toPath().asAndroidPath()
-                        path.fillType = if (node.pathFillType == PathFillType.EvenOdd) {
-                            AndroidPath.FillType.EVEN_ODD
-                        } else {
-                            AndroidPath.FillType.WINDING
+                        is VectorPath -> {
+                            val path = node.pathData.toPath().asAndroidPath()
+                            path.fillType = if (node.pathFillType == PathFillType.EvenOdd) {
+                                AndroidPath.FillType.EVEN_ODD
+                            } else {
+                                AndroidPath.FillType.WINDING
+                            }
+                            drawPath(path, paint)
                         }
-                        canvas.drawPath(path, paint)
                     }
                 }
             }
+            draw(vector.root)
         }
-        draw(vector.root)
-        canvas.restore()
     }
 }

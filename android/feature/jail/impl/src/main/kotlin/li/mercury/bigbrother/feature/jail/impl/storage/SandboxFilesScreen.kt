@@ -220,7 +220,7 @@ private fun SandboxFilesList(
                 val text = if (state.files.isEmpty()) {
                     stringResource(R.string.jail_storage_export_more_remain)
                 } else {
-                    stringResource(R.string.jail_storage_truncated_note, state.files.size)
+                    pluralStringResource(R.plurals.jail_storage_truncated_note, state.files.size, state.files.size)
                 }
                 StorageNoticeBanner(
                     text = text,
