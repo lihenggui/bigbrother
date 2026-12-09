@@ -97,6 +97,11 @@ internal class RootShellBbdDataSource @Inject constructor(
         JSONArray(rootShell.bbd("sensors", args)).mapObjects(JSONObject::toBbdSensorSession)
     }
 
+    override suspend fun getScreenSessions(uid: Int, range: TimeRange): List<BbdScreenSession> = decode {
+        val args = " --uid $uid" + range.argument()
+        JSONArray(rootShell.bbd("screen", args)).mapObjectsNotNull(JSONObject::toBbdScreenSession)
+    }
+
     override suspend fun getTimeline(range: TimeRange, before: Long?, limit: Int): BbdTimelinePage = decode {
         val args = buildString {
             append(" --limit $limit")

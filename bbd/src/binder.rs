@@ -280,6 +280,28 @@ const WATCHED: &[(&str, &[TopicMethods])] = &[
             ],
         )],
     ),
+    // An accessibility service taking a picture of the screen, or of one
+    // window. Its reading of the screen otherwise is told by the system's
+    // own record (`screen`), not by these calls, which a cache spares.
+    (
+        "android.accessibilityservice.IAccessibilityServiceConnection",
+        &[(
+            topic::SCREEN_CAPTURE,
+            &["takeScreenshot", "takeScreenshotOfWindow"],
+        )],
+    ),
+    // The app starting the screen capture the user agreed to: called on
+    // the object the system hands it once the user agrees. How long the
+    // capture lasted is kept by `screen`.
+    (
+        "android.media.projection.IMediaProjection",
+        &[(topic::SCREEN_CAPTURE, &["start"])],
+    ),
+    // A display of the app's own. How long it was there is kept by `screen`.
+    (
+        "android.hardware.display.IDisplayManager",
+        &[(topic::VIRTUAL_DISPLAY, &["createVirtualDisplay"])],
+    ),
 ];
 
 /// Interfaces written in C++, which the device can't be asked about: their

@@ -177,13 +177,20 @@
     <string name="record_history_partial">Время указано для самых последних записей такого рода.</string>
 
     <string name="sensor_sessions">Использование датчика</string>
-    <string name="sensor_total">Всего %s</string>
+    <string name="period_total">Всего %s</string>
     <string name="session_span">%1$s – %2$s</string>
-    <string name="sensor_since">С %s</string>
+    <string name="period_since">С %s</string>
     <string name="sensor_still_on">Все еще включено</string>
     <string name="high_rate">Высокая частота опроса</string>
     <string name="rate_fastest">Самый быстрый</string>
     <string name="sensor_sessions_note">Указана запрошенная частота опроса. Система может передавать меньше событий.</string>
+    <string name="screen_sessions">Использование экрана</string>
+    <string name="screen_capture_periods">Запись экрана</string>
+    <string name="screen_display_periods">Виртуальный экран</string>
+    <string name="screen_reading_periods">Чтение экрана или клавиш</string>
+    <string name="period_ongoing">Продолжается</string>
+    <string name="screen_capture_grant">Может записывать экран без запроса</string>
+    <string name="virtual_display_note">Если приложение не записывает экран, виртуальный экран содержит только то, что рисует само приложение.</string>
     <string name="duration_seconds">%d с</string>
     <string name="duration_minutes">%d мин</string>
     <string name="duration_hours">%d ч</string>

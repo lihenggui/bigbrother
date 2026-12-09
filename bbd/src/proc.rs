@@ -20,6 +20,16 @@ use std::{
     os::fd::{AsRawFd, FromRawFd, OwnedFd},
 };
 
+/// The identity the kernel gives this boot.
+pub fn boot_id() -> io::Result<String> {
+    let id = fs::read_to_string("/proc/sys/kernel/random/boot_id")?;
+    let id = id.trim();
+    if id.is_empty() {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "empty boot ID"));
+    }
+    Ok(id.to_owned())
+}
+
 /// A process held by a descriptor, so that a signal meant for it cannot
 /// reach another process that was given its pid in the meantime.
 pub struct Process(OwnedFd);

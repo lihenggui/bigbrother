@@ -27,6 +27,7 @@ import androidx.compose.material.icons.outlined.Lan
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.ScreenshotMonitor
 import androidx.compose.material.icons.outlined.Sensors
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Sms
@@ -51,6 +52,7 @@ enum class DataCategory(@StringRes val title: Int, val icon: ImageVector) {
     CONTACTS(R.string.category_contacts, Icons.Outlined.Contacts),
     LOCATION(R.string.category_location, Icons.Outlined.LocationOn),
     SENSORS(R.string.category_sensors, Icons.Outlined.Sensors),
+    SCREEN(R.string.category_screen, Icons.Outlined.ScreenshotMonitor),
     CALENDAR(R.string.category_calendar, Icons.Outlined.CalendarMonth),
     PERSONAL_INFO(R.string.category_personal_info, Icons.Outlined.Person),
     APP_ACTIVITY(R.string.category_app_activity, Icons.Outlined.Apps),

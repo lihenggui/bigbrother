@@ -135,13 +135,20 @@
     <string name="record_history_partial">Thời gian hiển thị cho các hồ sơ gần đây nhất thuộc loại này.</string>
 
     <string name="sensor_sessions">Sử dụng cảm biến</string>
-    <string name="sensor_total">Tổng số %s</string>
+    <string name="period_total">Tổng số %s</string>
     <string name="session_span">%1$s – %2$s</string>
-    <string name="sensor_since">Kể từ %s</string>
+    <string name="period_since">Kể từ %s</string>
     <string name="sensor_still_on">Vẫn bật</string>
     <string name="high_rate">Tần suất lấy mẫu cao</string>
     <string name="rate_fastest">Nhanh nhất</string>
     <string name="sensor_sessions_note">Hiển thị tần suất lấy mẫu mà ứng dụng yêu cầu. Hệ thống có thể gửi ít sự kiện hơn.</string>
+    <string name="screen_sessions">Sử dụng màn hình</string>
+    <string name="screen_capture_periods">Ghi màn hình</string>
+    <string name="screen_display_periods">Màn hình ảo</string>
+    <string name="screen_reading_periods">Đọc màn hình hoặc phím</string>
+    <string name="period_ongoing">Đang diễn ra</string>
+    <string name="screen_capture_grant">Có thể ghi màn hình mà không cần hỏi</string>
+    <string name="virtual_display_note">Trừ khi ứng dụng cũng ghi màn hình, màn hình ảo chỉ chứa nội dung do chính ứng dụng vẽ.</string>
     <string name="duration_seconds">%d giây</string>
     <string name="duration_minutes">%d phút</string>
     <string name="duration_hours">%d giờ</string>

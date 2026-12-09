@@ -389,6 +389,17 @@ fn prune_expired_step(conn: &Connection, cutoff: i64) -> anyhow::Result<(usize, 
          )",
         params![cutoff, EVICT_BATCH_ROWS],
     )?;
+    let screen_removed = tx.execute(
+        "DELETE FROM screen_session
+         WHERE (uid, kind, key, start_ts) IN (
+             SELECT uid, kind, key, start_ts
+             FROM screen_session
+             WHERE end_ts < ?1
+             ORDER BY end_ts, uid, kind, key, start_ts
+             LIMIT ?2
+         )",
+        params![cutoff, EVICT_BATCH_ROWS],
+    )?;
     let net_removed = tx.execute(
         "DELETE FROM net_dest
          WHERE (uid, hour, host, addr, port) IN (
@@ -413,7 +424,7 @@ fn prune_expired_step(conn: &Connection, cutoff: i64) -> anyhow::Result<(usize, 
     )?;
     // On a single-pass small prune (or final step), clean orphaned paths inside
     // the same transaction so a rolled-back prune leaves paths intact too.
-    let total = events_removed + sessions_removed + net_removed + access_removed;
+    let total = events_removed + sessions_removed + screen_removed + net_removed + access_removed;
     if access_removed > 0 && (access_removed as i64) < EVICT_BATCH_ROWS {
         delete_unused_paths(&tx)?;
     }
@@ -614,6 +625,7 @@ enum TelemetryTable {
     Event,
     Access,
     Sensor,
+    Screen,
     Net,
 }
 
@@ -664,12 +676,17 @@ fn oldest_telemetry_table(conn: &Connection) -> anyhow::Result<Option<(Telemetry
         conn,
         "SELECT min(end_ts) FROM sensor_session WHERE end_ts IS NOT NULL",
     )?;
+    let oldest_screen = min_i64(
+        conn,
+        "SELECT min(end_ts) FROM screen_session WHERE end_ts IS NOT NULL",
+    )?;
     let oldest_net = min_i64(conn, "SELECT min(last_ts) FROM net_dest")?;
     let entries: Vec<(i64, u8, TelemetryTable)> = [
         oldest_event.map(|ts| (ts, 0u8, TelemetryTable::Event)),
         oldest_access.map(|ts| (ts, 1u8, TelemetryTable::Access)),
         oldest_session.map(|ts| (ts, 2u8, TelemetryTable::Sensor)),
-        oldest_net.map(|ts| (ts, 3u8, TelemetryTable::Net)),
+        oldest_screen.map(|ts| (ts, 3u8, TelemetryTable::Screen)),
+        oldest_net.map(|ts| (ts, 4u8, TelemetryTable::Net)),
     ]
     .into_iter()
     .flatten()
@@ -721,6 +738,17 @@ fn delete_oldest_batch(
                  FROM sensor_session
                  WHERE end_ts IS NOT NULL AND end_ts <= ?1
                  ORDER BY end_ts, uid, pid, connection, handle, start_ts
+                 LIMIT ?2
+             )",
+            params![ceiling, EVICT_BATCH_ROWS],
+        ),
+        TelemetryTable::Screen => tx.execute(
+            "DELETE FROM screen_session
+             WHERE (uid, kind, key, start_ts) IN (
+                 SELECT uid, kind, key, start_ts
+                 FROM screen_session
+                 WHERE end_ts IS NOT NULL AND end_ts <= ?1
+                 ORDER BY end_ts, uid, kind, key, start_ts
                  LIMIT ?2
              )",
             params![ceiling, EVICT_BATCH_ROWS],

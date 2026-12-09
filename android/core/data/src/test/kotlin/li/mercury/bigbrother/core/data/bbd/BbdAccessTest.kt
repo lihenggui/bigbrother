@@ -27,6 +27,7 @@ import li.mercury.bigbrother.core.data.root.ModulePaths.BBD
 import li.mercury.bigbrother.core.data.root.ModulePaths.LOCATE
 import li.mercury.bigbrother.core.model.Category
 import li.mercury.bigbrother.core.model.RecordingPause
+import li.mercury.bigbrother.core.model.ScreenSessionKind
 import li.mercury.bigbrother.core.model.TimeRange
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -120,6 +121,25 @@ class BbdAccessTest {
         assertEquals(BbdSensorSession("android.sensor.accelerometer", true, 1_000_000, 1000.0, 10, null), sessions.first())
         assertEquals(BbdSensorSession("android.sensor.light", false, null, null, 5, 9), sessions.last())
         assertContains(shell.lines.single(), "sensors --uid 10234 --hours 168;")
+    }
+
+    @Test
+    fun givenScreenSessions_whenRead_thenKeepsKnownKindsAndOpenEnds() = runTest {
+        val shell = TestBbdRootShell(bbdFixture("screen"))
+        val source = RootShellBbdDataSource(shell, Dispatchers.Unconfined)
+
+        val sessions = source.getScreenSessions(10234, TimeRange.WEEK)
+
+        assertEquals(
+            listOf(
+                BbdScreenSession(ScreenSessionKind.CAPTURE, 30, null),
+                BbdScreenSession(ScreenSessionKind.GRANT, 20, null),
+                BbdScreenSession(ScreenSessionKind.READING, 10, 12),
+                BbdScreenSession(ScreenSessionKind.DISPLAY, 5, 9),
+            ),
+            sessions,
+        )
+        assertContains(shell.lines.single(), "screen --uid 10234 --hours 168;")
     }
 
     @Test

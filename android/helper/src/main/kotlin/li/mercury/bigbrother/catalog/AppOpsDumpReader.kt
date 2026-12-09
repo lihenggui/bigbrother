@@ -19,24 +19,18 @@ package li.mercury.bigbrother.catalog
 import java.lang.reflect.InvocationTargetException
 
 internal class AppOpsDumpReader(
-    private val service: Any,
+    service: Any,
     names: List<String>,
     manager: Class<*> = Class.forName("android.app.AppOpsManager"),
     serviceType: Class<*> = appOpsServiceType,
 ) {
-    private val getPackages = serviceType.getMethod("getPackagesForOps", IntArray::class.java)
-    val codes = resolveCodes(manager, names)
-    private val packages = mutableMapOf<Class<*>, PackageGetters>()
+    private val packages = AppOpsPackages(service, serviceType)
+    val codes = resolveCodes(names, manager)
     private val entries = mutableMapOf<Class<*>, EntryGetters>()
 
     fun read(emit: (String) -> Unit) {
-        val rows = getPackages.invoke(service, codes) as List<*>? ?: return
-        for (pkg in rows) {
-            pkg ?: continue
-            val getters = packages.getOrPut(pkg.javaClass) { PackageGetters(pkg.javaClass) }
-            val uid = getters.uid.invoke(pkg)
-            val name = getters.name.invoke(pkg)
-            for (entry in getters.ops.invoke(pkg) as List<*>) {
+        packages.forEach(codes) { uid, name, rows ->
+            for (entry in rows) {
                 entry ?: continue
                 val op = entries.getOrPut(entry.javaClass) { EntryGetters(entry.javaClass) }
                 emit(
@@ -52,23 +46,18 @@ internal class AppOpsDumpReader(
         }
     }
 
-    private class PackageGetters(type: Class<*>) {
-        val uid = type.getMethod("getUid")
-        val name = type.getMethod("getPackageName")
-        val ops = type.getMethod("getOps")
-    }
-
     private class EntryGetters(type: Class<*>) {
         val name = type.getMethod("getOpStr")
         val access = type.getMethod("getLastAccessTime", INT)
         val reject = type.getMethod("getLastRejectTime", INT)
     }
 
-    private companion object {
+    companion object {
         /** `AppOpsManager.OP_FLAGS_ALL`: uses on the app's own behalf and on others'. */
-        const val ALL_FLAGS = 31
+        private const val ALL_FLAGS = 31
 
-        fun resolveCodes(manager: Class<*>, names: List<String>): IntArray {
+        /** The codes of the ops this version has, of [names]. */
+        fun resolveCodes(names: List<String>, manager: Class<*> = Class.forName("android.app.AppOpsManager")): IntArray {
             val toCode = manager.getMethod("strOpToOp", STRING)
             return names.mapNotNull { name ->
                 try {
@@ -80,5 +69,26 @@ internal class AppOpsDumpReader(
                 }
             }.toIntArray()
         }
+    }
+}
+
+/** Package entries have use history and package modes. UID overrides are held separately. */
+internal class AppOpsPackages(private val service: Any, serviceType: Class<*> = appOpsServiceType) {
+    private val getPackages = serviceType.getMethod("getPackagesForOps", IntArray::class.java)
+    private val getters = mutableMapOf<Class<*>, PackageGetters>()
+
+    fun forEach(codes: IntArray, action: (Int, String, List<*>) -> Unit) {
+        val rows = getPackages.call(service, codes) as List<*>? ?: return
+        for (pkg in rows) {
+            pkg ?: continue
+            val fields = getters.getOrPut(pkg.javaClass) { PackageGetters(pkg.javaClass) }
+            action(fields.uid.call(pkg) as Int, fields.name.call(pkg) as String, fields.ops.call(pkg) as List<*>)
+        }
+    }
+
+    private class PackageGetters(type: Class<*>) {
+        val uid = type.getMethod("getUid")
+        val name = type.getMethod("getPackageName")
+        val ops = type.getMethod("getOps")
     }
 }

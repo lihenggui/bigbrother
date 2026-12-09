@@ -20,7 +20,10 @@ use serde::Serialize;
 
 use crate::record::{Mode, is_high_rate};
 
-use super::schema::{has_schema, require_current_schema};
+use super::{
+    schema::{SPLIT_SCHEMA, has_schema, require_schema},
+    screen::BOOT_ID_META,
+};
 
 /// Most entries returned for one path's history.
 const HISTORY_LIMIT: u32 = 2000;
@@ -93,9 +96,9 @@ impl Reader {
         &self.conn
     }
 
-    /// Require `SCHEMA_VERSION` before running queries that depend on v16 columns.
-    pub(crate) fn require_current_schema(&self) -> anyhow::Result<()> {
-        require_current_schema(&self.conn)
+    /// Reports using the normalized access paths need the split schema.
+    pub(crate) fn require_split_schema(&self) -> anyhow::Result<()> {
+        require_schema(&self.conn, SPLIT_SCHEMA)
     }
 
     /// When one app touched one path, most recent first.
@@ -177,10 +180,11 @@ impl Reader {
         let mut stmt = self.connection().prepare(
             "SELECT key, value FROM meta
              WHERE key NOT GLOB 'sandbox_session:*'
-               AND key NOT GLOB 'sandbox_auto_added:*'",
+               AND key NOT GLOB 'sandbox_auto_added:*'
+               AND key != ?1",
         )?;
         let meta = stmt
-            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .query_map([BOOT_ID_META], |r| Ok((r.get(0)?, r.get(1)?)))?
             .collect::<Result<_, _>>()?;
         Ok(Stats {
             rows,

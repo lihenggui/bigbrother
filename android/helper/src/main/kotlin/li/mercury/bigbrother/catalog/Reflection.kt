@@ -37,8 +37,14 @@ internal val INT = Int::class.javaPrimitiveType!!
 internal val LONG = Long::class.javaPrimitiveType!!
 internal val BOOLEAN = Boolean::class.javaPrimitiveType!!
 
+internal class ServiceUnavailable : IllegalStateException()
+
 // The service's implementing class may be a framework-private Binder proxy.
 internal val appOpsServiceType by lazy { Class.forName("com.android.internal.app.IAppOpsService") }
+internal val packageManagerType by lazy { Class.forName("android.content.pm.IPackageManager") }
+private val getPackagesForUid by lazy { packageManagerType.getMethod("getPackagesForUid", INT) }
+
+internal fun packagesForUid(manager: Any, uid: Int): List<String>? = (getPackagesForUid.call(manager, uid) as Array<*>?)?.filterIsInstance<String>()
 
 /**
  * A method of the permission service called for the default device:

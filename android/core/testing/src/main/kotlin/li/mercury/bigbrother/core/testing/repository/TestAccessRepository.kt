@@ -26,6 +26,7 @@ import li.mercury.bigbrother.core.model.AppSummary
 import li.mercury.bigbrother.core.model.Category
 import li.mercury.bigbrother.core.model.PathMatch
 import li.mercury.bigbrother.core.model.RecorderStatus
+import li.mercury.bigbrother.core.model.ScreenSession
 import li.mercury.bigbrother.core.model.SensorSession
 import li.mercury.bigbrother.core.model.TimeRange
 import li.mercury.bigbrother.core.model.TimelinePage
@@ -41,6 +42,7 @@ class TestAccessRepository(
     var timelinePages: Map<Long?, TimelinePage> = emptyMap(),
     var status: RecorderStatus = RecorderStatus(recording = true),
     var sensorSessions: List<SensorSession> = emptyList(),
+    var screenSessions: List<ScreenSession> = emptyList(),
     var paths: suspend (PathQuery) -> List<PathMatch> = { emptyList() },
 ) : AccessRepository {
     data class PathQuery(
@@ -59,11 +61,16 @@ class TestAccessRepository(
 
     /** Thrown by [getSensorSessions] alone, as by a module that does not keep sensor sessions. */
     var sensorSessionsFailure: RecordsException? = null
+
+    /** Thrown by [getScreenSessions] alone, as by a module that does not keep screen sessions. */
+    var screenSessionsFailure: RecordsException? = null
     val appRefreshes = mutableListOf<Boolean>()
     val accessRefreshes = mutableListOf<Boolean>()
     var appReads = 0
         private set
     var sensorSessionReads = 0
+        private set
+    var screenSessionReads = 0
         private set
 
     private val _recorderStatus = MutableStateFlow<RecorderStatus?>(null)
@@ -97,6 +104,13 @@ class TestAccessRepository(
         sensorSessionReads++
         sensorSessionsFailure?.let { throw it }
         return sensorSessions
+    }
+
+    override suspend fun getScreenSessions(uid: Int, range: TimeRange): List<ScreenSession> {
+        check()
+        screenSessionReads++
+        screenSessionsFailure?.let { throw it }
+        return screenSessions
     }
 
     override suspend fun getRecorderStatus(): RecorderStatus {

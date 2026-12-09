@@ -135,13 +135,20 @@
     <string name="record_history_partial">この種類の最新の記録のみ、時刻を表示しています。</string>
 
     <string name="sensor_sessions">センサーの使用</string>
-    <string name="sensor_total">合計%s</string>
+    <string name="period_total">合計%s</string>
     <string name="session_span">%1$s – %2$s</string>
-    <string name="sensor_since">%sから</string>
+    <string name="period_since">%sから</string>
     <string name="sensor_still_on">動作中</string>
     <string name="high_rate">高頻度</string>
     <string name="rate_fastest">最速</string>
     <string name="sensor_sessions_note">サンプリング頻度はアプリが要求した値です。システムから届くイベント数は少なくなることがあります。</string>
+    <string name="screen_sessions">画面の使用</string>
+    <string name="screen_capture_periods">画面録画</string>
+    <string name="screen_display_periods">仮想ディスプレイ</string>
+    <string name="screen_reading_periods">画面またはキーの読み取り</string>
+    <string name="period_ongoing">継続中</string>
+    <string name="screen_capture_grant">確認なしで画面を録画可能</string>
+    <string name="virtual_display_note">アプリが画面録画も行っていない限り、仮想ディスプレイにはアプリ自身が描画した内容のみが含まれます。</string>
     <string name="duration_seconds">%d秒</string>
     <string name="duration_minutes">%d分</string>
     <string name="duration_hours">%d時間</string>

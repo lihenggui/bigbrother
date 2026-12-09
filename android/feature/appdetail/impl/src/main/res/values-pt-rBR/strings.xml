@@ -163,13 +163,20 @@
     <string name="record_history_partial">Tempos mostrados para os registros mais recentes deste tipo.</string>
 
     <string name="sensor_sessions">Uso do sensor</string>
-    <string name="sensor_total">%s total</string>
+    <string name="period_total">%s total</string>
     <string name="session_span">%1$s – %2$s</string>
-    <string name="sensor_since">Desde %s</string>
+    <string name="period_since">Desde %s</string>
     <string name="sensor_still_on">Ainda ligado</string>
     <string name="high_rate">Alta taxa de amostragem</string>
     <string name="rate_fastest">Mais rápido</string>
     <string name="sensor_sessions_note">São exibidas as taxas de amostragem solicitadas. O sistema pode fornecer menos eventos.</string>
+    <string name="screen_sessions">Uso da tela</string>
+    <string name="screen_capture_periods">Gravação de tela</string>
+    <string name="screen_display_periods">Tela virtual</string>
+    <string name="screen_reading_periods">Leitura da tela ou de teclas</string>
+    <string name="period_ongoing">Em andamento</string>
+    <string name="screen_capture_grant">Pode gravar a tela sem pedir</string>
+    <string name="virtual_display_note">A menos que o app também grave a tela, uma tela virtual contém apenas o que o próprio app desenha.</string>
     <string name="duration_seconds">%d s</string>
     <string name="duration_minutes">%d min</string>
     <string name="duration_hours">%d h</string>

@@ -78,11 +78,15 @@
     <string name="topic_camera_title">カメラ</string>
     <string name="topic_microphone_title">マイク</string>
     <string name="topic_nearby_devices_title">付近のデバイス</string>
+    <string name="topic_screen_capture_title">画面録画とスクリーンショット</string>
+    <string name="topic_screen_reading_title">ユーザー補助による画面とキーの読み取り</string>
+    <string name="topic_virtual_display_title">仮想ディスプレイ</string>
 
     <string name="category_messages">SMSと通話履歴</string>
     <string name="category_contacts">連絡先</string>
     <string name="category_location">位置情報</string>
     <string name="category_sensors">カメラ、マイク、センサー</string>
+    <string name="category_screen">画面</string>
     <string name="category_files">ファイルとメディア</string>
     <string name="category_calendar">カレンダー</string>
     <string name="category_personal_info">個人情報</string>

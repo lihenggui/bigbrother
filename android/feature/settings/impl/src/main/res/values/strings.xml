@@ -34,6 +34,8 @@
     <string name="feature_binder">System service calls</string>
     <!-- Recorded use of Android permissions, as reported by AppOps. -->
     <string name="feature_appops">Permission usage</string>
+    <!-- Screen recordings and virtual displays that apps make. -->
+    <string name="feature_screen">Screen recording and virtual displays</string>
     <!-- Action to uninstall the root recording component. -->
     <string name="remove_module">Remove recording</string>
     <!-- Security: Removal stops recording and deletes the records. -->

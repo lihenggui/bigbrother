@@ -18,20 +18,44 @@ package li.mercury.bigbrother.canary
 
 import android.accessibilityservice.AccessibilityService
 import android.service.notification.NotificationListenerService
+import android.util.Log
+import android.view.Display
 import android.view.accessibility.AccessibilityEvent
 
 /*
- * Services that do nothing, for `scripts/check-sandbox.sh` to give the
- * access to the notifications and to the screen, and to check that the
- * sandbox takes it while the app is isolated and gives it back to these
- * and no others afterwards.
+ * Services for `scripts/check-sandbox.sh` to give the access to the
+ * notifications and to the screen, and to check that the sandbox takes it
+ * while the app is isolated and gives it back to these and no others
+ * afterwards.
  */
 
 /** Given the notifications by the check. */
 class NotificationProbe : NotificationListenerService()
 
-/** Given the screen by the check. */
+/**
+ * Given the screen by the checks. It takes a screenshot when given it, for
+ * `scripts/check-canary.sh` to find in the records.
+ */
 class ScreenProbe : AccessibilityService() {
+    override fun onServiceConnected() {
+        Log.i(LOG_TAG, "screen probe connected")
+        takeScreenshot(
+            Display.DEFAULT_DISPLAY,
+            mainExecutor,
+            object : TakeScreenshotCallback {
+                override fun onSuccess(screenshot: ScreenshotResult) {
+                    screenshot.hardwareBuffer.close()
+                    Log.i(LOG_TAG, "screen probe screenshot -> ok")
+                }
+
+                // The attempt is what gets recorded.
+                override fun onFailure(errorCode: Int) {
+                    Log.i(LOG_TAG, "screen probe screenshot -> refused: $errorCode")
+                }
+            },
+        )
+    }
+
     override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
 
     override fun onInterrupt() = Unit

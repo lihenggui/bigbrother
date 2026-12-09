@@ -16,6 +16,7 @@
 
 package li.mercury.bigbrother.feature.appdetail.impl
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -59,6 +60,8 @@ import li.mercury.bigbrother.core.designsystem.component.ShapedIcon
 import li.mercury.bigbrother.core.model.AccessPeriod
 import li.mercury.bigbrother.core.model.AppSummary
 import li.mercury.bigbrother.core.model.ClipboardUse
+import li.mercury.bigbrother.core.model.LoadFailure
+import li.mercury.bigbrother.core.model.ScreenSessionKind
 import li.mercury.bigbrother.core.model.clipboardUse
 import li.mercury.bigbrother.core.ui.FadeThrough
 import li.mercury.bigbrother.core.ui.InlineMessage
@@ -96,7 +99,7 @@ fun RecordScreen(uid: Int, packageName: String, onClose: () -> Unit, viewModel: 
 /** Details listed before the rest are asked for. */
 private const val DETAILS_SHOWN = 8
 
-/** Sensor sessions up to which every sensor's are shown open. */
+/** Periods up to which every group's are shown open. */
 private const val SESSIONS_SHOWN_OPEN = 12
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -111,7 +114,7 @@ internal fun RecordScreen(
     val group = state.group
     val clock = LocalWallClock.current
     // Sessions still going are counted up to when they were loaded.
-    val now = remember(state.sensorSessions, clock) { clock.millis() / 1000 }
+    val now = remember(state.sensorSessions, state.screenSessions, clock) { clock.millis() / 1000 }
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     // As a pane it reaches the top of the window, under the status bar; in a
     // bottom sheet it starts below it.
@@ -141,6 +144,7 @@ internal fun RecordScreen(
             else -> {
                 recordDetailsSection(group)
                 sensorSessionsSection(state, now, onRetry)
+                screenSessionsSection(state, group.topic, now, onRetry)
                 recordHistorySection(state, group.fromPermissions, onRetry)
             }
         }
@@ -156,29 +160,66 @@ private fun LazyListScope.recordDetailsSection(group: TopicGroup) {
     }
 }
 
+/** Periods of a kind could not be loaded, though the record itself could. */
+private fun LazyListScope.periodsFailure(key: String, @StringRes title: Int, failure: LoadFailure, onRetry: () -> Unit) {
+    item(key = key, contentType = "failure") {
+        InlineMessage(
+            title = stringResource(title),
+            body = failureReason(failure),
+            modifier = Modifier.animatedRow(this, MaterialTheme.motionScheme),
+            actionLabel = stringResource(UiR.string.retry),
+            onAction = onRetry,
+        )
+    }
+}
+
 private fun LazyListScope.sensorSessionsSection(state: RecordUiState, now: Long, onRetry: () -> Unit) {
     val sessions = state.sensorSessions
     if (state.sensorSessionsFailure != null) {
-        item(key = "sensors-failure", contentType = "failure") {
-            InlineMessage(
-                title = stringResource(R.string.sensor_sessions),
-                body = failureReason(state.sensorSessionsFailure),
-                modifier = Modifier.animatedRow(this, MaterialTheme.motionScheme),
-                actionLabel = stringResource(UiR.string.retry),
-                onAction = onRetry,
-            )
-        }
+        periodsFailure("sensors-failure", R.string.sensor_sessions, state.sensorSessionsFailure, onRetry)
     } else if (!sessions.isNullOrEmpty()) {
         val groups = groupSessions(sessions)
         // A few are shown open; many, each sensor folded.
         val open = sessions.size <= SESSIONS_SHOWN_OPEN
         item(key = "sensors-header", contentType = "section") { SectionHeader(stringResource(R.string.sensor_sessions), Modifier.animatedRow(this, MaterialTheme.motionScheme)) }
         for (sensorGroup in groups) {
-            item(key = "sensor:${sensorGroup.sensor}", contentType = "sensor") {
+            item(key = "sensor:${sensorGroup.sensor}", contentType = "period-group") {
                 SensorGroup(sensorGroup, now, initiallyExpanded = open, modifier = Modifier.animatedRow(this, MaterialTheme.motionScheme).padding(bottom = 8.dp))
             }
         }
-        item(key = "sensors-note", contentType = "note") { SensorSessionsNote(Modifier.animatedRow(this, MaterialTheme.motionScheme)) }
+        item(key = "sensors-note", contentType = "note") {
+            PeriodsNote(stringResource(R.string.sensor_sessions_note), Modifier.animatedRow(this, MaterialTheme.motionScheme))
+        }
+    }
+}
+
+private fun LazyListScope.screenSessionsSection(state: RecordUiState, topic: String, now: Long, onRetry: () -> Unit) {
+    val kind = screenSessionKind(topic) ?: return
+    val sessions = state.screenSessions
+    if (state.screenSessionsFailure != null) {
+        periodsFailure("screen-failure", R.string.screen_sessions, state.screenSessionsFailure, onRetry)
+        return
+    }
+    val screen = sessions?.let { screenPeriods(kind, it) }
+    if (screen == null || screen.isEmpty) return
+    item(key = "screen-header", contentType = "section") { SectionHeader(stringResource(R.string.screen_sessions), Modifier.animatedRow(this, MaterialTheme.motionScheme)) }
+    if (screen.capturesWithoutAsking) {
+        item(key = "screen-grant", contentType = "note") { CaptureWithoutAskingNotice(Modifier.animatedRow(this, MaterialTheme.motionScheme)) }
+    }
+    if (screen.periods.isNotEmpty()) {
+        item(key = "screen:${kind.id}", contentType = "period-group") {
+            ScreenGroup(
+                screen,
+                now,
+                initiallyExpanded = screen.periods.size <= SESSIONS_SHOWN_OPEN,
+                modifier = Modifier.animatedRow(this, MaterialTheme.motionScheme).padding(bottom = 8.dp),
+            )
+        }
+        if (kind == ScreenSessionKind.DISPLAY) {
+            item(key = "screen-note", contentType = "note") {
+                PeriodsNote(stringResource(R.string.virtual_display_note), Modifier.animatedRow(this, MaterialTheme.motionScheme))
+            }
+        }
     }
 }
 

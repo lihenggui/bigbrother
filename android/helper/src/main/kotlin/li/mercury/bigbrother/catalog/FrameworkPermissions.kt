@@ -45,13 +45,12 @@ import android.os.IBinder
 @SuppressLint("PrivateApi")
 internal class Permissions(private val service: Any, private val packages: Any) : RuntimePermissions {
     private val permissionType = Class.forName("android.permission.IPermissionManager")
-    private val packageType = Class.forName("android.content.pm.IPackageManager")
+    private val packageType = packageManagerType
 
     private val getFlags = DeviceCall(permissionType, "getPermissionFlags", listOf(STRING, STRING), listOf(INT))
     private val updateFlags = DeviceCall(permissionType, "updatePermissionFlags", listOf(STRING, STRING, INT, INT, BOOLEAN), listOf(INT))
     private val grantCall = DeviceCall(permissionType, "grantRuntimePermission", listOf(STRING, STRING), listOf(INT))
     private val revokeCall = DeviceCall(permissionType, "revokeRuntimePermission", listOf(STRING, STRING), listOf(INT, STRING))
-    private val packagesForUid = packageType.getMethod("getPackagesForUid", INT)
     private val checkUidPermission = packageType.getMethod("checkUidPermission", STRING, INT)
     private val packageInfo = packageType.optionalMethod("getPackageInfo", STRING, LONG, INT)
     private val packageInfoInt = if (packageInfo == null) packageType.getMethod("getPackageInfo", STRING, INT, INT) else null
@@ -93,13 +92,13 @@ internal class Permissions(private val service: Any, private val packages: Any) 
     }
 
     /** The packages of [uid]. */
-    fun packagesOf(uid: Int): List<String> = (packagesForUid.call(packages, uid) as Array<*>?).orEmpty().filterIsInstance<String>()
+    fun packagesOf(uid: Int): List<String> = packagesForUid(packages, uid).orEmpty()
 
     override fun requesting(uid: Int, permission: String): RuntimePermissions.Requests {
-        val names = packagesForUid.call(packages, uid) as Array<*>? ?: return RuntimePermissions.Requests(emptyList(), complete = false)
+        val names = packagesForUid(packages, uid) ?: return RuntimePermissions.Requests(emptyList(), complete = false)
         val requesting = mutableListOf<String>()
         var complete = true
-        for (name in names.filterIsInstance<String>()) {
+        for (name in names) {
             val info = if (packageInfo != null) {
                 packageInfo.call(packages, name, PackageManager.GET_PERMISSIONS.toLong(), userOf(uid))
             } else {

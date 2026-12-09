@@ -30,7 +30,7 @@ use std::{
 
 use tokio::sync::{mpsc, watch};
 
-use crate::{appops, backoff::Backoff, sync::lock};
+use crate::{appops, backoff::Backoff, screen, sync::lock};
 
 pub(crate) use process::Pipe;
 use queries::{Queries, Ready};
@@ -77,7 +77,25 @@ impl Bridge {
     }
 }
 
-pub(super) type InitialUsage = mpsc::Receiver<Option<Vec<appops::Entry>>>;
+pub(super) type InitialUsage = mpsc::Receiver<Option<Usage>>;
+
+/// One reading of what the system keeps about apps: their permission uses
+/// and what they do with the screen.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Usage {
+    pub(crate) permissions: Vec<appops::Entry>,
+    /// `None` from a helper that does not watch the screen.
+    pub(crate) screen: Option<screen::Snapshot>,
+}
+
+impl Usage {
+    pub(crate) fn parse(output: &str) -> Self {
+        Self {
+            permissions: appops::parse(output),
+            screen: screen::parse(output),
+        }
+    }
+}
 
 pub(crate) struct Supervisor {
     thread: Option<JoinHandle<()>>,

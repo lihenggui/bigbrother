@@ -124,6 +124,7 @@ private fun featureLabel(id: String): Int? = when (id) {
     "netlink" -> R.string.feature_netlink
     "binder" -> R.string.feature_binder
     "appops" -> R.string.feature_appops
+    "screen" -> R.string.feature_screen
     else -> null
 }
 

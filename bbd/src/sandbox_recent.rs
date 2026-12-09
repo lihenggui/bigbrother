@@ -96,7 +96,7 @@ pub fn query(
     user: u32,
     since: i64,
 ) -> anyhow::Result<RecentActivity> {
-    reader.require_current_schema()?;
+    reader.require_split_schema()?;
     // Pin a single control-plane snapshot across entries, packages, and session.
     let (entry, session_bound) = {
         let snap = sandbox.connection().unchecked_transaction()?;

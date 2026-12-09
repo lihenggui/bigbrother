@@ -74,6 +74,19 @@ app      reads the daemon's JSON output as root
   has been user-app activity and at least 30 seconds have passed since the
   last read. The activity fallback works when callback registration fails.
   Android reports the last use and the last refusal for each app and op.
+- What apps do with the screen is kept as periods (`bbd screen`). Screen
+  captures, virtual displays and the permission to capture without the user
+  being asked (`android:project_media` allowed) come from the resident
+  `FrameworkHelper`, which timestamps the projection and display callbacks
+  and checks the effective mode on grant changes. It reads current state at
+  startup and after losing callbacks, and keeps what ended until the daemon
+  next reads permission use. Capture, display creation and accessibility
+  screenshot calls are recorded like other service requests. Accessibility
+  periods mark when a service received screen
+  information or key presses. Android notes `android:access_accessibility`
+  for events sent to the service, window reads, screenshots and key events.
+  The daemon samples the op with other permission uses to avoid a callback
+  for each use. Uses close together make one period.
 - For personal data, only the collection asked for is kept
   (`content://sms/inbox`), never which person or message.
 - PackageManager identifies preinstalled provider UIDs. The daemon opens

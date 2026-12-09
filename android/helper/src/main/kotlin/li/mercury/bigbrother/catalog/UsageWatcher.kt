@@ -17,9 +17,6 @@
 package li.mercury.bigbrother.catalog
 
 import android.annotation.SuppressLint
-import android.os.Binder
-import android.os.IBinder
-import android.os.Parcel
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -66,13 +63,18 @@ internal class UsageDirty(
 }
 
 @SuppressLint("PrivateApi")
-internal class FrameworkUsage(private val service: Any, private val dirty: UsageDirty) : HelperUsage {
+internal class FrameworkUsage(
+    private val service: Any,
+    private val dirty: UsageDirty,
+    private val screen: ScreenWatcher,
+) : HelperUsage {
     private var reader: AppOpsDumpReader? = null
     private val watchers = mutableListOf<Pair<String, Any>>()
     private val warned = mutableSetOf<String>()
 
-    override fun configure(ops: List<String>) {
+    override fun configure(ops: List<String>, unwatched: Set<String>) {
         val next = AppOpsDumpReader(service, ops)
+        val watched = AppOpsDumpReader.resolveCodes(ops.filter { it !in unwatched })
         // Reconfiguration replaces the watched operations instead of adding duplicate callbacks.
         for ((name, callback) in watchers) {
             runCatching { watchMethod("stop", name).invoke(service, callback) }
@@ -80,11 +82,10 @@ internal class FrameworkUsage(private val service: Any, private val dirty: Usage
         }
         watchers.clear()
         for (name in listOf("Active", "Noted")) {
-            if (next.codes.isEmpty()) break
+            if (watched.isEmpty()) break
             try {
-                val stub = Class.forName("com.android.internal.app.IAppOps${name}Callback\$Stub")
-                val callback = stub.getMethod("asInterface", IBinder::class.java).invoke(null, Watcher(dirty))!!
-                watchMethod("start", name, IntArray::class.java).invoke(service, next.codes, callback)
+                val callback = noticeAs("com.android.internal.app.IAppOps${name}Callback", dirty::mark)
+                watchMethod("start", name, IntArray::class.java).invoke(service, watched, callback)
                 watchers.add(name to callback)
             } catch (e: Throwable) {
                 warnOnce(name, e)
@@ -96,6 +97,7 @@ internal class FrameworkUsage(private val service: Any, private val dirty: Usage
     override fun poll(emit: (String) -> Unit) {
         dirty.clear()
         checkNotNull(reader).read(emit)
+        screen.poll(emit)
     }
 
     private fun watchMethod(action: String, name: String, vararg parameters: Class<*>) = appOpsServiceType.getMethod(
@@ -106,15 +108,5 @@ internal class FrameworkUsage(private val service: Any, private val dirty: Usage
 
     private fun warnOnce(name: String, e: Throwable) {
         if (warned.add(name)) System.err.println("usage watcher $name: ${describeFailure(e)}")
-    }
-
-    private class Watcher(private val dirty: UsageDirty) : Binder() {
-        override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
-            if (code !in IBinder.FIRST_CALL_TRANSACTION..IBinder.LAST_CALL_TRANSACTION) {
-                return super.onTransact(code, data, reply, flags)
-            }
-            dirty.mark()
-            return true
-        }
     }
 }

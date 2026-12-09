@@ -29,6 +29,7 @@
     <string name="feature_netlink">Kueri Netlink</string>
     <string name="feature_binder">Panggilan layanan sistem</string>
     <string name="feature_appops">Penggunaan izin</string>
+    <string name="feature_screen">Rekaman layar dan layar virtual</string>
     <string name="remove_module">Hapus rekaman</string>
     <string name="remove_module_summary">Berhenti merekam dan menghapus catatan</string>
     <string name="remove_module_removing">Menghapus rekaman…</string>

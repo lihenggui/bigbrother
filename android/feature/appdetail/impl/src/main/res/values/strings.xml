@@ -195,15 +195,15 @@
 
     <!-- Record of sensors: when each sensor was on. -->
     <string name="sensor_sessions">Sensor use</string>
-    <!-- After how many times a sensor was turned on: how long it was on in all. %s is a duration. -->
-    <!-- %s: total time the sensor was active. -->
-    <string name="sensor_total">%s total</string>
-    <!-- A period a sensor was on: start and end time. -->
-    <!-- %1$s and %2$s: start and end time of a sensor session. -->
+    <!-- After how many times a sensor was turned on, or the screen recorded or read: how long in all. %s is a duration. -->
+    <!-- %s: total time the sensor or screen activity lasted. -->
+    <string name="period_total">%s total</string>
+    <!-- A period a sensor was on, or the screen recorded or read: start and end time. -->
+    <!-- %1$s and %2$s: start and end time of the period. -->
     <string name="session_span">%1$s – %2$s</string>
-    <!-- A period a sensor is still on: %s is when it was turned on. -->
-    <!-- %s: when the ongoing sensor session started. -->
-    <string name="sensor_since">Since %s</string>
+    <!-- A period that goes on, of a sensor or the screen: %s is when it began. -->
+    <!-- %s: when the ongoing period started. -->
+    <string name="period_since">Since %s</string>
     <string name="sensor_still_on">Still on</string>
     <!-- The app asked for 200 events a second or more. -->
     <string name="high_rate">High rate</string>
@@ -211,6 +211,20 @@
     <string name="rate_fastest">Fastest</string>
     <string name="rate_hz" translatable="false">%s Hz</string>
     <string name="sensor_sessions_note">Rates as requested. The system may deliver fewer events.</string>
+    <!-- Record of the screen: when an app recorded it, had a virtual display, or read it or key presses. -->
+    <string name="screen_sessions">Screen use</string>
+    <!-- Periods in which the app had a screen recording running (a screen capture the user agreed to). -->
+    <string name="screen_capture_periods">Screen recording</string>
+    <!-- Periods in which one of the app's virtual displays existed. -->
+    <string name="screen_display_periods">Virtual display</string>
+    <!-- Periods in which an accessibility service of the app read the screen or received key presses. -->
+    <string name="screen_reading_periods">Screen or key reading</string>
+    <!-- A screen recording or virtual display that has not ended. -->
+    <string name="period_ongoing">Ongoing</string>
+    <!-- Security: The app may start a screen recording without the system asking the user first. -->
+    <string name="screen_capture_grant">Can record the screen without asking</string>
+    <!-- Security: Under the periods of virtual displays: such a display shows only the app's own content unless the app also records the screen. -->
+    <string name="virtual_display_note">Unless the app also records the screen, a virtual display holds only what the app draws.</string>
     <!-- Durations, short: seconds; minutes; hours; hours and minutes; days; days and hours. -->
     <string name="duration_seconds">%d s</string>
     <string name="duration_minutes">%d min</string>

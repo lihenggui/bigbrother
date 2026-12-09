@@ -163,13 +163,20 @@
     <string name="record_history_partial">Horarios mostrados para los registros más recientes de este tipo.</string>
 
     <string name="sensor_sessions">Uso de sensores</string>
-    <string name="sensor_total">total %s</string>
+    <string name="period_total">total %s</string>
     <string name="session_span">%1$s – %2$s</string>
-    <string name="sensor_since">Desde %s</string>
+    <string name="period_since">Desde %s</string>
     <string name="sensor_still_on">Todavía en</string>
     <string name="high_rate">Muestreo rápido</string>
     <string name="rate_fastest">Más rápido</string>
     <string name="sensor_sessions_note">Se muestran las frecuencias de muestreo solicitadas. El sistema puede entregar menos eventos.</string>
+    <string name="screen_sessions">Uso de la pantalla</string>
+    <string name="screen_capture_periods">Grabación de pantalla</string>
+    <string name="screen_display_periods">Pantalla virtual</string>
+    <string name="screen_reading_periods">Lectura de pantalla o teclas</string>
+    <string name="period_ongoing">En curso</string>
+    <string name="screen_capture_grant">Puede grabar la pantalla sin preguntar</string>
+    <string name="virtual_display_note">Si la aplicación no graba también la pantalla, una pantalla virtual solo contiene lo que dibuja la propia aplicación.</string>
     <string name="duration_seconds">%d s</string>
     <string name="duration_minutes">%d min</string>
     <string name="duration_hours">%d h</string>

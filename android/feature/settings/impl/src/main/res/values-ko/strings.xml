@@ -29,6 +29,7 @@
     <string name="feature_netlink">Netlink 쿼리</string>
     <string name="feature_binder">시스템 서비스 호출</string>
     <string name="feature_appops">권한 사용 기록</string>
+    <string name="feature_screen">화면 녹화 및 가상 디스플레이</string>
     <string name="remove_module">기록 제거</string>
     <string name="remove_module_summary">기록을 중지하고 기록을 삭제합니다</string>
     <string name="remove_module_removing">기록 삭제 중…</string>

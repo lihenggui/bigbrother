@@ -201,7 +201,7 @@ async fn guard_timeout_restarts_the_child_and_replays_both_domains() {
     let first = pid.recv_timeout(Duration::from_secs(1)).unwrap();
     let process = crate::proc::Process::open(first).unwrap();
     let first_reading = timeout_reading(&mut initial).await;
-    assert_eq!(first_reading, appops::parse(ROW));
+    assert_eq!(first_reading, Usage::parse(ROW));
     assert_eq!(
         librarian.is_library(
             10100,
@@ -214,7 +214,7 @@ async fn guard_timeout_restarts_the_child_and_replays_both_domains() {
     assert_ne!(first, second);
     assert!(process.exited(1000).unwrap());
     replay.recv_timeout(Duration::from_secs(1)).unwrap();
-    assert_eq!(timeout_reading(&mut initial).await, appops::parse(ROW));
+    assert_eq!(timeout_reading(&mut initial).await, Usage::parse(ROW));
     assert_eq!(
         librarian.is_library(
             10100,
@@ -228,7 +228,7 @@ async fn guard_timeout_restarts_the_child_and_replays_both_domains() {
     assert!(process.exited(1000).unwrap());
 }
 
-async fn timeout_reading(initial: &mut InitialUsage) -> Vec<appops::Entry> {
+async fn timeout_reading(initial: &mut InitialUsage) -> Usage {
     tokio::time::timeout(Duration::from_secs(2), initial.recv())
         .await
         .unwrap()
@@ -257,7 +257,7 @@ async fn an_explicit_guard_command_cuts_short_restart_backoff() {
     );
     let first = launches.recv_timeout(Duration::from_secs(2)).unwrap();
     let process = crate::proc::Process::open(first).unwrap();
-    assert_eq!(timeout_reading(&mut initial).await, appops::parse(ROW));
+    assert_eq!(timeout_reading(&mut initial).await, Usage::parse(ROW));
     assert_eq!(
         librarian.is_library(
             10100,
@@ -330,7 +330,7 @@ async fn timed_out_usage_keeps_the_late_snapshot_and_limits_in_flight_commands()
     bridge
         .0
         .receive(&pipe, None, &thread::current(), &format!("usage {id} end"));
-    assert_eq!(bridge.take_late_usage(), Some(appops::parse(ROW)));
+    assert_eq!(bridge.take_late_usage(), Some(Usage::parse(ROW)));
     bridge.0.reset();
     drop(pipe);
     reading.join().unwrap();

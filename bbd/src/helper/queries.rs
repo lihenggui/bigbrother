@@ -25,7 +25,7 @@ use tokio::{
     time::{sleep, timeout},
 };
 
-use super::{Bridge, Pipe};
+use super::{Bridge, Pipe, Usage};
 use crate::{appops, sync::lock};
 
 const APPOPS_GIVE_UP: u32 = 5;
@@ -232,7 +232,7 @@ impl Bridge {
         .await?
     }
 
-    pub(crate) async fn poll(&self, wait: Duration) -> anyhow::Result<Vec<appops::Entry>> {
+    pub(crate) async fn poll(&self, wait: Duration) -> anyhow::Result<Usage> {
         timeout(wait, async {
             if !lock(&self.0.queries).configured {
                 anyhow::ensure!(
@@ -240,18 +240,27 @@ impl Bridge {
                     "framework usage is unavailable"
                 );
                 let ops = appops::ops().collect::<Vec<_>>().join(",");
-                self.request(Request::Configure, &format!("configure {ops}"))
-                    .await?;
+                let unwatched = appops::unwatched().collect::<Vec<_>>().join(",");
+                self.request(
+                    Request::Configure,
+                    &format!("configure {ops} unwatched {unwatched}"),
+                )
+                .await?;
             }
             let reading = self.request(Request::Poll, "poll").await?;
-            Ok(appops::parse(&reading))
+            Ok(Usage::parse(&reading))
         })
         .await?
     }
 
-    pub(crate) fn take_late_usage(&self) -> Option<Vec<appops::Entry>> {
+    pub(crate) fn take_late_usage(&self) -> Option<Usage> {
         let late = lock(&self.0.queries).late_usage.take()?;
-        Some(appops::parse(&late))
+        Some(Usage::parse(&late))
+    }
+
+    #[cfg(test)]
+    pub(crate) fn stash_late_usage(&self, output: &str) {
+        lock(&self.0.queries).late_usage = Some(output.into());
     }
 
     async fn request(&self, request: Request, command: &str) -> anyhow::Result<String> {
@@ -260,10 +269,7 @@ impl Bridge {
     }
 }
 
-pub(super) async fn initial_usage(
-    bridge: Bridge,
-    readings: mpsc::Sender<Option<Vec<appops::Entry>>>,
-) {
+pub(super) async fn initial_usage(bridge: Bridge, readings: mpsc::Sender<Option<Usage>>) {
     let mut ready = bridge.0.ready.subscribe();
     let mut last_generation = None;
     // A service that never registers eventually reports unavailable, without
@@ -294,7 +300,7 @@ pub(super) async fn initial_usage(
     }
 }
 
-async fn first_reading(bridge: &Bridge, generation: u64) -> Option<Option<Vec<appops::Entry>>> {
+async fn first_reading(bridge: &Bridge, generation: u64) -> Option<Option<Usage>> {
     for attempt in 0..APPOPS_GIVE_UP {
         if attempt != 0 {
             sleep(Duration::from_secs(1 << (attempt - 1))).await;

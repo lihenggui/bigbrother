@@ -79,11 +79,15 @@
     <string name="topic_camera_title">相机</string>
     <string name="topic_microphone_title">麦克风</string>
     <string name="topic_nearby_devices_title">附近设备</string>
+    <string name="topic_screen_capture_title">录屏与截屏</string>
+    <string name="topic_screen_reading_title">无障碍读取屏幕与按键</string>
+    <string name="topic_virtual_display_title">虚拟屏幕</string>
 
     <string name="category_messages">短信和通话记录</string>
     <string name="category_contacts">通讯录</string>
     <string name="category_location">位置信息</string>
     <string name="category_sensors">相机、麦克风和传感器</string>
+    <string name="category_screen">屏幕</string>
     <string name="category_files">文件和媒体</string>
     <string name="category_calendar">日历</string>
     <string name="category_personal_info">个人信息</string>

@@ -24,6 +24,8 @@ import li.mercury.bigbrother.core.model.Category
 import li.mercury.bigbrother.core.model.PathMatch
 import li.mercury.bigbrother.core.model.RecorderStatus
 import li.mercury.bigbrother.core.model.RecordingPause
+import li.mercury.bigbrother.core.model.ScreenSession
+import li.mercury.bigbrother.core.model.ScreenSessionKind
 import li.mercury.bigbrother.core.model.SensorSession
 import li.mercury.bigbrother.core.model.SubjectCount
 import li.mercury.bigbrother.core.model.TimelineEntry
@@ -121,6 +123,14 @@ internal fun BbdSensorSession.asExternalModel(): SensorSession = SensorSession(
     start = start,
     end = end,
 )
+
+internal data class BbdScreenSession(
+    val kind: ScreenSessionKind,
+    val start: Long,
+    val end: Long?,
+)
+
+internal fun BbdScreenSession.asExternalModel(): ScreenSession = ScreenSession(kind = kind, start = start, end = end)
 
 internal data class BbdTimelinePage(
     val entries: List<BbdTimelineEntry>,

@@ -78,11 +78,15 @@
     <string name="topic_camera_title">相機</string>
     <string name="topic_microphone_title">麥克風</string>
     <string name="topic_nearby_devices_title">鄰近裝置</string>
+    <string name="topic_screen_capture_title">螢幕錄製與截圖</string>
+    <string name="topic_screen_reading_title">無障礙讀取螢幕與按鍵</string>
+    <string name="topic_virtual_display_title">虛擬螢幕</string>
 
     <string name="category_messages">簡訊和通話記錄</string>
     <string name="category_contacts">聯絡人</string>
     <string name="category_location">位置</string>
     <string name="category_sensors">相機、麥克風及感測器</string>
+    <string name="category_screen">螢幕</string>
     <string name="category_files">檔案和媒體</string>
     <string name="category_calendar">日曆</string>
     <string name="category_personal_info">個人資訊</string>

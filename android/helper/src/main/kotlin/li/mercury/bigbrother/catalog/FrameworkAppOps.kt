@@ -19,9 +19,7 @@
 package li.mercury.bigbrother.catalog
 
 import android.annotation.SuppressLint
-import android.os.Binder
 import android.os.IBinder
-import android.os.Parcel
 import li.mercury.bigbrother.catalog.AppOpsGuardProtocol.GUARDED_OPS
 import java.util.concurrent.TimeUnit
 import kotlin.system.exitProcess
@@ -63,11 +61,12 @@ internal object Framework : AppOpsSystem {
     private val activityManager by lazy { activityManagerClass.getMethod("getService").invoke(null)!! }
     private val uidProcessState by lazy { Class.forName("android.app.IActivityManager").getMethod("getUidProcessState", INT, STRING) }
     private val nonexistentProcessState by lazy { activityManagerClass.getField("PROCESS_STATE_NONEXISTENT").getInt(null) }
-    private val userManager by lazy {
-        val binder = systemService("user") ?: error("no user service")
-        Class.forName("android.os.IUserManager\$Stub").getMethod("asInterface", IBinder::class.java).invoke(null, binder)!!
+    private val userManagerType by lazy { Class.forName("android.os.IUserManager") }
+    private val userManager by lazy { serviceInterface("user", userManagerType) }
+    private val users by lazy {
+        userManagerType.optionalMethod("getUsers", BOOLEAN, BOOLEAN, BOOLEAN)
+            ?: userManagerType.getMethod("getUsers", BOOLEAN)
     }
-    private val users by lazy { Class.forName("android.os.IUserManager").getMethod("getUsers", BOOLEAN, BOOLEAN, BOOLEAN) }
     private val userId by lazy { Class.forName("android.content.pm.UserInfo").getField("id") }
 
     override lateinit var ops: List<GuardedOp>
@@ -130,11 +129,24 @@ internal object Framework : AppOpsSystem {
         return binder
     }
 
-    fun packageManager(): Any {
-        val binder = systemService("package") ?: error("no package service")
-        return Class.forName("android.content.pm.IPackageManager\$Stub")
+    fun serviceInterface(name: String, type: Class<*>, waitMs: Long = SERVICE_WAIT_MS): Any {
+        val binder = systemService(name, waitMs) ?: throw ServiceUnavailable()
+        return Class.forName("${type.name}\$Stub")
             .getMethod("asInterface", IBinder::class.java)
             .invoke(null, binder)!!
+    }
+
+    fun packageManager(): Any = serviceInterface("package", packageManagerType)
+
+    fun userIds(includeIncomplete: Boolean): List<Int> {
+        val exclude = !includeIncomplete
+        // Android 17 took the partial and pre-created filters out of this call.
+        val rows = if (users.parameterCount == 1) {
+            users.call(userManager, exclude)
+        } else {
+            users.call(userManager, exclude, exclude, exclude)
+        }
+        return (rows as List<*>).map { userId.getInt(it) }
     }
 
     /**
@@ -157,7 +169,7 @@ internal object Framework : AppOpsSystem {
             )
             permissionsMissing = ""
             try {
-                connected.watch(ChangeWatcher())
+                connected.watch(Notice(::changed))
             } catch (e: Throwable) {
                 System.err.println("not watching permission changes, checking every minute only: ${describe(e)}")
             }
@@ -184,10 +196,12 @@ internal object Framework : AppOpsSystem {
 
     override fun resolve(name: String): GuardedOp? = resolve(listOf(name)).firstOrNull()
 
-    override fun uidModes(uid: Int, switchCodes: IntArray): Map<Int, Int> {
+    override fun uidModes(uid: Int, switchCodes: IntArray): Map<Int, Int> = uidModes(service, uid, switchCodes)
+
+    fun uidModes(appOps: Any, uid: Int, switchCodes: IntArray): Map<Int, Int> {
         // Only ops with a uid mode of their own are listed, under their
         // switch op; `null` if there are none.
-        val packages = getUidOps.invoke(service, uid, switchCodes) as List<*>?
+        val packages = getUidOps.call(appOps, uid, switchCodes) as List<*>?
         val modes = mutableMapOf<Int, Int>()
         for (pkg in packages.orEmpty()) {
             pkg ?: continue
@@ -206,7 +220,7 @@ internal object Framework : AppOpsSystem {
     override fun canChangeAllFilesAccess(uid: Int): Boolean = runCatching {
         val user = userOf(uid)
         // The running-user list leaves out stopping profiles whose processes may still be alive.
-        val profiles = (users.call(userManager, false, false, false) as List<*>).map { userId.getInt(it) }
+        val profiles = userIds(includeIncomplete = true)
         user in profiles && profiles.all { other ->
             other == user || uidProcessState.call(activityManager, uidInUser(uid, other), "root") == nonexistentProcessState
         }
@@ -253,14 +267,12 @@ internal object Framework : AppOpsSystem {
     fun watchModes() {
         try {
             val callbackType = Class.forName("com.android.internal.app.IAppOpsCallback")
-            val asInterface = Class.forName("com.android.internal.app.IAppOpsCallback\$Stub")
-                .getMethod("asInterface", IBinder::class.java)
             val startWatching = appOpsServiceType
                 .getMethod("startWatchingMode", Int::class.javaPrimitiveType, String::class.java, callbackType)
             // One callback per op: the service files a callback under the op
             // it was first registered for.
             for (code in ops.map { it.switchCode }.distinct()) {
-                startWatching.invoke(service, code, null, asInterface.invoke(null, ChangeWatcher()))
+                startWatching.invoke(service, code, null, noticeAs(callbackType.name, ::changed))
             }
         } catch (e: Throwable) {
             System.err.println("not watching mode changes, checking every minute only: ${describe(e)}")
@@ -304,14 +316,8 @@ internal object Framework : AppOpsSystem {
         }
     }
 
-    /** Stands in for the system's callback interfaces: see [watchModes]. */
-    private class ChangeWatcher : Binder() {
-        override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
-            if (code !in IBinder.FIRST_CALL_TRANSACTION..IBinder.LAST_CALL_TRANSACTION) {
-                return super.onTransact(code, data, reply, flags)
-            }
-            if (guard.hasGuarded()) changes.signal()
-            return true
-        }
+    /** A guarded app's permissions or modes may have changed. */
+    private fun changed() {
+        if (guard.hasGuarded()) changes.signal()
     }
 }

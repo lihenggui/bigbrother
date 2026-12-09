@@ -62,6 +62,13 @@ REQUIRED=(
     "binder:android.gui.SensorServer/createSensorEventConnection"
     "binder:android.gui.SensorEventConnection/enableDisable@android.sensor.accelerometer\""
     "binder:android.gui.SensorEventConnection/enableDisable@android.sensor.gyroscope:fast\""
+    "exec:screencap"
+    "binder:android.hardware.display.IDisplayManager/createVirtualDisplay"
+    "binder:android.media.projection.IMediaProjection/start"
+    # By ScreenProbe, the accessibility service the check gives the screen.
+    "binder:android.accessibilityservice.IAccessibilityServiceConnection/takeScreenshot"
+    # The system's own record of that service's reads, read with the app ops.
+    "appop:android:access_accessibility"
 )
 # The sensors the canary turns on, whether at a high rate, and how long it
 # keeps them on (SENSORS_ON_MS): each should leave a session that long.
@@ -70,8 +77,21 @@ SENSOR_SESSIONS=(
     "android.sensor.gyroscope true"
 )
 SENSORS_ON_S=10
-# How many times the records are read before one counts as missing.
-QUERY_ATTEMPTS=4
+# What the canary does with the screen in this run, as periods: a display of
+# its own (OWN_DISPLAY_MS in ScreenProbes.kt), a screen capture and the
+# display it captures into (CAPTURE_MS), the screen read by its
+# accessibility service, and the capture it may start without being asked,
+# still allowed when the records are read.
+SCREEN_PERIODS=(
+    "display 2"
+    "display 5"
+    "capture 5"
+    "reading any"
+    "grant open"
+)
+# How many times the records are read before one counts as missing: enough
+# to take in a reading of the app ops, every 30 s.
+QUERY_ATTEMPTS=8
 # Recorded only with the LSPosed hook enabled for these providers, and only
 # if the system let the query through (it has to be granted the permission).
 OPTIONAL=(
@@ -107,6 +127,23 @@ adb install "$APK" >/dev/null
 for permission in READ_CONTACTS READ_CALENDAR READ_SMS; do
     adb shell pm grant "$PACKAGE" "android.permission.$permission" 2>/dev/null || true
 done
+# The periods of this run start from here, on the device's clock.
+run_start="$(adb shell date +%s | tr -d '\r')"
+# A screen capture Android starts without asking, as nobody is there to
+# answer, and the screen given to one of the canary's accessibility
+# services; both given back when the check ends.
+SCREEN_SERVICE="$PACKAGE/$PACKAGE.ScreenProbe"
+accessibility="$(adb shell settings get secure enabled_accessibility_services | tr -d '\r')"
+give_screen_back() {
+    adb shell appops set "$PACKAGE" PROJECT_MEDIA default >/dev/null 2>&1 || true
+    if [[ -z "$accessibility" || "$accessibility" == null ]]; then
+        adb shell settings delete secure enabled_accessibility_services >/dev/null 2>&1 || true
+    else
+        adb shell settings put secure enabled_accessibility_services "$accessibility" >/dev/null 2>&1 || true
+    fi
+}
+trap give_screen_back EXIT
+adb shell appops set "$PACKAGE" PROJECT_MEDIA allow
 uid="$(adb shell cmd package list packages -U "$PACKAGE" | tr -d '\r' | sed -n 's/.*uid:\([0-9]*\).*/\1/p')"
 [[ -n "$uid" ]] || {
     echo "error: could not find the canary's uid" >&2
@@ -126,6 +163,23 @@ echo "coverage reported by the daemon:"
 as_root "$BBD stats" | tr ',' '\n' | grep -o '"coverage_[a-z]*":[01]' | sed 's/^/  /' || true
 
 adb shell am force-stop "$PACKAGE"
+# Given after the force stop, which takes the accessibility services of the
+# package away, and once the service calls are watched: the service takes
+# its screenshot when it is given the screen. Android takes them away a
+# moment after the force stop returns, so the screen is given until it stays.
+give_screen() {
+    if [[ -z "$accessibility" || "$accessibility" == null ]]; then
+        adb shell settings put secure enabled_accessibility_services "$SCREEN_SERVICE"
+    else
+        adb shell settings put secure enabled_accessibility_services "$accessibility:$SCREEN_SERVICE"
+    fi
+}
+for ((i = 0; i < 5; i++)); do
+    give_screen
+    sleep 2
+    [[ "$(adb shell settings get secure enabled_accessibility_services)" == *"$SCREEN_SERVICE"* ]] && break
+done
+((i < 5)) || echo "warning: Android keeps taking the screen from the canary" >&2
 adb logcat -c
 # The probes start once the canary's window has focus.
 launch_and_wait_for_canary 60 || { echo "error: $canary_error" >&2; exit 2; }
@@ -169,12 +223,48 @@ check_session() {
     missing=$((missing + 1))
 }
 
+# A period of a kind that began in this run: as long as expected give or
+# take a second (times are to the second), ended at any length, or "open"
+# for one still in force.
+check_period() {
+    local kind="$1" length="$2" period start end found=""
+    # One period per line.
+    while IFS= read -r period; do
+        [[ "$period" == *"\"kind\":\"$kind\""* ]] || continue
+        start="$(sed -n 's/.*"start_ts":\([0-9]*\).*/\1/p' <<<"$period")"
+        end="$(sed -n 's/.*"end_ts":\([0-9]*\).*/\1/p' <<<"$period")"
+        if [[ -z "$start" ]] || ((start < run_start)); then
+            continue
+        fi
+        found=yes
+        if [[ "$length" == open ]]; then
+            if [[ -z "$end" ]]; then
+                say "  recorded  $kind period, in force"
+                return
+            fi
+        elif [[ -n "$end" ]] &&
+            { [[ "$length" == any ]] || ((end - start >= length - 1 && end - start <= length + 1)); }; then
+            say "  recorded  $kind period, $((end - start)) s"
+            return
+        fi
+    done <<<"${screen//'},{'/$'}\n{'}"
+    if [[ -z "$found" ]]; then
+        say "  MISSING   $kind period"
+    elif [[ "$length" == open ]]; then
+        say "  WRONG     $kind period: ended, should be in force"
+    else
+        say "  WRONG     $kind period: none ended at $length s"
+    fi
+    missing=$((missing + 1))
+}
+
 # The queries have the daemon write what it holds before they read. Right
 # after it starts, what waits for the sensor list to be read is written a
 # little later, so a query that misses something is repeated a few times.
 for ((attempt = 1; ; attempt++)); do
     records="$(as_root "$BBD files --uid $uid --hours 1 --limit 2000")"
     sessions="$(as_root "$BBD sensors --uid $uid --hours 1" || true)"
+    screen="$(as_root "$BBD screen --uid $uid --hours 1" || true)"
     missing=0
     absent=0
     report=""
@@ -185,6 +275,11 @@ for ((attempt = 1; ; attempt++)); do
     for expected in "${SENSOR_SESSIONS[@]}"; do
         read -r sensor high <<<"$expected"
         check_session "$sensor" "$high"
+    done
+    say "screen periods:"
+    for expected in "${SCREEN_PERIODS[@]}"; do
+        read -r kind length <<<"$expected"
+        check_period "$kind" "$length"
     done
     ((missing == 0 || attempt == QUERY_ATTEMPTS)) && break
     sleep 5

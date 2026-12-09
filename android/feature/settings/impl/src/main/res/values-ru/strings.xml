@@ -29,6 +29,7 @@
     <string name="feature_netlink">Запросы Netlink</string>
     <string name="feature_binder">Вызов системной службы</string>
     <string name="feature_appops">Использование разрешений</string>
+    <string name="feature_screen">Запись экрана и виртуальные экраны</string>
     <string name="remove_module">Удалить запись</string>
     <string name="remove_module_summary">Останавливает запись и удаляет записи</string>
     <string name="remove_module_removing">Удаление записи…</string>

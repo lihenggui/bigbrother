@@ -41,6 +41,8 @@ internal interface BbdDataSource {
 
     suspend fun getSensorSessions(uid: Int, range: TimeRange): List<BbdSensorSession>
 
+    suspend fun getScreenSessions(uid: Int, range: TimeRange): List<BbdScreenSession>
+
     suspend fun getTimeline(range: TimeRange, before: Long?, limit: Int): BbdTimelinePage
 
     suspend fun getRecorderStatus(): BbdRecorderStatus

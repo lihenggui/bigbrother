@@ -23,6 +23,8 @@ import li.mercury.bigbrother.core.model.AppInfo
 import li.mercury.bigbrother.core.model.AppSummary
 import li.mercury.bigbrother.core.model.Category
 import li.mercury.bigbrother.core.model.PackageDetails
+import li.mercury.bigbrother.core.model.ScreenSession
+import li.mercury.bigbrother.core.model.ScreenSessionKind
 import li.mercury.bigbrother.core.model.SensorSession
 import li.mercury.bigbrother.core.model.SubjectCount
 import li.mercury.bigbrother.core.model.TimelineEntry
@@ -135,6 +137,27 @@ class DemoRecords(
     } else {
         emptyList()
     }
+
+    /**
+     * What [app] did with the screen, most recent first, as
+     * AccessRepository.getScreenSessions gives them: the chat app shared the
+     * screen in two calls, each through a virtual display, and may record
+     * it without asking. The calls that started them are left out of the
+     * day's records, which the other screens show as they are.
+     */
+    fun screenSessions(app: DemoApp): List<ScreenSession> = if (app == CHAT) {
+        listOf(
+            screen(ScreenSessionKind.CAPTURE, 14, 5, 14, 21),
+            screen(ScreenSessionKind.DISPLAY, 14, 5, 14, 21),
+            screen(ScreenSessionKind.CAPTURE, 10, 40, 10, 42),
+            screen(ScreenSessionKind.DISPLAY, 10, 40, 10, 42),
+            ScreenSession(ScreenSessionKind.GRANT, start = clock.todayAt(9, 0), end = null),
+        )
+    } else {
+        emptyList()
+    }
+
+    private fun screen(kind: ScreenSessionKind, fromHour: Int, fromMinute: Int, toHour: Int, toMinute: Int) = ScreenSession(kind, start = clock.todayAt(fromHour, fromMinute), end = clock.todayAt(toHour, toMinute))
 
     private fun session(sensor: String, fromHour: Int, fromMinute: Int, toHour: Int, toMinute: Int, periodNs: Long) = SensorSession(
         sensor = sensor,

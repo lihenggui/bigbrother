@@ -22,13 +22,14 @@ use rusqlite::{
     Connection, OptionalExtension as _, Statement, Transaction, TransactionBehavior, params,
 };
 
-use crate::record::{Category, Mode, SensorSession};
+use crate::record::{Category, Mode, ScreenSession, SensorSession};
 
 use super::{
     budget::{self, Budget, DB_BYTES, DB_LOW_WATERMARK, FREE_RESERVE, PauseReason, Room},
     net,
     sandbox_schema::migrate_if_legacy,
     schema::{create_telemetry_schema, maybe_compact_auto_vacuum},
+    screen,
 };
 
 #[derive(Hash, PartialEq, Eq)]
@@ -97,6 +98,8 @@ pub struct Writer {
     events: HashMap<EventKey, (u32, u32)>,
     /// Sensor sessions started, changed or ended, not yet written.
     sessions: Vec<SensorSession>,
+    /// Periods of what apps did with the screen, not yet written.
+    screen: screen::Pending,
     /// What sandboxed apps connected to, not yet written (see `net`).
     pub(super) net: std::cell::RefCell<net::Pending>,
     /// The counters last written.
@@ -141,6 +144,7 @@ impl Writer {
             pending: HashMap::new(),
             events: HashMap::new(),
             sessions: Vec::new(),
+            screen: screen::Pending::default(),
             net: std::cell::RefCell::new(HashMap::new()),
             written: None,
         })
@@ -169,9 +173,27 @@ impl Writer {
         }
     }
 
+    /// Write a period of what an app did with the screen with the next
+    /// flush. State changes have a reserve beyond the sample budget, like
+    /// sensor closes, so they can be written after a pause.
+    pub fn screen_session(&mut self, session: ScreenSession) {
+        let reserve = self
+            .screen
+            .can_use_reserve(session.kind, RETAINED_CLOSES_CAP);
+        if self.screen.buffered(&session)
+            || self.reserve_sample_with_allowance(screen::COST, reserve)
+        {
+            self.screen.buffer(session);
+        }
+    }
+
     pub(super) fn reserve_sample(&mut self, bytes: usize) -> bool {
+        self.reserve_sample_with_allowance(bytes, false)
+    }
+
+    fn reserve_sample_with_allowance(&mut self, bytes: usize, allow_overflow: bool) -> bool {
         let buffered = self.buffered_bytes.get();
-        if bytes > BUFFER_BYTES.saturating_sub(buffered) {
+        if !allow_overflow && bytes > BUFFER_BYTES.saturating_sub(buffered) {
             self.dropped = self.dropped.saturating_add(1);
             return false;
         }
@@ -300,6 +322,7 @@ impl Writer {
         !self.pending.is_empty()
             || !self.events.is_empty()
             || !self.sessions.is_empty()
+            || !self.screen.is_empty()
             || !self.net.borrow().is_empty()
     }
 
@@ -431,11 +454,15 @@ impl Writer {
                 dropped_events = dropped_events.saturating_add(1);
             }
         }
+        let (screen_bytes, screen_dropped) = self.screen.discard_readings();
+        dropped_events = dropped_events.saturating_add(screen_dropped);
+        retained_bytes += screen_bytes;
         let had_rows = !self.pending.is_empty()
             || !self.events.is_empty()
             || !self.net.borrow().is_empty()
             || dropped_events > 0
-            || !retained_closes.is_empty();
+            || !retained_closes.is_empty()
+            || !self.screen.is_empty();
         self.dropped = self.dropped.saturating_add(dropped_events);
         self.pending.clear();
         self.events.clear();
@@ -498,6 +525,7 @@ impl Writer {
             write_meta(&mut meta, counters, self.dropped, now)?;
         }
         Self::write_net(&self.net.borrow(), &tx)?;
+        screen::write(&self.screen, &tx)?;
         tx.commit()?;
         // Only now: if anything above failed, the rows stay buffered and
         // are written by the next flush.
@@ -511,6 +539,7 @@ impl Writer {
         self.events.clear();
         self.paths.clear();
         self.sessions.clear();
+        self.screen.clear();
         self.net.get_mut().clear();
         self.buffered_bytes.set(0);
     }
@@ -744,6 +773,57 @@ mod tests {
         assert!(sb.sandbox_entry(10100).unwrap().is_some());
         drop((w, sb));
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn dropping_readings_for_space_keeps_capture_closes_and_grant_opens() {
+        use crate::record::ScreenKind::{Capture, Grant, Reading};
+
+        let mut writer = Writer::open(Path::new(":memory:")).unwrap();
+        let mut capture = ScreenSession {
+            uid: 10100,
+            kind: Capture,
+            key: 0,
+            start_ts: 100,
+            end_ts: None,
+        };
+        writer.screen_session(capture);
+        writer.flush(&Counters::default(), 110).unwrap();
+        for start in 0..(BUFFER_BYTES / screen::COST) as i64 {
+            writer.screen_session(ScreenSession {
+                kind: Reading,
+                start_ts: start,
+                end_ts: Some(start),
+                ..capture
+            });
+        }
+        assert_eq!(writer.buffered_bytes.get(), BUFFER_BYTES);
+
+        capture.end_ts = Some(120);
+        writer.screen_session(capture);
+        let grant = ScreenSession {
+            kind: Grant,
+            start_ts: 121,
+            end_ts: None,
+            ..capture
+        };
+        writer.screen_session(grant);
+        assert!(writer.discard_batch_for_space());
+        assert_eq!(writer.buffered_bytes.get(), 2 * screen::COST);
+        writer.flush(&Counters::default(), 130).unwrap();
+        assert_eq!(writer.open_screen_sessions().unwrap(), [grant]);
+        assert_eq!(
+            writer
+                .conn
+                .query_row(
+                    "SELECT end_ts FROM screen_session WHERE kind = 'capture'",
+                    [],
+                    |row| row.get::<_, i64>(0)
+                )
+                .unwrap(),
+            120
+        );
+        assert!(writer.recent_screen_readings(0).unwrap().is_empty());
     }
 
     #[test]

@@ -33,9 +33,10 @@ use crate::{
     appops,
     clock::now,
     control,
-    helper::{Bridge, InitialUsage},
+    helper::{Bridge, InitialUsage, Usage},
     probes::dropped_events,
-    proc::process_alive,
+    proc::{boot_id, process_alive},
+    screen,
     spool::Spool,
     store::{SandboxStore, Writer},
     tracer::Tracer,
@@ -333,7 +334,9 @@ pub(super) struct PermissionUses {
     bridge: Bridge,
     initial: InitialUsage,
     tracker: appops::Tracker,
+    screen: screen::Tracker,
     coverage: i64,
+    screen_coverage: i64,
     schedule: PollSchedule,
 }
 
@@ -346,47 +349,104 @@ impl PermissionUses {
         bridge: Bridge,
         initial: InitialUsage,
     ) -> anyhow::Result<Self> {
+        let boot = boot_id()
+            .inspect_err(|_| eprintln!("bbd: could not read boot ID for screen periods"))
+            .ok();
+        Self::start_on_boot(writer, bridge, initial, boot.as_deref())
+    }
+
+    fn start_on_boot(
+        writer: &Writer,
+        bridge: Bridge,
+        initial: InitialUsage,
+        boot: Option<&str>,
+    ) -> anyhow::Result<Self> {
         writer.set_meta("coverage_appops", COVERAGE_PENDING)?;
+        writer.set_meta("coverage_screen", COVERAGE_PENDING)?;
+        // Periods the previous run saw begin and not end. When it was last
+        // up: when it stopped or, if it did not get to say so, last wrote.
+        let last_up = writer
+            .meta("stopped_at")?
+            .max(writer.meta("last_flush")?)
+            .unwrap_or(0);
+        if let Some(boot) = boot {
+            writer.reconcile_screen_boot(boot, last_up)?;
+        }
+        let mut sessions = writer.open_screen_sessions()?;
+        let readings =
+            writer.recent_screen_readings(last_up.saturating_sub(screen::READING_PAUSE))?;
+        let mut tracker = appops::Tracker::new(now());
+        for row in &readings {
+            if let Some(last) = row.end_ts {
+                tracker.resume_allowed(row.uid, screen::READING_OP, last);
+            }
+        }
+        sessions.extend(readings);
         Ok(Self {
             bridge,
             initial,
             coverage: COVERAGE_PENDING,
-            tracker: appops::Tracker::new(now()),
+            screen_coverage: COVERAGE_PENDING,
+            tracker,
+            screen: screen::Tracker::adopt(sessions, last_up),
             schedule: PollSchedule::default(),
         })
     }
 
     async fn read(&mut self, tracer: &mut Tracer, kind: FlushKind) {
-        if let Some(reading) = self.bridge.take_late_usage() {
-            self.ingest(tracer, Some(reading));
-        }
+        self.ingest_late(tracer);
         let wait = self.schedule.wait(
             kind,
             Instant::now(),
             self.bridge.dirty(),
             tracer.user_activity,
         );
-        if let Some(wait) = wait
-            && let Ok(reading) = self.bridge.poll(wait).await
-        {
+        if let Some(wait) = wait {
+            let result = self.bridge.poll(wait).await;
+            self.ingest_poll(tracer, result);
+        }
+    }
+
+    fn ingest_late(&mut self, tracer: &mut Tracer) {
+        if let Some(reading) = self.bridge.take_late_usage() {
             self.ingest(tracer, Some(reading));
         }
     }
 
-    fn ingest_initial(&mut self, tracer: &mut Tracer, reading: Option<Vec<appops::Entry>>) {
+    fn ingest_poll(&mut self, tracer: &mut Tracer, result: anyhow::Result<Usage>) {
+        // A prior reply can land after the first drain, before the fresh
+        // request reaches the pipe. Its screen state must be applied first.
+        self.ingest_late(tracer);
+        // A timed-out reply can still arrive and be taken at the next flush.
+        if let Ok(reading) = result {
+            self.ingest(tracer, Some(reading));
+        }
+    }
+
+    fn ingest_initial(&mut self, tracer: &mut Tracer, reading: Option<Usage>) {
         if reading.is_some() {
             self.schedule.last = Some(Instant::now());
         }
         self.ingest(tracer, reading);
     }
 
-    fn ingest(&mut self, tracer: &mut Tracer, reading: Option<Vec<appops::Entry>>) {
+    fn ingest(&mut self, tracer: &mut Tracer, reading: Option<Usage>) {
         let covered = i64::from(reading.is_some());
         if covered != self.coverage && tracer.write_coverage("coverage_appops", covered) {
             self.coverage = covered;
         }
-        if let Some(entries) = reading {
-            tracer.record_permission_uses(self.tracker.update(&entries));
+        let screen = reading.as_ref().and_then(|usage| usage.screen.as_ref());
+        let covered = i64::from(screen.is_some_and(screen::Snapshot::complete));
+        if covered != self.screen_coverage && tracer.write_coverage("coverage_screen", covered) {
+            self.screen_coverage = covered;
+        }
+        let Some(usage) = reading else {
+            return;
+        };
+        let uses = self.tracker.update(&usage.permissions);
+        tracer.record_permission_uses(uses, &mut self.screen);
+        if let Some(snapshot) = usage.screen {
+            tracer.record_screen(self.screen.take(&snapshot, now()));
         }
     }
 }

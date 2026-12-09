@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### Added
+
+- Record what apps do with the screen: MediaProjection captures
+  and how long each ran, accessibility screenshot requests,
+  `screencap` and `screenrecord`, virtual displays and how long each existed,
+  and whether an app can capture without Android asking (`bbd screen`).
+  Accessibility periods mark when a service received screen information or
+  key presses. Android notes `android:access_accessibility` for events sent to
+  the service, window reads, screenshots and key events.
+  The telemetry database moves to schema 17, which adds the
+  `screen_session` table and keeps existing records.
+
 ## [v0.6.1] - 2026-12-01
 
 ### Fixed

@@ -29,6 +29,7 @@
     <string name="feature_netlink">Netlinkへの問い合わせ</string>
     <string name="feature_binder">システムサービスの呼び出し</string>
     <string name="feature_appops">権限の使用状況</string>
+    <string name="feature_screen">画面録画と仮想ディスプレイ</string>
     <string name="remove_module">記録機能を削除</string>
     <string name="remove_module_summary">記録を停止し、保存済みの記録を削除します</string>
     <string name="remove_module_removing">記録を削除中…</string>

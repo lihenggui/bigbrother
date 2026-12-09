@@ -55,6 +55,7 @@ use super::{
 };
 use crate::{
     dir::Dir,
+    proc::boot_id,
     sandbox_item::{Item, Mode},
     sync::read,
 };
@@ -62,9 +63,6 @@ use crate::{
 /// Keep in sync with `SandboxHook.kt`.
 const LIST: &str = "/data/system/big_brother_sandbox";
 const STATUS: &str = "/data/system/big_brother_sandbox.status";
-/// A different value at every boot.
-const BOOT_ID: &str = "/proc/sys/kernel/random/boot_id";
-
 /// The `system` user, which system_server runs as.
 const SYSTEM_UID: u32 = 1000;
 pub(super) const ACK_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
@@ -149,10 +147,10 @@ impl Identity {
             .find_map(|l| l.strip_prefix("pid="))?
             .parse()
             .ok()?;
-        let boot = fs::read_to_string(BOOT_ID).ok()?;
+        let boot = boot_id().ok()?;
         if !text
             .lines()
-            .any(|s| s.strip_prefix("boot=") == Some(boot.trim()))
+            .any(|s| s.strip_prefix("boot=") == Some(boot.as_str()))
         {
             return None;
         }
@@ -229,7 +227,7 @@ impl Identity {
         let mut pins = Vec::new();
         if let Some(root) = &self.user_data {
             use std::fmt::Write as _;
-            writeln!(owners, "boot {}", fs::read_to_string(BOOT_ID)?.trim())?;
+            writeln!(owners, "boot {}", boot_id()?)?;
             for (uid, item) in apps {
                 let (dir, id) = super::dirs::pin_install(root, &item.package, *uid, false)?;
                 anyhow::ensure!(
@@ -367,10 +365,10 @@ impl Effect for Identity {
 
     fn report(&self, status: &mut Status) {
         // Without the boot ID, the granular status must default to unavailable.
-        let boot = fs::read_to_string(BOOT_ID).unwrap_or_default();
+        let boot = boot_id().unwrap_or_default();
         status.hook = self
             .live_status()
-            .map(|text| parse_status(&text, boot.trim(), self.acknowledged(&text)))
+            .map(|text| parse_status(&text, &boot, self.acknowledged(&text)))
             .unwrap_or_default();
     }
 }

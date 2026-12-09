@@ -86,7 +86,7 @@ class FrameworkHelperTest {
         val frames = HelperFrames(output::add)
         val queries = HelperQueries(frames) { _, _ -> }
         queries.usage = object : HelperUsage {
-            override fun configure(ops: List<String>) = Unit
+            override fun configure(ops: List<String>, unwatched: Set<String>) = Unit
 
             override fun poll(emit: (String) -> Unit) {
                 started.countDown()
@@ -174,11 +174,31 @@ class FrameworkHelperTest {
         assertEquals(listOf("forgot 10100 $other", "forgot 10100 $token"), output)
     }
 
-    private class FakeUsage(private val failing: Boolean = false) : HelperUsage {
-        private var ops = emptyList<String>()
+    @Test
+    fun givenUnwatchedOps_whenConfiguring_thenTheyAreReadButNotWatched() {
+        val output = mutableListOf<String>()
+        val queries = HelperQueries(HelperFrames(output::add)) { _, _ -> }
+        val usage = FakeUsage()
+        queries.usage = usage
+        queries.route("usage 1 configure android:camera,android:access_accessibility unwatched android:access_accessibility")
+        queries.route("usage 2 configure android:camera unwatched")
+        queries.route("usage 3 configure android:camera ignored android:camera")
+        repeat(3) { queries.answerNext() }
+        assertEquals(
+            listOf("usage 1 ok", "usage 2 err IllegalArgumentException", "usage 3 err IllegalArgumentException"),
+            output,
+        )
+        assertEquals(listOf("android:camera", "android:access_accessibility"), usage.ops)
+        assertEquals(setOf("android:access_accessibility"), usage.unwatched)
+    }
 
-        override fun configure(ops: List<String>) {
+    private class FakeUsage(private val failing: Boolean = false) : HelperUsage {
+        var ops = emptyList<String>()
+        var unwatched = emptySet<String>()
+
+        override fun configure(ops: List<String>, unwatched: Set<String>) {
             this.ops = ops
+            this.unwatched = unwatched
         }
 
         override fun poll(emit: (String) -> Unit) {

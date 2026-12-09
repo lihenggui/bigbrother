@@ -1,0 +1,7 @@
+[
+  {"kind":"capture","start_ts":30,"end_ts":null},
+  {"kind":"grant","start_ts":20,"end_ts":null},
+  {"kind":"overlay","start_ts":15,"end_ts":16},
+  {"kind":"reading","start_ts":10,"end_ts":12},
+  {"kind":"display","start_ts":5,"end_ts":9}
+]
