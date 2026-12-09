@@ -19,6 +19,7 @@ package li.mercury.bigbrother.canary
 import android.accounts.AccountManager
 import android.app.Activity
 import android.app.ActivityManager
+import android.app.usage.NetworkStatsManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ComponentName
@@ -29,6 +30,7 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.location.LocationManager
+import android.net.ConnectivityManager
 import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.Bundle
@@ -43,6 +45,11 @@ import android.provider.DocumentsContract
 import android.provider.Settings
 import android.provider.Telephony
 import android.system.Os
+import android.telephony.CellInfo
+import android.telephony.SignalStrength
+import android.telephony.SubscriptionManager
+import android.telephony.TelephonyCallback
+import android.telephony.TelephonyManager
 import android.util.Log
 import android.view.View
 import android.widget.ScrollView
@@ -181,6 +188,7 @@ class MainActivity : Activity() {
         probe("read the Wi-Fi connection") { getSystemService(WifiManager::class.java).connectionInfo.ssid }
         probe("list accounts") { AccountManager.get(this).accounts.size }
         probe("list running apps") { getSystemService(ActivityManager::class.java).runningAppProcesses.size }
+        probeTelephony()
         probe("listen to sensors for ${SENSORS_ON_MS / 1000} s") {
             // One listener each, so each sensor has a connection of its own.
             val sensors = getSystemService(SensorManager::class.java)
@@ -305,9 +313,48 @@ class MainActivity : Activity() {
         report("$name -> $outcome")
     }
 
+    @Suppress("MissingPermission")
+    private fun probeTelephony() {
+        probe("read the SIM cards") { getSystemService(SubscriptionManager::class.java).activeSubscriptionInfoList?.size }
+        val telephony = getSystemService(TelephonyManager::class.java)
+        probe("listen to the cell towers") {
+            val towers = CellTowers()
+            try {
+                telephony.registerTelephonyCallback(mainExecutor, towers)
+            } finally {
+                telephony.unregisterTelephonyCallback(towers)
+            }
+        }
+        // Allowed without any permission, and neither call is recorded:
+        // check-canary counts on both having been made.
+        view("signal_listened") {
+            val signal = Signal()
+            telephony.registerTelephonyCallback(mainExecutor, signal)
+            telephony.unregisterTelephonyCallback(signal)
+            true
+        }
+        probe("query network use by app") {
+            getSystemService(NetworkStatsManager::class.java)
+                .querySummary(ConnectivityManager.TYPE_WIFI, null, 0L, System.currentTimeMillis())
+                .use { it.hasNextBucket() }
+        }
+    }
+
     private fun sensorListener() = object : SensorEventListener {
         override fun onSensorChanged(event: SensorEvent) = Unit
         override fun onAccuracyChanged(sensor: Sensor, accuracy: Int) = Unit
+    }
+
+    private class CellTowers :
+        TelephonyCallback(),
+        TelephonyCallback.CellInfoListener {
+        override fun onCellInfoChanged(cellInfo: List<CellInfo>) = Unit
+    }
+
+    private class Signal :
+        TelephonyCallback(),
+        TelephonyCallback.SignalStrengthsListener {
+        override fun onSignalStrengthsChanged(signalStrength: SignalStrength) = Unit
     }
 
     private fun report(line: String) {

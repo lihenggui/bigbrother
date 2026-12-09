@@ -90,6 +90,9 @@ enum Rule {
     /// The first argument is a uid. The framework asks these about the
     /// app's own uid on its behalf; only questions about others are kept.
     AboutUid,
+    /// As `AboutUid`, for a uid that comes after arguments of a size that
+    /// varies and is followed by this many bytes of fixed-size ones.
+    AboutUidFromEnd(usize),
     /// The first argument is the name of the package asked about. The name
     /// is stored with the call; a call about the caller itself is dropped,
     /// since every app looks itself up as a matter of course, and so are
@@ -101,6 +104,9 @@ enum Rule {
     /// A call to a sensor connection, which `sensors` keeps track of
     /// instead of it being stored as it is; see `Catalog::sensor_request`.
     Sensor,
+    /// A request to be told of changes in the telephony state, stored only
+    /// when it asks for the cell towers around the device.
+    CellLocationEvents,
 }
 
 /// A topic, the rule for its methods' arguments, and the methods.
@@ -216,6 +222,8 @@ const WATCHED: &[(&str, &[MethodGroup])] = &[
                     "getImeiForSlot",
                     "getMeidForSlot",
                     "getLine1NumberForDisplay",
+                    "getUiccCardsInfo",
+                    "getUiccSlotsInfo",
                 ],
             ),
             // The cell towers in range locate the device.
@@ -340,6 +348,67 @@ const WATCHED: &[(&str, &[MethodGroup])] = &[
             Rule::Plain,
             &["createVirtualDisplay"],
         )],
+    ),
+    // SIM cards' details, which hold the ICCID and the phone number.
+    (
+        "com.android.internal.telephony.ISub",
+        &[(
+            topic::PHONE_IDENTITY,
+            Rule::Plain,
+            &[
+                "getAllSubInfoList",
+                "getActiveSubscriptionInfo",
+                "getActiveSubscriptionInfoForIccId",
+                "getActiveSubscriptionInfoForSimSlotIndex",
+                "getActiveSubscriptionInfoList",
+                "getAccessibleSubscriptionInfoList",
+                "getAvailableSubscriptionInfoList",
+                "getOpportunisticSubscriptions",
+                "getSubscriptionsInGroup",
+                "getSubscriptionInfoListAssociatedWithUser",
+                "getPhoneNumber",
+                "getPhoneNumberFromFirstAvailableSource",
+            ],
+        )],
+    ),
+    // Most apps listen here for calls or for the signal; only listening
+    // for the cell towers, which follow the device around, is recorded.
+    (
+        "com.android.internal.telephony.ITelephonyRegistry",
+        &[(
+            topic::LOCATION,
+            Rule::CellLocationEvents,
+            &["listenWithEventList"],
+        )],
+    ),
+    // How much each app sent and received, which Android hands out under
+    // the same access as usage statistics.
+    (
+        "android.net.INetworkStatsSession",
+        &[
+            (
+                topic::USAGE_STATS,
+                Rule::Plain,
+                &[
+                    "getSummaryForAllUid",
+                    "getTaggedSummaryForAllUid",
+                    "getRelevantUids",
+                ],
+            ),
+            // One uid's history, which apps also ask of their own: after
+            // the network template, the uid, then the set, the tag and the
+            // fields, and for an interval its start and end.
+            (
+                topic::USAGE_STATS,
+                Rule::AboutUidFromEnd(3 * 4),
+                &["getHistoryForUid"],
+            ),
+            (
+                topic::USAGE_STATS,
+                Rule::AboutUidFromEnd(3 * 4 + 2 * 8),
+                &["getHistoryIntervalForUid"],
+            ),
+        ],
     ),
 ];
 
@@ -648,15 +717,23 @@ impl Catalog {
         let call = || format!("{SCHEME}{name}/{method}");
         match rule {
             Rule::Plain => Some(call()),
-            Rule::AboutUid => {
-                let own = arguments::uid_argument(args).is_some_and(|uid| own_uids.contains(&uid));
-                (!own).then(call)
+            Rule::AboutUid => not_about_own_uid(arguments::uid_argument(args), own_uids).then(call),
+            Rule::AboutUidFromEnd(after) => {
+                let asked = arguments::trailing_uid_argument(args, after);
+                not_about_own_uid(asked, own_uids).then(call)
             }
             Rule::AboutPackage => about_a_package(call(), args, own_packages),
             Rule::SettingRead => arguments::setting_read(args),
             Rule::Sensor => None,
+            Rule::CellLocationEvents => arguments::listens_to_cell_location(args).then(call),
         }
     }
+}
+
+/// Whether a call about the uid `asked` is kept: unless it is one of the
+/// caller's own. A uid that can't be read may be another app's.
+fn not_about_own_uid(asked: Option<u32>, own_uids: &[u32]) -> bool {
+    !asked.is_some_and(|uid| own_uids.contains(&uid))
 }
 
 /// `call` with the package it asked about, or as it is if the name can't

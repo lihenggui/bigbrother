@@ -68,7 +68,7 @@ wait_for_canary_result() {
             case "$status" in
             done)
                 if [[ "$result" == *$'\n'* ]]; then
-                    # shellcheck disable=SC2034 # Read by the sandbox and permission checks.
+                    # shellcheck disable=SC2034 # Read by the checks that source this file.
                     canary_view="${result#*$'\n'}"
                 fi
                 return 0

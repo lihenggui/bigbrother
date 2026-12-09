@@ -12,7 +12,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
-use super::test_parcels::string16;
+use super::test_parcels::{Listen, string16};
 use super::*;
 
 const CATALOG: &str = "android.content.pm.IPackageManager\t3\tgetPackageInfo\n\
@@ -316,6 +316,73 @@ fn topic_follows_the_method_and_the_package_asked_about() {
         for method in groups.iter().flat_map(|(_, _, methods)| methods.iter()) {
             assert!(topic_of(&format!("{SCHEME}{interface}/{method}")).is_some());
         }
+    }
+}
+
+#[test]
+fn listening_for_cell_towers_is_recorded_as_location() {
+    let registry = "com.android.internal.telephony.ITelephonyRegistry";
+    let catalog = Catalog::parse(&format!("{registry}\t12\tlistenWithEventList\n"));
+    let id = interfaces().position(|name| name == registry).unwrap() as u32;
+    let listen = |events: &[i32]| {
+        let args = Listen {
+            events,
+            ..Listen::default()
+        }
+        .args();
+        catalog.subject(id, 12, &args, &[10100], &[])
+    };
+    let subject = listen(&[11]).unwrap();
+    assert_eq!(subject, format!("binder:{registry}/listenWithEventList"));
+    assert_eq!(topic_of(&subject), Some(topic::LOCATION));
+    assert_eq!(listen(&[6]), None);
+}
+
+#[test]
+fn sim_details_and_other_apps_traffic_have_their_topics() {
+    let topic = |call: &str| topic_of(&format!("{SCHEME}{call}"));
+    for call in [
+        "com.android.internal.telephony.ISub/getActiveSubscriptionInfoList",
+        "com.android.internal.telephony.ISub/getPhoneNumber",
+        "com.android.internal.telephony.ITelephony/getUiccSlotsInfo",
+    ] {
+        assert_eq!(topic(call), Some(topic::PHONE_IDENTITY), "{call}");
+    }
+    for method in ["getSummaryForAllUid", "getHistoryIntervalForUid"] {
+        assert_eq!(
+            topic(&format!("android.net.INetworkStatsSession/{method}")),
+            Some(topic::USAGE_STATS)
+        );
+    }
+    // What the framework asks in every app.
+    assert_eq!(
+        topic("com.android.internal.telephony.ISub/getDefaultSubId"),
+        None
+    );
+}
+
+#[test]
+fn a_query_of_another_apps_traffic_history_is_kept_but_not_of_its_own() {
+    let session = "android.net.INetworkStatsSession";
+    let catalog = Catalog::parse(&format!(
+        "{session}\t8\tgetHistoryForUid\n{session}\t9\tgetHistoryIntervalForUid\n"
+    ));
+    let id = interfaces().position(|name| name == session).unwrap() as u32;
+    // A network template of some length, the uid, the set, the tag and the
+    // fields, and for an interval its start and end.
+    let history = |code: u32, uid: u32| {
+        let mut args = 1i32.to_le_bytes().to_vec();
+        args.extend([0x5a; 44]);
+        args.extend(uid.to_le_bytes());
+        args.extend([0; 12]);
+        if code == 9 {
+            args.extend([0; 16]);
+        }
+        catalog.subject(id, code, &args, &[10100], &[])
+    };
+    for code in [8, 9] {
+        assert_eq!(history(code, 10100), None);
+        assert!(history(code, 10200).is_some());
     }
 }
 

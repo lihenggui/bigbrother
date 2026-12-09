@@ -17,6 +17,8 @@
 //! as the caller's `Parcel` wrote them, little-endian and in four-byte
 //! steps. Whatever does not fit in the capture cannot be read.
 
+use bb_common::{BINDER_ARGS_CAP, BINDER_ARGS_SHORT};
+
 use super::{DESTROY, ENABLE_DISABLE, SET_EVENT_RATE, SETTING_SCHEME, SETTINGS, SensorRequest};
 
 /// The settings provider's authority; see `CONTENT_PROVIDER`.
@@ -24,6 +26,23 @@ const SETTINGS_AUTHORITY: &str = "settings";
 
 /// Longest package name Android accepts.
 const MAX_PACKAGE_CHARS: usize = 255;
+/// More UTF-16 code units than one capture holds: the bound for a string
+/// whose length the caller chooses freely.
+const CAPTURED_CHARS: usize = BINDER_ARGS_CAP / 2;
+
+/// `flat_binder_object` types (`linux/android/binder.h`): an object of the
+/// caller's own, or a handle to one in another process.
+const BINDER_TYPE_BINDER: u32 = 0x7362_2a85;
+const BINDER_TYPE_HANDLE: u32 = 0x7368_2a85;
+/// What follows the type in a `flat_binder_object` (flags, then the object
+/// and a cookie as 64-bit values whatever the caller's width), and the
+/// stability level `Parcel` writes after every object since Android 11.
+const BINDER_OBJECT_REST: usize = 4 + 8 + 8 + 4;
+
+/// The IDs of the `TelephonyCallback` events that report the cell towers
+/// around the device: `EVENT_CELL_LOCATION_CHANGED` and
+/// `EVENT_CELL_INFO_CHANGED`, the same since Android 12.
+const CELL_LOCATION_EVENTS: [i32; 2] = [5, 11];
 
 /// Values a caller wrote to a parcel, read back in the order it wrote
 /// them. A read past the end of the capture fails.
@@ -48,6 +67,38 @@ impl<'a> ParcelReader<'a> {
 
     pub(super) fn long(&mut self) -> Option<i64> {
         Some(i64::from_le_bytes(*self.take(8)?.first_chunk()?))
+    }
+
+    /// A boolean, written as an int. `None` for any value but 0 and 1.
+    pub(super) fn boolean(&mut self) -> Option<bool> {
+        match self.int()? {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
+    }
+
+    /// A binder object, such as a callback. `None` for anything else.
+    pub(super) fn binder(&mut self) -> Option<()> {
+        let kind = self.int()?.cast_unsigned();
+        if kind != BINDER_TYPE_BINDER && kind != BINDER_TYPE_HANDLE {
+            return None;
+        }
+        self.take(BINDER_OBJECT_REST).map(drop)
+    }
+
+    /// An array of ints: its length, then the ints. `None` for a null
+    /// array.
+    pub(super) fn int_array(&mut self) -> Option<impl Iterator<Item = i32> + use<'a>> {
+        let len = usize::try_from(self.int()?).ok()?;
+        let bytes = self.take(len.checked_mul(4)?)?;
+        Some(
+            bytes
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|int| i32::from_le_bytes(*int)),
+        )
     }
 
     /// A string of at most `max` UTF-16 code units: its length (-1 for
@@ -91,9 +142,60 @@ pub(super) fn sensor_request(method: &str, args: &[u8]) -> Option<SensorRequest>
     }
 }
 
+/// Whether a `listenWithEventList` call asks for the cell towers around
+/// the device. Android 13 added two booleans in front of its arguments,
+/// for location access the caller gives up; Android 12 starts with the
+/// subscription. Both layouts are tried, the newer first. A call that fits
+/// neither, or whose events were not captured whole, is not counted.
+pub(super) fn listens_to_cell_location(args: &[u8]) -> bool {
+    [true, false]
+        .into_iter()
+        .find_map(|renounce_flags| telephony_events(args, renounce_flags))
+        .is_some_and(|mut events| events.any(|event| CELL_LOCATION_EVENTS.contains(&event)))
+}
+
+/// The events of a `listenWithEventList` call: the subscription, the
+/// caller's package and attribution tag, the callback, the events, and
+/// whether to be told the current state at once. The last value is read
+/// only to check that the call was laid out as expected.
+fn telephony_events(args: &[u8], renounce_flags: bool) -> Option<impl Iterator<Item = i32>> {
+    let mut parcel = ParcelReader::new(args);
+    if renounce_flags {
+        parcel.boolean()?;
+        parcel.boolean()?;
+    }
+    parcel.int()?;
+    parcel.string16(MAX_PACKAGE_CHARS)??;
+    // The attribution tag, which may be null.
+    parcel.string16(CAPTURED_CHARS)?;
+    parcel.binder()?;
+    let events = parcel.int_array()?;
+    parcel.boolean()?;
+    Some(events)
+}
+
 /// The uid a call's first argument names.
 pub(super) fn uid_argument(args: &[u8]) -> Option<u32> {
     ParcelReader::new(args).int().map(i32::cast_unsigned)
+}
+
+/// The uid of a call whose arguments end with it and `after` bytes of
+/// values of a fixed size, read back from the end. `None` unless every
+/// argument was captured.
+pub(super) fn trailing_uid_argument(args: &[u8], after: usize) -> Option<u32> {
+    if !captured_whole(args) {
+        return None;
+    }
+    let at = args.len().checked_sub(after + 4)?;
+    uid_argument(&args[at..])
+}
+
+/// Whether `args` hold every argument of their call. The kernel side
+/// captures `BINDER_ARGS_CAP` bytes, or `BINDER_ARGS_SHORT` when it can't
+/// read that many, and never more than the call has: a capture of any
+/// other length is the whole call.
+fn captured_whole(args: &[u8]) -> bool {
+    args.len() != BINDER_ARGS_CAP && args.len() != BINDER_ARGS_SHORT
 }
 
 /// The package name a call's first argument names. `None` if the bytes

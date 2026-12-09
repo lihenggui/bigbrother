@@ -33,6 +33,10 @@ APK=android/canary/build/outputs/apk/debug/canary-debug.apk
 # shellcheck disable=SC2016
 BBD='$([ -e /data/adb/modules/big_brother/bin/bbd ] && echo /data/adb/modules/big_brother || echo /data/adb/big_brother_direct)/bin/bbd'
 
+# Calls whose counts in a run are checked as well.
+LISTEN_CALL="binder:com.android.internal.telephony.ITelephonyRegistry/listenWithEventList"
+NETWORK_USE_CALL="binder:android.net.INetworkStatsSession/getSummaryForAllUid"
+
 # What the canary does (android/canary/.../MainActivity.kt), as a piece of
 # the record each probe should leave; a trailing quote matches the end of
 # the record. Keep the two in step.
@@ -59,6 +63,8 @@ REQUIRED=(
     "binder:android.net.wifi.IWifiManager/getConnectionInfo"
     "binder:android.accounts.IAccountManager/"
     "binder:android.app.IActivityManager/getRunningAppProcesses"
+    "$LISTEN_CALL"
+    "$NETWORK_USE_CALL"
     "binder:android.gui.SensorServer/createSensorEventConnection"
     "binder:android.gui.SensorEventConnection/enableDisable@android.sensor.accelerometer\""
     "binder:android.gui.SensorEventConnection/enableDisable@android.sensor.gyroscope:fast\""
@@ -114,6 +120,15 @@ as_root() {
 }
 
 source scripts/canary-runner.sh
+
+# The SIM cards are read from a service that only devices with telephony
+# have; without it the canary sends no call to record.
+SIM_CALL="binder:com.android.internal.telephony.ISub/getActiveSubscriptionInfoList"
+if [[ "$(adb shell service check isub | tr -d '\r')" == *": found" ]]; then
+    REQUIRED+=("$SIM_CALL")
+else
+    OPTIONAL+=("$SIM_CALL")
+fi
 
 [[ -f "$APK" ]] || {
     echo "error: $APK not found; build it with: (cd android && ./gradlew :canary:assembleDebug)" >&2
@@ -180,6 +195,15 @@ for ((i = 0; i < 5; i++)); do
     [[ "$(adb shell settings get secure enabled_accessibility_services)" == *"$SCREEN_SERVICE"* ]] && break
 done
 ((i < 5)) || echo "warning: Android keeps taking the screen from the canary" >&2
+# The records of the calls whose counts are checked, first as they were
+# before the canary ran.
+counted_history() {
+    as_root "$BBD history --uid $uid --path $LISTEN_CALL --path $NETWORK_USE_CALL"
+}
+history_before="$(counted_history)" || {
+    echo "error: could not read the records before the canary ran" >&2
+    exit 2
+}
 adb logcat -c
 # The probes start once the canary's window has focus.
 launch_and_wait_for_canary 60 || { echo "error: $canary_error" >&2; exit 2; }
@@ -198,6 +222,43 @@ check() {
         say "  absent    ${want%\"} (optional)"
         absent=$((absent + 1))
     fi
+}
+
+# How many times a call was recorded since this run started, in history
+# $1 (most recent first, so a long history loses only older rows).
+recorded_total() {
+    local history="$1" call="$2" row ts ok total=0
+    while IFS= read -r row; do
+        [[ "$row" == *"\"path\":\"$call\""* ]] || continue
+        ts="$(sed -n 's/.*"ts":\([0-9]*\).*/\1/p' <<<"$row")"
+        ok="$(sed -n 's/.*"ok":\([0-9]*\).*/\1/p' <<<"$row")"
+        if [[ -n "$ts" && -n "$ok" ]] && ((ts >= run_start)); then
+            total=$((total + ok))
+        fi
+    done <<<"${history//'},{'/$'}\n{'}"
+    echo "$total"
+}
+
+# The canary runs once. Besides the cell tower callback it listens for the
+# signal, and takes both callbacks back: none of those calls ask for the
+# cell towers, so the callback is recorded once, as is its query of network
+# use.
+check_counted_calls() {
+    local call new signal
+    signal="$(sed -n '/^signal_listened=/{s///p;q}' <<<"$canary_view")"
+    if [[ "$signal" != true ]]; then
+        say "  WRONG     the canary could not listen to the signal: ${signal:-not reported}"
+        missing=$((missing + 1))
+    fi
+    for call in "$LISTEN_CALL" "$NETWORK_USE_CALL"; do
+        new=$(($(recorded_total "$history" "$call") - $(recorded_total "$history_before" "$call")))
+        if ((new == 1)); then
+            say "  counted   ${call#binder:} once in this run"
+        else
+            say "  WRONG     ${call#binder:}: recorded $new time(s) in this run, not once"
+            missing=$((missing + 1))
+        fi
+    done
 }
 
 # The latest session of a sensor: ended, at the rate expected, and about as
@@ -265,12 +326,16 @@ for ((attempt = 1; ; attempt++)); do
     records="$(as_root "$BBD files --uid $uid --hours 1 --limit 2000")"
     sessions="$(as_root "$BBD sensors --uid $uid --hours 1" || true)"
     screen="$(as_root "$BBD screen --uid $uid --hours 1" || true)"
+    # Nothing of a read that failed is counted: the calls then show as not
+    # recorded, and the query is repeated.
+    history="$(counted_history)" || history=""
     missing=0
     absent=0
     report=""
     say "records for uid $uid:"
     for want in "${REQUIRED[@]}"; do check "$want" yes; done
     for want in "${OPTIONAL[@]}"; do check "$want" no; done
+    check_counted_calls
     say "sensor sessions:"
     for expected in "${SENSOR_SESSIONS[@]}"; do
         read -r sensor high <<<"$expected"
