@@ -343,7 +343,10 @@
     <string name="jail_storage_select_all">Alle auswählen</string>
     <string name="jail_storage_clear_selection">Auswahl aufheben</string>
     <string name="jail_storage_export_note">Exportierte Dateien landen in BigBrother-Ordnern unter Pictures, DCIM, Movies, Music oder Download.</string>
-    <string name="jail_storage_truncated_note">Die ersten %1$d Dateien werden angezeigt. Exportiere oder lösche Dateien, um den Rest zu sehen.</string>
+    <plurals name="jail_storage_truncated_note">
+        <item quantity="one">%1$d Datei wird angezeigt. Exportiere oder lösche Dateien, um den Rest zu sehen.</item>
+        <item quantity="other">Die ersten %1$d Dateien werden angezeigt. Exportiere oder lösche Dateien, um den Rest zu sehen.</item>
+    </plurals>
     <string name="jail_storage_empty_title">Keine gespeicherten Dateien</string>
     <string name="jail_storage_empty_body">Dateien, die diese App während der Isolation speichert, erscheinen hier.</string>
     <string name="jail_storage_export_all_title">Alle Dateien exportieren?</string>

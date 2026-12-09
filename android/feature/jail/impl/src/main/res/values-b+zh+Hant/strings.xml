@@ -324,7 +324,9 @@
     <string name="jail_storage_select_all">全選</string>
     <string name="jail_storage_clear_selection">取消選取</string>
     <string name="jail_storage_export_note">匯出的檔案會儲存到 Pictures、DCIM、Movies、Music 或 Download 下的 BigBrother 資料夾中。</string>
-    <string name="jail_storage_truncated_note">僅顯示前 %1$d 個檔案，匯出或刪除後可查看其餘檔案。</string>
+    <plurals name="jail_storage_truncated_note">
+        <item quantity="other">僅顯示前 %1$d 個檔案，匯出或刪除後可查看其餘檔案。</item>
+    </plurals>
     <string name="jail_storage_empty_title">尚無已儲存的檔案</string>
     <string name="jail_storage_empty_body">應用程式在隔離期間儲存的檔案會顯示在這裡。</string>
     <string name="jail_storage_export_all_title">匯出全部檔案？</string>

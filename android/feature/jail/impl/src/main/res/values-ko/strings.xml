@@ -324,7 +324,9 @@
     <string name="jail_storage_select_all">모두 선택</string>
     <string name="jail_storage_clear_selection">선택 해제</string>
     <string name="jail_storage_export_note">내보낸 파일은 Pictures, DCIM, Movies, Music 또는 Download 아래 BigBrother 폴더에 저장됩니다.</string>
-    <string name="jail_storage_truncated_note">처음 %1$d개 파일만 표시됩니다. 나머지를 보려면 파일을 내보내거나 삭제하세요.</string>
+    <plurals name="jail_storage_truncated_note">
+        <item quantity="other">처음 %1$d개 파일만 표시됩니다. 나머지를 보려면 파일을 내보내거나 삭제하세요.</item>
+    </plurals>
     <string name="jail_storage_empty_title">저장된 파일 없음</string>
     <string name="jail_storage_empty_body">격리 중에 이 앱이 저장한 파일이 여기에 표시됩니다.</string>
     <string name="jail_storage_export_all_title">모든 파일을 내보낼까요?</string>

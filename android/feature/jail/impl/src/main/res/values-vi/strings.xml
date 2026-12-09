@@ -324,7 +324,9 @@
     <string name="jail_storage_select_all">Chọn tất cả</string>
     <string name="jail_storage_clear_selection">Bỏ chọn</string>
     <string name="jail_storage_export_note">Tệp đã xuất được lưu vào thư mục BigBrother trong Pictures, DCIM, Movies, Music hoặc Download.</string>
-    <string name="jail_storage_truncated_note">Đang hiển thị %1$d tệp đầu tiên. Xuất hoặc xóa tệp để xem phần còn lại.</string>
+    <plurals name="jail_storage_truncated_note">
+        <item quantity="other">Đang hiển thị %1$d tệp đầu tiên. Xuất hoặc xóa tệp để xem phần còn lại.</item>
+    </plurals>
     <string name="jail_storage_empty_title">Chưa có tệp nào được lưu</string>
     <string name="jail_storage_empty_body">Tệp ứng dụng này lưu trong khi cách ly sẽ hiển thị tại đây.</string>
     <string name="jail_storage_export_all_title">Xuất tất cả tệp?</string>

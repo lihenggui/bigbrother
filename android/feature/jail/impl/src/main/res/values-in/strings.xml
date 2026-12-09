@@ -324,7 +324,9 @@
     <string name="jail_storage_select_all">Pilih semua</string>
     <string name="jail_storage_clear_selection">Batalkan pilihan</string>
     <string name="jail_storage_export_note">File yang diekspor disimpan di folder BigBrother dalam Pictures, DCIM, Movies, Music, atau Download.</string>
-    <string name="jail_storage_truncated_note">Menampilkan %1$d file pertama. Ekspor atau hapus file untuk melihat sisanya.</string>
+    <plurals name="jail_storage_truncated_note">
+        <item quantity="other">Menampilkan %1$d file pertama. Ekspor atau hapus file untuk melihat sisanya.</item>
+    </plurals>
     <string name="jail_storage_empty_title">Tidak ada file tersimpan</string>
     <string name="jail_storage_empty_body">File yang disimpan aplikasi ini saat terisolasi muncul di sini.</string>
     <string name="jail_storage_export_all_title">Ekspor semua file?</string>
