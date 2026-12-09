@@ -171,8 +171,9 @@ Records are stored locally in SQLite and kept for 30 days.
   hardware addresses, serial numbers, the ARP table, other processes, and root
   or emulator checks.
 - **System service requests**: Queries for installed apps, clipboard reads,
-  writes, and change listeners, location, Wi-Fi networks, phone identifiers,
-  accounts, running apps, usage statistics, and `ANDROID_ID`.
+  writes, and change listeners, location, including cell tower updates,
+  Wi-Fi networks, phone and SIM identifiers, accounts, running apps, usage
+  statistics, network usage by app, and `ANDROID_ID`.
 - **Sensors**: Which sensors an app enabled, when and for how long, and the
   requested sampling rate, with rates of 200 Hz and above flagged as high.
 - **Screen**: MediaProjection captures and how long each ran,

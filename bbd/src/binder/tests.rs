@@ -12,15 +12,8 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
+use super::test_parcels::{Listen, string16};
 use super::*;
-
-fn string16(text: &str) -> Vec<u8> {
-    let units: Vec<u16> = text.encode_utf16().collect();
-    let mut bytes = (units.len() as i32).to_le_bytes().to_vec();
-    bytes.extend(units.iter().flat_map(|u| u.to_le_bytes()));
-    bytes.extend([0, 0]);
-    bytes
-}
 
 const CATALOG: &str = "android.content.pm.IPackageManager\t3\tgetPackageInfo\n\
     android.content.pm.IPackageManager\t70\tgetInstalledPackages\n\
@@ -320,47 +313,90 @@ fn topic_follows_the_method_and_the_package_asked_about() {
     assert_eq!(topic_of("exec:su"), None);
     // Everything watched has a topic.
     for (interface, groups) in WATCHED.iter().filter(|(name, _)| *name != CONTENT_PROVIDER) {
-        for method in groups.iter().flat_map(|(_, methods)| methods.iter()) {
+        for method in groups.iter().flat_map(|(_, _, methods)| methods.iter()) {
             assert!(topic_of(&format!("{SCHEME}{interface}/{method}")).is_some());
         }
     }
 }
 
 #[test]
-fn calls_are_read_from_their_arguments() {
-    let args = |values: &[&[u8]]| values.concat();
-    let enable = args(&[
-        &7i32.to_le_bytes(),
-        &1i32.to_le_bytes(),
-        &20_000_000i64.to_le_bytes(),
-        &0i64.to_le_bytes(),
-        &0i32.to_le_bytes(),
-    ]);
+fn listening_for_cell_towers_is_recorded_as_location() {
+    let registry = "com.android.internal.telephony.ITelephonyRegistry";
+    let catalog = Catalog::parse(&format!("{registry}\t12\tlistenWithEventList\n"));
+    let id = interfaces().position(|name| name == registry).unwrap() as u32;
+    let listen = |events: &[i32]| {
+        let args = Listen {
+            events,
+            ..Listen::default()
+        }
+        .args();
+        catalog.subject(id, 12, &args, &[10100], &[])
+    };
+    let subject = listen(&[11]).unwrap();
+    assert_eq!(subject, format!("binder:{registry}/listenWithEventList"));
+    assert_eq!(topic_of(&subject), Some(topic::LOCATION));
+    assert_eq!(listen(&[6]), None);
+}
+
+#[test]
+fn sim_details_and_other_apps_traffic_have_their_topics() {
+    let topic = |call: &str| topic_of(&format!("{SCHEME}{call}"));
+    for call in [
+        "com.android.internal.telephony.ISub/getActiveSubscriptionInfoList",
+        "com.android.internal.telephony.ISub/getPhoneNumber",
+        "com.android.internal.telephony.ITelephony/getUiccSlotsInfo",
+    ] {
+        assert_eq!(topic(call), Some(topic::PHONE_IDENTITY), "{call}");
+    }
+    for method in ["getSummaryForAllUid", "getHistoryIntervalForUid"] {
+        assert_eq!(
+            topic(&format!("android.net.INetworkStatsSession/{method}")),
+            Some(topic::USAGE_STATS)
+        );
+    }
+    // What the framework asks in every app.
     assert_eq!(
-        decode_sensor_request(ENABLE_DISABLE, &enable),
-        Some(SensorRequest::Enable {
-            handle: 7,
-            period_ns: 20_000_000
-        })
+        topic("com.android.internal.telephony.ISub/getDefaultSubId"),
+        None
     );
-    let disable = args(&[&7i32.to_le_bytes(), &0i32.to_le_bytes(), &[0; 20]]);
-    assert_eq!(
-        decode_sensor_request(ENABLE_DISABLE, &disable),
-        Some(SensorRequest::Disable { handle: 7 })
-    );
-    let rate = args(&[&(-2i32).to_le_bytes(), &5_000_000i64.to_le_bytes()]);
-    assert_eq!(
-        decode_sensor_request(SET_EVENT_RATE, &rate),
-        Some(SensorRequest::Rate {
-            handle: -2,
-            period_ns: 5_000_000
-        })
-    );
-    assert_eq!(
-        decode_sensor_request(DESTROY, &[]),
-        Some(SensorRequest::Close)
-    );
-    // Too short to hold the period.
-    assert_eq!(decode_sensor_request(ENABLE_DISABLE, &enable[..12]), None);
-    assert_eq!(decode_sensor_request("flush", &enable), None);
+}
+
+#[test]
+fn a_query_of_another_apps_traffic_history_is_kept_but_not_of_its_own() {
+    let session = "android.net.INetworkStatsSession";
+    let catalog = Catalog::parse(&format!(
+        "{session}\t8\tgetHistoryForUid\n{session}\t9\tgetHistoryIntervalForUid\n"
+    ));
+    let id = interfaces().position(|name| name == session).unwrap() as u32;
+    // A network template of some length, the uid, the set, the tag and the
+    // fields, and for an interval its start and end.
+    let history = |code: u32, uid: u32| {
+        let mut args = 1i32.to_le_bytes().to_vec();
+        args.extend([0x5a; 44]);
+        args.extend(uid.to_le_bytes());
+        args.extend([0; 12]);
+        if code == 9 {
+            args.extend([0; 16]);
+        }
+        catalog.subject(id, code, &args, &[10100], &[])
+    };
+    for code in [8, 9] {
+        assert_eq!(history(code, 10100), None);
+        assert!(history(code, 10200).is_some());
+    }
+}
+
+#[test]
+fn fixed_codes_have_the_rules_of_their_watched_methods() {
+    for (interface, method, _, rule) in FIXED {
+        let id = WATCHED
+            .iter()
+            .position(|(name, _)| name == interface)
+            .unwrap();
+        match watched_method(id, method) {
+            Some((_, watched)) => assert_eq!(watched, *rule, "{interface}/{method}"),
+            // Followed only to keep track of a sensor, and never stored.
+            None => assert_eq!(*method, SET_EVENT_RATE),
+        }
+    }
 }

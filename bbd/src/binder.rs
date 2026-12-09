@@ -44,6 +44,8 @@ use bb_common::{
 
 use crate::topic;
 
+mod arguments;
+
 /// The sensor connection's interface.
 pub const CONNECTION: &str = "android.gui.SensorEventConnection";
 /// `enableDisable(handle, enabled, samplingPeriodNs, maxBatchReportLatencyNs, reservedFlags)`.
@@ -77,65 +79,79 @@ pub enum SensorRequest {
     Close,
 }
 
-/// The request in a call to `method`, from its arguments: 32-bit and 64-bit
-/// little-endian integers, one after the other. `None` if they can't be
-/// read.
-fn decode_sensor_request(method: &str, args: &[u8]) -> Option<SensorRequest> {
-    let int = |at: usize| Some(i32::from_le_bytes(args.get(at..at + 4)?.try_into().ok()?));
-    let long = |at: usize| Some(i64::from_le_bytes(args.get(at..at + 8)?.try_into().ok()?));
-    match method {
-        ENABLE_DISABLE => {
-            let handle = int(0)?;
-            if int(4)? == 0 {
-                return Some(SensorRequest::Disable { handle });
-            }
-            Some(SensorRequest::Enable {
-                handle,
-                period_ns: long(8)?.max(0),
-            })
-        }
-        SET_EVENT_RATE => Some(SensorRequest::Rate {
-            handle: int(0)?,
-            period_ns: long(4)?.max(0),
-        }),
-        DESTROY => Some(SensorRequest::Close),
-        _ => None,
-    }
-}
-
 /// Prefix of a stored call.
 pub const SCHEME: &str = "binder:";
 
-/// A topic and the methods that fall under it.
-type TopicMethods = (&'static str, &'static [&'static str]);
+/// What a watched call's arguments decide about what is stored of it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Rule {
+    /// Stored as it is.
+    Plain,
+    /// The first argument is a uid. The framework asks these about the
+    /// app's own uid on its behalf; only questions about others are kept.
+    AboutUid,
+    /// As `AboutUid`, for a uid that comes after arguments of a size that
+    /// varies and is followed by this many bytes of fixed-size ones.
+    AboutUidFromEnd(usize),
+    /// The first argument is the name of the package asked about. The name
+    /// is stored with the call; a call about the caller itself is dropped,
+    /// since every app looks itself up as a matter of course, and so are
+    /// `FRAMEWORK_LOOKUPS`.
+    AboutPackage,
+    /// Stored only as the read of a setting that identifies the device; see
+    /// `CONTENT_PROVIDER`.
+    SettingRead,
+    /// A call to a sensor connection, which `sensors` keeps track of
+    /// instead of it being stored as it is; see `Catalog::sensor_request`.
+    Sensor,
+    /// A request to be told of changes in the telephony state, stored only
+    /// when it asks for the cell towers around the device.
+    CellLocationEvents,
+}
 
-/// (interface, [(topic, methods)]). Method names from several Android
+/// A topic, the rule for its methods' arguments, and the methods.
+type MethodGroup = (&'static str, Rule, &'static [&'static str]);
+
+/// (interface, [(topic, rule, methods)]). Method names from several Android
 /// versions are listed side by side; each device has some of them.
-const WATCHED: &[(&str, &[TopicMethods])] = &[
+const WATCHED: &[(&str, &[MethodGroup])] = &[
     (
         "android.content.pm.IPackageManager",
-        &[(
-            topic::INSTALLED_APPS,
-            &[
-                "getInstalledPackages",
-                "getInstalledApplications",
-                "getPackagesHoldingPermissions",
-                "getPackagesForUid",
-                "getNameForUid",
-                "getPackageInfo",
-                "getApplicationInfo",
-                "getInstallerPackageName",
-                "getInstallSourceInfo",
-                "getPackageUid",
-                "isPackageAvailable",
-            ],
-        )],
+        &[
+            (
+                topic::INSTALLED_APPS,
+                Rule::Plain,
+                &[
+                    "getInstalledPackages",
+                    "getInstalledApplications",
+                    "getPackagesHoldingPermissions",
+                ],
+            ),
+            (
+                topic::INSTALLED_APPS,
+                Rule::AboutUid,
+                &["getPackagesForUid", "getNameForUid"],
+            ),
+            (
+                topic::INSTALLED_APPS,
+                Rule::AboutPackage,
+                &[
+                    "getPackageInfo",
+                    "getApplicationInfo",
+                    "getInstallerPackageName",
+                    "getInstallSourceInfo",
+                    "getPackageUid",
+                    "isPackageAvailable",
+                ],
+            ),
+        ],
     ),
     // Reads, listening for changes and writes are told apart by the app.
     (
         "android.content.IClipboard",
         &[(
             topic::CLIPBOARD,
+            Rule::Plain,
             &[
                 "getPrimaryClip",
                 "addPrimaryClipChangedListener",
@@ -149,6 +165,7 @@ const WATCHED: &[(&str, &[TopicMethods])] = &[
         "android.location.ILocationManager",
         &[(
             topic::LOCATION,
+            Rule::Plain,
             &[
                 "getLastLocation",
                 "getCurrentLocation",
@@ -163,6 +180,7 @@ const WATCHED: &[(&str, &[TopicMethods])] = &[
         "android.net.wifi.IWifiManager",
         &[(
             topic::WIFI_INFO,
+            Rule::Plain,
             &[
                 "getScanResults",
                 "getConnectionInfo",
@@ -175,6 +193,7 @@ const WATCHED: &[(&str, &[TopicMethods])] = &[
         "com.android.internal.telephony.IPhoneSubInfo",
         &[(
             topic::PHONE_IDENTITY,
+            Rule::Plain,
             &[
                 "getDeviceId",
                 "getDeviceIdForPhone",
@@ -196,17 +215,21 @@ const WATCHED: &[(&str, &[TopicMethods])] = &[
         &[
             (
                 topic::PHONE_IDENTITY,
+                Rule::Plain,
                 &[
                     "getDeviceId",
                     "getDeviceIdWithFeature",
                     "getImeiForSlot",
                     "getMeidForSlot",
                     "getLine1NumberForDisplay",
+                    "getUiccCardsInfo",
+                    "getUiccSlotsInfo",
                 ],
             ),
             // The cell towers in range locate the device.
             (
                 topic::LOCATION,
+                Rule::Plain,
                 &[
                     "getAllCellInfo",
                     "getCellLocation",
@@ -220,6 +243,7 @@ const WATCHED: &[(&str, &[TopicMethods])] = &[
         "android.accounts.IAccountManager",
         &[(
             topic::ACCOUNTS,
+            Rule::Plain,
             &[
                 "getAccounts",
                 "getAccountsAsUser",
@@ -234,6 +258,7 @@ const WATCHED: &[(&str, &[TopicMethods])] = &[
         "android.app.IActivityManager",
         &[(
             topic::RUNNING_APPS,
+            Rule::Plain,
             &[
                 "getRunningAppProcesses",
                 "getServices",
@@ -244,12 +269,17 @@ const WATCHED: &[(&str, &[TopicMethods])] = &[
     ),
     (
         "android.app.IActivityTaskManager",
-        &[(topic::RUNNING_APPS, &["getTasks", "getRecentTasks"])],
+        &[(
+            topic::RUNNING_APPS,
+            Rule::Plain,
+            &["getTasks", "getRecentTasks"],
+        )],
     ),
     (
         "android.app.usage.IUsageStatsManager",
         &[(
             topic::USAGE_STATS,
+            Rule::Plain,
             &["queryUsageStats", "queryEvents", "queryConfigurationStats"],
         )],
     ),
@@ -257,23 +287,35 @@ const WATCHED: &[(&str, &[TopicMethods])] = &[
         "com.android.internal.view.IInputMethodManager",
         &[(
             topic::ENABLED_SERVICES,
+            Rule::Plain,
             &["getEnabledInputMethodList", "getInputMethodList"],
         )],
     ),
     (
         "android.gui.SensorServer",
-        &[(topic::SENSORS, &["createSensorEventConnection"])],
+        &[(
+            topic::SENSORS,
+            Rule::Plain,
+            &["createSensorEventConnection"],
+        )],
     ),
     // Never stored as it is; see `sensors`. Only turning a sensor on is
     // stored as a call; turning it off and the connection's other methods
     // end what `sensors` keeps of it.
-    (CONNECTION, &[(topic::SENSORS, &[ENABLE_DISABLE])]),
+    (
+        CONNECTION,
+        &[(topic::SENSORS, Rule::Sensor, &[ENABLE_DISABLE])],
+    ),
     // Never stored under this name; see `CONTENT_PROVIDER`.
-    (CONTENT_PROVIDER, &[(topic::ANDROID_ID, &["CALL"])]),
+    (
+        CONTENT_PROVIDER,
+        &[(topic::ANDROID_ID, Rule::SettingRead, &["CALL"])],
+    ),
     (
         "android.view.accessibility.IAccessibilityManager",
         &[(
             topic::ENABLED_SERVICES,
+            Rule::Plain,
             &[
                 "getEnabledAccessibilityServiceList",
                 "getInstalledAccessibilityServiceList",
@@ -287,6 +329,7 @@ const WATCHED: &[(&str, &[TopicMethods])] = &[
         "android.accessibilityservice.IAccessibilityServiceConnection",
         &[(
             topic::SCREEN_CAPTURE,
+            Rule::Plain,
             &["takeScreenshot", "takeScreenshotOfWindow"],
         )],
     ),
@@ -295,40 +338,109 @@ const WATCHED: &[(&str, &[TopicMethods])] = &[
     // capture lasted is kept by `screen`.
     (
         "android.media.projection.IMediaProjection",
-        &[(topic::SCREEN_CAPTURE, &["start"])],
+        &[(topic::SCREEN_CAPTURE, Rule::Plain, &["start"])],
     ),
     // A display of the app's own. How long it was there is kept by `screen`.
     (
         "android.hardware.display.IDisplayManager",
-        &[(topic::VIRTUAL_DISPLAY, &["createVirtualDisplay"])],
+        &[(
+            topic::VIRTUAL_DISPLAY,
+            Rule::Plain,
+            &["createVirtualDisplay"],
+        )],
+    ),
+    // SIM cards' details, which hold the ICCID and the phone number.
+    (
+        "com.android.internal.telephony.ISub",
+        &[(
+            topic::PHONE_IDENTITY,
+            Rule::Plain,
+            &[
+                "getAllSubInfoList",
+                "getActiveSubscriptionInfo",
+                "getActiveSubscriptionInfoForIccId",
+                "getActiveSubscriptionInfoForSimSlotIndex",
+                "getActiveSubscriptionInfoList",
+                "getAccessibleSubscriptionInfoList",
+                "getAvailableSubscriptionInfoList",
+                "getOpportunisticSubscriptions",
+                "getSubscriptionsInGroup",
+                "getSubscriptionInfoListAssociatedWithUser",
+                "getPhoneNumber",
+                "getPhoneNumberFromFirstAvailableSource",
+            ],
+        )],
+    ),
+    // Most apps listen here for calls or for the signal; only listening
+    // for the cell towers, which follow the device around, is recorded.
+    (
+        "com.android.internal.telephony.ITelephonyRegistry",
+        &[(
+            topic::LOCATION,
+            Rule::CellLocationEvents,
+            &["listenWithEventList"],
+        )],
+    ),
+    // How much each app sent and received, which Android hands out under
+    // the same access as usage statistics.
+    (
+        "android.net.INetworkStatsSession",
+        &[
+            (
+                topic::USAGE_STATS,
+                Rule::Plain,
+                &[
+                    "getSummaryForAllUid",
+                    "getTaggedSummaryForAllUid",
+                    "getRelevantUids",
+                ],
+            ),
+            // One uid's history, which apps also ask of their own: after
+            // the network template, the uid, then the set, the tag and the
+            // fields, and for an interval its start and end.
+            (
+                topic::USAGE_STATS,
+                Rule::AboutUidFromEnd(3 * 4),
+                &["getHistoryForUid"],
+            ),
+            (
+                topic::USAGE_STATS,
+                Rule::AboutUidFromEnd(3 * 4 + 2 * 8),
+                &["getHistoryIntervalForUid"],
+            ),
+        ],
     ),
 ];
 
 /// Interfaces written in C++, which the device can't be asked about: their
 /// codes are taken from the Android sources, where these have not moved
-/// since the interface was introduced. (interface, method, code).
-const FIXED: &[(&str, &str, u32)] = &[
+/// since the interface was introduced. (interface, method, code, rule).
+const FIXED: &[(&str, &str, u32, Rule)] = &[
     // The first step of listening to any sensor
     // (frameworks/native/libs/sensor/ISensorServer.cpp).
-    ("android.gui.SensorServer", "createSensorEventConnection", 2),
+    (
+        "android.gui.SensorServer",
+        "createSensorEventConnection",
+        2,
+        Rule::Plain,
+    ),
     // frameworks/native/libs/sensor/ISensorEventConnection.cpp, the same
     // from Android 11 to 16.
-    (CONNECTION, ENABLE_DISABLE, 2),
-    (CONNECTION, SET_EVENT_RATE, 3),
+    (CONNECTION, ENABLE_DISABLE, 2, Rule::Sensor),
+    (CONNECTION, SET_EVENT_RATE, 3, Rule::Sensor),
 ];
 
 /// The one call watched although it carries no interface name: closing a
 /// sensor connection sends an empty parcel. The kernel side reports such
 /// calls by code alone (`BINDER_UNNAMED_KEY`), and `sensors` keeps only
 /// those that went to a connection it knows.
-const UNNAMED: (&str, &str, u32) = (CONNECTION, DESTROY, 6);
+const UNNAMED: (&str, &str, u32, Rule) = (CONNECTION, DESTROY, 6, Rule::Sensor);
 
 /// Every content provider is called through this one interface; what is
 /// wanted from it is the reads of system settings, which go to the settings
 /// provider as `call("GET_<table>", "<name>")`. Its codes are constants of
 /// the interface itself, which the catalog program prints by their name.
 const CONTENT_PROVIDER: &str = "android.content.IContentProvider";
-const SETTINGS_AUTHORITY: &str = "settings";
 
 /// Prefix of a stored settings read.
 pub const SETTING_SCHEME: &str = "setting:";
@@ -339,18 +451,6 @@ const SETTINGS: &[(&str, &str, &str)] = &[
     ("secure", "bluetooth_name", topic::DEVICE_NAME),
     ("secure", "bluetooth_address", topic::MAC_ADDRESS),
     ("global", "device_name", topic::DEVICE_NAME),
-];
-
-/// Methods whose first argument is the name of the package asked about. The
-/// name is stored with the call; a call about the caller itself is dropped,
-/// since every app looks itself up as a matter of course.
-const ABOUT_A_PACKAGE: &[&str] = &[
-    "getPackageInfo",
-    "getApplicationInfo",
-    "getInstallerPackageName",
-    "getInstallSourceInfo",
-    "getPackageUid",
-    "isPackageAvailable",
 ];
 
 /// Packages the framework itself looks up inside every app's process: the
@@ -428,10 +528,6 @@ pub fn mark_absent(subject: &str) -> Option<String> {
     Some(format!("{call}#{ABSENT}{package}"))
 }
 
-/// Methods whose first argument is a uid. The framework asks these about
-/// the app's own uid on its behalf; only questions about others are kept.
-const ABOUT_A_UID: &[&str] = &["getPackagesForUid", "getNameForUid"];
-
 /// The interfaces to ask the device about.
 pub fn interfaces() -> impl Iterator<Item = &'static str> {
     WATCHED.iter().map(|(interface, _)| *interface)
@@ -441,8 +537,19 @@ fn topic_of_method(interface: &str, method: &str) -> Option<&'static str> {
     let (_, groups) = WATCHED.iter().find(|(name, _)| *name == interface)?;
     groups
         .iter()
-        .find(|(_, methods)| methods.contains(&method))
-        .map(|(topic, _)| *topic)
+        .find(|(_, _, methods)| methods.contains(&method))
+        .map(|(topic, ..)| *topic)
+}
+
+/// The static spelling of the watched method `method` of `WATCHED[id]`, and
+/// its rule. `None` if the method is not watched.
+fn watched_method(id: usize, method: &str) -> Option<(&'static str, Rule)> {
+    WATCHED.get(id)?.1.iter().find_map(|(_, rule, methods)| {
+        methods
+            .iter()
+            .find(|name| **name == method)
+            .map(|name| (*name, *rule))
+    })
 }
 
 /// What a stored call reveals. `None` if `subject` is not a watched call.
@@ -498,8 +605,8 @@ pub fn key(interface: &str) -> Option<BinderKey> {
 /// The watched methods this device has, by transaction code.
 #[derive(Default)]
 pub struct Catalog {
-    /// (index into `WATCHED`, code) -> method name.
-    methods: HashMap<(u32, u32), &'static str>,
+    /// (index into `WATCHED`, code) -> method name and rule.
+    methods: HashMap<(u32, u32), (&'static str, Rule)>,
     /// The one call watched by code alone, if its interface is watched:
     /// (index into `WATCHED`, code).
     unnamed: Option<(u32, u32)>,
@@ -525,31 +632,25 @@ impl Catalog {
             let Ok(code) = code.parse::<u32>() else {
                 continue;
             };
-            // The static spelling of the name, and only watched methods.
-            let name = WATCHED[id]
-                .1
-                .iter()
-                .flat_map(|(_, methods)| methods.iter())
-                .find(|name| **name == method);
-            if let Some(name) = name
+            if let Some(watched) = watched_method(id, method)
                 && code < BINDER_CODES
             {
-                methods.insert((id as u32, code), *name);
+                methods.insert((id as u32, code), watched);
             }
         }
         let reflected = methods.len();
-        for (interface, method, code) in FIXED {
+        for (interface, method, code, rule) in FIXED {
             if let Some(id) = WATCHED.iter().position(|(name, _)| name == interface) {
-                methods.insert((id as u32, *code), *method);
+                methods.insert((id as u32, *code), (*method, *rule));
             }
         }
-        let (interface, method, code) = UNNAMED;
+        let (interface, method, code, rule) = UNNAMED;
         let unnamed = WATCHED
             .iter()
             .position(|(name, _)| *name == interface)
             .map(|id| (id as u32, code));
         if let Some(key) = unnamed {
-            methods.insert(key, method);
+            methods.insert(key, (method, rule));
         }
         Self {
             methods,
@@ -591,11 +692,11 @@ impl Catalog {
     /// than it being stored as it is. `None` for any other call, or one whose
     /// arguments can't be read.
     pub fn sensor_request(&self, interface: u32, code: u32, args: &[u8]) -> Option<SensorRequest> {
-        let method = self.methods.get(&(interface, code))?;
-        if WATCHED.get(interface as usize)?.0 != CONNECTION {
+        let &(method, rule) = self.methods.get(&(interface, code))?;
+        if rule != Rule::Sensor {
             return None;
         }
-        decode_sensor_request(method, args)
+        arguments::sensor_request(method, args)
     }
 
     /// What to store for a call reported by the kernel side. `args` is the
@@ -611,32 +712,42 @@ impl Catalog {
         own_uids: &[u32],
         own_packages: &[String],
     ) -> Option<String> {
-        let method = self.methods.get(&(interface, code))?;
+        let &(method, rule) = self.methods.get(&(interface, code))?;
         let name = WATCHED.get(interface as usize)?.0;
-        if name == CONTENT_PROVIDER {
-            return setting_read(args);
-        }
-        if name == CONNECTION {
-            return None;
-        }
-        let mut subject = format!("{SCHEME}{name}/{method}");
-        if ABOUT_A_UID.contains(method)
-            && let Some(asked) = args.first_chunk::<4>()
-            && own_uids.contains(&u32::from_le_bytes(*asked))
-        {
-            return None;
-        }
-        if ABOUT_A_PACKAGE.contains(method)
-            && let Some(package) = package_argument(args)
-        {
-            if own_packages.contains(&package) || FRAMEWORK_LOOKUPS.contains(&package.as_str()) {
-                return None;
+        let call = || format!("{SCHEME}{name}/{method}");
+        match rule {
+            Rule::Plain => Some(call()),
+            Rule::AboutUid => not_about_own_uid(arguments::uid_argument(args), own_uids).then(call),
+            Rule::AboutUidFromEnd(after) => {
+                let asked = arguments::trailing_uid_argument(args, after);
+                not_about_own_uid(asked, own_uids).then(call)
             }
-            subject.push('#');
-            subject.push_str(&package);
+            Rule::AboutPackage => about_a_package(call(), args, own_packages),
+            Rule::SettingRead => arguments::setting_read(args),
+            Rule::Sensor => None,
+            Rule::CellLocationEvents => arguments::listens_to_cell_location(args).then(call),
         }
-        Some(subject)
     }
+}
+
+/// Whether a call about the uid `asked` is kept: unless it is one of the
+/// caller's own. A uid that can't be read may be another app's.
+fn not_about_own_uid(asked: Option<u32>, own_uids: &[u32]) -> bool {
+    !asked.is_some_and(|uid| own_uids.contains(&uid))
+}
+
+/// `call` with the package it asked about, or as it is if the name can't
+/// be read. `None` for the caller itself and for `FRAMEWORK_LOOKUPS`.
+fn about_a_package(mut call: String, args: &[u8], own_packages: &[String]) -> Option<String> {
+    let Some(package) = arguments::package_argument(args) else {
+        return Some(call);
+    };
+    if own_packages.contains(&package) || FRAMEWORK_LOOKUPS.contains(&package.as_str()) {
+        return None;
+    }
+    call.push('#');
+    call.push_str(&package);
+    Some(call)
 }
 
 /// A map value for the interface `id`, with no code watched yet.
@@ -659,54 +770,6 @@ fn map_value(id: u32, wake: bool) -> BinderValue {
     value
 }
 
-/// The device-identifying setting a provider call reads, if that is what it
-/// is. The call's arguments are the caller's identity (of a length that
-/// varies), then the provider's authority, the method and its argument as
-/// strings. Rather than depend on the layout of the first, the three strings
-/// are looked for.
-fn setting_read(args: &[u8]) -> Option<String> {
-    if !contains_string(args, SETTINGS_AUTHORITY) {
-        return None;
-    }
-    SETTINGS
-        .iter()
-        .find(|(table, name, _)| {
-            contains_string(args, &format!("GET_{table}")) && contains_string(args, name)
-        })
-        .map(|(table, name, _)| format!("{SETTING_SCHEME}{table}/{name}"))
-}
-
-/// Whether `bytes` holds `text` as a whole parcel string: its length in
-/// UTF-16 code units, the units, and a terminator.
-fn contains_string(bytes: &[u8], text: &str) -> bool {
-    let units: Vec<u16> = text.encode_utf16().collect();
-    let mut needle = (units.len() as i32).to_le_bytes().to_vec();
-    needle.extend(units.iter().flat_map(|unit| unit.to_le_bytes()));
-    needle.extend([0, 0]);
-    bytes.windows(needle.len()).any(|window| window == needle)
-}
-
-/// A package name written to a parcel as a string: a 32-bit length in UTF-16
-/// code units, then the units. `None` if the bytes don't hold one.
-fn package_argument(args: &[u8]) -> Option<String> {
-    const MAX_CHARS: usize = 255;
-    let len = i32::from_le_bytes(args.get(..4)?.try_into().ok()?);
-    let len = usize::try_from(len)
-        .ok()
-        .filter(|l| (1..=MAX_CHARS).contains(l))?;
-    let units: Vec<u16> = args
-        .get(4..4 + len * 2)?
-        .as_chunks::<2>()
-        .0
-        .iter()
-        .map(|pair| u16::from_le_bytes(*pair))
-        .collect();
-    let name = String::from_utf16(&units).ok()?;
-    name.bytes()
-        .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'_')
-        .then_some(name)
-}
-
 // ---- asking the device ------------------------------------------------------
 
 /// Read the device's transaction codes through the shared framework helper.
@@ -722,5 +785,7 @@ pub async fn load(
     Ok(catalog)
 }
 
+#[cfg(test)]
+mod test_parcels;
 #[cfg(test)]
 mod tests;
