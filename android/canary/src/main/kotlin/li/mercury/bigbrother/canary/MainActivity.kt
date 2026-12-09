@@ -62,6 +62,9 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import kotlin.concurrent.thread
 
+/** The tag of what the canary reports, which the check scripts read from the log. */
+internal const val LOG_TAG = "BigBrotherCanary"
+
 /**
  * Does, once each, the things Big Brother is meant to notice.
  *
@@ -79,6 +82,7 @@ class MainActivity : Activity() {
 
     private var started = false
     private val observations = mutableListOf<String>()
+    private val screen = ScreenProbes(this)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -107,6 +111,10 @@ class MainActivity : Activity() {
     @Deprecated("The probes need nothing newer.")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == ScreenProbes.REQUEST) {
+            screen.onConsent(resultCode, data)
+            return
+        }
         val uri = data?.data
         if (requestCode == PICK && uri != null) {
             contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -182,6 +190,11 @@ class MainActivity : Activity() {
             sensors.unregisterListener(accelerometer)
             sensors.unregisterListener(gyroscope)
         }
+
+        // The screen.
+        probe("run screencap") { run("screencap", "-p", File(cacheDir, "screen.png").path) }
+        probe("show a display of its own for ${ScreenProbes.OWN_DISPLAY_MS / 1000} s") { screen.showOwnDisplay() }
+        probe("capture the screen for ${ScreenProbes.CAPTURE_MS / 1000} s") { screen.capture() }
 
         // Personal data.
         probe("query contacts") {
@@ -296,7 +309,7 @@ class MainActivity : Activity() {
     }
 
     private fun report(line: String) {
-        Log.i(TAG, line)
+        Log.i(LOG_TAG, line)
         runOnUiThread { output.append(line + "\n") }
     }
 
@@ -310,7 +323,6 @@ class MainActivity : Activity() {
     }
 
     private companion object {
-        const val TAG = "BigBrotherCanary"
         const val CONNECT_TIMEOUT_MS = 500
 
         /** Set by `scripts/check-sandbox.sh` to have a file picked rather than the probes run. */
