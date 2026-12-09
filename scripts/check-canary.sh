@@ -48,7 +48,9 @@ REQUIRED=(
     "net://239.255.255.250:1900"
     "netlink:route/"
     "binder:android.content.pm.IPackageManager/getInstalledPackages"
-    "binder:android.content.pm.IPackageManager/getPackageInfo#com.android.vending"
+    "binder:android.content.pm.IPackageManager/getPackageInfo#com.android.settings\""
+    # Marked as a question about an app that is not installed.
+    "binder:android.content.pm.IPackageManager/getPackageInfo#!com.example.absent\""
     "binder:android.content.IClipboard/addPrimaryClipChangedListener"
     "binder:android.content.IClipboard/setPrimaryClip\""
     "binder:android.content.IClipboard/getPrimaryClip"
