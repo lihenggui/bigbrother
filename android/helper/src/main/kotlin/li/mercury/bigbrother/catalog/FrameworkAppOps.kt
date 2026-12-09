@@ -67,7 +67,10 @@ internal object Framework : AppOpsSystem {
         val binder = systemService("user") ?: error("no user service")
         Class.forName("android.os.IUserManager\$Stub").getMethod("asInterface", IBinder::class.java).invoke(null, binder)!!
     }
-    private val users by lazy { Class.forName("android.os.IUserManager").getMethod("getUsers", BOOLEAN, BOOLEAN, BOOLEAN) }
+    private val users by lazy {
+        val type = Class.forName("android.os.IUserManager")
+        type.optionalMethod("getUsers", BOOLEAN, BOOLEAN, BOOLEAN) ?: type.getMethod("getUsers", BOOLEAN)
+    }
     private val userId by lazy { Class.forName("android.content.pm.UserInfo").getField("id") }
 
     override lateinit var ops: List<GuardedOp>
@@ -135,6 +138,17 @@ internal object Framework : AppOpsSystem {
         return Class.forName("android.content.pm.IPackageManager\$Stub")
             .getMethod("asInterface", IBinder::class.java)
             .invoke(null, binder)!!
+    }
+
+    fun userIds(includeIncomplete: Boolean): List<Int> {
+        val exclude = !includeIncomplete
+        // Android 17 took the partial and pre-created filters out of this call.
+        val rows = if (users.parameterCount == 1) {
+            users.call(userManager, exclude)
+        } else {
+            users.call(userManager, exclude, exclude, exclude)
+        }
+        return (rows as List<*>).map { userId.getInt(it) }
     }
 
     /**
@@ -206,7 +220,7 @@ internal object Framework : AppOpsSystem {
     override fun canChangeAllFilesAccess(uid: Int): Boolean = runCatching {
         val user = userOf(uid)
         // The running-user list leaves out stopping profiles whose processes may still be alive.
-        val profiles = (users.call(userManager, false, false, false) as List<*>).map { userId.getInt(it) }
+        val profiles = userIds(includeIncomplete = true)
         user in profiles && profiles.all { other ->
             other == user || uidProcessState.call(activityManager, uidInUser(uid, other), "root") == nonexistentProcessState
         }
