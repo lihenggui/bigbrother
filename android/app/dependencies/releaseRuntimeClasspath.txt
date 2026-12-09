@@ -189,8 +189,8 @@ org.jetbrains.compose.ui:ui-unit:1.12.0
 org.jetbrains.compose.ui:ui-util-android:1.12.0
 org.jetbrains.compose.ui:ui-util:1.12.0
 org.jetbrains.compose.ui:ui:1.12.0
-org.jetbrains.kotlin:kotlin-stdlib-common:2.4.21
-org.jetbrains.kotlin:kotlin-stdlib:2.4.21
+org.jetbrains.kotlin:kotlin-stdlib-common:2.5.0
+org.jetbrains.kotlin:kotlin-stdlib:2.5.0
 org.jetbrains.kotlinx:atomicfu-jvm:0.28.0
 org.jetbrains.kotlinx:atomicfu:0.28.0
 org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0
