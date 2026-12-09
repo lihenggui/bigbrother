@@ -157,7 +157,9 @@ class MainActivity : Activity() {
 
         // System services.
         probe("list installed apps") { packageManager.getInstalledPackages(0).size }
-        probe("look for one app") { packageManager.getPackageInfo("com.android.vending", 0).versionName }
+        // One app every device has and one none has, whatever apps the image comes with.
+        probe("look for an installed app") { packageManager.getPackageInfo("com.android.settings", 0).versionName }
+        probe("look for an app that is not installed") { packageManager.getPackageInfo("com.example.absent", 0) }
         val clipboard = getSystemService(ClipboardManager::class.java)
         val clipListener = ClipboardManager.OnPrimaryClipChangedListener { }
         probe("listen to the clipboard") { clipboard.addPrimaryClipChangedListener(clipListener) }
