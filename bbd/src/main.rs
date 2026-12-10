@@ -210,6 +210,13 @@ enum Command {
     /// Stop the module processes before an update or removal.
     #[command(hide = true)]
     ModuleStop { module: PathBuf },
+    /// Write files or directories through to the disk. Toybox's sync can
+    /// only write every filesystem.
+    #[command(hide = true)]
+    ModuleSync {
+        #[arg(required = true)]
+        paths: Vec<PathBuf>,
+    },
     /// Publish a fully prepared module directory with one filesystem operation.
     #[command(hide = true)]
     ModuleExchange { staged: PathBuf, installed: PathBuf },
@@ -588,6 +595,7 @@ impl Command {
             | Command::Sandbox { .. }
             | Command::ModuleCheckDb
             | Command::ModuleStop { .. }
+            | Command::ModuleSync { .. }
             | Command::ModuleExchange { .. }
             | Command::SandboxRestoreLines
             | Command::SandboxDetachCovers
@@ -668,6 +676,7 @@ fn main() -> anyhow::Result<()> {
         Command::Sandbox { json, command } => sandbox_command(&cli.db, command, json),
         Command::Net { json, command } => net_command(&cli.db, command, json),
         Command::ModuleStop { module } => lifecycle::stop(&module),
+        Command::ModuleSync { paths } => lifecycle::sync(&paths),
         Command::ModuleExchange { staged, installed } => exchange_module(&staged, &installed),
         Command::SandboxRestoreLines => print_restore_lines(&cli.db),
         Command::SandboxDetachCovers => sandbox::resolver::detach_recording_covers(&cli.db),
@@ -807,6 +816,7 @@ mod tests {
             &["sandbox", "list"],
             &["module-check-db"],
             &["module-stop", "module"],
+            &["module-sync", "path"],
             &["module-exchange", "staged", "installed"],
             &["sandbox-restore-lines"],
             &["sandbox-detach-covers"],

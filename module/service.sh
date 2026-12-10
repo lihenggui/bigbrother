@@ -48,6 +48,9 @@ if [ "$(getprop sys.boot_completed)" != 1 ]; then
         exit 0
     fi
     touch "$BOOT_MARKER"
+    # On the disk before the daemon starts, or a crash that ends this boot
+    # can take the marker with it.
+    "$MODDIR/bin/bbd" module-sync "$BOOT_MARKER" "$DATA" 2>>"$LOG"
     # Waited for here rather than in a boot-completed.sh, which Magisk does
     # not run. A boot that hangs takes this process down with it, and the
     # marker stays.
@@ -56,6 +59,9 @@ if [ "$(getprop sys.boot_completed)" != 1 ]; then
             sleep 2
         done
         rm -f "$BOOT_MARKER"
+        # A marker that came back after a power loss would disable the
+        # module at the next boot.
+        "$MODDIR/bin/bbd" module-sync "$DATA" 2>>"$LOG"
     ) </dev/null >/dev/null 2>&1 &
 fi
 
