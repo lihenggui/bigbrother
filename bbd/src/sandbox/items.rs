@@ -147,7 +147,8 @@ impl Item {
     /// on that it does not hold. Besides the advertising ID's, these are
     /// the privileged permissions with which an app reads what the item
     /// keeps from it whatever its app ops: the services check them first
-    /// and the app op only without them.
+    /// and the app op only without them, or, to capture the screen and
+    /// the sound of other apps and of calls, no app op at all.
     pub fn withheld(self) -> &'static [&'static str] {
         match self {
             Item::DeviceIds => &[
@@ -156,6 +157,22 @@ impl Item {
             ],
             Item::InstalledApps => &["android.permission.READ_NETWORK_USAGE_HISTORY"],
             Item::ClipboardAccounts => &["android.permission.GET_ACCOUNTS_PRIVILEGED"],
+            // In the foreground too: none of these asks whether the app is
+            // in the foreground.
+            Item::Microphone => &[
+                "android.permission.CAPTURE_AUDIO_OUTPUT",
+                "android.permission.CAPTURE_MEDIA_OUTPUT",
+                "android.permission.CAPTURE_VOICE_COMMUNICATION_OUTPUT",
+                "android.permission.CALL_AUDIO_INTERCEPTION",
+                "android.permission.CAPTURE_AUDIO_HOTWORD",
+            ],
+            Item::ScreenContent => &[
+                "android.permission.CAPTURE_VIDEO_OUTPUT",
+                "android.permission.CAPTURE_SECURE_VIDEO_OUTPUT",
+                "android.permission.MANAGE_MEDIA_PROJECTION",
+                "android.permission.ADD_MIRROR_DISPLAY",
+                "android.permission.READ_FRAME_BUFFER",
+            ],
             Item::Storage
             | Item::CpuInfo
             | Item::Contacts
@@ -163,11 +180,9 @@ impl Item {
             | Item::Calendar
             | Item::Location
             | Item::Camera
-            | Item::Microphone
             | Item::BodySensors
             | Item::NearbyDevices
             | Item::NotificationContent
-            | Item::ScreenContent
             | Item::Network
             | Item::NetworkRecord => &[],
         }
@@ -318,6 +333,8 @@ pub struct InPlace {
     pub uri_grants_hook: bool,
     pub ad_id_hook: bool,
     pub permissions_hook: bool,
+    /// audioserver has taken the permission hook's answers.
+    pub audio_answers: bool,
     pub packet_filter: bool,
     pub network_dns: bool,
     pub recording: bool,
@@ -564,7 +581,11 @@ impl Settings {
             // system grants it; most apps are granted none of them. Until
             // the helper reads the grants back, that is pending with the
             // app ops.
-            if !parts.permissions_hook && !item.withheld().is_empty() {
+            // audioserver keeps answers about some of the microphone's
+            // until the hook has it take new ones.
+            let withholding =
+                parts.permissions_hook && (item != Item::Microphone || parts.audio_answers);
+            if !withholding && !item.withheld().is_empty() {
                 if !parts.readback {
                     if !missing.contains(&Part::AppOps) {
                         missing.push(Part::AppOps);
@@ -733,6 +754,7 @@ mod tests {
             uri_grants_hook: true,
             ad_id_hook: true,
             permissions_hook: true,
+            audio_answers: true,
             packet_filter: true,
             network_dns: true,
             recording: true,
@@ -801,6 +823,7 @@ mod tests {
             uri_grants_hook: true,
             ad_id_hook: true,
             permissions_hook: false,
+            audio_answers: true,
             packet_filter: true,
             network_dns: true,
             recording: true,
@@ -823,6 +846,21 @@ mod tests {
             ..without_hook
         };
         assert!(items.unmet(&with_hook, |name| name != accounts).is_empty());
+        // Until audioserver takes the hook's answers, it goes on giving the
+        // microphone's capture permissions, and nothing else.
+        let audio_stale = InPlace {
+            audio_answers: false,
+            ..with_hook
+        };
+        let capture = "android.permission.CAPTURE_AUDIO_OUTPUT";
+        let unmet = items.unmet(&audio_stale, |name| name != capture);
+        assert_eq!(unmet.len(), 1);
+        assert_eq!(unmet[&Item::Microphone], [Part::PermissionsHook]);
+        assert!(
+            items
+                .unmet(&audio_stale, |name| name != accounts)
+                .is_empty()
+        );
 
         // Its grants not read back yet: pending with the app ops, which
         // the app is not known to be held to either.
@@ -882,6 +920,7 @@ mod tests {
             uri_grants_hook: true,
             ad_id_hook: true,
             permissions_hook: true,
+            audio_answers: true,
             packet_filter: true,
             network_dns: true,
             recording: true,
@@ -952,6 +991,8 @@ mod tests {
         let mut own = Settings::default();
         own.set(Item::DeviceIds, Some(Mode::Off)).unwrap();
         own.set(Item::ClipboardAccounts, Some(Mode::On)).unwrap();
+        own.set(Item::Microphone, Some(Mode::Off)).unwrap();
+        own.set(Item::ScreenContent, Some(Mode::Off)).unwrap();
         assert_eq!(
             own.over(&Settings::all_on()).withheld_permissions(),
             [
@@ -959,6 +1000,11 @@ mod tests {
                 "android.permission.READ_NETWORK_USAGE_HISTORY",
             ]
         );
+        // Recording other apps and calls is not a use in the foreground.
+        own.set(Item::Microphone, Some(Mode::Foreground)).unwrap();
+        let withheld = own.over(&Settings::all_on()).withheld_permissions();
+        assert!(withheld.contains(&"android.permission.CAPTURE_AUDIO_OUTPUT"));
+        assert!(withheld.contains(&"android.permission.CALL_AUDIO_INTERCEPTION"));
         let mut off = Settings::default();
         for item in Item::ALL {
             off.set(item, Some(Mode::Off)).unwrap();

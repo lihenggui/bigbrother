@@ -181,6 +181,11 @@ pub struct HookStatus {
     /// Whether the permission manager answers that an app does not hold
     /// the permissions its items withhold, such as the advertising ID's.
     pub permissions: bool,
+    /// Whether audioserver has taken the hook's answers about the
+    /// permissions of the list it took up. It keeps those it was given of
+    /// some of the microphone's (docs/sandbox.md).
+    #[serde(default)]
+    pub audio_answers: bool,
     #[serde(default)]
     pub health: HookHealth,
 }
@@ -212,6 +217,7 @@ impl From<HookHealth> for HookStatus {
             uri_grants: health.uri_grants_hook == HookState::Working,
             ad_id: health.ad_id_hook == HookState::Working,
             permissions: health.permissions_hook == HookState::Working,
+            audio_answers: false,
             health,
         }
     }

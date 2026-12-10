@@ -23,6 +23,7 @@ import li.mercury.bigbrother.core.model.SandboxMode.ON
 import li.mercury.bigbrother.core.model.SandboxMode.SELECTED_PHOTOS
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -37,6 +38,15 @@ class SandboxTest {
         network.forEach { assertEquals(listOf(OFF, ON), it.modes, it.id) }
         val others = SandboxItem.entries - setOf(SandboxItem.STORAGE, SandboxItem.LOCATION, SandboxItem.CAMERA, SandboxItem.MICROPHONE) - network
         others.forEach { assertEquals(listOf(ON, OFF), it.modes, it.id) }
+    }
+
+    @Test
+    fun givenAPreinstalledAppAskingOnlyToCapture_whenItemsShown_thenTheScreenAndTheMicrophoneConcernIt() {
+        val requested = setOf("android.permission.CAPTURE_VIDEO_OUTPUT", "android.permission.CAPTURE_AUDIO_OUTPUT")
+
+        assertTrue(SandboxItem.SCREEN_CONTENT.concerns(requested))
+        assertTrue(SandboxItem.MICROPHONE.concerns(requested))
+        assertFalse(SandboxItem.CAMERA.concerns(requested))
     }
 
     @Test

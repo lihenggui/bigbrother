@@ -85,13 +85,22 @@ internal class SandboxHook(private val module: XposedInterface) {
         onDegraded(message)
         // From now on every check passes through, but the answers withheld
         // until now stay in other processes' caches.
-        worker.execute(::forgetPermissionAnswers)
+        worker.execute {
+            forgetPermissionAnswers()
+            audio.forget()
+        }
     }
+    private lateinit var audioserver: Audioserver
+    private val audio = AudioAnswers(onSettled = { worker.execute(::writeStatus) }, forgetNow = { audioserver.forget() })
+
+    // What audioserver was last told to take answers about; accessed only by the worker.
+    private var audioWithheld = emptyMap<Int, Set<String>>()
 
     // Accessed only by the worker, including status writes prompted by hook failures.
     private var waitingForInitialLoad = true
 
     fun install(classLoader: ClassLoader) {
+        audioserver = Audioserver(classLoader)
         if (!StartGuard(File(GUARD_DIR)).allowStart()) {
             log(Log.WARN, "start guard tripped in system_server; sandbox hooks not installed")
             worker.execute {
@@ -130,6 +139,11 @@ internal class SandboxHook(private val module: XposedInterface) {
         if (permissions.active && (revision != permissionRevision || (revision != "none" && !previous.readable))) {
             forgetPermissionAnswers()
             permissionRevision = revision
+            val withheld = list.snapshot.withheldByUid
+            if (withheld != audioWithheld) {
+                audioWithheld = withheld
+                audio.forget()
+            }
         }
         writeStatus()
     }
@@ -318,6 +332,7 @@ internal class SandboxHook(private val module: XposedInterface) {
                 permissions.state.withListReady(ready),
                 Build.VERSION.SDK_INT,
                 ready,
+                audio.current,
                 bootId,
             )
             temporary.writeText(health + "revision=${snapshot.revision}\npid=${android.os.Process.myPid()}\n")

@@ -89,8 +89,9 @@ enum class SandboxItem(val id: String) {
     /**
      * The permissions an app has to name to get this data at all: ask for
      * them, or, for the notifications and the screen, bind a service with
-     * them. Empty for what every app can read: its effect is shown for
-     * every app.
+     * them, and for the microphone and the screen, the privileged ones that
+     * capture them (`Item::withheld` in `bbd/src/sandbox/items.rs`). Empty
+     * for what every app can read: its effect is shown for every app.
      */
     val permissions: List<String>
         get() = when (this) {
@@ -104,7 +105,14 @@ enum class SandboxItem(val id: String) {
 
             CAMERA -> listOf("android.permission.CAMERA")
 
-            MICROPHONE -> listOf("android.permission.RECORD_AUDIO")
+            MICROPHONE -> listOf(
+                "android.permission.RECORD_AUDIO",
+                "android.permission.CAPTURE_AUDIO_OUTPUT",
+                "android.permission.CAPTURE_MEDIA_OUTPUT",
+                "android.permission.CAPTURE_VOICE_COMMUNICATION_OUTPUT",
+                "android.permission.CALL_AUDIO_INTERCEPTION",
+                "android.permission.CAPTURE_AUDIO_HOTWORD",
+            )
 
             BODY_SENSORS -> listOf(
                 "android.permission.BODY_SENSORS",
@@ -123,7 +131,14 @@ enum class SandboxItem(val id: String) {
 
             NOTIFICATION_CONTENT -> listOf("android.permission.BIND_NOTIFICATION_LISTENER_SERVICE")
 
-            SCREEN_CONTENT -> listOf("android.permission.BIND_ACCESSIBILITY_SERVICE")
+            SCREEN_CONTENT -> listOf(
+                "android.permission.BIND_ACCESSIBILITY_SERVICE",
+                "android.permission.CAPTURE_VIDEO_OUTPUT",
+                "android.permission.CAPTURE_SECURE_VIDEO_OUTPUT",
+                "android.permission.MANAGE_MEDIA_PROJECTION",
+                "android.permission.ADD_MIRROR_DISPLAY",
+                "android.permission.READ_FRAME_BUFFER",
+            )
 
             NETWORK, NETWORK_RECORD -> listOf("android.permission.INTERNET")
 

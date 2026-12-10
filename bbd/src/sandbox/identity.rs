@@ -409,14 +409,17 @@ fn parse_status(text: &str, boot_id: &str, acknowledged: bool) -> HookStatus {
             installed
         }
     };
-    HookHealth {
+    let mut status: HookStatus = HookHealth {
         android_id_hook: state("android_id"),
         app_list_hook: state("app_list"),
         uri_grants_hook: state("uri_grants"),
         ad_id_hook: state("ad_id"),
         permissions_hook: state("permissions"),
     }
-    .into()
+    .into();
+    // A hook loaded before it had audioserver take its answers has no line.
+    status.audio_answers = ready && value("audio_answers") == Some("1");
+    status
 }
 
 #[cfg(test)]
@@ -480,12 +483,15 @@ mod tests {
         identity.enable(&mut first, &[], &all).unwrap();
         let mut second = entry(10100, "00000000000000bb");
         identity.enable(&mut second, &[], &all).unwrap();
+        let withheld = all.withheld_permissions().join(",");
         assert_eq!(
             list(),
-            "10100 00000000000000bb\nitems 10100 device_ids,installed_apps,storage\n\
-             withhold 10100 android.permission.GET_ACCOUNTS_PRIVILEGED,com.google.android.gms.permission.AD_ID,android.permission.READ_PRIVILEGED_PHONE_STATE,android.permission.READ_NETWORK_USAGE_HISTORY\n\
-             1010100 00000000000000aa\nitems 1010100 device_ids,installed_apps,storage\n\
-             withhold 1010100 android.permission.GET_ACCOUNTS_PRIVILEGED,com.google.android.gms.permission.AD_ID,android.permission.READ_PRIVILEGED_PHONE_STATE,android.permission.READ_NETWORK_USAGE_HISTORY\n"
+            format!(
+                "10100 00000000000000bb\nitems 10100 device_ids,installed_apps,storage\n\
+                 withhold 10100 {withheld}\n\
+                 1010100 00000000000000aa\nitems 1010100 device_ids,installed_apps,storage\n\
+                 withhold 1010100 {withheld}\n"
+            )
         );
         let mode = fs::metadata(dir.join("list")).unwrap().permissions().mode();
         assert_eq!(mode & 0o777, 0o644);
@@ -493,14 +499,34 @@ mod tests {
         identity.disable(&mut second, &[], &all).unwrap();
         assert_eq!(
             list(),
-            "1010100 00000000000000aa\nitems 1010100 device_ids,installed_apps,storage\n\
-             withhold 1010100 android.permission.GET_ACCOUNTS_PRIVILEGED,com.google.android.gms.permission.AD_ID,android.permission.READ_PRIVILEGED_PHONE_STATE,android.permission.READ_NETWORK_USAGE_HISTORY\n"
+            format!(
+                "1010100 00000000000000aa\nitems 1010100 device_ids,installed_apps,storage\n\
+                 withhold 1010100 {withheld}\n"
+            )
         );
         identity.resume(&[]);
         assert!(!dir.join("list").exists());
         // Nothing to remove is not an error.
         identity.disable(&mut first, &[], &all).unwrap();
         fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// The default settings with `pairs`, and off every item but the device
+    /// identifiers and the installed apps that the list names a line for.
+    fn ids_and_apps(pairs: &[(Item, Mode)]) -> Settings {
+        let mut own = Settings::default();
+        for item in [
+            Item::Storage,
+            Item::ClipboardAccounts,
+            Item::Microphone,
+            Item::ScreenContent,
+        ] {
+            own.set(item, Some(Mode::Off)).unwrap();
+        }
+        for (item, mode) in pairs {
+            own.set(*item, Some(*mode)).unwrap();
+        }
+        own.over(&Settings::default())
     }
 
     #[test]
@@ -514,15 +540,7 @@ mod tests {
                 .map(|(_, list)| list.to_owned())
                 .unwrap_or_default()
         };
-        let with = |pairs: &[(Item, Mode)]| {
-            let mut own = Settings::default();
-            own.set(Item::Storage, Some(Mode::Off)).unwrap();
-            own.set(Item::ClipboardAccounts, Some(Mode::Off)).unwrap();
-            for (item, mode) in pairs {
-                own.set(*item, Some(*mode)).unwrap();
-            }
-            own.over(&Settings::default())
-        };
+        let with = ids_and_apps;
 
         let mut app = entry(10100, "00000000000000aa");
         identity
@@ -553,7 +571,9 @@ mod tests {
         // As the daemon starts, the apps it loaded are listed as their
         // settings over the global ones say, also by a write that comes
         // before they are taken up again (a uid taken out first).
-        app.settings = "device_ids=off,storage=off,clipboard_accounts=off".into();
+        app.settings =
+            "device_ids=off,storage=off,clipboard_accounts=off,microphone=off,screen_content=off"
+                .into();
         let snapshot = Snapshot::default();
         snapshot.write().unwrap().insert(app.uid, app.clone());
         let global = Global::default();
@@ -712,16 +732,18 @@ mod tests {
                 "not_loaded" => HookState::NotLoaded,
                 state => panic!("unexpected hook state {state}"),
             };
+            let mut status: HookStatus = HookHealth {
+                android_id_hook: expected("android_id"),
+                app_list_hook: expected("app_list"),
+                uri_grants_hook: expected("uri_grants"),
+                ad_id_hook: expected("ad_id"),
+                permissions_hook: expected("permissions"),
+            }
+            .into();
+            status.audio_answers = case.get("audio_answers") == Some("1");
             assert_eq!(
                 parse_status(&case.line, now, case.get("ack") != Some("0")),
-                HookHealth {
-                    android_id_hook: expected("android_id"),
-                    app_list_hook: expected("app_list"),
-                    uri_grants_hook: expected("uri_grants"),
-                    ad_id_hook: expected("ad_id"),
-                    permissions_hook: expected("permissions"),
-                }
-                .into(),
+                status,
                 "{:?}",
                 case.line
             );

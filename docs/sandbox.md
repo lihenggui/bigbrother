@@ -113,13 +113,13 @@ using the app" does:
 | `clipboard_accounts` | An empty clipboard, no accounts | off, on |
 | `location` | No location; with coarse, an approximate one only, as with precise location turned off | off, on, coarse, foreground |
 | `camera` | No camera image | off, on, foreground |
-| `microphone` | Silence | off, on, foreground |
+| `microphone` | Silence; the sound of other apps and of calls cannot be recorded | off, on, foreground |
 | `body_sensors` | No body sensor or activity data, nor, from Android 16, heart rate, skin temperature or oxygen saturation | off, on |
 | `device_ids` | An ANDROID_ID of its own; an advertising ID of zeros; no phone number or phone state | off, on |
 | `installed_apps` | No installed app but itself and the system's; no usage statistics | off, on |
 | `nearby_devices` | No Bluetooth or Wi-Fi devices nearby | off, on |
 | `notification_content` | No notification access: other apps' notifications cannot be read; its own still show | off, on |
-| `screen_content` | Its accessibility services off: what is on screen cannot be read or acted on | off, on |
+| `screen_content` | Its accessibility services off: what is on screen cannot be read or acted on; the screen is captured only with Android's consent | off, on |
 | `network` | No network: connections fail at once, and no name is looked up | off, on |
 | `network_record` | Nothing is kept from the app: where it connects is recorded | off, on |
 
@@ -557,8 +557,14 @@ not hold them:
 | `device_ids` | `READ_PRIVILEGED_PHONE_STATE` | The phone's identifiers, its number, the SIM cards' details |
 | `installed_apps` | `READ_NETWORK_USAGE_HISTORY` | The network use of every app |
 | `clipboard_accounts` | `GET_ACCOUNTS_PRIVILEGED` | The accounts of every app |
+| `microphone` | `CAPTURE_AUDIO_OUTPUT`, `CAPTURE_MEDIA_OUTPUT`, `CAPTURE_VOICE_COMMUNICATION_OUTPUT`, `CALL_AUDIO_INTERCEPTION` | The sound other apps play and that of calls, which needs no microphone app op |
+| `microphone` | `CAPTURE_AUDIO_HOTWORD` | The microphone for hotwords, under an app op of its own |
+| `screen_content` | `CAPTURE_VIDEO_OUTPUT`, `CAPTURE_SECURE_VIDEO_OUTPUT`, `ADD_MIRROR_DISPLAY` | A copy of the screen on a virtual display, secure windows too |
+| `screen_content` | `MANAGE_MEDIA_PROJECTION` | Screen capture it grants itself, with no consent asked |
+| `screen_content` | `READ_FRAME_BUFFER` | Screenshots of the screen and of recent tasks |
 
-The service then decides as for any app without the permission, by the
+The microphone's are withheld in the foreground too: none of these asks
+whether the app is in the foreground. The service then decides as for any app without the permission, by the
 app's other permissions and their app ops; the daemon holds those of the
 item to ignored. Where it throws when nothing gives access, as the phone
 does for its identifiers to an app that targets Android 10 or later, it
@@ -567,6 +573,24 @@ gives for reasons other than these permissions stays: the phone state to
 an app the SIM card grants carrier privileges, the identifiers to a device
 or profile owner, and the accounts whose authenticator is signed as the
 app is or made them visible to it.
+
+audioserver keeps the answers it was given about some of the
+microphone's permissions: until it restarts, in libbinder's
+`PermissionCache`, or, where it is given the uids that hold each
+permission (Android 16, and 15 QPR2 with `audioserver_permissions`),
+until AudioService gives it them again, shortly after the answers
+change. Before the hook acknowledges a list that withholds other
+permissions, it has audioserver take the new answers, on a thread of its
+own: it has it purge its cache (`purge_permission-cache`, again 100 ms
+later for a check answered just before), or has AudioService build the
+uids from the answers of now and give them to it. It waits for audioserver
+half a second, and tries again what failed after 1, 5 and 30 seconds,
+then every 5 minutes;
+until audioserver has taken them, the status says so (`audio_answers=0`),
+and `bbd sandbox list` names the permission hook as the part the
+microphone lacks for an app granted one of its permissions. The app reads
+the list again every 30 seconds while an app's page shows that. SurfaceFlinger asks once whether an app holds
+`READ_FRAME_BUFFER`, and keeps the answer until the device restarts.
 
 Without the hook the system gives these permissions, and with `device_ids`
 the advertising ID's, to the apps it granted them, and an item is then not

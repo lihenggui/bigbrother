@@ -50,6 +50,7 @@ import li.mercury.bigbrother.core.data.repository.SandboxStorageRepository
 import li.mercury.bigbrother.core.data.toLoadFailure
 import li.mercury.bigbrother.core.model.AppInfo
 import li.mercury.bigbrother.core.model.LoadFailure
+import li.mercury.bigbrother.core.model.SandboxHookState
 import li.mercury.bigbrother.core.model.SandboxItem
 import li.mercury.bigbrother.core.model.SandboxMode
 import li.mercury.bigbrother.core.model.SandboxPart
@@ -166,9 +167,9 @@ class JailAppViewModel @AssistedInject constructor(
     /** While the page is visible, read back restrictions that the daemon may recover. */
     fun watchAppOps(): Job = viewModelScope.launch {
         while (true) {
-            val app = sandboxRepository.apps.map(::appWithUnheldOps).filterNotNull().first()
+            val app = sandboxRepository.apps.map(::appRecovering).filterNotNull().first()
             delay(if (app.appOpsChecking) CHECKING_REFRESH_MS else RECOVERY_REFRESH_MS)
-            if (appWithUnheldOps(sandboxRepository.apps.value) != null) {
+            if (appRecovering(sandboxRepository.apps.value) != null) {
                 try {
                     sandboxRepository.refresh()
                     load.update { it.copy(failure = null) }
@@ -179,7 +180,18 @@ class JailAppViewModel @AssistedInject constructor(
         }
     }
 
-    private fun appWithUnheldOps(apps: List<SandboxedApp>?): SandboxedApp? = apps?.firstOrNull { it.uid == uid && it.enabled && it.unmet.values.any { parts -> SandboxPart.APP_OPS in parts || SandboxPart.APP_OPS_UNKNOWN in parts } }
+    private fun appRecovering(apps: List<SandboxedApp>?): SandboxedApp? = apps?.firstOrNull { app -> app.uid == uid && app.enabled && app.unmet.values.any { parts -> parts.any { part -> app.recovers(part) } } }
+
+    /**
+     * Whether the daemon or the hook can still put [part] in place: app ops
+     * held again, or audioserver taking the answers of a permission hook
+     * that works. A hook that is not working needs a restart.
+     */
+    private fun SandboxedApp.recovers(part: SandboxPart): Boolean = when (part) {
+        SandboxPart.APP_OPS, SandboxPart.APP_OPS_UNKNOWN -> true
+        SandboxPart.PERMISSIONS_HOOK -> hookHealth[part] == SandboxHookState.WORKING
+        else -> false
+    }
 
     /**
      * Turns [item] on or off. On, it takes the global mode if that is on
