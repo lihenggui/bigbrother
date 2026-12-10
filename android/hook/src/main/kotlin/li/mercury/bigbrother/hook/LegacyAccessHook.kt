@@ -82,7 +82,7 @@ internal class LegacyAccessHooker(
     health: SandboxHook.Health,
     private val list: SandboxList,
     private val refusal: Int,
-) : SandboxHook.FailSafeHooker(health, "permissions") {
+) : SandboxHook.FailSafeHooker(health, "legacy access") {
     override fun replacement(chain: XposedInterface.Chain): Any? {
         val uid = chain.getArg(4) as Int
         if (!list.snapshot.withholds(uid, READ_PRIVILEGED_PHONE_STATE)) return null

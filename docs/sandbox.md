@@ -584,19 +584,23 @@ allowed, which telephony gives as no number rather than an exception.
 `SubscriptionManager.getPhoneNumber` asks only whether the app holds
 `READ_PHONE_NUMBERS`: the hook answers the phone that asks it for such an
 app that it does not, and the call throws in the app, while the app's own
-checks are answered as before. Without the permission hook, device
-identifiers are not in effect for any app.
+checks are answered as before. `LegacyPermissionManagerService` is hooked
+and reported as a part of its own (`legacy_access_hook`), so a signature
+change there affects only `device_ids` without disabling the permission
+checks for other items. Without either part, device identifiers are not
+in effect for any app.
 What a service gives for reasons other than these stays: the phone state
 to an app the SIM card grants carrier privileges, and the accounts whose
 authenticator is signed as the app is or made them visible to it.
 
 logd hands every app's log to a process in the `log` group, which
 `READ_LOGS` gives when the process starts. The hook leaves out of a
-starting process the groups only the permissions withheld from its app
-give (`ProcessList.computeGidsForProcess`), and the status says whether
-it is in place (`groups=1`); without it, `bbd sandbox list` names the
-permission hook as the part the items lack for an app granted
-`READ_LOGS`. Turning one of its items on restarts the app. A process
+starting process the groups granted by permissions withheld from its app
+(`ProcessList.computeGidsForProcess`), keeping any group also granted by
+another permission the app holds. The status reports it as a part of its
+own (`groups=1`, `groups_health=working`); without it, `bbd sandbox list`
+names `groups_hook` as the part the items lack for an app granted
+`READ_LOGS` or `READ_NETWORK_USAGE_HISTORY`. Turning one of its items on restarts the app. A process
 that started before the hook had this boot's list keeps its groups: as it
 takes the apps up again, the daemon waits for the hook to acknowledge the
 list and, if the hook leaves the groups out, ends the app's processes in
@@ -609,17 +613,18 @@ microphone's permissions: until it restarts, in libbinder's
 `PermissionCache`, or, where it is given the uids that hold each
 permission (Android 16, and 15 QPR2 with `audioserver_permissions`),
 until AudioService gives it them again, shortly after the answers
-change. Before the hook acknowledges a list that withholds other
-permissions, it has audioserver take the new answers, on a thread of its
-own: it has it purge its cache (`purge_permission-cache`, again 100 ms
-later for a check answered just before), or has AudioService build the
-uids from the answers of now and give them to it. It waits for audioserver
-half a second, and tries again what failed after 1, 5 and 30 seconds,
-then every 5 minutes;
-until audioserver has taken them, the status says so (`audio_answers=0`),
-and `bbd sandbox list` names the permission hook as the part the
-microphone lacks for an app granted one of its permissions. The app reads
-the list again every 30 seconds while an app's page shows that.
+change. Before the hook acknowledges a list whose `# audio` digest
+changed (microphone permissions on Android 16+, or microphone permissions
+and `DUMP` on earlier releases that purge libbinder's cache), it has audioserver take the new answers,
+on a thread of its own: it has it purge its cache (`purge_permission-cache`,
+again 100 ms later for a check answered just before), or has AudioService
+build the uids from the answers of now and give them to it. It waits for
+audioserver half a second, and tries again what failed after 1, 5 and 30
+seconds, then every 5 minutes; until audioserver has taken them, the
+status says so (`audio_answers=0`), and `bbd sandbox list` names
+`audio_answers` as the part the microphone lacks for an app granted one
+of its permissions. The app reads the list again every 30 seconds while
+an app's page shows that.
 
 Native services ask the permission controller whether an app holds a
 permission (`IPermissionController.checkPermission`), and most keep the
@@ -629,13 +634,14 @@ the answer until the device restarts; so do audioserver, where
 AudioService gives it the uids, and sensorservice for `DUMP`. The hook
 notes each answer that grants an app one of the two, with the process
 that asked, and forgets it when that process ends, or, for audioserver,
-when the hook has it forget its answers. The status says whether it sees them
-(`kept_answers=1`) and lists those it saw (`kept=<uid> <permission>
-<pid> <start>`). While the process that was told still runs, `bbd sandbox
-list` names `answer_kept` for each item on that withholds the
-permission: the item takes effect once the process restarts, which for
-SurfaceFlinger is when the device restarts. Without the hook seeing them,
-it names the permission hook for an app granted one. An answer refusing
+when the hook has it forget its answers. The status reports it as a part
+of its own (`kept_answers=1`, `kept_answers_health=working`) and lists
+those it saw (`kept=<uid> <permission> <pid> <start>`). While the process
+that was told still runs, `bbd sandbox list` names `answer_kept` for each
+item on that withholds the permission: the item takes effect once the
+process restarts, which for SurfaceFlinger is when the device restarts.
+Without the hook seeing them, it names `kept_answers_hook` for an app
+granted one. An answer refusing
 the permission is kept as well: an app that leaves Jail may have it
 again only after a restart.
 
@@ -646,7 +652,9 @@ be kept or `appops set <package> PROJECT_MEDIA allow`. SystemUI asks
 question, and for an app with `screen_content` on, the hook answers no;
 the mode itself stays as it is. The daemon names it in the hook's list
 among the permissions withheld (`android:project_media`), and the status
-says whether the hook is in place for it (`projection=1`).
+reports it as a part of its own (`projection=1`,
+`projection_health=working`); without it, `bbd sandbox list` names
+`projection_hook` for an app allowed the op.
 
 Without the hook the system gives these permissions, and with `device_ids`
 the advertising ID's, to the apps it granted them, and an item is then not

@@ -646,6 +646,10 @@ class JailScreenScreenshotTests {
             SandboxPart.URI_GRANTS_HOOK,
             SandboxPart.AD_ID_HOOK,
             SandboxPart.PERMISSIONS_HOOK,
+            SandboxPart.LEGACY_ACCESS_HOOK,
+            SandboxPart.PROJECTION_HOOK,
+            SandboxPart.GROUPS_HOOK,
+            SandboxPart.KEPT_ANSWERS_HOOK,
         )
             .associateWith { SandboxHookState.NOT_LOADED }
         val NOTHING_IN_PLACE = SandboxStatus(gate = false, appOps = false, androidIdHook = false, appListHook = false, uriGrantsHook = false, adIdHook = false, permissionsHook = false, hookHealth = HOOKS_NOT_LOADED)

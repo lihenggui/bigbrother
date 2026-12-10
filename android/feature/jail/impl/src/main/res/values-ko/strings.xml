@@ -81,6 +81,7 @@
     <string name="jail_hook_incompatible">이 Android 버전에서는 지원되지 않습니다</string>
     <string name="jail_hook_degraded">제한이 작동하지 않습니다. 기기를 다시 시작하세요.</string>
     <string name="jail_not_in_effect_until_restart">기기를 다시 시작하면 적용됨</string>
+    <string name="jail_not_in_effect_audio_answers">오디오 서비스에 제한이 적용되기를 기다리는 중</string>
     <string name="jail_hook_status_unknown">‘시스템 프레임워크’ 제한 상태를 알 수 없습니다.</string>
     <string name="jail_not_in_effect_mounts">적용되지 않음: 저장공간 격리가 실행 중이 아님</string>
     <string name="jail_mount_start_failed">앱 시작을 보류할 수 없습니다.</string>
@@ -181,7 +182,7 @@
     <string name="jail_item_notification_content_on_detail">앱이 다른 앱의 알림을 읽을 수 없습니다. 자체 알림은 계속 표시됩니다. 격리를 해제하면 접근이 복원됩니다.</string>
     <string name="jail_item_screen_content">화면 내용</string>
     <string name="jail_item_screen_content_on">접근 불가</string>
-    <string name="jail_item_screen_content_on_detail">앱의 접근성 서비스가 꺼져 화면의 내용을 읽거나 조작할 수 없습니다. 격리를 해제하면 접근이 복원됩니다.</string>
+    <string name="jail_item_screen_content_on_detail">접근성 서비스가 꺼지며(격리 해제 시 복원), 권한이 있는 화면 녹화가 차단되고 새 화면 녹화 권한 부여 시 확인을 요청합니다.</string>
 
     <string name="jail_mode_coarse">대략적인 위치</string>
     <string name="jail_mode_coarse_detail">정확한 위치가 꺼졌습니다. 대략적인 위치만 사용할 수 있습니다.</string>

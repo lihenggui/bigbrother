@@ -48,14 +48,29 @@ internal class PermissionGroups(private val entries: Map<String, Entry>) {
     class Entry(val groups: IntArray, val perUser: Boolean)
 
     /**
-     * The groups of [user] that only [withheld] give: one another
-     * permission gives too stays, as the app may hold that one.
+     * The groups of [user] in [given] (or all groups if [given] is null)
+     * granted by [withheld] that no other permission held by the app grants.
+     * Intersecting with [given] first avoids scanning [entries] or calling
+     * [holdsOther] when the process does not carry any withheld group.
      */
-    fun onlyFrom(withheld: Set<String>, user: Int): Set<Int> {
+    fun onlyFrom(
+        withheld: Set<String>,
+        user: Int,
+        given: IntArray? = null,
+        holdsOther: (String) -> Boolean = { true },
+    ): Set<Int> {
         val theirs = withheld.flatMapTo(HashSet()) { name -> entries[name]?.of(user).orEmpty() }
+        if (given != null) theirs.retainAll { it in given }
         if (theirs.isEmpty()) return theirs
+        val overlapping = mutableMapOf<Int, MutableList<String>>()
         for ((name, entry) in entries) {
-            if (name !in withheld) theirs.removeAll(entry.of(user).toSet())
+            if (name in withheld) continue
+            for (gid in entry.of(user)) {
+                if (gid in theirs) overlapping.getOrPut(gid) { mutableListOf() }.add(name)
+            }
+        }
+        for ((gid, others) in overlapping) {
+            if (others.any(holdsOther)) theirs.remove(gid)
         }
         return theirs
     }
@@ -90,6 +105,7 @@ internal class GroupsHooker(
     private val health: SandboxHook.Health,
     private val list: SandboxList,
     groups: () -> PermissionGroups,
+    private val holdsPermission: (uid: Int, permission: String) -> Boolean = { _, _ -> true },
 ) : XposedInterface.Hooker {
     private val groups by lazy(groups)
 
@@ -107,8 +123,8 @@ internal class GroupsHooker(
     private fun without(uid: Int, given: IntArray): IntArray {
         val withheld = list.snapshot.withheldFrom(uid)
         if (withheld.isEmpty()) return given
-        val left = groups.onlyFrom(withheld, uid / PER_USER_RANGE)
-        if (left.isEmpty() || given.none { it in left }) return given
+        val left = groups.onlyFrom(withheld, uid / PER_USER_RANGE, given) { permission -> holdsPermission(uid, permission) }
+        if (left.isEmpty()) return given
         return given.filterNot { it in left }.toIntArray()
     }
 }

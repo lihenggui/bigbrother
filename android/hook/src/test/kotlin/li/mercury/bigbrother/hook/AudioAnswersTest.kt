@@ -141,4 +141,46 @@ class AudioAnswersTest {
         assertEquals(2, asked.get())
         assertEquals(2, settled.get())
     }
+
+    @Test
+    fun givenAudioSyncTracker_whenProviderObserved_thenSubsequentDumpOnlyChangesAreSkipped() {
+        val tracker = AudioSyncTracker()
+        // Initial none/none needs no sync.
+        assertFalse(tracker.needsSync("none" to "none", emptyMap(), needsDumpPurge = true))
+        // Before provider is observed (needsDumpPurge = true), a dump digest change triggers sync.
+        assertTrue(tracker.needsSync("none" to "dump1", emptyMap(), needsDumpPurge = true))
+        // Once provider is observed (needsDumpPurge = false), dump-only changes are skipped.
+        assertFalse(tracker.needsSync("none" to "dump2", emptyMap(), needsDumpPurge = false))
+        // Microphone digest changes still trigger sync.
+        assertTrue(tracker.needsSync("mic1" to "dump2", emptyMap(), needsDumpPurge = false))
+        assertFalse(tracker.needsSync("mic1" to "dump3", emptyMap(), needsDumpPurge = false))
+    }
+
+    @Test
+    fun givenAudioSyncTracker_whenNativePurgeBackend_thenDumpChangesTriggerSync() {
+        val tracker = AudioSyncTracker()
+        assertTrue(tracker.needsSync("none" to "dump1", emptyMap(), needsDumpPurge = true))
+        assertFalse(tracker.needsSync("none" to "dump1", emptyMap(), needsDumpPurge = true))
+        assertTrue(tracker.needsSync("none" to "dump2", emptyMap(), needsDumpPurge = true))
+        assertTrue(tracker.needsSync("none" to "none", emptyMap(), needsDumpPurge = true))
+    }
+
+    @Test
+    fun givenAudioSyncTracker_whenLegacyListHasNoHeader_thenFallsBackToWithheldMap() {
+        val tracker = AudioSyncTracker()
+        val first = mapOf(10100 to setOf("android.permission.DUMP"))
+        assertTrue(tracker.needsSync(null, first, needsDumpPurge = true))
+        assertFalse(tracker.needsSync(null, first, needsDumpPurge = true))
+        val second = mapOf(10100 to setOf("android.permission.DUMP", "android.permission.RECORD_AUDIO"))
+        assertTrue(tracker.needsSync(null, second, needsDumpPurge = true))
+    }
+
+    @Test
+    fun givenAudioSyncTracker_whenHeaderDisappearsAfterRestriction_thenStillSyncs() {
+        val tracker = AudioSyncTracker()
+        assertTrue(tracker.needsSync("mic1" to "none", mapOf(10100 to setOf("android.permission.RECORD_AUDIO")), needsDumpPurge = false))
+        // Restriction removed, but list arrives without a valid # audio header: must still refresh audioserver.
+        assertTrue(tracker.needsSync(null, mapOf(10100 to emptySet()), needsDumpPurge = false))
+        assertFalse(tracker.needsSync(null, mapOf(10100 to emptySet()), needsDumpPurge = false))
+    }
 }

@@ -141,7 +141,7 @@ class SandboxRulesTest {
 
     @Test
     fun givenEveryListOfTheCases_whenParsed_thenTheAppsTheDaemonListed() {
-        val cases = protocolCases("sandbox-list.txt", types = setOf("line", "read", "bad"), keys = setOf("app"))
+        val cases = protocolCases("sandbox-list.txt", types = setOf("line", "read", "bad"), keys = setOf("app", "audio"))
         for (case in cases.ofType("line") + cases.ofType("read") + cases.ofType("bad")) {
             val apps = case.all("app").associate { app ->
                 val parts = app.split('/')
@@ -155,6 +155,8 @@ class SandboxRulesTest {
                 )
             }
             assertEquals(apps, parseSandboxList(case.line), case.line)
+            val audio = case.get("audio")?.split('/')?.let { it[0] to it[1] }
+            assertEquals(audio, parseAudioHeader(case.line), case.line)
         }
     }
 
@@ -163,7 +165,24 @@ class SandboxRulesTest {
         val cases = protocolCases(
             "sandbox-status.txt",
             types = setOf("line", "read"),
-            keys = setOf("android_id", "app_list", "uri_grants", "ad_id", "permissions", "api", "list", "audio_answers", "projection", "groups", "kept_answers", "kept", "boot", "ack", "now"),
+            keys = setOf(
+                "android_id",
+                "app_list",
+                "uri_grants",
+                "ad_id",
+                "permissions",
+                "legacy_access",
+                "api",
+                "list",
+                "audio_answers",
+                "projection",
+                "groups",
+                "kept_answers",
+                "kept",
+                "boot",
+                "ack",
+                "now",
+            ),
         )
         for (case in cases.ofType("line")) {
             val text = sandboxStatusText(
@@ -172,12 +191,13 @@ class SandboxRulesTest {
                 uriGrants = writtenState(case.line, "uri_grants"),
                 adId = writtenState(case.line, "ad_id"),
                 permissions = writtenState(case.line, "permissions"),
+                legacyAccess = writtenState(case.line, "legacy_access"),
                 api = case.get("api")!!.toInt(),
                 listReadable = case.get("list") == "1",
                 audioAnswers = "audio_answers=1" in case.line.lineSequence(),
-                projection = "projection=1" in case.line.lineSequence(),
-                groups = "groups=1" in case.line.lineSequence(),
-                keptAnswers = "kept_answers=1" in case.line.lineSequence(),
+                projection = writtenState(case.line, "projection"),
+                groups = writtenState(case.line, "groups"),
+                keptAnswers = writtenState(case.line, "kept_answers"),
                 kept = case.get("kept")?.split(';')?.map(::keptAnswer).orEmpty(),
                 bootId = case.get("boot")!!,
             )

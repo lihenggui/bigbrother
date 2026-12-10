@@ -57,6 +57,7 @@ impl Sandbox {
                     uri_grants_hook: status.hook.uri_grants,
                     ad_id_hook: status.hook.ad_id,
                     permissions_hook: status.hook.permissions,
+                    legacy_access_hook: status.hook.legacy_access,
                     audio_answers: status.hook.audio_answers,
                     projection_hook: status.hook.projection,
                     groups_hook: status.hook.groups,

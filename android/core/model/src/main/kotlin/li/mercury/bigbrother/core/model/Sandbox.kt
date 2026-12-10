@@ -73,7 +73,13 @@ enum class SandboxItem(val id: String) {
 
             CPU_INFO -> setOf(SandboxPart.MOUNTS)
 
-            DEVICE_IDS -> setOf(SandboxPart.APP_OPS, SandboxPart.ANDROID_ID_HOOK, SandboxPart.AD_ID_HOOK)
+            DEVICE_IDS -> setOf(
+                SandboxPart.APP_OPS,
+                SandboxPart.ANDROID_ID_HOOK,
+                SandboxPart.AD_ID_HOOK,
+                SandboxPart.PERMISSIONS_HOOK,
+                SandboxPart.LEGACY_ACCESS_HOOK,
+            )
 
             INSTALLED_APPS -> setOf(SandboxPart.APP_OPS, SandboxPart.APP_LIST_HOOK)
 
@@ -198,6 +204,33 @@ enum class SandboxPart(val id: String) {
      */
     PERMISSIONS_HOOK("permissions_hook"),
 
+    /**
+     * The LSPosed hook in system_server, refusing device identifier and phone
+     * number checks granted through `LegacyPermissionManagerService`.
+     */
+    LEGACY_ACCESS_HOOK("legacy_access_hook"),
+
+    /**
+     * The LSPosed hook in system_server, answering that an app may not capture
+     * the screen without asking.
+     */
+    PROJECTION_HOOK("projection_hook"),
+
+    /**
+     * The LSPosed hook in system_server, leaving withheld permissions' groups
+     * out of starting processes.
+     */
+    GROUPS_HOOK("groups_hook"),
+
+    /**
+     * The LSPosed hook in system_server, observing answers cached by native
+     * services.
+     */
+    KEPT_ANSWERS_HOOK("kept_answers_hook"),
+
+    /** audioserver has not yet taken the permission hook's updated answers. */
+    AUDIO_ANSWERS("audio_answers"),
+
     /** The kernel's packet filter, refusing the app's connections. */
     PACKET_FILTER("packet_filter"),
 
@@ -313,6 +346,14 @@ data class SandboxStatus(
     val adIdHook: Boolean,
     /** The hook answers that apps do not hold the permissions their items withhold. */
     val permissionsHook: Boolean,
+    /** The hook refuses device identifiers and phone number via LegacyPermissionManagerService. */
+    val legacyAccessHook: Boolean = permissionsHook,
+    /** The hook answers whether an app may capture the screen without asking. */
+    val projectionHook: Boolean = permissionsHook,
+    /** The hook strips withheld permissions' supplementary groups on process start. */
+    val groupsHook: Boolean = permissionsHook,
+    /** The hook observes native services' cached permission answers. */
+    val keptAnswersHook: Boolean = permissionsHook,
     /** Newly installed apps not isolated yet, with isolating new apps on. */
     val newAppsPending: Int = 0,
     /** Whether those are kept from starting until they are isolated. */
@@ -356,6 +397,16 @@ data class SandboxStatus(
         SandboxPart.AD_ID_HOOK -> !adIdHook
 
         SandboxPart.PERMISSIONS_HOOK -> !permissionsHook
+
+        SandboxPart.LEGACY_ACCESS_HOOK -> !legacyAccessHook
+
+        SandboxPart.PROJECTION_HOOK -> !projectionHook
+
+        SandboxPart.GROUPS_HOOK -> !groupsHook
+
+        SandboxPart.KEPT_ANSWERS_HOOK -> !keptAnswersHook
+
+        SandboxPart.AUDIO_ANSWERS -> false
 
         SandboxPart.PACKET_FILTER -> !network
 

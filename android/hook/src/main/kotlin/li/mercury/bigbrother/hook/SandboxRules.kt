@@ -98,6 +98,18 @@ internal fun parseSandboxList(text: String): Map<Int, SandboxedUid> {
     }
 }
 
+/**
+ * Parses the `# audio <mic> <dump>` header line written by the daemon
+ * (`bbd/src/sandbox/identity.rs`), or returns null when absent or malformed.
+ */
+internal fun parseAudioHeader(text: String): Pair<String, String>? = text.lineSequence()
+    .firstOrNull { it.startsWith("# audio ") }
+    ?.removePrefix("# audio ")
+    ?.trim()
+    ?.split(' ')
+    ?.takeIf { it.size == 2 && it[0].isNotEmpty() && it[1].isNotEmpty() }
+    ?.let { it[0] to it[1] }
+
 /** The words that start a line of items and one of permissions in the sandbox list. */
 private const val ITEMS = "items"
 private const val WITHHOLD = "withhold"
@@ -309,12 +321,13 @@ internal fun sandboxStatusText(
     uriGrants: HookState,
     adId: HookState,
     permissions: HookState,
+    legacyAccess: HookState,
     api: Int,
     listReadable: Boolean,
     audioAnswers: Boolean,
-    projection: Boolean,
-    groups: Boolean,
-    keptAnswers: Boolean,
+    projection: HookState,
+    groups: HookState,
+    keptAnswers: HookState,
     kept: List<KeptAnswer>,
     bootId: String,
 ): String = buildString {
@@ -327,12 +340,13 @@ internal fun sandboxStatusText(
     part("uri_grants", uriGrants)
     part("ad_id", adId)
     part("permissions", permissions)
+    part("legacy_access", legacyAccess)
     append("api=").append(api).append('\n')
     append("list=").append(if (listReadable) 1 else 0).append('\n')
     append("audio_answers=").append(if (audioAnswers) 1 else 0).append('\n')
-    append("projection=").append(if (projection) 1 else 0).append('\n')
-    append("groups=").append(if (groups) 1 else 0).append('\n')
-    append("kept_answers=").append(if (keptAnswers) 1 else 0).append('\n')
+    part("projection", projection)
+    part("groups", groups)
+    part("kept_answers", keptAnswers)
     for (answer in kept) append("kept=").append(answer.line).append('\n')
     append("boot=").append(bootId).append('\n')
 }

@@ -132,6 +132,8 @@
     <string name="jail_hook_degraded">Stopped working. Restart the device.</string>
     <!-- Security: A system service keeps an earlier answer, which the app may use until the device restarts. -->
     <string name="jail_not_in_effect_until_restart">Takes effect after the device restarts</string>
+    <!-- Security: The audio service has not yet applied the permission hook's updated answers. -->
+    <string name="jail_not_in_effect_audio_answers">Waiting for the audio service to apply restrictions</string>
     <!-- Security: The state of the framework restrictions cannot be verified. -->
     <string name="jail_hook_status_unknown">The status of the System Framework restrictions is unknown.</string>
     <!-- Security: An enabled storage restriction is not running. -->
@@ -306,7 +308,7 @@
     <!-- Security: The app’s accessibility services are switched off. -->
     <string name="jail_item_screen_content_on">No access</string>
     <!-- Security: Covers reading and acting on the screen. Access is restored when isolation ends. -->
-    <string name="jail_item_screen_content_on_detail">Its accessibility services are off: it cannot read or act on what is on screen. Restored when isolation ends.</string>
+    <string name="jail_item_screen_content_on_detail">Its accessibility services are off (restored when isolation ends), privileged screen capture is blocked, and new screen-recording grants ask for confirmation.</string>
 
     <!-- The other modes of an item. -->
     <!-- Security: Android allows approximate location. Use the system Settings term. -->

@@ -47,7 +47,7 @@ pub const PROJECT_MEDIA_OP: &str = "android:project_media";
 
 /// The system services' dumps (`dumpsys`): of the places, notifications,
 /// accounts, apps, devices nearby and windows each holds.
-const DUMP: &str = "android.permission.DUMP";
+pub(super) const DUMP: &str = "android.permission.DUMP";
 
 /// Every app's log, which records the apps started and much they do: logd
 /// hands it to a process in the log group, which the permission gives.
@@ -351,6 +351,11 @@ pub enum Part {
     UriGrantsHook,
     AdIdHook,
     PermissionsHook,
+    LegacyAccessHook,
+    ProjectionHook,
+    GroupsHook,
+    KeptAnswersHook,
+    AudioAnswers,
     PacketFilter,
     DnsNames,
     Recording,
@@ -372,6 +377,11 @@ impl Part {
             Part::UriGrantsHook => "uri_grants_hook",
             Part::AdIdHook => "ad_id_hook",
             Part::PermissionsHook => "permissions_hook",
+            Part::LegacyAccessHook => "legacy_access_hook",
+            Part::ProjectionHook => "projection_hook",
+            Part::GroupsHook => "groups_hook",
+            Part::KeptAnswersHook => "kept_answers_hook",
+            Part::AudioAnswers => "audio_answers",
             Part::PacketFilter => "packet_filter",
             Part::DnsNames => "dns_names",
             Part::Recording => "recording",
@@ -390,6 +400,9 @@ pub struct InPlace {
     pub uri_grants_hook: bool,
     pub ad_id_hook: bool,
     pub permissions_hook: bool,
+    /// `LegacyPermissionManagerService` refuses device identifiers and phone
+    /// number access granted through other means.
+    pub legacy_access_hook: bool,
     /// audioserver has taken the permission hook's answers.
     pub audio_answers: bool,
     /// The hook answers whether an app may capture the screen without
@@ -413,20 +426,28 @@ pub struct InPlace {
 }
 
 impl InPlace {
-    /// Whether the hook keeps [`Item::withheld`]'s `name` from an app of
-    /// `item`'s. audioserver keeps answers about some of the microphone's
-    /// until the hook has it take new ones, and logd asks only for the
-    /// group [`READ_LOGS`] gives.
-    fn withholds(&self, item: Item, name: &str) -> bool {
+    /// Which parts are missing to withhold [`Item::withheld`]'s `name` for
+    /// `item`. Empty when the hook keeps `name` from the app.
+    fn missing_for_withheld(&self, item: Item, name: &str) -> Vec<Part> {
+        let mut missing = Vec::new();
         if name == PROJECT_MEDIA_OP {
-            self.projection_hook
-        } else if name == READ_LOGS {
-            self.permissions_hook && self.groups_hook
-        } else if KEPT.contains(&name) {
-            self.permissions_hook && self.kept_answers_hook
-        } else {
-            self.permissions_hook && (item != Item::Microphone || self.audio_answers)
+            if !self.projection_hook {
+                missing.push(Part::ProjectionHook);
+            }
+            return missing;
         }
+        if !self.permissions_hook {
+            missing.push(Part::PermissionsHook);
+        } else if item == Item::Microphone && !self.audio_answers {
+            missing.push(Part::AudioAnswers);
+        }
+        if (name == READ_LOGS || name == READ_NETWORK_USAGE_HISTORY) && !self.groups_hook {
+            missing.push(Part::GroupsHook);
+        }
+        if KEPT.contains(&name) && !self.kept_answers_hook {
+            missing.push(Part::KeptAnswersHook);
+        }
+        missing
     }
 }
 
@@ -676,31 +697,16 @@ impl Settings {
                 missing.push(Part::AdIdHook);
             }
             // The phone gives the identifiers and the number by other grants
-            // than those the item withholds, which only the hook refuses.
-            if item == Item::DeviceIds && !parts.permissions_hook {
-                missing.push(Part::PermissionsHook);
-            }
-            // Only the hook keeps a withheld permission from an app the
-            // system grants it; most apps are granted none of them. Until
-            // the helper reads the grants back, that is pending with the
-            // app ops.
-            let not_withheld: Vec<&str> = item
-                .withheld()
-                .iter()
-                .copied()
-                .filter(|name| !parts.withholds(item, name))
-                .collect();
-            if !not_withheld.is_empty() {
-                if !parts.readback {
-                    if !missing.contains(&Part::AppOps) {
-                        missing.push(Part::AppOps);
-                    }
-                } else if not_withheld.iter().any(|name| !held(name))
-                    && !missing.contains(&Part::PermissionsHook)
-                {
+            // than those the item withholds, which only the hooks refuse.
+            if item == Item::DeviceIds {
+                if !parts.permissions_hook {
                     missing.push(Part::PermissionsHook);
                 }
+                if !parts.legacy_access_hook {
+                    missing.push(Part::LegacyAccessHook);
+                }
             }
+            push_missing_withheld(parts, item, &held, &mut missing);
             // A native service told the app holds one before keeps the
             // answer until it restarts.
             if KEPT
@@ -742,6 +748,35 @@ impl Settings {
 
     pub fn iter(&self) -> impl Iterator<Item = (Item, Mode)> + '_ {
         self.0.iter().map(|(item, mode)| (*item, *mode))
+    }
+}
+
+/// Only the hook keeps a withheld permission from an app the system grants it;
+/// most apps are granted none of them. Until the helper reads the grants back,
+/// that is pending with the app ops.
+fn push_missing_withheld(
+    parts: &InPlace,
+    item: Item,
+    held: &impl Fn(&str) -> bool,
+    missing: &mut Vec<Part>,
+) {
+    let mut any_not_withheld = false;
+    for &name in item.withheld() {
+        let needed = parts.missing_for_withheld(item, name);
+        if needed.is_empty() {
+            continue;
+        }
+        any_not_withheld = true;
+        if parts.readback && !held(name) {
+            for part in needed {
+                if !missing.contains(&part) {
+                    missing.push(part);
+                }
+            }
+        }
+    }
+    if any_not_withheld && !parts.readback && !missing.contains(&Part::AppOps) {
+        missing.push(Part::AppOps);
     }
 }
 
@@ -872,6 +907,7 @@ mod tests {
             uri_grants_hook: true,
             ad_id_hook: true,
             permissions_hook: true,
+            legacy_access_hook: true,
             audio_answers: true,
             projection_hook: true,
             groups_hook: true,
@@ -905,7 +941,8 @@ mod tests {
                 Part::AppOps,
                 Part::AndroidIdHook,
                 Part::AdIdHook,
-                Part::PermissionsHook
+                Part::PermissionsHook,
+                Part::LegacyAccessHook
             ]
         );
         assert_eq!(
@@ -926,16 +963,24 @@ mod tests {
                 Part::AppOps,
                 Part::AndroidIdHook,
                 Part::AdIdHook,
-                Part::PermissionsHook
+                Part::PermissionsHook,
+                Part::LegacyAccessHook,
+                Part::KeptAnswersHook
             ]
         );
         assert_eq!(
             unmet[&Item::InstalledApps],
-            [Part::AppOps, Part::PermissionsHook, Part::AppListHook]
+            [
+                Part::AppOps,
+                Part::PermissionsHook,
+                Part::GroupsHook,
+                Part::KeptAnswersHook,
+                Part::AppListHook
+            ]
         );
         assert_eq!(
             unmet[&Item::ClipboardAccounts],
-            [Part::AppOps, Part::PermissionsHook]
+            [Part::AppOps, Part::PermissionsHook, Part::KeptAnswersHook]
         );
         assert_eq!(unmet[&Item::Camera], [Part::AppOps]);
         assert_eq!(unmet[&Item::Network], [Part::Mounts, Part::PacketFilter]);
@@ -950,6 +995,7 @@ mod tests {
             uri_grants_hook: true,
             ad_id_hook: true,
             permissions_hook: true,
+            legacy_access_hook: true,
             audio_answers: true,
             projection_hook: true,
             groups_hook: true,
@@ -997,7 +1043,7 @@ mod tests {
         assert!(
             unmet
                 .values()
-                .all(|parts| parts == &[Part::PermissionsHook])
+                .all(|parts| parts == &[Part::KeptAnswersHook])
         );
     }
 
@@ -1010,6 +1056,7 @@ mod tests {
             uri_grants_hook: true,
             ad_id_hook: true,
             permissions_hook: true,
+            legacy_access_hook: true,
             audio_answers: true,
             projection_hook: true,
             groups_hook: false,
@@ -1038,10 +1085,11 @@ mod tests {
                 Item::NotificationContent
             ])
         );
-        assert!(
-            unmet
-                .values()
-                .all(|parts| parts == &[Part::PermissionsHook])
+        assert!(unmet.values().all(|parts| parts == &[Part::GroupsHook]));
+        let net_usage_unmet = items.unmet(&parts, |name| name != READ_NETWORK_USAGE_HISTORY);
+        assert_eq!(
+            net_usage_unmet,
+            BTreeMap::from([(Item::InstalledApps, vec![Part::GroupsHook])])
         );
         let with_groups = InPlace {
             groups_hook: true,
@@ -1074,6 +1122,7 @@ mod tests {
             uri_grants_hook: true,
             ad_id_hook: true,
             permissions_hook: true,
+            legacy_access_hook: true,
             audio_answers: true,
             projection_hook: false,
             groups_hook: false,
@@ -1089,7 +1138,7 @@ mod tests {
         assert!(items.unmet(&parts, |_| true).is_empty());
         let unmet = items.unmet(&parts, |name| name != PROJECT_MEDIA_OP);
         assert_eq!(unmet.len(), 1);
-        assert_eq!(unmet[&Item::ScreenContent], [Part::PermissionsHook]);
+        assert_eq!(unmet[&Item::ScreenContent], [Part::ProjectionHook]);
         // The permission hook does not answer it, nor this one the permissions.
         let capture = "android.permission.CAPTURE_VIDEO_OUTPUT";
         assert!(items.unmet(&parts, |name| name != capture).is_empty());
@@ -1119,6 +1168,7 @@ mod tests {
             uri_grants_hook: true,
             ad_id_hook: true,
             permissions_hook: false,
+            legacy_access_hook: true,
             audio_answers: true,
             projection_hook: true,
             groups_hook: true,
@@ -1135,6 +1185,17 @@ mod tests {
         // identifiers, which the phone gives by other grants too.
         let hook_only = BTreeMap::from([(Item::DeviceIds, vec![Part::PermissionsHook])]);
         assert_eq!(items.unmet(&without_hook, |_| true), hook_only);
+
+        // Losing legacy access alone only affects device identifiers.
+        let no_legacy = InPlace {
+            permissions_hook: true,
+            legacy_access_hook: false,
+            ..without_hook
+        };
+        assert_eq!(
+            items.unmet(&no_legacy, |_| true),
+            BTreeMap::from([(Item::DeviceIds, vec![Part::LegacyAccessHook])])
+        );
 
         // A preinstalled app given the accounts of every app.
         let accounts = "android.permission.GET_ACCOUNTS_PRIVILEGED";
@@ -1160,7 +1221,7 @@ mod tests {
         let capture = "android.permission.CAPTURE_AUDIO_OUTPUT";
         let unmet = items.unmet(&audio_stale, |name| name != capture);
         assert_eq!(unmet.len(), 1);
-        assert_eq!(unmet[&Item::Microphone], [Part::PermissionsHook]);
+        assert_eq!(unmet[&Item::Microphone], [Part::AudioAnswers]);
         assert!(
             items
                 .unmet(&audio_stale, |name| name != accounts)
@@ -1229,6 +1290,7 @@ mod tests {
             uri_grants_hook: true,
             ad_id_hook: true,
             permissions_hook: true,
+            legacy_access_hook: true,
             audio_answers: true,
             projection_hook: true,
             groups_hook: true,

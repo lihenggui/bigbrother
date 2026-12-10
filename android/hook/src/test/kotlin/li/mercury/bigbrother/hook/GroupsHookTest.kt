@@ -45,16 +45,25 @@ class GroupsHookTest {
         directory.deleteRecursively()
     }
 
-    private fun hooker(text: String): GroupsHooker {
+    private fun hooker(
+        text: String,
+        table: PermissionGroups = groups,
+        holdsPermission: (Int, String) -> Boolean = { _, _ -> true },
+    ): GroupsHooker {
         val temporary = File(directory, "big_brother_sandbox.tmp")
         temporary.writeText(text)
         check(temporary.renameTo(file))
         val list = SandboxList(file, {}, { _, _ -> })
         list.reload()
-        return GroupsHooker(SandboxHook.Health {}, list) {
-            loads++
-            groups
-        }
+        return GroupsHooker(
+            SandboxHook.Health {},
+            list,
+            groups = {
+                loads++
+                table
+            },
+            holdsPermission = holdsPermission,
+        )
     }
 
     private fun start(hooker: GroupsHooker, uid: Int, given: IntArray): Any? {
@@ -92,5 +101,70 @@ class GroupsHookTest {
 
         assertEquals(setOf(1_001_077), only)
         assertEquals(emptySet(), groups.onlyFrom(setOf("android.permission.DUMP"), user = 0))
+    }
+
+    @Test
+    fun givenAnotherSystemPermissionSharingLogGroup_whenAppDoesNotHoldIt_thenLogGroupIsStillRemoved() {
+        val oemPermission = "com.vendor.permission.READ_SYSTEM_LOGS"
+        val oemGroups = PermissionGroups(
+            mapOf(
+                readLogs to PermissionGroups.Entry(intArrayOf(1007), perUser = false),
+                oemPermission to PermissionGroups.Entry(intArrayOf(1007), perUser = false),
+            ),
+        )
+        var held = emptySet<String>()
+        val checked = mutableListOf<String>()
+        val hooker = hooker(
+            "10205 0000000000000001\nitems 10205 none\nwithhold 10205 $readLogs\n",
+            table = oemGroups,
+        ) { _, permission ->
+            checked += permission
+            permission in held
+        }
+
+        val stripped = start(hooker, 10_205, intArrayOf(1007, 3003)) as IntArray
+        assertContentEquals(intArrayOf(3003), stripped)
+        assertEquals(listOf(oemPermission), checked)
+
+        // When the app actually holds the other non-withheld permission, the group stays.
+        held = setOf(oemPermission)
+        val kept = start(hooker, 10_205, intArrayOf(1007, 3003)) as IntArray
+        assertContentEquals(intArrayOf(1007, 3003), kept)
+    }
+
+    @Test
+    fun givenUniqueGroupMapping_whenStarting_thenNoPermissionCheckIsNeeded() {
+        var checks = 0
+        val hooker = hooker(
+            "10205 0000000000000001\nitems 10205 none\nwithhold 10205 android.permission.EXAMPLE_PER_USER\n",
+        ) { _, _ ->
+            checks++
+            false
+        }
+
+        val stripped = start(hooker, 10_205, intArrayOf(1077, 3003)) as IntArray
+        assertContentEquals(intArrayOf(3003), stripped)
+        assertEquals(0, checks)
+    }
+
+    @Test
+    fun givenProcessWithoutAnyWithheldGroup_whenOverlappingPermissionExists_thenNoPermissionCheckRuns() {
+        val oemGroups = PermissionGroups(
+            mapOf(
+                readLogs to PermissionGroups.Entry(intArrayOf(1007), perUser = false),
+                "com.vendor.permission.READ_SYSTEM_LOGS" to PermissionGroups.Entry(intArrayOf(1007), perUser = false),
+            ),
+        )
+        var checks = 0
+        val hooker = hooker(
+            "10205 0000000000000001\nitems 10205 none\nwithhold 10205 $readLogs\n",
+            table = oemGroups,
+        ) { _, _ ->
+            checks++
+            false
+        }
+        val given = intArrayOf(3003, 9997)
+        assertSame(given, start(hooker, 10_205, given))
+        assertEquals(0, checks)
     }
 }

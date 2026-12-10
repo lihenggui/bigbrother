@@ -91,6 +91,7 @@
     <string name="jail_hook_incompatible">Non pris en charge sur cette version Android</string>
     <string name="jail_hook_degraded">Les restrictions ne fonctionnent plus. Redémarrez l’appareil.</string>
     <string name="jail_not_in_effect_until_restart">Prendra effet au redémarrage de l’appareil</string>
+    <string name="jail_not_in_effect_audio_answers">En attente d’application par le service audio</string>
     <string name="jail_hook_status_unknown">L’état des restrictions de « Cadre du sous-système » est inconnu.</string>
     <string name="jail_not_in_effect_mounts">Sans effet : l’isolement du stockage ne fonctionne pas</string>
     <string name="jail_mount_start_failed">Le démarrage de l’application n’a pas pu être suspendu.</string>
@@ -201,7 +202,7 @@
     <string name="jail_item_notification_content_on_detail">L’application ne peut pas lire les notifications des autres applications. Ses propres notifications restent visibles. L’accès est rétabli à la fin de l’isolement.</string>
     <string name="jail_item_screen_content">Contenu de l\'écran</string>
     <string name="jail_item_screen_content_on">Pas d\'accès</string>
-    <string name="jail_item_screen_content_on_detail">Les services d’accessibilité de l’application sont désactivés. Elle ne peut ni lire le contenu de l’écran ni interagir avec lui. L’accès est rétabli à la fin de l’isolement.</string>
+    <string name="jail_item_screen_content_on_detail">Les services d’accessibilité sont désactivés (rétablis à la fin de l’isolement), la capture privilégiée est bloquée et les nouvelles autorisations d’enregistrement demandent confirmation.</string>
 
     <string name="jail_mode_coarse">Position approximative</string>
     <string name="jail_mode_coarse_detail">La position précise est désactivée. Seule la position approximative est disponible.</string>

@@ -259,6 +259,39 @@ class AppOpsGuardHandlerTest {
     }
 
     @Test
+    fun givenATransactionalSet_whenPostCommitVerifyRuns_thenWatchedGrantsAndReadbackFailuresAreReported() {
+        val accounts = "android.permission.GET_ACCOUNTS_PRIVILEGED"
+        val projection = "android:project_media"
+        val android = FakeAndroid()
+        val handler = AppOpsGuardHandler(android, supervised = true)
+        handler.watch(AppOpsGuardProtocol.parseWatch("watch $accounts,$projection")!!)
+        android.pmGrant(accounts)
+        android.allowedOps += projection
+
+        handler.handle(AppOpsGuardProtocol.parseCommand("capture $UID 1 android:camera=1")!!, transaction = true)
+        android.printed.clear()
+        // Transactional set stays off the watched-grant readback path; post-commit verify reports them.
+        android.packageInfoAvailable = false
+        handler.handle(AppOpsGuardProtocol.parseCommand("set $UID android:camera=1")!!, transaction = true)
+        assertTrue(android.printed.any { it.startsWith("saved $UID ") })
+        assertTrue("unheld $UID -" in android.printed)
+        android.printed.clear()
+
+        // Post-commit verify fails loudly when watched grants cannot be read (so readback stays unknown).
+        assertFailsWith<IllegalStateException> {
+            handler.handle(AppOpsGuardProtocol.parseCommand("verify $UID android:camera=1")!!)
+        }
+        assertTrue(android.printed.none { it.startsWith("unheld ") })
+        android.printed.clear()
+
+        // Once readable, verify reports both watched permission and app op.
+        android.packageInfoAvailable = true
+        handler.handle(AppOpsGuardProtocol.parseCommand("verify $UID android:camera=1")!!)
+        assertEquals("unheld $UID $accounts,$projection", android.printed.last { it.startsWith("unheld ") })
+        assertTrue("verified $UID" in android.printed)
+    }
+
+    @Test
     fun givenAWatchLine_whenParsed_thenItsPermissionsOrNothingForAnotherLine() {
         val adId = "com.google.android.gms.permission.AD_ID"
         val phone = "android.permission.READ_PRIVILEGED_PHONE_STATE"

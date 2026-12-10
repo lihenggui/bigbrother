@@ -50,7 +50,6 @@ import li.mercury.bigbrother.core.data.repository.SandboxStorageRepository
 import li.mercury.bigbrother.core.data.toLoadFailure
 import li.mercury.bigbrother.core.model.AppInfo
 import li.mercury.bigbrother.core.model.LoadFailure
-import li.mercury.bigbrother.core.model.SandboxHookState
 import li.mercury.bigbrother.core.model.SandboxItem
 import li.mercury.bigbrother.core.model.SandboxMode
 import li.mercury.bigbrother.core.model.SandboxPart
@@ -180,17 +179,15 @@ class JailAppViewModel @AssistedInject constructor(
         }
     }
 
-    private fun appRecovering(apps: List<SandboxedApp>?): SandboxedApp? = apps?.firstOrNull { app -> app.uid == uid && app.enabled && app.unmet.any { (item, parts) -> parts.any { part -> app.recovers(item, part) } } }
+    private fun appRecovering(apps: List<SandboxedApp>?): SandboxedApp? = apps?.firstOrNull { app -> app.uid == uid && app.enabled && app.unmet.values.any { parts -> parts.any(::recovers) } }
 
     /**
-     * Whether the daemon or the hook can still put [part] of [item] in
-     * place: app ops held again, or audioserver taking the answers of a
-     * permission hook that works. A hook that is not working, or one that
-     * is missing from the system, needs a restart.
+     * Whether the daemon or the hook can still put [part] in place: app ops
+     * held again, or audioserver taking the answers of the permission hook.
+     * A hook that is not working or not loaded needs a restart.
      */
-    private fun SandboxedApp.recovers(item: SandboxItem, part: SandboxPart): Boolean = when (part) {
-        SandboxPart.APP_OPS, SandboxPart.APP_OPS_UNKNOWN -> true
-        SandboxPart.PERMISSIONS_HOOK -> item == SandboxItem.MICROPHONE && hookHealth[part] == SandboxHookState.WORKING
+    private fun recovers(part: SandboxPart): Boolean = when (part) {
+        SandboxPart.APP_OPS, SandboxPart.APP_OPS_UNKNOWN, SandboxPart.AUDIO_ANSWERS -> true
         else -> false
     }
 

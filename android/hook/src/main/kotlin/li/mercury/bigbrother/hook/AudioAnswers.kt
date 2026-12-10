@@ -33,6 +33,7 @@ import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit.MILLISECONDS
 import java.util.concurrent.TimeUnit.SECONDS
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Has audioserver take the answers the permission hook gives now
@@ -123,6 +124,34 @@ internal class AudioAnswers(
 }
 
 /**
+ * Tracks what audioserver was last asked to take answers about, accessed only
+ * on the sandbox list worker thread.
+ */
+internal class AudioSyncTracker {
+    private var lastAudioState: Pair<String, String>? = "none" to "none"
+    private var lastWithheld: Map<Int, Set<String>>? = null
+
+    fun needsSync(
+        audioState: Pair<String, String>?,
+        withheldByUid: Map<Int, Set<String>>,
+        needsDumpPurge: Boolean,
+    ): Boolean {
+        if (audioState != null) {
+            val prev = lastAudioState
+            lastAudioState = audioState
+            lastWithheld = null
+            return prev == null || audioState.first != prev.first || (needsDumpPurge && audioState.second != prev.second)
+        }
+        val prevHeader = lastAudioState
+        val prev = lastWithheld
+        lastWithheld = withheldByUid
+        lastAudioState = null
+        val hadRestrictedHeader = prevHeader != null && (prevHeader.first != "none" || (needsDumpPurge && prevHeader.second != "none"))
+        return if (prev != null) withheldByUid != prev else hadRestrictedHeader || withheldByUid.values.any { it.isNotEmpty() }
+    }
+}
+
+/**
  * The calls into audioserver and AudioService, in system_server. audioserver
  * keeps the answers it was given about some of the microphone's permissions:
  * until it restarts, in libbinder's `PermissionCache`, or, where AudioService
@@ -130,39 +159,59 @@ internal class AudioAnswers(
  * the `audioserver_permissions` flag), until AudioService builds those again.
  */
 @SuppressLint("PrivateApi")
-internal class Audioserver(private val classLoader: ClassLoader, private val onPurged: () -> Unit) {
+internal class Audioserver(
+    private val classLoader: ClassLoader,
+    private val currentGeneration: () -> Long,
+    private val onPurged: (Long) -> Unit,
+) {
     /** AudioService's provider of those uids: from 15 QPR2, null with the flag off. */
     private val provider: Field? by lazy {
         runCatching { Class.forName(AUDIO_SERVICE, false, classLoader).getDeclaredField("mPermissionProvider").apply { isAccessible = true } }.getOrNull()
     }
 
+    private val usesProvider = AtomicReference<Boolean?>(null)
+
+    /**
+     * Whether this build clears audioserver via libbinder's `purge_permission-cache`
+     * (which also clears cached `DUMP` answers), rather than AudioService pushing
+     * only microphone permission UIDs. Defaults to true until [forget] observes
+     * AudioService's permission provider on the audio thread so the list worker
+     * never blocks on Binder IPC or reflection.
+     */
+    val needsDumpPurge: Boolean get() = usesProvider.get() != true
+
     fun forget(): Boolean {
-        provider?.let { field ->
+        val field = provider
+        if (field != null) {
             val audio = service("audio") ?: return false
-            field.get(audio)?.let { provider ->
-                val type = provider.javaClass
+            val providerInstance = field.get(audio)
+            if (providerInstance != null) {
+                usesProvider.set(true)
+                val type = providerInstance.javaClass
                 val destination = type.getDeclaredField("mDest").apply { isAccessible = true }
                 // The provider's own lock, which it also holds while it gives a
                 // starting audioserver its destination and everything.
-                val providerLock = type.getDeclaredField("mLock").apply { isAccessible = true }.get(provider)!!
+                val providerLock = type.getDeclaredField("mLock").apply { isAccessible = true }.get(providerInstance)!!
                 synchronized(providerLock) {
                     // Builds the uids from the answers of now and gives them to audioserver.
-                    type.getMethod("onPermissionStateChanged").invoke(provider)
+                    type.getMethod("onPermissionStateChanged").invoke(providerInstance)
                     // Without a destination it gave them nothing: audioserver is
                     // given all of them when it starts, but one still there was not.
-                    return destination.get(provider) != null || service("media.audio_policy")?.isBinderAlive != true
+                    return destination.get(providerInstance) != null || service("media.audio_policy")?.isBinderAlive != true
                 }
             }
         }
+        usesProvider.set(false)
         // Before the permission service is there, audioserver has asked nothing about an app.
         service("permission") ?: return true
         val policy = service("media.audio_policy") ?: return true
         // A check answered before the hook took the list can be cached just after the first.
         if (!purge(policy)) return false
         Thread.sleep(PURGE_AGAIN_MS)
+        val beforeSecondPurge = currentGeneration()
         if (!purge(policy)) return false
-        // It forgot every answer it kept, the dumps' too.
-        onPurged()
+        // It forgot every answer it kept before this purge started, the dumps' too.
+        onPurged(beforeSecondPurge)
         return true
     }
 

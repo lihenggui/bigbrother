@@ -150,7 +150,7 @@ pub fn sandbox_list() -> Vec<Case> {
     cases(
         include_str!("../../testdata/protocol/sandbox-list.txt"),
         &["line", "read", "bad"],
-        &["app"],
+        &["app", "audio"],
     )
 }
 
@@ -170,6 +170,7 @@ pub fn sandbox_status() -> Vec<Case> {
             "kept_answers",
             "kept",
             "permissions",
+            "legacy_access",
             "api",
             "list",
             "boot",

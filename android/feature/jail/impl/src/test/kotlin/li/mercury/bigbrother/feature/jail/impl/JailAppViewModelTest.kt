@@ -288,7 +288,7 @@ class JailAppViewModelTest {
     @Test
     fun givenAudioserverNotYetGivenTheHooksAnswers_whenItTakesThem_thenUpdatesWithoutReopeningThePage() = runTest {
         val taken = sandboxed(UID, PACKAGE, enabled = true).copy(hookHealth = mapOf(SandboxPart.PERMISSIONS_HOOK to SandboxHookState.WORKING))
-        val pending = taken.copy(unmet = mapOf(SandboxItem.MICROPHONE to setOf(SandboxPart.PERMISSIONS_HOOK)))
+        val pending = taken.copy(unmet = mapOf(SandboxItem.MICROPHONE to setOf(SandboxPart.AUDIO_ANSWERS)))
         val observedApps = MutableStateFlow<List<SandboxedApp>?>(listOf(pending))
         var refreshes = 0
         val repository = object : SandboxRepository by sandboxRepository {
@@ -318,10 +318,13 @@ class JailAppViewModelTest {
             unmet = mapOf(SandboxItem.MICROPHONE to setOf(SandboxPart.PERMISSIONS_HOOK)),
             hookHealth = mapOf(SandboxPart.PERMISSIONS_HOOK to SandboxHookState.NOT_LOADED),
         )
-        // The permission hook works, and the screen's answers have no hook in this system.
+        // The permission hook works, and the projection hook is not loaded yet.
         val noProjectionHook = notLoaded.copy(
-            unmet = mapOf(SandboxItem.SCREEN_CONTENT to setOf(SandboxPart.PERMISSIONS_HOOK)),
-            hookHealth = mapOf(SandboxPart.PERMISSIONS_HOOK to SandboxHookState.WORKING),
+            unmet = mapOf(SandboxItem.SCREEN_CONTENT to setOf(SandboxPart.PROJECTION_HOOK)),
+            hookHealth = mapOf(
+                SandboxPart.PERMISSIONS_HOOK to SandboxHookState.WORKING,
+                SandboxPart.PROJECTION_HOOK to SandboxHookState.NOT_LOADED,
+            ),
         )
         for (app in listOf(notLoaded, noProjectionHook)) {
             var refreshes = 0
