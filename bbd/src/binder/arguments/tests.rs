@@ -12,7 +12,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
-use bb_common::{BINDER_ARGS_CAP, BINDER_ARGS_SHORT};
+use bb_common::BINDER_ARGS_CAP;
 
 use super::super::test_parcels::{
     BINDER_TYPE_BINDER, BINDER_TYPE_FD, BINDER_TYPE_HANDLE, Listen, parcel_string16, string16,
@@ -83,7 +83,7 @@ fn a_uid_is_read_back_from_the_end_of_a_call_captured_whole() {
         args.extend([0; 28]);
         args
     };
-    for len in [32, 95, 97, 200, 511] {
+    for len in [32, 95, 96, 97, 200, 511] {
         assert_eq!(
             trailing_uid_argument(&call(len), 28),
             Some(10234),
@@ -92,9 +92,7 @@ fn a_uid_is_read_back_from_the_end_of_a_call_captured_whole() {
     }
     // Too short to hold it, or perhaps cut off by the capture.
     assert_eq!(trailing_uid_argument(&[0; 31], 28), None);
-    for len in [BINDER_ARGS_SHORT, BINDER_ARGS_CAP] {
-        assert_eq!(trailing_uid_argument(&call(len), 28), None, "{len} bytes");
-    }
+    assert_eq!(trailing_uid_argument(&call(BINDER_ARGS_CAP), 28), None);
 }
 
 #[test]
@@ -165,8 +163,8 @@ fn a_listener_whose_events_were_not_captured_is_not_counted() {
     }
     .args();
     assert!(listens_to_cell_location(&args));
-    // The short capture, the end of the array, and the value after it.
-    for len in [BINDER_ARGS_SHORT, args.len() - 8, args.len() - 4] {
+    // Before the array, the end of the array, and the value after it.
+    for len in [96, args.len() - 8, args.len() - 4] {
         assert!(!listens_to_cell_location(&args[..len]), "{len} bytes");
     }
 }

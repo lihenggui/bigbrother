@@ -17,7 +17,7 @@
 //! as the caller's `Parcel` wrote them, little-endian and in four-byte
 //! steps. Whatever does not fit in the capture cannot be read.
 
-use bb_common::{BINDER_ARGS_CAP, BINDER_ARGS_SHORT};
+use bb_common::BINDER_ARGS_CAP;
 
 use super::{DESTROY, ENABLE_DISABLE, SET_EVENT_RATE, SETTING_SCHEME, SETTINGS, SensorRequest};
 
@@ -191,11 +191,10 @@ pub(super) fn trailing_uid_argument(args: &[u8], after: usize) -> Option<u32> {
 }
 
 /// Whether `args` hold every argument of their call. The kernel side
-/// captures `BINDER_ARGS_CAP` bytes, or `BINDER_ARGS_SHORT` when it can't
-/// read that many, and never more than the call has: a capture of any
-/// other length is the whole call.
+/// captures what the call has, up to `BINDER_ARGS_CAP` bytes: a shorter
+/// capture is the whole call.
 fn captured_whole(args: &[u8]) -> bool {
-    args.len() != BINDER_ARGS_CAP && args.len() != BINDER_ARGS_SHORT
+    args.len() < BINDER_ARGS_CAP
 }
 
 /// The package name a call's first argument names. `None` if the bytes

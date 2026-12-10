@@ -18,18 +18,18 @@
 //! driver is implemented.
 
 use aya_ebpf::{
+    cty::c_void,
     helpers::{
         bpf_get_current_pid_tgid, bpf_get_current_uid_gid, bpf_probe_read_user,
-        bpf_probe_read_user_buf,
+        bpf_probe_read_user_buf, generated,
     },
     macros::{map, raw_tracepoint},
     maps::HashMap,
     programs::RawTracePointContext,
 };
 use bb_common::{
-    BINDER_ARGS_CAP, BINDER_ARGS_SHORT, BINDER_CODES, BINDER_KEY_HEAD, BINDER_KEY_LEN,
-    BINDER_KEY_TAIL, BINDER_MAX_NAME, BINDER_MIN_NAME, BINDER_WAKE, BinderEvent, BinderKey,
-    BinderValue, EV_BINDER,
+    BINDER_ARGS_CAP, BINDER_CODES, BINDER_KEY_HEAD, BINDER_KEY_LEN, BINDER_KEY_TAIL,
+    BINDER_MAX_NAME, BINDER_MIN_NAME, BINDER_WAKE, BinderEvent, BinderKey, BinderValue, EV_BINDER,
 };
 
 use crate::common::{EVENTS, count_drop, early_wakeup_flags, header, should_trace, wakeup_flags};
@@ -53,6 +53,9 @@ const PARCEL_HEADER_SYSTEM: u32 = 0x5359_5354;
 /// Before the interface name: strict mode policy, work source, header mark,
 /// and the name's length. All 32-bit.
 const PARCEL_NAME_OFFSET: u64 = 16;
+
+// The length of the arguments' read is masked to it.
+const _: () = assert!(BINDER_ARGS_CAP.is_power_of_two());
 
 /// TP_PROTO(unsigned int cmd, unsigned long arg)
 #[raw_tracepoint(tracepoint = "binder_ioctl")]
@@ -185,27 +188,28 @@ fn binder_interface(data: u64, size: u64, key: &mut BinderKey) -> Result<u64, i3
     Ok(name + ((name_bytes + 2 + 3) & !3))
 }
 
+/// Copies the arguments the parcel holds, up to `BINDER_ARGS_CAP` bytes:
+/// what follows the parcel in the caller's memory is not the call's.
 #[inline(always)]
 unsafe fn read_binder_args(ev: *mut BinderEvent, data: u64, size: u64, args: u64) {
     unsafe {
         (*ev).args_len = 0;
-        if args != 0 {
-            // The arguments are read at a fixed length, which can run past
-            // the parcel into whatever follows it; the daemon only trusts
-            // what the parcel's size covers.
-            let have = (data + size).saturating_sub(args);
-            let short = core::slice::from_raw_parts_mut(
-                (&raw mut (*ev).args).cast::<u8>(),
-                BINDER_ARGS_SHORT,
-            );
-            let read = if bpf_probe_read_user_buf(args as *const u8, &mut (*ev).args).is_ok() {
-                BINDER_ARGS_CAP as u64
-            } else if bpf_probe_read_user_buf(args as *const u8, short).is_ok() {
-                BINDER_ARGS_SHORT as u64
-            } else {
-                0
-            };
-            (*ev).args_len = if have < read { have } else { read } as u32;
+        let have = (data + size).saturating_sub(args);
+        if args == 0 || have == 0 {
+            return;
+        }
+        // From 1 to BINDER_ARGS_CAP, in a form every verifier can bound.
+        // Keep LLVM from folding the mask away on the strength of the
+        // comparison.
+        let len = core::hint::black_box(have.min(BINDER_ARGS_CAP as u64));
+        let len = ((len - 1) & (BINDER_ARGS_CAP as u64 - 1)) + 1;
+        let read = generated::bpf_probe_read_user(
+            (&raw mut (*ev).args).cast::<c_void>(),
+            len as u32,
+            args as *const c_void,
+        );
+        if read == 0 {
+            (*ev).args_len = len as u32;
         }
     }
 }
