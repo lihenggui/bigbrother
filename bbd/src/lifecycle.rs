@@ -32,11 +32,21 @@ fn stop_in(module: &Path, data: &Path) -> anyhow::Result<()> {
             Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
             result => result?,
         };
-        let pid: i32 = text.trim().parse().context("invalid module pid file")?;
-        ensure!(pid > 1, "invalid module pid");
-        match stop_one(pid, &module.join(program), name == "supervisor") {
-            Err(e) if matches!(e.raw_os_error(), Some(libc::ENOENT | libc::ESRCH)) => {}
-            result => result?,
+        let (expected, supervisor) = (module.join(program), name == "supervisor");
+        let pids = match text.trim().parse::<i32>() {
+            Ok(pid) => {
+                ensure!(pid > 1, "invalid module pid");
+                vec![pid]
+            }
+            // Left empty or cut short, as when the device lost power just
+            // after it was written: the processes are found by their command.
+            Err(_) => running(&expected, supervisor).context("finding the module processes")?,
+        };
+        for pid in pids {
+            match stop_one(pid, &expected, supervisor) {
+                Err(e) if matches!(e.raw_os_error(), Some(libc::ENOENT | libc::ESRCH)) => {}
+                result => result?,
+            }
         }
         // The supervisor may already have removed its child's pid file.
         if let Err(e) = fs::remove_file(file)
@@ -46,6 +56,24 @@ fn stop_in(module: &Path, data: &Path) -> anyhow::Result<()> {
         }
     }
     Ok(())
+}
+
+/// The processes whose command is `expected` as the module starts it.
+fn running(expected: &Path, supervisor: bool) -> io::Result<Vec<i32>> {
+    let path = expected.as_os_str().as_encoded_bytes();
+    let mut found = Vec::new();
+    for pid in crate::proc::pids()? {
+        let cmdline = match fs::read(format!("/proc/{pid}/cmdline")) {
+            Ok(cmdline) => cmdline,
+            // One that ended since it was listed is not running.
+            Err(e) if matches!(e.raw_os_error(), Some(libc::ENOENT | libc::ESRCH)) => continue,
+            Err(e) => return Err(e),
+        };
+        if pid > 1 && matches_command(&cmdline, path, supervisor) {
+            found.push(pid);
+        }
+    }
+    Ok(found)
 }
 
 fn stop_one(pid: i32, expected: &Path, supervisor: bool) -> io::Result<()> {
@@ -174,6 +202,48 @@ mod tests {
             } else {
                 assert!(stopped.is_none());
             }
+        }
+    }
+
+    #[test]
+    fn finds_the_supervisor_by_its_command_when_its_pid_file_is_empty() {
+        let scratch = Scratch::new("empty");
+        let marker = scratch.0.join("supervisor.pid");
+        // Nothing runs: the file is discarded.
+        fs::write(&marker, "").unwrap();
+        stop_in(&scratch.0, &scratch.0).unwrap();
+        assert!(!marker.exists());
+
+        let script = scratch.0.join("supervise.sh");
+        fs::write(&script, "printf 'ready\\n'\nread -r unused\n").unwrap();
+        let mut child = Command::new("/bin/sh")
+            .arg(&script)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut ready = String::new();
+        BufReader::new(child.stdout.take().unwrap())
+            .read_line(&mut ready)
+            .unwrap();
+        assert_eq!(ready, "ready\n");
+        fs::write(&marker, "").unwrap();
+        assert!(
+            running(&script, true)
+                .unwrap()
+                .contains(&(child.id() as i32))
+        );
+
+        let result = stop_in(&scratch.0, &scratch.0);
+        let stopped = child.try_wait().unwrap();
+        drop(child.stdin.take());
+        child.wait().unwrap();
+        result.unwrap();
+        assert!(!marker.exists());
+        if unsafe { libc::geteuid() } == 0 {
+            assert_eq!(stopped.unwrap().signal(), Some(libc::SIGTERM));
+        } else {
+            assert!(stopped.is_none());
         }
     }
 
