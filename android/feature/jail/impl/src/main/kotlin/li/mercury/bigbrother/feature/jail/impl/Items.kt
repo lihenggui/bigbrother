@@ -75,6 +75,16 @@ internal enum class ItemGroup(@StringRes val title: Int, val items: List<Sandbox
  */
 internal val ITEM_ORDER: List<SandboxItem> = ItemGroup.entries.flatMap { it.items }
 
+/**
+ * The items listed open for an app that asks for [requested], every one when
+ * that is not known. Those it recently tried to reach while isolated and those
+ * not in effect for it are listed open too: another package of its uid may
+ * hold what they keep.
+ */
+internal fun concernedItems(requested: Set<String>?, recent: Set<SandboxItem>, unmet: Map<SandboxItem, Set<SandboxPart>>): List<SandboxItem> = requested?.let {
+    ITEM_ORDER.filter { item -> item.concerns(requested) || item in recent || !unmet[item].isNullOrEmpty() }
+} ?: ITEM_ORDER
+
 @get:StringRes
 internal val SandboxItem.title: Int
     get() = when (this) {

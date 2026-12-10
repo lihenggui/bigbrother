@@ -228,8 +228,8 @@ device identifiers. Unselected apps are unaffected.
   advertising ID, Android AdServices ID, and vendor OAIDs, and hides
   non-system installed apps. Preinstalled apps are also denied the privileged
   permissions that would read phone identifiers, the device's MAC addresses,
-  every app's network usage or every account, or record the screen, other
-  apps' sound or calls, past Jail.
+  every app's network usage or every account, dump the system services, or
+  record the screen, other apps' sound or calls, past Jail.
 - **Auto-isolate newly installed apps**: Turn on **Isolate newly installed
   apps** in **Jail › Global settings** to place future installs into Jail
   before their first launch. Existing apps, system apps, and static shared

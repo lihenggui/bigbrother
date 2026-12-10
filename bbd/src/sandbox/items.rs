@@ -45,15 +45,26 @@ const AD_ID_PERMISSION: &str = "com.google.android.gms.permission.AD_ID";
 /// the question is read from it, which the hook answers.
 pub const PROJECT_MEDIA_OP: &str = "android:project_media";
 
+/// The system services' dumps (`dumpsys`): of the places, notifications,
+/// accounts, apps, devices nearby and windows each holds.
+const DUMP: &str = "android.permission.DUMP";
+
 /// Every permission an item withholds ([`Item::withheld`]), and the app op
 /// among them: those the app ops helper looks at for each app it holds, as
 /// the system grants them to the app's packages.
 pub fn withheld_by_items() -> Vec<&'static str> {
-    Item::ALL
-        .into_iter()
-        .flat_map(Item::withheld)
-        .copied()
-        .collect()
+    distinct(Item::ALL.into_iter().flat_map(Item::withheld).copied())
+}
+
+/// Each name once, where it first comes: more than one item withholds some.
+fn distinct(names: impl Iterator<Item = &'static str>) -> Vec<&'static str> {
+    let mut seen = Vec::new();
+    for name in names {
+        if !seen.contains(&name) {
+            seen.push(name);
+        }
+    }
+    seen
 }
 
 /// The mode an app op is held to.
@@ -155,16 +166,19 @@ impl Item {
     /// and the app op only without them, or, to capture the screen and
     /// the sound of other apps and of calls, no app op at all. The screen
     /// content's include [`PROJECT_MEDIA_OP`], which the hook answers
-    /// the app is not allowed.
+    /// the app is not allowed. [`DUMP`] is withheld by each item whose data
+    /// a service's dump holds.
     pub fn withheld(self) -> &'static [&'static str] {
         match self {
             Item::DeviceIds => &[
                 AD_ID_PERMISSION,
                 "android.permission.READ_PRIVILEGED_PHONE_STATE",
                 "android.permission.LOCAL_MAC_ADDRESS",
+                DUMP,
             ],
-            Item::InstalledApps => &["android.permission.READ_NETWORK_USAGE_HISTORY"],
-            Item::ClipboardAccounts => &["android.permission.GET_ACCOUNTS_PRIVILEGED"],
+            Item::InstalledApps => &["android.permission.READ_NETWORK_USAGE_HISTORY", DUMP],
+            Item::ClipboardAccounts => &["android.permission.GET_ACCOUNTS_PRIVILEGED", DUMP],
+            Item::Location | Item::NearbyDevices | Item::NotificationContent => &[DUMP],
             // In the foreground too: none of these asks whether the app is
             // in the foreground.
             Item::Microphone => &[
@@ -181,17 +195,15 @@ impl Item {
                 "android.permission.ADD_MIRROR_DISPLAY",
                 "android.permission.READ_FRAME_BUFFER",
                 PROJECT_MEDIA_OP,
+                DUMP,
             ],
             Item::Storage
             | Item::CpuInfo
             | Item::Contacts
             | Item::Messages
             | Item::Calendar
-            | Item::Location
             | Item::Camera
             | Item::BodySensors
-            | Item::NearbyDevices
-            | Item::NotificationContent
             | Item::Network
             | Item::NetworkRecord => &[],
         }
@@ -510,12 +522,13 @@ impl Settings {
     /// The permissions the system server hook withholds from the app: those
     /// of its items that are not off, in the order of the items.
     pub fn withheld_permissions(&self) -> Vec<&'static str> {
-        Item::ALL
-            .into_iter()
-            .filter(|&item| self.mode(item) != Mode::Off)
-            .flat_map(Item::withheld)
-            .copied()
-            .collect()
+        distinct(
+            Item::ALL
+                .into_iter()
+                .filter(|&item| self.mode(item) != Mode::Off)
+                .flat_map(Item::withheld)
+                .copied(),
+        )
     }
 
     /// The app ops to hold the app to, and the mode of each: ignored for
@@ -1017,17 +1030,23 @@ mod tests {
         }
         own.set(Item::Location, Some(Mode::Coarse)).unwrap();
         let items = own.over(&Settings::default());
+        // Read back, the app holds none of what the hook withholds: it is
+        // held from the dumps.
+        let read = InPlace {
+            readback: true,
+            ..InPlace::default()
+        };
         // Coarse takes the precise location permission and holds no op: the
         // location ops not being held is nothing missing.
-        let held = |name: &str| name == PRECISE_LOCATION;
-        assert!(items.unmet(&InPlace::default(), held).is_empty());
+        let held = |name: &str| name == PRECISE_LOCATION || name == DUMP;
+        assert!(items.unmet(&read, held).is_empty());
         let unmet = items.unmet(&InPlace::default(), |_| false);
         assert_eq!(unmet.keys().copied().collect::<Vec<_>>(), [Item::Location]);
 
         // Foreground holds the camera op, at another mode.
         own.set(Item::Camera, Some(Mode::Foreground)).unwrap();
         let items = own.over(&Settings::default());
-        let unmet = items.unmet(&InPlace::default(), |name| name == PRECISE_LOCATION);
+        let unmet = items.unmet(&read, held);
         assert_eq!(unmet.keys().copied().collect::<Vec<_>>(), [Item::Camera]);
     }
 
@@ -1069,8 +1088,22 @@ mod tests {
             own.over(&Settings::all_on()).withheld_permissions(),
             [
                 "android.permission.GET_ACCOUNTS_PRIVILEGED",
+                DUMP,
                 "android.permission.READ_NETWORK_USAGE_HISTORY",
             ]
+        );
+        // Named once, while any item that withholds it is on.
+        for item in Item::ALL {
+            own.set(item, Some(Mode::Off)).unwrap();
+        }
+        own.set(Item::Location, Some(Mode::Coarse)).unwrap();
+        assert_eq!(own.over(&Settings::all_on()).withheld_permissions(), [DUMP]);
+        assert_eq!(
+            withheld_by_items()
+                .iter()
+                .filter(|name| **name == DUMP)
+                .count(),
+            1
         );
         // Recording other apps and calls is not a use in the foreground.
         own.set(Item::Microphone, Some(Mode::Foreground)).unwrap();

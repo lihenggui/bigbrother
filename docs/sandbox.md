@@ -563,9 +563,12 @@ not hold them:
 | `screen_content` | `CAPTURE_VIDEO_OUTPUT`, `CAPTURE_SECURE_VIDEO_OUTPUT`, `ADD_MIRROR_DISPLAY` | A copy of the screen on a virtual display, secure windows too |
 | `screen_content` | `MANAGE_MEDIA_PROJECTION` | Screen capture it grants itself, with no consent asked |
 | `screen_content` | `READ_FRAME_BUFFER` | Screenshots of the screen and of recent tasks |
+| `installed_apps`, `location`, `notification_content`, `clipboard_accounts`, `device_ids`, `nearby_devices`, `screen_content` | `DUMP` | The system services' dumps (`dumpsys`): the apps and their use, the last locations, the notifications, the accounts, the identifiers, the devices nearby, the windows and what they show |
 
 The microphone's are withheld in the foreground too: none of these asks
-whether the app is in the foreground. The service then decides as for any app without the permission, by the
+whether the app is in the foreground. `DUMP` stays withheld while any of
+its items is on, also from a diagnostics app that dumps the system with
+it. The service then decides as for any app without the permission, by the
 app's other permissions and their app ops; the daemon holds those of the
 item to ignored. Where it throws when nothing gives access, as the phone
 does for its identifiers to an app that targets Android 10 or later, it
@@ -591,7 +594,9 @@ until audioserver has taken them, the status says so (`audio_answers=0`),
 and `bbd sandbox list` names the permission hook as the part the
 microphone lacks for an app granted one of its permissions. The app reads
 the list again every 30 seconds while an app's page shows that. SurfaceFlinger asks once whether an app holds
-`READ_FRAME_BUFFER`, and keeps the answer until the device restarts.
+`READ_FRAME_BUFFER` or `DUMP`, and keeps the answer until the device
+restarts; so does audioserver for `DUMP` where AudioService gives it the
+uids.
 
 An app may also capture the screen without the user being asked when
 its app op `android:project_media` is allowed, as after a grant meant to

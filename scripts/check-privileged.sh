@@ -61,6 +61,13 @@ PERMISSIONS=(
     "android.permission.MANAGE_MEDIA_PROJECTION screen_content"
     "android.permission.ADD_MIRROR_DISPLAY screen_content"
     "android.permission.READ_FRAME_BUFFER screen_content"
+    "android.permission.DUMP installed_apps"
+    "android.permission.DUMP location"
+    "android.permission.DUMP notification_content"
+    "android.permission.DUMP clipboard_accounts"
+    "android.permission.DUMP device_ids"
+    "android.permission.DUMP nearby_devices"
+    "android.permission.DUMP screen_content"
 )
 # Every item of the sandbox (`bbd/src/sandbox/items.rs`).
 ITEMS="storage cpu_info contacts messages calendar clipboard_accounts location camera microphone
