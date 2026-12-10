@@ -375,9 +375,14 @@ fn parse_status(text: &str, boot_id: &str, acknowledged: bool) -> HookStatus {
             Some("working") => HookState::Working,
             Some("degraded") => HookState::Degraded,
             Some(_) => HookState::Incompatible,
-            // A current legacy writer has loaded the scope, even if its hook did not attach.
-            None if value(key) == Some("1") => HookState::Working,
-            None => HookState::Incompatible,
+            None => match value(key) {
+                // A current legacy writer has loaded the scope, even if its hook did not attach.
+                Some("1") => HookState::Working,
+                Some(_) => HookState::Incompatible,
+                // The hook loaded at boot is older than the part, as after an
+                // update: a restart loads one that has it.
+                None => return HookState::NotLoaded,
+            },
         };
         if installed == HookState::Working && !ready {
             HookState::Degraded
