@@ -71,6 +71,19 @@ SH
 #!/bin/sh
 case "$1" in
 module-stop) echo "$2" >>"$state/stopped" ;;
+module-sync)
+    shift
+    if [ -e "$state/sync-fails" ]; then
+        echo "Error: could not sync $1" >&2
+        exit 1
+    fi
+    {
+        printf sync
+        for path; do printf ':%s' "${path##*/}"; done
+        [ ! -e "$state/data/adb/big_brother/boot_pending" ] || printf +marker
+        echo
+    } >>"$state/events"
+    ;;
 sandbox-remove-network)
     [ -f "$state/stopped" ] && { [ -f "$state/data/adb/big_brother/sandbox.db" ] || [ -f "$state/data/adb/big_brother/bb.db" ]; } || exit 2
     touch "$state/network-removed"
@@ -90,7 +103,10 @@ sandbox)
     fi
     exit 1
     ;;
-run) touch "$state/running" ;;
+run)
+    echo run >>"$state/events"
+    touch "$state/running"
+    ;;
 *) exit 1 ;;
 esac
 SH
@@ -138,6 +154,44 @@ boot_guard_restores_after_boot() (
     wait_for_worker_exit
     [[ ! -e "$data/boot_pending" && ! -e "$state/running" ]]
     [[ $(cat "$data/bb.db") = 'fixture database' ]]
+)
+
+events_are() {
+    [[ $(tr '\n' ' ' <"$state/events") = "$1" ]]
+}
+
+boot_marker_reaches_the_disk() (
+    fixture marker
+    sh "$mod/service.sh"
+    check="daemon to start while Android boots"
+    await test -f "$state/running"
+    # The marker and its directory are synced before the daemon starts, so
+    # that a crash keeps the marker.
+    events_are 'sync:boot_pending:big_brother+marker run '
+    printf '1\n' >"$state/boot"
+    check="boot marker removal to be synced"
+    await events_are 'sync:boot_pending:big_brother+marker run sync:big_brother '
+    [[ ! -e "$data/boot_pending" ]]
+    await grep -q "daemon exited normally" "$data/bbd.log"
+)
+
+# A function, so that await counts again at each try.
+sync_errors_are() {
+    [[ $(grep -c "Error: could not sync" "$data/bbd.log") = "$1" ]]
+}
+
+boot_marker_sync_failure_still_starts_the_daemon() (
+    fixture sync-failure
+    touch "$state/sync-fails"
+    sh "$mod/service.sh"
+    check="daemon to start although the marker could not be synced"
+    await test -f "$state/running"
+    sync_errors_are 1
+    printf '1\n' >"$state/boot"
+    check="boot marker removal although it could not be synced"
+    await test ! -e "$data/boot_pending"
+    await sync_errors_are 2
+    await grep -q "daemon exited normally" "$data/bbd.log"
 )
 
 manager_toggle_retries_and_reenables() (
@@ -279,7 +333,11 @@ sandbox_only_and_journal_only_uninstall_stages_recovery() (
 )
 
 case "${1:-all}" in
-guard) boot_guard_restores_after_boot ;;
+guard)
+    boot_guard_restores_after_boot
+    boot_marker_reaches_the_disk
+    boot_marker_sync_failure_still_starts_the_daemon
+    ;;
 toggle) manager_toggle_retries_and_reenables ;;
 direct)
     direct_install_starts_at_boot_until_the_app_is_gone
@@ -289,6 +347,8 @@ direct)
     ;;
 all)
     boot_guard_restores_after_boot
+    boot_marker_reaches_the_disk
+    boot_marker_sync_failure_still_starts_the_daemon
     manager_toggle_retries_and_reenables
     direct_install_starts_at_boot_until_the_app_is_gone
     direct_install_restores_when_disabled

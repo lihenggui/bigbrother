@@ -30,6 +30,16 @@ pub fn stop(module: &Path) -> anyhow::Result<()> {
     stop_in(module, Path::new("/data/adb/big_brother"), 0)
 }
 
+/// Fsyncs each path, a file for its contents or a directory for its entries.
+pub fn sync(paths: &[std::path::PathBuf]) -> anyhow::Result<()> {
+    for path in paths {
+        fs::File::open(path)
+            .and_then(|file| file.sync_all())
+            .with_context(|| format!("could not sync {}", path.display()))?;
+    }
+    Ok(())
+}
+
 /// Stops the module processes run by `owner`, whose pid files are in `data`.
 fn stop_in(module: &Path, data: &Path, owner: u32) -> anyhow::Result<()> {
     // The supervisor normally stops its child and waits for the records to flush.
@@ -204,6 +214,18 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
+    }
+
+    #[test]
+    fn syncs_files_and_directories_and_names_a_path_it_cannot_open() {
+        let scratch = Scratch::new("sync");
+        let marker = scratch.0.join("boot_pending");
+        fs::write(&marker, "").unwrap();
+        sync(&[marker, scratch.0.clone()]).unwrap();
+
+        let missing = scratch.0.join("missing");
+        let error = sync(std::slice::from_ref(&missing)).unwrap_err();
+        assert!(format!("{error:#}").contains(&*missing.to_string_lossy()));
     }
 
     #[test]
