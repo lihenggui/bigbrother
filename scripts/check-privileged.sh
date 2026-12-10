@@ -48,6 +48,7 @@ STATUS=/data/system/big_brother_sandbox.status
 # bbd/src/sandbox/items.rs).
 PERMISSIONS=(
     "android.permission.READ_PRIVILEGED_PHONE_STATE device_ids"
+    "android.permission.LOCAL_MAC_ADDRESS device_ids"
     "android.permission.READ_NETWORK_USAGE_HISTORY installed_apps"
     "android.permission.GET_ACCOUNTS_PRIVILEGED clipboard_accounts"
     "android.permission.CAPTURE_AUDIO_OUTPUT microphone"

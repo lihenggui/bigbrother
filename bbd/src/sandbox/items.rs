@@ -161,6 +161,7 @@ impl Item {
             Item::DeviceIds => &[
                 AD_ID_PERMISSION,
                 "android.permission.READ_PRIVILEGED_PHONE_STATE",
+                "android.permission.LOCAL_MAC_ADDRESS",
             ],
             Item::InstalledApps => &["android.permission.READ_NETWORK_USAGE_HISTORY"],
             Item::ClipboardAccounts => &["android.permission.GET_ACCOUNTS_PRIVILEGED"],

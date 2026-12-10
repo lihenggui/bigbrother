@@ -550,7 +550,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             list(),
-            "10100 00000000000000aa\nitems 10100 device_ids\nwithhold 10100 com.google.android.gms.permission.AD_ID,android.permission.READ_PRIVILEGED_PHONE_STATE\n"
+            "10100 00000000000000aa\nitems 10100 device_ids\nwithhold 10100 com.google.android.gms.permission.AD_ID,android.permission.READ_PRIVILEGED_PHONE_STATE,android.permission.LOCAL_MAC_ADDRESS\n"
         );
         let both_off = with(&[
             (Item::InstalledApps, Mode::Off),
@@ -658,7 +658,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             list(),
-            "10100 00000000000000aa\nitems 10100 device_ids,storage\nwithhold 10100 com.google.android.gms.permission.AD_ID,android.permission.READ_PRIVILEGED_PHONE_STATE\n"
+            "10100 00000000000000aa\nitems 10100 device_ids,storage\nwithhold 10100 com.google.android.gms.permission.AD_ID,android.permission.READ_PRIVILEGED_PHONE_STATE,android.permission.LOCAL_MAC_ADDRESS\n"
         );
         identity
             .update(
@@ -670,7 +670,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             list(),
-            "10100 00000000000000aa\nitems 10100 device_ids\nwithhold 10100 com.google.android.gms.permission.AD_ID,android.permission.READ_PRIVILEGED_PHONE_STATE\n"
+            "10100 00000000000000aa\nitems 10100 device_ids\nwithhold 10100 com.google.android.gms.permission.AD_ID,android.permission.READ_PRIVILEGED_PHONE_STATE,android.permission.LOCAL_MAC_ADDRESS\n"
         );
         identity
             .update(&mut app, &[], &only(&[Item::DeviceIds]), &only(&[]))
