@@ -405,12 +405,10 @@ pub const BINDER_WAKE: u64 = 1 << 32;
 /// handle they went to (`BinderEvent::target`).
 pub const BINDER_UNNAMED_KEY: BinderKey = [0; BINDER_KEY_LEN];
 
-/// Bytes of the call's arguments captured per `BinderEvent`: enough to reach
-/// the strings that follow the caller's identity in a provider call.
+/// Bytes of the call's arguments captured per `BinderEvent`, at most:
+/// enough to reach the strings that follow the caller's identity in a
+/// provider call. A power of two.
 pub const BINDER_ARGS_CAP: usize = 512;
-/// What is captured instead when that much can't be read, as happens when a
-/// small parcel sits at the end of mapped memory.
-pub const BINDER_ARGS_SHORT: usize = 96;
 
 #[repr(C)]
 #[derive(Clone, Copy)]
