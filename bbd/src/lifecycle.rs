@@ -14,39 +14,50 @@
 
 //! Stop the module processes before their files are replaced or removed.
 
-use std::{fs, io, io::Read as _, os::unix::fs::MetadataExt as _, path::Path};
+use std::{
+    fs, io,
+    io::{Read as _, Write as _},
+    os::unix::fs::OpenOptionsExt as _,
+    path::Path,
+};
 
-use anyhow::{Context as _, ensure};
+use anyhow::Context as _;
 
-use crate::proc::Process;
+use crate::proc::{Process, real_uid};
 
 pub fn stop(module: &Path) -> anyhow::Result<()> {
-    stop_in(module, Path::new("/data/adb/big_brother"))
+    // The module runs its processes as root.
+    stop_in(module, Path::new("/data/adb/big_brother"), 0)
 }
 
-fn stop_in(module: &Path, data: &Path) -> anyhow::Result<()> {
+/// Stops the module processes run by `owner`, whose pid files are in `data`.
+fn stop_in(module: &Path, data: &Path, owner: u32) -> anyhow::Result<()> {
     // The supervisor normally stops its child and waits for the records to flush.
     for (name, program) in [("supervisor", "supervise.sh"), ("bbd", "bin/bbd")] {
         let file = data.join(format!("{name}.pid"));
-        let text = match fs::read_to_string(&file) {
+        let contents = match fs::read(&file) {
             Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
             result => result?,
         };
-        let (expected, supervisor) = (module.join(program), name == "supervisor");
-        let pids = match text.trim().parse::<i32>() {
-            Ok(pid) => {
-                ensure!(pid > 1, "invalid module pid");
-                vec![pid]
+        let program = module.join(program);
+        let supervisor = name == "supervisor";
+        let mut discarded = None;
+        if let Some(pid) = recorded_pid(&contents) {
+            stop_recorded(pid, &program, supervisor, owner)?;
+        } else {
+            // Written without fsync, a marker can be empty or zero-filled
+            // after a power loss, or empty when storage ran out while the
+            // process it names kept running.
+            let mut stopped = 0;
+            for pid in running(&program, supervisor).context("finding the module processes")? {
+                if stop_recorded(pid, &program, supervisor, owner)? {
+                    stopped += 1;
+                }
             }
-            // Left empty or cut short, as when the device lost power just
-            // after it was written: the processes are found by their command.
-            Err(_) => running(&expected, supervisor).context("finding the module processes")?,
-        };
-        for pid in pids {
-            match stop_one(pid, &expected, supervisor) {
-                Err(e) if matches!(e.raw_os_error(), Some(libc::ENOENT | libc::ESRCH)) => {}
-                result => result?,
-            }
+            discarded = Some(format!(
+                "bbd: discarded unreadable {name}.pid; bytes={} stopped={stopped}",
+                contents.len()
+            ));
         }
         // The supervisor may already have removed its child's pid file.
         if let Err(e) = fs::remove_file(file)
@@ -54,16 +65,33 @@ fn stop_in(module: &Path, data: &Path) -> anyhow::Result<()> {
         {
             return Err(e.into());
         }
+        if let Some(line) = discarded {
+            note(data, &line);
+        }
     }
     Ok(())
 }
 
-/// The processes whose command is `expected` as the module starts it.
-fn running(expected: &Path, supervisor: bool) -> io::Result<Vec<i32>> {
-    let path = expected.as_os_str().as_encoded_bytes();
+/// The pid in a marker, if it holds one that can name a module process.
+fn recorded_pid(contents: &[u8]) -> Option<i32> {
+    let pid: i32 = std::str::from_utf8(contents).ok()?.trim().parse().ok()?;
+    (pid > 1).then_some(pid)
+}
+
+fn stop_recorded(pid: i32, program: &Path, supervisor: bool, owner: u32) -> io::Result<bool> {
+    match stop_one(pid, program, supervisor, owner) {
+        Err(e) if matches!(e.raw_os_error(), Some(libc::ENOENT | libc::ESRCH)) => Ok(false),
+        result => result,
+    }
+}
+
+/// The processes whose command line is that of `program` as the module
+/// starts it. `stop_one` checks each again before signalling it.
+fn running(program: &Path, supervisor: bool) -> io::Result<Vec<i32>> {
+    let path = program.as_os_str().as_encoded_bytes();
     let mut found = Vec::new();
     for pid in crate::proc::pids()? {
-        let cmdline = match fs::read(format!("/proc/{pid}/cmdline")) {
+        let cmdline = match command_line(&Path::new("/proc").join(pid.to_string())) {
             Ok(cmdline) => cmdline,
             // One that ended since it was listed is not running.
             Err(e) if matches!(e.raw_os_error(), Some(libc::ENOENT | libc::ESRCH)) => continue,
@@ -76,46 +104,78 @@ fn running(expected: &Path, supervisor: bool) -> io::Result<Vec<i32>> {
     Ok(found)
 }
 
-fn stop_one(pid: i32, expected: &Path, supervisor: bool) -> io::Result<()> {
-    let process = Process::open(pid)?;
-    let dir = Path::new("/proc").join(pid.to_string());
-    if process.exited(0)? || dir.metadata()?.uid() != 0 {
-        return Ok(());
+/// Also written to the module's log: the scripts that run this command
+/// discard its output.
+fn note(data: &Path, line: &str) {
+    eprintln!("{line}");
+    let written = fs::OpenOptions::new()
+        .append(true)
+        .create(true)
+        .mode(0o600)
+        .open(data.join("bbd.log"))
+        .and_then(|mut log| writeln!(log, "{line}"));
+    if let Err(e) = written {
+        eprintln!("bbd: could not write to the module log: {e}");
     }
+}
+
+fn command_line(dir: &Path) -> io::Result<Vec<u8>> {
     let mut cmdline = Vec::new();
     fs::File::open(dir.join("cmdline"))?
         .take(8192)
         .read_to_end(&mut cmdline)?;
-    if matches_command(
+    Ok(cmdline)
+}
+
+/// Whether `pid` was a module process that had to be stopped.
+fn stop_one(pid: i32, expected: &Path, supervisor: bool, owner: u32) -> io::Result<bool> {
+    let process = Process::open(pid)?;
+    let dir = Path::new("/proc").join(pid.to_string());
+    if process.exited(0)? {
+        return Ok(false);
+    }
+    // The real uid: /proc shows the directory of any non-dumpable process as
+    // root's. An unreadable status fails the stop rather than pass for another
+    // owner, which would leave the process running without its pid file.
+    if real_uid(&fs::read(dir.join("status"))?) != Some(owner) {
+        return Ok(false);
+    }
+    let cmdline = command_line(&dir)?;
+    if !matches_command(
         &cmdline,
         expected.as_os_str().as_encoded_bytes(),
         supervisor,
     ) {
-        process.signal(libc::SIGTERM)?;
-        if !process.exited(5000)? {
-            process.signal(libc::SIGKILL)?;
-            if !process.exited(1000)? {
-                return Err(io::ErrorKind::TimedOut.into());
-            }
+        return Ok(false);
+    }
+    process.signal(libc::SIGTERM)?;
+    if !process.exited(5000)? {
+        process.signal(libc::SIGKILL)?;
+        if !process.exited(1000)? {
+            return Err(io::ErrorKind::TimedOut.into());
         }
     }
-    Ok(())
+    Ok(true)
 }
 
+/// The module starts both with no further arguments: a process with more,
+/// such as a diagnostic `bbd run --db ...`, is not one of its own.
 fn matches_command(cmdline: &[u8], path: &[u8], supervisor: bool) -> bool {
-    let mut args = cmdline.split(|b| *b == 0);
-    let command = args.next().unwrap_or_default();
-    let argument = args.next().unwrap_or_default();
-    if !supervisor {
-        return command == path && argument == b"run";
-    }
+    let cmdline = cmdline.strip_suffix(b"\0").unwrap_or(cmdline);
+    let args: Vec<&[u8]> = cmdline.split(|b| *b == 0).collect();
     let is_shell = |name: &[u8]| matches!(name, b"sh" | b"ash" | b"mksh");
-    let program = command.rsplit(|b| *b == b'/').next().unwrap_or_default();
-    if matches!(program, b"busybox" | b"toybox") {
-        is_shell(argument) && args.next() == Some(path)
-    } else {
-        is_shell(program) && argument == path
+    match args.as_slice() {
+        [command, argument] if !supervisor => *command == path && *argument == b"run",
+        [command, script] if supervisor => is_shell(program(command)) && *script == path,
+        [command, shell, script] if supervisor => {
+            matches!(program(command), b"busybox" | b"toybox") && is_shell(shell) && *script == path
+        }
+        _ => false,
     }
+}
+
+fn program(command: &[u8]) -> &[u8] {
+    command.rsplit(|b| *b == b'/').next().unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -124,7 +184,7 @@ mod tests {
         io::{BufRead as _, BufReader},
         os::unix::{fs::DirBuilderExt as _, process::ExitStatusExt as _},
         path::PathBuf,
-        process::{Command, Stdio},
+        process::{Child, Command, Stdio},
         sync::mpsc::channel,
     };
 
@@ -160,7 +220,7 @@ mod tests {
             let tid = tid.recv().unwrap();
             assert_ne!(tid as u32, std::process::id());
             fs::write(&marker, tid.to_string()).unwrap();
-            stop_in(&scratch.0, &scratch.0).unwrap();
+            stop_in(&scratch.0, &scratch.0, own_uid()).unwrap();
             assert!(Path::new(&format!("/proc/{tid}/status")).exists());
             assert_eq!(
                 Process::open(tid).err().and_then(|e| e.raw_os_error()),
@@ -171,53 +231,11 @@ mod tests {
         });
     }
 
-    #[test]
-    fn stops_only_the_recognized_root_owned_supervisor() {
-        let scratch = Scratch::new("leader");
-        let marker = scratch.0.join("supervisor.pid");
-        for name in ["supervise.sh", "unrelated.sh"] {
-            let script = scratch.0.join(name);
-            fs::write(&script, "printf 'ready\\n'\nread -r unused\n").unwrap();
-            let mut child = Command::new("/bin/sh")
-                .arg(&script)
-                .stdin(Stdio::piped())
-                .stdout(Stdio::piped())
-                .spawn()
-                .unwrap();
-            let mut ready = String::new();
-            BufReader::new(child.stdout.take().unwrap())
-                .read_line(&mut ready)
-                .unwrap();
-            assert_eq!(ready, "ready\n");
-            fs::write(&marker, child.id().to_string()).unwrap();
-
-            let result = stop_in(&scratch.0, &scratch.0);
-            let stopped = child.try_wait().unwrap();
-            drop(child.stdin.take());
-            child.wait().unwrap();
-            result.unwrap();
-            assert!(!marker.exists());
-            if name == "supervise.sh" && unsafe { libc::geteuid() } == 0 {
-                assert_eq!(stopped.unwrap().signal(), Some(libc::SIGTERM));
-            } else {
-                assert!(stopped.is_none());
-            }
-        }
-    }
-
-    #[test]
-    fn finds_the_supervisor_by_its_command_when_its_pid_file_is_empty() {
-        let scratch = Scratch::new("empty");
-        let marker = scratch.0.join("supervisor.pid");
-        // Nothing runs: the file is discarded.
-        fs::write(&marker, "").unwrap();
-        stop_in(&scratch.0, &scratch.0).unwrap();
-        assert!(!marker.exists());
-
-        let script = scratch.0.join("supervise.sh");
-        fs::write(&script, "printf 'ready\\n'\nread -r unused\n").unwrap();
+    /// A shell running `script` until its input is closed.
+    fn run_until_closed(script: &Path) -> Child {
+        fs::write(script, "printf 'ready\\n'\nread -r unused\n").unwrap();
         let mut child = Command::new("/bin/sh")
-            .arg(&script)
+            .arg(script)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
@@ -227,24 +245,103 @@ mod tests {
             .read_line(&mut ready)
             .unwrap();
         assert_eq!(ready, "ready\n");
-        fs::write(&marker, "").unwrap();
-        assert!(
-            running(&script, true)
-                .unwrap()
-                .contains(&(child.id() as i32))
-        );
+        child
+    }
 
-        let result = stop_in(&scratch.0, &scratch.0);
+    /// The real uid of the test's own processes.
+    fn own_uid() -> u32 {
+        unsafe { libc::getuid() }
+    }
+
+    #[test]
+    fn stops_only_the_recognized_supervisor_of_the_expected_owner() {
+        let scratch = Scratch::new("leader");
+        let marker = scratch.0.join("supervisor.pid");
+        for (name, owner, stops) in [
+            ("supervise.sh", own_uid(), true),
+            ("unrelated.sh", own_uid(), false),
+            ("supervise.sh", own_uid().wrapping_add(1), false),
+        ] {
+            let mut child = run_until_closed(&scratch.0.join(name));
+            fs::write(&marker, child.id().to_string()).unwrap();
+
+            let result = stop_in(&scratch.0, &scratch.0, owner);
+            let stopped = child.try_wait().unwrap();
+            drop(child.stdin.take());
+            child.wait().unwrap();
+            result.unwrap();
+            assert!(!marker.exists());
+            let expected = stops.then_some(libc::SIGTERM);
+            assert_eq!(
+                stopped.and_then(|status| status.signal()),
+                expected,
+                "{name} {owner}"
+            );
+        }
+    }
+
+    #[test]
+    fn reads_only_a_pid_above_one_from_a_marker() {
+        assert_eq!(recorded_pid(b"4242\n"), Some(4242));
+        for unreadable in [
+            &b""[..],
+            b"\0\0\0\0\n",
+            &[0; 32],
+            b"1\n",
+            b"0",
+            b"-7",
+            b"42x",
+            b"\xff\xfe",
+        ] {
+            assert_eq!(recorded_pid(unreadable), None, "{unreadable:?}");
+        }
+    }
+
+    #[test]
+    fn discards_unreadable_markers_and_notes_them_in_the_log() {
+        let scratch = Scratch::new("unreadable");
+        fs::write(scratch.0.join("supervisor.pid"), [0; 32]).unwrap();
+        fs::write(scratch.0.join("bbd.pid"), b"\xff\xfe\n").unwrap();
+
+        stop_in(&scratch.0, &scratch.0, own_uid()).unwrap();
+
+        assert!(!scratch.0.join("supervisor.pid").exists());
+        assert!(!scratch.0.join("bbd.pid").exists());
+        assert_eq!(
+            fs::read_to_string(scratch.0.join("bbd.log")).unwrap(),
+            "bbd: discarded unreadable supervisor.pid; bytes=32 stopped=0\n\
+             bbd: discarded unreadable bbd.pid; bytes=3 stopped=0\n"
+        );
+    }
+
+    #[test]
+    fn stops_the_supervisor_an_unreadable_marker_no_longer_names() {
+        let scratch = Scratch::new("unnamed");
+        let marker = scratch.0.join("supervisor.pid");
+        let mut child = run_until_closed(&scratch.0.join("supervise.sh"));
+
+        // Another owner's process with that command line is left running.
+        fs::write(&marker, [0; 6]).unwrap();
+        stop_in(&scratch.0, &scratch.0, own_uid().wrapping_add(1)).unwrap();
+        assert!(child.try_wait().unwrap().is_none());
+
+        fs::write(&marker, "").unwrap();
+        let result = stop_in(&scratch.0, &scratch.0, own_uid());
         let stopped = child.try_wait().unwrap();
         drop(child.stdin.take());
         child.wait().unwrap();
         result.unwrap();
+
+        assert_eq!(
+            stopped.and_then(|status| status.signal()),
+            Some(libc::SIGTERM)
+        );
         assert!(!marker.exists());
-        if unsafe { libc::geteuid() } == 0 {
-            assert_eq!(stopped.unwrap().signal(), Some(libc::SIGTERM));
-        } else {
-            assert!(stopped.is_none());
-        }
+        assert_eq!(
+            fs::read_to_string(scratch.0.join("bbd.log")).unwrap(),
+            "bbd: discarded unreadable supervisor.pid; bytes=6 stopped=0\n\
+             bbd: discarded unreadable supervisor.pid; bytes=0 stopped=1\n"
+        );
     }
 
     #[test]
@@ -266,5 +363,24 @@ mod tests {
             true
         ));
         assert!(!matches_command(b"log\0/module/supervise.sh\0", path, true));
+        assert!(!matches_command(
+            b"/system/bin/sh\0/module/supervise.sh\0again\0",
+            path,
+            true
+        ));
+    }
+
+    #[test]
+    fn stop_recognizes_only_the_daemon_the_module_starts() {
+        let path = b"/module/bin/bbd";
+        assert!(matches_command(b"/module/bin/bbd\0run\0", path, false));
+        assert!(matches_command(b"/module/bin/bbd\0run", path, false));
+        assert!(!matches_command(
+            b"/module/bin/bbd\0run\0--db\0/data/local/tmp/bb.db\0",
+            path,
+            false
+        ));
+        assert!(!matches_command(b"/module/bin/bbd\0stats\0", path, false));
+        assert!(!matches_command(b"/other/bin/bbd\0run\0", path, false));
     }
 }
