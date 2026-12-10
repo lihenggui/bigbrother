@@ -200,14 +200,19 @@ class BbdAccessTest {
     @Test
     fun givenStatsCommandFailed_whenGatheringDiagnostics_thenKeepsRawOutput() = runTest {
         val shell = TestBbdRootShell { label ->
-            if (label == "daemon log") throw RecordsException.NoRoot()
-            CommandResult(isSuccess = false, code = 1, output = "cannot read stats", error = "")
+            when (label) {
+                "daemon log" -> throw RecordsException.NoRoot()
+                "module state" -> CommandResult(isSuccess = false, code = 1, output = "supervisor.pid:  \\0  \\0", error = "")
+                else -> CommandResult(isSuccess = false, code = 1, output = "cannot read stats", error = "")
+            }
         }
 
         val diagnostics = RootShellBbdDataSource(shell, Dispatchers.Unconfined).getDiagnostics()
 
         assertNull(diagnostics.log)
         assertEquals("cannot read stats", diagnostics.stats)
-        assertEquals(listOf("tail -n 5000 /data/adb/big_brother/bbd.log 2>&1", "$LOCATE; $BBD stats 2>&1"), shell.lines)
+        assertEquals("supervisor.pid:  \\0  \\0", diagnostics.state)
+        assertEquals(listOf("daemon log", "bbd stats", "module state"), shell.labels)
+        assertEquals(listOf("tail -n 5000 /data/adb/big_brother/bbd.log 2>&1", "$LOCATE; $BBD stats 2>&1"), shell.lines.take(2))
     }
 }

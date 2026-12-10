@@ -264,6 +264,7 @@ internal class SandboxHook(private val module: XposedInterface) {
     /** `IPackageManager` and `AppGlobals.getPackageManager`, which gives system_server's. */
     private class PackageManagerMethods(val type: Class<*>, val getter: Method) {
         companion object {
+            @SuppressLint("PrivateApi")
             fun find(): PackageManagerMethods? {
                 val type = Class.forName("android.content.pm.IPackageManager")
                 val getter = Class.forName("android.app.AppGlobals").getMethod("getPackageManager")

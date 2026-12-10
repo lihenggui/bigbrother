@@ -210,4 +210,5 @@ internal fun BbdRecorderStatus.asExternalModel(): RecorderStatus = RecorderStatu
 internal data class BbdDiagnostics(
     val log: String?,
     val stats: String?,
+    val state: String?,
 )

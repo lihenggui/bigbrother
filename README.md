@@ -257,7 +257,8 @@ recording and Jail enforcement run locally.
 
 Records stay in `/data/adb/big_brother` (readable only by root) for up to 30
 days or until recording is removed. Diagnostic logs exported from **Settings ›
-Export logs** contain operational app and daemon logs plus device and version
+Export logs** contain operational app and daemon logs, the state of the
+module's files and why the device last restarted, plus device and version
 metadata, never recorded paths, package names, or search text; they leave the
 device only if you share them.
 
