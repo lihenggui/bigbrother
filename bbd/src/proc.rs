@@ -30,6 +30,21 @@ pub fn boot_id() -> io::Result<String> {
     Ok(id.to_owned())
 }
 
+/// The pids of the processes running now, and of none of their threads.
+pub fn pids() -> io::Result<Vec<i32>> {
+    let mut pids = Vec::new();
+    for entry in fs::read_dir("/proc")? {
+        if let Some(pid) = entry?
+            .file_name()
+            .to_str()
+            .and_then(|name| name.parse().ok())
+        {
+            pids.push(pid);
+        }
+    }
+    Ok(pids)
+}
+
 /// A process held by a descriptor, so that a signal meant for it cannot
 /// reach another process that was given its pid in the meantime.
 pub struct Process(OwnedFd);
