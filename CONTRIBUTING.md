@@ -63,6 +63,16 @@ and outside again, and checks what it sees each time
 ./scripts/check-sandbox.sh              # --stress 200 adds cold starts
 ```
 
+`scripts/check-privileged.sh` puts, for each privileged permission the
+sandbox withholds, an app that came with the system and holds it in the
+sandbox, and checks that the permission manager answers it does not hold
+the permission with the item on, and that it does with the item off and
+after the app leaves. It needs the LSPosed hook, and is for test devices:
+
+```sh
+./scripts/check-privileged.sh
+```
+
 `scripts/check-permissions.sh` plays the permission matrix,
 `testdata/permissions/matrix.tsv`: for each case, a fresh install of the
 canary enters the sandbox with a permission in one state, has it or the

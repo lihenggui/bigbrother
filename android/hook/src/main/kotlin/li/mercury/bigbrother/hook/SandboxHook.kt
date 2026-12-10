@@ -81,7 +81,12 @@ internal class SandboxHook(private val module: XposedInterface) {
     private val appList = Health(::onDegraded)
     private val uriGrants = Health(::onDegraded)
     private val adId = Health(::onDegraded)
-    private val permissions = Health(::onDegraded)
+    private val permissions = Health { message ->
+        onDegraded(message)
+        // From now on every check passes through, but the answers withheld
+        // until now stay in other processes' caches.
+        worker.execute(::forgetPermissionAnswers)
+    }
 
     // Accessed only by the worker, including status writes prompted by hook failures.
     private var waitingForInitialLoad = true
@@ -225,11 +230,11 @@ internal class SandboxHook(private val module: XposedInterface) {
         val packageUid = packageLookup(packages.type, "getPackageUid", "int") ?: return false
         for (method in byPackage) {
             val args = checkNotNull(locatePackagePermission(method.signature()))
-            module.hook(method).intercept(AdIdPackageHooker(permissions, list, args, packages.getter, packageUid))
+            module.hook(method).intercept(PackagePermissionHooker(permissions, list, args, packages.getter, packageUid))
         }
         for (method in byUid) {
             val args = checkNotNull(locateUidPermission(method.signature()))
-            module.hook(method).intercept(AdIdUidHooker(permissions, list, args))
+            module.hook(method).intercept(UidPermissionHooker(permissions, list, args))
         }
         return true
     }
@@ -500,11 +505,11 @@ internal class SandboxHook(private val module: XposedInterface) {
     }
 
     /**
-     * Says that a package whose uid gets no advertising ID does not hold
-     * [AD_ID_PERMISSION]. Named class, not a lambda: see
-     * `ProviderHook.RecordingHooker`.
+     * Says that a package does not hold a permission its uid's items
+     * withhold ([SandboxedUid.withheldPermissions]). Named class, not a
+     * lambda: see `ProviderHook.RecordingHooker`.
      */
-    private class AdIdPackageHooker(
+    private class PackagePermissionHooker(
         health: Health,
         private val list: SandboxList,
         private val arguments: PermissionArguments,
@@ -514,18 +519,21 @@ internal class SandboxHook(private val module: XposedInterface) {
         private val flags: Any = if (packageUid.parameterTypes[1] == Long::class.javaPrimitiveType) 0L else 0
 
         override fun replacement(chain: XposedInterface.Chain): Any? {
-            if (chain.getArg(arguments.permission) != AD_ID_PERMISSION) return null
+            val snapshot = list.snapshot
+            val permission = chain.getArg(arguments.permission) as String? ?: return null
+            if (permission !in snapshot.withheld) return null
             val packageName = chain.getArg(arguments.subject) as String? ?: return null
             val userId = chain.getArg(arguments.user) as Int
             // As system_server, not as the caller: what the caller may see
-            // is beside the point, and the caller is Play services.
+            // is beside the point, and the caller is often another app,
+            // such as Play services.
             val identity = Binder.clearCallingIdentity()
             val uid = try {
                 packageUid.invoke(packageManager.invoke(null), packageName, flags, userId) as Int
             } finally {
                 Binder.restoreCallingIdentity(identity)
             }
-            return if (uid >= 0 && list.withholdsAdIdFrom(uid)) PackageManager.PERMISSION_DENIED else null
+            return if (uid >= 0 && snapshot.withholds(uid, permission)) PackageManager.PERMISSION_DENIED else null
         }
     }
 
@@ -596,16 +604,18 @@ internal class SandboxHook(private val module: XposedInterface) {
         }
     }
 
-    /** As [AdIdPackageHooker], for a check by uid. */
-    private class AdIdUidHooker(
+    /** As [PackagePermissionHooker], for a check by uid. */
+    private class UidPermissionHooker(
         health: Health,
         private val list: SandboxList,
         private val arguments: PermissionArguments,
     ) : FailSafeHooker(health, "permissions") {
         override fun replacement(chain: XposedInterface.Chain): Any? {
-            if (chain.getArg(arguments.permission) != AD_ID_PERMISSION) return null
+            val snapshot = list.snapshot
+            val permission = chain.getArg(arguments.permission) as String? ?: return null
+            if (permission !in snapshot.withheld) return null
             val uid = chain.getArg(arguments.subject) as Int
-            return if (list.withholdsAdIdFrom(uid)) PackageManager.PERMISSION_DENIED else null
+            return if (snapshot.withholds(uid, permission)) PackageManager.PERMISSION_DENIED else null
         }
     }
 

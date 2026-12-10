@@ -59,6 +59,29 @@ class SandboxListTest {
     }
 
     @Test
+    fun givenItemsOfSeveralUids_whenReloaded_thenEachUidIsWithheldOnlyThePermissionsOfItsOwnItems() {
+        val networkUse = "android.permission.READ_NETWORK_USAGE_HISTORY"
+        val accounts = "android.permission.GET_ACCOUNTS_PRIVILEGED"
+        write("10205 0000000000000001\nitems 10205 installed_apps\n10206 0000000000000002\nitems 10206 clipboard_accounts\n")
+        val list = list()
+        list.reload()
+        val snapshot = list.snapshot
+        assertEquals(setOf(networkUse, accounts), snapshot.withheld)
+        assertTrue(snapshot.withholds(10_205, networkUse))
+        assertFalse(snapshot.withholds(10_205, accounts))
+        assertTrue(snapshot.withholds(10_206, accounts))
+        assertFalse(snapshot.withholds(10_206, AD_ID_PERMISSION))
+        assertFalse(snapshot.withholds(10_207, networkUse))
+    }
+
+    @Test
+    fun givenNobodySandboxed_whenReloaded_thenNoPermissionIsWithheld() {
+        val list = list()
+        list.reload()
+        assertEquals(emptySet(), list.snapshot.withheld)
+    }
+
+    @Test
     fun givenReplacement_whenReloaded_thenNewRevisionAndIdPublishedTogether() {
         write("# abc\n10205 0000000000000001\n")
         val list = list()

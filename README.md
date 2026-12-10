@@ -76,7 +76,8 @@ and reboot:
 - The media, external storage, download, contacts, telephony, and calendar
   providers record content provider access.
 - **System Framework** lets Jail manage `ANDROID_ID`, advertising IDs,
-  installed app visibility, and persisted grants from the system file picker.
+  installed app visibility, privileged permissions, and persisted grants from
+  the system file picker.
 
 To build from source, see [CONTRIBUTING.md](CONTRIBUTING.md#building).
 
@@ -225,7 +226,9 @@ device identifiers. Unselected apps are unaffected.
   virtual `ANDROID_ID` (kept across isolation cycles so the app still looks
   like the same device to its server), zeroes out Google Play services
   advertising ID, Android AdServices ID, and vendor OAIDs, and hides
-  non-system installed apps.
+  non-system installed apps. Preinstalled apps are also denied the privileged
+  permissions that would read phone identifiers, every app's network usage,
+  or every account past Jail.
 - **Auto-isolate newly installed apps**: Turn on **Isolate newly installed
   apps** in **Jail › Global settings** to place future installs into Jail
   before their first launch. Existing apps, system apps, and static shared

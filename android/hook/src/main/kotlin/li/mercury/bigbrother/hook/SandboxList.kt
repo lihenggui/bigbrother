@@ -30,7 +30,15 @@ internal class SandboxList(
         val entries: Map<Int, SandboxedUid> = emptyMap(),
         val revision: String = "none",
         val readable: Boolean = false,
-    )
+    ) {
+        /**
+         * Every permission withheld from a uid of [entries]: a check of any
+         * other, which is nearly every check, needs no further look.
+         */
+        val withheld: Set<String> = entries.values.flatMapTo(HashSet()) { it.withheldPermissions }
+
+        fun withholds(uid: Int, permission: String): Boolean = entries[uid]?.withheldPermissions?.contains(permission) == true
+    }
 
     @Volatile
     var snapshot = Snapshot()

@@ -31,23 +31,53 @@ internal const val FIRST_APPLICATION_UID = 10_000
 /**
  * What the hook answers differently for a sandboxed uid: its own
  * [androidId], if [ownAndroidId]; no installed app but itself and the
- * system's, if [hidesApps]; and, if [isolatesStorage], no file grant but
- * those of the moment ([strengthOfTheMoment]).
+ * system's, if [hidesApps]; if [isolatesStorage], no file grant but those
+ * of the moment ([strengthOfTheMoment]); and, for the items on, that it
+ * does not hold the [withheldPermissions].
  */
 internal data class SandboxedUid(
     val androidId: String,
     val ownAndroidId: Boolean = true,
     val hidesApps: Boolean = true,
     val isolatesStorage: Boolean = false,
-)
+    val hidesAccounts: Boolean = false,
+) {
+    /** The permissions the permission manager answers the uid it does not hold. */
+    val withheldPermissions: Set<String> = buildSet {
+        if (ownAndroidId) addAll(DEVICE_ID_PERMISSIONS)
+        if (hidesApps) addAll(APP_LIST_PERMISSIONS)
+        if (hidesAccounts) addAll(ACCOUNT_PERMISSIONS)
+    }
+}
+
+/*
+ * The permissions withheld for an item. Besides the advertising ID's,
+ * these are the privileged permissions with which an app reads what the
+ * item keeps from it whatever the app ops the daemon holds it to: the
+ * services check them first and the app op only without them.
+ */
+
+/**
+ * For the device identifiers: the advertising ID's, and the one with which
+ * an app reads the phone's identifiers, its number and the SIM cards'
+ * details.
+ */
+private val DEVICE_ID_PERMISSIONS = setOf(AD_ID_PERMISSION, "android.permission.READ_PRIVILEGED_PHONE_STATE")
+
+/** For the installed apps: the one with which an app reads the network use of every app. */
+private val APP_LIST_PERMISSIONS = setOf("android.permission.READ_NETWORK_USAGE_HISTORY")
+
+/** For the clipboard and accounts: the one with which an app sees the accounts of every app. */
+private val ACCOUNT_PERMISSIONS = setOf("android.permission.GET_ACCOUNTS_PRIVILEGED")
 
 /**
  * Parses the sandbox list the daemon writes (keep in sync with
  * `bbd/src/sandbox/identity.rs`): one `<uid> <android id>` pair per line,
  * separated by white space, the id being 16 hexadecimal digits, and a line
  * `items <uid> <item>[,<item>]` naming the hook's items that are on for the
- * uid (`device_ids`, `installed_apps`, `storage`). A uid without such a
- * line has `device_ids` and `installed_apps`, as before there was storage.
+ * uid (`device_ids`, `installed_apps`, `storage`, `clipboard_accounts`). A
+ * uid without such a line has `device_ids` and `installed_apps`, as before
+ * there was storage.
  *
  * Lines that do not have this shape are skipped rather than failing the
  * whole list, and so are uids of system components, which the daemon never
@@ -80,6 +110,7 @@ internal fun parseSandboxList(text: String): Map<Int, SandboxedUid> {
             ownAndroidId = DEVICE_IDS in named,
             hidesApps = INSTALLED_APPS in named,
             isolatesStorage = STORAGE in named,
+            hidesAccounts = CLIPBOARD_ACCOUNTS in named,
         )
     }
 }
@@ -91,6 +122,7 @@ private const val ITEMS = "items"
 private const val DEVICE_IDS = "device_ids"
 private const val INSTALLED_APPS = "installed_apps"
 private const val STORAGE = "storage"
+private const val CLIPBOARD_ACCOUNTS = "clipboard_accounts"
 
 /** `Intent.FLAG_GRANT_READ_URI_PERMISSION` and `FLAG_GRANT_WRITE_URI_PERMISSION`. */
 private const val READ_AND_WRITE = 0x1 or 0x2
