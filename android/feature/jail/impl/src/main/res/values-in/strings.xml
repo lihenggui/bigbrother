@@ -80,6 +80,7 @@
     <string name="jail_hook_unavailable">Pembatasan untuk “Kerangka kerja sistem” tidak tersedia</string>
     <string name="jail_hook_incompatible">Tidak didukung pada versi Android ini</string>
     <string name="jail_hook_degraded">Pembatasan berhenti berfungsi. Mulai ulang perangkat.</string>
+    <string name="jail_not_in_effect_until_restart">Berlaku setelah perangkat dimulai ulang</string>
     <string name="jail_hook_status_unknown">Status pembatasan untuk “Kerangka kerja sistem” tidak diketahui.</string>
     <string name="jail_not_in_effect_mounts">Tidak berlaku: isolasi penyimpanan tidak berjalan</string>
     <string name="jail_mount_start_failed">Peluncuran aplikasi tidak dapat ditahan.</string>

@@ -147,6 +147,10 @@ pub struct Status {
     pub gated_uids: BTreeSet<u32>,
     #[serde(skip)]
     pub mount_failures: BTreeMap<u32, Part>,
+    /// Which of [`KEPT`](super::items::KEPT) a native service that still
+    /// runs was told each uid holds.
+    #[serde(skip)]
+    pub kept_answers: BTreeMap<u32, [bool; 2]>,
     #[serde(skip)]
     pub mount_launch_refused: BTreeSet<u32>,
     #[serde(skip)]
@@ -194,6 +198,10 @@ pub struct HookStatus {
     /// starting process.
     #[serde(default)]
     pub groups: bool,
+    /// The hook sees the answers native services are given about the
+    /// permissions whose answers they keep.
+    #[serde(default)]
+    pub kept_answers: bool,
     #[serde(default)]
     pub health: HookHealth,
 }
@@ -228,6 +236,7 @@ impl From<HookHealth> for HookStatus {
             audio_answers: false,
             projection: false,
             groups: false,
+            kept_answers: false,
             health,
         }
     }

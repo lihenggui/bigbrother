@@ -80,6 +80,7 @@
     <string name="jail_hook_unavailable">Không dùng được các hạn chế của “Framework Hệ thống”</string>
     <string name="jail_hook_incompatible">Không được hỗ trợ trên phiên bản Android này</string>
     <string name="jail_hook_degraded">Các hạn chế đã ngừng hoạt động. Hãy khởi động lại thiết bị.</string>
+    <string name="jail_not_in_effect_until_restart">Có hiệu lực sau khi khởi động lại thiết bị</string>
     <string name="jail_hook_status_unknown">Không rõ trạng thái của các hạn chế trong “Framework Hệ thống”.</string>
     <string name="jail_not_in_effect_mounts">Không có hiệu lực: tính năng cách ly bộ nhớ không chạy</string>
     <string name="jail_mount_start_failed">Không thể tạm giữ ứng dụng khi khởi động.</string>

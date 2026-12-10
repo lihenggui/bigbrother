@@ -203,6 +203,13 @@ enum class SandboxPart(val id: String) {
 
     DNS_NAMES("dns_names"),
     RECORDING("recording"),
+
+    /**
+     * A native service, such as SurfaceFlinger, keeps the answer it was
+     * given before that the app holds a permission the item withholds,
+     * until it restarts.
+     */
+    ANSWER_KEPT("answer_kept"),
     ;
 
     companion object {
@@ -333,6 +340,7 @@ data class SandboxStatus(
         SandboxPart.MOUNT_SETUP_FAILED,
         SandboxPart.MOUNT_TIMED_OUT,
         SandboxPart.MOUNT_LAUNCH_REFUSED,
+        SandboxPart.ANSWER_KEPT,
         -> false
 
         SandboxPart.APP_OPS -> !appOps

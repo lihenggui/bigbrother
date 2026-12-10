@@ -60,6 +60,12 @@ impl Sandbox {
                     audio_answers: status.hook.audio_answers,
                     projection_hook: status.hook.projection,
                     groups_hook: status.hook.groups,
+                    kept_answers_hook: status.hook.kept_answers,
+                    kept: status
+                        .kept_answers
+                        .get(&entry.uid)
+                        .copied()
+                        .unwrap_or_default(),
                     packet_filter: status.network_uids.contains(&entry.uid),
                     network_dns: status.network_dns_uids.contains(&entry.uid),
                     recording: status.recording_uids.contains(&entry.uid),

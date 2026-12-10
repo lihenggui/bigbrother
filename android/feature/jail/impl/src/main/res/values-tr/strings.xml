@@ -85,6 +85,7 @@
     <string name="jail_hook_unavailable">“Sistem Çerçevesi” kısıtlamaları kullanılamıyor</string>
     <string name="jail_hook_incompatible">Bu Android sürümünde desteklenmiyor</string>
     <string name="jail_hook_degraded">Kısıtlamalar çalışmayı durdurdu. Cihazı yeniden başlatın.</string>
+    <string name="jail_not_in_effect_until_restart">Cihaz yeniden başlatıldıktan sonra etkin olur</string>
     <string name="jail_hook_status_unknown">“Sistem Çerçevesi” kısıtlamalarının durumu bilinmiyor.</string>
     <string name="jail_not_in_effect_mounts">Etkin değil: depolama yalıtımı çalışmıyor</string>
     <string name="jail_mount_start_failed">Uygulamanın başlatılması bekletilemedi.</string>

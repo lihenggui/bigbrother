@@ -62,6 +62,14 @@ pub const LOG_GROUP: u32 = 1007;
 
 const READ_NETWORK_USAGE_HISTORY: &str = "android.permission.READ_NETWORK_USAGE_HISTORY";
 
+const READ_FRAME_BUFFER: &str = "android.permission.READ_FRAME_BUFFER";
+
+/// The permissions native services ask about through the permission
+/// controller and keep the answer to until they restart (libbinder's
+/// `PermissionCache`): SurfaceFlinger to dump itself or capture the
+/// screen, audioserver and sensorservice to dump themselves.
+pub const KEPT: [&str; 2] = [DUMP, READ_FRAME_BUFFER];
+
 /// The groups `platform.xml` has withheld permissions give and no other
 /// permission does, which the hook leaves out of a starting process:
 /// `log` and `net_bw_stats` (`AID_NET_BW_STATS`).
@@ -219,7 +227,7 @@ impl Item {
                 "android.permission.CAPTURE_SECURE_VIDEO_OUTPUT",
                 "android.permission.MANAGE_MEDIA_PROJECTION",
                 "android.permission.ADD_MIRROR_DISPLAY",
-                "android.permission.READ_FRAME_BUFFER",
+                READ_FRAME_BUFFER,
                 PROJECT_MEDIA_OP,
                 DUMP,
             ],
@@ -346,6 +354,7 @@ pub enum Part {
     PacketFilter,
     DnsNames,
     Recording,
+    AnswerKept,
 }
 
 impl Part {
@@ -366,6 +375,7 @@ impl Part {
             Part::PacketFilter => "packet_filter",
             Part::DnsNames => "dns_names",
             Part::Recording => "recording",
+            Part::AnswerKept => "answer_kept",
         }
     }
 }
@@ -388,6 +398,11 @@ pub struct InPlace {
     /// The hook leaves out of a starting process the groups of the
     /// permissions it withholds ([`LOG_GROUP`]).
     pub groups_hook: bool,
+    /// The hook sees the answers about [`KEPT`] native services are given.
+    pub kept_answers_hook: bool,
+    /// Which of [`KEPT`] a native service that still runs was told the app
+    /// holds.
+    pub kept: [bool; KEPT.len()],
     pub packet_filter: bool,
     pub network_dns: bool,
     pub recording: bool,
@@ -407,6 +422,8 @@ impl InPlace {
             self.projection_hook
         } else if name == READ_LOGS {
             self.permissions_hook && self.groups_hook
+        } else if KEPT.contains(&name) {
+            self.permissions_hook && self.kept_answers_hook
         } else {
             self.permissions_hook && (item != Item::Microphone || self.audio_answers)
         }
@@ -677,6 +694,15 @@ impl Settings {
                     missing.push(Part::PermissionsHook);
                 }
             }
+            // A native service told the app holds one before keeps the
+            // answer until it restarts.
+            if KEPT
+                .iter()
+                .zip(parts.kept)
+                .any(|(name, kept)| kept && item.withheld().contains(name))
+            {
+                missing.push(Part::AnswerKept);
+            }
             if item == Item::InstalledApps && !parts.app_list_hook {
                 missing.push(Part::AppListHook);
             }
@@ -842,6 +868,8 @@ mod tests {
             audio_answers: true,
             projection_hook: true,
             groups_hook: true,
+            kept_answers_hook: true,
+            kept: [false; 2],
             packet_filter: true,
             network_dns: true,
             recording: true,
@@ -902,6 +930,66 @@ mod tests {
     }
 
     #[test]
+    fn an_item_is_not_in_effect_while_a_native_service_keeps_an_answer_that_grants_it() {
+        let parts = InPlace {
+            mounts: true,
+            android_id_hook: true,
+            app_list_hook: true,
+            uri_grants_hook: true,
+            ad_id_hook: true,
+            permissions_hook: true,
+            audio_answers: true,
+            projection_hook: true,
+            groups_hook: true,
+            kept_answers_hook: true,
+            kept: [false; 2],
+            packet_filter: true,
+            network_dns: true,
+            recording: true,
+            dns_names: true,
+            readback: true,
+        };
+        let items = Settings::all_on();
+        assert!(items.unmet(&parts, |_| true).is_empty());
+
+        // SurfaceFlinger told the app holds DUMP: each item that withholds it.
+        let dump = InPlace {
+            kept: [true, false],
+            ..parts
+        };
+        let unmet = items.unmet(&dump, |_| true);
+        let withholding: BTreeSet<Item> = Item::ALL
+            .into_iter()
+            .filter(|item| item.withheld().contains(&DUMP))
+            .collect();
+        assert_eq!(unmet.keys().copied().collect::<BTreeSet<_>>(), withholding);
+        assert!(unmet.values().all(|parts| parts == &[Part::AnswerKept]));
+        // The frame buffer: only the screen content.
+        let frame_buffer = InPlace {
+            kept: [false, true],
+            ..parts
+        };
+        assert_eq!(
+            items.unmet(&frame_buffer, |_| true),
+            BTreeMap::from([(Item::ScreenContent, vec![Part::AnswerKept])])
+        );
+
+        // Without the hook seeing the answers, those granted are unknown.
+        let unseen = InPlace {
+            kept_answers_hook: false,
+            ..parts
+        };
+        assert!(items.unmet(&unseen, |_| true).is_empty());
+        let unmet = items.unmet(&unseen, |name| name != DUMP);
+        assert_eq!(unmet.keys().copied().collect::<BTreeSet<_>>(), withholding);
+        assert!(
+            unmet
+                .values()
+                .all(|parts| parts == &[Part::PermissionsHook])
+        );
+    }
+
+    #[test]
     fn the_logs_are_kept_only_once_a_starting_process_is_left_without_their_group() {
         let parts = InPlace {
             mounts: true,
@@ -913,6 +1001,8 @@ mod tests {
             audio_answers: true,
             projection_hook: true,
             groups_hook: false,
+            kept_answers_hook: true,
+            kept: [false; 2],
             packet_filter: true,
             network_dns: true,
             recording: true,
@@ -975,6 +1065,8 @@ mod tests {
             audio_answers: true,
             projection_hook: false,
             groups_hook: false,
+            kept_answers_hook: true,
+            kept: [false; 2],
             packet_filter: true,
             network_dns: true,
             recording: true,
@@ -1018,6 +1110,8 @@ mod tests {
             audio_answers: true,
             projection_hook: true,
             groups_hook: true,
+            kept_answers_hook: true,
+            kept: [false; 2],
             packet_filter: true,
             network_dns: true,
             recording: true,
@@ -1119,6 +1213,8 @@ mod tests {
             audio_answers: true,
             projection_hook: true,
             groups_hook: true,
+            kept_answers_hook: true,
+            kept: [false; 2],
             packet_filter: true,
             network_dns: true,
             recording: true,

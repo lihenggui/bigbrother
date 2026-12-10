@@ -167,6 +167,8 @@ pub fn sandbox_status() -> Vec<Case> {
             "audio_answers",
             "projection",
             "groups",
+            "kept_answers",
+            "kept",
             "permissions",
             "api",
             "list",

@@ -90,6 +90,7 @@
     <string name="jail_hook_unavailable">Restrições do escopo «Framework do Sistema» indisponíveis</string>
     <string name="jail_hook_incompatible">Não compatível com esta versão do Android</string>
     <string name="jail_hook_degraded">As restrições pararam de funcionar. Reinicie o dispositivo.</string>
+    <string name="jail_not_in_effect_until_restart">Entra em vigor após reiniciar o dispositivo</string>
     <string name="jail_hook_status_unknown">Não se sabe o estado das restrições do escopo «Framework do Sistema».</string>
     <string name="jail_not_in_effect_mounts">Sem efeito: o isolamento do armazenamento não está em execução</string>
     <string name="jail_mount_start_failed">Não foi possível suspender a inicialização do app.</string>

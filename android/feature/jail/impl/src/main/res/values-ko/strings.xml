@@ -80,6 +80,7 @@
     <string name="jail_hook_unavailable">‘시스템 프레임워크’ 제한을 사용할 수 없음</string>
     <string name="jail_hook_incompatible">이 Android 버전에서는 지원되지 않습니다</string>
     <string name="jail_hook_degraded">제한이 작동하지 않습니다. 기기를 다시 시작하세요.</string>
+    <string name="jail_not_in_effect_until_restart">기기를 다시 시작하면 적용됨</string>
     <string name="jail_hook_status_unknown">‘시스템 프레임워크’ 제한 상태를 알 수 없습니다.</string>
     <string name="jail_not_in_effect_mounts">적용되지 않음: 저장공간 격리가 실행 중이 아님</string>
     <string name="jail_mount_start_failed">앱 시작을 보류할 수 없습니다.</string>

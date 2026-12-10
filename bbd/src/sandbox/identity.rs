@@ -56,7 +56,9 @@ use anyhow::Context as _;
 
 use super::answers::{HookHealth, HookState};
 use super::{
-    Effect, Entry, Global, HookStatus, Resumed, Snapshot, Status, items::Settings, items_of,
+    Effect, Entry, Global, HookStatus, Resumed, Snapshot, Status,
+    items::{KEPT, Settings},
+    items_of,
 };
 use crate::{dir::Dir, proc::boot_id, sandbox_item::Item, sync::read};
 
@@ -395,11 +397,47 @@ impl Effect for Identity {
     fn report(&self, status: &mut Status) {
         // Without the boot ID, the granular status must default to unavailable.
         let boot = boot_id().unwrap_or_default();
-        status.hook = self
-            .live_status()
-            .map(|text| parse_status(&text, &boot, self.acknowledged(&text)))
-            .unwrap_or_default();
+        let Some(text) = self.live_status() else {
+            status.hook = HookStatus::default();
+            return;
+        };
+        status.hook = parse_status(&text, &boot, self.acknowledged(&text));
+        for answer in parse_kept(&text) {
+            let index = KEPT.iter().position(|name| *name == answer.permission);
+            if let Some(index) =
+                index.filter(|_| crate::proc::process_alive(answer.pid, answer.start))
+            {
+                status.kept_answers.entry(answer.uid).or_default()[index] = true;
+            }
+        }
     }
+}
+
+/// That the process `pid`, which started at `start`, was told `uid` holds
+/// `permission`, as the hook saw it given (`KeptAnswers.kt`).
+#[derive(Debug, PartialEq, Eq)]
+struct KeptAnswer {
+    uid: u32,
+    permission: String,
+    pid: u32,
+    start: u64,
+}
+
+/// The `kept=` lines of the status: `<uid> <permission> <pid> <start>`.
+fn parse_kept(text: &str) -> Vec<KeptAnswer> {
+    text.lines()
+        .filter_map(|line| line.strip_prefix("kept="))
+        .filter_map(|answer| {
+            let mut fields = answer.split(' ');
+            let answer = KeptAnswer {
+                uid: fields.next()?.parse().ok()?,
+                permission: fields.next()?.to_string(),
+                pid: fields.next()?.parse().ok()?,
+                start: fields.next()?.parse().ok()?,
+            };
+            fields.next().is_none().then_some(answer)
+        })
+        .collect()
 }
 
 /// A live hook can report installation errors before it acknowledges a list.
@@ -448,6 +486,7 @@ fn parse_status(text: &str, boot_id: &str, acknowledged: bool) -> HookStatus {
     status.audio_answers = ready && value("audio_answers") == Some("1");
     status.projection = ready && value("projection") == Some("1");
     status.groups = ready && value("groups") == Some("1");
+    status.kept_answers = ready && value("kept_answers") == Some("1");
     status
 }
 
@@ -777,9 +816,20 @@ mod tests {
             status.audio_answers = case.get("audio_answers") == Some("1");
             status.projection = case.get("projection") == Some("1");
             status.groups = case.get("groups") == Some("1");
+            status.kept_answers = case.get("kept_answers") == Some("1");
             assert_eq!(
                 parse_status(&case.line, now, case.get("ack") != Some("0")),
                 status,
+                "{:?}",
+                case.line
+            );
+            let kept: Vec<String> = parse_kept(&case.line)
+                .into_iter()
+                .map(|a| format!("{} {} {} {}", a.uid, a.permission, a.pid, a.start))
+                .collect();
+            assert_eq!(
+                kept.join(";"),
+                case.get("kept").unwrap_or(""),
                 "{:?}",
                 case.line
             );

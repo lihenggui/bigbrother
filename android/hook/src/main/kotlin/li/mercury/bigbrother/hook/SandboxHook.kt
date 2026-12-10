@@ -83,6 +83,8 @@ internal class SandboxHook(private val module: XposedInterface) {
     private val adId = Health(::onDegraded)
     private val projection = Health(::onDegraded)
     private val groups = Health(::onDegraded)
+    private val keptAnswers = Health(::onDegraded)
+    private val kept = KeptAnswers()
     private val permissions = Health { message ->
         onDegraded(message)
         // From now on every check passes through, but the answers withheld
@@ -102,11 +104,13 @@ internal class SandboxHook(private val module: XposedInterface) {
     private var waitingForInitialLoad = true
 
     fun install(classLoader: ClassLoader) {
-        audioserver = Audioserver(classLoader)
+        audioserver = Audioserver(classLoader) {
+            if (kept.purged("audioserver")) worker.execute(::writeStatus)
+        }
         if (!StartGuard(File(GUARD_DIR)).allowStart()) {
             log(Log.WARN, "start guard tripped in system_server; sandbox hooks not installed")
             worker.execute {
-                for (health in listOf(androidId, appList, uriGrants, adId, permissions, projection, groups)) health.degrade()
+                for (health in listOf(androidId, appList, uriGrants, adId, permissions, projection, groups, keptAnswers)) health.degrade()
                 waitingForInitialLoad = false
                 writeStatus()
             }
@@ -119,6 +123,7 @@ internal class SandboxHook(private val module: XposedInterface) {
         attach("permissions", permissions) { hookPermissions(classLoader) }
         attach("media projection", projection) { hookProjection(classLoader) }
         attach("groups", groups) { hookGroups(classLoader) }
+        attach("kept answers", keptAnswers) { hookKeptAnswers(classLoader) }
         worker.execute {
             try {
                 Thread({ watcher.watch() }, "BigBrother sandbox events").start()
@@ -271,6 +276,13 @@ internal class SandboxHook(private val module: XposedInterface) {
         return true
     }
 
+    private fun hookKeptAnswers(classLoader: ClassLoader): Boolean {
+        val checks = NativePermissionChecks.find(classLoader) ?: return false
+        val hooker = KeptAnswerHooker(keptAnswers, kept) { worker.execute(::writeStatus) }
+        for (method in checks) module.hook(method).intercept(hooker)
+        return true
+    }
+
     /** `IPackageManager` and `AppGlobals.getPackageManager`, which gives system_server's. */
     private class PackageManagerMethods(val type: Class<*>, val getter: Method) {
         companion object {
@@ -354,6 +366,8 @@ internal class SandboxHook(private val module: XposedInterface) {
                 audio.current,
                 projection.state.withListReady(ready) == HookState.WORKING,
                 groups.state.withListReady(ready) == HookState.WORKING,
+                keptAnswers.state == HookState.WORKING,
+                kept.current,
                 bootId,
             )
             temporary.writeText(health + "revision=${snapshot.revision}\npid=${android.os.Process.myPid()}\n")

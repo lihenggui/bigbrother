@@ -608,10 +608,25 @@ then every 5 minutes;
 until audioserver has taken them, the status says so (`audio_answers=0`),
 and `bbd sandbox list` names the permission hook as the part the
 microphone lacks for an app granted one of its permissions. The app reads
-the list again every 30 seconds while an app's page shows that. SurfaceFlinger asks once whether an app holds
-`READ_FRAME_BUFFER` or `DUMP`, and keeps the answer until the device
-restarts; so does audioserver for `DUMP` where AudioService gives it the
-uids.
+the list again every 30 seconds while an app's page shows that.
+
+Native services ask the permission controller whether an app holds a
+permission (`IPermissionController.checkPermission`), and most keep the
+answer until they restart (libbinder's `PermissionCache`): SurfaceFlinger
+asks once whether an app holds `READ_FRAME_BUFFER` or `DUMP`, and keeps
+the answer until the device restarts; so do audioserver, where
+AudioService gives it the uids, and sensorservice for `DUMP`. The hook
+notes each answer that grants an app one of the two, with the process
+that asked, and forgets it when that process ends, or, for audioserver,
+when the hook has it forget its answers. The status says whether it sees them
+(`kept_answers=1`) and lists those it saw (`kept=<uid> <permission>
+<pid> <start>`). While the process that was told still runs, `bbd sandbox
+list` names `answer_kept` for each item on that withholds the
+permission: the item takes effect once the process restarts, which for
+SurfaceFlinger is when the device restarts. Without the hook seeing them,
+it names the permission hook for an app granted one. An answer refusing
+the permission is kept as well: an app that leaves Jail may have it
+again only after a restart.
 
 An app may also capture the screen without the user being asked when
 its app op `android:project_media` is allowed, as after a grant meant to

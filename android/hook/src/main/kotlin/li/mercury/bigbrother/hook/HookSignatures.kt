@@ -59,6 +59,9 @@ internal fun locateUidPermission(signature: HookSignature): PermissionArguments?
 /** `hasProjectionPermission(int uid, String packageName)`. */
 internal fun isProjectionPermissionCheck(signature: HookSignature): Boolean = signature.matches("boolean", "int", "java.lang.String")
 
+/** `IPermissionController.checkPermission(permission, pid, uid)`. */
+internal fun isNativePermissionCheck(signature: HookSignature): Boolean = signature.matches("boolean", "java.lang.String", "int", "int")
+
 /** `ProcessList.computeGidsForProcess(mountExternal, uid, permGids, externalStorageAccess)`. */
 internal fun isGroupsComputation(signature: HookSignature): Boolean = signature.matches("int[]", "int", "int", "int[]", "boolean")
 

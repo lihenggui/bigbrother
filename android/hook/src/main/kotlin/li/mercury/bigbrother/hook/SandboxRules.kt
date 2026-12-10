@@ -297,7 +297,8 @@ internal fun isIdProvider(name: String): Boolean = name.substringAfterLast('@') 
  * whether the sandbox list could be read, whether audioserver has taken
  * the answers of the permission hook, whether the hook answers if an app
  * may capture the screen without asking, whether it leaves the groups of
- * the permissions withheld out of a starting process, and in which boot
+ * the permissions withheld out of a starting process, whether it sees the
+ * answers native services keep and those it saw kept, and in which boot
  * this was written.
  * A status left by an earlier boot, in which the hook may have been there
  * and no longer is, is told by its [bootId].
@@ -313,6 +314,8 @@ internal fun sandboxStatusText(
     audioAnswers: Boolean,
     projection: Boolean,
     groups: Boolean,
+    keptAnswers: Boolean,
+    kept: List<KeptAnswer>,
     bootId: String,
 ): String = buildString {
     fun part(name: String, state: HookState) {
@@ -329,6 +332,8 @@ internal fun sandboxStatusText(
     append("audio_answers=").append(if (audioAnswers) 1 else 0).append('\n')
     append("projection=").append(if (projection) 1 else 0).append('\n')
     append("groups=").append(if (groups) 1 else 0).append('\n')
+    append("kept_answers=").append(if (keptAnswers) 1 else 0).append('\n')
+    for (answer in kept) append("kept=").append(answer.line).append('\n')
     append("boot=").append(bootId).append('\n')
 }
 
