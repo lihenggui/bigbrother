@@ -44,12 +44,22 @@ MODULE='$([ -e /data/adb/modules/big_brother/bin/bbd ] && echo /data/adb/modules
 BBD="$MODULE/bin/bbd"
 LIST=/data/system/big_brother_sandbox
 STATUS=/data/system/big_brother_sandbox.status
-# Each permission and the item that withholds it (SandboxedUid in
-# android/hook/.../SandboxRules.kt).
+# Each permission and the item that withholds it (Item::withheld in
+# bbd/src/sandbox/items.rs).
 PERMISSIONS=(
     "android.permission.READ_PRIVILEGED_PHONE_STATE device_ids"
     "android.permission.READ_NETWORK_USAGE_HISTORY installed_apps"
     "android.permission.GET_ACCOUNTS_PRIVILEGED clipboard_accounts"
+    "android.permission.CAPTURE_AUDIO_OUTPUT microphone"
+    "android.permission.CAPTURE_MEDIA_OUTPUT microphone"
+    "android.permission.CAPTURE_VOICE_COMMUNICATION_OUTPUT microphone"
+    "android.permission.CALL_AUDIO_INTERCEPTION microphone"
+    "android.permission.CAPTURE_AUDIO_HOTWORD microphone"
+    "android.permission.CAPTURE_VIDEO_OUTPUT screen_content"
+    "android.permission.CAPTURE_SECURE_VIDEO_OUTPUT screen_content"
+    "android.permission.MANAGE_MEDIA_PROJECTION screen_content"
+    "android.permission.ADD_MIRROR_DISPLAY screen_content"
+    "android.permission.READ_FRAME_BUFFER screen_content"
 )
 # Every item of the sandbox (`bbd/src/sandbox/items.rs`).
 ITEMS="storage cpu_info contacts messages calendar clipboard_accounts location camera microphone

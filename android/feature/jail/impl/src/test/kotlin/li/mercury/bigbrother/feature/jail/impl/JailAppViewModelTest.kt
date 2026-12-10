@@ -35,6 +35,7 @@ import li.mercury.bigbrother.core.model.LoadFailure
 import li.mercury.bigbrother.core.model.SandboxExportResult
 import li.mercury.bigbrother.core.model.SandboxFile
 import li.mercury.bigbrother.core.model.SandboxFileKind
+import li.mercury.bigbrother.core.model.SandboxHookState
 import li.mercury.bigbrother.core.model.SandboxItem
 import li.mercury.bigbrother.core.model.SandboxMode
 import li.mercury.bigbrother.core.model.SandboxPart
@@ -280,6 +281,57 @@ class JailAppViewModelTest {
         assertNull(model.app().unmet[SandboxItem.CAMERA])
         advanceTimeBy(60_000)
         assertEquals(2, refreshes)
+        watch.cancel()
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun givenAudioserverNotYetGivenTheHooksAnswers_whenItTakesThem_thenUpdatesWithoutReopeningThePage() = runTest {
+        val taken = sandboxed(UID, PACKAGE, enabled = true).copy(hookHealth = mapOf(SandboxPart.PERMISSIONS_HOOK to SandboxHookState.WORKING))
+        val pending = taken.copy(unmet = mapOf(SandboxItem.MICROPHONE to setOf(SandboxPart.PERMISSIONS_HOOK)))
+        val observedApps = MutableStateFlow<List<SandboxedApp>?>(listOf(pending))
+        var refreshes = 0
+        val repository = object : SandboxRepository by sandboxRepository {
+            override val apps = observedApps
+
+            override suspend fun refresh() {
+                refreshes++
+                sandboxRepository.refresh()
+                if (refreshes == 2) apps.value = listOf(taken)
+            }
+        }
+        val model = viewModel(sandboxRepository = repository)
+        val watch = model.watchAppOps()
+        advanceTimeBy(30_000)
+        runCurrent()
+
+        assertNull(model.app().unmet[SandboxItem.MICROPHONE])
+        advanceTimeBy(60_000)
+        assertEquals(2, refreshes)
+        watch.cancel()
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun givenPermissionHookNotLoaded_whenPageOpen_thenNotReadAgain() = runTest {
+        val notLoaded = sandboxed(UID, PACKAGE, enabled = true).copy(
+            unmet = mapOf(SandboxItem.MICROPHONE to setOf(SandboxPart.PERMISSIONS_HOOK)),
+            hookHealth = mapOf(SandboxPart.PERMISSIONS_HOOK to SandboxHookState.NOT_LOADED),
+        )
+        var refreshes = 0
+        val repository = object : SandboxRepository by sandboxRepository {
+            override val apps = MutableStateFlow<List<SandboxedApp>?>(listOf(notLoaded))
+
+            override suspend fun refresh() {
+                refreshes++
+            }
+        }
+        val model = viewModel(sandboxRepository = repository)
+        val watch = model.watchAppOps()
+        advanceTimeBy(120_000)
+        runCurrent()
+
+        assertEquals(1, refreshes)
         watch.cancel()
     }
 

@@ -287,7 +287,8 @@ internal fun isIdProvider(name: String): Boolean = name.substringAfterLast('@') 
 /**
  * The self-check the daemon reads (keep in sync with
  * `bbd/src/sandbox/identity.rs`): which hooks attached, on which release,
- * whether the sandbox list could be read, and in which boot this was written.
+ * whether the sandbox list could be read, whether audioserver has taken
+ * the answers of the permission hook, and in which boot this was written.
  * A status left by an earlier boot, in which the hook may have been there
  * and no longer is, is told by its [bootId].
  */
@@ -299,6 +300,7 @@ internal fun sandboxStatusText(
     permissions: HookState,
     api: Int,
     listReadable: Boolean,
+    audioAnswers: Boolean,
     bootId: String,
 ): String = buildString {
     fun part(name: String, state: HookState) {
@@ -312,6 +314,7 @@ internal fun sandboxStatusText(
     part("permissions", permissions)
     append("api=").append(api).append('\n')
     append("list=").append(if (listReadable) 1 else 0).append('\n')
+    append("audio_answers=").append(if (audioAnswers) 1 else 0).append('\n')
     append("boot=").append(bootId).append('\n')
 }
 
