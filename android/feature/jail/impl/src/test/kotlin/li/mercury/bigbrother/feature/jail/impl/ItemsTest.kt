@@ -64,6 +64,44 @@ class ItemsTest {
     }
 
     @Test
+    fun givenSubHookNotLoadedOrAudioPending_whenAnItemIsUnavailable_thenShowsTheExactCause() {
+        // When other hooks are already loaded, an unloaded sub-hook only needs a restart.
+        assertEquals(
+            R.string.jail_not_in_effect_until_restart,
+            notInEffect(
+                SandboxItem.SCREEN_CONTENT,
+                setOf(SandboxPart.PROJECTION_HOOK),
+                mapOf(SandboxPart.PERMISSIONS_HOOK to SandboxHookState.WORKING, SandboxPart.PROJECTION_HOOK to SandboxHookState.NOT_LOADED),
+            ),
+        )
+        // When no hook is loaded at all, ask the user to enable the LSPosed scope.
+        assertEquals(
+            R.string.jail_not_in_effect_hook,
+            notInEffect(
+                SandboxItem.SCREEN_CONTENT,
+                setOf(SandboxPart.PROJECTION_HOOK),
+                mapOf(SandboxPart.PERMISSIONS_HOOK to SandboxHookState.NOT_LOADED, SandboxPart.PROJECTION_HOOK to SandboxHookState.NOT_LOADED),
+            ),
+        )
+        assertEquals(
+            R.string.jail_hook_incompatible,
+            notInEffect(
+                SandboxItem.DEVICE_IDS,
+                setOf(SandboxPart.LEGACY_ACCESS_HOOK),
+                mapOf(SandboxPart.PERMISSIONS_HOOK to SandboxHookState.WORKING, SandboxPart.LEGACY_ACCESS_HOOK to SandboxHookState.INCOMPATIBLE),
+            ),
+        )
+        assertEquals(
+            R.string.jail_not_in_effect_audio_answers,
+            notInEffect(
+                SandboxItem.MICROPHONE,
+                setOf(SandboxPart.AUDIO_ANSWERS),
+                mapOf(SandboxPart.PERMISSIONS_HOOK to SandboxHookState.WORKING),
+            ),
+        )
+    }
+
+    @Test
     fun givenMissingAndDegradedHooks_whenAnItemNeedsBoth_thenShowsDegradation() {
         val health = mapOf(
             SandboxPart.ANDROID_ID_HOOK to SandboxHookState.NOT_LOADED,

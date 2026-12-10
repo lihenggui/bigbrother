@@ -84,7 +84,26 @@ class BbdSandboxTest {
         val status = RootShellBbdDataSource(shell, Dispatchers.Unconfined).getSandboxStatus()
 
         assertEquals(
-            BbdSandboxStatus(true, false, true, false, true, false, true, 2, true, true, true, false, true, newAppsFailed = 1),
+            BbdSandboxStatus(
+                gate = true,
+                appOps = false,
+                androidIdHook = true,
+                appListHook = false,
+                uriGrantsHook = true,
+                adIdHook = false,
+                permissionsHook = true,
+                legacyAccessHook = true,
+                projectionHook = true,
+                groupsHook = true,
+                keptAnswersHook = true,
+                newAppsPending = 2,
+                newAppsHeld = true,
+                network = true,
+                netRecord = true,
+                dnsNames = false,
+                traffic = true,
+                newAppsFailed = 1,
+            ),
             status,
         )
         assertContains(shell.lines.single(), "sandbox status --json;")
@@ -93,7 +112,7 @@ class BbdSandboxTest {
     @Test
     fun givenPerHookHealth_whenStatusAndListAreRead_thenPreservesEachState() = runTest {
         val health = JSONObject(
-            """{"android_id_hook":"working","app_list_hook":"incompatible","uri_grants_hook":"degraded","ad_id_hook":"not_loaded","permissions_hook":"working"}""",
+            """{"android_id_hook":"working","app_list_hook":"incompatible","uri_grants_hook":"degraded","ad_id_hook":"not_loaded","permissions_hook":"working","legacy_access_hook":"incompatible","projection_hook":"not_loaded","groups_hook":"degraded","kept_answers_hook":"working"}""",
         )
         val statusJson = JSONObject(bbdFixture("sandbox-status"))
         statusJson.getJSONObject("hook").put("health", health)
@@ -106,6 +125,10 @@ class BbdSandboxTest {
             SandboxPart.URI_GRANTS_HOOK to SandboxHookState.DEGRADED,
             SandboxPart.AD_ID_HOOK to SandboxHookState.NOT_LOADED,
             SandboxPart.PERMISSIONS_HOOK to SandboxHookState.WORKING,
+            SandboxPart.LEGACY_ACCESS_HOOK to SandboxHookState.INCOMPATIBLE,
+            SandboxPart.PROJECTION_HOOK to SandboxHookState.NOT_LOADED,
+            SandboxPart.GROUPS_HOOK to SandboxHookState.DEGRADED,
+            SandboxPart.KEPT_ANSWERS_HOOK to SandboxHookState.WORKING,
         )
         assertEquals(expected, status.asExternalModel().hookHealth)
         assertEquals(expected, app.asExternalModel().hookHealth)

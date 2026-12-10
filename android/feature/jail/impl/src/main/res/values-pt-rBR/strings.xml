@@ -91,6 +91,7 @@
     <string name="jail_hook_incompatible">Não compatível com esta versão do Android</string>
     <string name="jail_hook_degraded">As restrições pararam de funcionar. Reinicie o dispositivo.</string>
     <string name="jail_not_in_effect_until_restart">Entra em vigor após reiniciar o dispositivo</string>
+    <string name="jail_not_in_effect_audio_answers">Aguardando o serviço de áudio aplicar as restrições</string>
     <string name="jail_hook_status_unknown">Não se sabe o estado das restrições do escopo «Framework do Sistema».</string>
     <string name="jail_not_in_effect_mounts">Sem efeito: o isolamento do armazenamento não está em execução</string>
     <string name="jail_mount_start_failed">Não foi possível suspender a inicialização do app.</string>
@@ -201,7 +202,7 @@
     <string name="jail_item_notification_content_on_detail">O app não pode ler notificações de outros apps. As próprias notificações continuam aparecendo. O acesso volta ao encerrar o isolamento.</string>
     <string name="jail_item_screen_content">Conteúdo da tela</string>
     <string name="jail_item_screen_content_on">Sem acesso</string>
-    <string name="jail_item_screen_content_on_detail">Os serviços de acessibilidade do app foram desativados. O app não pode ler nem interagir com o conteúdo da tela. O acesso volta ao encerrar o isolamento.</string>
+    <string name="jail_item_screen_content_on_detail">Os serviços de acessibilidade ficam desativados (restaurados ao encerrar o isolamento), a captura privilegiada é bloqueada e novas autorizações de gravação de tela pedem confirmação.</string>
 
     <string name="jail_mode_coarse">Local aproximado</string>
     <string name="jail_mode_coarse_detail">Localização precisa desativada; apenas uma localização aproximada está disponível.</string>

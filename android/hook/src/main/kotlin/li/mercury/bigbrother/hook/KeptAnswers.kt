@@ -21,8 +21,13 @@ import android.os.Binder
 import android.os.Process
 import io.github.libxposed.api.XposedInterface
 import java.io.File
+import java.io.IOException
 import java.lang.reflect.Method
 import java.lang.reflect.Modifier
+import java.nio.file.AccessDeniedException
+import java.nio.file.Files
+import java.nio.file.NoSuchFileException
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * The permissions native services ask about through the permission
@@ -66,16 +71,28 @@ internal class KeptAnswers(
     private val startOf: (Int) -> Long? = ::processStart,
     private val commandOf: (Int) -> String? = ::processCommand,
 ) {
-    private val answers = LinkedHashSet<KeptAnswer>()
+    private val generationCounter = AtomicLong()
+    private val answers = LinkedHashMap<KeptAnswer, Long>()
+
+    /** Current observation generation, captured before a cache purge begins. */
+    fun generation(): Long = generationCounter.get()
 
     /** Those whose service still runs, for the status: one that restarted keeps none. */
     val current: List<KeptAnswer>
         get() {
             // /proc is read without the lock, which the checks wait for.
-            val ended = synchronized(answers) { answers.toList() }.filterTo(HashSet()) { startOf(it.pid) != it.start }
+            val ended = synchronized(answers) { answers.keys.toList() }.filterTo(HashSet()) { answer ->
+                val running = try {
+                    startOf(answer.pid)
+                } catch (_: Throwable) {
+                    // Keep the entry if we cannot confirm the process ended.
+                    return@filterTo false
+                }
+                running != answer.start
+            }
             return synchronized(answers) {
-                answers.removeAll(ended)
-                answers.toList()
+                for (entry in ended) answers.remove(entry)
+                answers.keys.toList()
             }
         }
 
@@ -83,20 +100,56 @@ internal class KeptAnswers(
     fun granted(uid: Int, permission: String, caller: Int): Boolean {
         // Read before the answer is noted: one whose caller ended is not kept.
         val start = startOf(caller) ?: return false
-        return synchronized(answers) { answers.add(KeptAnswer(uid, permission, caller, start)) }
+        val answer = KeptAnswer(uid, permission, caller, start)
+        return synchronized(answers) {
+            val isNew = answer !in answers
+            // Always bump the generation so a concurrent purge captured earlier cannot erase this grant.
+            answers[answer] = generationCounter.incrementAndGet()
+            isNew
+        }
     }
 
-    /** Forgets the answers kept by the processes of [command], which forgot them; whether any were. */
-    fun purged(command: String): Boolean {
-        val theirs = synchronized(answers) { answers.toList() }.filterTo(HashSet()) { commandOf(it.pid) == command }
-        return synchronized(answers) { answers.removeAll(theirs) }
+    /**
+     * Forgets the answers kept by processes of [command] recorded at or before
+     * [throughGeneration], leaving any fresh grant observed after the purge started.
+     */
+    fun purged(command: String, throughGeneration: Long = Long.MAX_VALUE): Boolean {
+        val theirs = synchronized(answers) {
+            answers.entries.filter { it.value <= throughGeneration }.map { it.key }
+        }.filterTo(HashSet()) { commandOf(it.pid) == command }
+        return synchronized(answers) {
+            var removed = false
+            for (answer in theirs) {
+                if ((answers[answer] ?: Long.MAX_VALUE) <= throughGeneration) {
+                    answers.remove(answer)
+                    removed = true
+                }
+            }
+            removed
+        }
     }
 
     private companion object {
-        /** When [pid] started, as `/proc/<pid>/stat`'s 22nd field has it. */
-        fun processStart(pid: Int): Long? = runCatching {
-            File("/proc/$pid/stat").readText().substringAfterLast(')').trim().split(' ')[22 - 3].toLong()
-        }.getOrNull()
+        /**
+         * When [pid] started, as `/proc/<pid>/stat`'s 22nd field has it, or
+         * `null` if the process has ended. Throws if `/proc` cannot be read
+         * for a live process (such as under SELinux), so the hook degrades
+         * instead of silently dropping cached answers.
+         */
+        fun processStart(pid: Int): Long? {
+            val text = try {
+                Files.readAllBytes(File("/proc/$pid/stat").toPath()).decodeToString()
+            } catch (_: NoSuchFileException) {
+                return null
+            } catch (e: AccessDeniedException) {
+                throw e
+            } catch (e: IOException) {
+                // Files.notExists returns false when access is denied, unlike File.exists.
+                if (Files.notExists(File("/proc/$pid").toPath())) return null
+                throw e
+            }
+            return text.substringAfterLast(')').trim().split(' ')[22 - 3].toLong()
+        }
 
         fun processCommand(pid: Int): String? = runCatching { File("/proc/$pid/comm").readText().trim() }.getOrNull()
     }

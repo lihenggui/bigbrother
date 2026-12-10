@@ -30,6 +30,7 @@ internal class SandboxList(
         val entries: Map<Int, SandboxedUid> = emptyMap(),
         val revision: String = "none",
         val readable: Boolean = false,
+        val audioState: Pair<String, String>? = null,
     ) {
         /**
          * Every permission withheld from a uid of [entries]: a check of any
@@ -64,11 +65,12 @@ internal class SandboxList(
                 null
             }
             val revision = text?.lineSequence()?.firstOrNull()?.takeIf { it.startsWith("# ") }?.removePrefix("# ") ?: "none"
+            val audioState = if (text == null) "none" to "none" else parseAudioHeader(text)
             val entries = parseSandboxList(text.orEmpty())
             // The daemon removes the file when there is no policy to apply.
             check(text == null || entries.isNotEmpty())
             verifyOwners(text.orEmpty(), entries.keys)
-            Snapshot(entries, revision, readable = true)
+            Snapshot(entries, revision, readable = true, audioState = audioState)
         } catch (_: Throwable) {
             onError()
             snapshot.copy(readable = false)

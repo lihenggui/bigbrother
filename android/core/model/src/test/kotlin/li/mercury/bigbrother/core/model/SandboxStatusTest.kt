@@ -53,11 +53,32 @@ class SandboxStatusTest {
     }
 
     @Test
-    fun givenPermissionHookMissing_whenItemsChecked_thenNoneLacksItForEveryApp() {
-        val status = SandboxStatus(gate = true, appOps = true, androidIdHook = true, appListHook = true, uriGrantsHook = true, adIdHook = true, permissionsHook = false, network = true, netRecord = true, dnsNames = true)
+    fun givenPermissionOrLegacyHookMissing_whenItemsChecked_thenOnlyDeviceIdsLacksItForEveryApp() {
+        val noPerms = SandboxStatus(
+            gate = true,
+            appOps = true,
+            androidIdHook = true,
+            appListHook = true,
+            uriGrantsHook = true,
+            adIdHook = true,
+            permissionsHook = false,
+            legacyAccessHook = true,
+            network = true,
+            netRecord = true,
+            dnsNames = true,
+        )
+        assertTrue(noPerms.lacks(SandboxPart.PERMISSIONS_HOOK))
+        assertEquals(setOf(SandboxPart.PERMISSIONS_HOOK), noPerms.unmet(SandboxItem.DEVICE_IDS))
+        for (item in SandboxItem.entries.filter { it != SandboxItem.DEVICE_IDS }) {
+            assertEquals(emptySet(), noPerms.unmet(item), item.name)
+        }
 
-        assertTrue(status.lacks(SandboxPart.PERMISSIONS_HOOK))
-        for (item in SandboxItem.entries) assertEquals(emptySet(), status.unmet(item), item.name)
+        val noLegacy = noPerms.copy(permissionsHook = true, legacyAccessHook = false)
+        assertTrue(noLegacy.lacks(SandboxPart.LEGACY_ACCESS_HOOK))
+        assertEquals(setOf(SandboxPart.LEGACY_ACCESS_HOOK), noLegacy.unmet(SandboxItem.DEVICE_IDS))
+        for (item in SandboxItem.entries.filter { it != SandboxItem.DEVICE_IDS }) {
+            assertEquals(emptySet(), noLegacy.unmet(item), item.name)
+        }
     }
 
     private fun app(enabled: Boolean, items: Map<SandboxItem, SandboxMode>) = SandboxedApp(10156, "com.example.notes", enabled, created = 0, settings = emptyMap(), items = items)

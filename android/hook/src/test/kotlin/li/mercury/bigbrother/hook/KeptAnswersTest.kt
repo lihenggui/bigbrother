@@ -16,8 +16,10 @@
 
 package li.mercury.bigbrother.hook
 
+import java.nio.file.AccessDeniedException
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -67,5 +69,38 @@ class KeptAnswersTest {
         assertFalse(answers.purged("audioserver"))
 
         assertEquals(listOf("10205 $dump 556 1742"), answers.current.map { it.line })
+    }
+
+    @Test
+    fun givenUnreadableProcStat_whenRecordingOrChecking_thenRecordingFailsAndExistingEntriesStay() {
+        var denied = false
+        val guarded = KeptAnswers(
+            startOf = { pid ->
+                if (denied) throw AccessDeniedException("/proc/$pid/stat")
+                starts[pid]
+            },
+            commandOf = { commands[it] },
+        )
+        assertTrue(guarded.granted(10_205, dump, 556))
+        denied = true
+
+        assertFailsWith<AccessDeniedException> { guarded.granted(10_206, dump, 556) }
+        // Conservative: an unreadable stat never drops a tracked entry.
+        assertEquals(listOf("10205 $dump 556 1742"), guarded.current.map { it.line })
+    }
+
+    @Test
+    fun givenGrantRecordedAfterPurgeStarted_whenPurgeCompletes_thenFreshGrantIsRetained() {
+        assertTrue(answers.granted(10_205, dump, 731))
+        val beforePurge = answers.generation()
+        // Fresh grant observed after purge began (same or another uid).
+        assertTrue(answers.granted(10_206, dump, 731))
+        assertFalse(answers.granted(10_205, dump, 731))
+
+        assertFalse(answers.purged("audioserver", beforePurge))
+        assertEquals(
+            listOf("10205 $dump 731 1810", "10206 $dump 731 1810"),
+            answers.current.map { it.line },
+        )
     }
 }

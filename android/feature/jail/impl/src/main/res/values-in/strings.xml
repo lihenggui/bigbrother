@@ -81,6 +81,7 @@
     <string name="jail_hook_incompatible">Tidak didukung pada versi Android ini</string>
     <string name="jail_hook_degraded">Pembatasan berhenti berfungsi. Mulai ulang perangkat.</string>
     <string name="jail_not_in_effect_until_restart">Berlaku setelah perangkat dimulai ulang</string>
+    <string name="jail_not_in_effect_audio_answers">Menunggu layanan audio menerapkan pembatasan</string>
     <string name="jail_hook_status_unknown">Status pembatasan untuk “Kerangka kerja sistem” tidak diketahui.</string>
     <string name="jail_not_in_effect_mounts">Tidak berlaku: isolasi penyimpanan tidak berjalan</string>
     <string name="jail_mount_start_failed">Peluncuran aplikasi tidak dapat ditahan.</string>
@@ -181,7 +182,7 @@
     <string name="jail_item_notification_content_on_detail">Aplikasi tidak dapat membaca notifikasi aplikasi lain. Notifikasinya tetap muncul. Akses dipulihkan saat isolasi berakhir.</string>
     <string name="jail_item_screen_content">Konten layar</string>
     <string name="jail_item_screen_content_on">Tidak ada akses</string>
-    <string name="jail_item_screen_content_on_detail">Layanan aksesibilitas aplikasi dinonaktifkan, sehingga aplikasi tidak dapat membaca atau berinteraksi dengan konten layar. Akses dipulihkan saat isolasi berakhir.</string>
+    <string name="jail_item_screen_content_on_detail">Layanan aksesibilitas dimatikan (dipulihkan saat isolasi berakhir), perekaman layar istimewa diblokir, dan izin perekaman layar baru meminta konfirmasi.</string>
 
     <string name="jail_mode_coarse">Perkiraan lokasi</string>
     <string name="jail_mode_coarse_detail">Lokasi tepatnya dimatikan; hanya perkiraan lokasi yang tersedia.</string>

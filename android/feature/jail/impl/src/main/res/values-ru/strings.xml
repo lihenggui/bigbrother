@@ -96,6 +96,7 @@
     <string name="jail_hook_incompatible">Не поддерживается в этой версии Android</string>
     <string name="jail_hook_degraded">Ограничения перестали действовать. Перезагрузите устройство.</string>
     <string name="jail_not_in_effect_until_restart">Вступит в силу после перезагрузки устройства</string>
+    <string name="jail_not_in_effect_audio_answers">Ожидание применения ограничений аудиослужбой</string>
     <string name="jail_hook_status_unknown">Состояние ограничений для области «Системный фреймворк» неизвестно.</string>
     <string name="jail_not_in_effect_mounts">Не действует: изоляция хранилища не работает</string>
     <string name="jail_mount_start_failed">Не удалось задержать запуск приложения.</string>
@@ -211,7 +212,7 @@
     <string name="jail_item_notification_content_on_detail">Приложение не может читать уведомления других приложений. Его уведомления по-прежнему отображаются. После снятия изоляции доступ восстанавливается.</string>
     <string name="jail_item_screen_content">Содержимое экрана</string>
     <string name="jail_item_screen_content_on">Нет доступа</string>
-    <string name="jail_item_screen_content_on_detail">Службы специальных возможностей приложения отключены. Оно не может читать содержимое экрана и взаимодействовать с ним. После снятия изоляции доступ восстанавливается.</string>
+    <string name="jail_item_screen_content_on_detail">Службы специальных возможностей отключены (восстанавливаются после снятия изоляции), привилегированный захват экрана заблокирован, а новые разрешения на запись экрана требуют подтверждения.</string>
 
     <string name="jail_mode_coarse">Приблизительное местоположение</string>
     <string name="jail_mode_coarse_detail">Точное местоположение отключено; доступно только приблизительное местоположение.</string>

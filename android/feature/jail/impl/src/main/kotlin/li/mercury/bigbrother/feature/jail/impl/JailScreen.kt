@@ -318,9 +318,18 @@ private fun androidx.compose.foundation.lazy.LazyListScope.sandboxWarnings(statu
     if (unmet.isNotEmpty()) {
         val failure = hookFailure(unmet, status.hookHealth)
         val (title, body) = when (failure) {
-            SandboxHookState.NOT_LOADED -> R.string.jail_hook_missing_title to R.string.jail_hook_missing
+            SandboxHookState.NOT_LOADED -> {
+                if (anyHookLoaded(status.hookHealth)) {
+                    R.string.jail_hook_unavailable to R.string.jail_not_in_effect_until_restart
+                } else {
+                    R.string.jail_hook_missing_title to R.string.jail_hook_missing
+                }
+            }
+
             SandboxHookState.INCOMPATIBLE -> R.string.jail_hook_unavailable to R.string.jail_hook_incompatible
+
             SandboxHookState.DEGRADED -> R.string.jail_hook_unavailable to R.string.jail_hook_degraded
+
             else -> R.string.jail_hook_unavailable to R.string.jail_hook_status_unknown
         }
         item(key = "hook", contentType = "warning") {

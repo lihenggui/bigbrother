@@ -15,7 +15,8 @@
 # permissions it answers the uid it does not hold. A permission has dots,
 # an item none. A uid without a withhold line is from a daemon before the
 # line: the advertising ID's permission is withheld with device_ids, as
-# then.
+# then. An optional word audio=<mic>/<dump> checks the `# audio` header
+# line written by the daemon and parsed by the hook (`parseAudioHeader`).
 
 line	10100 00000000000000aa\nwithhold 10100 none\n	app=10100/00000000000000aa/device_ids/installed_apps
 line	10100 00000000000000aa\nitems 10100 device_ids\nwithhold 10100 none\n	app=10100/00000000000000aa/device_ids
@@ -30,6 +31,9 @@ line	10100 00000000000000aa\nitems 10100 device_ids\nwithhold 10100 com.google.a
 # Only permissions withheld: no item.
 line	10100 00000000000000aa\nitems 10100 none\nwithhold 10100 android.permission.GET_ACCOUNTS_PRIVILEGED\n	app=10100/00000000000000aa/android.permission.GET_ACCOUNTS_PRIVILEGED
 line	10100 00000000000000aa\nitems 10100 device_ids,installed_apps,storage\nwithhold 10100 android.permission.GET_ACCOUNTS_PRIVILEGED,com.google.android.gms.permission.AD_ID,android.permission.READ_PRIVILEGED_PHONE_STATE,android.permission.READ_NETWORK_USAGE_HISTORY\n	app=10100/00000000000000aa/device_ids/installed_apps/storage/android.permission.GET_ACCOUNTS_PRIVILEGED/com.google.android.gms.permission.AD_ID/android.permission.READ_PRIVILEGED_PHONE_STATE/android.permission.READ_NETWORK_USAGE_HISTORY
+# Audio header: digests of microphone permissions and DUMP withheld across apps.
+line	# audio none none\n10100 00000000000000aa\nitems 10100 storage\nwithhold 10100 none\n	app=10100/00000000000000aa/storage	audio=none/none
+line	# audio 0c4fcb573b814c51b88b318421dbc2e9 3b55286193514dc303ebb5154a425c40\n10100 00000000000000aa\nitems 10100 none\nwithhold 10100 android.permission.CAPTURE_AUDIO_OUTPUT,android.permission.DUMP\n	app=10100/00000000000000aa/android.permission.CAPTURE_AUDIO_OUTPUT/android.permission.DUMP	audio=0c4fcb573b814c51b88b318421dbc2e9/3b55286193514dc303ebb5154a425c40
 # Nothing sandboxed: the daemon removes the file, and an empty one says the same.
 line
 
@@ -46,6 +50,11 @@ read	10100 00000000000000aa\nitems 10100 none\nwithhold 10200 android.permission
 read	10205 0123456789abcdef\n10205 fedcba9876543210	app=10205/fedcba9876543210/device_ids/installed_apps/com.google.android.gms.permission.AD_ID
 # Lines that do not have the shape are skipped, not the whole list.
 read	\n   \n10205 0123456789abcdef\n10206\nitems 10208 device_ids\nitems abc device_ids\n10209 0123456789abcde	app=10205/0123456789abcdef/device_ids/installed_apps/com.google.android.gms.permission.AD_ID
+# Revision header with an audio header before the entries.
+read	# 0123456789abcdef\n# audio none 3b55286193514dc303ebb5154a425c40\n10100 00000000000000aa\nitems 10100 none\nwithhold 10100 android.permission.DUMP\n	app=10100/00000000000000aa/android.permission.DUMP	audio=none/3b55286193514dc303ebb5154a425c40
+# Malformed audio headers are ignored rather than accepted.
+read	# audio onlyone\n10100 00000000000000aa\nitems 10100 storage\nwithhold 10100 none\n	app=10100/00000000000000aa/storage
+read	# audio one two three\n10100 00000000000000aa\nitems 10100 storage\nwithhold 10100 none\n	app=10100/00000000000000aa/storage
 
 bad	10206
 bad	10207 0123456789abcdef extra

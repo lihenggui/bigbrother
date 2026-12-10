@@ -81,6 +81,7 @@
     <string name="jail_hook_incompatible">Không được hỗ trợ trên phiên bản Android này</string>
     <string name="jail_hook_degraded">Các hạn chế đã ngừng hoạt động. Hãy khởi động lại thiết bị.</string>
     <string name="jail_not_in_effect_until_restart">Có hiệu lực sau khi khởi động lại thiết bị</string>
+    <string name="jail_not_in_effect_audio_answers">Đang chờ dịch vụ âm thanh áp dụng hạn chế</string>
     <string name="jail_hook_status_unknown">Không rõ trạng thái của các hạn chế trong “Framework Hệ thống”.</string>
     <string name="jail_not_in_effect_mounts">Không có hiệu lực: tính năng cách ly bộ nhớ không chạy</string>
     <string name="jail_mount_start_failed">Không thể tạm giữ ứng dụng khi khởi động.</string>
@@ -181,7 +182,7 @@
     <string name="jail_item_notification_content_on_detail">Ứng dụng không thể đọc thông báo của ứng dụng khác. Thông báo của chính ứng dụng vẫn hiển thị. Quyền truy cập được khôi phục khi kết thúc cách ly.</string>
     <string name="jail_item_screen_content">Nội dung màn hình</string>
     <string name="jail_item_screen_content_on">Không có quyền truy cập</string>
-    <string name="jail_item_screen_content_on_detail">Dịch vụ hỗ trợ tiếp cận của ứng dụng đã tắt. Ứng dụng không thể đọc hay thao tác với nội dung trên màn hình. Quyền truy cập được khôi phục khi kết thúc cách ly.</string>
+    <string name="jail_item_screen_content_on_detail">Dịch vụ hỗ trợ tiếp cận đã tắt (khôi phục khi kết thúc cách ly), chặn ghi màn hình đặc quyền và yêu cầu xác nhận với các cấp quyền ghi màn hình mới.</string>
 
     <string name="jail_mode_coarse">Vị trí ước chừng</string>
     <string name="jail_mode_coarse_detail">Vị trí chính xác đã tắt; chỉ có một vị trí gần đúng có sẵn.</string>

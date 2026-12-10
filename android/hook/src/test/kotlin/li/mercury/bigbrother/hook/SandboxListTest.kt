@@ -79,6 +79,17 @@ class SandboxListTest {
         val list = list()
         list.reload()
         assertEquals(emptySet(), list.snapshot.withheld)
+        assertEquals("none" to "none", list.snapshot.audioState)
+    }
+
+    @Test
+    fun givenAudioHeaderInList_whenReloaded_thenAudioStateIsReadWithoutAffectingRevision() {
+        write("# rev1\n# audio 0123456789abcdef fedcba9876543210\n10205 0000000000000001\nwithhold 10205 android.permission.DUMP\n")
+        val list = list()
+        list.reload()
+        assertEquals("rev1", list.snapshot.revision)
+        assertEquals("0123456789abcdef" to "fedcba9876543210", list.snapshot.audioState)
+        assertTrue(list.snapshot.withholds(10_205, "android.permission.DUMP"))
     }
 
     @Test

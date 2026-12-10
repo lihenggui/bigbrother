@@ -367,9 +367,14 @@ private fun StatusRow(status: SandboxStatus?, holdExpected: Boolean, count: Int,
             val unmet = status.unmetHooks()
             if (unmet.isNotEmpty()) {
                 val text = when (hookFailure(unmet, status.hookHealth)) {
-                    SandboxHookState.NOT_LOADED -> R.string.jail_status_hook_missing
+                    SandboxHookState.NOT_LOADED -> {
+                        if (anyHookLoaded(status.hookHealth)) R.string.jail_not_in_effect_until_restart else R.string.jail_status_hook_missing
+                    }
+
                     SandboxHookState.INCOMPATIBLE -> R.string.jail_hook_incompatible
+
                     SandboxHookState.DEGRADED -> R.string.jail_hook_degraded
+
                     else -> R.string.jail_hook_unavailable
                 }
                 add(stringResource(text))

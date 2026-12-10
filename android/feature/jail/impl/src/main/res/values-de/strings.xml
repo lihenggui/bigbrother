@@ -86,6 +86,7 @@
     <string name="jail_hook_incompatible">Wird von dieser Android-Version nicht unterstützt</string>
     <string name="jail_hook_degraded">Die Beschränkungen funktionieren nicht mehr. Starten Sie das Gerät neu.</string>
     <string name="jail_not_in_effect_until_restart">Wirksam nach einem Neustart des Geräts</string>
+    <string name="jail_not_in_effect_audio_answers">Warten auf Anwendung durch den Audiodienst</string>
     <string name="jail_hook_status_unknown">Der Status der Beschränkungen für „System-Framework“ ist unbekannt.</string>
     <string name="jail_not_in_effect_mounts">Nicht aktiv: Die Speicherisolation läuft nicht</string>
     <string name="jail_mount_start_failed">Der App-Start konnte nicht angehalten werden.</string>
@@ -191,7 +192,7 @@
     <string name="jail_item_notification_content_on_detail">Die App kann Benachrichtigungen anderer Apps nicht lesen. Ihre eigenen Benachrichtigungen werden weiterhin angezeigt. Nach Ende der Isolation wird der Zugriff wiederhergestellt.</string>
     <string name="jail_item_screen_content">Bildschirminhalt</string>
     <string name="jail_item_screen_content_on">Kein Zugriff</string>
-    <string name="jail_item_screen_content_on_detail">Die Bedienungshilfen der App sind ausgeschaltet. Sie kann Bildschirminhalte weder lesen noch damit interagieren. Nach Ende der Isolation wird der Zugriff wiederhergestellt.</string>
+    <string name="jail_item_screen_content_on_detail">Bedienungshilfen sind aus (nach Ende der Isolation wiederhergestellt), privilegierte Bildschirmaufnahmen werden blockiert und neue Aufnahmefreigaben erfordern eine Bestätigung.</string>
 
     <string name="jail_mode_coarse">Ungefährer Standort</string>
     <string name="jail_mode_coarse_detail">Präziser Standort ausgeschaltet; Es ist nur ein ungefährer Standort verfügbar.</string>

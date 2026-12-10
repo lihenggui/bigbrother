@@ -81,6 +81,7 @@
     <string name="jail_hook_incompatible">このAndroidバージョンではサポートされていません</string>
     <string name="jail_hook_degraded">制限が機能しなくなりました。デバイスを再起動してください。</string>
     <string name="jail_not_in_effect_until_restart">デバイスの再起動後に適用されます</string>
+    <string name="jail_not_in_effect_audio_answers">音声サービスによる制限の適用待ち</string>
     <string name="jail_hook_status_unknown">「システムフレームワーク」の制限の状態は不明です。</string>
     <string name="jail_not_in_effect_mounts">未適用：ストレージの隔離は動作していません</string>
     <string name="jail_mount_start_failed">アプリの起動を保留できませんでした。</string>
@@ -181,7 +182,7 @@
     <string name="jail_item_notification_content_on_detail">他のアプリの通知は読み取れません。そのアプリ自身の通知は引き続き表示されます。隔離を解除すると通知へのアクセスが元に戻ります。</string>
     <string name="jail_item_screen_content">画面の内容</string>
     <string name="jail_item_screen_content_on">アクセス不可</string>
-    <string name="jail_item_screen_content_on_detail">アプリのユーザー補助サービスがオフになり、画面の内容を読み取ったり操作したりできなくなります。隔離を解除すると元に戻ります。</string>
+    <string name="jail_item_screen_content_on_detail">ユーザー補助サービスがオフになり（隔離解除時に元に戻ります）、特権画面録画をブロックし、新しい画面録画の許可には確認を求めます。</string>
 
     <string name="jail_mode_coarse">おおよその現在地</string>
     <string name="jail_mode_coarse_detail">正確な位置情報はオフです。おおよその現在地のみ取得できます。</string>

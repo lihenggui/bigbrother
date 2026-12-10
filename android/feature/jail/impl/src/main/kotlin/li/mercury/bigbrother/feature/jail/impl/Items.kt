@@ -218,13 +218,20 @@ internal fun notInEffect(item: SandboxItem, unmet: Set<SandboxPart>, hookHealth:
     SandboxPart.MOUNTS in unmet -> R.string.jail_not_in_effect_mounts
 
     unmet.any { it in HOOK_PARTS } -> when (hookFailure(unmet, hookHealth)) {
-        SandboxHookState.NOT_LOADED -> R.string.jail_not_in_effect_hook
+        SandboxHookState.NOT_LOADED -> {
+            if (anyHookLoaded(hookHealth)) R.string.jail_not_in_effect_until_restart else R.string.jail_not_in_effect_hook
+        }
+
         SandboxHookState.INCOMPATIBLE -> R.string.jail_hook_incompatible
+
         SandboxHookState.DEGRADED -> R.string.jail_hook_degraded
+
         else -> R.string.jail_hook_unavailable
     }
 
     SandboxPart.ANSWER_KEPT in unmet -> R.string.jail_not_in_effect_until_restart
+
+    SandboxPart.AUDIO_ANSWERS in unmet -> R.string.jail_not_in_effect_audio_answers
 
     SandboxPart.APP_OPS_UNKNOWN in unmet -> R.string.jail_app_ops_unknown
 
@@ -237,10 +244,17 @@ private val HOOK_PARTS = setOf(
     SandboxPart.URI_GRANTS_HOOK,
     SandboxPart.AD_ID_HOOK,
     SandboxPart.PERMISSIONS_HOOK,
+    SandboxPart.LEGACY_ACCESS_HOOK,
+    SandboxPart.PROJECTION_HOOK,
+    SandboxPart.GROUPS_HOOK,
+    SandboxPart.KEPT_ANSWERS_HOOK,
 )
 
 /** The hooks not in place on this device, whichever items need them. */
 internal fun SandboxStatus.unmetHooks(): Set<SandboxPart> = HOOK_PARTS.filterTo(mutableSetOf(), ::lacks)
+
+/** Whether system_server already loaded an earlier version of the hook, so a restart suffices. */
+internal fun anyHookLoaded(health: Map<SandboxPart, SandboxHookState>): Boolean = health.values.any { it != SandboxHookState.NOT_LOADED }
 
 internal fun hookFailure(unmet: Set<SandboxPart>, health: Map<SandboxPart, SandboxHookState>): SandboxHookState? {
     val states = unmet.filter { it in HOOK_PARTS }.map { health[it] }

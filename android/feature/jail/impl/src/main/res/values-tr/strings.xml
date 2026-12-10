@@ -86,6 +86,7 @@
     <string name="jail_hook_incompatible">Bu Android sürümünde desteklenmiyor</string>
     <string name="jail_hook_degraded">Kısıtlamalar çalışmayı durdurdu. Cihazı yeniden başlatın.</string>
     <string name="jail_not_in_effect_until_restart">Cihaz yeniden başlatıldıktan sonra etkin olur</string>
+    <string name="jail_not_in_effect_audio_answers">Ses hizmetinin kısıtlamaları uygulaması bekleniyor</string>
     <string name="jail_hook_status_unknown">“Sistem Çerçevesi” kısıtlamalarının durumu bilinmiyor.</string>
     <string name="jail_not_in_effect_mounts">Etkin değil: depolama yalıtımı çalışmıyor</string>
     <string name="jail_mount_start_failed">Uygulamanın başlatılması bekletilemedi.</string>
@@ -191,7 +192,7 @@
     <string name="jail_item_notification_content_on_detail">Uygulama diğer uygulamaların bildirimlerini okuyamaz. Kendi bildirimleri gösterilmeye devam eder. Yalıtım kaldırılınca erişim geri yüklenir.</string>
     <string name="jail_item_screen_content">Ekran içeriği</string>
     <string name="jail_item_screen_content_on">Erişim yok</string>
-    <string name="jail_item_screen_content_on_detail">Uygulamanın erişilebilirlik hizmetleri kapalıdır. Uygulama ekrandakileri okuyamaz veya bunlarla etkileşime geçemez. Yalıtım kaldırılınca erişim geri yüklenir.</string>
+    <string name="jail_item_screen_content_on_detail">Erişilebilirlik hizmetleri kapatılır (yalıtım kaldırılınca geri yüklenir), ayrıcalıklı ekran yakalama engellenir ve yeni ekran kaydı izinleri onay gerektirir.</string>
 
     <string name="jail_mode_coarse">Yaklaşık konum</string>
     <string name="jail_mode_coarse_detail">Kesin konum kapatıldı; yalnızca yaklaşık bir konum mevcuttur.</string>

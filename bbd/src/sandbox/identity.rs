@@ -258,6 +258,7 @@ impl Identity {
             .open(&temporary)
             .and_then(|mut file| {
                 writeln!(file, "# {revision}")?;
+                writeln!(file, "{}", audio_header(apps))?;
                 file.write_all(owners.as_bytes())?;
                 file.write_all(list_text(apps).as_bytes())?;
                 file.set_permissions(fs::Permissions::from_mode(0o644))?;
@@ -271,6 +272,45 @@ impl Identity {
             .context("writing the sandbox list")?;
         self.pins.replace(pins);
         Ok(revision)
+    }
+}
+
+fn audio_header(apps: &BTreeMap<u32, Listed>) -> String {
+    format!("# audio {}", audio_state(apps))
+}
+
+/// Digests of the microphone permissions and `DUMP` withheld across `apps`,
+/// written as `<mic> <dump>` (`none` when empty). Android 16's AudioService
+/// only needs microphone changes; earlier builds purge libbinder's cache,
+/// which also clears cached `DUMP` answers.
+fn audio_state(apps: &BTreeMap<u32, Listed>) -> String {
+    format!(
+        "{} {}",
+        withheld_digest(apps, Item::Microphone.withheld()),
+        withheld_digest(apps, &[super::items::DUMP]),
+    )
+}
+
+fn withheld_digest(apps: &BTreeMap<u32, Listed>, interesting: &[&str]) -> String {
+    const OFFSET: u128 = 0x6c62_272e_07bb_0142_62b8_2175_6295_c58d;
+    const PRIME: u128 = 0x0000_0000_0100_0000_0000_0000_0000_013b;
+    let mut hash = OFFSET;
+    let mut any = false;
+    for (uid, listed) in apps {
+        for perm in &listed.withheld {
+            if interesting.contains(perm) {
+                any = true;
+                for byte in uid.to_le_bytes().into_iter().chain(perm.bytes()).chain([0]) {
+                    hash ^= u128::from(byte);
+                    hash = hash.wrapping_mul(PRIME);
+                }
+            }
+        }
+    }
+    if any {
+        format!("{hash:032x}")
+    } else {
+        "none".into()
     }
 }
 
@@ -461,6 +501,9 @@ fn parse_status(text: &str, boot_id: &str, acknowledged: bool) -> HookStatus {
             None => match value(key) {
                 // A current legacy writer has loaded the scope, even if its hook did not attach.
                 Some("1") => HookState::Working,
+                // Older hooks folded list readiness into `0` without a `*_health` line;
+                // when `list` is unread, we cannot claim the hook is incompatible.
+                Some(_) if value("list") != Some("1") => HookState::Degraded,
                 Some(_) => HookState::Incompatible,
                 // The hook loaded at boot is older than the part, as after an
                 // update: a restart loads one that has it.
@@ -479,14 +522,14 @@ fn parse_status(text: &str, boot_id: &str, acknowledged: bool) -> HookStatus {
         uri_grants_hook: state("uri_grants"),
         ad_id_hook: state("ad_id"),
         permissions_hook: state("permissions"),
+        legacy_access_hook: state("legacy_access"),
+        projection_hook: state("projection"),
+        groups_hook: state("groups"),
+        kept_answers_hook: state("kept_answers"),
     }
     .into();
-    // A hook loaded before it had audioserver take its answers, or before
-    // it answered whether an app may capture the screen, has no line.
+    // A hook loaded before it had audioserver take its answers has no line.
     status.audio_answers = ready && value("audio_answers") == Some("1");
-    status.projection = ready && value("projection") == Some("1");
-    status.groups = ready && value("groups") == Some("1");
-    status.kept_answers = ready && value("kept_answers") == Some("1");
     status
 }
 
@@ -533,18 +576,20 @@ mod tests {
         dir
     }
 
+    fn list_body(path: &std::path::Path) -> String {
+        fs::read_to_string(path)
+            .unwrap_or_default()
+            .lines()
+            .filter(|line| !line.starts_with("# "))
+            .map(|line| format!("{line}\n"))
+            .collect()
+    }
+
     #[test]
     fn the_list_names_every_sandboxed_uid_with_its_android_id() {
         let dir = test_dir("identity-list");
         let mut identity = Identity::new(&Snapshot::default(), &Global::default()).at(&dir);
-        let list = || {
-            fs::read_to_string(dir.join("list"))
-                .unwrap()
-                .split_once('\n')
-                .unwrap()
-                .1
-                .to_owned()
-        };
+        let list = || list_body(&dir.join("list"));
 
         let all = Settings::all_on();
         let mut first = entry(1_010_100, "00000000000000aa");
@@ -604,13 +649,7 @@ mod tests {
     fn only_the_hooks_items_that_are_on_are_listed() {
         let dir = test_dir("identity-items");
         let mut identity = Identity::new(&Snapshot::default(), &Global::default()).at(&dir);
-        let list = || {
-            fs::read_to_string(dir.join("list"))
-                .unwrap_or_default()
-                .split_once('\n')
-                .map(|(_, list)| list.to_owned())
-                .unwrap_or_default()
-        };
+        let list = || list_body(&dir.join("list"));
         let with = ids_and_apps;
 
         let mut app = entry(10100, "00000000000000aa");
@@ -690,13 +729,7 @@ mod tests {
     fn an_app_with_its_storage_isolated_is_listed_for_it() {
         let dir = test_dir("identity-storage");
         let mut identity = Identity::new(&Snapshot::default(), &Global::default()).at(&dir);
-        let list = || {
-            fs::read_to_string(dir.join("list"))
-                .unwrap_or_default()
-                .split_once('\n')
-                .map(|(_, list)| list.to_owned())
-                .unwrap_or_default()
-        };
+        let list = || list_body(&dir.join("list"));
         let only = |on: &[Item]| {
             let mut own = Settings::default();
             for item in Item::ALL {
@@ -750,6 +783,68 @@ mod tests {
     }
 
     #[test]
+    fn audio_header_changes_only_when_microphone_withheld_changes() {
+        let dir = test_dir("identity-audio-header");
+        let mut identity = Identity::new(&Snapshot::default(), &Global::default()).at(&dir);
+        let header = || {
+            fs::read_to_string(dir.join("list"))
+                .unwrap()
+                .lines()
+                .find(|line| line.starts_with("# audio "))
+                .unwrap()
+                .to_owned()
+        };
+        let only = |on: &[Item]| {
+            let mut own = Settings::default();
+            for item in Item::ALL {
+                let mode = if on.contains(&item) {
+                    Mode::On
+                } else {
+                    Mode::Off
+                };
+                own.set(item, Some(mode)).unwrap();
+            }
+            own.over(&Settings::default())
+        };
+
+        let mut app = entry(10100, "00000000000000aa");
+        let storage = only(&[Item::Storage]);
+        let loc = only(&[Item::Location]);
+        let loc_apps = only(&[Item::Location, Item::InstalledApps]);
+        let loc_mic = only(&[Item::Location, Item::Microphone]);
+        let loc_apps_mic = only(&[Item::Location, Item::InstalledApps, Item::Microphone]);
+
+        identity.enable(&mut app, &[], &storage).unwrap();
+        assert_eq!(header(), "# audio none none");
+        identity.update(&mut app, &[], &storage, &loc).unwrap();
+        let with_dump = header();
+        let (mic_part, dump_part) = with_dump
+            .strip_prefix("# audio ")
+            .unwrap()
+            .split_once(' ')
+            .unwrap();
+        assert_eq!(mic_part, "none");
+        assert_ne!(dump_part, "none");
+        // Adding another item that also withholds DUMP keeps both digests identical.
+        identity.update(&mut app, &[], &loc, &loc_apps).unwrap();
+        assert_eq!(header(), with_dump);
+        identity.update(&mut app, &[], &loc_apps, &loc_mic).unwrap();
+        let with_mic = header();
+        let (mic_part2, dump_part2) = with_mic
+            .strip_prefix("# audio ")
+            .unwrap()
+            .split_once(' ')
+            .unwrap();
+        assert_ne!(mic_part2, "none");
+        assert_eq!(dump_part2, dump_part);
+        identity
+            .update(&mut app, &[], &loc_mic, &loc_apps_mic)
+            .unwrap();
+        assert_eq!(header(), with_mic);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn the_list_is_written_as_the_hook_reads_it() {
         let cases = crate::protocol_cases::sandbox_list();
         for case in crate::protocol_cases::of(&cases, &["line"]) {
@@ -786,7 +881,15 @@ mod tests {
                     (uid, listed)
                 })
                 .collect();
-            assert_eq!(list_text(&apps), case.line);
+            if let Some(expected_audio) = case.get("audio") {
+                assert_eq!(
+                    format!("{}\n{}", audio_header(&apps), list_text(&apps)),
+                    case.line
+                );
+                assert_eq!(audio_state(&apps).replace(' ', "/"), expected_audio);
+            } else {
+                assert_eq!(list_text(&apps), case.line);
+            }
         }
     }
 
@@ -811,12 +914,13 @@ mod tests {
                 uri_grants_hook: expected("uri_grants"),
                 ad_id_hook: expected("ad_id"),
                 permissions_hook: expected("permissions"),
+                legacy_access_hook: expected("legacy_access"),
+                projection_hook: expected("projection"),
+                groups_hook: expected("groups"),
+                kept_answers_hook: expected("kept_answers"),
             }
             .into();
             status.audio_answers = case.get("audio_answers") == Some("1");
-            status.projection = case.get("projection") == Some("1");
-            status.groups = case.get("groups") == Some("1");
-            status.kept_answers = case.get("kept_answers") == Some("1");
             assert_eq!(
                 parse_status(&case.line, now, case.get("ack") != Some("0")),
                 status,

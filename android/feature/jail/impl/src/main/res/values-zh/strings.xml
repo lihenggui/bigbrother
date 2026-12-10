@@ -81,6 +81,7 @@
     <string name="jail_hook_incompatible">当前 Android 版本不支持此限制</string>
     <string name="jail_hook_degraded">限制已停止生效，请重启设备。</string>
     <string name="jail_not_in_effect_until_restart">重启设备后生效</string>
+    <string name="jail_not_in_effect_audio_answers">正在等待音频服务应用限制</string>
     <string name="jail_hook_status_unknown">无法确定系统框架限制的状态。</string>
     <string name="jail_not_in_effect_mounts">未生效：存储隔离未运行</string>
     <string name="jail_mount_start_failed">无法在启动时暂停应用。</string>
@@ -181,7 +182,7 @@
     <string name="jail_item_notification_content_on_detail">无法读取其他应用的通知，自身发送通知不受影响；解除隔离后恢复。</string>
     <string name="jail_item_screen_content">屏幕内容</string>
     <string name="jail_item_screen_content_on">无法读取</string>
-    <string name="jail_item_screen_content_on_detail">其无障碍服务停用，无法读取或操作屏幕上的内容；解除隔离后恢复。</string>
+    <string name="jail_item_screen_content_on_detail">无障碍服务停用（解除隔离后恢复），阻止特权录屏，新的录屏授权需要确认。</string>
 
     <string name="jail_mode_coarse">大致位置</string>
     <string name="jail_mode_coarse_detail">确切位置已关闭，仅能获取大致位置。</string>

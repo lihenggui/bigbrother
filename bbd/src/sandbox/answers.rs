@@ -185,6 +185,10 @@ pub struct HookStatus {
     /// Whether the permission manager answers that an app does not hold
     /// the permissions its items withhold, such as the advertising ID's.
     pub permissions: bool,
+    /// Whether LegacyPermissionManagerService refuses device identifiers and
+    /// phone number access granted through other means.
+    #[serde(default)]
+    pub legacy_access: bool,
     /// Whether audioserver has taken the hook's answers about the
     /// permissions of the list it took up. It keeps those it was given of
     /// some of the microphone's (docs/sandbox.md).
@@ -213,6 +217,14 @@ pub struct HookHealth {
     pub uri_grants_hook: HookState,
     pub ad_id_hook: HookState,
     pub permissions_hook: HookState,
+    #[serde(default)]
+    pub legacy_access_hook: HookState,
+    #[serde(default)]
+    pub projection_hook: HookState,
+    #[serde(default)]
+    pub groups_hook: HookState,
+    #[serde(default)]
+    pub kept_answers_hook: HookState,
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -233,10 +245,11 @@ impl From<HookHealth> for HookStatus {
             uri_grants: health.uri_grants_hook == HookState::Working,
             ad_id: health.ad_id_hook == HookState::Working,
             permissions: health.permissions_hook == HookState::Working,
+            legacy_access: health.legacy_access_hook == HookState::Working,
             audio_answers: false,
-            projection: false,
-            groups: false,
-            kept_answers: false,
+            projection: health.projection_hook == HookState::Working,
+            groups: health.groups_hook == HookState::Working,
+            kept_answers: health.kept_answers_hook == HookState::Working,
             health,
         }
     }
