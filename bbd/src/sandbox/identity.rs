@@ -520,7 +520,10 @@ mod tests {
         for item in [
             Item::Storage,
             Item::ClipboardAccounts,
+            Item::Location,
             Item::Microphone,
+            Item::NearbyDevices,
+            Item::NotificationContent,
             Item::ScreenContent,
         ] {
             own.set(item, Some(Mode::Off)).unwrap();
@@ -550,7 +553,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             list(),
-            "10100 00000000000000aa\nitems 10100 device_ids\nwithhold 10100 com.google.android.gms.permission.AD_ID,android.permission.READ_PRIVILEGED_PHONE_STATE,android.permission.LOCAL_MAC_ADDRESS\n"
+            "10100 00000000000000aa\nitems 10100 device_ids\nwithhold 10100 com.google.android.gms.permission.AD_ID,android.permission.READ_PRIVILEGED_PHONE_STATE,android.permission.LOCAL_MAC_ADDRESS,android.permission.DUMP\n"
         );
         let both_off = with(&[
             (Item::InstalledApps, Mode::Off),
@@ -567,14 +570,15 @@ mod tests {
             .unwrap();
         assert_eq!(
             list(),
-            "10100 00000000000000aa\nitems 10100 installed_apps\nwithhold 10100 android.permission.READ_NETWORK_USAGE_HISTORY\n"
+            "10100 00000000000000aa\nitems 10100 installed_apps\nwithhold 10100 android.permission.READ_NETWORK_USAGE_HISTORY,android.permission.DUMP\n"
         );
 
         // As the daemon starts, the apps it loaded are listed as their
         // settings over the global ones say, also by a write that comes
         // before they are taken up again (a uid taken out first).
         app.settings =
-            "device_ids=off,storage=off,clipboard_accounts=off,microphone=off,screen_content=off"
+            "device_ids=off,storage=off,clipboard_accounts=off,location=off,microphone=off,\
+             nearby_devices=off,notification_content=off,screen_content=off"
                 .into();
         let snapshot = Snapshot::default();
         snapshot.write().unwrap().insert(app.uid, app.clone());
@@ -585,7 +589,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             list(),
-            "10100 00000000000000aa\nitems 10100 installed_apps\nwithhold 10100 android.permission.READ_NETWORK_USAGE_HISTORY\n"
+            "10100 00000000000000aa\nitems 10100 installed_apps\nwithhold 10100 android.permission.READ_NETWORK_USAGE_HISTORY,android.permission.DUMP\n"
         );
         // An app with only permissions withheld is listed with no item.
         let only_accounts = with(&[
@@ -598,8 +602,8 @@ mod tests {
             .unwrap();
         assert_eq!(
             list(),
-            "10100 00000000000000aa\nitems 10100 installed_apps\nwithhold 10100 android.permission.READ_NETWORK_USAGE_HISTORY\n\
-             10300 00000000000000cc\nitems 10300 none\nwithhold 10300 android.permission.GET_ACCOUNTS_PRIVILEGED\n"
+            "10100 00000000000000aa\nitems 10100 installed_apps\nwithhold 10100 android.permission.READ_NETWORK_USAGE_HISTORY,android.permission.DUMP\n\
+             10300 00000000000000cc\nitems 10300 none\nwithhold 10300 android.permission.GET_ACCOUNTS_PRIVILEGED,android.permission.DUMP\n"
         );
         started
             .disable(&mut entry(10300, "00000000000000cc"), &[], &only_accounts)
@@ -658,7 +662,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             list(),
-            "10100 00000000000000aa\nitems 10100 device_ids,storage\nwithhold 10100 com.google.android.gms.permission.AD_ID,android.permission.READ_PRIVILEGED_PHONE_STATE,android.permission.LOCAL_MAC_ADDRESS\n"
+            "10100 00000000000000aa\nitems 10100 device_ids,storage\nwithhold 10100 com.google.android.gms.permission.AD_ID,android.permission.READ_PRIVILEGED_PHONE_STATE,android.permission.LOCAL_MAC_ADDRESS,android.permission.DUMP\n"
         );
         identity
             .update(
@@ -670,7 +674,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             list(),
-            "10100 00000000000000aa\nitems 10100 device_ids\nwithhold 10100 com.google.android.gms.permission.AD_ID,android.permission.READ_PRIVILEGED_PHONE_STATE,android.permission.LOCAL_MAC_ADDRESS\n"
+            "10100 00000000000000aa\nitems 10100 device_ids\nwithhold 10100 com.google.android.gms.permission.AD_ID,android.permission.READ_PRIVILEGED_PHONE_STATE,android.permission.LOCAL_MAC_ADDRESS,android.permission.DUMP\n"
         );
         identity
             .update(&mut app, &[], &only(&[Item::DeviceIds]), &only(&[]))

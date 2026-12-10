@@ -62,4 +62,15 @@ class ItemsTest {
         )
         assertEquals(R.string.jail_hook_degraded, notInEffect(SandboxItem.DEVICE_IDS, health.keys, health))
     }
+
+    @Test
+    fun givenAnItemNotInEffect_whenTheAppDoesNotAskForWhatItKeeps_thenItIsListedOpen() {
+        val requested = setOf("android.permission.CAMERA")
+        val unmet = mapOf(SandboxItem.LOCATION to setOf(SandboxPart.PERMISSIONS_HOOK), SandboxItem.CONTACTS to emptySet())
+        val listed = concernedItems(requested, recent = emptySet(), unmet = unmet)
+        assertEquals(true, SandboxItem.LOCATION in listed)
+        assertEquals(true, SandboxItem.CAMERA in listed)
+        assertEquals(false, SandboxItem.CONTACTS in listed)
+        assertEquals(ITEM_ORDER, concernedItems(null, emptySet(), emptyMap()))
+    }
 }

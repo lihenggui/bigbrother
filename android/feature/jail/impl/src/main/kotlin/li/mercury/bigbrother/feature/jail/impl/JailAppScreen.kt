@@ -369,11 +369,7 @@ private fun LazyListScope.jailAppItemSection(
     onChoose: (SandboxItem, SandboxMode?) -> Unit,
     onReset: () -> Unit,
 ) {
-    // Not knowing what the app asks for, every item is listed as concerning it.
-    // Items the app recently tried to reach while isolated are promoted out of the collapsed list.
-    val concerned = state.requested?.let { requested ->
-        ITEM_ORDER.filter { it.concerns(requested) || it in activeRecent.items }
-    } ?: ITEM_ORDER
+    val concerned = concernedItems(state.requested, activeRecent.items.keys, app.unmet)
     val others = ITEM_ORDER - concerned.toSet()
     item(key = "items", contentType = "section") {
         Row(Modifier.animatedRow(this, MaterialTheme.motionScheme)) {
