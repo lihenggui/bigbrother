@@ -59,6 +59,7 @@ impl Sandbox {
                     permissions_hook: status.hook.permissions,
                     audio_answers: status.hook.audio_answers,
                     projection_hook: status.hook.projection,
+                    groups_hook: status.hook.groups,
                     packet_filter: status.network_uids.contains(&entry.uid),
                     network_dns: status.network_dns_uids.contains(&entry.uid),
                     recording: status.recording_uids.contains(&entry.uid),

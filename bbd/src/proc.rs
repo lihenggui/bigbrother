@@ -184,6 +184,18 @@ pub fn parent_pid(status: &[u8]) -> Option<u32> {
     first_status_number(status, b"PPid:")
 }
 
+/// The supplementary groups of a process (`Groups:`).
+pub fn groups(status: &[u8]) -> Vec<u32> {
+    status_value(status, b"Groups:")
+        .map(|value| {
+            value
+                .split_ascii_whitespace()
+                .filter_map(|group| group.parse().ok())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 #[inline]
 fn first_status_number(status: &[u8], field: &[u8]) -> Option<u32> {
     status_value(status, field)?
@@ -264,6 +276,15 @@ mod tests {
         assert_eq!(real_uid(status), Some(10100));
         assert_eq!(real_uid(b"Name:\tx\n"), None);
         assert_eq!(parent_pid(status), Some(7870));
+    }
+
+    #[test]
+    fn the_supplementary_groups_are_read_from_the_status() {
+        let status =
+            b"Name:\tcom.x\nGid:\t10100\nGroups:\t1007 3003 9997 20100 50100 \nVmPeak:\t1 kB\n";
+        assert_eq!(groups(status), [1007, 3003, 9997, 20100, 50100]);
+        assert!(groups(b"Name:\tx\nGroups:\t\n").is_empty());
+        assert!(groups(b"Name:\tx\n").is_empty());
     }
 
     #[test]

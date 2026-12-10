@@ -68,6 +68,12 @@ PERMISSIONS=(
     "android.permission.DUMP device_ids"
     "android.permission.DUMP nearby_devices"
     "android.permission.DUMP screen_content"
+    "android.permission.READ_LOGS installed_apps"
+    "android.permission.READ_LOGS location"
+    "android.permission.READ_LOGS notification_content"
+    "android.permission.READ_DROPBOX_DATA installed_apps"
+    "android.permission.READ_DROPBOX_DATA location"
+    "android.permission.READ_DROPBOX_DATA notification_content"
 )
 # Every item of the sandbox (`bbd/src/sandbox/items.rs`).
 ITEMS="storage cpu_info contacts messages calendar clipboard_accounts location camera microphone

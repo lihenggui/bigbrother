@@ -563,12 +563,13 @@ not hold them:
 | `screen_content` | `CAPTURE_VIDEO_OUTPUT`, `CAPTURE_SECURE_VIDEO_OUTPUT`, `ADD_MIRROR_DISPLAY` | A copy of the screen on a virtual display, secure windows too |
 | `screen_content` | `MANAGE_MEDIA_PROJECTION` | Screen capture it grants itself, with no consent asked |
 | `screen_content` | `READ_FRAME_BUFFER` | Screenshots of the screen and of recent tasks |
+| `installed_apps`, `location`, `notification_content` | `READ_LOGS`, `READ_DROPBOX_DATA` | Every app's log, and the system's reports of what crashed or stopped answering (DropBox): the apps run, the notifications posted, the places |
 | `installed_apps`, `location`, `notification_content`, `clipboard_accounts`, `device_ids`, `nearby_devices`, `screen_content` | `DUMP` | The system services' dumps (`dumpsys`): the apps and their use, the last locations, the notifications, the accounts, the identifiers, the devices nearby, the windows and what they show |
 
 The microphone's are withheld in the foreground too: none of these asks
 whether the app is in the foreground. `DUMP` stays withheld while any of
 its items is on, also from a diagnostics app that dumps the system with
-it. The service then decides as for any app without the permission, by the
+it, and so do the logs'. The service then decides as for any app without the permission, by the
 app's other permissions and their app ops; the daemon holds those of the
 item to ignored. Where it throws when nothing gives access, as the phone
 does for its identifiers to an app that targets Android 10 or later, it
@@ -577,6 +578,20 @@ gives for reasons other than these permissions stays: the phone state to
 an app the SIM card grants carrier privileges, the identifiers to a device
 or profile owner, and the accounts whose authenticator is signed as the
 app is or made them visible to it.
+
+logd hands every app's log to a process in the `log` group, which
+`READ_LOGS` gives when the process starts. The hook leaves out of a
+starting process the groups only the permissions withheld from its app
+give (`ProcessList.computeGidsForProcess`), and the status says whether
+it is in place (`groups=1`); without it, `bbd sandbox list` names the
+permission hook as the part the items lack for an app granted
+`READ_LOGS`. Turning one of its items on restarts the app. A process
+that started before the hook had this boot's list keeps its groups: as it
+takes the apps up again, the daemon waits for the hook to acknowledge the
+list and, if the hook leaves the groups out, ends the app's processes in
+`log` or `net_bw_stats` (`READ_NETWORK_USAGE_HISTORY`'s). A process keeps
+the groups it started with also once the items are off: the app has the
+logs again when it starts again.
 
 audioserver keeps the answers it was given about some of the
 microphone's permissions: until it restarts, in libbinder's
