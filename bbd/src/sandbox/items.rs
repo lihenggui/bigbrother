@@ -675,6 +675,11 @@ impl Settings {
             if item == Item::DeviceIds && !parts.ad_id_hook {
                 missing.push(Part::AdIdHook);
             }
+            // The phone gives the identifiers and the number by other grants
+            // than those the item withholds, which only the hook refuses.
+            if item == Item::DeviceIds && !parts.permissions_hook {
+                missing.push(Part::PermissionsHook);
+            }
             // Only the hook keeps a withheld permission from an app the
             // system grants it; most apps are granted none of them. Until
             // the helper reads the grants back, that is pending with the
@@ -690,7 +695,9 @@ impl Settings {
                     if !missing.contains(&Part::AppOps) {
                         missing.push(Part::AppOps);
                     }
-                } else if not_withheld.iter().any(|name| !held(name)) {
+                } else if not_withheld.iter().any(|name| !held(name))
+                    && !missing.contains(&Part::PermissionsHook)
+                {
                     missing.push(Part::PermissionsHook);
                 }
             }
@@ -894,7 +901,12 @@ mod tests {
         assert_eq!(unmet[&Item::CpuInfo], [Part::Mounts]);
         assert_eq!(
             unmet[&Item::DeviceIds],
-            [Part::AppOps, Part::AndroidIdHook, Part::AdIdHook]
+            [
+                Part::AppOps,
+                Part::AndroidIdHook,
+                Part::AdIdHook,
+                Part::PermissionsHook
+            ]
         );
         assert_eq!(
             unmet[&Item::InstalledApps],
@@ -1088,9 +1100,9 @@ mod tests {
             ..parts
         };
         assert!(
-            items
+            !items
                 .unmet(&projection_only, |name| name != PROJECT_MEDIA_OP)
-                .is_empty()
+                .contains_key(&Item::ScreenContent)
         );
         assert_eq!(
             items.unmet(&projection_only, |name| name != capture)[&Item::ScreenContent],
@@ -1119,14 +1131,17 @@ mod tests {
             readback: true,
         };
         let items = Settings::all_on();
-        // An app given none of them: nothing to withhold.
-        assert!(items.unmet(&without_hook, |_| true).is_empty());
+        // An app given none of them: nothing to withhold, but the device
+        // identifiers, which the phone gives by other grants too.
+        let hook_only = BTreeMap::from([(Item::DeviceIds, vec![Part::PermissionsHook])]);
+        assert_eq!(items.unmet(&without_hook, |_| true), hook_only);
 
         // A preinstalled app given the accounts of every app.
         let accounts = "android.permission.GET_ACCOUNTS_PRIVILEGED";
         let unmet = items.unmet(&without_hook, |name| name != accounts);
-        assert_eq!(unmet.len(), 1);
+        assert_eq!(unmet.len(), 2);
         assert_eq!(unmet[&Item::ClipboardAccounts], [Part::PermissionsHook]);
+        assert_eq!(unmet[&Item::DeviceIds], [Part::PermissionsHook]);
 
         // With the hook, the system answers the app does not hold it.
         let with_hook = InPlace {
@@ -1158,7 +1173,11 @@ mod tests {
             readback: false,
             ..without_hook
         };
-        let unmet = items.unmet(&not_read, |_| false);
+        let mut unmet = items.unmet(&not_read, |_| false);
+        assert_eq!(
+            unmet.remove(&Item::DeviceIds),
+            Some(vec![Part::AppOps, Part::PermissionsHook])
+        );
         assert!(unmet.values().all(|parts| parts == &[Part::AppOps]));
         assert!(unmet.contains_key(&Item::ClipboardAccounts));
 

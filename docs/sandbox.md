@@ -573,11 +573,22 @@ it, and so do the logs'. The service then decides as for any app without the per
 app's other permissions and their app ops; the daemon holds those of the
 item to ignored. Where it throws when nothing gives access, as the phone
 does for its identifiers to an app that targets Android 10 or later, it
-throws in the app. What a service
-gives for reasons other than these permissions stays: the phone state to
-an app the SIM card grants carrier privileges, the identifiers to a device
-or profile owner, and the accounts whose authenticator is signed as the
-app is or made them visible to it.
+throws in the app. Telephony asks `LegacyPermissionManagerService`
+whether an app may read the identifiers or the phone number, and it
+answers yes for more than `READ_PRIVILEGED_PHONE_STATE`: the identifiers
+to an app allowed the app op `READ_DEVICE_IDENTIFIERS` or to a device or
+profile owner, the number to an app granted `READ_SMS` or allowed the app
+op `WRITE_SMS`. The hook refuses both to an app with
+`READ_PRIVILEGED_PHONE_STATE` withheld, the number as an app op not
+allowed, which telephony gives as no number rather than an exception.
+`SubscriptionManager.getPhoneNumber` asks only whether the app holds
+`READ_PHONE_NUMBERS`: the hook answers the phone that asks it for such an
+app that it does not, and the call throws in the app, while the app's own
+checks are answered as before. Without the permission hook, device
+identifiers are not in effect for any app.
+What a service gives for reasons other than these stays: the phone state
+to an app the SIM card grants carrier privileges, and the accounts whose
+authenticator is signed as the app is or made them visible to it.
 
 logd hands every app's log to a process in the `log` group, which
 `READ_LOGS` gives when the process starts. The hook leaves out of a

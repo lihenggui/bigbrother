@@ -59,6 +59,9 @@ internal fun locateUidPermission(signature: HookSignature): PermissionArguments?
 /** `hasProjectionPermission(int uid, String packageName)`. */
 internal fun isProjectionPermissionCheck(signature: HookSignature): Boolean = signature.matches("boolean", "int", "java.lang.String")
 
+/** `LegacyPermissionManagerService.check…Access(packageName, message, callingFeatureId, pid, uid)`. */
+internal fun isLegacyAccessCheck(signature: HookSignature): Boolean = signature.matches("int", "java.lang.String", "java.lang.String", "java.lang.String", "int", "int")
+
 /** `IPermissionController.checkPermission(permission, pid, uid)`. */
 internal fun isNativePermissionCheck(signature: HookSignature): Boolean = signature.matches("boolean", "java.lang.String", "int", "int")
 

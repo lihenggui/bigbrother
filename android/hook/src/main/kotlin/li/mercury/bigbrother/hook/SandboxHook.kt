@@ -251,6 +251,7 @@ internal class SandboxHook(private val module: XposedInterface) {
         val byUid = service.declaredMethods.asList().targets("checkUidPermission") { locateUidPermission(it) != null } ?: return false
         val packages = PackageManagerMethods.find() ?: return false
         val packageUid = packageLookup(packages.type, "getPackageUid", "int") ?: return false
+        val legacy = LegacyAccessChecks.find(classLoader) ?: return false
         for (method in byPackage) {
             val args = checkNotNull(locatePackagePermission(method.signature()))
             module.hook(method).intercept(PackagePermissionHooker(permissions, list, args, packages.getter, packageUid))
@@ -259,6 +260,7 @@ internal class SandboxHook(private val module: XposedInterface) {
             val args = checkNotNull(locateUidPermission(method.signature()))
             module.hook(method).intercept(UidPermissionHooker(permissions, list, args))
         }
+        for ((method, refusal) in legacy) module.hook(method).intercept(LegacyAccessHooker(permissions, list, refusal))
         return true
     }
 
@@ -663,8 +665,9 @@ internal class SandboxHook(private val module: XposedInterface) {
         override fun replacement(chain: XposedInterface.Chain): Any? {
             val snapshot = list.snapshot
             val permission = chain.getArg(arguments.permission) as String? ?: return null
-            if (permission !in snapshot.withheld) return null
             val uid = chain.getArg(arguments.subject) as Int
+            if (refusesNumberToPhone(snapshot, permission, uid, Binder.getCallingUid())) return PackageManager.PERMISSION_DENIED
+            if (permission !in snapshot.withheld) return null
             return if (snapshot.withholds(uid, permission)) PackageManager.PERMISSION_DENIED else null
         }
     }
