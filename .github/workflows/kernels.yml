@@ -79,6 +79,8 @@ jobs:
           persist-credentials: false
 
       - uses: ./.github/actions/setup
+        with:
+          gradle: "false"
 
       # The runners have KVM, but only root may open it.
       - name: Let the job use KVM

@@ -32,22 +32,7 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
 
-      - name: Set up the JDK
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: 21
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
-
-      - name: Retry downloads for longer
-        shell: bash
-        run: |
-          cat >>"$GRADLE_USER_HOME/gradle.properties" <<'EOF'
-          systemProp.org.gradle.internal.network.retry.max.attempts=6
-          systemProp.org.gradle.internal.network.retry.initial.backOff=2000
-          EOF
+      - uses: ./.github/actions/gradle
 
       # :app:stageModule only checks that a daemon binary exists in out/.
       # Screenshot tests run on the JVM and never execute native binaries.
