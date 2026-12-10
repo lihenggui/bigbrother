@@ -149,13 +149,16 @@ run_start="$(adb shell date +%s | tr -d '\r')"
 # services; both given back when the check ends.
 SCREEN_SERVICE="$PACKAGE/$PACKAGE.ScreenProbe"
 accessibility="$(adb shell settings get secure enabled_accessibility_services | tr -d '\r')"
-give_screen_back() {
-    adb shell appops set "$PACKAGE" PROJECT_MEDIA default >/dev/null 2>&1 || true
+take_screen() {
     if [[ -z "$accessibility" || "$accessibility" == null ]]; then
         adb shell settings delete secure enabled_accessibility_services >/dev/null 2>&1 || true
     else
         adb shell settings put secure enabled_accessibility_services "$accessibility" >/dev/null 2>&1 || true
     fi
+}
+give_screen_back() {
+    adb shell appops set "$PACKAGE" PROJECT_MEDIA default >/dev/null 2>&1 || true
+    take_screen
 }
 trap give_screen_back EXIT
 adb shell appops set "$PACKAGE" PROJECT_MEDIA allow
@@ -181,7 +184,10 @@ adb shell am force-stop "$PACKAGE"
 # Given after the force stop, which takes the accessibility services of the
 # package away, and once the service calls are watched: the service takes
 # its screenshot when it is given the screen. Android takes them away a
-# moment after the force stop returns, so the screen is given until it stays.
+# moment after the force stop returns, and on a busy emulator a service it
+# leaves in the setting may still not be bound: the screen is given again,
+# and taken and given every 6 seconds to have the service bound anew, until
+# the service reports its screenshot.
 give_screen() {
     if [[ -z "$accessibility" || "$accessibility" == null ]]; then
         adb shell settings put secure enabled_accessibility_services "$SCREEN_SERVICE"
@@ -189,12 +195,18 @@ give_screen() {
         adb shell settings put secure enabled_accessibility_services "$accessibility:$SCREEN_SERVICE"
     fi
 }
-for ((i = 0; i < 5; i++)); do
-    give_screen
+adb logcat -c
+for ((i = 0; i < 10; i++)); do
+    if [[ "$(adb shell settings get secure enabled_accessibility_services)" != *"$SCREEN_SERVICE"* ]]; then
+        give_screen
+    elif ((i % 3 == 2)); then
+        take_screen
+        give_screen
+    fi
     sleep 2
-    [[ "$(adb shell settings get secure enabled_accessibility_services)" == *"$SCREEN_SERVICE"* ]] && break
+    adb logcat -d -s BigBrotherCanary:I | grep -q "screen probe screenshot" && break
 done
-((i < 5)) || echo "warning: Android keeps taking the screen from the canary" >&2
+((i < 10)) || echo "warning: the canary's screen service took no screenshot" >&2
 # The records of the calls whose counts are checked, first as they were
 # before the canary ran.
 counted_history() {
