@@ -310,6 +310,7 @@ class JailPresetsScreenshotTests {
             appListHook = true,
             uriGrantsHook = true,
             adIdHook = true,
+            permissionsHook = true,
         )
     }
 }

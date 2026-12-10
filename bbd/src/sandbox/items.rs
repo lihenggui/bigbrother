@@ -228,6 +228,7 @@ pub enum Part {
     AppListHook,
     UriGrantsHook,
     AdIdHook,
+    PermissionsHook,
     PacketFilter,
     DnsNames,
     Recording,
@@ -247,6 +248,7 @@ impl Part {
             Part::AppListHook => "app_list_hook",
             Part::UriGrantsHook => "uri_grants_hook",
             Part::AdIdHook => "ad_id_hook",
+            Part::PermissionsHook => "permissions_hook",
             Part::PacketFilter => "packet_filter",
             Part::DnsNames => "dns_names",
             Part::Recording => "recording",
@@ -263,6 +265,7 @@ pub struct InPlace {
     pub app_list_hook: bool,
     pub uri_grants_hook: bool,
     pub ad_id_hook: bool,
+    pub permissions_hook: bool,
     pub packet_filter: bool,
     pub network_dns: bool,
     pub recording: bool,
@@ -489,6 +492,9 @@ impl Settings {
             if item == Item::DeviceIds && !parts.ad_id_hook {
                 missing.push(Part::AdIdHook);
             }
+            if item == Item::DeviceIds && !parts.permissions_hook {
+                missing.push(Part::PermissionsHook);
+            }
             if item == Item::InstalledApps && !parts.app_list_hook {
                 missing.push(Part::AppListHook);
             }
@@ -648,6 +654,7 @@ mod tests {
             app_list_hook: true,
             uri_grants_hook: true,
             ad_id_hook: true,
+            permissions_hook: true,
             packet_filter: true,
             network_dns: true,
             recording: true,
@@ -671,7 +678,12 @@ mod tests {
         assert_eq!(unmet[&Item::CpuInfo], [Part::Mounts]);
         assert_eq!(
             unmet[&Item::DeviceIds],
-            [Part::AppOps, Part::AndroidIdHook, Part::AdIdHook]
+            [
+                Part::AppOps,
+                Part::AndroidIdHook,
+                Part::AdIdHook,
+                Part::PermissionsHook
+            ]
         );
         assert_eq!(
             unmet[&Item::InstalledApps],
@@ -721,6 +733,7 @@ mod tests {
             app_list_hook: true,
             uri_grants_hook: true,
             ad_id_hook: true,
+            permissions_hook: true,
             packet_filter: true,
             network_dns: true,
             recording: true,

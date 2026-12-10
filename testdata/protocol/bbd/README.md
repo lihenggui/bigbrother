@@ -21,7 +21,7 @@ shared with the daemon are in [bbd-cli-errors.txt](../bbd-cli-errors.txt).
 | `net clear` | `PACKAGE --user USER --json` | `deleted` |
 | `sandbox list` | `--json` | `apps` rows with `uid`, `package`, `enabled`, `created`, `settings`, `items`, `unmet`, `appops_checking`, `network_rules`, `name_rules_not_in_effect`, `recording_since` |
 | `sandbox global` (read) | `--json` | `items`, `auto` |
-| `sandbox status` | `--json` | `gate`, `appops`, `hook` with `android_id`, `app_list`, `uri_grants`, `ad_id`, plus `new_apps_pending`, `new_apps_held`, `network`, `net_record`, `dns_names`, `traffic` |
+| `sandbox status` | `--json` | `gate`, `appops`, `hook` with `android_id`, `app_list`, `uri_grants`, `ad_id`, `permissions`, plus `new_apps_pending`, `new_apps_held`, `network`, `net_record`, `dns_names`, `traffic` |
 | `sandbox enable` | `PACKAGE --user USER --json` | Exit status |
 | `sandbox disable` | `PACKAGE --user USER --json` | Exit status |
 | `sandbox disable` (all) | `--all --json` | Length of the `failed` array |

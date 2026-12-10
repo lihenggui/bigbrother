@@ -84,7 +84,7 @@ class BbdSandboxTest {
         val status = RootShellBbdDataSource(shell, Dispatchers.Unconfined).getSandboxStatus()
 
         assertEquals(
-            BbdSandboxStatus(true, false, true, false, true, false, 2, true, true, true, false, true, newAppsFailed = 1),
+            BbdSandboxStatus(true, false, true, false, true, false, true, 2, true, true, true, false, true, newAppsFailed = 1),
             status,
         )
         assertContains(shell.lines.single(), "sandbox status --json;")
@@ -93,7 +93,7 @@ class BbdSandboxTest {
     @Test
     fun givenPerHookHealth_whenStatusAndListAreRead_thenPreservesEachState() = runTest {
         val health = JSONObject(
-            """{"android_id_hook":"working","app_list_hook":"incompatible","uri_grants_hook":"degraded","ad_id_hook":"not_loaded"}""",
+            """{"android_id_hook":"working","app_list_hook":"incompatible","uri_grants_hook":"degraded","ad_id_hook":"not_loaded","permissions_hook":"working"}""",
         )
         val statusJson = JSONObject(bbdFixture("sandbox-status"))
         statusJson.getJSONObject("hook").put("health", health)
@@ -105,6 +105,7 @@ class BbdSandboxTest {
             SandboxPart.APP_LIST_HOOK to SandboxHookState.INCOMPATIBLE,
             SandboxPart.URI_GRANTS_HOOK to SandboxHookState.DEGRADED,
             SandboxPart.AD_ID_HOOK to SandboxHookState.NOT_LOADED,
+            SandboxPart.PERMISSIONS_HOOK to SandboxHookState.WORKING,
         )
         assertEquals(expected, status.asExternalModel().hookHealth)
         assertEquals(expected, app.asExternalModel().hookHealth)

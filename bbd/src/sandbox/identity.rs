@@ -406,6 +406,7 @@ fn parse_status(text: &str, boot_id: &str, acknowledged: bool) -> HookStatus {
         app_list_hook: state("app_list"),
         uri_grants_hook: state("uri_grants"),
         ad_id_hook: state("ad_id"),
+        permissions_hook: state("permissions"),
     }
     .into()
 }
@@ -665,6 +666,7 @@ mod tests {
                     app_list_hook: expected("app_list"),
                     uri_grants_hook: expected("uri_grants"),
                     ad_id_hook: expected("ad_id"),
+                    permissions_hook: expected("permissions"),
                 }
                 .into(),
                 "{:?}",

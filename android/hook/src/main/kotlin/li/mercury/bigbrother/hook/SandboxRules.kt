@@ -279,6 +279,7 @@ internal fun sandboxStatusText(
     appList: HookState,
     uriGrants: HookState,
     adId: HookState,
+    permissions: HookState,
     api: Int,
     listReadable: Boolean,
     bootId: String,
@@ -291,6 +292,7 @@ internal fun sandboxStatusText(
     part("app_list", appList)
     part("uri_grants", uriGrants)
     part("ad_id", adId)
+    part("permissions", permissions)
     append("api=").append(api).append('\n')
     append("list=").append(if (listReadable) 1 else 0).append('\n')
     append("boot=").append(bootId).append('\n')

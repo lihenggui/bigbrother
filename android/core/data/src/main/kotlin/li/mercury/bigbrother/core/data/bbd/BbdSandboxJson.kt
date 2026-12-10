@@ -36,6 +36,7 @@ internal fun JSONObject.toBbdSandboxStatus(): BbdSandboxStatus {
         appListHook = hook.getBoolean("app_list"),
         uriGrantsHook = hook.getBoolean("uri_grants"),
         adIdHook = hook.getBoolean("ad_id"),
+        permissionsHook = hook.getBoolean("permissions"),
         newAppsPending = getInt("new_apps_pending"),
         newAppsFailed = optInt("new_apps_failed"),
         newAppsHeld = getBoolean("new_apps_held"),

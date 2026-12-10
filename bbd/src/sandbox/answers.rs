@@ -174,9 +174,13 @@ pub struct HookStatus {
     /// Whether file grants an app kept from before its storage was
     /// isolated are withheld from it.
     pub uri_grants: bool,
-    /// Whether the advertising ID is withheld from the apps whose device
-    /// identifiers are.
+    /// Whether the services and providers that give advertising and
+    /// device identifiers are kept from the apps whose device identifiers
+    /// are.
     pub ad_id: bool,
+    /// Whether the permission manager answers that an app does not hold
+    /// the permissions its items withhold, such as the advertising ID's.
+    pub permissions: bool,
     #[serde(default)]
     pub health: HookHealth,
 }
@@ -187,6 +191,7 @@ pub struct HookHealth {
     pub app_list_hook: HookState,
     pub uri_grants_hook: HookState,
     pub ad_id_hook: HookState,
+    pub permissions_hook: HookState,
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -206,6 +211,7 @@ impl From<HookHealth> for HookStatus {
             app_list: health.app_list_hook == HookState::Working,
             uri_grants: health.uri_grants_hook == HookState::Working,
             ad_id: health.ad_id_hook == HookState::Working,
+            permissions: health.permissions_hook == HookState::Working,
             health,
         }
     }

@@ -55,6 +55,7 @@ impl Sandbox {
                     app_list_hook: status.hook.app_list,
                     uri_grants_hook: status.hook.uri_grants,
                     ad_id_hook: status.hook.ad_id,
+                    permissions_hook: status.hook.permissions,
                     packet_filter: status.network_uids.contains(&entry.uid),
                     network_dns: status.network_dns_uids.contains(&entry.uid),
                     recording: status.recording_uids.contains(&entry.uid),

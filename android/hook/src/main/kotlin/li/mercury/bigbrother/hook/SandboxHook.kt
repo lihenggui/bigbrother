@@ -81,6 +81,7 @@ internal class SandboxHook(private val module: XposedInterface) {
     private val appList = Health(::onDegraded)
     private val uriGrants = Health(::onDegraded)
     private val adId = Health(::onDegraded)
+    private val permissions = Health(::onDegraded)
 
     // Accessed only by the worker, including status writes prompted by hook failures.
     private var waitingForInitialLoad = true
@@ -89,7 +90,7 @@ internal class SandboxHook(private val module: XposedInterface) {
         if (!StartGuard(File(GUARD_DIR)).allowStart()) {
             log(Log.WARN, "start guard tripped in system_server; sandbox hooks not installed")
             worker.execute {
-                for (health in listOf(androidId, appList, uriGrants, adId)) health.degrade()
+                for (health in listOf(androidId, appList, uriGrants, adId, permissions)) health.degrade()
                 waitingForInitialLoad = false
                 writeStatus()
             }
@@ -99,6 +100,7 @@ internal class SandboxHook(private val module: XposedInterface) {
         attach("app list", appList) { hookAppList(classLoader) }
         attach("file grants", uriGrants) { hookUriGrants(classLoader) }
         attach("advertising ID", adId) { hookAdId(classLoader) }
+        attach("permissions", permissions) { hookPermissions(classLoader) }
         worker.execute {
             try {
                 Thread({ watcher.watch() }, "BigBrother sandbox events").start()
@@ -120,7 +122,7 @@ internal class SandboxHook(private val module: XposedInterface) {
     private fun onListReloaded(previous: SandboxList.Snapshot) {
         waitingForInitialLoad = false
         val revision = list.snapshot.revision
-        if (adId.active && (revision != permissionRevision || (revision != "none" && !previous.readable))) {
+        if (permissions.active && (revision != permissionRevision || (revision != "none" && !previous.readable))) {
             forgetPermissionAnswers()
             permissionRevision = revision
         }
@@ -196,35 +198,52 @@ internal class SandboxHook(private val module: XposedInterface) {
 
     @SuppressLint("PrivateApi")
     private fun hookAdId(classLoader: ClassLoader): Boolean {
-        val service = Class.forName(PERMISSION_MANAGER_CLASS, false, classLoader)
-        val byPackage = service.declaredMethods.asList().targets("checkPermission") { locatePackagePermission(it) != null } ?: return false
-        val byUid = service.declaredMethods.asList().targets("checkUidPermission") { locateUidPermission(it) != null } ?: return false
         val binds = Class.forName(ACTIVE_SERVICES_CLASS, false, classLoader)
             .declaredMethods.asList().targets("bindServiceLocked", ::isIdentifierBind) ?: return false
         val providers = Class.forName(PROVIDER_HELPER_CLASS, false, classLoader)
             .declaredMethods.asList().targets("getContentProvider", ::isIdentifierProvider) ?: return false
-        val packageManagerClass = Class.forName("android.content.pm.IPackageManager")
-        val packageUid = packageLookup(packageManagerClass, "getPackageUid", "int") ?: return false
-        val applicationInfo = packageLookup(packageManagerClass, "getApplicationInfo", "android.content.pm.ApplicationInfo") ?: return false
-        val packagesForUid = packageManagerClass.getMethod("getPackagesForUid", Int::class.javaPrimitiveType)
-        val packageManager = Class.forName("android.app.AppGlobals").getMethod("getPackageManager")
-        if (packagesForUid.returnType != Array<String>::class.java || packageManager.returnType != packageManagerClass ||
-            !Modifier.isStatic(packageManager.modifiers)
-        ) {
-            return false
-        }
-        val targets = TargetSdks(packageManager, packagesForUid, applicationInfo)
-        for (method in byPackage) {
-            val args = checkNotNull(locatePackagePermission(method.signature()))
-            module.hook(method).intercept(AdIdPackageHooker(adId, list, args, packageManager, packageUid))
-        }
-        for (method in byUid) {
-            val args = checkNotNull(locateUidPermission(method.signature()))
-            module.hook(method).intercept(AdIdUidHooker(adId, list, args))
-        }
+        val packages = PackageManagerMethods.find() ?: return false
+        val applicationInfo = packageLookup(packages.type, "getApplicationInfo", "android.content.pm.ApplicationInfo") ?: return false
+        val packagesForUid = packages.type.getMethod("getPackagesForUid", Int::class.javaPrimitiveType)
+        if (packagesForUid.returnType != Array<String>::class.java) return false
+        val targets = TargetSdks(packages.getter, packagesForUid, applicationInfo)
         for (method in binds) module.hook(method).intercept(IdServiceHooker(adId, list, targets))
         for (method in providers) module.hook(method).intercept(IdProviderHooker(adId, list))
         return true
+    }
+
+    /**
+     * The permission manager's checks, by package and by uid, through which
+     * an app is said not to hold a permission its items withhold.
+     */
+    @SuppressLint("PrivateApi")
+    private fun hookPermissions(classLoader: ClassLoader): Boolean {
+        val service = Class.forName(PERMISSION_MANAGER_CLASS, false, classLoader)
+        val byPackage = service.declaredMethods.asList().targets("checkPermission") { locatePackagePermission(it) != null } ?: return false
+        val byUid = service.declaredMethods.asList().targets("checkUidPermission") { locateUidPermission(it) != null } ?: return false
+        val packages = PackageManagerMethods.find() ?: return false
+        val packageUid = packageLookup(packages.type, "getPackageUid", "int") ?: return false
+        for (method in byPackage) {
+            val args = checkNotNull(locatePackagePermission(method.signature()))
+            module.hook(method).intercept(AdIdPackageHooker(permissions, list, args, packages.getter, packageUid))
+        }
+        for (method in byUid) {
+            val args = checkNotNull(locateUidPermission(method.signature()))
+            module.hook(method).intercept(AdIdUidHooker(permissions, list, args))
+        }
+        return true
+    }
+
+    /** `IPackageManager` and `AppGlobals.getPackageManager`, which gives system_server's. */
+    private class PackageManagerMethods(val type: Class<*>, val getter: Method) {
+        companion object {
+            fun find(): PackageManagerMethods? {
+                val type = Class.forName("android.content.pm.IPackageManager")
+                val getter = Class.forName("android.app.AppGlobals").getMethod("getPackageManager")
+                if (getter.returnType != type || !Modifier.isStatic(getter.modifiers)) return null
+                return PackageManagerMethods(type, getter)
+            }
+        }
     }
 
     private fun packageLookup(type: Class<*>, name: String, returns: String): Method? = type.methods.firstOrNull { method ->
@@ -252,7 +271,7 @@ internal class SandboxHook(private val module: XposedInterface) {
         try {
             HiddenApiBypass.invoke(Class.forName("android.content.pm.PackageManager"), null, "invalidatePackageInfoCache")
         } catch (_: Throwable) {
-            adId.degrade("could not have the permission answers forgotten")
+            permissions.degrade("could not have the permission answers forgotten")
         }
     }
 
@@ -291,6 +310,7 @@ internal class SandboxHook(private val module: XposedInterface) {
                 appList.state.withListReady(ready),
                 uriGrants.state.withListReady(ready),
                 adId.state.withListReady(ready),
+                permissions.state.withListReady(ready),
                 Build.VERSION.SDK_INT,
                 ready,
                 bootId,
@@ -490,7 +510,7 @@ internal class SandboxHook(private val module: XposedInterface) {
         private val arguments: PermissionArguments,
         private val packageManager: Method,
         private val packageUid: Method,
-    ) : FailSafeHooker(health, "advertising ID") {
+    ) : FailSafeHooker(health, "permissions") {
         private val flags: Any = if (packageUid.parameterTypes[1] == Long::class.javaPrimitiveType) 0L else 0
 
         override fun replacement(chain: XposedInterface.Chain): Any? {
@@ -581,7 +601,7 @@ internal class SandboxHook(private val module: XposedInterface) {
         health: Health,
         private val list: SandboxList,
         private val arguments: PermissionArguments,
-    ) : FailSafeHooker(health, "advertising ID") {
+    ) : FailSafeHooker(health, "permissions") {
         override fun replacement(chain: XposedInterface.Chain): Any? {
             if (chain.getArg(arguments.permission) != AD_ID_PERMISSION) return null
             val uid = chain.getArg(arguments.subject) as Int

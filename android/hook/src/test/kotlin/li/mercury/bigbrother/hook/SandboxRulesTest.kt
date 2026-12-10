@@ -161,7 +161,7 @@ class SandboxRulesTest {
         val cases = protocolCases(
             "sandbox-status.txt",
             types = setOf("line", "read"),
-            keys = setOf("android_id", "app_list", "uri_grants", "ad_id", "api", "list", "boot", "ack", "now"),
+            keys = setOf("android_id", "app_list", "uri_grants", "ad_id", "permissions", "api", "list", "boot", "ack", "now"),
         )
         for (case in cases.ofType("line")) {
             val text = sandboxStatusText(
@@ -169,6 +169,7 @@ class SandboxRulesTest {
                 appList = writtenState(case.line, "app_list"),
                 uriGrants = writtenState(case.line, "uri_grants"),
                 adId = writtenState(case.line, "ad_id"),
+                permissions = writtenState(case.line, "permissions"),
                 api = case.get("api")!!.toInt(),
                 listReadable = case.get("list") == "1",
                 bootId = case.get("boot")!!,
