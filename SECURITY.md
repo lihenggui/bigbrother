@@ -85,8 +85,9 @@ See [docs/how-it-works.md](docs/how-it-works.md) and
   only the queried collection and row count; the hook drops item identifiers
   before queueing events.
 - **Sanitized diagnostics**: Logs exported from **Settings › Export logs**
-  contain operational app and daemon logs plus device and version metadata,
-  never recorded file paths, package names, or search text.
+  contain operational app and daemon logs, the state of the module's files
+  and why the device last restarted, plus device and version metadata, never
+  recorded file paths, package names, or search text.
 - **Bounded telemetry**: Telemetry uses a 4 MiB in-memory buffer budget and a
   256 MiB database budget, evicting the oldest telemetry (per-second history
   before hourly aggregates) to stay within budget. Recording pauses only when

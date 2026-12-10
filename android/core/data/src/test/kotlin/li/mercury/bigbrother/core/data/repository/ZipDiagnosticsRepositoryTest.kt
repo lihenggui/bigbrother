@@ -59,15 +59,19 @@ class ZipDiagnosticsRepositoryTest {
         File(logs, "previous.log").writeText("app started")
         val old = File(File(cache, "exports").apply { mkdir() }, "old.zip").apply { writeText("old") }
 
-        val entries = repository(files, cache, BbdDiagnostics("recording started", """{"recording":true}"""))
+        val entries = repository(files, cache, BbdDiagnostics("recording started", """{"recording":true}""", "boot_pending: absent"))
             .exportLogs().readEntries()
 
         assertFalse(old.exists())
-        assertEquals(setOf("about.txt", "daemon/bbd.log", "daemon/stats.json", "app/latest.log", "app/previous.log"), entries.keys)
+        assertEquals(
+            setOf("about.txt", "daemon/bbd.log", "daemon/stats.json", "daemon/state.txt", "app/latest.log", "app/previous.log"),
+            entries.keys,
+        )
         assertEquals("app started", entries["app/previous.log"])
         assertEquals("daemon query completed", entries["app/latest.log"])
         assertEquals("recording started", entries["daemon/bbd.log"])
         assertEquals("""{"recording":true}""", entries["daemon/stats.json"])
+        assertEquals("boot_pending: absent", entries["daemon/state.txt"])
         val about = entries.getValue("about.txt")
         assertTrue(about.contains("Module: v0.1.6\n"))
         assertTrue(about.contains("Android: "))
@@ -79,7 +83,7 @@ class ZipDiagnosticsRepositoryTest {
         val cache = directory.newFolder("cache")
         module.versionFailure = RecordsException.NoRoot()
 
-        val entries = repository(files, cache, BbdDiagnostics(null, null)).exportLogs().readEntries()
+        val entries = repository(files, cache, BbdDiagnostics(null, null, null)).exportLogs().readEntries()
 
         assertEquals(setOf("about.txt"), entries.keys)
         assertTrue(entries.getValue("about.txt").contains("Module: not installed or not readable\n"))
@@ -87,7 +91,7 @@ class ZipDiagnosticsRepositoryTest {
 
     @Test
     fun givenCachePathIsAFile_whenExported_thenReportsArchiveWriteFailure() = runTest {
-        val repository = repository(directory.newFolder("files"), directory.newFile("cache"), BbdDiagnostics(null, null))
+        val repository = repository(directory.newFolder("files"), directory.newFile("cache"), BbdDiagnostics(null, null, null))
 
         assertEquals(
             LoadFailure.Operation.LOG_EXPORT_FAILED,

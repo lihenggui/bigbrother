@@ -42,8 +42,9 @@ import javax.inject.Inject
 interface DiagnosticsRepository {
     /**
      * A zip, in the cache directory under `exports/`, of the app's log, the
-     * end of the daemon's log, the daemon's status, and the versions of the
-     * app, the module and the system. The user decides whether to share it.
+     * end of the daemon's log, the daemon's status, the state of the module's
+     * files, and the versions of the app, the module and the system. The user
+     * decides whether to share it.
      */
     suspend fun exportLogs(): File
 }
@@ -84,6 +85,7 @@ internal class ZipDiagnosticsRepository @Inject constructor(
             out.add("about.txt", about)
             diagnostics.log?.let { out.add("daemon/bbd.log", it) }
             diagnostics.stats?.let { out.add("daemon/stats.json", it) }
+            diagnostics.state?.let { out.add("daemon/state.txt", it) }
             File(filesDir, LOG_DIR).listFiles().orEmpty().sortedBy { it.name }.forEach { file ->
                 out.putNextEntry(ZipEntry("app/${file.name}"))
                 file.inputStream().use { it.copyTo(out) }

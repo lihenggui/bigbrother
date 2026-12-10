@@ -121,6 +121,7 @@ internal class RootShellBbdDataSource @Inject constructor(
                 rootShell.run("tail -n 5000 /data/adb/big_brother/bbd.log 2>&1", label = "daemon log").output
             },
             stats = diagnosticOutput("bbd stats") { rootShell.bbdStatsForDiagnostics() },
+            state = diagnosticOutput("module state") { rootShell.run(MODULE_STATE, label = "module state").output },
         )
     }
 
@@ -453,6 +454,19 @@ internal class RootShellBbdDataSource @Inject constructor(
     }
 
     private companion object {
+        /**
+         * The module's files that decide whether it starts, the bytes of its
+         * pid files, and why the device last restarted. The files are named
+         * one by one, so that nothing else in the directory is listed. printf,
+         * as Android's echo would turn od's `\0` back into a NUL. Errors go to
+         * the output, so that a file od cannot read does not pass for an empty
+         * one. In a subshell, as the root shell is shared.
+         */
+        const val MODULE_STATE = "(d=/data/adb/big_brother; " +
+            "for f in supervisor.pid bbd.pid boot_pending bbd.sock bbd.ctl bbd.log bbd.log.old " +
+            "bb.db bb.db-wal sandbox.db sandbox.db-wal; do ls -ldn \"\$d/\$f\"; done; " +
+            "for f in supervisor.pid bbd.pid; do [ ! -f \"\$d/\$f\" ] || printf '%s:%s\\n' \$f \"\$(od -An -c -N 64 \"\$d/\$f\")\"; done; " +
+            "for p in sys.boot.reason ro.boot.bootreason persist.sys.boot.reason.history; do printf '%s: %s\\n' \$p \"\$(getprop \$p)\"; done) 2>&1"
         const val MOST_BUCKETS = 1000
         const val STORAGE_PATH_BATCH_SIZE = 200
         const val STORAGE_BATCH_MAX_BYTES = 32_768
