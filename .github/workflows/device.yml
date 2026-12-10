@@ -53,7 +53,7 @@ jobs:
           run=true
           permissions=true
           if [[ -n "$DIFF_RANGE" ]]; then
-            permission_paths=(
+            device_paths=(
               ':(glob)bb-ebpf/**' ':(glob)bb-common/**' ':(glob)bbd/**' Cargo.toml Cargo.lock
               ':(glob)module/**' ':(glob)scripts/**' ':(glob)testdata/permissions/**'
               ':(glob)android/helper/**' ':(glob)android/hook/**'
@@ -62,12 +62,35 @@ jobs:
               ':(glob).github/actions/setup/**' ':(glob).github/actions/gradle/**' .github/workflows/device.yml
               ':(exclude,glob)**/*.md'
             )
+            # What only records, and the checks the permission legs do not
+            # run, leave the permissions an app ends with as they were. Any
+            # other change to the device paths, a new file included, runs
+            # the permission legs.
+            not_permissions=(
+              ':(exclude)bb-ebpf/src/binder.rs' ':(exclude)bb-ebpf/src/files.rs'
+              ':(exclude)bb-ebpf/src/net.rs' ':(exclude)bb-ebpf/src/paths.rs'
+              ':(exclude)bb-ebpf/src/pending.rs' ':(exclude)bb-ebpf/src/process.rs'
+              ':(exclude)bbd/src/binder.rs' ':(exclude,glob)bbd/src/binder/**'
+              ':(exclude,glob)bbd/src/tracer/**' ':(exclude)bbd/src/selftest.rs'
+              ':(exclude)bbd/src/sensors.rs' ':(exclude,glob)bbd/src/sensors/**'
+              ':(exclude)bbd/src/screen.rs' ':(exclude,glob)bbd/src/screen/**'
+              ':(exclude)bbd/src/report.rs' ':(exclude)bbd/src/spool.rs'
+              ':(exclude)bbd/src/net.rs' ':(exclude)bbd/src/personal.rs'
+              ':(exclude)bbd/src/paths.rs' ':(exclude)bbd/src/mounts.rs'
+              ':(exclude)bbd/src/rules.rs'
+              ':(exclude)scripts/check-canary.sh' ':(exclude)scripts/check-sandbox.sh'
+              ':(exclude)scripts/check-survival.sh' ':(exclude)scripts/check-survival-log.sh'
+              ':(exclude)scripts/check-kernels.sh' ':(exclude)scripts/check-privileged.sh'
+              ':(exclude)scripts/check-module-recovery.sh' ':(exclude)scripts/check-runner-test.sh'
+              ':(exclude)scripts/check.sh'
+            )
             changed=$(git diff --name-only --no-renames "$DIFF_RANGE" -- \
-              "${permission_paths[@]}" ':(glob)android/app/**')
+              "${device_paths[@]}" ':(glob)android/app/**')
             if [[ -z "$changed" ]]; then
               run=false
               permissions=false
-            elif [[ -z "$(git diff --name-only --no-renames "$DIFF_RANGE" -- "${permission_paths[@]}")" ]]; then
+            elif [[ -z "$(git diff --name-only --no-renames "$DIFF_RANGE" -- \
+              "${device_paths[@]}" "${not_permissions[@]}")" ]]; then
               permissions=false
             fi
           fi
