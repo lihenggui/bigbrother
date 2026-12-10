@@ -570,7 +570,7 @@ fn check_status_and_errors(ask: &mut impl FnMut(&str) -> serde_json::Value) {
             "net_record": false, "dns_names": false, "traffic": false,
             "hook": {
                 "android_id": false, "app_list": false, "uri_grants": false, "ad_id": false,
-                "permissions": false, "audio_answers": false,
+                "permissions": false, "audio_answers": false, "projection": false,
                 "health": {
                     "android_id_hook": "not_loaded", "app_list_hook": "not_loaded",
                     "uri_grants_hook": "not_loaded", "ad_id_hook": "not_loaded",

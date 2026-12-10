@@ -150,8 +150,8 @@ class SandboxRulesTest {
                     ownAndroidId = "device_ids" in parts,
                     hidesApps = "installed_apps" in parts,
                     isolatesStorage = "storage" in parts,
-                    // A permission has dots, an item none.
-                    withheldPermissions = parts.drop(2).filter { '.' in it }.toSet(),
+                    // A permission has dots and an app op a colon, an item neither.
+                    withheldPermissions = parts.drop(2).filter { '.' in it || ':' in it }.toSet(),
                 )
             }
             assertEquals(apps, parseSandboxList(case.line), case.line)
@@ -163,7 +163,7 @@ class SandboxRulesTest {
         val cases = protocolCases(
             "sandbox-status.txt",
             types = setOf("line", "read"),
-            keys = setOf("android_id", "app_list", "uri_grants", "ad_id", "permissions", "api", "list", "audio_answers", "boot", "ack", "now"),
+            keys = setOf("android_id", "app_list", "uri_grants", "ad_id", "permissions", "api", "list", "audio_answers", "projection", "boot", "ack", "now"),
         )
         for (case in cases.ofType("line")) {
             val text = sandboxStatusText(
@@ -175,6 +175,7 @@ class SandboxRulesTest {
                 api = case.get("api")!!.toInt(),
                 listReadable = case.get("list") == "1",
                 audioAnswers = "audio_answers=1" in case.line.lineSequence(),
+                projection = "projection=1" in case.line.lineSequence(),
                 bootId = case.get("boot")!!,
             )
             assertEquals(case.line, text)
@@ -182,6 +183,13 @@ class SandboxRulesTest {
     }
 
     private fun writtenState(text: String, key: String): HookState = HookState.entries.single { "${key}_health=${it.id}" in text.lineSequence() }
+
+    @Test
+    fun givenProjectionPermissionChecks_whenMatched_thenOnlyTheUidAndPackageShape() {
+        assertTrue(isProjectionPermissionCheck(HookSignature("boolean", listOf("int", "java.lang.String"))))
+        assertFalse(isProjectionPermissionCheck(HookSignature("boolean", listOf("java.lang.String", "int"))))
+        assertFalse(isProjectionPermissionCheck(HookSignature("int", listOf("int", "java.lang.String"))))
+    }
 
     @Test
     fun givenKnownPermissionChecks_whenLocatingArguments_thenFindsSubjectAndPermission() {

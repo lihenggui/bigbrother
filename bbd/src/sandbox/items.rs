@@ -40,9 +40,14 @@ pub const HOOKED: [Item; 3] = [Item::DeviceIds, Item::InstalledApps, Item::Stora
 /// The permission with which an app reads the advertising ID.
 const AD_ID_PERMISSION: &str = "com.google.android.gms.permission.AD_ID";
 
-/// Every permission an item withholds ([`Item::withheld`]): those the app
-/// ops helper looks at for each app it holds, as the system grants them to
-/// the app's packages.
+/// The app op that lets an app capture the screen without asking the user
+/// each time, allowed for it once and kept. Only whether an app may skip
+/// the question is read from it, which the hook answers.
+pub const PROJECT_MEDIA_OP: &str = "android:project_media";
+
+/// Every permission an item withholds ([`Item::withheld`]), and the app op
+/// among them: those the app ops helper looks at for each app it holds, as
+/// the system grants them to the app's packages.
 pub fn withheld_by_items() -> Vec<&'static str> {
     Item::ALL
         .into_iter()
@@ -148,7 +153,9 @@ impl Item {
     /// the privileged permissions with which an app reads what the item
     /// keeps from it whatever its app ops: the services check them first
     /// and the app op only without them, or, to capture the screen and
-    /// the sound of other apps and of calls, no app op at all.
+    /// the sound of other apps and of calls, no app op at all. The screen
+    /// content's include [`PROJECT_MEDIA_OP`], which the hook answers
+    /// the app is not allowed.
     pub fn withheld(self) -> &'static [&'static str] {
         match self {
             Item::DeviceIds => &[
@@ -172,6 +179,7 @@ impl Item {
                 "android.permission.MANAGE_MEDIA_PROJECTION",
                 "android.permission.ADD_MIRROR_DISPLAY",
                 "android.permission.READ_FRAME_BUFFER",
+                PROJECT_MEDIA_OP,
             ],
             Item::Storage
             | Item::CpuInfo
@@ -335,6 +343,9 @@ pub struct InPlace {
     pub permissions_hook: bool,
     /// audioserver has taken the permission hook's answers.
     pub audio_answers: bool,
+    /// The hook answers whether an app may capture the screen without
+    /// asking ([`PROJECT_MEDIA_OP`]).
+    pub projection_hook: bool,
     pub packet_filter: bool,
     pub network_dns: bool,
     pub recording: bool,
@@ -342,6 +353,19 @@ pub struct InPlace {
     /// The helper read the app back recently: the app ops it is held to,
     /// and the grants of the permissions items withhold.
     pub readback: bool,
+}
+
+impl InPlace {
+    /// Whether the hook keeps [`Item::withheld`]'s `name` from an app of
+    /// `item`'s. audioserver keeps answers about some of the microphone's
+    /// until the hook has it take new ones.
+    fn withholds(&self, item: Item, name: &str) -> bool {
+        if name == PROJECT_MEDIA_OP {
+            self.projection_hook
+        } else {
+            self.permissions_hook && (item != Item::Microphone || self.audio_answers)
+        }
+    }
 }
 
 /// What the sandbox mounts in an app's namespace as it starts.
@@ -581,16 +605,18 @@ impl Settings {
             // system grants it; most apps are granted none of them. Until
             // the helper reads the grants back, that is pending with the
             // app ops.
-            // audioserver keeps answers about some of the microphone's
-            // until the hook has it take new ones.
-            let withholding =
-                parts.permissions_hook && (item != Item::Microphone || parts.audio_answers);
-            if !withholding && !item.withheld().is_empty() {
+            let not_withheld: Vec<&str> = item
+                .withheld()
+                .iter()
+                .copied()
+                .filter(|name| !parts.withholds(item, name))
+                .collect();
+            if !not_withheld.is_empty() {
                 if !parts.readback {
                     if !missing.contains(&Part::AppOps) {
                         missing.push(Part::AppOps);
                     }
-                } else if item.withheld().iter().any(|name| !held(name)) {
+                } else if not_withheld.iter().any(|name| !held(name)) {
                     missing.push(Part::PermissionsHook);
                 }
             }
@@ -755,6 +781,7 @@ mod tests {
             ad_id_hook: true,
             permissions_hook: true,
             audio_answers: true,
+            projection_hook: true,
             packet_filter: true,
             network_dns: true,
             recording: true,
@@ -815,6 +842,47 @@ mod tests {
     }
 
     #[test]
+    fn the_projection_hook_is_needed_only_for_an_app_allowed_to_skip_the_question() {
+        let parts = InPlace {
+            mounts: true,
+            android_id_hook: true,
+            app_list_hook: true,
+            uri_grants_hook: true,
+            ad_id_hook: true,
+            permissions_hook: true,
+            audio_answers: true,
+            projection_hook: false,
+            packet_filter: true,
+            network_dns: true,
+            recording: true,
+            dns_names: true,
+            readback: true,
+        };
+        let items = Settings::all_on();
+        assert!(items.unmet(&parts, |_| true).is_empty());
+        let unmet = items.unmet(&parts, |name| name != PROJECT_MEDIA_OP);
+        assert_eq!(unmet.len(), 1);
+        assert_eq!(unmet[&Item::ScreenContent], [Part::PermissionsHook]);
+        // The permission hook does not answer it, nor this one the permissions.
+        let capture = "android.permission.CAPTURE_VIDEO_OUTPUT";
+        assert!(items.unmet(&parts, |name| name != capture).is_empty());
+        let projection_only = InPlace {
+            permissions_hook: false,
+            projection_hook: true,
+            ..parts
+        };
+        assert!(
+            items
+                .unmet(&projection_only, |name| name != PROJECT_MEDIA_OP)
+                .is_empty()
+        );
+        assert_eq!(
+            items.unmet(&projection_only, |name| name != capture)[&Item::ScreenContent],
+            [Part::PermissionsHook]
+        );
+    }
+
+    #[test]
     fn the_permission_hook_is_needed_only_where_the_system_gives_what_an_item_withholds() {
         let without_hook = InPlace {
             mounts: true,
@@ -824,6 +892,7 @@ mod tests {
             ad_id_hook: true,
             permissions_hook: false,
             audio_answers: true,
+            projection_hook: true,
             packet_filter: true,
             network_dns: true,
             recording: true,
@@ -850,6 +919,7 @@ mod tests {
         // microphone's capture permissions, and nothing else.
         let audio_stale = InPlace {
             audio_answers: false,
+            projection_hook: true,
             ..with_hook
         };
         let capture = "android.permission.CAPTURE_AUDIO_OUTPUT";
@@ -921,6 +991,7 @@ mod tests {
             ad_id_hook: true,
             permissions_hook: true,
             audio_answers: true,
+            projection_hook: true,
             packet_filter: true,
             network_dns: true,
             recording: true,

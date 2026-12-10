@@ -105,7 +105,10 @@ internal class Permissions(private val service: Any, private val packages: Any) 
     }
 
     /** The packages of [uid]. */
-    fun packagesOf(uid: Int): List<String> = packagesForUid(packages, uid).orEmpty()
+    fun packagesOf(uid: Int): List<String> = packagesOrNull(uid).orEmpty()
+
+    /** The packages of [uid], `null` if they cannot be read. */
+    fun packagesOrNull(uid: Int): List<String>? = packagesForUid(packages, uid)
 
     override fun requesting(uid: Int, permission: String): RuntimePermissions.Requests {
         val names = packagesForUid(packages, uid) ?: return RuntimePermissions.Requests(emptyList(), complete = false)

@@ -217,6 +217,15 @@ internal class FakeAndroid(wifiScanSharesCoarseLocation: Boolean = true) :
 
     override fun isGranted(uid: Int, permission: String): Boolean = installed && granted[permission] == true && permission !in hookWithholds
 
+    /** The ops whose mode, the uid's or a package's, allows the app. */
+    val allowedOps = mutableSetOf<String>()
+
+    override fun allowedTo(uid: Int, names: Collection<String>): Set<String>? = when {
+        !installed -> emptySet()
+        !packageInfoAvailable -> null
+        else -> names.filterTo(mutableSetOf()) { it in allowedOps }
+    }
+
     override fun grantedTo(uid: Int): Set<String>? = when {
         !installed -> emptySet()
         !packageInfoAvailable -> null

@@ -208,6 +208,41 @@ class AppOpsGuardHandlerTest {
     }
 
     @Test
+    fun givenAWatchedOpTheSystemAllows_whenChecked_thenItIsReportedUnheldUntilItIsNot() {
+        val projection = "android:project_media"
+        val accounts = "android.permission.GET_ACCOUNTS_PRIVILEGED"
+        val android = FakeAndroid()
+        val handler = AppOpsGuardHandler(android, supervised = true)
+        handler.watch(AppOpsGuardProtocol.parseWatch("watch $accounts,$projection")!!)
+        handler.handle(AppOpsGuardProtocol.parseCommand("verify $UID android:camera=1")!!)
+        assertEquals("unheld $UID -", android.printed.last { it.startsWith("unheld ") })
+
+        android.allowedOps += projection
+        handler.checkAll()
+        assertEquals("unheld $UID $projection", android.printed.last { it.startsWith("unheld ") })
+
+        android.allowedOps.clear()
+        handler.checkAll()
+        assertEquals("unheld $UID -", android.printed.last { it.startsWith("unheld ") })
+        // Only looked at, never changed.
+        assertEquals(0, android.helperWrites.getOrDefault(projection, 0))
+    }
+
+    @Test
+    fun givenOpsThatCannotBeRead_whenChecked_thenTheReadbackIsUnknown() {
+        val android = FakeAndroid()
+        val handler = AppOpsGuardHandler(android, supervised = true)
+        handler.watch(AppOpsGuardProtocol.parseWatch("watch android:project_media")!!)
+        handler.handle(AppOpsGuardProtocol.parseCommand("verify $UID android:camera=1")!!)
+        android.printed.clear()
+
+        android.packageInfoAvailable = false
+        handler.checkAll()
+
+        assertEquals(listOf("checking $UID", "unknown-readback $UID"), android.printed)
+    }
+
+    @Test
     fun givenGrantsThatCannotBeRead_whenChecked_thenTheReadbackIsUnknown() {
         val accounts = "android.permission.GET_ACCOUNTS_PRIVILEGED"
         val android = FakeAndroid()
@@ -231,7 +266,8 @@ class AppOpsGuardHandlerTest {
         assertEquals(emptySet(), AppOpsGuardProtocol.parseWatch("watch -"))
         assertNull(AppOpsGuardProtocol.parseWatch("watch"))
         assertNull(AppOpsGuardProtocol.parseWatch("watch $UID $phone"))
-        assertNull(AppOpsGuardProtocol.parseWatch("watch android:camera"))
+        assertEquals(setOf(phone, "android:project_media"), AppOpsGuardProtocol.parseWatch("watch $phone,android:project_media"))
+        assertNull(AppOpsGuardProtocol.parseWatch("watch camera"))
         assertNull(AppOpsGuardProtocol.parseWatch("watch $phone=1"))
     }
 

@@ -75,6 +75,16 @@ internal interface AppOpsSystem {
     /** The runtime permissions, `null` while they cannot be reached: asked again each time. */
     val permissions: RuntimePermissions?
 
+    /**
+     * Which of the ops [names] the system lets [uid] through by their mode,
+     * the uid's or one of its packages'; `null` if its packages cannot be
+     * read. Read, not noted as an access.
+     */
+    fun allowedTo(uid: Int, names: Collection<String>): Set<String>?
+
+    /** Report changes to the modes of the ops [names] too, as to the guarded ops'. */
+    fun watchOps(names: Collection<String>) = Unit
+
     /** Why they cannot be, if they cannot. */
     val permissionsMissing: String
 

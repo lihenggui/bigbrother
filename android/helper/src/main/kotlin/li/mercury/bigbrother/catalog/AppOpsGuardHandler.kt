@@ -363,13 +363,15 @@ internal class AppOpsGuardHandler(
     }
 
     /**
-     * Look at [permissions] for every uid held from now on. The system
-     * server hook answers an app in the sandbox that it does not hold
-     * them; where it is not in place, the system gives them to the apps it
-     * granted them, and they are not kept from the app.
+     * Look at [names] for every uid held from now on: permissions, and app
+     * ops whose mode lets an app past a question. The system server hook
+     * answers an app in the sandbox that it does not hold them; where it is
+     * not in place, the system gives them to the apps it granted them, and
+     * they are not kept from the app.
      */
-    fun watch(permissions: Set<String>) {
-        watched = permissions
+    fun watch(names: Set<String>) {
+        watched = names
+        system.watchOps(names.filter(::isOp))
     }
 
     /** Whether [uid] is guarded. */
@@ -532,18 +534,27 @@ internal class AppOpsGuardHandler(
     }
 
     /**
-     * The [watched] permissions the system grants [uid]. Its grants, not
-     * its checks: the hook answers those, and what it answers says nothing
-     * of what the app is given when the hook stops. Throws if they cannot
-     * be read, which makes the whole check unknown, as when an op cannot.
+     * The [watched] permissions the system grants [uid], and the watched
+     * ops it allows it. Its grants and modes, not its checks: the hook
+     * answers those, and what it answers says nothing of what the app is
+     * given when the hook stops. Throws if they cannot be read, which makes
+     * the whole check unknown, as when an op cannot.
      */
     private fun grantedWatched(uid: Int): List<String> {
         val watched = watched
         if (watched.isEmpty()) return emptyList()
-        val permissions = system.permissions ?: error("runtime permissions cannot be reached: ${system.permissionsMissing}")
-        val granted = permissions.grantedTo(uid) ?: error("a package of $uid cannot be read")
+        val (ops, permissionNames) = watched.partition(::isOp)
+        val granted = mutableSetOf<String>()
+        if (permissionNames.isNotEmpty()) {
+            val permissions = system.permissions ?: error("runtime permissions cannot be reached: ${system.permissionsMissing}")
+            granted += permissions.grantedTo(uid) ?: error("a package of $uid cannot be read")
+        }
+        if (ops.isNotEmpty()) granted += system.allowedTo(uid, ops) ?: error("a package of $uid cannot be read")
         return watched.filter { it in granted }
     }
+
+    /** An op's name has a colon (`android:project_media`), a permission's none. */
+    private fun isOp(name: String): Boolean = ':' in name
 
     private fun holdOps(uid: Int, initial: Boolean = false, requireAccepted: Boolean = false): List<String> {
         val guard = guarded.getValue(uid)

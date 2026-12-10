@@ -56,6 +56,9 @@ internal fun locateUidPermission(signature: HookSignature): PermissionArguments?
     else -> null
 }
 
+/** `hasProjectionPermission(int uid, String packageName)`. */
+internal fun isProjectionPermissionCheck(signature: HookSignature): Boolean = signature.matches("boolean", "int", "java.lang.String")
+
 internal fun isIdentifierBind(signature: HookSignature): Boolean {
     val prefix = listOf("android.app.IApplicationThread", "android.os.IBinder", "android.content.Intent", "java.lang.String", "android.app.IServiceConnection")
     val suffix = BIND_SUFFIXES.firstOrNull { signature.parameters.takeLast(it.size) == it } ?: return false

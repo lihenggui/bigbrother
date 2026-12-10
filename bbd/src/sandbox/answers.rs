@@ -186,6 +186,10 @@ pub struct HookStatus {
     /// some of the microphone's (docs/sandbox.md).
     #[serde(default)]
     pub audio_answers: bool,
+    /// The hook answers whether an app may capture the screen without
+    /// asking.
+    #[serde(default)]
+    pub projection: bool,
     #[serde(default)]
     pub health: HookHealth,
 }
@@ -218,6 +222,7 @@ impl From<HookHealth> for HookStatus {
             ad_id: health.ad_id_hook == HookState::Working,
             permissions: health.permissions_hook == HookState::Working,
             audio_answers: false,
+            projection: false,
             health,
         }
     }

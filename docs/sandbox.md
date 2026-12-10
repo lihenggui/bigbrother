@@ -592,12 +592,23 @@ microphone lacks for an app granted one of its permissions. The app reads
 the list again every 30 seconds while an app's page shows that. SurfaceFlinger asks once whether an app holds
 `READ_FRAME_BUFFER`, and keeps the answer until the device restarts.
 
+An app may also capture the screen without the user being asked when
+its app op `android:project_media` is allowed, as after a grant meant to
+be kept or `appops set <package> PROJECT_MEDIA allow`. SystemUI asks
+`IMediaProjectionManager.hasProjectionPermission` before it shows the
+question, and for an app with `screen_content` on, the hook answers no;
+the mode itself stays as it is. The daemon names it in the hook's list
+among the permissions withheld (`android:project_media`), and the status
+says whether the hook is in place for it (`projection=1`).
+
 Without the hook the system gives these permissions, and with `device_ids`
 the advertising ID's, to the apps it granted them, and an item is then not
 in effect for such an app. As it checks an app's app ops, the app ops
 helper reads which of them the system grants the app from the package info
 of its packages, for a shared uid also of those not installed for the
 user: the permission manager's grants, which the hook leaves as they are.
+It reads the mode of `android:project_media` for the app's packages, the
+uid's if it has one, and is told by the app ops service when it changes.
 Grants it cannot read make the check fail, as an op it cannot read does.
 While the hook is not working, `bbd sandbox list` names it as the part an
 item lacks for an app granted one of the item's permissions; until the

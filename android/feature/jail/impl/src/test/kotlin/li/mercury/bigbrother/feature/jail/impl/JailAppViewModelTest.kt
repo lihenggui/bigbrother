@@ -313,26 +313,33 @@ class JailAppViewModelTest {
 
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
-    fun givenPermissionHookNotLoaded_whenPageOpen_thenNotReadAgain() = runTest {
+    fun givenAHookThatNeedsARestart_whenPageOpen_thenNotReadAgain() = runTest {
         val notLoaded = sandboxed(UID, PACKAGE, enabled = true).copy(
             unmet = mapOf(SandboxItem.MICROPHONE to setOf(SandboxPart.PERMISSIONS_HOOK)),
             hookHealth = mapOf(SandboxPart.PERMISSIONS_HOOK to SandboxHookState.NOT_LOADED),
         )
-        var refreshes = 0
-        val repository = object : SandboxRepository by sandboxRepository {
-            override val apps = MutableStateFlow<List<SandboxedApp>?>(listOf(notLoaded))
+        // The permission hook works, and the screen's answers have no hook in this system.
+        val noProjectionHook = notLoaded.copy(
+            unmet = mapOf(SandboxItem.SCREEN_CONTENT to setOf(SandboxPart.PERMISSIONS_HOOK)),
+            hookHealth = mapOf(SandboxPart.PERMISSIONS_HOOK to SandboxHookState.WORKING),
+        )
+        for (app in listOf(notLoaded, noProjectionHook)) {
+            var refreshes = 0
+            val repository = object : SandboxRepository by sandboxRepository {
+                override val apps = MutableStateFlow<List<SandboxedApp>?>(listOf(app))
 
-            override suspend fun refresh() {
-                refreshes++
+                override suspend fun refresh() {
+                    refreshes++
+                }
             }
-        }
-        val model = viewModel(sandboxRepository = repository)
-        val watch = model.watchAppOps()
-        advanceTimeBy(120_000)
-        runCurrent()
+            val model = viewModel(sandboxRepository = repository)
+            val watch = model.watchAppOps()
+            advanceTimeBy(120_000)
+            runCurrent()
 
-        assertEquals(1, refreshes)
-        watch.cancel()
+            assertEquals(1, refreshes)
+            watch.cancel()
+        }
     }
 
     @Test

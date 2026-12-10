@@ -180,16 +180,17 @@ class JailAppViewModel @AssistedInject constructor(
         }
     }
 
-    private fun appRecovering(apps: List<SandboxedApp>?): SandboxedApp? = apps?.firstOrNull { app -> app.uid == uid && app.enabled && app.unmet.values.any { parts -> parts.any { part -> app.recovers(part) } } }
+    private fun appRecovering(apps: List<SandboxedApp>?): SandboxedApp? = apps?.firstOrNull { app -> app.uid == uid && app.enabled && app.unmet.any { (item, parts) -> parts.any { part -> app.recovers(item, part) } } }
 
     /**
-     * Whether the daemon or the hook can still put [part] in place: app ops
-     * held again, or audioserver taking the answers of a permission hook
-     * that works. A hook that is not working needs a restart.
+     * Whether the daemon or the hook can still put [part] of [item] in
+     * place: app ops held again, or audioserver taking the answers of a
+     * permission hook that works. A hook that is not working, or one that
+     * is missing from the system, needs a restart.
      */
-    private fun SandboxedApp.recovers(part: SandboxPart): Boolean = when (part) {
+    private fun SandboxedApp.recovers(item: SandboxItem, part: SandboxPart): Boolean = when (part) {
         SandboxPart.APP_OPS, SandboxPart.APP_OPS_UNKNOWN -> true
-        SandboxPart.PERMISSIONS_HOOK -> hookHealth[part] == SandboxHookState.WORKING
+        SandboxPart.PERMISSIONS_HOOK -> item == SandboxItem.MICROPHONE && hookHealth[part] == SandboxHookState.WORKING
         else -> false
     }
 
