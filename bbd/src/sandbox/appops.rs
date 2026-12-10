@@ -715,8 +715,11 @@ impl Effect for AppOps {
             } else if let Some((_, unheld)) =
                 state.unheld.get(uid).filter(|(until, _)| *until > now)
             {
+                // The withheld permissions the helper reports unheld are
+                // those the system grants the app.
                 let held = names_in(targets)
                     .into_iter()
+                    .chain(items::withheld_by_items())
                     .filter(|name| !unheld.contains(*name))
                     .map(str::to_string)
                     .collect();

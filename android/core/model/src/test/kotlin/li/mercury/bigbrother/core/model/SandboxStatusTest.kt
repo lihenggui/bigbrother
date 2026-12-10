@@ -52,5 +52,13 @@ class SandboxStatusTest {
         assertEquals(emptySet(), status.unmet(SandboxItem.INSTALLED_APPS))
     }
 
+    @Test
+    fun givenPermissionHookMissing_whenItemsChecked_thenNoneLacksItForEveryApp() {
+        val status = SandboxStatus(gate = true, appOps = true, androidIdHook = true, appListHook = true, uriGrantsHook = true, adIdHook = true, permissionsHook = false, network = true, netRecord = true, dnsNames = true)
+
+        assertTrue(status.lacks(SandboxPart.PERMISSIONS_HOOK))
+        for (item in SandboxItem.entries) assertEquals(emptySet(), status.unmet(item), item.name)
+    }
+
     private fun app(enabled: Boolean, items: Map<SandboxItem, SandboxMode>) = SandboxedApp(10156, "com.example.notes", enabled, created = 0, settings = emptyMap(), items = items)
 }

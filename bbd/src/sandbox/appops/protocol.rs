@@ -18,7 +18,7 @@ use std::collections::{BTreeSet, HashMap};
 
 use crate::sandbox::{
     Entry,
-    items::{OpMode, Settings},
+    items::{self, OpMode, Settings},
 };
 
 /// The helper's answer to a command about one uid.
@@ -186,6 +186,13 @@ fn targets_text(ops: &[(&str, OpMode)], permissions: &[&str]) -> String {
         .iter()
         .map(|permission| format!("{permission}={REVOKED}"));
     ops.chain(permissions).collect::<Vec<_>>().join(",")
+}
+
+/// What the helper is told as it starts (`parseWatch` in
+/// `AppOpsGuardProtocol.kt`): every permission an item withholds, which it
+/// reports unheld for a uid the system grants them.
+pub(super) fn watch_line() -> String {
+    format!("watch {}", items::withheld_by_items().join(","))
 }
 
 /// A line the daemon tells the helper (`parseCommand` in

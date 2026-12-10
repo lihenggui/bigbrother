@@ -62,8 +62,10 @@ enum class SandboxItem(val id: String) {
         }
 
     /**
-     * What carries it out (`Settings::unmet` in `bbd/src/sandbox/items.rs`):
-     * it is in effect only with all of them.
+     * What carries it out for every app (`Settings::unmet` in
+     * `bbd/src/sandbox/items.rs`): it is in effect only with all of them.
+     * The permission hook is one only for an app the system grants a
+     * permission the item withholds, which bbd names for that app.
      */
     val parts: Set<SandboxPart>
         get() = when (this) {
@@ -71,7 +73,7 @@ enum class SandboxItem(val id: String) {
 
             CPU_INFO -> setOf(SandboxPart.MOUNTS)
 
-            DEVICE_IDS -> setOf(SandboxPart.APP_OPS, SandboxPart.ANDROID_ID_HOOK, SandboxPart.AD_ID_HOOK, SandboxPart.PERMISSIONS_HOOK)
+            DEVICE_IDS -> setOf(SandboxPart.APP_OPS, SandboxPart.ANDROID_ID_HOOK, SandboxPart.AD_ID_HOOK)
 
             INSTALLED_APPS -> setOf(SandboxPart.APP_OPS, SandboxPart.APP_LIST_HOOK)
 
@@ -300,36 +302,37 @@ data class SandboxStatus(
     val hookHealth: Map<SandboxPart, SandboxHookState> = emptyMap(),
 ) {
     /** The parts of [item] not in place on this device, for every app. */
-    fun unmet(item: SandboxItem): Set<SandboxPart> = item.parts.filterTo(mutableSetOf()) { part ->
-        when (part) {
-            SandboxPart.MOUNTS -> !gate
+    fun unmet(item: SandboxItem): Set<SandboxPart> = item.parts.filterTo(mutableSetOf(), ::lacks)
 
-            SandboxPart.MOUNT_START_FAILED,
-            SandboxPart.MOUNT_SETUP_FAILED,
-            SandboxPart.MOUNT_TIMED_OUT,
-            SandboxPart.MOUNT_LAUNCH_REFUSED,
-            -> false
+    /** Whether [part] is not in place on this device. */
+    fun lacks(part: SandboxPart): Boolean = when (part) {
+        SandboxPart.MOUNTS -> !gate
 
-            SandboxPart.APP_OPS -> !appOps
+        SandboxPart.MOUNT_START_FAILED,
+        SandboxPart.MOUNT_SETUP_FAILED,
+        SandboxPart.MOUNT_TIMED_OUT,
+        SandboxPart.MOUNT_LAUNCH_REFUSED,
+        -> false
 
-            SandboxPart.APP_OPS_UNKNOWN -> false
+        SandboxPart.APP_OPS -> !appOps
 
-            SandboxPart.ANDROID_ID_HOOK -> !androidIdHook
+        SandboxPart.APP_OPS_UNKNOWN -> false
 
-            SandboxPart.APP_LIST_HOOK -> !appListHook
+        SandboxPart.ANDROID_ID_HOOK -> !androidIdHook
 
-            SandboxPart.URI_GRANTS_HOOK -> !uriGrantsHook
+        SandboxPart.APP_LIST_HOOK -> !appListHook
 
-            SandboxPart.AD_ID_HOOK -> !adIdHook
+        SandboxPart.URI_GRANTS_HOOK -> !uriGrantsHook
 
-            SandboxPart.PERMISSIONS_HOOK -> !permissionsHook
+        SandboxPart.AD_ID_HOOK -> !adIdHook
 
-            SandboxPart.PACKET_FILTER -> !network
+        SandboxPart.PERMISSIONS_HOOK -> !permissionsHook
 
-            SandboxPart.DNS_NAMES -> !dnsNames
+        SandboxPart.PACKET_FILTER -> !network
 
-            SandboxPart.RECORDING -> !netRecord
-        }
+        SandboxPart.DNS_NAMES -> !dnsNames
+
+        SandboxPart.RECORDING -> !netRecord
     }
 
     /**

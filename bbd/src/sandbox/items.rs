@@ -40,6 +40,17 @@ pub const HOOKED: [Item; 3] = [Item::DeviceIds, Item::InstalledApps, Item::Stora
 /// The permission with which an app reads the advertising ID.
 const AD_ID_PERMISSION: &str = "com.google.android.gms.permission.AD_ID";
 
+/// Every permission an item withholds ([`Item::withheld`]): those the app
+/// ops helper looks at for each app it holds, as the system grants them to
+/// the app's packages.
+pub fn withheld_by_items() -> Vec<&'static str> {
+    Item::ALL
+        .into_iter()
+        .flat_map(Item::withheld)
+        .copied()
+        .collect()
+}
+
 /// The mode an app op is held to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OpMode {
@@ -297,8 +308,8 @@ impl Part {
     }
 }
 
-/// Which parts that serve every app are in place on the device. Whether
-/// an app's ops are held is the app's own.
+/// Which parts are in place for an app: those that serve every app, and
+/// those of its own but its app ops, which `Settings::unmet` is given apart.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct InPlace {
     pub mounts: bool,
@@ -311,6 +322,9 @@ pub struct InPlace {
     pub network_dns: bool,
     pub recording: bool,
     pub dns_names: bool,
+    /// The helper read the app back recently: the app ops it is held to,
+    /// and the grants of the permissions items withhold.
+    pub readback: bool,
 }
 
 /// What the sandbox mounts in an app's namespace as it starts.
@@ -518,7 +532,9 @@ impl Settings {
 
     /// The parts of each item that is on that are not in place for an app
     /// with these settings: an item is in effect only with all its parts.
-    /// `held` says whether the helper holds the app to an op or permission.
+    /// `held` says whether the helper holds the app to an op or permission,
+    /// and, for a permission an item withholds, whether the system does not
+    /// grant it to the app.
     pub fn unmet(&self, parts: &InPlace, held: impl Fn(&str) -> bool) -> BTreeMap<Item, Vec<Part>> {
         let mut unmet = BTreeMap::new();
         for item in Item::ALL {
@@ -544,8 +560,18 @@ impl Settings {
             if item == Item::DeviceIds && !parts.ad_id_hook {
                 missing.push(Part::AdIdHook);
             }
-            if item == Item::DeviceIds && !parts.permissions_hook {
-                missing.push(Part::PermissionsHook);
+            // Only the hook keeps a withheld permission from an app the
+            // system grants it; most apps are granted none of them. Until
+            // the helper reads the grants back, that is pending with the
+            // app ops.
+            if !parts.permissions_hook && !item.withheld().is_empty() {
+                if !parts.readback {
+                    if !missing.contains(&Part::AppOps) {
+                        missing.push(Part::AppOps);
+                    }
+                } else if item.withheld().iter().any(|name| !held(name)) {
+                    missing.push(Part::PermissionsHook);
+                }
             }
             if item == Item::InstalledApps && !parts.app_list_hook {
                 missing.push(Part::AppListHook);
@@ -711,6 +737,7 @@ mod tests {
             network_dns: true,
             recording: true,
             dns_names: true,
+            readback: true,
         };
         let items = Settings::all_on();
         assert!(items.unmet(&all, |_| true).is_empty());
@@ -730,6 +757,22 @@ mod tests {
         assert_eq!(unmet[&Item::CpuInfo], [Part::Mounts]);
         assert_eq!(
             unmet[&Item::DeviceIds],
+            [Part::AppOps, Part::AndroidIdHook, Part::AdIdHook]
+        );
+        assert_eq!(
+            unmet[&Item::InstalledApps],
+            [Part::AppOps, Part::AppListHook]
+        );
+        assert_eq!(unmet[&Item::ClipboardAccounts], [Part::AppOps]);
+
+        // Read back: the app is granted what the items withhold.
+        let read = InPlace {
+            readback: true,
+            ..none
+        };
+        let unmet = items.unmet(&read, |_| false);
+        assert_eq!(
+            unmet[&Item::DeviceIds],
             [
                 Part::AppOps,
                 Part::AndroidIdHook,
@@ -739,10 +782,63 @@ mod tests {
         );
         assert_eq!(
             unmet[&Item::InstalledApps],
-            [Part::AppOps, Part::AppListHook]
+            [Part::AppOps, Part::PermissionsHook, Part::AppListHook]
+        );
+        assert_eq!(
+            unmet[&Item::ClipboardAccounts],
+            [Part::AppOps, Part::PermissionsHook]
         );
         assert_eq!(unmet[&Item::Camera], [Part::AppOps]);
         assert_eq!(unmet[&Item::Network], [Part::Mounts, Part::PacketFilter]);
+    }
+
+    #[test]
+    fn the_permission_hook_is_needed_only_where_the_system_gives_what_an_item_withholds() {
+        let without_hook = InPlace {
+            mounts: true,
+            android_id_hook: true,
+            app_list_hook: true,
+            uri_grants_hook: true,
+            ad_id_hook: true,
+            permissions_hook: false,
+            packet_filter: true,
+            network_dns: true,
+            recording: true,
+            dns_names: true,
+            readback: true,
+        };
+        let items = Settings::all_on();
+        // An app given none of them: nothing to withhold.
+        assert!(items.unmet(&without_hook, |_| true).is_empty());
+
+        // A preinstalled app given the accounts of every app.
+        let accounts = "android.permission.GET_ACCOUNTS_PRIVILEGED";
+        let unmet = items.unmet(&without_hook, |name| name != accounts);
+        assert_eq!(unmet.len(), 1);
+        assert_eq!(unmet[&Item::ClipboardAccounts], [Part::PermissionsHook]);
+
+        // With the hook, the system answers the app does not hold it.
+        let with_hook = InPlace {
+            permissions_hook: true,
+            ..without_hook
+        };
+        assert!(items.unmet(&with_hook, |name| name != accounts).is_empty());
+
+        // Its grants not read back yet: pending with the app ops, which
+        // the app is not known to be held to either.
+        let not_read = InPlace {
+            readback: false,
+            ..without_hook
+        };
+        let unmet = items.unmet(&not_read, |_| false);
+        assert!(unmet.values().all(|parts| parts == &[Part::AppOps]));
+        assert!(unmet.contains_key(&Item::ClipboardAccounts));
+
+        // The helper looks at every permission withheld.
+        let looked_at = withheld_by_items();
+        for item in Item::ALL {
+            assert!(item.withheld().iter().all(|name| looked_at.contains(name)));
+        }
     }
 
     #[test]
@@ -790,6 +886,7 @@ mod tests {
             network_dns: true,
             recording: true,
             dns_names: true,
+            readback: true,
         };
         assert!(items.unmet(&all, |_| true).is_empty());
         let unmet = items.unmet(&all, |name| name != SCREEN_ACCESS);

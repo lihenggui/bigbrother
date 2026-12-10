@@ -64,8 +64,9 @@ them), a hook, or the packet filter. While the helper checks an app after
 restarting, `appops_checking` marks its Android restrictions as pending
 readback. When readback fails or expires, Jail reports that the Android
 restriction could not be verified. An item is in effect only with all its parts: the device
-identifiers, for one, need the ANDROID_ID, advertising ID and permission
-hooks and the phone-state app ops.
+identifiers, for one, need the ANDROID_ID and advertising ID hooks and the
+phone-state app ops. The permission hook is a part of an item only for an
+app the system grants a permission the item withholds (see below).
 
 The sandbox applies to a uid. Packages that share a uid are sandboxed
 together, and `enable` names them. The sandbox stays with a verified
@@ -566,6 +567,18 @@ gives for reasons other than these permissions stays: the phone state to
 an app the SIM card grants carrier privileges, the identifiers to a device
 or profile owner, and the accounts whose authenticator is signed as the
 app is or made them visible to it.
+
+Without the hook the system gives these permissions, and with `device_ids`
+the advertising ID's, to the apps it granted them, and an item is then not
+in effect for such an app. As it checks an app's app ops, the app ops
+helper reads which of them the system grants the app from the package info
+of its packages, for a shared uid also of those not installed for the
+user: the permission manager's grants, which the hook leaves as they are.
+Grants it cannot read make the check fail, as an op it cannot read does.
+While the hook is not working, `bbd sandbox list` names it as the part an
+item lacks for an app granted one of the item's permissions; until the
+grants are read back, the item is pending with the app ops. Most apps are
+granted none of them and need no hook for them.
 
 The other services that give advertising and device identifiers are not
 there for an app with `device_ids` on either: binding one fails

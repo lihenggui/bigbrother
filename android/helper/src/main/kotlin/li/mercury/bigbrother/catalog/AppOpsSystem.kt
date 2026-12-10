@@ -115,6 +115,14 @@ internal interface RuntimePermissions {
     /** The system keeps one grant for every package of a uid. */
     fun isGranted(uid: Int, permission: String): Boolean
 
+    /**
+     * The permissions the system grants [uid], as the package info of its
+     * packages gives them: the permission manager's grants, which the
+     * system server hook leaves as they are while its checks answer the
+     * app otherwise. `null` if a package could not be read.
+     */
+    fun grantedTo(uid: Int): Set<String>?
+
     fun flags(pkg: String, permission: String, uid: Int): Int
 
     /** Set the flags in [mask] to [values]. */

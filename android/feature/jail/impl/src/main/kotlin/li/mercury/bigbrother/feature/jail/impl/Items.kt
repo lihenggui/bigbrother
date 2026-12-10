@@ -227,7 +227,8 @@ private val HOOK_PARTS = setOf(
     SandboxPart.PERMISSIONS_HOOK,
 )
 
-internal fun SandboxStatus.unmetHooks(): Set<SandboxPart> = (unmet(SandboxItem.DEVICE_IDS) + unmet(SandboxItem.INSTALLED_APPS) + unmet(SandboxItem.STORAGE)).intersect(HOOK_PARTS)
+/** The hooks not in place on this device, whichever items need them. */
+internal fun SandboxStatus.unmetHooks(): Set<SandboxPart> = HOOK_PARTS.filterTo(mutableSetOf(), ::lacks)
 
 internal fun hookFailure(unmet: Set<SandboxPart>, health: Map<SandboxPart, SandboxHookState>): SandboxHookState? {
     val states = unmet.filter { it in HOOK_PARTS }.map { health[it] }
