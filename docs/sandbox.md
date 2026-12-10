@@ -115,7 +115,7 @@ using the app" does:
 | `camera` | No camera image | off, on, foreground |
 | `microphone` | Silence; the sound of other apps and of calls cannot be recorded | off, on, foreground |
 | `body_sensors` | No body sensor or activity data, nor, from Android 16, heart rate, skin temperature or oxygen saturation | off, on |
-| `device_ids` | An ANDROID_ID of its own; an advertising ID of zeros; no phone number or phone state | off, on |
+| `device_ids` | An ANDROID_ID of its own; an advertising ID of zeros; no phone number, phone state or MAC addresses | off, on |
 | `installed_apps` | No installed app but itself and the system's; no usage statistics | off, on |
 | `nearby_devices` | No Bluetooth or Wi-Fi devices nearby | off, on |
 | `notification_content` | No notification access: other apps' notifications cannot be read; its own still show | off, on |
@@ -555,6 +555,7 @@ not hold them:
 | Item | Permission | What a service gives for it |
 | --- | --- | --- |
 | `device_ids` | `READ_PRIVILEGED_PHONE_STATE` | The phone's identifiers, its number, the SIM cards' details |
+| `device_ids` | `LOCAL_MAC_ADDRESS` | The device's Wi-Fi and Bluetooth MAC addresses |
 | `installed_apps` | `READ_NETWORK_USAGE_HISTORY` | The network use of every app |
 | `clipboard_accounts` | `GET_ACCOUNTS_PRIVILEGED` | The accounts of every app |
 | `microphone` | `CAPTURE_AUDIO_OUTPUT`, `CAPTURE_MEDIA_OUTPUT`, `CAPTURE_VOICE_COMMUNICATION_OUTPUT`, `CALL_AUDIO_INTERCEPTION` | The sound other apps play and that of calls, which needs no microphone app op |

@@ -155,12 +155,11 @@ See [docs/how-it-works.md](docs/how-it-works.md) and
   - `ANDROID_ID`, advertising IDs, installed app visibility, privileged
     permissions, and restricting persisted system file-picker grants require
     the LSPosed **System Framework** scope.
-  - Isolated apps are denied `READ_PRIVILEGED_PHONE_STATE`,
-    `READ_NETWORK_USAGE_HISTORY`, and `GET_ACCOUNTS_PRIVILEGED` with the Jail
-    item each bypasses. Access a system service grants without a permission
-    remains: carrier privileges, device or profile ownership, and accounts
-    whose authenticator shares the app's signing certificate or made them
-    visible to the app.
+  - Isolated apps are denied the privileged permissions listed in
+    [docs/sandbox.md](docs/sandbox.md) with the Jail item each bypasses.
+    Access a system service grants without a permission remains: carrier
+    privileges, device or profile ownership, and accounts whose authenticator
+    shares the app's signing certificate or made them visible to the app.
   - Isolated processes (`isolatedProcess`, WebView renderers) run under their
     own UIDs and do not receive sandbox mounts; Android denies them shared
     storage and personal data, while `/proc/cpuinfo` remains the device's.
