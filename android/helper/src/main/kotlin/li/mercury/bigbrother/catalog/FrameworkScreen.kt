@@ -51,6 +51,13 @@ internal class FrameworkScreen(private val appOps: Any) : ScreenSystem {
     private val windows by lazy { Framework.serviceInterface("window", windowType, waitMs = 0) }
     private val grants by lazy { FrameworkScreenGrants(appOps, packages) }
 
+    /**
+     * Made once per kind: a service can take a listener and then fail, as
+     * window manager does early in boot, and registering the same listener
+     * on the next attempt leaves one in place rather than two.
+     */
+    private val listeners = mutableMapOf<ScreenKind, Any>()
+
     override fun register(kind: ScreenKind, now: () -> Long, emit: (ScreenChange) -> Unit) {
         when (kind) {
             ScreenKind.CAPTURE -> watchCapture(now, emit)
@@ -86,7 +93,7 @@ internal class FrameworkScreen(private val appOps: Any) : ScreenSystem {
         val start = callback.code("onStart")
         val stop = callback.code("onStop")
         val creator = projectionInfo.getField("CREATOR").get(null) as Parcelable.Creator<*>
-        val binder = callback.read { code, data ->
+        val binder = callback.listener(ScreenKind.CAPTURE) { code, data ->
             if (code == start || code == stop) {
                 val at = now()
                 readChange(ScreenKind.CAPTURE, emit) {
@@ -107,7 +114,7 @@ internal class FrameworkScreen(private val appOps: Any) : ScreenSystem {
         val callback = BinderCallback(DISPLAY_CALLBACK)
         val displayEvent = callback.code("onDisplayEvent")
         val events = displayEvents
-        val binder = callback.read { code, data ->
+        val binder = callback.listener(ScreenKind.DISPLAY) { code, data ->
             if (code == displayEvent) {
                 val at = now()
                 readChange(ScreenKind.DISPLAY, emit) { displayChanged(data, at, events, emit) }
@@ -121,7 +128,7 @@ internal class FrameworkScreen(private val appOps: Any) : ScreenSystem {
         val callback = BinderCallback(WINDOW_LISTENER)
         val added = callback.code("onDisplayAdded")
         val removed = callback.code("onDisplayRemoved")
-        val binder = callback.read { code, data ->
+        val binder = callback.listener(ScreenKind.DISPLAY) { code, data ->
             if (code == added || code == removed) {
                 val at = now()
                 readChange(ScreenKind.DISPLAY, emit) {
@@ -151,7 +158,7 @@ internal class FrameworkScreen(private val appOps: Any) : ScreenSystem {
         val callback = BinderCallback(MODE_CALLBACK)
         val changed = callback.code("opChanged")
         val projectMedia = grants.code
-        val binder = callback.read { code, data ->
+        val binder = callback.listener(ScreenKind.GRANT) { code, data ->
             if (code == changed) {
                 val at = now()
                 readChange(ScreenKind.GRANT, emit) {
@@ -164,6 +171,8 @@ internal class FrameworkScreen(private val appOps: Any) : ScreenSystem {
         }
         appOpsServiceType.getMethod("startWatchingMode", INT, STRING, callback.type).call(appOps, projectMedia, null, binder)
     }
+
+    private fun BinderCallback.listener(kind: ScreenKind, receive: (Int, Parcel) -> Unit): Any = listeners.getOrPut(kind) { read(receive) }
 
     private fun uidOfProjection(info: Any): Int? {
         val name = projectionPackage.call(info) as String
