@@ -598,9 +598,17 @@ is removed. Going by when a grant was persisted would not do: the app can
 persist one again at any time.
 
 The daemon lists the uids with `device_ids`, `installed_apps`, `storage` or
-`clipboard_accounts` on in `/data/system/big_brother_sandbox`, with an
-`items` line naming them unless a uid has the first two and no other; the
-hook reads the list again when it changes, so no restart is needed. The
+`clipboard_accounts` on in `/data/system/big_brother_sandbox`. An `items`
+line names the first three that are on, `none` if none is; a uid without
+one has `device_ids` and `installed_apps`. A `withhold` line names the
+permissions its items withhold: those of the table above, and with
+`device_ids` the advertising ID's, `com.google.android.gms.permission.AD_ID`;
+`none` if there are none. The daemon is the one place these permissions
+are named. A uid without a `withhold` line was listed by a daemon from
+before it, which the hook of an updated app can read until the app updates
+the module; the hook then withholds the advertising ID's permission with
+`device_ids`, as before. The hook reads the list again when it changes, so
+no restart is needed. The
 hook checks and pins installation directories on a worker, then publishes
 the validated list as one snapshot. Framework calls keep using the last verified snapshot while the worker
 rechecks ownership. An event during a reload schedules another pass.

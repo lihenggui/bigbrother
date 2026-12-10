@@ -59,10 +59,10 @@ class SandboxListTest {
     }
 
     @Test
-    fun givenItemsOfSeveralUids_whenReloaded_thenEachUidIsWithheldOnlyThePermissionsOfItsOwnItems() {
+    fun givenPermissionsOfSeveralUids_whenReloaded_thenEachUidIsWithheldOnlyItsOwn() {
         val networkUse = "android.permission.READ_NETWORK_USAGE_HISTORY"
         val accounts = "android.permission.GET_ACCOUNTS_PRIVILEGED"
-        write("10205 0000000000000001\nitems 10205 installed_apps\n10206 0000000000000002\nitems 10206 clipboard_accounts\n")
+        write("10205 0000000000000001\nwithhold 10205 $networkUse\n10206 0000000000000002\nitems 10206 none\nwithhold 10206 $accounts\n")
         val list = list()
         list.reload()
         val snapshot = list.snapshot

@@ -29,19 +29,16 @@ use serde::{Deserialize, Serialize};
 
 use crate::sandbox_item::{Item, Mode};
 
-/// The items the system server hook carries out, in the order the
-/// sandbox list names them: the device identifiers (the app's own
-/// ANDROID_ID, and none of the services, providers and permissions that
-/// give identifiers), the installed apps (none but itself and the system's,
-/// and no permission that reads the network use of every app), storage (no
-/// file grant but those of the moment) and the clipboard and accounts (no
-/// permission that sees the accounts of every app).
-pub const HOOKED: [Item; 4] = [
-    Item::DeviceIds,
-    Item::InstalledApps,
-    Item::Storage,
-    Item::ClipboardAccounts,
-];
+/// The items the system server hook carries out apart from the
+/// permissions it withholds ([`Item::withheld`]), in the order the sandbox
+/// list names them: the device identifiers (the app's own ANDROID_ID, and
+/// none of the services and providers that give identifiers), the
+/// installed apps (none but itself and the system's) and storage (no file
+/// grant but those of the moment).
+pub const HOOKED: [Item; 3] = [Item::DeviceIds, Item::InstalledApps, Item::Storage];
+
+/// The permission with which an app reads the advertising ID.
+const AD_ID_PERMISSION: &str = "com.google.android.gms.permission.AD_ID";
 
 /// The mode an app op is held to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -132,6 +129,36 @@ impl Item {
             Mode::Coarse => self == Item::Location,
             Mode::Foreground => matches!(self, Item::Location | Item::Camera | Item::Microphone),
             Mode::SelectedPhotos => self == Item::Storage,
+        }
+    }
+
+    /// The permissions the system server hook answers an app with the item
+    /// on that it does not hold. Besides the advertising ID's, these are
+    /// the privileged permissions with which an app reads what the item
+    /// keeps from it whatever its app ops: the services check them first
+    /// and the app op only without them.
+    pub fn withheld(self) -> &'static [&'static str] {
+        match self {
+            Item::DeviceIds => &[
+                AD_ID_PERMISSION,
+                "android.permission.READ_PRIVILEGED_PHONE_STATE",
+            ],
+            Item::InstalledApps => &["android.permission.READ_NETWORK_USAGE_HISTORY"],
+            Item::ClipboardAccounts => &["android.permission.GET_ACCOUNTS_PRIVILEGED"],
+            Item::Storage
+            | Item::CpuInfo
+            | Item::Contacts
+            | Item::Messages
+            | Item::Calendar
+            | Item::Location
+            | Item::Camera
+            | Item::Microphone
+            | Item::BodySensors
+            | Item::NearbyDevices
+            | Item::NotificationContent
+            | Item::ScreenContent
+            | Item::Network
+            | Item::NetworkRecord => &[],
         }
     }
 
@@ -421,6 +448,17 @@ impl Settings {
         HOOKED
             .into_iter()
             .filter(|&item| self.mode(item) != Mode::Off)
+            .collect()
+    }
+
+    /// The permissions the system server hook withholds from the app: those
+    /// of its items that are not off, in the order of the items.
+    pub fn withheld_permissions(&self) -> Vec<&'static str> {
+        Item::ALL
+            .into_iter()
+            .filter(|&item| self.mode(item) != Mode::Off)
+            .flat_map(Item::withheld)
+            .copied()
             .collect()
     }
 
@@ -808,11 +846,27 @@ mod tests {
         }
         own.set(Item::ClipboardAccounts, Some(Mode::On)).unwrap();
         own.set(Item::DeviceIds, Some(Mode::On)).unwrap();
-        assert_eq!(
-            own.over(&Settings::all_on()).hooked(),
-            [Item::DeviceIds, Item::ClipboardAccounts]
-        );
+        assert_eq!(own.over(&Settings::all_on()).hooked(), [Item::DeviceIds]);
         assert_eq!(Settings::all_on().hooked(), HOOKED);
+    }
+
+    #[test]
+    fn the_hook_withholds_the_permissions_of_the_items_that_are_not_off() {
+        let mut own = Settings::default();
+        own.set(Item::DeviceIds, Some(Mode::Off)).unwrap();
+        own.set(Item::ClipboardAccounts, Some(Mode::On)).unwrap();
+        assert_eq!(
+            own.over(&Settings::all_on()).withheld_permissions(),
+            [
+                "android.permission.GET_ACCOUNTS_PRIVILEGED",
+                "android.permission.READ_NETWORK_USAGE_HISTORY",
+            ]
+        );
+        let mut off = Settings::default();
+        for item in Item::ALL {
+            off.set(item, Some(Mode::Off)).unwrap();
+        }
+        assert!(off.withheld_permissions().is_empty());
     }
 
     #[test]
