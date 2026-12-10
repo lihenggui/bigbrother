@@ -358,6 +358,32 @@ impl Effect for Identity {
             eprintln!("bbd: sandbox: {e:#}");
             String::new()
         });
+        // A process that started before the hook had this boot's list was
+        // given the groups of the permissions it withholds. Once the hook
+        // has the list and leaves them out, a restarted one is not.
+        if self.live_status().is_none() {
+            return;
+        }
+        let until = std::time::Instant::now() + ACK_WAIT;
+        let status = loop {
+            if let Some(status) = self.live_status().filter(|s| self.acknowledged(s)) {
+                break status;
+            }
+            if std::time::Instant::now() >= until {
+                eprintln!("bbd: sandbox: the system hook did not load the sandbox list");
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        };
+        // An older hook gives them all the same.
+        if parse_status(&status, &boot_id().unwrap_or_default(), true).groups {
+            for app in apps {
+                let groups = app.items.withheld_groups();
+                if !groups.is_empty() {
+                    super::sweep::end_grouped(&app.entry, &groups);
+                }
+            }
+        }
     }
 
     fn forget(&mut self, uid: u32) {
@@ -421,6 +447,7 @@ fn parse_status(text: &str, boot_id: &str, acknowledged: bool) -> HookStatus {
     // it answered whether an app may capture the screen, has no line.
     status.audio_answers = ready && value("audio_answers") == Some("1");
     status.projection = ready && value("projection") == Some("1");
+    status.groups = ready && value("groups") == Some("1");
     status
 }
 
@@ -570,7 +597,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             list(),
-            "10100 00000000000000aa\nitems 10100 installed_apps\nwithhold 10100 android.permission.READ_NETWORK_USAGE_HISTORY,android.permission.DUMP\n"
+            "10100 00000000000000aa\nitems 10100 installed_apps\nwithhold 10100 android.permission.READ_NETWORK_USAGE_HISTORY,android.permission.DUMP,android.permission.READ_LOGS,android.permission.READ_DROPBOX_DATA\n"
         );
 
         // As the daemon starts, the apps it loaded are listed as their
@@ -589,7 +616,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             list(),
-            "10100 00000000000000aa\nitems 10100 installed_apps\nwithhold 10100 android.permission.READ_NETWORK_USAGE_HISTORY,android.permission.DUMP\n"
+            "10100 00000000000000aa\nitems 10100 installed_apps\nwithhold 10100 android.permission.READ_NETWORK_USAGE_HISTORY,android.permission.DUMP,android.permission.READ_LOGS,android.permission.READ_DROPBOX_DATA\n"
         );
         // An app with only permissions withheld is listed with no item.
         let only_accounts = with(&[
@@ -602,7 +629,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             list(),
-            "10100 00000000000000aa\nitems 10100 installed_apps\nwithhold 10100 android.permission.READ_NETWORK_USAGE_HISTORY,android.permission.DUMP\n\
+            "10100 00000000000000aa\nitems 10100 installed_apps\nwithhold 10100 android.permission.READ_NETWORK_USAGE_HISTORY,android.permission.DUMP,android.permission.READ_LOGS,android.permission.READ_DROPBOX_DATA\n\
              10300 00000000000000cc\nitems 10300 none\nwithhold 10300 android.permission.GET_ACCOUNTS_PRIVILEGED,android.permission.DUMP\n"
         );
         started
@@ -749,6 +776,7 @@ mod tests {
             .into();
             status.audio_answers = case.get("audio_answers") == Some("1");
             status.projection = case.get("projection") == Some("1");
+            status.groups = case.get("groups") == Some("1");
             assert_eq!(
                 parse_status(&case.line, now, case.get("ack") != Some("0")),
                 status,

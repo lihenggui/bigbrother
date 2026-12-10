@@ -49,6 +49,25 @@ pub const PROJECT_MEDIA_OP: &str = "android:project_media";
 /// accounts, apps, devices nearby and windows each holds.
 const DUMP: &str = "android.permission.DUMP";
 
+/// Every app's log, which records the apps started and much they do: logd
+/// hands it to a process in the log group, which the permission gives.
+pub const READ_LOGS: &str = "android.permission.READ_LOGS";
+
+/// The reports of what crashed or stopped answering, kept by the system
+/// (DropBox): `READ_LOGS` too, for an app that targets Android 14 or earlier.
+const READ_DROPBOX_DATA: &str = "android.permission.READ_DROPBOX_DATA";
+
+/// The group `READ_LOGS` gives (`AID_LOG`).
+pub const LOG_GROUP: u32 = 1007;
+
+const READ_NETWORK_USAGE_HISTORY: &str = "android.permission.READ_NETWORK_USAGE_HISTORY";
+
+/// The groups `platform.xml` has withheld permissions give and no other
+/// permission does, which the hook leaves out of a starting process:
+/// `log` and `net_bw_stats` (`AID_NET_BW_STATS`).
+const PERMISSION_GROUPS: [(&str, u32); 2] =
+    [(READ_LOGS, LOG_GROUP), (READ_NETWORK_USAGE_HISTORY, 3006)];
+
 /// Every permission an item withholds ([`Item::withheld`]), and the app op
 /// among them: those the app ops helper looks at for each app it holds, as
 /// the system grants them to the app's packages.
@@ -167,7 +186,8 @@ impl Item {
     /// the sound of other apps and of calls, no app op at all. The screen
     /// content's include [`PROJECT_MEDIA_OP`], which the hook answers
     /// the app is not allowed. [`DUMP`] is withheld by each item whose data
-    /// a service's dump holds.
+    /// a service's dump holds, and the logs by those whose data they hold
+    /// most: the apps run, the notifications posted and the places.
     pub fn withheld(self) -> &'static [&'static str] {
         match self {
             Item::DeviceIds => &[
@@ -176,9 +196,15 @@ impl Item {
                 "android.permission.LOCAL_MAC_ADDRESS",
                 DUMP,
             ],
-            Item::InstalledApps => &["android.permission.READ_NETWORK_USAGE_HISTORY", DUMP],
+            Item::InstalledApps => &[
+                READ_NETWORK_USAGE_HISTORY,
+                DUMP,
+                READ_LOGS,
+                READ_DROPBOX_DATA,
+            ],
             Item::ClipboardAccounts => &["android.permission.GET_ACCOUNTS_PRIVILEGED", DUMP],
-            Item::Location | Item::NearbyDevices | Item::NotificationContent => &[DUMP],
+            Item::Location | Item::NotificationContent => &[DUMP, READ_LOGS, READ_DROPBOX_DATA],
+            Item::NearbyDevices => &[DUMP],
             // In the foreground too: none of these asks whether the app is
             // in the foreground.
             Item::Microphone => &[
@@ -359,6 +385,9 @@ pub struct InPlace {
     /// The hook answers whether an app may capture the screen without
     /// asking ([`PROJECT_MEDIA_OP`]).
     pub projection_hook: bool,
+    /// The hook leaves out of a starting process the groups of the
+    /// permissions it withholds ([`LOG_GROUP`]).
+    pub groups_hook: bool,
     pub packet_filter: bool,
     pub network_dns: bool,
     pub recording: bool,
@@ -371,10 +400,13 @@ pub struct InPlace {
 impl InPlace {
     /// Whether the hook keeps [`Item::withheld`]'s `name` from an app of
     /// `item`'s. audioserver keeps answers about some of the microphone's
-    /// until the hook has it take new ones.
+    /// until the hook has it take new ones, and logd asks only for the
+    /// group [`READ_LOGS`] gives.
     fn withholds(&self, item: Item, name: &str) -> bool {
         if name == PROJECT_MEDIA_OP {
             self.projection_hook
+        } else if name == READ_LOGS {
+            self.permissions_hook && self.groups_hook
         } else {
             self.permissions_hook && (item != Item::Microphone || self.audio_answers)
         }
@@ -516,6 +548,17 @@ impl Settings {
         HOOKED
             .into_iter()
             .filter(|&item| self.mode(item) != Mode::Off)
+            .collect()
+    }
+
+    /// The groups a process of the app is not to have: those only the
+    /// permissions withheld from it give.
+    pub fn withheld_groups(&self) -> Vec<u32> {
+        let withheld = self.withheld_permissions();
+        PERMISSION_GROUPS
+            .into_iter()
+            .filter(|(name, _)| withheld.contains(name))
+            .map(|(_, group)| group)
             .collect()
     }
 
@@ -693,6 +736,8 @@ pub fn parse_mode(name: &str) -> Option<Mode> {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use super::*;
 
     #[test]
@@ -796,6 +841,7 @@ mod tests {
             permissions_hook: true,
             audio_answers: true,
             projection_hook: true,
+            groups_hook: true,
             packet_filter: true,
             network_dns: true,
             recording: true,
@@ -856,6 +902,68 @@ mod tests {
     }
 
     #[test]
+    fn the_logs_are_kept_only_once_a_starting_process_is_left_without_their_group() {
+        let parts = InPlace {
+            mounts: true,
+            android_id_hook: true,
+            app_list_hook: true,
+            uri_grants_hook: true,
+            ad_id_hook: true,
+            permissions_hook: true,
+            audio_answers: true,
+            projection_hook: true,
+            groups_hook: false,
+            packet_filter: true,
+            network_dns: true,
+            recording: true,
+            dns_names: true,
+            readback: true,
+        };
+        let items = Settings::all_on();
+        // The dumps and DropBox ask only the permission.
+        assert!(items.unmet(&parts, |name| name != DUMP).is_empty());
+        assert!(
+            items
+                .unmet(&parts, |name| name != READ_DROPBOX_DATA)
+                .is_empty()
+        );
+        let unmet = items.unmet(&parts, |name| name != READ_LOGS);
+        assert_eq!(
+            unmet.keys().copied().collect::<BTreeSet<_>>(),
+            BTreeSet::from([
+                Item::InstalledApps,
+                Item::Location,
+                Item::NotificationContent
+            ])
+        );
+        assert!(
+            unmet
+                .values()
+                .all(|parts| parts == &[Part::PermissionsHook])
+        );
+        let with_groups = InPlace {
+            groups_hook: true,
+            ..parts
+        };
+        assert!(
+            items
+                .unmet(&with_groups, |name| name != READ_LOGS)
+                .is_empty()
+        );
+
+        // The groups go with the items that withhold what gives them.
+        assert_eq!(items.withheld_groups(), [LOG_GROUP, 3006]);
+        let mut own = Settings::default();
+        for item in Item::ALL {
+            own.set(item, Some(Mode::Off)).unwrap();
+        }
+        own.set(Item::ClipboardAccounts, Some(Mode::On)).unwrap();
+        assert!(own.over(&Settings::all_on()).withheld_groups().is_empty());
+        own.set(Item::Location, Some(Mode::Foreground)).unwrap();
+        assert_eq!(own.over(&Settings::all_on()).withheld_groups(), [LOG_GROUP]);
+    }
+
+    #[test]
     fn the_projection_hook_is_needed_only_for_an_app_allowed_to_skip_the_question() {
         let parts = InPlace {
             mounts: true,
@@ -866,6 +974,7 @@ mod tests {
             permissions_hook: true,
             audio_answers: true,
             projection_hook: false,
+            groups_hook: false,
             packet_filter: true,
             network_dns: true,
             recording: true,
@@ -883,6 +992,7 @@ mod tests {
         let projection_only = InPlace {
             permissions_hook: false,
             projection_hook: true,
+            groups_hook: true,
             ..parts
         };
         assert!(
@@ -907,6 +1017,7 @@ mod tests {
             permissions_hook: false,
             audio_answers: true,
             projection_hook: true,
+            groups_hook: true,
             packet_filter: true,
             network_dns: true,
             recording: true,
@@ -934,6 +1045,7 @@ mod tests {
         let audio_stale = InPlace {
             audio_answers: false,
             projection_hook: true,
+            groups_hook: true,
             ..with_hook
         };
         let capture = "android.permission.CAPTURE_AUDIO_OUTPUT";
@@ -1006,6 +1118,7 @@ mod tests {
             permissions_hook: true,
             audio_answers: true,
             projection_hook: true,
+            groups_hook: true,
             packet_filter: true,
             network_dns: true,
             recording: true,
@@ -1038,7 +1151,8 @@ mod tests {
         };
         // Coarse takes the precise location permission and holds no op: the
         // location ops not being held is nothing missing.
-        let held = |name: &str| name == PRECISE_LOCATION || name == DUMP;
+        let held =
+            |name: &str| [PRECISE_LOCATION, DUMP, READ_LOGS, READ_DROPBOX_DATA].contains(&name);
         assert!(items.unmet(&read, held).is_empty());
         let unmet = items.unmet(&InPlace::default(), |_| false);
         assert_eq!(unmet.keys().copied().collect::<Vec<_>>(), [Item::Location]);
@@ -1089,6 +1203,8 @@ mod tests {
             [
                 "android.permission.GET_ACCOUNTS_PRIVILEGED",
                 DUMP,
+                READ_LOGS,
+                READ_DROPBOX_DATA,
                 "android.permission.READ_NETWORK_USAGE_HISTORY",
             ]
         );
@@ -1097,7 +1213,10 @@ mod tests {
             own.set(item, Some(Mode::Off)).unwrap();
         }
         own.set(Item::Location, Some(Mode::Coarse)).unwrap();
-        assert_eq!(own.over(&Settings::all_on()).withheld_permissions(), [DUMP]);
+        assert_eq!(
+            own.over(&Settings::all_on()).withheld_permissions(),
+            [DUMP, READ_LOGS, READ_DROPBOX_DATA]
+        );
         assert_eq!(
             withheld_by_items()
                 .iter()

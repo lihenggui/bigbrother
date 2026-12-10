@@ -190,6 +190,10 @@ pub struct HookStatus {
     /// asking.
     #[serde(default)]
     pub projection: bool,
+    /// The hook leaves the groups of the permissions it withholds out of a
+    /// starting process.
+    #[serde(default)]
+    pub groups: bool,
     #[serde(default)]
     pub health: HookHealth,
 }
@@ -223,6 +227,7 @@ impl From<HookHealth> for HookStatus {
             permissions: health.permissions_hook == HookState::Working,
             audio_answers: false,
             projection: false,
+            groups: false,
             health,
         }
     }

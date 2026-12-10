@@ -41,6 +41,9 @@ internal class SandboxList(
         val withheldByUid: Map<Int, Set<String>> get() = entries.mapValues { it.value.withheldPermissions }
 
         fun withholds(uid: Int, permission: String): Boolean = entries[uid]?.withheldPermissions?.contains(permission) == true
+
+        /** The permissions withheld from [uid]. */
+        fun withheldFrom(uid: Int): Set<String> = entries[uid]?.withheldPermissions.orEmpty()
     }
 
     @Volatile

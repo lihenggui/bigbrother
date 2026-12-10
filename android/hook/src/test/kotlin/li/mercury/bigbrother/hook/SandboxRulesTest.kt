@@ -163,7 +163,7 @@ class SandboxRulesTest {
         val cases = protocolCases(
             "sandbox-status.txt",
             types = setOf("line", "read"),
-            keys = setOf("android_id", "app_list", "uri_grants", "ad_id", "permissions", "api", "list", "audio_answers", "projection", "boot", "ack", "now"),
+            keys = setOf("android_id", "app_list", "uri_grants", "ad_id", "permissions", "api", "list", "audio_answers", "projection", "groups", "boot", "ack", "now"),
         )
         for (case in cases.ofType("line")) {
             val text = sandboxStatusText(
@@ -176,6 +176,7 @@ class SandboxRulesTest {
                 listReadable = case.get("list") == "1",
                 audioAnswers = "audio_answers=1" in case.line.lineSequence(),
                 projection = "projection=1" in case.line.lineSequence(),
+                groups = "groups=1" in case.line.lineSequence(),
                 bootId = case.get("boot")!!,
             )
             assertEquals(case.line, text)
@@ -183,6 +184,13 @@ class SandboxRulesTest {
     }
 
     private fun writtenState(text: String, key: String): HookState = HookState.entries.single { "${key}_health=${it.id}" in text.lineSequence() }
+
+    @Test
+    fun givenGroupComputations_whenMatched_thenOnlyTheShapeOfAndroid12To16() {
+        assertTrue(isGroupsComputation(HookSignature("int[]", listOf("int", "int", "int[]", "boolean"))))
+        assertFalse(isGroupsComputation(HookSignature("int[]", listOf("int", "int", "int[]"))))
+        assertFalse(isGroupsComputation(HookSignature("int[]", listOf("int", "int[]", "int", "boolean"))))
+    }
 
     @Test
     fun givenProjectionPermissionChecks_whenMatched_thenOnlyTheUidAndPackageShape() {

@@ -82,6 +82,7 @@ internal class SandboxHook(private val module: XposedInterface) {
     private val uriGrants = Health(::onDegraded)
     private val adId = Health(::onDegraded)
     private val projection = Health(::onDegraded)
+    private val groups = Health(::onDegraded)
     private val permissions = Health { message ->
         onDegraded(message)
         // From now on every check passes through, but the answers withheld
@@ -105,7 +106,7 @@ internal class SandboxHook(private val module: XposedInterface) {
         if (!StartGuard(File(GUARD_DIR)).allowStart()) {
             log(Log.WARN, "start guard tripped in system_server; sandbox hooks not installed")
             worker.execute {
-                for (health in listOf(androidId, appList, uriGrants, adId, permissions, projection)) health.degrade()
+                for (health in listOf(androidId, appList, uriGrants, adId, permissions, projection, groups)) health.degrade()
                 waitingForInitialLoad = false
                 writeStatus()
             }
@@ -117,6 +118,7 @@ internal class SandboxHook(private val module: XposedInterface) {
         attach("advertising ID", adId) { hookAdId(classLoader) }
         attach("permissions", permissions) { hookPermissions(classLoader) }
         attach("media projection", projection) { hookProjection(classLoader) }
+        attach("groups", groups) { hookGroups(classLoader) }
         worker.execute {
             try {
                 Thread({ watcher.watch() }, "BigBrother sandbox events").start()
@@ -261,6 +263,14 @@ internal class SandboxHook(private val module: XposedInterface) {
         return true
     }
 
+    private fun hookGroups(classLoader: ClassLoader): Boolean {
+        val computations = GroupsComputation.find(classLoader) ?: return false
+        // Read at the first start: the system reads its configuration after the hook is attached.
+        val hooker = GroupsHooker(groups, list) { PermissionGroups.load(classLoader) }
+        for (method in computations) module.hook(method).intercept(hooker)
+        return true
+    }
+
     /** `IPackageManager` and `AppGlobals.getPackageManager`, which gives system_server's. */
     private class PackageManagerMethods(val type: Class<*>, val getter: Method) {
         companion object {
@@ -343,6 +353,7 @@ internal class SandboxHook(private val module: XposedInterface) {
                 ready,
                 audio.current,
                 projection.state.withListReady(ready) == HookState.WORKING,
+                groups.state.withListReady(ready) == HookState.WORKING,
                 bootId,
             )
             temporary.writeText(health + "revision=${snapshot.revision}\npid=${android.os.Process.myPid()}\n")

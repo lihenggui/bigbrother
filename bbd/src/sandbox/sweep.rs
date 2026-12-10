@@ -51,7 +51,7 @@ use super::{
     mounts,
 };
 use crate::{
-    proc::{Process, process_start, uid_of_pid},
+    proc::{self, Process, process_start, uid_of_pid},
     sandbox_item::{Item, Mode},
 };
 
@@ -206,13 +206,20 @@ impl Effect for Restart {
     }
 }
 
+/// End the processes of the app that have one of `groups`.
+pub(super) fn end_grouped(entry: &Entry, groups: &[u32]) -> bool {
+    end(entry, Which::Grouped(groups), None, || true)
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Which {
+enum Which<'a> {
     All,
     /// Those without the given mounts: started without the gate holding
     /// them.
     Lacking(Mounts),
     StandIn,
+    /// Those with one of the given supplementary groups.
+    Grouped(&'a [u32]),
 }
 
 /// Most passes over the processes for one uid, and the pause between two.
@@ -224,7 +231,7 @@ const PASS_PAUSE: std::time::Duration = std::time::Duration::from_millis(20);
 /// take the uid when it was looked for.
 fn end(
     entry: &Entry,
-    which: Which,
+    which: Which<'_>,
     gate: Option<&MountReadiness>,
     ready: impl Fn() -> bool,
 ) -> bool {
@@ -293,7 +300,7 @@ enum Disposition {
 /// the directory of the sandboxes, if it could be found.
 fn end_once(
     entry: &Entry,
-    which: Which,
+    which: Which<'_>,
     sandboxes: Option<&str>,
     real_storage: bool,
     gate: Option<&MountReadiness>,
@@ -329,11 +336,16 @@ fn end_once(
         if !runs_as(uid) {
             continue;
         }
-        let lacks_mounts = || {
-            which == Which::All
-                || fs::read_to_string(format!("/proc/{pid}/mountinfo")).is_ok_and(|mountinfo| {
-                    needs_restart(&mountinfo, entry, which, sandboxes, real_storage)
-                })
+        let lacks_mounts = || match which {
+            Which::All => true,
+            Which::Grouped(groups) => fs::read(format!("/proc/{pid}/status")).is_ok_and(|status| {
+                proc::groups(&status)
+                    .iter()
+                    .any(|group| groups.contains(group))
+            }),
+            _ => fs::read_to_string(format!("/proc/{pid}/mountinfo")).is_ok_and(|mountinfo| {
+                needs_restart(&mountinfo, entry, which, sandboxes, real_storage)
+            }),
         };
         let can_end = || {
             matches!(
@@ -360,7 +372,7 @@ fn end_once(
 fn end_process(
     pid: i32,
     process: &Process,
-    which: Which,
+    which: Which<'_>,
     lacks_mounts: impl FnOnce() -> bool,
     can_end: impl FnOnce() -> bool,
     gate_holds: impl FnOnce(u64) -> bool,
@@ -380,7 +392,7 @@ fn end_process(
 fn needs_restart(
     mountinfo: &str,
     entry: &Entry,
-    which: Which,
+    which: Which<'_>,
     sandboxes: Option<&str>,
     real_storage: bool,
 ) -> bool {
@@ -400,6 +412,8 @@ fn needs_restart(
         Which::StandIn => {
             real_storage && has_sandbox(mountinfo, entry.uid, None, &entry.install_id, true)
         }
+        // Told by the groups, not the mounts.
+        Which::Grouped(_) => false,
     }
 }
 
