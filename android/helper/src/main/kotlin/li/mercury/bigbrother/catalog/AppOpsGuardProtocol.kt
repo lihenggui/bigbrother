@@ -281,7 +281,8 @@ internal object AppOpsGuardProtocol {
         if (words.size != 2 || words[0] != "watch") return null
         if (words[1] == NONE) return emptySet()
         val names = words[1].split(',')
-        return names.takeIf { it.all { name -> '.' in name && '=' !in name } }?.toSet()
+        // A permission has dots, an app op a colon.
+        return names.takeIf { it.all { name -> ('.' in name || ':' in name) && '=' !in name } }?.toSet()
     }
 
     /** The command on [line], or `null` if it is not one. */

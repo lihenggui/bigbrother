@@ -417,8 +417,10 @@ fn parse_status(text: &str, boot_id: &str, acknowledged: bool) -> HookStatus {
         permissions_hook: state("permissions"),
     }
     .into();
-    // A hook loaded before it had audioserver take its answers has no line.
+    // A hook loaded before it had audioserver take its answers, or before
+    // it answered whether an app may capture the screen, has no line.
     status.audio_answers = ready && value("audio_answers") == Some("1");
+    status.projection = ready && value("projection") == Some("1");
     status
 }
 
@@ -696,10 +698,11 @@ mod tests {
                             .into_iter()
                             .filter(|item| named.contains(&item.name()))
                             .collect(),
-                        // Named as they are: a permission has dots, an item none.
+                        // Named as they are: a permission has dots and an
+                        // app op a colon, an item neither.
                         withheld: named
                             .iter()
-                            .filter(|name| name.contains('.'))
+                            .filter(|name| name.contains('.') || name.contains(':'))
                             .map(|name| {
                                 Item::ALL
                                     .into_iter()
@@ -741,6 +744,7 @@ mod tests {
             }
             .into();
             status.audio_answers = case.get("audio_answers") == Some("1");
+            status.projection = case.get("projection") == Some("1");
             assert_eq!(
                 parse_status(&case.line, now, case.get("ack") != Some("0")),
                 status,

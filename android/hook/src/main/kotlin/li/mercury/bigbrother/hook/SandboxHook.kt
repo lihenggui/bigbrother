@@ -81,6 +81,7 @@ internal class SandboxHook(private val module: XposedInterface) {
     private val appList = Health(::onDegraded)
     private val uriGrants = Health(::onDegraded)
     private val adId = Health(::onDegraded)
+    private val projection = Health(::onDegraded)
     private val permissions = Health { message ->
         onDegraded(message)
         // From now on every check passes through, but the answers withheld
@@ -104,7 +105,7 @@ internal class SandboxHook(private val module: XposedInterface) {
         if (!StartGuard(File(GUARD_DIR)).allowStart()) {
             log(Log.WARN, "start guard tripped in system_server; sandbox hooks not installed")
             worker.execute {
-                for (health in listOf(androidId, appList, uriGrants, adId, permissions)) health.degrade()
+                for (health in listOf(androidId, appList, uriGrants, adId, permissions, projection)) health.degrade()
                 waitingForInitialLoad = false
                 writeStatus()
             }
@@ -115,6 +116,7 @@ internal class SandboxHook(private val module: XposedInterface) {
         attach("file grants", uriGrants) { hookUriGrants(classLoader) }
         attach("advertising ID", adId) { hookAdId(classLoader) }
         attach("permissions", permissions) { hookPermissions(classLoader) }
+        attach("media projection", projection) { hookProjection(classLoader) }
         worker.execute {
             try {
                 Thread({ watcher.watch() }, "BigBrother sandbox events").start()
@@ -253,6 +255,12 @@ internal class SandboxHook(private val module: XposedInterface) {
         return true
     }
 
+    private fun hookProjection(classLoader: ClassLoader): Boolean {
+        val checks = ProjectionChecks.find(classLoader) ?: return false
+        for (method in checks) module.hook(method).intercept(ProjectionPermissionHooker(projection, list))
+        return true
+    }
+
     /** `IPackageManager` and `AppGlobals.getPackageManager`, which gives system_server's. */
     private class PackageManagerMethods(val type: Class<*>, val getter: Method) {
         companion object {
@@ -333,6 +341,7 @@ internal class SandboxHook(private val module: XposedInterface) {
                 Build.VERSION.SDK_INT,
                 ready,
                 audio.current,
+                projection.state.withListReady(ready) == HookState.WORKING,
                 bootId,
             )
             temporary.writeText(health + "revision=${snapshot.revision}\npid=${android.os.Process.myPid()}\n")

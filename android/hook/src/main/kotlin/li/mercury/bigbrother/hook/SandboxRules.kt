@@ -50,8 +50,9 @@ internal data class SandboxedUid(
  * `items <uid> <item>[,<item>]` naming the hook's items that are on for the
  * uid (`device_ids`, `installed_apps`, `storage`), `none` if there are
  * none; and a line `withhold <uid> <permission>[,<permission>]` naming the
- * permissions the uid is answered it does not hold, `none` if there are
- * none. A uid without an `items` line has `device_ids` and
+ * permissions the uid is answered it does not hold, and [PROJECT_MEDIA_OP]
+ * if it is answered it may not capture the screen without asking, `none`
+ * if there are none. A uid without an `items` line has `device_ids` and
  * `installed_apps`, as before there was storage. One without a `withhold`
  * line was listed by a daemon from before it, which a hook updated with
  * the app can read until the app updates the module: the advertising ID's
@@ -194,6 +195,12 @@ internal fun hideFromSandboxed(callingUid: Int, targetAppId: Int, targetIsSystem
  */
 internal const val AD_ID_PERMISSION = "com.google.android.gms.permission.AD_ID"
 
+/**
+ * The app op that lets an app capture the screen without the user being
+ * asked, named in the sandbox list among the permissions withheld.
+ */
+internal const val PROJECT_MEDIA_OP = "android:project_media"
+
 /** The first release whose apps Play services asks for [AD_ID_PERMISSION]. */
 private const val AD_ID_PERMISSION_SINCE = 33
 
@@ -288,7 +295,9 @@ internal fun isIdProvider(name: String): Boolean = name.substringAfterLast('@') 
  * The self-check the daemon reads (keep in sync with
  * `bbd/src/sandbox/identity.rs`): which hooks attached, on which release,
  * whether the sandbox list could be read, whether audioserver has taken
- * the answers of the permission hook, and in which boot this was written.
+ * the answers of the permission hook, whether the hook answers if an app
+ * may capture the screen without asking, and in which boot this was
+ * written.
  * A status left by an earlier boot, in which the hook may have been there
  * and no longer is, is told by its [bootId].
  */
@@ -301,6 +310,7 @@ internal fun sandboxStatusText(
     api: Int,
     listReadable: Boolean,
     audioAnswers: Boolean,
+    projection: Boolean,
     bootId: String,
 ): String = buildString {
     fun part(name: String, state: HookState) {
@@ -315,6 +325,7 @@ internal fun sandboxStatusText(
     append("api=").append(api).append('\n')
     append("list=").append(if (listReadable) 1 else 0).append('\n')
     append("audio_answers=").append(if (audioAnswers) 1 else 0).append('\n')
+    append("projection=").append(if (projection) 1 else 0).append('\n')
     append("boot=").append(bootId).append('\n')
 }
 

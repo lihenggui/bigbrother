@@ -21,6 +21,8 @@ package li.mercury.bigbrother.catalog
 import android.annotation.SuppressLint
 import android.os.IBinder
 import li.mercury.bigbrother.catalog.AppOpsGuardProtocol.GUARDED_OPS
+import li.mercury.bigbrother.catalog.AppOpsGuardProtocol.MODE_ALLOWED
+import li.mercury.bigbrother.catalog.AppOpsGuardProtocol.MODE_FOREGROUND
 import java.util.concurrent.TimeUnit
 import kotlin.system.exitProcess
 
@@ -51,6 +53,26 @@ internal object Framework : AppOpsSystem {
     private lateinit var service: Any
 
     private val getUidOps by lazy { appOpsServiceType.getMethod("getUidOps", INT, IntArray::class.java) }
+
+    /**
+     * The mode of an op for a uid's package as set, the uid's if it has one,
+     * else the package's: not yet weighed against whether the app is in the
+     * foreground, which a check does.
+     */
+    private val modeAsSet: (Int, Int, String) -> Int by lazy {
+        val withTag = appOpsServiceType.optionalMethod("checkOperationRaw", INT, INT, STRING, STRING)
+        val withoutTag = appOpsServiceType.optionalMethod("checkOperationRaw", INT, INT, STRING)
+        // Before both, a check, which finds the mode while the app is where it is.
+        val check by lazy { appOpsServiceType.getMethod("checkOperation", INT, INT, STRING) }
+        when {
+            withTag != null -> { code, uid, pkg -> withTag.call(service, code, uid, pkg, null) as Int }
+            withoutTag != null -> { code, uid, pkg -> withoutTag.call(service, code, uid, pkg) as Int }
+            else -> { code, uid, pkg -> check.call(service, code, uid, pkg) as Int }
+        }
+    }
+
+    /** The ops whose mode changes are reported, by switch op. */
+    private val watchedCodes = mutableSetOf<Int>()
     private val setUidModeMethod by lazy { appOpsServiceType.getMethod("setUidMode", INT, INT, INT) }
     private val packageOps by lazy { Class.forName("android.app.AppOpsManager\$PackageOps").getMethod("getOps") }
     private val opEntry by lazy { Class.forName("android.app.AppOpsManager\$OpEntry") }
@@ -198,6 +220,15 @@ internal object Framework : AppOpsSystem {
 
     override fun uidModes(uid: Int, switchCodes: IntArray): Map<Int, Int> = uidModes(service, uid, switchCodes)
 
+    override fun allowedTo(uid: Int, names: Collection<String>): Set<String>? {
+        val connected = permissions ?: error("runtime permissions cannot be reached: $permissionsMissing")
+        val packages = connected.packagesOrNull(uid) ?: return null
+        // Allowed in the foreground only is allowed whenever the app is there.
+        return resolve(names.toList()).filter { op -> packages.any { modeAsSet(op.code, uid, it) in setOf(MODE_ALLOWED, MODE_FOREGROUND) } }.mapTo(mutableSetOf()) { it.name }
+    }
+
+    override fun watchOps(names: Collection<String>) = watchCodes(resolve(names.toList()).map { it.switchCode })
+
     fun uidModes(appOps: Any, uid: Int, switchCodes: IntArray): Map<Int, Int> {
         // Only ops with a uid mode of their own are listed, under their
         // switch op; `null` if there are none.
@@ -264,14 +295,17 @@ internal object Framework : AppOpsSystem {
      * changed", whatever its arguments. If the service will not take it, the
      * checks every minute remain.
      */
-    fun watchModes() {
+    fun watchModes() = watchCodes(ops.map { it.switchCode })
+
+    private fun watchCodes(codes: List<Int>) {
         try {
             val callbackType = Class.forName("com.android.internal.app.IAppOpsCallback")
             val startWatching = appOpsServiceType
                 .getMethod("startWatchingMode", Int::class.javaPrimitiveType, String::class.java, callbackType)
             // One callback per op: the service files a callback under the op
             // it was first registered for.
-            for (code in ops.map { it.switchCode }.distinct()) {
+            for (code in codes.distinct()) {
+                if (!synchronized(watchedCodes) { watchedCodes.add(code) }) continue
                 startWatching.invoke(service, code, null, noticeAs(callbackType.name, ::changed))
             }
         } catch (e: Throwable) {
