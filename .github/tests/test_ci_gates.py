@@ -186,11 +186,13 @@ class CiGateTests(unittest.TestCase):
                 ("one skipped", [pages(skipped)], True),
                 ("one failed", [pages(failed)], False),
                 ("one cancelled", [pages(cancelled)], False),
-                ("one missing", [pages()], False),
+                ("one missing", [pages()] * 60, False),
+                ("eventually listed", [pages(), pages(last)], True),
+                ("a failed request", ["FAIL", pages(last)], True),
                 ("successful rerun", [pages(failed, rerun_success)], True),
                 ("cancelled rerun", [pages(last, rerun_cancelled)], False),
                 ("eventually completed", [pages(running), pages(last)], True),
-                ("still running", [pages(running)] * 12, False),
+                ("still running", [pages(running)] * 60, False),
             ):
                 with self.subTest(expected_legs=expected_legs, case=case):
                     self.assert_device_result(verify_matrix["run"], responses, succeeds, expected_legs)
@@ -200,6 +202,7 @@ class CiGateTests(unittest.TestCase):
 gh() {
     local response
     IFS= read -r response || return 1
+    [[ "$response" != FAIL ]] || return 1
     printf '%s\\n' "$response"
 }
 sleep() { printf 'Retrying the jobs API\\n' >&2; }
@@ -212,7 +215,7 @@ sleep() { printf 'Retrying the jobs API\\n' >&2; }
                 "GITHUB_RUN_ID": "1",
                 "EXPECTED_LEGS": str(expected_legs),
             },
-            input="".join(json.dumps(pages) + "\n" for pages in responses),
+            input="".join((pages if isinstance(pages, str) else json.dumps(pages)) + "\n" for pages in responses),
             text=True,
             capture_output=True,
         )

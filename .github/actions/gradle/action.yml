@@ -1,0 +1,52 @@
+name: Set up Gradle
+description: >
+  Installs a JDK and Gradle, and resolves the build's plugins before the
+  first build step, trying again when a repository fails to answer.
+runs:
+  using: composite
+  steps:
+    - name: Set up the JDK
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      with:
+        distribution: temurin
+        java-version: 21
+
+    - name: Set up Gradle
+      uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+
+    # Maven Central answers a burst of downloads from these runners, as when
+    # several pull requests change dependencies at once, with 429 Too Many
+    # Requests. Gradle retries it, but by default for three seconds only:
+    # here for about a minute (2, 4, 8, 16 and 32 seconds apart).
+    - name: Retry downloads for longer
+      shell: bash
+      run: |
+        cat >>"$GRADLE_USER_HOME/gradle.properties" <<'EOF'
+        systemProp.org.gradle.internal.network.retry.max.attempts=6
+        systemProp.org.gradle.internal.network.retry.initial.backOff=2000
+        EOF
+
+    # The repositories at times answer that a plugin the build has used for
+    # days does not exist, which Gradle neither retries nor forgets for the
+    # rest of the run. Configuring the build resolves every plugin into the
+    # Gradle home, from where the build steps that follow read them; a
+    # failed lookup is tried again past what Gradle cached, and a build that
+    # is broken in any other way fails here once.
+    - name: Resolve the build's plugins
+      shell: bash
+      working-directory: android
+      run: |
+        log="$RUNNER_TEMP/gradle-plugins.log"
+        for attempt in 1 2 3; do
+          refresh=()
+          ((attempt == 1)) || refresh=(--refresh-dependencies)
+          if ./gradlew help --quiet "${refresh[@]}" >"$log" 2>&1; then
+            exit 0
+          fi
+          cat "$log"
+          grep -qE 'Could not (resolve|GET|HEAD)|was not found in any of the following sources|Received status code' "$log" ||
+            exit 1
+          ((attempt < 3)) || exit 1
+          echo "::warning::resolving the build's plugins failed; trying again"
+          sleep $((attempt * 20))
+        done

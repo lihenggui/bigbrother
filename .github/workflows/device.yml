@@ -59,7 +59,7 @@ jobs:
               ':(glob)android/helper/**' ':(glob)android/hook/**'
               ':(glob)android/canary/**' ':(glob)android/build-logic/**' ':(glob)android/gradle/**'
               android/build.gradle.kts android/settings.gradle.kts
-              ':(glob).github/actions/setup/**' .github/workflows/device.yml
+              ':(glob).github/actions/setup/**' ':(glob).github/actions/gradle/**' .github/workflows/device.yml
               ':(exclude,glob)**/*.md'
             )
             changed=$(git diff --name-only --no-renames "$DIFF_RANGE" -- \
@@ -288,13 +288,19 @@ jobs:
         run: |
           # A partial rerun can carry forward earlier legs. The jobs API can
           # still show a job that has just ended as running, without its
-          # conclusion: it is read again until every leg has ended.
+          # conclusion, for over a minute, list fewer jobs than there are, or
+          # fail: it is read again until every leg is listed as ended, for up
+          # to five minutes.
+          legs='[]'
           for ((attempt = 1; ; attempt++)); do
-            legs="$(gh api --paginate --slurp \
+            if read_legs="$(gh api --paginate --slurp \
               "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?filter=all&per_page=100" |
-              jq '[.[].jobs[] | select(.name | test("^API [0-9]+ "))] | group_by(.name) | map(max_by(.run_attempt))')"
-            jq -e 'all(.[]; .status == "completed")' <<<"$legs" >/dev/null && break
-            ((attempt < 12)) || break
+              jq '[.[].jobs[] | select(.name | test("^API [0-9]+ "))] | group_by(.name) | map(max_by(.run_attempt))')"; then
+              legs="$read_legs"
+              jq -e --argjson expected "$EXPECTED_LEGS" \
+                'length == $expected and all(.[]; .status == "completed")' <<<"$legs" >/dev/null && break
+            fi
+            ((attempt < 60)) || break
             sleep 5
           done
           jq -e --argjson expected "$EXPECTED_LEGS" \
