@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [v0.6.2] - 2026-12-10
+
 ### Added
 
 - Record what apps do with the screen: MediaProjection captures
@@ -13,6 +15,38 @@
   the service, window reads, screenshots and key events.
   The telemetry database moves to schema 17, which adds the
   `screen_session` table and keeps existing records.
+- Record SIM details, cell tower listening, and cross-app network usage
+  queries through telephony and network-stats binder calls.
+- Withhold privileged permissions that bypass Jail's app ops in the system
+  hook: privileged reads, MAC addresses, system service dumps, system logs
+  and DropBox data, privileged audio/screen capture permissions, legacy
+  telephony identifier grants, and `PROJECT_MEDIA` so new screen-recording
+  grants require user confirmation.
+- Strip supplementary groups (`log`, `net_bw_stats`) for withheld permissions
+  at process start, report items whose earlier answers remain cached in native
+  services until restart, and track audioserver answer synchronization.
+- Include module runtime state in **Settings → Export logs**.
+
+### Changed
+
+- Report independent health states for each Jail system hook (`legacy_access`,
+  `projection`, `groups`, `kept_answers`), surface `audio_answers` pending
+  state explicitly, and ask for a restart rather than re-enabling the LSPosed
+  scope when newer hooks are not yet loaded after an update.
+- Regenerate baseline and startup profiles, run Roborazzi screenshot tests in
+  CI, and update Kotlin (2.5.0), KSP (2.3.15), Hilt (2.61), Compose BOM
+  (2026.12.00), Roborazzi (1.81.0), and Rust dependencies.
+
+### Fixed
+
+- Bound binder argument parsing to captured parcel length and retry screen
+  watcher registration after early-boot failures.
+- Read device users reliably on Android 17 and harden module process recovery
+  when PID files are empty or unreadable and boot markers need disk sync.
+- Distinguish SELinux denials from missing `/proc/<pid>/stat` in
+  `KeptAnswers`, avoid blocking the hook list worker on audioserver backend
+  checks, and intersect withheld process groups before checking overlapping
+  OEM `SystemConfig` permissions.
 
 ## [v0.6.1] - 2026-12-01
 
@@ -222,7 +256,8 @@
   as an APK.
 - Update the installed module from the app without rebooting.
 
-[Unreleased]: https://github.com/lihenggui/bigbrother/compare/v0.6.1...main
+[Unreleased]: https://github.com/lihenggui/bigbrother/compare/v0.6.2...main
+[v0.6.2]: https://github.com/lihenggui/bigbrother/compare/v0.6.1...v0.6.2
 [v0.6.1]: https://github.com/lihenggui/bigbrother/compare/v0.6.0...v0.6.1
 [v0.6.0]: https://github.com/lihenggui/bigbrother/compare/v0.5.0...v0.6.0
 [v0.5.0]: https://github.com/lihenggui/bigbrother/compare/v0.4.2...v0.5.0
