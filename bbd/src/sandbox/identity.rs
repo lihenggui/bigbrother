@@ -26,12 +26,17 @@
 //! and the hook share two files:
 //!
 //! - The list, written here: one `<uid> <android id>` line per sandboxed
-//!   app the hook answers for, and an `items <uid> <item>[,<item>]` line
-//!   naming the hook's items that are on for it ([`HOOKED`](super::items::HOOKED)), but for an
-//!   app that has `device_ids` and `installed_apps` and no other: a uid
-//!   without the line has those. The hook reads the list again when it
-//!   changes, so an app enters and leaves the sandbox without a restart of
-//!   the system.
+//!   app the hook answers for; an `items <uid> <item>[,<item>]` line
+//!   naming the hook's items that are on for it
+//!   ([`HOOKED`](super::items::HOOKED)), `none` if there are none, but for
+//!   an app that has `device_ids` and `installed_apps` and no other: a uid
+//!   without the line has those; and a `withhold <uid>
+//!   <permission>[,<permission>]` line naming the permissions the hook
+//!   answers it does not hold ([`Item::withheld`]), `none` if there are
+//!   none. A hook reads a uid without that line, as a daemon from before
+//!   it wrote the list, as one withheld the advertising ID's permission
+//!   with `device_ids`. The hook reads the list again when it changes, so
+//!   an app enters and leaves the sandbox without a restart of the system.
 //! - The status, written by the hook when system_server starts: which of
 //!   its hooks are in place, and the boot it wrote that in.
 //!
@@ -85,17 +90,20 @@ struct Listed {
     /// The items the hook carries out for it, in the order of
     /// [`HOOKED`](super::items::HOOKED).
     items: Vec<Item>,
+    /// The permissions the hook answers it does not hold.
+    withheld: Vec<&'static str>,
 }
 
 /// What the list says of `entry`, to which `items` apply; `None` if the
 /// hook has nothing to do for it.
 fn listed(entry: &Entry, items: &Settings) -> Option<Listed> {
-    let items = items.hooked();
-    (!items.is_empty()).then(|| Listed {
+    let (hooked, withheld) = (items.hooked(), items.withheld_permissions());
+    (!hooked.is_empty() || !withheld.is_empty()).then(|| Listed {
         package: entry.package.clone(),
         install_id: entry.install_id.clone(),
         android_id: entry.android_id.clone(),
-        items,
+        items: hooked,
+        withheld,
     })
 }
 
@@ -271,8 +279,19 @@ fn list_text(apps: &BTreeMap<u32, Listed>) -> String {
         text.push_str(&format!("{uid} {}\n", listed.android_id));
         if listed.items != UNNAMED {
             let items: Vec<&str> = listed.items.iter().map(|item| item.name()).collect();
-            text.push_str(&format!("items {uid} {}\n", items.join(",")));
+            let items = if items.is_empty() {
+                "none".to_string()
+            } else {
+                items.join(",")
+            };
+            text.push_str(&format!("items {uid} {items}\n"));
         }
+        let withheld = if listed.withheld.is_empty() {
+            "none".to_string()
+        } else {
+            listed.withheld.join(",")
+        };
+        text.push_str(&format!("withhold {uid} {withheld}\n"));
     }
     text
 }
@@ -463,8 +482,10 @@ mod tests {
         identity.enable(&mut second, &[], &all).unwrap();
         assert_eq!(
             list(),
-            "10100 00000000000000bb\nitems 10100 device_ids,installed_apps,storage,clipboard_accounts\n\
-             1010100 00000000000000aa\nitems 1010100 device_ids,installed_apps,storage,clipboard_accounts\n"
+            "10100 00000000000000bb\nitems 10100 device_ids,installed_apps,storage\n\
+             withhold 10100 android.permission.GET_ACCOUNTS_PRIVILEGED,com.google.android.gms.permission.AD_ID,android.permission.READ_PRIVILEGED_PHONE_STATE,android.permission.READ_NETWORK_USAGE_HISTORY\n\
+             1010100 00000000000000aa\nitems 1010100 device_ids,installed_apps,storage\n\
+             withhold 1010100 android.permission.GET_ACCOUNTS_PRIVILEGED,com.google.android.gms.permission.AD_ID,android.permission.READ_PRIVILEGED_PHONE_STATE,android.permission.READ_NETWORK_USAGE_HISTORY\n"
         );
         let mode = fs::metadata(dir.join("list")).unwrap().permissions().mode();
         assert_eq!(mode & 0o777, 0o644);
@@ -472,7 +493,8 @@ mod tests {
         identity.disable(&mut second, &[], &all).unwrap();
         assert_eq!(
             list(),
-            "1010100 00000000000000aa\nitems 1010100 device_ids,installed_apps,storage,clipboard_accounts\n"
+            "1010100 00000000000000aa\nitems 1010100 device_ids,installed_apps,storage\n\
+             withhold 1010100 android.permission.GET_ACCOUNTS_PRIVILEGED,com.google.android.gms.permission.AD_ID,android.permission.READ_PRIVILEGED_PHONE_STATE,android.permission.READ_NETWORK_USAGE_HISTORY\n"
         );
         identity.resume(&[]);
         assert!(!dir.join("list").exists());
@@ -506,7 +528,10 @@ mod tests {
         identity
             .enable(&mut app, &[], &with(&[(Item::InstalledApps, Mode::Off)]))
             .unwrap();
-        assert_eq!(list(), "10100 00000000000000aa\nitems 10100 device_ids\n");
+        assert_eq!(
+            list(),
+            "10100 00000000000000aa\nitems 10100 device_ids\nwithhold 10100 com.google.android.gms.permission.AD_ID,android.permission.READ_PRIVILEGED_PHONE_STATE\n"
+        );
         let both_off = with(&[
             (Item::InstalledApps, Mode::Off),
             (Item::DeviceIds, Mode::Off),
@@ -522,7 +547,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             list(),
-            "10100 00000000000000aa\nitems 10100 installed_apps\n"
+            "10100 00000000000000aa\nitems 10100 installed_apps\nwithhold 10100 android.permission.READ_NETWORK_USAGE_HISTORY\n"
         );
 
         // As the daemon starts, the apps it loaded are listed as their
@@ -538,8 +563,25 @@ mod tests {
             .unwrap();
         assert_eq!(
             list(),
-            "10100 00000000000000aa\nitems 10100 installed_apps\n"
+            "10100 00000000000000aa\nitems 10100 installed_apps\nwithhold 10100 android.permission.READ_NETWORK_USAGE_HISTORY\n"
         );
+        // An app with only permissions withheld is listed with no item.
+        let only_accounts = with(&[
+            (Item::InstalledApps, Mode::Off),
+            (Item::DeviceIds, Mode::Off),
+            (Item::ClipboardAccounts, Mode::On),
+        ]);
+        started
+            .enable(&mut entry(10300, "00000000000000cc"), &[], &only_accounts)
+            .unwrap();
+        assert_eq!(
+            list(),
+            "10100 00000000000000aa\nitems 10100 installed_apps\nwithhold 10100 android.permission.READ_NETWORK_USAGE_HISTORY\n\
+             10300 00000000000000cc\nitems 10300 none\nwithhold 10300 android.permission.GET_ACCOUNTS_PRIVILEGED\n"
+        );
+        started
+            .disable(&mut entry(10300, "00000000000000cc"), &[], &only_accounts)
+            .unwrap();
         // Taken up again, with what applies to them.
         let mut global = Settings::default();
         global.set(Item::InstalledApps, Some(Mode::Off)).unwrap();
@@ -580,7 +622,10 @@ mod tests {
         identity
             .enable(&mut app, &[], &only(&[Item::Storage]))
             .unwrap();
-        assert_eq!(list(), "10100 00000000000000aa\nitems 10100 storage\n");
+        assert_eq!(
+            list(),
+            "10100 00000000000000aa\nitems 10100 storage\nwithhold 10100 none\n"
+        );
         identity
             .update(
                 &mut app,
@@ -591,7 +636,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             list(),
-            "10100 00000000000000aa\nitems 10100 device_ids,storage\n"
+            "10100 00000000000000aa\nitems 10100 device_ids,storage\nwithhold 10100 com.google.android.gms.permission.AD_ID,android.permission.READ_PRIVILEGED_PHONE_STATE\n"
         );
         identity
             .update(
@@ -601,7 +646,10 @@ mod tests {
                 &only(&[Item::DeviceIds]),
             )
             .unwrap();
-        assert_eq!(list(), "10100 00000000000000aa\nitems 10100 device_ids\n");
+        assert_eq!(
+            list(),
+            "10100 00000000000000aa\nitems 10100 device_ids\nwithhold 10100 com.google.android.gms.permission.AD_ID,android.permission.READ_PRIVILEGED_PHONE_STATE\n"
+        );
         identity
             .update(&mut app, &[], &only(&[Item::DeviceIds]), &only(&[]))
             .unwrap();
@@ -627,6 +675,19 @@ mod tests {
                         items: HOOKED
                             .into_iter()
                             .filter(|item| named.contains(&item.name()))
+                            .collect(),
+                        // Named as they are: a permission has dots, an item none.
+                        withheld: named
+                            .iter()
+                            .filter(|name| name.contains('.'))
+                            .map(|name| {
+                                Item::ALL
+                                    .into_iter()
+                                    .flat_map(Item::withheld)
+                                    .find(|permission| *permission == name)
+                                    .unwrap()
+                            })
+                            .copied()
                             .collect(),
                     };
                     (uid, listed)

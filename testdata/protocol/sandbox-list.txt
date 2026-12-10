@@ -11,31 +11,41 @@
 #
 # The meaning has one word per sandboxed uid:
 # app=<uid>/<android id>[/device_ids][/installed_apps][/storage]
-# [/clipboard_accounts], naming the hook's items that are on for it.
+# [/<permission>]..., naming the hook's items that are on for it and the
+# permissions it answers the uid it does not hold. A permission has dots,
+# an item none. A uid without a withhold line is from a daemon before the
+# line: the advertising ID's permission is withheld with device_ids, as
+# then.
 
-line	10100 00000000000000aa\n	app=10100/00000000000000aa/device_ids/installed_apps
-line	10100 00000000000000aa\nitems 10100 device_ids\n	app=10100/00000000000000aa/device_ids
-line	10100 00000000000000aa\nitems 10100 installed_apps\n	app=10100/00000000000000aa/installed_apps
-line	10100 00000000000000bb\n1010100 00000000000000aa\n	app=10100/00000000000000bb/device_ids/installed_apps	app=1010100/00000000000000aa/device_ids/installed_apps
-line	10205 0123456789abcdef\nitems 10205 installed_apps\n10206 fedcba9876543210\n10207 0123456789abcdef\nitems 10207 device_ids\n	app=10205/0123456789abcdef/installed_apps	app=10206/fedcba9876543210/device_ids/installed_apps	app=10207/0123456789abcdef/device_ids
-line	10100 00000000000000aa\nitems 10100 device_ids,installed_apps,storage\n	app=10100/00000000000000aa/device_ids/installed_apps/storage
-line	10100 00000000000000aa\nitems 10100 storage\n	app=10100/00000000000000aa/storage
-line	10100 00000000000000aa\nitems 10100 device_ids,storage\n	app=10100/00000000000000aa/device_ids/storage
-line	10100 00000000000000aa\nitems 10100 device_ids,installed_apps,clipboard_accounts\n	app=10100/00000000000000aa/device_ids/installed_apps/clipboard_accounts
-line	10100 00000000000000aa\nitems 10100 clipboard_accounts\n	app=10100/00000000000000aa/clipboard_accounts
-line	10100 00000000000000aa\nitems 10100 device_ids,installed_apps,storage,clipboard_accounts\n	app=10100/00000000000000aa/device_ids/installed_apps/storage/clipboard_accounts
+line	10100 00000000000000aa\nwithhold 10100 none\n	app=10100/00000000000000aa/device_ids/installed_apps
+line	10100 00000000000000aa\nitems 10100 device_ids\nwithhold 10100 none\n	app=10100/00000000000000aa/device_ids
+line	10100 00000000000000aa\nitems 10100 installed_apps\nwithhold 10100 none\n	app=10100/00000000000000aa/installed_apps
+line	10100 00000000000000bb\nwithhold 10100 none\n1010100 00000000000000aa\nwithhold 1010100 none\n	app=10100/00000000000000bb/device_ids/installed_apps	app=1010100/00000000000000aa/device_ids/installed_apps
+line	10205 0123456789abcdef\nitems 10205 installed_apps\nwithhold 10205 none\n10206 fedcba9876543210\nwithhold 10206 none\n10207 0123456789abcdef\nitems 10207 device_ids\nwithhold 10207 none\n	app=10205/0123456789abcdef/installed_apps	app=10206/fedcba9876543210/device_ids/installed_apps	app=10207/0123456789abcdef/device_ids
+line	10100 00000000000000aa\nitems 10100 device_ids,installed_apps,storage\nwithhold 10100 none\n	app=10100/00000000000000aa/device_ids/installed_apps/storage
+line	10100 00000000000000aa\nitems 10100 storage\nwithhold 10100 none\n	app=10100/00000000000000aa/storage
+line	10100 00000000000000aa\nitems 10100 device_ids,storage\nwithhold 10100 none\n	app=10100/00000000000000aa/device_ids/storage
+line	10100 00000000000000aa\nwithhold 10100 com.google.android.gms.permission.AD_ID,android.permission.READ_PRIVILEGED_PHONE_STATE,android.permission.READ_NETWORK_USAGE_HISTORY\n	app=10100/00000000000000aa/device_ids/installed_apps/com.google.android.gms.permission.AD_ID/android.permission.READ_PRIVILEGED_PHONE_STATE/android.permission.READ_NETWORK_USAGE_HISTORY
+line	10100 00000000000000aa\nitems 10100 device_ids\nwithhold 10100 com.google.android.gms.permission.AD_ID,android.permission.READ_PRIVILEGED_PHONE_STATE\n	app=10100/00000000000000aa/device_ids/com.google.android.gms.permission.AD_ID/android.permission.READ_PRIVILEGED_PHONE_STATE
+# Only permissions withheld: no item.
+line	10100 00000000000000aa\nitems 10100 none\nwithhold 10100 android.permission.GET_ACCOUNTS_PRIVILEGED\n	app=10100/00000000000000aa/android.permission.GET_ACCOUNTS_PRIVILEGED
+line	10100 00000000000000aa\nitems 10100 device_ids,installed_apps,storage\nwithhold 10100 android.permission.GET_ACCOUNTS_PRIVILEGED,com.google.android.gms.permission.AD_ID,android.permission.READ_PRIVILEGED_PHONE_STATE,android.permission.READ_NETWORK_USAGE_HISTORY\n	app=10100/00000000000000aa/device_ids/installed_apps/storage/android.permission.GET_ACCOUNTS_PRIVILEGED/com.google.android.gms.permission.AD_ID/android.permission.READ_PRIVILEGED_PHONE_STATE/android.permission.READ_NETWORK_USAGE_HISTORY
 # Nothing sandboxed: the daemon removes the file, and an empty one says the same.
 line
 
-read	\t10211\t0123456789ABCDEF  \n	app=10211/0123456789abcdef/device_ids/installed_apps
-read	10206 fedcba9876543210\nitems 10206 device_ids,installed_apps\n	app=10206/fedcba9876543210/device_ids/installed_apps
-read	items 10207 device_ids\n10207 0123456789abcdef	app=10207/0123456789abcdef/device_ids
+read	\t10211\t0123456789ABCDEF  \n	app=10211/0123456789abcdef/device_ids/installed_apps/com.google.android.gms.permission.AD_ID
+read	10206 fedcba9876543210\nitems 10206 device_ids,installed_apps\n	app=10206/fedcba9876543210/device_ids/installed_apps/com.google.android.gms.permission.AD_ID
+read	items 10207 device_ids\n10207 0123456789abcdef	app=10207/0123456789abcdef/device_ids/com.google.android.gms.permission.AD_ID
 # An item the hook does not know is passed over.
-read	10100 00000000000000aa\nitems 10100 device_ids,later\n	app=10100/00000000000000aa/device_ids
+read	10100 00000000000000aa\nitems 10100 device_ids,later\n	app=10100/00000000000000aa/device_ids/com.google.android.gms.permission.AD_ID
+# The permissions may come first, and any permission named is withheld.
+read	withhold 10100 android.permission.READ_NETWORK_USAGE_HISTORY,android.permission.LATER\n10100 00000000000000aa\nitems 10100 none\n	app=10100/00000000000000aa/android.permission.READ_NETWORK_USAGE_HISTORY/android.permission.LATER
+# Permissions of a uid not listed with its Android ID name nobody.
+read	10100 00000000000000aa\nitems 10100 none\nwithhold 10200 android.permission.READ_NETWORK_USAGE_HISTORY\n	app=10100/00000000000000aa
 # The last line of a uid wins.
-read	10205 0123456789abcdef\n10205 fedcba9876543210	app=10205/fedcba9876543210/device_ids/installed_apps
+read	10205 0123456789abcdef\n10205 fedcba9876543210	app=10205/fedcba9876543210/device_ids/installed_apps/com.google.android.gms.permission.AD_ID
 # Lines that do not have the shape are skipped, not the whole list.
-read	\n   \n10205 0123456789abcdef\n10206\nitems 10208 device_ids\nitems abc device_ids\n10209 0123456789abcde	app=10205/0123456789abcdef/device_ids/installed_apps
+read	\n   \n10205 0123456789abcdef\n10206\nitems 10208 device_ids\nitems abc device_ids\n10209 0123456789abcde	app=10205/0123456789abcdef/device_ids/installed_apps/com.google.android.gms.permission.AD_ID
 
 bad	10206
 bad	10207 0123456789abcdef extra

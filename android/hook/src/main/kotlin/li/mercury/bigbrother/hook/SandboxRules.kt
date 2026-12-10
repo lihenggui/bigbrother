@@ -32,52 +32,30 @@ internal const val FIRST_APPLICATION_UID = 10_000
  * What the hook answers differently for a sandboxed uid: its own
  * [androidId], if [ownAndroidId]; no installed app but itself and the
  * system's, if [hidesApps]; if [isolatesStorage], no file grant but those
- * of the moment ([strengthOfTheMoment]); and, for the items on, that it
- * does not hold the [withheldPermissions].
+ * of the moment ([strengthOfTheMoment]); and that it does not hold the
+ * [withheldPermissions], which the daemon names for its items.
  */
 internal data class SandboxedUid(
     val androidId: String,
     val ownAndroidId: Boolean = true,
     val hidesApps: Boolean = true,
     val isolatesStorage: Boolean = false,
-    val hidesAccounts: Boolean = false,
-) {
-    /** The permissions the permission manager answers the uid it does not hold. */
-    val withheldPermissions: Set<String> = buildSet {
-        if (ownAndroidId) addAll(DEVICE_ID_PERMISSIONS)
-        if (hidesApps) addAll(APP_LIST_PERMISSIONS)
-        if (hidesAccounts) addAll(ACCOUNT_PERMISSIONS)
-    }
-}
-
-/*
- * The permissions withheld for an item. Besides the advertising ID's,
- * these are the privileged permissions with which an app reads what the
- * item keeps from it whatever the app ops the daemon holds it to: the
- * services check them first and the app op only without them.
- */
-
-/**
- * For the device identifiers: the advertising ID's, and the one with which
- * an app reads the phone's identifiers, its number and the SIM cards'
- * details.
- */
-private val DEVICE_ID_PERMISSIONS = setOf(AD_ID_PERMISSION, "android.permission.READ_PRIVILEGED_PHONE_STATE")
-
-/** For the installed apps: the one with which an app reads the network use of every app. */
-private val APP_LIST_PERMISSIONS = setOf("android.permission.READ_NETWORK_USAGE_HISTORY")
-
-/** For the clipboard and accounts: the one with which an app sees the accounts of every app. */
-private val ACCOUNT_PERMISSIONS = setOf("android.permission.GET_ACCOUNTS_PRIVILEGED")
+    val withheldPermissions: Set<String> = emptySet(),
+)
 
 /**
  * Parses the sandbox list the daemon writes (keep in sync with
  * `bbd/src/sandbox/identity.rs`): one `<uid> <android id>` pair per line,
- * separated by white space, the id being 16 hexadecimal digits, and a line
+ * separated by white space, the id being 16 hexadecimal digits; a line
  * `items <uid> <item>[,<item>]` naming the hook's items that are on for the
- * uid (`device_ids`, `installed_apps`, `storage`, `clipboard_accounts`). A
- * uid without such a line has `device_ids` and `installed_apps`, as before
- * there was storage.
+ * uid (`device_ids`, `installed_apps`, `storage`), `none` if there are
+ * none; and a line `withhold <uid> <permission>[,<permission>]` naming the
+ * permissions the uid is answered it does not hold, `none` if there are
+ * none. A uid without an `items` line has `device_ids` and
+ * `installed_apps`, as before there was storage. One without a `withhold`
+ * line was listed by a daemon from before it, which a hook updated with
+ * the app can read until the app updates the module: the advertising ID's
+ * permission is withheld with `device_ids`, as that daemon's hook did.
  *
  * Lines that do not have this shape are skipped rather than failing the
  * whole list, and so are uids of system components, which the daemon never
@@ -87,42 +65,49 @@ private val ACCOUNT_PERMISSIONS = setOf("android.permission.GET_ACCOUNTS_PRIVILE
 internal fun parseSandboxList(text: String): Map<Int, SandboxedUid> {
     val ids = mutableMapOf<Int, String>()
     val items = mutableMapOf<Int, Set<String>>()
+    val withheld = mutableMapOf<Int, Set<String>>()
     for (line in text.lineSequence()) {
         val fields = line.trim().split(WHITE_SPACE)
-        val uidField = when {
-            fields.size == 2 -> fields[0]
-            fields.size == 3 && fields[0] == ITEMS -> fields[1]
+        val named = when {
+            fields.size == 2 -> null
+            fields.size == 3 && fields[0] == ITEMS -> items
+            fields.size == 3 && fields[0] == WITHHOLD -> withheld
             else -> continue
         }
-        val uid = uidField.toIntOrNull() ?: continue
+        val uid = fields[if (named == null) 0 else 1].toIntOrNull() ?: continue
         if (uid < 0 || uid % PER_USER_RANGE < FIRST_APPLICATION_UID) continue
-        if (fields.size == 3) {
-            items[uid] = fields[2].split(',').toSet()
+        if (named != null) {
+            named[uid] = fields[2].split(',').toSet()
             continue
         }
         if (!ANDROID_ID.matches(fields[1])) continue
         ids[uid] = fields[1].lowercase()
     }
     return ids.mapValues { (uid, androidId) ->
-        val named = items[uid] ?: return@mapValues SandboxedUid(androidId)
+        val named = items[uid] ?: setOf(DEVICE_IDS, INSTALLED_APPS)
+        val ownAndroidId = DEVICE_IDS in named
         SandboxedUid(
             androidId,
-            ownAndroidId = DEVICE_IDS in named,
+            ownAndroidId = ownAndroidId,
             hidesApps = INSTALLED_APPS in named,
             isolatesStorage = STORAGE in named,
-            hidesAccounts = CLIPBOARD_ACCOUNTS in named,
+            withheldPermissions = withheld[uid]?.minus(NONE)
+                ?: if (ownAndroidId) setOf(AD_ID_PERMISSION) else emptySet(),
         )
     }
 }
 
-/** The word that starts a line of items in the sandbox list. */
+/** The words that start a line of items and one of permissions in the sandbox list. */
 private const val ITEMS = "items"
+private const val WITHHOLD = "withhold"
+
+/** What a line of items or of permissions names when there are none. */
+private const val NONE = "none"
 
 /** The items of the sandbox the hook carries out (`bbd/src/sandbox/items.rs`). */
 private const val DEVICE_IDS = "device_ids"
 private const val INSTALLED_APPS = "installed_apps"
 private const val STORAGE = "storage"
-private const val CLIPBOARD_ACCOUNTS = "clipboard_accounts"
 
 /** `Intent.FLAG_GRANT_READ_URI_PERMISSION` and `FLAG_GRANT_WRITE_URI_PERMISSION`. */
 private const val READ_AND_WRITE = 0x1 or 0x2

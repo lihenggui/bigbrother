@@ -64,8 +64,9 @@ them), a hook, or the packet filter. While the helper checks an app after
 restarting, `appops_checking` marks its Android restrictions as pending
 readback. When readback fails or expires, Jail reports that the Android
 restriction could not be verified. An item is in effect only with all its parts: the device
-identifiers, for one, need the ANDROID_ID, advertising ID and permission
-hooks and the phone-state app ops.
+identifiers, for one, need the ANDROID_ID and advertising ID hooks and the
+phone-state app ops. The permission hook is a part of an item only for an
+app the system grants a permission the item withholds (see below).
 
 The sandbox applies to a uid. Packages that share a uid are sandboxed
 together, and `enable` names them. The sandbox stays with a verified
@@ -567,6 +568,18 @@ an app the SIM card grants carrier privileges, the identifiers to a device
 or profile owner, and the accounts whose authenticator is signed as the
 app is or made them visible to it.
 
+Without the hook the system gives these permissions, and with `device_ids`
+the advertising ID's, to the apps it granted them, and an item is then not
+in effect for such an app. As it checks an app's app ops, the app ops
+helper reads which of them the system grants the app from the package info
+of its packages, for a shared uid also of those not installed for the
+user: the permission manager's grants, which the hook leaves as they are.
+Grants it cannot read make the check fail, as an op it cannot read does.
+While the hook is not working, `bbd sandbox list` names it as the part an
+item lacks for an app granted one of the item's permissions; until the
+grants are read back, the item is pending with the app ops. Most apps are
+granted none of them and need no hook for them.
+
 The other services that give advertising and device identifiers are not
 there for an app with `device_ids` on either: binding one fails
 (`ActiveServices.bindServiceLocked` returns as for a service not found,
@@ -598,9 +611,17 @@ is removed. Going by when a grant was persisted would not do: the app can
 persist one again at any time.
 
 The daemon lists the uids with `device_ids`, `installed_apps`, `storage` or
-`clipboard_accounts` on in `/data/system/big_brother_sandbox`, with an
-`items` line naming them unless a uid has the first two and no other; the
-hook reads the list again when it changes, so no restart is needed. The
+`clipboard_accounts` on in `/data/system/big_brother_sandbox`. An `items`
+line names the first three that are on, `none` if none is; a uid without
+one has `device_ids` and `installed_apps`. A `withhold` line names the
+permissions its items withhold: those of the table above, and with
+`device_ids` the advertising ID's, `com.google.android.gms.permission.AD_ID`;
+`none` if there are none. The daemon is the one place these permissions
+are named. A uid without a `withhold` line was listed by a daemon from
+before it, which the hook of an updated app can read until the app updates
+the module; the hook then withholds the advertising ID's permission with
+`device_ids`, as before. The hook reads the list again when it changes, so
+no restart is needed. The
 hook checks and pins installation directories on a worker, then publishes
 the validated list as one snapshot. Framework calls keep using the last verified snapshot while the worker
 rechecks ownership. An event during a reload schedules another pass.

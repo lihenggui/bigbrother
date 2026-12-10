@@ -49,6 +49,7 @@ impl Sandbox {
             .sandbox_entries()?
             .into_iter()
             .map(|entry| {
+                let held = status.held_ops.get(&entry.uid);
                 let in_place = InPlace {
                     mounts: status.gate && status.gated_uids.contains(&entry.uid),
                     android_id_hook: status.hook.android_id,
@@ -60,11 +61,11 @@ impl Sandbox {
                     network_dns: status.network_dns_uids.contains(&entry.uid),
                     recording: status.recording_uids.contains(&entry.uid),
                     dns_names: status.dns_uids.contains(&entry.uid),
+                    readback: held.is_some(),
                 };
                 let settings = Settings::parse(&entry.settings);
                 let items = settings.over(&global);
                 let unmet = if entry.enabled {
-                    let held = status.held_ops.get(&entry.uid);
                     let mut unmet =
                         items.unmet(&in_place, |op| held.is_some_and(|held| held.contains(op)));
                     annotate_unmet(&status, entry.uid, &mut unmet);

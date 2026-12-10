@@ -19,11 +19,19 @@
 package li.mercury.bigbrother.catalog
 
 import android.annotation.SuppressLint
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.content.pm.PermissionInfo
 import android.os.Binder
 import android.os.IBinder
+
+/**
+ * `PackageManager.MATCH_KNOWN_PACKAGES`, a system API: every package the
+ * device knows, whichever users it is installed for, as seen by the user
+ * asked for.
+ */
+private const val MATCH_KNOWN_PACKAGES = PackageManager.MATCH_UNINSTALLED_PACKAGES or 0x00400000
 
 /**
  * The runtime permissions of apps, through the system's permission
@@ -54,6 +62,11 @@ internal class Permissions(private val service: Any, private val packages: Any) 
     private val checkUidPermission = packageType.getMethod("checkUidPermission", STRING, INT)
     private val packageInfo = packageType.optionalMethod("getPackageInfo", STRING, LONG, INT)
     private val packageInfoInt = if (packageInfo == null) packageType.getMethod("getPackageInfo", STRING, INT, INT) else null
+    private val installedApplications by lazy {
+        packageType.optionalMethod("getInstalledApplications", LONG, INT)
+            ?: packageType.getMethod("getInstalledApplications", INT, INT)
+    }
+    private val sliceList by lazy { installedApplications.returnType.getMethod("getList").apply { isAccessible = true } }
     private val addListener = permissionType.getMethod("addOnPermissionsChangeListener", Class.forName("android.permission.IOnPermissionsChangeListener"))
 
     // Without these, ops are put back as saved, whatever the grants.
@@ -99,11 +112,7 @@ internal class Permissions(private val service: Any, private val packages: Any) 
         val requesting = mutableListOf<String>()
         var complete = true
         for (name in names) {
-            val info = if (packageInfo != null) {
-                packageInfo.call(packages, name, PackageManager.GET_PERMISSIONS.toLong(), userOf(uid))
-            } else {
-                packageInfoInt!!.call(packages, name, PackageManager.GET_PERMISSIONS, userOf(uid))
-            } as PackageInfo?
+            val info = permissionsOf(name, uid)
             if (info == null) {
                 complete = false
             } else if (info.requestedPermissions?.contains(permission) == true) {
@@ -114,6 +123,45 @@ internal class Permissions(private val service: Any, private val packages: Any) 
     }
 
     override fun isGranted(uid: Int, permission: String): Boolean = checkUidPermission.call(packages, permission, uid) == PackageManager.PERMISSION_GRANTED
+
+    override fun grantedTo(uid: Int): Set<String>? {
+        val names = packagesForUid(packages, uid) ?: return null
+        // A hidden package is installed, and granted what it asks for.
+        var infos = names.map { permissionsOf(it, uid, PackageManager.MATCH_UNINSTALLED_PACKAGES) ?: return null }
+        // A shared uid is granted what any of its packages asks for, also
+        // one not installed for the user, as after `pm uninstall --user`,
+        // or installed only for another, which the uid's packages leave out.
+        if (infos.any { it.sharedUserId != null }) {
+            infos = sharingUid(uid).map { permissionsOf(it, uid, MATCH_KNOWN_PACKAGES) ?: return null }
+        }
+        val granted = mutableSetOf<String>()
+        for (info in infos) {
+            val requested = info.requestedPermissions ?: continue
+            val flags = info.requestedPermissionsFlags ?: return null
+            requested.forEachIndexed { index, permission ->
+                if (flags[index] and PackageInfo.REQUESTED_PERMISSION_GRANTED != 0) granted += permission
+            }
+        }
+        return granted
+    }
+
+    /** Every package with [uid], installed for its user or not. */
+    private fun sharingUid(uid: Int): List<String> {
+        val flags = MATCH_KNOWN_PACKAGES
+        val slice = if (installedApplications.parameterTypes[0] == LONG) {
+            installedApplications.call(packages, flags.toLong(), userOf(uid))
+        } else {
+            installedApplications.call(packages, flags, userOf(uid))
+        }
+        return (sliceList.call(requireNotNull(slice)) as List<*>).filterIsInstance<ApplicationInfo>().filter { it.uid == uid }.map { it.packageName }
+    }
+
+    /** The package info of [name] for the user of [uid], with its permissions. */
+    private fun permissionsOf(name: String, uid: Int, flags: Int = 0): PackageInfo? = if (packageInfo != null) {
+        packageInfo.call(packages, name, (PackageManager.GET_PERMISSIONS or flags).toLong(), userOf(uid))
+    } else {
+        packageInfoInt!!.call(packages, name, PackageManager.GET_PERMISSIONS or flags, userOf(uid))
+    } as PackageInfo?
 
     override fun flags(pkg: String, permission: String, uid: Int): Int = getFlags.call(service, listOf(pkg, permission), listOf(userOf(uid))) as Int
 

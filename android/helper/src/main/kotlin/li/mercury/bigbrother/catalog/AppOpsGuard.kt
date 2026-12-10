@@ -203,6 +203,11 @@ class AppOpsGuard internal constructor(
             forget(uid.toIntOrNull() ?: return, token)
             return
         }
+        if (line.startsWith("watch ")) {
+            val permissions = AppOpsGuardProtocol.parseWatch(line)
+            if (permissions == null) warn("invalid helper command") else handler.watch(permissions)
+            return
+        }
         if (line.startsWith("kind ")) {
             val query = AppOpsGuardProtocol.parseCommand(line) as? Command.Kind ?: return
             answerKind(query)

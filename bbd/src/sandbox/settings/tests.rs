@@ -304,7 +304,7 @@ fn a_global_hook_change_publishes_once_for_all_apps_and_restores_once_on_commit_
     for uid in [10100, 10200] {
         assert!(
             list.lines()
-                .any(|line| line == format!("items {uid} device_ids,storage,clipboard_accounts"))
+                .any(|line| line == format!("items {uid} device_ids,storage"))
         );
     }
     let _fault = reject_global_commit(&f);

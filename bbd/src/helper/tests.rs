@@ -62,7 +62,8 @@ fn readiness_publishes_each_capability_in_order() {
     let bridge = Bridge::new();
     let appops = AppOps::new();
     let guard = appops.guard();
-    let (_, input) = io::pipe().unwrap();
+    // Kept open: the guard is told what to watch as it starts.
+    let (_read, input) = io::pipe().unwrap();
     let pipe = Pipe::new(ChildStdin::from(std::os::fd::OwnedFd::from(input))).unwrap();
     let send = |line| {
         bridge
@@ -118,6 +119,7 @@ async fn interleaved_responses_and_usage_errors_leave_guard_healthy() {
             }
         }
     });
+    assert!(commands.recv().await.unwrap().starts_with("guard watch "));
     assert!(commands.recv().await.unwrap().starts_with("guard bound "));
     let route = async {
         let mut requests = [

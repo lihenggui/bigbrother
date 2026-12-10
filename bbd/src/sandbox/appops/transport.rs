@@ -26,7 +26,7 @@ use super::{
     ANSWER_WAIT, Shared, State,
     protocol::{
         Answer, Command, found_in, is_permission, marking_unheld, parse_line, parse_reply,
-        parse_unheld, request_line,
+        parse_unheld, request_line, watch_line,
     },
 };
 use crate::{
@@ -421,6 +421,10 @@ impl Guard for Shared {
             state.input = Some(pipe);
             state.hurry = false;
             state.generation += 1;
+            // Before any uid. A helper that cannot be told is started again.
+            if state.write_line(&watch_line()).is_err() {
+                state.restart = true;
+            }
             state.tell_guarded();
             state.wake_supervisor();
             self.changed.notify_all();
@@ -688,6 +692,32 @@ mod tests {
             .shared
             .receive(&format!("report {token} unheld 10100 -"));
         assert_eq!(wakes.load(Ordering::Relaxed), 1);
+    }
+
+    #[test]
+    fn a_withheld_permission_the_system_gives_is_not_held() {
+        let mut appops = AppOps {
+            shared: Arc::new(Shared::default()),
+        };
+        let token = "0123456789abcdef0123456789abcdef";
+        appops.resume(&[Resumed {
+            entry: Entry {
+                install_id: token.to_owned(),
+                ..sandboxed(10100)
+            },
+            packages: vec![],
+            items: camera_and_microphone(true),
+        }]);
+        let accounts = "android.permission.GET_ACCOUNTS_PRIVILEGED";
+        appops
+            .shared
+            .receive(&format!("report {token} unheld 10100 {accounts}"));
+        let mut status = Status::default();
+        appops.report(&mut status);
+        let held = &status.held_ops[&10100];
+        assert!(!held.contains(accounts));
+        assert!(held.contains("android.permission.READ_NETWORK_USAGE_HISTORY"));
+        assert!(held.contains("android:camera"));
     }
 
     #[test]

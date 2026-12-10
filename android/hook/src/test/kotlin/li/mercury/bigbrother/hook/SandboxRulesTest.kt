@@ -140,20 +140,6 @@ class SandboxRulesTest {
     }
 
     @Test
-    fun givenItemsOfAUid_whenListed_thenWithholdsThePermissionsOfEachItemOn() {
-        val adId = AD_ID_PERMISSION
-        val phone = "android.permission.READ_PRIVILEGED_PHONE_STATE"
-        val networkUse = "android.permission.READ_NETWORK_USAGE_HISTORY"
-        val accounts = "android.permission.GET_ACCOUNTS_PRIVILEGED"
-        val id = "0123456789abcdef"
-        assertEquals(setOf(adId, phone, networkUse), SandboxedUid(id).withheldPermissions)
-        assertEquals(setOf(adId, phone), SandboxedUid(id, hidesApps = false).withheldPermissions)
-        assertEquals(setOf(networkUse), SandboxedUid(id, ownAndroidId = false).withheldPermissions)
-        assertEquals(setOf(accounts), SandboxedUid(id, ownAndroidId = false, hidesApps = false, hidesAccounts = true).withheldPermissions)
-        assertEquals(emptySet(), SandboxedUid(id, ownAndroidId = false, hidesApps = false, isolatesStorage = true).withheldPermissions)
-    }
-
-    @Test
     fun givenEveryListOfTheCases_whenParsed_thenTheAppsTheDaemonListed() {
         val cases = protocolCases("sandbox-list.txt", types = setOf("line", "read", "bad"), keys = setOf("app"))
         for (case in cases.ofType("line") + cases.ofType("read") + cases.ofType("bad")) {
@@ -164,7 +150,8 @@ class SandboxRulesTest {
                     ownAndroidId = "device_ids" in parts,
                     hidesApps = "installed_apps" in parts,
                     isolatesStorage = "storage" in parts,
-                    hidesAccounts = "clipboard_accounts" in parts,
+                    // A permission has dots, an item none.
+                    withheldPermissions = parts.drop(2).filter { '.' in it }.toSet(),
                 )
             }
             assertEquals(apps, parseSandboxList(case.line), case.line)

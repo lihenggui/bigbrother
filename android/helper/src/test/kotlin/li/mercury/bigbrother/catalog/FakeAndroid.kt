@@ -89,6 +89,13 @@ internal class FakeAndroid(wifiScanSharesCoarseLocation: Boolean = true) :
     var permissionServiceAvailable = true
     var packageInfoAvailable = true
 
+    /**
+     * The permissions the system server hook answers the app it does not
+     * hold: its checks deny them, while the permission manager keeps them
+     * granted and the package info shows them so.
+     */
+    val hookWithholds = mutableSetOf<String>()
+
     /** A running copy with the same app ID, or `null` when the check fails. */
     var otherProfileRunning: Boolean? = false
 
@@ -208,7 +215,13 @@ internal class FakeAndroid(wifiScanSharesCoarseLocation: Boolean = true) :
         return RuntimePermissions.Requests(names, complete = !installed || packageInfoAvailable)
     }
 
-    override fun isGranted(uid: Int, permission: String): Boolean = installed && granted[permission] == true
+    override fun isGranted(uid: Int, permission: String): Boolean = installed && granted[permission] == true && permission !in hookWithholds
+
+    override fun grantedTo(uid: Int): Set<String>? = when {
+        !installed -> emptySet()
+        !packageInfoAvailable -> null
+        else -> granted.filterValues { it }.keys.toSet()
+    }
 
     override fun flags(pkg: String, permission: String, uid: Int): Int = permissionFlags[permission] ?: 0
 

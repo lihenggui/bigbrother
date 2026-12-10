@@ -32,6 +32,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class AppOpsGuardHandlerTest {
@@ -180,6 +181,58 @@ class AppOpsGuardHandlerTest {
         handler.checkAll()
 
         assertFalse(android.isGranted(FINE))
+    }
+
+    @Test
+    fun givenAWatchedPermissionTheSystemGrants_whenTheHookDeniesIt_thenItIsStillReportedUnheld() {
+        val accounts = "android.permission.GET_ACCOUNTS_PRIVILEGED"
+        val usage = "android.permission.READ_NETWORK_USAGE_HISTORY"
+        val android = FakeAndroid()
+        val handler = AppOpsGuardHandler(android, supervised = true)
+        handler.watch(AppOpsGuardProtocol.parseWatch("watch $accounts,$usage")!!)
+        android.pmGrant(accounts)
+        android.hookWithholds += accounts
+        handler.handle(AppOpsGuardProtocol.parseCommand("verify $UID android:camera=1")!!)
+        assertEquals("unheld $UID $accounts", android.printed.last { it.startsWith("unheld ") })
+
+        // The hook stopped: the app is given it again, and nothing changed.
+        android.hookWithholds.clear()
+        handler.checkAll()
+        assertEquals("unheld $UID $accounts", android.printed.last { it.startsWith("unheld ") })
+
+        android.pmRevoke(accounts)
+        handler.checkAll()
+        assertEquals("unheld $UID -", android.printed.last { it.startsWith("unheld ") })
+        // Only looked at, never changed.
+        assertEquals(0, android.revocations.getOrDefault(accounts, 0))
+    }
+
+    @Test
+    fun givenGrantsThatCannotBeRead_whenChecked_thenTheReadbackIsUnknown() {
+        val accounts = "android.permission.GET_ACCOUNTS_PRIVILEGED"
+        val android = FakeAndroid()
+        val handler = AppOpsGuardHandler(android, supervised = true)
+        handler.watch(AppOpsGuardProtocol.parseWatch("watch $accounts")!!)
+        handler.handle(AppOpsGuardProtocol.parseCommand("verify $UID android:camera=1")!!)
+        assertEquals("unheld $UID -", android.printed.last { it.startsWith("unheld ") })
+        android.printed.clear()
+
+        android.packageInfoAvailable = false
+        handler.checkAll()
+
+        assertEquals(listOf("checking $UID", "unknown-readback $UID"), android.printed)
+    }
+
+    @Test
+    fun givenAWatchLine_whenParsed_thenItsPermissionsOrNothingForAnotherLine() {
+        val adId = "com.google.android.gms.permission.AD_ID"
+        val phone = "android.permission.READ_PRIVILEGED_PHONE_STATE"
+        assertEquals(setOf(adId, phone), AppOpsGuardProtocol.parseWatch("watch $adId,$phone"))
+        assertEquals(emptySet(), AppOpsGuardProtocol.parseWatch("watch -"))
+        assertNull(AppOpsGuardProtocol.parseWatch("watch"))
+        assertNull(AppOpsGuardProtocol.parseWatch("watch $UID $phone"))
+        assertNull(AppOpsGuardProtocol.parseWatch("watch android:camera"))
+        assertNull(AppOpsGuardProtocol.parseWatch("watch $phone=1"))
     }
 
     @Test

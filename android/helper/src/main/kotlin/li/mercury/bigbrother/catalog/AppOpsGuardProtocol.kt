@@ -270,6 +270,20 @@ internal object AppOpsGuardProtocol {
 
     fun replyLine(request: Request, token: String, line: String): String = "reply ${request.number} $token $line"
 
+    /**
+     * The permissions on a `watch` line (`watch_line` in the daemon's
+     * `appops/protocol.rs`), or `null` if it is not one: every permission
+     * the system server hook withholds for an item, which a check reports
+     * unheld for a uid the system grants them.
+     */
+    fun parseWatch(line: String): Set<String>? {
+        val words = line.trim().split(' ', '\t').filter { it.isNotEmpty() }
+        if (words.size != 2 || words[0] != "watch") return null
+        if (words[1] == NONE) return emptySet()
+        val names = words[1].split(',')
+        return names.takeIf { it.all { name -> '.' in name && '=' !in name } }?.toSet()
+    }
+
     /** The command on [line], or `null` if it is not one. */
     fun parseCommand(line: String): Command? {
         val words = line.trim().split(' ', '\t').filter { it.isNotEmpty() }
