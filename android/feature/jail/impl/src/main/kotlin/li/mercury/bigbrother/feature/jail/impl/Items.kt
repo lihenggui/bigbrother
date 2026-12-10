@@ -219,7 +219,13 @@ internal fun notInEffect(item: SandboxItem, unmet: Set<SandboxPart>, hookHealth:
     else -> R.string.jail_not_in_effect_app_ops
 }
 
-private val HOOK_PARTS = setOf(SandboxPart.ANDROID_ID_HOOK, SandboxPart.APP_LIST_HOOK, SandboxPart.URI_GRANTS_HOOK, SandboxPart.AD_ID_HOOK)
+private val HOOK_PARTS = setOf(
+    SandboxPart.ANDROID_ID_HOOK,
+    SandboxPart.APP_LIST_HOOK,
+    SandboxPart.URI_GRANTS_HOOK,
+    SandboxPart.AD_ID_HOOK,
+    SandboxPart.PERMISSIONS_HOOK,
+)
 
 internal fun SandboxStatus.unmetHooks(): Set<SandboxPart> = (unmet(SandboxItem.DEVICE_IDS) + unmet(SandboxItem.INSTALLED_APPS) + unmet(SandboxItem.STORAGE)).intersect(HOOK_PARTS)
 

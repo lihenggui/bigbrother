@@ -140,6 +140,20 @@ class SandboxRulesTest {
     }
 
     @Test
+    fun givenItemsOfAUid_whenListed_thenWithholdsThePermissionsOfEachItemOn() {
+        val adId = AD_ID_PERMISSION
+        val phone = "android.permission.READ_PRIVILEGED_PHONE_STATE"
+        val networkUse = "android.permission.READ_NETWORK_USAGE_HISTORY"
+        val accounts = "android.permission.GET_ACCOUNTS_PRIVILEGED"
+        val id = "0123456789abcdef"
+        assertEquals(setOf(adId, phone, networkUse), SandboxedUid(id).withheldPermissions)
+        assertEquals(setOf(adId, phone), SandboxedUid(id, hidesApps = false).withheldPermissions)
+        assertEquals(setOf(networkUse), SandboxedUid(id, ownAndroidId = false).withheldPermissions)
+        assertEquals(setOf(accounts), SandboxedUid(id, ownAndroidId = false, hidesApps = false, hidesAccounts = true).withheldPermissions)
+        assertEquals(emptySet(), SandboxedUid(id, ownAndroidId = false, hidesApps = false, isolatesStorage = true).withheldPermissions)
+    }
+
+    @Test
     fun givenEveryListOfTheCases_whenParsed_thenTheAppsTheDaemonListed() {
         val cases = protocolCases("sandbox-list.txt", types = setOf("line", "read", "bad"), keys = setOf("app"))
         for (case in cases.ofType("line") + cases.ofType("read") + cases.ofType("bad")) {
@@ -150,6 +164,7 @@ class SandboxRulesTest {
                     ownAndroidId = "device_ids" in parts,
                     hidesApps = "installed_apps" in parts,
                     isolatesStorage = "storage" in parts,
+                    hidesAccounts = "clipboard_accounts" in parts,
                 )
             }
             assertEquals(apps, parseSandboxList(case.line), case.line)
@@ -161,7 +176,7 @@ class SandboxRulesTest {
         val cases = protocolCases(
             "sandbox-status.txt",
             types = setOf("line", "read"),
-            keys = setOf("android_id", "app_list", "uri_grants", "ad_id", "api", "list", "boot", "ack", "now"),
+            keys = setOf("android_id", "app_list", "uri_grants", "ad_id", "permissions", "api", "list", "boot", "ack", "now"),
         )
         for (case in cases.ofType("line")) {
             val text = sandboxStatusText(
@@ -169,6 +184,7 @@ class SandboxRulesTest {
                 appList = writtenState(case.line, "app_list"),
                 uriGrants = writtenState(case.line, "uri_grants"),
                 adId = writtenState(case.line, "ad_id"),
+                permissions = writtenState(case.line, "permissions"),
                 api = case.get("api")!!.toInt(),
                 listReadable = case.get("list") == "1",
                 bootId = case.get("boot")!!,

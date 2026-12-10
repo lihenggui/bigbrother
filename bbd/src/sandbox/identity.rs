@@ -27,11 +27,11 @@
 //!
 //! - The list, written here: one `<uid> <android id>` line per sandboxed
 //!   app the hook answers for, and an `items <uid> <item>[,<item>]` line
-//!   naming the hook's items that are on for it (`device_ids`,
-//!   `installed_apps`, `storage`), but for an app that has the first two
-//!   and not storage: a uid without the line has those. The hook reads the
-//!   list again when it changes, so an app enters and leaves the sandbox
-//!   without a restart of the system.
+//!   naming the hook's items that are on for it ([`HOOKED`](super::items::HOOKED)), but for an
+//!   app that has `device_ids` and `installed_apps` and no other: a uid
+//!   without the line has those. The hook reads the list again when it
+//!   changes, so an app enters and leaves the sandbox without a restart of
+//!   the system.
 //! - The status, written by the hook when system_server starts: which of
 //!   its hooks are in place, and the boot it wrote that in.
 //!
@@ -53,12 +53,7 @@ use super::answers::{HookHealth, HookState};
 use super::{
     Effect, Entry, Global, HookStatus, Resumed, Snapshot, Status, items::Settings, items_of,
 };
-use crate::{
-    dir::Dir,
-    proc::boot_id,
-    sandbox_item::{Item, Mode},
-    sync::read,
-};
+use crate::{dir::Dir, proc::boot_id, sandbox_item::Item, sync::read};
 
 /// Keep in sync with `SandboxHook.kt`.
 const LIST: &str = "/data/system/big_brother_sandbox";
@@ -87,28 +82,26 @@ struct Listed {
     package: String,
     install_id: String,
     android_id: String,
-    /// Whether the hook gives it its ANDROID_ID.
-    own_id: bool,
-    /// Whether the hook hides the installed apps from it.
-    hides_apps: bool,
-    /// Whether the hook holds it to the file grants of the moment.
-    storage: bool,
+    /// The items the hook carries out for it, in the order of
+    /// [`HOOKED`](super::items::HOOKED).
+    items: Vec<Item>,
 }
 
 /// What the list says of `entry`, to which `items` apply; `None` if the
 /// hook has nothing to do for it.
 fn listed(entry: &Entry, items: &Settings) -> Option<Listed> {
-    let (own_id, hides_apps) = items.hooked();
-    let storage = items.mode(Item::Storage) != Mode::Off;
-    (own_id || hides_apps || storage).then(|| Listed {
+    let items = items.hooked();
+    (!items.is_empty()).then(|| Listed {
         package: entry.package.clone(),
         install_id: entry.install_id.clone(),
         android_id: entry.android_id.clone(),
-        own_id,
-        hides_apps,
-        storage,
+        items,
     })
 }
+
+/// The items of a uid the list has no `items` line for: those there were
+/// before storage, and what a hook from then still reads it as.
+const UNNAMED: [Item; 2] = [Item::DeviceIds, Item::InstalledApps];
 
 impl Identity {
     /// The list for the sandboxed apps in `snapshot`, to which `global`
@@ -276,17 +269,8 @@ fn list_text(apps: &BTreeMap<u32, Listed>) -> String {
     let mut text = String::new();
     for (uid, listed) in apps {
         text.push_str(&format!("{uid} {}\n", listed.android_id));
-        // Without the line, both of the items there were before storage:
-        // what a hook from then still reads it as.
-        if !(listed.own_id && listed.hides_apps) || listed.storage {
-            let items: Vec<&str> = [
-                (listed.own_id, "device_ids"),
-                (listed.hides_apps, "installed_apps"),
-                (listed.storage, "storage"),
-            ]
-            .into_iter()
-            .filter_map(|(on, item)| on.then_some(item))
-            .collect();
+        if listed.items != UNNAMED {
+            let items: Vec<&str> = listed.items.iter().map(|item| item.name()).collect();
             text.push_str(&format!("items {uid} {}\n", items.join(",")));
         }
     }
@@ -391,9 +375,14 @@ fn parse_status(text: &str, boot_id: &str, acknowledged: bool) -> HookStatus {
             Some("working") => HookState::Working,
             Some("degraded") => HookState::Degraded,
             Some(_) => HookState::Incompatible,
-            // A current legacy writer has loaded the scope, even if its hook did not attach.
-            None if value(key) == Some("1") => HookState::Working,
-            None => HookState::Incompatible,
+            None => match value(key) {
+                // A current legacy writer has loaded the scope, even if its hook did not attach.
+                Some("1") => HookState::Working,
+                Some(_) => HookState::Incompatible,
+                // The hook loaded at boot is older than the part, as after an
+                // update: a restart loads one that has it.
+                None => return HookState::NotLoaded,
+            },
         };
         if installed == HookState::Working && !ready {
             HookState::Degraded
@@ -406,6 +395,7 @@ fn parse_status(text: &str, boot_id: &str, acknowledged: bool) -> HookStatus {
         app_list_hook: state("app_list"),
         uri_grants_hook: state("uri_grants"),
         ad_id_hook: state("ad_id"),
+        permissions_hook: state("permissions"),
     }
     .into()
 }
@@ -430,6 +420,7 @@ impl Identity {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{sandbox::items::HOOKED, sandbox_item::Mode};
 
     fn entry(uid: u32, android_id: &str) -> Entry {
         Entry {
@@ -472,8 +463,8 @@ mod tests {
         identity.enable(&mut second, &[], &all).unwrap();
         assert_eq!(
             list(),
-            "10100 00000000000000bb\nitems 10100 device_ids,installed_apps,storage\n\
-             1010100 00000000000000aa\nitems 1010100 device_ids,installed_apps,storage\n"
+            "10100 00000000000000bb\nitems 10100 device_ids,installed_apps,storage,clipboard_accounts\n\
+             1010100 00000000000000aa\nitems 1010100 device_ids,installed_apps,storage,clipboard_accounts\n"
         );
         let mode = fs::metadata(dir.join("list")).unwrap().permissions().mode();
         assert_eq!(mode & 0o777, 0o644);
@@ -481,7 +472,7 @@ mod tests {
         identity.disable(&mut second, &[], &all).unwrap();
         assert_eq!(
             list(),
-            "1010100 00000000000000aa\nitems 1010100 device_ids,installed_apps,storage\n"
+            "1010100 00000000000000aa\nitems 1010100 device_ids,installed_apps,storage,clipboard_accounts\n"
         );
         identity.resume(&[]);
         assert!(!dir.join("list").exists());
@@ -504,6 +495,7 @@ mod tests {
         let with = |pairs: &[(Item, Mode)]| {
             let mut own = Settings::default();
             own.set(Item::Storage, Some(Mode::Off)).unwrap();
+            own.set(Item::ClipboardAccounts, Some(Mode::Off)).unwrap();
             for (item, mode) in pairs {
                 own.set(*item, Some(*mode)).unwrap();
             }
@@ -536,7 +528,7 @@ mod tests {
         // As the daemon starts, the apps it loaded are listed as their
         // settings over the global ones say, also by a write that comes
         // before they are taken up again (a uid taken out first).
-        app.settings = "device_ids=off,storage=off".into();
+        app.settings = "device_ids=off,storage=off,clipboard_accounts=off".into();
         let snapshot = Snapshot::default();
         snapshot.write().unwrap().insert(app.uid, app.clone());
         let global = Global::default();
@@ -627,14 +619,15 @@ mod tests {
                     let mut parts = app.split('/');
                     let uid = parts.next().unwrap().parse().unwrap();
                     let android_id = parts.next().unwrap().to_string();
-                    let items: Vec<&str> = parts.collect();
+                    let named: Vec<&str> = parts.collect();
                     let listed = Listed {
                         package: String::new(),
                         install_id: String::new(),
                         android_id,
-                        own_id: items.contains(&"device_ids"),
-                        hides_apps: items.contains(&"installed_apps"),
-                        storage: items.contains(&"storage"),
+                        items: HOOKED
+                            .into_iter()
+                            .filter(|item| named.contains(&item.name()))
+                            .collect(),
                     };
                     (uid, listed)
                 })
@@ -665,6 +658,7 @@ mod tests {
                     app_list_hook: expected("app_list"),
                     uri_grants_hook: expected("uri_grants"),
                     ad_id_hook: expected("ad_id"),
+                    permissions_hook: expected("permissions"),
                 }
                 .into(),
                 "{:?}",

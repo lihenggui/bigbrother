@@ -237,6 +237,7 @@ fn print_status(out: &mut impl std::io::Write, status: &Status) -> std::io::Resu
     writeln!(out, "App list hook:     {}", on(status.hook.app_list))?;
     writeln!(out, "File grants hook:  {}", on(status.hook.uri_grants))?;
     writeln!(out, "Ad ID hook:        {}", on(status.hook.ad_id))?;
+    writeln!(out, "Permission hook:   {}", on(status.hook.permissions))?;
     writeln!(out, "Starts admitted:   {}", status.admitted)?;
     writeln!(out, "Starts failed:     {}", status.failed)?;
     writeln!(out, "New apps held:     {}", on(status.new_apps_held))?;

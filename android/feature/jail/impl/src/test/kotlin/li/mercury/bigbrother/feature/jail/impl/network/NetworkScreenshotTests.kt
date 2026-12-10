@@ -164,6 +164,7 @@ class NetworkScreenshotTests {
                         appListHook = true,
                         uriGrantsHook = true,
                         adIdHook = true,
+                        permissionsHook = true,
                         network = false,
                     ),
                     isolated = 3,

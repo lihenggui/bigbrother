@@ -568,13 +568,20 @@ if [[ "$(status_field android_id)" == true ]]; then
 else
     skip "the Android ID: the hook is not in place"
 fi
-if [[ "$(status_field ad_id)" == true ]]; then
+# Play services asks the permission manager whether an app that targets
+# Android 13 or later, as the canary does, holds the advertising ID's
+# permission.
+if [[ "$(status_field permissions)" == true ]]; then
     check_if "$ad_id" "$NO_REAL_AD_ID" "the advertising ID is withheld ($(seen "$inside" ad_id))" \
         [ "$(seen "$inside" ad_id)" = "$NO_AD_ID" ]
+else
+    skip "the advertising ID: the hook is not in place"
+fi
+if [[ "$(status_field ad_id)" == true ]]; then
     check_if "$ad_services" "$NO_AD_SERVICES" "Android's advertising ID service is not found ($(seen "$inside" ad_services))" \
         [ "$(seen "$inside" ad_services)" = not_bound ]
 else
-    skip "the advertising ID: the hook is not in place"
+    skip "Android's advertising ID service: the hook is not in place"
 fi
 if [[ "$(status_field app_list)" == true ]]; then
     check "no other installed app is visible ($(seen "$inside" apps))" \
@@ -626,7 +633,7 @@ if [[ "$(status_field android_id)" == true ]]; then
     check "only device_ids' app ops are ignored${not_held:+ (not held:$not_held)}${changed:+ (changed:$changed)}" \
         [ -z "$not_held$changed" ]
     check "the Android ID is the sandbox's" [ "$(seen "$only_id" android_id)" = "$want" ]
-    if [[ "$(status_field ad_id)" == true ]]; then
+    if [[ "$(status_field permissions)" == true ]]; then
         check_if "$ad_id" "$NO_REAL_AD_ID" "the advertising ID is withheld" [ "$(seen "$only_id" ad_id)" = "$NO_AD_ID" ]
     fi
     pids="$(adb shell pidof "$PACKAGE" | tr -d '\r')"

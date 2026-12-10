@@ -66,8 +66,9 @@ not modified.
   connection recording mounts the daemon's DNS relay socket there instead.
 - **System Framework hook (optional)**: When the **System Framework** scope is
   enabled in LSPosed, the hook intercepts `ANDROID_ID` lookups, installed-app
-  visibility checks, advertising ID and vendor OAID checks, and persisted
-  system file-picker URI grants inside `system_server`.
+  visibility checks, advertising ID and vendor OAID checks, privileged
+  permission checks for isolated apps, and persisted system file-picker URI
+  grants inside `system_server`.
 
 See [docs/how-it-works.md](docs/how-it-works.md) and
 [docs/sandbox.md](docs/sandbox.md) for implementation details.
@@ -151,9 +152,15 @@ See [docs/how-it-works.md](docs/how-it-works.md) and
   recording started, `SensorDirectChannel` reads, and Binder calls made during
   the brief early-boot window before method numbers resolve are not recorded.
 - **Jail boundaries**:
-  - `ANDROID_ID`, advertising IDs, installed app visibility, and restricting
-    persisted system file-picker grants require the LSPosed **System
-    Framework** scope.
+  - `ANDROID_ID`, advertising IDs, installed app visibility, privileged
+    permissions, and restricting persisted system file-picker grants require
+    the LSPosed **System Framework** scope.
+  - Isolated apps are denied `READ_PRIVILEGED_PHONE_STATE`,
+    `READ_NETWORK_USAGE_HISTORY`, and `GET_ACCOUNTS_PRIVILEGED` with the Jail
+    item each bypasses. Access a system service grants without a permission
+    remains: carrier privileges, device or profile ownership, and accounts
+    whose authenticator shares the app's signing certificate or made them
+    visible to the app.
   - Isolated processes (`isolatedProcess`, WebView renderers) run under their
     own UIDs and do not receive sandbox mounts; Android denies them shared
     storage and personal data, while `/proc/cpuinfo` remains the device's.

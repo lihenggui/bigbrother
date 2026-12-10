@@ -10,8 +10,8 @@
 # bad     the hook finds no sandboxed app in the file
 #
 # The meaning has one word per sandboxed uid:
-# app=<uid>/<android id>[/device_ids][/installed_apps][/storage], naming
-# the hook's items that are on for it.
+# app=<uid>/<android id>[/device_ids][/installed_apps][/storage]
+# [/clipboard_accounts], naming the hook's items that are on for it.
 
 line	10100 00000000000000aa\n	app=10100/00000000000000aa/device_ids/installed_apps
 line	10100 00000000000000aa\nitems 10100 device_ids\n	app=10100/00000000000000aa/device_ids
@@ -21,6 +21,9 @@ line	10205 0123456789abcdef\nitems 10205 installed_apps\n10206 fedcba9876543210\
 line	10100 00000000000000aa\nitems 10100 device_ids,installed_apps,storage\n	app=10100/00000000000000aa/device_ids/installed_apps/storage
 line	10100 00000000000000aa\nitems 10100 storage\n	app=10100/00000000000000aa/storage
 line	10100 00000000000000aa\nitems 10100 device_ids,storage\n	app=10100/00000000000000aa/device_ids/storage
+line	10100 00000000000000aa\nitems 10100 device_ids,installed_apps,clipboard_accounts\n	app=10100/00000000000000aa/device_ids/installed_apps/clipboard_accounts
+line	10100 00000000000000aa\nitems 10100 clipboard_accounts\n	app=10100/00000000000000aa/clipboard_accounts
+line	10100 00000000000000aa\nitems 10100 device_ids,installed_apps,storage,clipboard_accounts\n	app=10100/00000000000000aa/device_ids/installed_apps/storage/clipboard_accounts
 # Nothing sandboxed: the daemon removes the file, and an empty one says the same.
 line
 

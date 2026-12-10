@@ -71,7 +71,7 @@ enum class SandboxItem(val id: String) {
 
             CPU_INFO -> setOf(SandboxPart.MOUNTS)
 
-            DEVICE_IDS -> setOf(SandboxPart.APP_OPS, SandboxPart.ANDROID_ID_HOOK, SandboxPart.AD_ID_HOOK)
+            DEVICE_IDS -> setOf(SandboxPart.APP_OPS, SandboxPart.ANDROID_ID_HOOK, SandboxPart.AD_ID_HOOK, SandboxPart.PERMISSIONS_HOOK)
 
             INSTALLED_APPS -> setOf(SandboxPart.APP_OPS, SandboxPart.APP_LIST_HOOK)
 
@@ -163,8 +163,17 @@ enum class SandboxPart(val id: String) {
      */
     URI_GRANTS_HOOK("uri_grants_hook"),
 
-    /** The LSPosed hook in system_server, withholding the advertising ID. */
+    /**
+     * The LSPosed hook in system_server, keeping from the app the services
+     * and providers that give advertising and device identifiers.
+     */
     AD_ID_HOOK("ad_id_hook"),
+
+    /**
+     * The LSPosed hook in system_server, answering that the app does not
+     * hold the permissions its items withhold, such as the advertising ID's.
+     */
+    PERMISSIONS_HOOK("permissions_hook"),
 
     /** The kernel's packet filter, refusing the app's connections. */
     PACKET_FILTER("packet_filter"),
@@ -270,8 +279,10 @@ data class SandboxStatus(
     val appListHook: Boolean,
     /** The hook holds apps to the file grants of the moment. */
     val uriGrantsHook: Boolean,
-    /** The hook withholds the advertising ID. */
+    /** The hook keeps the identifier services and providers from apps. */
     val adIdHook: Boolean,
+    /** The hook answers that apps do not hold the permissions their items withhold. */
+    val permissionsHook: Boolean,
     /** Newly installed apps not isolated yet, with isolating new apps on. */
     val newAppsPending: Int = 0,
     /** Whether those are kept from starting until they are isolated. */
@@ -310,6 +321,8 @@ data class SandboxStatus(
             SandboxPart.URI_GRANTS_HOOK -> !uriGrantsHook
 
             SandboxPart.AD_ID_HOOK -> !adIdHook
+
+            SandboxPart.PERMISSIONS_HOOK -> !permissionsHook
 
             SandboxPart.PACKET_FILTER -> !network
 

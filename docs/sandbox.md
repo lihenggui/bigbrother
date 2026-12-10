@@ -64,8 +64,8 @@ them), a hook, or the packet filter. While the helper checks an app after
 restarting, `appops_checking` marks its Android restrictions as pending
 readback. When readback fails or expires, Jail reports that the Android
 restriction could not be verified. An item is in effect only with all its parts: the device
-identifiers, for one, need the ANDROID_ID and advertising ID hooks and the
-phone-state app ops.
+identifiers, for one, need the ANDROID_ID, advertising ID and permission
+hooks and the phone-state app ops.
 
 The sandbox applies to a uid. Packages that share a uid are sandboxed
 together, and `enable` names them. The sandbox stays with a verified
@@ -546,6 +546,27 @@ changes. Play services gives an app that targets an earlier Android its
 ID without asking: to such an app, the hook makes Play services'
 advertising ID service as if it were not there.
 
+Some permissions give an app what the sandbox keeps from it whatever its
+app ops. They are privileged, held by apps that came with the system. For
+an app with the item on, the hook answers in the same checks that it does
+not hold them:
+
+| Item | Permission | What a service gives for it |
+| --- | --- | --- |
+| `device_ids` | `READ_PRIVILEGED_PHONE_STATE` | The phone's identifiers, its number, the SIM cards' details |
+| `installed_apps` | `READ_NETWORK_USAGE_HISTORY` | The network use of every app |
+| `clipboard_accounts` | `GET_ACCOUNTS_PRIVILEGED` | The accounts of every app |
+
+The service then decides as for any app without the permission, by the
+app's other permissions and their app ops; the daemon holds those of the
+item to ignored. Where it throws when nothing gives access, as the phone
+does for its identifiers to an app that targets Android 10 or later, it
+throws in the app. What a service
+gives for reasons other than these permissions stays: the phone state to
+an app the SIM card grants carrier privileges, the identifiers to a device
+or profile owner, and the accounts whose authenticator is signed as the
+app is or made them visible to it.
+
 The other services that give advertising and device identifiers are not
 there for an app with `device_ids` on either: binding one fails
 (`ActiveServices.bindServiceLocked` returns as for a service not found,
@@ -576,10 +597,10 @@ grants count again once `storage` is off or the app leaves the sandbox; none
 is removed. Going by when a grant was persisted would not do: the app can
 persist one again at any time.
 
-The daemon lists the uids with `device_ids`, `installed_apps` or `storage`
-on in `/data/system/big_brother_sandbox`, with an `items` line naming them
-unless a uid has the first two and not `storage`; the hook reads the list
-again when it changes, so no restart is needed. The
+The daemon lists the uids with `device_ids`, `installed_apps`, `storage` or
+`clipboard_accounts` on in `/data/system/big_brother_sandbox`, with an
+`items` line naming them unless a uid has the first two and no other; the
+hook reads the list again when it changes, so no restart is needed. The
 hook checks and pins installation directories on a worker, then publishes
 the validated list as one snapshot. Framework calls keep using the last verified snapshot while the worker
 rechecks ownership. An event during a reload schedules another pass.
@@ -642,6 +663,21 @@ file goes through the system's file picker, driven with `uiautomator`:
 ```sh
 (cd android && ./gradlew :canary:assembleDebug)
 ./scripts/check-sandbox.sh              # add --stress 200 for cold starts
+```
+
+`scripts/check-privileged.sh` checks the permissions the hook withholds
+from apps that came with the system. For each, it takes an app that holds
+it, preferring one the user starts and with a uid of its own, puts it in
+the sandbox with only the item that withholds it on, and asks the
+permission manager by package, by uid and through the activity manager.
+An app the user put in the sandbox is left alone, as is a part of the
+system that always runs, and one that was in the sandbox before gets its
+own settings back. Run it on a test device: an app that was never in the
+sandbox enters with the global settings for a moment, and every package of
+a shared uid enters with it:
+
+```sh
+./scripts/check-privileged.sh
 ```
 
 `scripts/check-survival.sh` installs both canaries for Android user 0 on a

@@ -98,7 +98,7 @@ class JailScreenScreenshotTests {
     @Test
     fun givenHookNotActive_whenShown_thenSaysWhatIsNotInEffect() {
         composeTestRule.captureForDevice("phone", DefaultTestDevices.PHONE.spec, "JailHookMissing") {
-            Jail(isolatedApps(), SandboxStatus(gate = true, appOps = true, androidIdHook = false, appListHook = false, uriGrantsHook = false, adIdHook = false, hookHealth = HOOKS_NOT_LOADED))
+            Jail(isolatedApps(), SandboxStatus(gate = true, appOps = true, androidIdHook = false, appListHook = false, uriGrantsHook = false, adIdHook = false, permissionsHook = false, hookHealth = HOOKS_NOT_LOADED))
         }
     }
 
@@ -634,14 +634,21 @@ class JailScreenScreenshotTests {
             appListHook = true,
             uriGrantsHook = true,
             adIdHook = true,
+            permissionsHook = true,
             network = true,
             netRecord = true,
             dnsNames = true,
             traffic = true,
         )
-        val HOOKS_NOT_LOADED = setOf(SandboxPart.ANDROID_ID_HOOK, SandboxPart.APP_LIST_HOOK, SandboxPart.URI_GRANTS_HOOK, SandboxPart.AD_ID_HOOK)
+        val HOOKS_NOT_LOADED = setOf(
+            SandboxPart.ANDROID_ID_HOOK,
+            SandboxPart.APP_LIST_HOOK,
+            SandboxPart.URI_GRANTS_HOOK,
+            SandboxPart.AD_ID_HOOK,
+            SandboxPart.PERMISSIONS_HOOK,
+        )
             .associateWith { SandboxHookState.NOT_LOADED }
-        val NOTHING_IN_PLACE = SandboxStatus(gate = false, appOps = false, androidIdHook = false, appListHook = false, uriGrantsHook = false, adIdHook = false, hookHealth = HOOKS_NOT_LOADED)
+        val NOTHING_IN_PLACE = SandboxStatus(gate = false, appOps = false, androidIdHook = false, appListHook = false, uriGrantsHook = false, adIdHook = false, permissionsHook = false, hookHealth = HOOKS_NOT_LOADED)
 
         /** An Android user other than the one the app runs as: a work profile. */
         const val OTHER_USER = 10

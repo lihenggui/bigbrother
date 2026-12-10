@@ -29,6 +29,20 @@ use serde::{Deserialize, Serialize};
 
 use crate::sandbox_item::{Item, Mode};
 
+/// The items the system server hook carries out, in the order the
+/// sandbox list names them: the device identifiers (the app's own
+/// ANDROID_ID, and none of the services, providers and permissions that
+/// give identifiers), the installed apps (none but itself and the system's,
+/// and no permission that reads the network use of every app), storage (no
+/// file grant but those of the moment) and the clipboard and accounts (no
+/// permission that sees the accounts of every app).
+pub const HOOKED: [Item; 4] = [
+    Item::DeviceIds,
+    Item::InstalledApps,
+    Item::Storage,
+    Item::ClipboardAccounts,
+];
+
 /// The mode an app op is held to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OpMode {
@@ -228,6 +242,7 @@ pub enum Part {
     AppListHook,
     UriGrantsHook,
     AdIdHook,
+    PermissionsHook,
     PacketFilter,
     DnsNames,
     Recording,
@@ -247,6 +262,7 @@ impl Part {
             Part::AppListHook => "app_list_hook",
             Part::UriGrantsHook => "uri_grants_hook",
             Part::AdIdHook => "ad_id_hook",
+            Part::PermissionsHook => "permissions_hook",
             Part::PacketFilter => "packet_filter",
             Part::DnsNames => "dns_names",
             Part::Recording => "recording",
@@ -263,6 +279,7 @@ pub struct InPlace {
     pub app_list_hook: bool,
     pub uri_grants_hook: bool,
     pub ad_id_hook: bool,
+    pub permissions_hook: bool,
     pub packet_filter: bool,
     pub network_dns: bool,
     pub recording: bool,
@@ -398,13 +415,13 @@ impl Settings {
         }
     }
 
-    /// Whether the system server hook answers for the app: with its own
-    /// ANDROID_ID, and with no installed app but itself and the system's.
-    pub fn hooked(&self) -> (bool, bool) {
-        (
-            self.mode(Item::DeviceIds) != Mode::Off,
-            self.mode(Item::InstalledApps) != Mode::Off,
-        )
+    /// The items the system server hook carries out for the app, in the
+    /// order of [`HOOKED`].
+    pub fn hooked(&self) -> Vec<Item> {
+        HOOKED
+            .into_iter()
+            .filter(|&item| self.mode(item) != Mode::Off)
+            .collect()
     }
 
     /// The app ops to hold the app to, and the mode of each: ignored for
@@ -488,6 +505,9 @@ impl Settings {
             }
             if item == Item::DeviceIds && !parts.ad_id_hook {
                 missing.push(Part::AdIdHook);
+            }
+            if item == Item::DeviceIds && !parts.permissions_hook {
+                missing.push(Part::PermissionsHook);
             }
             if item == Item::InstalledApps && !parts.app_list_hook {
                 missing.push(Part::AppListHook);
@@ -648,6 +668,7 @@ mod tests {
             app_list_hook: true,
             uri_grants_hook: true,
             ad_id_hook: true,
+            permissions_hook: true,
             packet_filter: true,
             network_dns: true,
             recording: true,
@@ -671,7 +692,12 @@ mod tests {
         assert_eq!(unmet[&Item::CpuInfo], [Part::Mounts]);
         assert_eq!(
             unmet[&Item::DeviceIds],
-            [Part::AppOps, Part::AndroidIdHook, Part::AdIdHook]
+            [
+                Part::AppOps,
+                Part::AndroidIdHook,
+                Part::AdIdHook,
+                Part::PermissionsHook
+            ]
         );
         assert_eq!(
             unmet[&Item::InstalledApps],
@@ -721,6 +747,7 @@ mod tests {
             app_list_hook: true,
             uri_grants_hook: true,
             ad_id_hook: true,
+            permissions_hook: true,
             packet_filter: true,
             network_dns: true,
             recording: true,
@@ -767,10 +794,25 @@ mod tests {
         let applies = off.over(&Settings::all_on());
         assert!(!applies.any_on());
         assert!(!applies.mounts().any());
-        assert_eq!(applies.hooked(), (false, false));
+        assert!(applies.hooked().is_empty());
         assert!(applies.op_targets().is_empty());
         assert!(applies.taken_permissions().is_empty());
         assert!(!applies.network_refused());
+    }
+
+    #[test]
+    fn the_hook_carries_out_its_items_that_are_on_in_list_order() {
+        let mut own = Settings::default();
+        for item in Item::ALL {
+            own.set(item, Some(Mode::Off)).unwrap();
+        }
+        own.set(Item::ClipboardAccounts, Some(Mode::On)).unwrap();
+        own.set(Item::DeviceIds, Some(Mode::On)).unwrap();
+        assert_eq!(
+            own.over(&Settings::all_on()).hooked(),
+            [Item::DeviceIds, Item::ClipboardAccounts]
+        );
+        assert_eq!(Settings::all_on().hooked(), HOOKED);
     }
 
     #[test]
