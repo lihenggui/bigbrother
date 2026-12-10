@@ -65,6 +65,7 @@ import java.net.Socket
 import java.util.concurrent.CancellationException
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ExecutionException
+import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import kotlin.concurrent.thread
@@ -320,7 +321,7 @@ class MainActivity : Activity() {
         probe("listen to the cell towers") {
             val towers = CellTowers()
             try {
-                telephony.registerTelephonyCallback(mainExecutor, towers)
+                telephony.registerTelephonyCallback(DROP_CALLBACKS, towers)
             } finally {
                 telephony.unregisterTelephonyCallback(towers)
             }
@@ -329,7 +330,7 @@ class MainActivity : Activity() {
         // check-canary counts on both having been made.
         view("signal_listened") {
             val signal = Signal()
-            telephony.registerTelephonyCallback(mainExecutor, signal)
+            telephony.registerTelephonyCallback(DROP_CALLBACKS, signal)
             telephony.unregisterTelephonyCallback(signal)
             true
         }
@@ -389,5 +390,13 @@ class MainActivity : Activity() {
 
         /** How long the sensors stay on: a known length for the recorded sessions. */
         const val SENSORS_ON_MS = 10_000L
+
+        /**
+         * Runs none of the telephony callbacks: the probes make the calls and
+         * need no answer. Android calls them with null though it declares
+         * them non-null, as Android 13 does for the cell towers, and Kotlin's
+         * check of the parameter would end the canary on the main thread.
+         */
+        val DROP_CALLBACKS = Executor { }
     }
 }
