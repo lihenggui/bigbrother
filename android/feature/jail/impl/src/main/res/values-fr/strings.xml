@@ -90,6 +90,7 @@
     <string name="jail_hook_unavailable">Restrictions de « Cadre du sous-système » indisponibles</string>
     <string name="jail_hook_incompatible">Non pris en charge sur cette version Android</string>
     <string name="jail_hook_degraded">Les restrictions ne fonctionnent plus. Redémarrez l’appareil.</string>
+    <string name="jail_not_in_effect_until_restart">Prendra effet au redémarrage de l’appareil</string>
     <string name="jail_hook_status_unknown">L’état des restrictions de « Cadre du sous-système » est inconnu.</string>
     <string name="jail_not_in_effect_mounts">Sans effet : l’isolement du stockage ne fonctionne pas</string>
     <string name="jail_mount_start_failed">Le démarrage de l’application n’a pas pu être suspendu.</string>

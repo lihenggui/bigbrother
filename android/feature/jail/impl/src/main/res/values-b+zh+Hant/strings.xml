@@ -80,6 +80,7 @@
     <string name="jail_hook_unavailable">無法套用「系統框架」限制</string>
     <string name="jail_hook_incompatible">目前 Android 版本不支援此限制</string>
     <string name="jail_hook_degraded">限制已停止生效。請重新啟動裝置。</string>
+    <string name="jail_not_in_effect_until_restart">重新啟動裝置後生效</string>
     <string name="jail_hook_status_unknown">「系統框架」限制的狀態未知。</string>
     <string name="jail_not_in_effect_mounts">未生效：儲存空間隔離未執行</string>
     <string name="jail_mount_start_failed">無法在啟動時暫緩執行應用程式。</string>

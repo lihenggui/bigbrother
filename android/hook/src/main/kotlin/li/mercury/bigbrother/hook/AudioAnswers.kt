@@ -130,7 +130,7 @@ internal class AudioAnswers(
  * the `audioserver_permissions` flag), until AudioService builds those again.
  */
 @SuppressLint("PrivateApi")
-internal class Audioserver(private val classLoader: ClassLoader) {
+internal class Audioserver(private val classLoader: ClassLoader, private val onPurged: () -> Unit) {
     /** AudioService's provider of those uids: from 15 QPR2, null with the flag off. */
     private val provider: Field? by lazy {
         runCatching { Class.forName(AUDIO_SERVICE, false, classLoader).getDeclaredField("mPermissionProvider").apply { isAccessible = true } }.getOrNull()
@@ -160,7 +160,10 @@ internal class Audioserver(private val classLoader: ClassLoader) {
         // A check answered before the hook took the list can be cached just after the first.
         if (!purge(policy)) return false
         Thread.sleep(PURGE_AGAIN_MS)
-        return purge(policy)
+        if (!purge(policy)) return false
+        // It forgot every answer it kept, the dumps' too.
+        onPurged()
+        return true
     }
 
     private fun service(name: String): IBinder? = HiddenApiBypass.invoke(Class.forName("android.os.ServiceManager"), null, "checkService", name) as IBinder?

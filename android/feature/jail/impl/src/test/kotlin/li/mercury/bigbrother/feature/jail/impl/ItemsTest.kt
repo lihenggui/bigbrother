@@ -55,6 +55,15 @@ class ItemsTest {
     }
 
     @Test
+    fun givenAnAnswerAServiceKeeps_whenAnItemIsUnavailable_thenItTakesEffectAfterARestart() {
+        val unmet = setOf(SandboxPart.ANSWER_KEPT)
+        assertEquals(R.string.jail_not_in_effect_until_restart, notInEffect(SandboxItem.SCREEN_CONTENT, unmet, emptyMap()))
+        // A hook that is not there says more.
+        val health = mapOf(SandboxPart.PERMISSIONS_HOOK to SandboxHookState.DEGRADED)
+        assertEquals(R.string.jail_hook_degraded, notInEffect(SandboxItem.SCREEN_CONTENT, unmet + health.keys, health))
+    }
+
+    @Test
     fun givenMissingAndDegradedHooks_whenAnItemNeedsBoth_thenShowsDegradation() {
         val health = mapOf(
             SandboxPart.ANDROID_ID_HOOK to SandboxHookState.NOT_LOADED,

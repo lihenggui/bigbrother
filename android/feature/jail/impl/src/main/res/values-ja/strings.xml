@@ -80,6 +80,7 @@
     <string name="jail_hook_unavailable">「システムフレームワーク」の制限は利用できません</string>
     <string name="jail_hook_incompatible">このAndroidバージョンではサポートされていません</string>
     <string name="jail_hook_degraded">制限が機能しなくなりました。デバイスを再起動してください。</string>
+    <string name="jail_not_in_effect_until_restart">デバイスの再起動後に適用されます</string>
     <string name="jail_hook_status_unknown">「システムフレームワーク」の制限の状態は不明です。</string>
     <string name="jail_not_in_effect_mounts">未適用：ストレージの隔離は動作していません</string>
     <string name="jail_mount_start_failed">アプリの起動を保留できませんでした。</string>

@@ -130,6 +130,8 @@
     <string name="jail_hook_incompatible">Not supported on this Android version</string>
     <!-- Security: Isolation provided by the framework hook became unavailable. -->
     <string name="jail_hook_degraded">Stopped working. Restart the device.</string>
+    <!-- Security: A system service keeps an earlier answer, which the app may use until the device restarts. -->
+    <string name="jail_not_in_effect_until_restart">Takes effect after the device restarts</string>
     <!-- Security: The state of the framework restrictions cannot be verified. -->
     <string name="jail_hook_status_unknown">The status of the System Framework restrictions is unknown.</string>
     <!-- Security: An enabled storage restriction is not running. -->

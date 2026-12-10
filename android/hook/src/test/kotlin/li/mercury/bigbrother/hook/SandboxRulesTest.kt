@@ -163,7 +163,7 @@ class SandboxRulesTest {
         val cases = protocolCases(
             "sandbox-status.txt",
             types = setOf("line", "read"),
-            keys = setOf("android_id", "app_list", "uri_grants", "ad_id", "permissions", "api", "list", "audio_answers", "projection", "groups", "boot", "ack", "now"),
+            keys = setOf("android_id", "app_list", "uri_grants", "ad_id", "permissions", "api", "list", "audio_answers", "projection", "groups", "kept_answers", "kept", "boot", "ack", "now"),
         )
         for (case in cases.ofType("line")) {
             val text = sandboxStatusText(
@@ -177,13 +177,27 @@ class SandboxRulesTest {
                 audioAnswers = "audio_answers=1" in case.line.lineSequence(),
                 projection = "projection=1" in case.line.lineSequence(),
                 groups = "groups=1" in case.line.lineSequence(),
+                keptAnswers = "kept_answers=1" in case.line.lineSequence(),
+                kept = case.get("kept")?.split(';')?.map(::keptAnswer).orEmpty(),
                 bootId = case.get("boot")!!,
             )
             assertEquals(case.line, text)
         }
     }
 
+    private fun keptAnswer(line: String): KeptAnswer {
+        val (uid, permission, pid, start) = line.split(' ')
+        return KeptAnswer(uid.toInt(), permission, pid.toInt(), start.toLong())
+    }
+
     private fun writtenState(text: String, key: String): HookState = HookState.entries.single { "${key}_health=${it.id}" in text.lineSequence() }
+
+    @Test
+    fun givenNativePermissionChecks_whenMatched_thenOnlyThePermissionPidAndUidShape() {
+        assertTrue(isNativePermissionCheck(HookSignature("boolean", listOf("java.lang.String", "int", "int"))))
+        assertFalse(isNativePermissionCheck(HookSignature("int", listOf("java.lang.String", "int", "int"))))
+        assertFalse(isNativePermissionCheck(HookSignature("boolean", listOf("java.lang.String", "int"))))
+    }
 
     @Test
     fun givenGroupComputations_whenMatched_thenOnlyTheShapeOfAndroid12To16() {

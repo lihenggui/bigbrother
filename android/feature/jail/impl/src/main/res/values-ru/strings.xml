@@ -95,6 +95,7 @@
     <string name="jail_hook_unavailable">Ограничения для области «Системный фреймворк» недоступны</string>
     <string name="jail_hook_incompatible">Не поддерживается в этой версии Android</string>
     <string name="jail_hook_degraded">Ограничения перестали действовать. Перезагрузите устройство.</string>
+    <string name="jail_not_in_effect_until_restart">Вступит в силу после перезагрузки устройства</string>
     <string name="jail_hook_status_unknown">Состояние ограничений для области «Системный фреймворк» неизвестно.</string>
     <string name="jail_not_in_effect_mounts">Не действует: изоляция хранилища не работает</string>
     <string name="jail_mount_start_failed">Не удалось задержать запуск приложения.</string>
