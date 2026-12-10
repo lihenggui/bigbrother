@@ -16,7 +16,6 @@
 
 package li.mercury.bigbrother.catalog
 
-import android.os.RemoteException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
@@ -123,9 +122,9 @@ internal class ScreenWatcher(
                 refresh(kind)
                 pending.remove(kind)
             } catch (e: Exception) {
-                failed(kind, e, retry = kind in registered || e is ServiceUnavailable || e is RemoteException)
+                failed(kind, e)
             } catch (e: LinkageError) {
-                failed(kind, e, retry = false)
+                failed(kind, e)
             }
         }
         val next = elapsed() + RETRY_MS
@@ -155,7 +154,7 @@ internal class ScreenWatcher(
             ScreenChange.Revalidate -> revalidate()
 
             is ScreenChange.Unread -> {
-                failed(change.kind, change.failure, retry = true)
+                failed(change.kind, change.failure)
                 recover(change.kind)
             }
 
@@ -176,9 +175,9 @@ internal class ScreenWatcher(
                 val grants = inForce.keys.filter { it.kind == ScreenKind.GRANT }
                 for (key in grants) readGrant(key.id)
             } catch (e: Exception) {
-                failed(ScreenKind.GRANT, e, retry = true)
+                failed(ScreenKind.GRANT, e)
             } catch (e: LinkageError) {
-                failed(ScreenKind.GRANT, e, retry = false)
+                failed(ScreenKind.GRANT, e)
             }
         }
         for (kind in registered) {
@@ -202,10 +201,10 @@ internal class ScreenWatcher(
         try {
             readGrant(change.uid, change.at)
         } catch (e: Exception) {
-            failed(ScreenKind.GRANT, e, retry = true)
+            failed(ScreenKind.GRANT, e)
             recover(ScreenKind.GRANT)
         } catch (e: LinkageError) {
-            failed(ScreenKind.GRANT, e, retry = false)
+            failed(ScreenKind.GRANT, e)
         }
     }
 
@@ -215,9 +214,9 @@ internal class ScreenWatcher(
             refresh(kind)
             pending.remove(kind)
         } catch (e: Exception) {
-            failed(kind, e, retry = true)
+            failed(kind, e)
         } catch (e: LinkageError) {
-            failed(kind, e, retry = false)
+            failed(kind, e)
         }
     }
 
@@ -248,8 +247,14 @@ internal class ScreenWatcher(
         changed = true
     }
 
-    private fun failed(kind: ScreenKind, e: Throwable, retry: Boolean) {
-        val permanent = !retry || e is ReflectiveOperationException || e is LinkageError || e is SecurityException
+    /**
+     * Early in boot a service can be up but fail calls that need another
+     * one, such as the display service needing the package manager: any
+     * failure is tried again, unless it shows that this Android lacks the
+     * interface or refuses the helper.
+     */
+    private fun failed(kind: ScreenKind, e: Throwable) {
+        val permanent = e is ReflectiveOperationException || e is LinkageError || e is SecurityException
         if (warned.add(kind to permanent)) System.err.println("screen ${kind.wireName}: ${describeFailure(e)}")
         if (watching.remove(kind)) changed = true
         if (permanent) {

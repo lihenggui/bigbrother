@@ -33,6 +33,7 @@ class ScreenWatcherTest {
         var afterRegister: (ScreenKind) -> Unit = {}
         var grantReads = 0
         val missing = mutableSetOf<ScreenKind>()
+        val failing = mutableSetOf<ScreenKind>()
         val unsupported = mutableSetOf<ScreenKind>()
         val registrations = mutableListOf<ScreenKind>()
         private val callbacks = mutableMapOf<ScreenKind, (ScreenChange) -> Unit>()
@@ -41,6 +42,8 @@ class ScreenWatcherTest {
         override fun register(kind: ScreenKind, now: () -> Long, emit: (ScreenChange) -> Unit) {
             registrations.add(kind)
             if (kind in missing) throw ServiceUnavailable()
+            // How the display service answers before the package manager is up.
+            if (kind in failing) throw NullPointerException()
             if (kind in unsupported) throw NoSuchMethodException()
             callbacks[kind] = emit
             this.now = now
@@ -266,6 +269,18 @@ class ScreenWatcherTest {
         watcher.processNext()
         assertEquals(listOf("screen\twatching\tcapture,display,grant"), polled())
         assertEquals(listOf(CAPTURE, DISPLAY, GRANT, CAPTURE), system.registrations)
+    }
+
+    @Test
+    fun givenServiceFailingDuringBoot_whenStartupRetryIsDue_thenItIsRegisteredAgain() {
+        system.failing.add(DISPLAY)
+        watcher.start()
+        assertEquals(listOf("screen\twatching\tcapture,grant"), polled())
+        system.failing.clear()
+        time += 30_000
+        watcher.processNext()
+        assertEquals(listOf("screen\twatching\tcapture,display,grant"), polled())
+        assertEquals(listOf(CAPTURE, DISPLAY, GRANT, DISPLAY), system.registrations)
     }
 
     @Test
