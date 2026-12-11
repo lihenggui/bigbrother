@@ -21,11 +21,12 @@ data class UserData(
     /** The period the overview and the app list cover. */
     val timeRange: TimeRange = TimeRange.DAY,
     /**
-     * Whether apps that are part of the system image are listed. Off by
-     * default: system components read shared storage routinely and would
-     * dominate every list.
+     * Whether apps that are part of the system image are listed. On by
+     * default, so that nothing an app on the device did is left out; the
+     * setting hides them, as system components read shared storage
+     * routinely.
      */
-    val showSystemApps: Boolean = false,
+    val showSystemApps: Boolean = true,
     /** Whether colors follow the wallpaper rather than the app's own scheme. */
     val useDynamicColor: Boolean = true,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,

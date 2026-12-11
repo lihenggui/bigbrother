@@ -19,7 +19,7 @@
     <string name="sort_recent">Letzter Zugriff</string>
     <string name="sort_name">Name</string>
     <string name="show_system_apps">System-Apps anzeigen</string>
-    <string name="only_system_apps">Datensätze sind nur für standardmäßig ausgeblendete Apps vorhanden</string>
+    <string name="only_system_apps">Datensätze sind nur für ausgeblendete System-Apps vorhanden</string>
     <plurals name="list_group_read_files">
         <item quantity="one">Dateizugriffe · %d App</item>
         <item quantity="other">Dateizugriffe · %d Apps</item>

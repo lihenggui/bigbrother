@@ -85,7 +85,7 @@ class AddAppsViewModelTest {
         val viewModel = AddAppsViewModel(
             installedAppRepository = repository,
             sandboxRepository = sandboxRepository,
-            getAppVisibility = GetAppVisibilityUseCase(TestUserDataRepository(), OWN_PACKAGE),
+            getAppVisibility = GetAppVisibilityUseCase(TestUserDataRepository(UserData(showSystemApps = false)), OWN_PACKAGE),
             savedStateHandle = SavedStateHandle(),
             defaultDispatcher = mainDispatcherRule.testDispatcher,
         )

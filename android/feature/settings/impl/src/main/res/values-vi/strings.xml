@@ -43,7 +43,7 @@
     <string name="lsposed_title">Mô-đun LSPosed</string>
     <string name="lsposed_summary">Bật Big Brother trong LSPosed để ghi lại các lượt truy cập vào thư viện phương tiện, danh bạ, tin nhắn và lịch.</string>
     <string name="setting_system_apps">Hiển thị ứng dụng hệ thống</string>
-    <string name="setting_system_apps_summary">Bị ẩn theo mặc định, cùng với các quy trình biệt lập không được truy tìm đến ứng dụng: đọc dữ liệu là một phần trong cách hoạt động của các thành phần hệ thống.</string>
+    <string name="setting_system_apps_summary">Bao gồm các quy trình biệt lập không được truy tìm đến ứng dụng. Đọc dữ liệu là một phần trong cách hoạt động của các thành phần hệ thống.</string>
     <string name="theme">chủ đề</string>
     <string name="theme_system">Theo hệ thống</string>
     <string name="theme_light">Sáng</string>

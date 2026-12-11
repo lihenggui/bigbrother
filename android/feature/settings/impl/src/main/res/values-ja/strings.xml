@@ -43,7 +43,7 @@
     <string name="lsposed_title">LSPosedモジュール</string>
     <string name="lsposed_summary">メディアライブラリ、連絡先、メッセージ、カレンダーへのアクセスを記録するには、LSPosedでBig Brotherを有効にしてください。</string>
     <string name="setting_system_apps">システムアプリを表示</string>
-    <string name="setting_system_apps_summary">システムアプリとアプリを特定できない分離プロセスはデフォルトで非表示です。データの読み取りはシステムの動作の一部です。</string>
+    <string name="setting_system_apps_summary">アプリを特定できない分離プロセスも含みます。データの読み取りはシステムの動作の一部です。</string>
     <string name="theme">テーマ</string>
     <string name="theme_system">システム設定に合わせる</string>
     <string name="theme_light">ライト</string>

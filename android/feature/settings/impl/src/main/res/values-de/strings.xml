@@ -43,7 +43,7 @@
     <string name="lsposed_title">LSPosed-Modul</string>
     <string name="lsposed_summary">Aktivieren Sie Big Brother in LSPosed, um den Zugriff auf die Medienbibliothek, Kontakte, Nachrichten und den Kalender aufzuzeichnen.</string>
     <string name="setting_system_apps">System-Apps anzeigen</string>
-    <string name="setting_system_apps_summary">System-Apps und nicht zugeordnete isolierte Prozesse sind standardmäßig ausgeblendet. Der Zugriff auf Daten gehört zum Betrieb von Systemkomponenten.</string>
+    <string name="setting_system_apps_summary">Auch nicht zugeordnete isolierte Prozesse. Der Zugriff auf Daten gehört zum Betrieb von Systemkomponenten.</string>
     <string name="theme">Thema</string>
     <string name="theme_system">Systemstandard</string>
     <string name="theme_light">Hell</string>

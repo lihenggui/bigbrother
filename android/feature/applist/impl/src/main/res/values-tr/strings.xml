@@ -19,7 +19,7 @@
     <string name="sort_recent">Son erişim</string>
     <string name="sort_name">İsim</string>
     <string name="show_system_apps">Sistem uygulamalarını göster</string>
-    <string name="only_system_apps">Kayıtlar yalnızca varsayılan olarak gizlenen uygulamalar için mevcuttur</string>
+    <string name="only_system_apps">Kayıtlar yalnızca gizlenen sistem uygulamaları için mevcuttur</string>
     <plurals name="list_group_read_files">
         <item quantity="one">Dosyaları oku · %d uygulama</item>
         <item quantity="other">Dosyaları okuma · %d uygulama</item>

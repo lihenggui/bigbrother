@@ -19,7 +19,7 @@
     <string name="sort_recent">最終アクセス</string>
     <string name="sort_name">名前</string>
     <string name="show_system_apps">システムアプリを表示</string>
-    <string name="only_system_apps">記録があるのはデフォルトで非表示のアプリのみです</string>
+    <string name="only_system_apps">記録があるのは非表示のシステムアプリのみです</string>
     <plurals name="list_group_read_files">
         <item quantity="other">ファイルの読み取り · %dつのアプリ</item>
     </plurals>

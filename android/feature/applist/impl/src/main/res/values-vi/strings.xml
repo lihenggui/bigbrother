@@ -19,7 +19,7 @@
     <string name="sort_recent">Lần truy cập cuối cùng</string>
     <string name="sort_name">Tên</string>
     <string name="show_system_apps">Hiển thị ứng dụng hệ thống</string>
-    <string name="only_system_apps">Bản ghi chỉ tồn tại đối với các ứng dụng bị ẩn theo mặc định</string>
+    <string name="only_system_apps">Bản ghi chỉ tồn tại đối với các ứng dụng hệ thống bị ẩn</string>
     <plurals name="list_group_read_files">
         <item quantity="other">Đọc tệp · %d ứng dụng</item>
     </plurals>

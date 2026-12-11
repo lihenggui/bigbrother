@@ -43,7 +43,7 @@
     <string name="lsposed_title">Модуль LSPosed</string>
     <string name="lsposed_summary">Включите Big Brother в LSPosed, чтобы записывать доступ к медиатеке, контактам, сообщениям и календарю.</string>
     <string name="setting_system_apps">Показать системные приложения</string>
-    <string name="setting_system_apps_summary">По умолчанию скрыто, а также изолированные процессы, не привязанные к приложению: чтение данных является частью работы компонентов системы.</string>
+    <string name="setting_system_apps_summary">Включая изолированные процессы, не привязанные к приложению. Чтение данных является частью работы компонентов системы.</string>
     <string name="theme">Тема</string>
     <string name="theme_system">Как в системе</string>
     <string name="theme_light">Светлая</string>

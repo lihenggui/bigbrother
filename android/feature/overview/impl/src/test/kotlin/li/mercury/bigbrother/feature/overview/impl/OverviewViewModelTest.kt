@@ -39,6 +39,7 @@ import li.mercury.bigbrother.core.model.Category
 import li.mercury.bigbrother.core.model.LoadFailure
 import li.mercury.bigbrother.core.model.RecordingPause
 import li.mercury.bigbrother.core.model.TimeRange
+import li.mercury.bigbrother.core.model.UserData
 import li.mercury.bigbrother.core.testing.MainDispatcherRule
 import li.mercury.bigbrother.core.testing.repository.TestAccessRepository
 import li.mercury.bigbrother.core.testing.repository.TestAppInfoRepository
@@ -71,7 +72,7 @@ class OverviewViewModelTest {
         ),
     )
     private val moduleRepository = TestModuleRepository()
-    private val userDataRepository = TestUserDataRepository()
+    private val userDataRepository = TestUserDataRepository(UserData(showSystemApps = false))
 
     // One per process, shared by every overview opened in a test.
     private val recordingAutoStart = RecordingAutoStart(moduleRepository)

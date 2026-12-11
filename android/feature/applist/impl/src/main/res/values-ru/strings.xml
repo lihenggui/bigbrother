@@ -19,7 +19,7 @@
     <string name="sort_recent">Последний доступ</string>
     <string name="sort_name">Имя</string>
     <string name="show_system_apps">Показать системные приложения</string>
-    <string name="only_system_apps">Записи существуют только для приложений, скрытых по умолчанию</string>
+    <string name="only_system_apps">Записи существуют только для скрытых системных приложений</string>
     <plurals name="list_group_read_files">
         <item quantity="one">Чтение файлов · %d приложение</item>
         <item quantity="few">Чтение файлов · %d приложения</item>

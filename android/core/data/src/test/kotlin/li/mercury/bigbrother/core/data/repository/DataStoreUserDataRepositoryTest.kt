@@ -31,6 +31,7 @@ import org.junit.rules.TemporaryFolder
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class DataStoreUserDataRepositoryTest {
     @get:Rule
@@ -44,15 +45,22 @@ class DataStoreUserDataRepositoryTest {
     }
 
     @Test
+    fun givenNothingSaved_whenRead_thenSystemAppsAreShown() = runTest {
+        val repository = repository(File(directory.root, "settings.preferences_pb"), backgroundScope)
+
+        assertTrue(repository.userData.first().showSystemApps)
+    }
+
+    @Test
     fun givenSettingsWrites_whenStoreReopens_thenAllPreferencesPersist() = runTest {
         val file = File(directory.root, "settings.preferences_pb")
         val firstStore = Job(backgroundScope.coroutineContext[Job])
         val repository = repository(file, CoroutineScope(backgroundScope.coroutineContext + firstStore))
         repository.setTimeRange(TimeRange.ALL)
-        repository.setShowSystemApps(true)
+        repository.setShowSystemApps(false)
         repository.setUseDynamicColor(false)
         repository.setThemeMode(ThemeMode.DARK)
-        val saved = UserData(timeRange = TimeRange.ALL, showSystemApps = true, useDynamicColor = false, themeMode = ThemeMode.DARK)
+        val saved = UserData(timeRange = TimeRange.ALL, showSystemApps = false, useDynamicColor = false, themeMode = ThemeMode.DARK)
         assertEquals(saved, repository.userData.first())
         firstStore.cancelAndJoin()
 

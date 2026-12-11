@@ -25,6 +25,7 @@ import li.mercury.bigbrother.core.domain.GetAppVisibilityUseCase
 import li.mercury.bigbrother.core.model.AppIconSource
 import li.mercury.bigbrother.core.model.AppInfo
 import li.mercury.bigbrother.core.model.TimelinePage
+import li.mercury.bigbrother.core.model.UserData
 import li.mercury.bigbrother.core.testing.MainDispatcherRule
 import li.mercury.bigbrother.core.testing.data.testTimelineEntry
 import li.mercury.bigbrother.core.testing.repository.TestAccessRepository
@@ -50,7 +51,7 @@ class TimelineViewModelTest {
         )
         val systemInfo = AppInfo("System", AppIconSource(system.packageName, system.uid, lastUpdateTime = 0), isSystem = true)
         val info = TestAppInfoRepository(mapOf(system.packageName to systemInfo))
-        val settings = TestUserDataRepository()
+        val settings = TestUserDataRepository(UserData(showSystemApps = false))
         val viewModel = TimelineViewModel(access, info, GetAppVisibilityUseCase(settings, OWN_PACKAGE), mainDispatcherRule.testDispatcher)
 
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }

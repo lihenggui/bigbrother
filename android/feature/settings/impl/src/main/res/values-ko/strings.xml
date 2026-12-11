@@ -43,7 +43,7 @@
     <string name="lsposed_title">LSPosed 모듈</string>
     <string name="lsposed_summary">미디어 라이브러리, 연락처, 메시지 및 달력에 대한 액세스를 기록하려면 LSPosed에서 Big Brother를 활성화하세요.</string>
     <string name="setting_system_apps">시스템 앱 표시</string>
-    <string name="setting_system_apps_summary">앱으로 추적되지 않는 격리된 프로세스와 함께 기본적으로 숨겨집니다. 데이터 읽기는 시스템 구성 요소가 작동하는 방식의 일부입니다.</string>
+    <string name="setting_system_apps_summary">앱으로 추적되지 않는 격리된 프로세스도 포함합니다. 데이터 읽기는 시스템 구성 요소가 작동하는 방식의 일부입니다.</string>
     <string name="theme">테마</string>
     <string name="theme_system">시스템 설정 사용</string>
     <string name="theme_light">라이트</string>
