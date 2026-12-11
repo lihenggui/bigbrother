@@ -27,7 +27,7 @@
         <item quantity="other">Mais %d apps procuraram arquivos sem lê-los</item>
     </plurals>
     <string name="more_count">+%d</string>
-    <string name="other_categories">Outras permissões confidenciais</string>
+    <string name="other_categories">Outros dados</string>
     <plurals name="category_count">
         <item quantity="one">%d tipo</item>
         <item quantity="many">%d tipos</item>

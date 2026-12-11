@@ -22,7 +22,7 @@
         <item quantity="other">另有 %d 個應用程式查找檔案，但未讀取</item>
     </plurals>
     <string name="more_count">+%d</string>
-    <string name="other_categories">其他敏感權限</string>
+    <string name="other_categories">其他資料</string>
     <plurals name="category_count">
         <item quantity="other">%d 類</item>
     </plurals>

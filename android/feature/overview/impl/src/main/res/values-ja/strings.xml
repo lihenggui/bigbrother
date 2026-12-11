@@ -22,7 +22,7 @@
         <item quantity="other">ほか%d個のアプリがファイルを探しましたが、読み取ってはいません</item>
     </plurals>
     <string name="more_count">+%d</string>
-    <string name="other_categories">その他の機密性の高い権限</string>
+    <string name="other_categories">その他のデータ</string>
     <plurals name="category_count">
         <item quantity="other">%d種類</item>
     </plurals>

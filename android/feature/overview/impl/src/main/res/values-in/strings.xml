@@ -22,7 +22,7 @@
         <item quantity="other">%d aplikasi lainnya mencari file tanpa membacanya</item>
     </plurals>
     <string name="more_count">+%d</string>
-    <string name="other_categories">Izin sensitif lainnya</string>
+    <string name="other_categories">Data lainnya</string>
     <plurals name="category_count">
         <item quantity="other">%d jenis</item>
     </plurals>

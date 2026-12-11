@@ -22,7 +22,7 @@
         <item quantity="other">Thêm %d ứng dụng tìm kiếm tệp mà không đọc chúng</item>
     </plurals>
     <string name="more_count">+%d</string>
-    <string name="other_categories">Các quyền nhạy cảm khác</string>
+    <string name="other_categories">Dữ liệu khác</string>
     <plurals name="category_count">
         <item quantity="other">%d loại</item>
     </plurals>

@@ -28,7 +28,7 @@
     <!-- Apps beyond those whose icons are shown. -->
     <string name="more_count">+%d</string>
     <!-- Heading for types of access other than those shown on the main cards. -->
-    <string name="other_categories">Other sensitive permissions</string>
+    <string name="other_categories">Other data</string>
     <plurals name="category_count">
         <item quantity="one">%d kind</item>
         <item quantity="other">%d kinds</item>

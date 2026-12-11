@@ -22,7 +22,7 @@
         <item quantity="other">%d개의 추가 앱이 파일을 읽지 않고 파일을 찾았습니다</item>
     </plurals>
     <string name="more_count">+%d</string>
-    <string name="other_categories">기타 민감한 권한</string>
+    <string name="other_categories">기타 데이터</string>
     <plurals name="category_count">
         <item quantity="other">%d종</item>
     </plurals>
