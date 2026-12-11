@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,11 +37,13 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import li.mercury.bigbrother.core.designsystem.component.ShapedIcon
 import li.mercury.bigbrother.core.model.AppSummary
 import li.mercury.bigbrother.core.model.PathMatch
 import li.mercury.bigbrother.core.ui.AppListItem
+import li.mercury.bigbrother.core.ui.BadgedAppIcon
 import li.mercury.bigbrother.core.ui.ContentKind
 import li.mercury.bigbrother.core.ui.DataCategory
 import li.mercury.bigbrother.core.ui.FadeThrough
@@ -48,8 +51,15 @@ import li.mercury.bigbrother.core.ui.LoadFailureMessage
 import li.mercury.bigbrother.core.ui.SectionHeader
 import li.mercury.bigbrother.core.ui.VOLUME_ROOT
 import li.mercury.bigbrother.core.ui.animatedRow
+import li.mercury.bigbrother.core.ui.appDisplayName
+import li.mercury.bigbrother.core.ui.appLabelArgument
+import li.mercury.bigbrother.core.ui.appNameWithUser
 import li.mercury.bigbrother.core.ui.categoriesSummary
 import li.mercury.bigbrother.core.ui.dataCategories
+import li.mercury.bigbrother.core.ui.isolateLtr
+import li.mercury.bigbrother.core.ui.ltrContent
+import li.mercury.bigbrother.core.ui.otherUser
+import li.mercury.bigbrother.core.ui.rawTextSemantics
 import li.mercury.bigbrother.core.ui.shortTime
 import li.mercury.bigbrother.core.ui.topicIcon
 import li.mercury.bigbrother.core.ui.topicTitle
@@ -161,26 +171,40 @@ private fun ResultList(results: SearchUiState, onResultClick: (SearchDestination
 
 private fun PathMatch.toAppSummary() = AppSummary(uid, packageName, emptyMap(), access.lastSeen)
 
-/** A path: its name, then where it is and which app touched it. */
+/**
+ * A path: its name, then which app touched it and the folder it is in. The
+ * name leads because results for one app differ only in it.
+ */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun FileResult(match: PathMatch, results: SearchUiState, index: Int, count: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val app = match.toAppSummary()
+    val info = results.appInfo[match.packageName]
+    val appName = appDisplayName(app, info)
+    // Below the storage volume, the path says where the file is in terms a file manager uses.
     val path = match.access.path
-    AppListItem(
-        app = app,
-        info = results.appInfo[match.packageName],
-        // Below the storage volume, the path says where the file is in terms
-        // a file manager uses.
-        supporting = listOf(path.replaceFirst(VOLUME_ROOT, "").removePrefix("/").ifEmpty { path }),
-        supportingIsTechnical = true,
-        trailing = shortTime(match.access.lastSeen),
-        index = index,
-        count = count,
-        badge = DataCategory.FILES.icon,
+    val relative = path.replaceFirst(VOLUME_ROOT, "").removePrefix("/")
+    val name = relative.substringAfterLast('/').ifEmpty { path }
+    val folder = relative.substringBeforeLast('/', missingDelimiterValue = "")
+    // Inside a line, a package name standing in for the label keeps its own direction.
+    val shownApp = app.otherUser?.let { appNameWithUser(appName, it, app.packageName) } ?: appLabelArgument(appName, app.packageName)
+    val supporting = listOf(shownApp, folder.takeIf { it.isNotEmpty() }?.let(::isolateLtr))
+        .filterNotNull()
+        .joinToString(stringResource(UiR.string.dot_separator))
+    ListItem(
         onClick = onClick,
         modifier = modifier,
-    )
+        shapes = ListItemDefaults.segmentedShapes(index, count),
+        colors = ListItemDefaults.segmentedColors(),
+        leadingContent = { BadgedAppIcon(app, info, appName, badge = DataCategory.FILES.icon) },
+        supportingContent = {
+            Text(supporting, modifier = Modifier.rawTextSemantics(supporting), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        },
+        trailingContent = { Text(shortTime(match.access.lastSeen), style = MaterialTheme.typography.labelMedium) },
+    ) {
+        // Long camera file names differ at the end, so the middle gives way.
+        Text(name, maxLines = 1, overflow = TextOverflow.MiddleEllipsis, style = LocalTextStyle.current.ltrContent())
+    }
 }
 
 /** A kind of data and how many apps accessed it; opens the page of its category. */

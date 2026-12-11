@@ -76,7 +76,7 @@ fun AppListItem(
     supportingIsTechnical: Boolean = false,
 ) {
     val name = appDisplayName(app, info)
-    val otherUser = app.userId.takeUnless { it == 0 || app.isUnattributedIsolated }
+    val otherUser = app.otherUser
     val displayName = appNameWithUser(name, otherUser, app.packageName)
     ListItem(
         selected = selected && LocalShowsDetailBesideList.current,
@@ -122,6 +122,10 @@ private fun OneLine(text: String, style: TextStyle) {
     Text(text, modifier = Modifier.rawTextSemantics(text), maxLines = 1, overflow = TextOverflow.Ellipsis, style = style)
 }
 
+/** The Android user an app runs as when that is not the main one; an isolated process's name already gives its uid. */
+val AppSummary.otherUser: Int?
+    get() = userId.takeUnless { it == 0 || isUnattributedIsolated }
+
 /**
  * The name to list an app under. The same app can run as several Android
  * users (clones, work profile); without the user their rows would look the
@@ -141,7 +145,7 @@ fun BadgedAppIcon(
 ) {
     Box(modifier) {
         AppIcon(info, name, size = 40.dp)
-        val corner = badge ?: Icons.Filled.Work.takeIf { app.userId != 0 && !app.isUnattributedIsolated }
+        val corner = badge ?: Icons.Filled.Work.takeIf { app.otherUser != null }
         if (corner != null) {
             val isUser = badge == null
             Box(
