@@ -35,6 +35,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import li.mercury.bigbrother.core.common.dispatchers.BigBrotherDispatchers.DEFAULT
 import li.mercury.bigbrother.core.common.dispatchers.Dispatcher
 import li.mercury.bigbrother.core.data.RecordsException
@@ -85,7 +86,7 @@ class TimelineViewModel @Inject constructor(
         }
         combine(load, getAppVisibility()) { state, visibility ->
             state.copy(entries = state.entries?.let { visibility.visibleEntries(it, state.appInfo) })
-        }.collect { send(it) }
+        }.flowOn(defaultDispatcher).collect { send(it) }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TimelineUiState())
 
     internal fun present(filters: Flow<TimelineFilter>, zone: ZoneId): Flow<TimelinePresentation> = combine(uiState, filters) { state, filter -> state.present(filter, zone) }
@@ -116,19 +117,22 @@ class TimelineViewModel @Inject constructor(
         load.update { it.copy(refreshing = first, loadingMore = !first, loadMoreFailure = it.loadMoreFailure.takeIf { first }) }
         try {
             val page = accessRepository.getTimeline(TimeRange.ALL, before = request.before, limit = PAGE_SIZE)
-            val info = appInfoFor(page.entries)
-            currentCoroutineContext().ensureActive()
-            if (first) loadedAt = SystemClock.elapsedRealtime()
-            completed = request
-            load.update {
-                it.copy(
-                    entries = if (first) page.entries else it.entries.orEmpty() + page.entries,
+            val previous = load.value
+            val next = withContext(defaultDispatcher) {
+                val info = appInfoFor(page.entries)
+                previous.copy(
+                    entries = if (first) page.entries else previous.entries.orEmpty() + page.entries,
                     nextBefore = page.nextBefore,
-                    appInfo = if (first) info else it.appInfo + info,
-                    failure = if (first) null else it.failure,
+                    appInfo = if (first) info else previous.appInfo + info,
+                    failure = if (first) null else previous.failure,
                     loadMoreFailure = null,
                 )
             }
+            // Only the latest request can publish pages or advance the cursor.
+            currentCoroutineContext().ensureActive()
+            if (first) loadedAt = SystemClock.elapsedRealtime()
+            completed = request
+            load.value = next
         } catch (e: RecordsException) {
             currentCoroutineContext().ensureActive()
             completed = request
@@ -143,7 +147,7 @@ class TimelineViewModel @Inject constructor(
 
     private data class PageRequest(val version: Long = 0, val before: Long? = null)
 
-    private suspend fun appInfoFor(entries: List<TimelineEntry>): Map<String, AppInfo> = appInfoRepository.getAppInfo(entries.map { it.packageName }.filter { it.isNotEmpty() }.toSet())
+    private suspend fun appInfoFor(entries: List<TimelineEntry>): Map<String, AppInfo> = appInfoRepository.getAppInfo(entries.asSequence().map { it.packageName }.filter { it.isNotEmpty() }.toSet())
 
     private companion object {
         /** Entries after which a page ends; the daemon finishes the day it is in. */

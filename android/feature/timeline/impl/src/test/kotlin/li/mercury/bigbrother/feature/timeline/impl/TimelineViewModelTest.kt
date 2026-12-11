@@ -16,14 +16,17 @@
 
 package li.mercury.bigbrother.feature.timeline.impl
 
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import li.mercury.bigbrother.core.domain.GetAppVisibilityUseCase
 import li.mercury.bigbrother.core.model.AppIconSource
 import li.mercury.bigbrother.core.model.AppInfo
+import li.mercury.bigbrother.core.model.TimelineEntry
 import li.mercury.bigbrother.core.model.TimelinePage
 import li.mercury.bigbrother.core.model.UserData
 import li.mercury.bigbrother.core.testing.MainDispatcherRule
@@ -32,6 +35,7 @@ import li.mercury.bigbrother.core.testing.repository.TestAccessRepository
 import li.mercury.bigbrother.core.testing.repository.TestAppInfoRepository
 import li.mercury.bigbrother.core.testing.repository.TestUserDataRepository
 import org.junit.Rule
+import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -39,6 +43,40 @@ import kotlin.test.assertEquals
 class TimelineViewModelTest {
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
+
+    @Test
+    fun givenTimelinePage_whenResolvingAppsAndFiltering_thenTraversesEntriesOnWorker() = runTest {
+        val worker = StandardTestDispatcher(testScheduler)
+        var onWorker = false
+        val dispatcher = object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) {
+                worker.dispatch(context) {
+                    onWorker = true
+                    try {
+                        block.run()
+                    } finally {
+                        onWorker = false
+                    }
+                }
+            }
+        }
+        val entry = testTimelineEntry(7200L, uid = 10003, packageName = "com.example.user")
+        val traversals = mutableListOf<Boolean>()
+        val entries = object : AbstractList<TimelineEntry>() {
+            override val size = 1
+            override fun get(index: Int): TimelineEntry {
+                traversals.add(onWorker)
+                return entry
+            }
+        }
+        val access = TestAccessRepository(timelinePages = mapOf(null to TimelinePage(entries, null)))
+        val visibility = GetAppVisibilityUseCase(TestUserDataRepository(), OWN_PACKAGE)
+        val viewModel = TimelineViewModel(access, TestAppInfoRepository(emptyMap()), visibility, dispatcher)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+        advanceUntilIdle()
+        assertEquals(listOf(entry), viewModel.uiState.value.entries)
+        assertEquals(setOf(true), traversals.toSet())
+    }
 
     @Test
     fun givenHiddenFirstPage_whenLoadingMoreAndShowingSystemApps_thenKeepsCursorAndReusesBothPages() = runTest {
