@@ -149,7 +149,7 @@ fn truncated_file_paths_are_unresolved() {
         magic: PROC_SUPER_MAGIC,
         dev: 0,
         mode: libc::S_IFREG | 0o444,
-        in_syscall: 0,
+        call: bb_common::CallId::new(0),
         truncated: 1,
         data_len: components.len() as u32,
     };
@@ -184,7 +184,11 @@ fn exec_arguments_are_recorded_with_the_syscall_result() {
     fixture.event(&event);
     assert_eq!(fixture.tracer.counters.kept, 0);
     fixture.event(&ResultEvent {
-        hdr: header(EV_RESULT),
+        hdr: EventHeader {
+            kind: EV_RESULT,
+            ..event.hdr
+        },
+        call: bb_common::CallId::new(event.hdr.boot_ns()),
         ret: 0,
     });
 
@@ -223,7 +227,11 @@ fn process_events_ignore_the_callers_own_uid() {
     };
     fixture.event(&event);
     fixture.event(&ResultEvent {
-        hdr: header(EV_RESULT),
+        hdr: EventHeader {
+            kind: EV_RESULT,
+            ..event.hdr
+        },
+        call: bb_common::CallId::new(event.hdr.boot_ns()),
         ret: -libc::EPERM,
     });
 

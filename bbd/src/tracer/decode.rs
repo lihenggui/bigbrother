@@ -62,20 +62,27 @@ impl Tracer {
             mode: access_mode(ev.flags, ev.mode),
             ts,
         };
-        if ev.in_syscall != 0 {
-            self.hold_result(hdr.tid, Held::File(opened));
+        if ev.call != bb_common::CallId::new(0) {
+            self.hold_result(hdr, ev.call, Held::File(opened));
         } else {
             self.record(&opened, true);
         }
     }
 
     #[inline]
-    pub(super) fn on_result(&mut self, bytes: &[u8], tid: u32) {
+    pub(super) fn on_result(&mut self, bytes: &[u8]) {
         let Some(ev) = read_event::<ResultEvent>(bytes) else {
             return;
         };
-        for held in self.awaiting_result.remove(&tid).unwrap_or_default() {
-            self.release(held, Some(ev.ret));
+        let std::collections::hash_map::Entry::Occupied(entry) =
+            self.awaiting_result.entry(ev.hdr.tid)
+        else {
+            return;
+        };
+        if entry.get().matches(ev.hdr, ev.call) {
+            for held in entry.remove().events {
+                self.release(held, ev.ret);
+            }
         }
     }
 
@@ -137,7 +144,8 @@ impl Tracer {
         };
         let (uid, origin) = self.owner_uid(hdr.uid, hdr.pid);
         self.hold_result(
-            hdr.tid,
+            hdr,
+            bb_common::CallId::new(hdr.boot_ns()),
             Held::Command {
                 uid,
                 pid: hdr.pid,
@@ -171,7 +179,8 @@ impl Tracer {
         };
         let (uid, origin) = self.owner_uid(hdr.uid, hdr.pid);
         self.hold_result(
-            hdr.tid,
+            hdr,
+            bb_common::CallId::new(hdr.boot_ns()),
             Held::Record {
                 uid,
                 cat: Category::Process,
@@ -193,7 +202,8 @@ impl Tracer {
         };
         let (uid, origin) = self.owner_uid(hdr.uid, hdr.pid);
         self.hold_result(
-            hdr.tid,
+            hdr,
+            bb_common::CallId::new(hdr.boot_ns()),
             Held::Record {
                 uid,
                 cat: Category::Network,
@@ -286,10 +296,8 @@ impl Tracer {
         );
     }
 
-    /// Record something whose syscall has returned (`ret`), or whose result
-    /// is no longer expected (`None`), which is taken for success.
-    fn release(&mut self, held: Held, ret: Option<i32>) {
-        let ok = ret.is_none_or(|ret| ret >= 0);
+    fn release(&mut self, held: Held, ret: i32) {
+        let ok = ret >= 0;
         match held {
             Held::File(opened) => self.record(&opened, ok),
             Held::Command {
@@ -299,7 +307,10 @@ impl Tracer {
                 origin,
                 ts,
             } => {
-                if let Some(ok) = self.searches.outcome(pid, uid, origin, &subject, ts, ret) {
+                if let Some(ok) = self
+                    .searches
+                    .outcome(pid, uid, origin, &subject, ts, Some(ret))
+                {
                     self.store(
                         uid,
                         Category::Command,
@@ -371,21 +382,35 @@ impl Tracer {
         self.store(uid, cat, path, opened.mode | origin, ok, opened.ts, 0);
     }
 
-    /// Record what was held for a result that never arrived (seen before
-    /// `cutoff`), as successful. For a program started from a thread other
-    /// than the main one this is the normal case: the exec moves the thread
-    /// to the main thread's id, so its return is not matched to the call.
+    // A lost return and an exec that changed tid look alike. Neither
+    // establishes an outcome, even when earlier PATH candidates failed.
+    pub(super) fn discard_call(&mut self, tid: u32) {
+        if let Some(call) = self.awaiting_result.remove(&tid) {
+            self.counters.unresolved += call.events.len() as u64;
+            for event in call.events {
+                if let Held::Command {
+                    pid,
+                    uid,
+                    origin,
+                    subject,
+                    ts,
+                } = event
+                {
+                    self.searches.outcome(pid, uid, origin, &subject, ts, None);
+                }
+            }
+        }
+    }
+
     pub(crate) fn expire(&mut self, cutoff: i64) {
         let stale: Vec<u32> = self
             .awaiting_result
             .iter()
-            .filter(|(_, held)| held.iter().all(|h| h.ts() <= cutoff))
+            .filter(|(_, call)| call.events.iter().all(|h| h.ts() <= cutoff))
             .map(|(tid, _)| *tid)
             .collect();
         for tid in stale {
-            for held in self.awaiting_result.remove(&tid).unwrap_or_default() {
-                self.release(held, None);
-            }
+            self.discard_call(tid);
         }
         // Commands looked for and, the search being over, not found.
         for (uid, origin, subject, ts) in self.searches.finished(cutoff) {

@@ -185,6 +185,27 @@ impl EventHeader {
     }
 }
 
+/// Boot time of the first report in a call. All its files share this
+/// stamp even when their event timestamps differ. Zero means unpaired.
+#[repr(C)]
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct CallId {
+    low: u32,
+    high: u32,
+}
+
+assert_no_padding!(CallId { low, high });
+
+impl CallId {
+    #[inline(always)]
+    pub fn new(ns: u64) -> Self {
+        Self {
+            low: ns as u32,
+            high: (ns >> 32) as u32,
+        }
+    }
+}
+
 /// Longest single path component (NAME_MAX + NUL).
 pub const NAME_CAP: usize = 256;
 /// A new component may start anywhere below this offset in the path payload.
@@ -206,9 +227,7 @@ pub struct FileEvent {
     pub dev: u32,
     /// `inode->i_mode`.
     pub mode: u32,
-    /// 1 if this open happened inside a tracked open() syscall, in which case
-    /// an `EV_RESULT` follows; 0 if the result is not observable.
-    pub in_syscall: u32,
+    pub call: CallId,
     /// 1 if the path was too deep or too long and `data` is incomplete.
     pub truncated: u32,
     /// Bytes following the fixed fields: leaf-first, NUL-terminated path components.
@@ -221,7 +240,7 @@ assert_no_padding!(FileEvent {
     magic,
     dev,
     mode,
-    in_syscall,
+    call,
     truncated,
     data_len
 });
@@ -243,11 +262,12 @@ impl FileEvent {
 #[derive(Clone, Copy)]
 pub struct ResultEvent {
     pub hdr: EventHeader,
+    pub call: CallId,
     /// fd on success, negative errno on failure.
     pub ret: i32,
 }
 
-assert_no_padding!(ResultEvent { hdr, ret });
+assert_no_padding!(ResultEvent { hdr, call, ret });
 
 /// Bytes of path captured per `PathEvent`. Longer paths are truncated.
 pub const PATH_CAP: usize = 512;

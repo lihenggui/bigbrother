@@ -142,14 +142,15 @@ fn try_file_open(ctx: &ProbeContext) -> Result<(), i32> {
         return Ok(());
     }
 
-    let in_syscall = u32::from(pending::mark_reported(pid_tgid));
+    let hdr = header(EV_FILE, uid, pid_tgid);
+    let call_ns = pending::mark_reported(pid_tgid, hdr.boot_ns());
     unsafe {
-        (*ev).event.hdr = header(EV_FILE, uid, pid_tgid);
+        (*ev).event.hdr = hdr;
         (*ev).event.flags = read_at::<u32>(file, off[OFF_FILE_FLAGS]).unwrap_or(0);
         (*ev).event.magic = magic;
         (*ev).event.dev = read_at::<u32>(sb, off[OFF_SB_DEV]).unwrap_or(0);
         (*ev).event.mode = mode;
-        (*ev).event.in_syscall = in_syscall;
+        (*ev).event.call = bb_common::CallId::new(call_ns);
         (*ev).event.truncated = truncated;
     }
     // Only the initialized components belong to this record. Bound the size

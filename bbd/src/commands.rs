@@ -171,8 +171,7 @@ const MAX_NOT_FOUND: usize = 4096;
 
 impl Searches {
     /// Take in the result of one exec: the syscall's return value, or `None`
-    /// if it never arrived (which is how a successful exec from a secondary
-    /// thread looks). Returns `Some(true)` for a command that started, to be
+    /// if it never arrived. Returns `Some(true)` for a command that started, to be
     /// recorded now; a failure is reported later, by [`Self::finished`].
     pub fn outcome(
         &mut self,
@@ -194,7 +193,7 @@ impl Searches {
             }
             _ => {
                 self.not_found.remove(&(pid, command.to_owned()));
-                Some(true)
+                ret.map(|_| true)
             }
         }
     }
@@ -275,11 +274,10 @@ mod tests {
             None
         );
         assert_eq!(searches.finished(i64::MAX).len(), 1);
-        // No result at all is taken for a success.
-        assert_eq!(
-            searches.outcome(9, 10100, 0, "exec:sh", 300, None),
-            Some(true)
-        );
+        // An incomplete search cannot establish either outcome.
+        assert_eq!(searches.outcome(9, 10100, 0, "exec:sh", 300, missing), None);
+        assert_eq!(searches.outcome(9, 10100, 0, "exec:sh", 300, None), None);
+        assert!(searches.finished(i64::MAX).is_empty());
     }
 
     fn s(path: &str, args: &[&str]) -> Option<String> {
