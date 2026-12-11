@@ -1049,8 +1049,8 @@ mod tests {
         assert_eq!(reloaded.net_recording().unwrap().get(&10100), Some(&1000));
         let reader = Reader::open(&db).unwrap();
         assert_eq!(reader.net_rows(10100, 0, 3600).unwrap().len(), 1);
-        for uid in cleared_rx.try_iter() {
-            telemetry.net_clear(uid).unwrap();
+        for (uid, cutoff) in cleared_rx.try_iter() {
+            telemetry.net_clear(uid, Some(cutoff)).unwrap();
         }
         telemetry.flush(&Counters::default(), 1001).unwrap();
         assert_eq!(reader.net_rows(10100, 0, 3600).unwrap().len(), 2);
@@ -1070,8 +1070,8 @@ mod tests {
         assert_eq!(reloaded.net_recording().unwrap().get(&10200), Some(&1000));
         assert!(!kernel.borrow().rules.contains(&key));
         assert!(!names.refused(10100, ip));
-        for uid in cleared_rx.try_iter() {
-            telemetry.net_clear(uid).unwrap();
+        for (uid, cutoff) in cleared_rx.try_iter() {
+            telemetry.net_clear(uid, Some(cutoff)).unwrap();
         }
         telemetry.flush(&Counters::default(), 1002).unwrap();
         assert!(reader.net_rows(10100, 0, 3600).unwrap().is_empty());

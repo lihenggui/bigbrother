@@ -102,6 +102,7 @@ pub struct Writer {
     screen: screen::Pending,
     /// What sandboxed apps connected to, not yet written (see `net`).
     pub(super) net: std::cell::RefCell<net::Pending>,
+    pub(super) net_deletes: std::cell::RefCell<HashMap<u32, Option<i64>>>,
     /// The counters last written.
     written: Option<Counters>,
 }
@@ -146,6 +147,7 @@ impl Writer {
             sessions: Vec::new(),
             screen: screen::Pending::default(),
             net: std::cell::RefCell::new(HashMap::new()),
+            net_deletes: Default::default(),
             written: None,
         })
     }
@@ -524,11 +526,12 @@ impl Writer {
             )?;
             write_meta(&mut meta, counters, self.dropped, now)?;
         }
-        Self::write_net(&self.net.borrow(), &tx)?;
+        Self::write_net(&self.net.borrow(), &self.net_deletes.borrow(), &tx)?;
         screen::write(&self.screen, &tx)?;
         tx.commit()?;
         // Only now: if anything above failed, the rows stay buffered and
         // are written by the next flush.
+        self.net_deletes.get_mut().clear();
         self.clear_batch();
         self.written = Some(counters.clone());
         Ok(())
@@ -833,7 +836,7 @@ mod tests {
         let large = net::NetKey {
             uid: 10100,
             hour: 0,
-            host: String::with_capacity(BUFFER_BYTES - 160),
+            host: String::with_capacity(BUFFER_BYTES - 240),
             addr: "203.0.113.1".into(),
             port: 443,
         };
@@ -848,18 +851,18 @@ mod tests {
         };
         let existing = large.clone();
         writer.net_record(large, seen, 2);
-        assert!(writer.buffered_bytes.get() >= BUFFER_BYTES - 160);
+        assert!(writer.buffered_bytes.get() >= BUFFER_BYTES - 240);
         assert!(writer.buffered_bytes.get() <= BUFFER_BYTES);
         writer.net_record(excess.clone(), seen, 4);
         assert_eq!(writer.net.get_mut().len(), 1);
         assert_eq!(writer.dropped, 1);
-        writer.net_record(existing.clone(), seen, 5);
+        writer.net_record(existing.clone(), seen, 2);
         assert_eq!(
             writer.net.get_mut()[&existing],
-            (net::NetSeen { conn: 2, ..seen }, 2, 5)
+            vec![(2, net::NetSeen { conn: 2, ..seen })]
         );
         assert_eq!(writer.dropped, 1);
-        writer.net_clear(existing.uid).unwrap();
+        writer.net_clear(existing.uid, None).unwrap();
         assert_eq!(writer.buffered_bytes.get(), 0);
         writer.net_record(excess.clone(), seen, 6);
         assert!(writer.net.get_mut().contains_key(&excess));

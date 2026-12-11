@@ -79,38 +79,59 @@ pub enum RuleChange {
     Unblock,
 }
 
-/// Rows not yet written, with when each was first and last added to.
-pub type Pending = HashMap<NetKey, (NetSeen, i64, i64)>;
+/// A clear can fall between two observations of the same destination.
+/// Keep seconds separate until flush, then write one aggregate per key.
+pub type Pending = HashMap<NetKey, Vec<(i64, NetSeen)>>;
+
+const SECOND_BYTES: usize = 2 * size_of::<(i64, NetSeen)>();
 
 impl NetKey {
     fn sample_bytes(&self) -> usize {
-        // Include the key, counters, timestamps and hash table overhead.
         128 + self.host.capacity() + self.addr.capacity()
     }
 }
 
+impl NetSeen {
+    fn add(&mut self, seen: Self) {
+        self.conn = self.conn.saturating_add(seen.conn);
+        self.refused = self.refused.saturating_add(seen.refused);
+        self.sent = self.sent.saturating_add(seen.sent);
+        self.recv = self.recv.saturating_add(seen.recv);
+        self.counted = self.counted.saturating_add(seen.counted);
+    }
+}
+
 impl Writer {
-    /// Add `seen`, at `ts`, to what `key` holds. Buffered like the records.
     pub fn net_record(&mut self, key: NetKey, seen: NetSeen, ts: i64) {
-        if !self.net.get_mut().contains_key(&key) && !self.reserve_sample(key.sample_bytes()) {
-            return;
+        let (index, bytes) = match self.net.get_mut().get_mut(&key) {
+            None => (0, key.sample_bytes() + SECOND_BYTES),
+            Some(samples) => match samples.binary_search_by_key(&ts, |s| s.0) {
+                Ok(i) => {
+                    samples[i].1.add(seen);
+                    return;
+                }
+                Err(i) => (i, SECOND_BYTES),
+            },
+        };
+        if self.reserve_sample(bytes) {
+            self.net
+                .get_mut()
+                .entry(key)
+                .or_insert_with(|| Vec::with_capacity(1))
+                .insert(index, (ts, seen));
         }
-        let entry = self
-            .net
-            .get_mut()
-            .entry(key)
-            .or_insert((NetSeen::default(), ts, ts));
-        entry.0.conn = entry.0.conn.saturating_add(seen.conn);
-        entry.0.refused = entry.0.refused.saturating_add(seen.refused);
-        entry.0.sent = entry.0.sent.saturating_add(seen.sent);
-        entry.0.recv = entry.0.recv.saturating_add(seen.recv);
-        entry.0.counted = entry.0.counted.saturating_add(seen.counted);
-        entry.1 = entry.1.min(ts);
-        entry.2 = entry.2.max(ts);
     }
 
-    /// Write the buffered rows in `tx`.
-    pub(super) fn write_net(net: &Pending, tx: &Transaction<'_>) -> rusqlite::Result<()> {
+    /// A busy telemetry database can postpone deletion. Retry before any
+    /// upsert so a new connection never joins a row due to be removed.
+    pub(super) fn write_net(
+        net: &Pending,
+        retries: &HashMap<u32, Option<i64>>,
+        tx: &Transaction<'_>,
+    ) -> rusqlite::Result<()> {
+        for (&uid, &cutoff) in retries {
+            delete_net(tx, uid, cutoff)?;
+        }
         let mut upsert = tx.prepare_cached(
             "INSERT INTO net_dest
                  (uid, hour, host, addr, port, conn, refused, sent, recv, counted, first_ts, last_ts)
@@ -124,7 +145,13 @@ impl Writer {
                  first_ts = min(first_ts, excluded.first_ts),
                  last_ts = max(last_ts, excluded.last_ts)",
         )?;
-        for (key, (seen, first, last)) in net {
+        for (key, samples) in net {
+            let first = samples[0].0;
+            let last = samples[samples.len() - 1].0;
+            let mut seen = NetSeen::default();
+            for &(_, sample) in samples {
+                seen.add(sample);
+            }
             upsert.execute(params![
                 key.uid,
                 key.hour,
@@ -143,49 +170,55 @@ impl Writer {
         Ok(())
     }
 
-    /// Delete what is recorded of the network of `uid`, written or not;
-    /// how many rows. The destinations it is kept from stay in `sandbox.db`.
-    pub fn net_clear(&self, uid: u32) -> anyhow::Result<usize> {
-        self.forget_pending_net(uid);
-        Ok(self
-            .conn
-            .execute("DELETE FROM net_dest WHERE uid = ?1", params![uid])?)
-    }
-
-    /// Delete recorded `net_dest` rows for `uid` containing pre-clear data
-    /// (`first_ts <= before_ts`, or all rows when `before_ts` is `None`),
-    /// dropping buffered rows and checkpointing the telemetry WAL so the
-    /// deletion is durable on disk before the caller removes `net_clear_pending`.
-    /// Returns `true` when the deletion is durably checkpointed.
-    pub fn net_clear_durable(&self, uid: u32, before_ts: Option<i64>) -> anyhow::Result<bool> {
-        self.forget_pending_net(uid);
-        match before_ts {
-            Some(cutoff) => {
-                self.conn.execute(
-                    "DELETE FROM net_dest WHERE uid = ?1 AND first_ts <= ?2",
-                    params![uid, cutoff],
-                )?;
-            }
-            None => {
-                self.conn
-                    .execute("DELETE FROM net_dest WHERE uid = ?1", params![uid])?;
-            }
-        }
-        Ok(!super::budget::checkpoint_truncate(&self.conn).is_blocked())
-    }
-
-    /// Drop buffered `net_dest` rows for `uid` on this telemetry writer.
-    pub(super) fn forget_pending_net(&self, uid: u32) {
+    /// A retired app loses all rows. An active app keeps observations
+    /// strictly after the inclusive clear cutoff.
+    pub fn net_clear(&self, uid: u32, cutoff: Option<i64>) -> rusqlite::Result<usize> {
         let mut released = 0;
-        self.net.borrow_mut().retain(|key, _| {
+        self.net.borrow_mut().retain(|key, samples| {
             if key.uid != uid {
                 return true;
             }
-            released += key.sample_bytes();
-            false
+            let count = cutoff.map_or(samples.len(), |end| samples.partition_point(|s| s.0 <= end));
+            released += SECOND_BYTES * count;
+            if count == samples.len() {
+                released += key.sample_bytes();
+                return false;
+            }
+            if count > 0 {
+                samples.drain(..count);
+                samples.shrink_to_fit();
+            }
+            true
         });
         self.release_samples(released);
+        let mut retries = self.net_deletes.borrow_mut();
+        let cutoff = *retries
+            .entry(uid)
+            .and_modify(|prior| {
+                *prior = prior.zip(cutoff).map(|(a, b)| a.max(b));
+            })
+            .or_insert(cutoff);
+        let deleted = delete_net(&self.conn, uid, cutoff)?;
+        retries.remove(&uid);
+        Ok(deleted)
     }
+
+    /// Leave the durable marker until the telemetry WAL has been checkpointed.
+    pub fn net_clear_durable(&self, uid: u32, cutoff: Option<i64>) -> anyhow::Result<bool> {
+        self.net_clear(uid, cutoff)?;
+        Ok(!super::budget::checkpoint_truncate(&self.conn).is_blocked())
+    }
+}
+
+pub(super) fn delete_net(
+    conn: &rusqlite::Connection,
+    uid: u32,
+    cutoff: Option<i64>,
+) -> rusqlite::Result<usize> {
+    conn.execute(
+        "DELETE FROM net_dest WHERE uid = ?1 AND (?2 IS NULL OR first_ts <= ?2)",
+        params![uid, cutoff],
+    )
 }
 
 impl SandboxStore {
@@ -440,6 +473,52 @@ mod tests {
     }
 
     #[test]
+    fn retries_a_failed_clear_before_merging_the_next_batch() {
+        let dir = std::env::temp_dir().join(format!("bbd-net-retry-{}", std::process::id()));
+        let db = dir.join("bb.db");
+        let mut writer = Writer::open(&db).unwrap();
+        let uid = 10234;
+        record_connection(&mut writer, uid, 0);
+        writer.flush(&Counters::default(), 1).unwrap();
+        writer
+            .conn
+            .execute_batch(
+                "CREATE TRIGGER block_delete BEFORE DELETE ON net_dest
+            BEGIN SELECT RAISE(ABORT, 'unavailable'); END;",
+            )
+            .unwrap();
+        assert!(writer.net_clear(uid, Some(5)).is_err());
+        writer.net_record(
+            NetKey {
+                uid,
+                hour: 0,
+                host: String::new(),
+                addr: "203.0.113.1".into(),
+                port: 443,
+            },
+            NetSeen {
+                conn: 1,
+                ..NetSeen::default()
+            },
+            10,
+        );
+        writer
+            .conn
+            .execute_batch("DROP TRIGGER block_delete")
+            .unwrap();
+        writer.flush(&Counters::default(), 11).unwrap();
+        assert!(writer.net_clear_durable(uid, Some(5)).unwrap());
+        let rows = Reader::open(&db).unwrap().net_rows(uid, 0, 3600).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(
+            (rows[0].first_ts, rows[0].last_ts, rows[0].seen.conn),
+            (10, 10, 1)
+        );
+        drop(writer);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn all_buffered_network_counters_saturate() {
         let dir = std::env::temp_dir().join(format!("bbd-net-saturate-{}", std::process::id()));
         let mut writer = Writer::open(&dir.join("bb.db")).unwrap();
@@ -469,7 +548,11 @@ mod tests {
             },
             1,
         );
-        assert_eq!(writer.net.get_mut()[&key], (maximum, 1, 2));
+        let mut total = NetSeen::default();
+        for &(_, sample) in &writer.net.get_mut()[&key] {
+            total.add(sample);
+        }
+        assert_eq!(total, maximum);
         drop(writer);
         std::fs::remove_dir_all(dir).unwrap();
     }
@@ -505,7 +588,7 @@ mod tests {
             record_connection(&mut writer, uid, 2);
         }
 
-        assert_eq!(writer.net_clear(uid).unwrap(), 1);
+        assert_eq!(writer.net_clear(uid, None).unwrap(), 1);
         writer.flush(&counters, 7200).unwrap();
         assert!(reader.net_rows(uid, 0, 10_800).unwrap().is_empty());
         assert_eq!(reader.net_rows(other, 0, 10_800).unwrap().len(), 2);
@@ -526,7 +609,7 @@ mod tests {
         assert_eq!(told.try_recv(), Err(TryRecvError::Empty));
 
         sandbox.request_net_clear(10234, 3600).unwrap();
-        assert_eq!(told.try_recv().unwrap(), 10234);
+        assert_eq!(told.try_recv().unwrap(), (10234, 3600));
         assert_eq!(told.try_recv(), Err(TryRecvError::Empty));
         drop(sandbox);
         std::fs::remove_dir_all(dir).unwrap();
@@ -546,8 +629,8 @@ mod tests {
 
         sandbox.request_net_clear(10234, 3600).unwrap();
         // As the event loop does before it writes.
-        for uid in told.try_iter() {
-            recorder.net_clear(uid).unwrap();
+        for (uid, cutoff) in told.try_iter() {
+            recorder.net_clear(uid, Some(cutoff)).unwrap();
         }
         recorder.flush(&Counters::default(), 3600).unwrap();
 

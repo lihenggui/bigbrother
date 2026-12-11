@@ -328,8 +328,8 @@ fn clear_notifications_drop_only_the_named_apps_pending_and_written_network_rows
     record_connection(&mut f.tracer.writer, APP, 101);
     record_connection(&mut f.tracer.writer, OTHER_APP, 101);
 
-    send.send(APP).unwrap();
-    send.send(APP).unwrap();
+    send.send((APP, 101)).unwrap();
+    send.send((APP, 101)).unwrap();
     drop_cleared_net(&mut f.tracer, &receive, None);
     f.tracer.writer.flush(&f.tracer.counters, 102).unwrap();
 
@@ -337,6 +337,54 @@ fn clear_notifications_drop_only_the_named_apps_pending_and_written_network_rows
     let other = f.reader.net_rows(OTHER_APP, 0, 3600).unwrap();
     assert_eq!(other.len(), 1);
     assert_eq!(other[0].seen.conn, 1);
+}
+
+#[tokio::test]
+async fn keeps_connections_recorded_after_clear_before_next_flush() {
+    let mut f = Fixture::new("review-net-order");
+    let mut sandbox = SandboxStore::open(&f.dir.join("bb.db")).unwrap();
+    sandbox
+        .put_sandbox(&crate::store::SandboxEntry {
+            install_id: "abc".into(),
+            uid: APP,
+            package: "com.example.app".into(),
+            enabled: true,
+            android_id: "1234567890123456".into(),
+            saved_ops: "".into(),
+            saved_permissions: "".into(),
+            created: 1,
+            settings: "network_record=on".into(),
+        })
+        .unwrap();
+    let (send, receive) = mpsc::channel();
+    sandbox.tell_net_cleared(send);
+    let mut permissions = permission_uses();
+    record_connection(&mut f.tracer.writer, APP, 100);
+    f.tracer.writer.flush(&f.tracer.counters, 100).unwrap();
+    record_connection(&mut f.tracer.writer, APP, 105);
+    assert_eq!(sandbox.request_net_clear(APP, 110).unwrap(), 1);
+    assert_eq!(sandbox.pending_net_clears().unwrap(), vec![(APP, 110)]);
+    record_connection(&mut f.tracer.writer, APP, 120);
+    record_connection(&mut f.tracer.writer, APP, 110);
+    record_connection(&mut f.tracer.writer, OTHER_APP, 120);
+    flush_records(
+        &mut f.tracer,
+        &mut permissions,
+        &receive,
+        Some(&sandbox),
+        true,
+        || 125,
+    )
+    .await;
+    assert!(sandbox.pending_net_clears().unwrap().is_empty());
+    assert_eq!(f.reader.net_rows(OTHER_APP, 0, 3600).unwrap().len(), 1);
+    let rows = f.reader.net_rows(APP, 0, 3600).unwrap();
+    assert_eq!(
+        rows.iter()
+            .map(|r| (r.first_ts, r.last_ts, r.seen.conn))
+            .collect::<Vec<_>>(),
+        vec![(120, 120, 1)]
+    );
 }
 
 fn stage_open(tracer: &mut Tracer, at: i64) {

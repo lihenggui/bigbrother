@@ -64,7 +64,7 @@ pub(super) fn start(
     probes: &mut Probes,
     tracer: &mut Tracer,
     appops: AppOps,
-) -> (Option<SandboxThread>, mpsc::Receiver<u32>) {
+) -> (Option<SandboxThread>, mpsc::Receiver<(u32, i64)>) {
     // The sandbox (see `sandbox`). Like the optional probes, it costs only
     // itself where it cannot work: the daemon records regardless.
     let (new_starts_sender, new_starts) = tokio::sync::mpsc::channel(NEW_STARTS_QUEUE);
