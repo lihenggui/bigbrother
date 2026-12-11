@@ -186,17 +186,46 @@ fn any_of(values: impl Iterator<Item = String>) -> Option<String> {
     (!values.is_empty()).then(|| format!(",{},", values.join(",")))
 }
 
+/// The lower bound is always ?1. Only a row crossing it needs its
+/// second-by-second history. Use the clustered hour key to avoid scanning
+/// older days even when a report groups by uid.
+///
+/// Eviction removes the oldest seconds first. If every second is gone,
+/// last_ts proves one access within the window, but only a uniform outcome
+/// can be inferred. A mixed row has no provable outcome in that case.
+/// Provider result sizes are hourly maxima, unavailable for split rows.
+fn access_window(since: i64) -> &'static str {
+    if since <= 0 {
+        return "access";
+    }
+    "(SELECT hour, uid, pkg, cat, path_id, mode, ok, fail, first_ts, last_ts, items
+        FROM access
+        WHERE hour >= ?1 / 3600 AND first_ts >= ?1
+      UNION ALL
+      SELECT a.hour, a.uid, a.pkg, a.cat, a.path_id, a.mode,
+             coalesce(e.ok, a.fail = 0), coalesce(e.fail, a.ok = 0),
+             coalesce(e.ts, a.last_ts), coalesce(e.ts, a.last_ts), 0
+        FROM access a LEFT JOIN event e
+          ON e.uid = a.uid AND e.path_id = a.path_id AND e.mode = a.mode
+         AND e.ts BETWEEN ?1 AND a.last_ts
+       WHERE a.hour = ?1 / 3600 AND a.first_ts < ?1 AND a.last_ts >= ?1
+         AND (e.ts IS NOT NULL OR a.fail = 0 OR a.ok = 0)) AS access"
+}
+
 /// One row per uid, most recently active first.
 pub fn apps(reader: &Reader, since: i64) -> anyhow::Result<Vec<AppRow>> {
     reader.require_split_schema()?;
+    // Keep counts, folders and topics on the same side of a concurrent flush.
+    let snapshot = reader.connection().unchecked_transaction()?;
     let mut apps = app_rows(reader, since)?;
     attach_folders(reader, since, &mut apps)?;
     attach_topics(reader, since, &mut apps)?;
+    snapshot.commit()?;
     Ok(apps)
 }
 
-fn app_rows(reader: &Reader, since: i64) -> anyhow::Result<Vec<AppRow>> {
-    let mut stmt = reader.connection().prepare(
+fn app_rows_sql(since: i64) -> String {
+    format!(
         "SELECT uid, max(pkg),
                     count(DISTINCT CASE WHEN cat = 'storage' THEN path_id END),
                     count(DISTINCT CASE WHEN cat = 'device' THEN path_id END),
@@ -211,9 +240,14 @@ fn app_rows(reader: &Reader, since: i64) -> anyhow::Result<Vec<AppRow>> {
                     count(DISTINCT CASE WHEN cat = 'storage' AND ok > 0 AND (mode & ?2) = 0
                                              AND (mode & ?3) != 0 THEN path_id END),
                     sum(ok), sum(fail), max(last_ts)
-             FROM access WHERE last_ts >= ?1
+             FROM {} WHERE last_ts >= ?1
              GROUP BY uid ORDER BY max(last_ts) DESC",
-    )?;
+        access_window(since),
+    )
+}
+
+fn app_rows(reader: &Reader, since: i64) -> anyhow::Result<Vec<AppRow>> {
+    let mut stmt = reader.connection().prepare(&app_rows_sql(since))?;
     // A read is a successful open of a file: not a directory listing, a
     // stat-style probe or a watch.
     let rows = stmt.query_map(params![since, NOT_FILE_OPEN, FILE_OPEN], |r| {
@@ -242,18 +276,23 @@ fn app_rows(reader: &Reader, since: i64) -> anyhow::Result<Vec<AppRow>> {
     Ok(rows.collect::<Result<_, _>>()?)
 }
 
+fn attach_folders_sql(since: i64) -> String {
+    format!(
+        "SELECT access.uid, path.path, max(access.ok > 0 AND (access.mode & ?2) = 0 AND (access.mode & ?3) != 0)
+             FROM {}
+             JOIN path ON path.id = access.path_id
+             WHERE access.cat = 'storage' AND access.last_ts >= ?1
+             GROUP BY access.uid, access.path_id",
+        access_window(since),
+    )
+}
+
 fn attach_folders(reader: &Reader, since: i64, apps: &mut [AppRow]) -> anyhow::Result<()> {
     // Which folders each app's files are in: distinct paths per top-level
     // folder, counted separately for files it read and for everything.
     let mut read: HashMap<u32, HashMap<String, u32>> = HashMap::new();
     let mut touched: HashMap<u32, HashMap<String, u32>> = HashMap::new();
-    let mut stmt = reader.connection().prepare(
-        "SELECT access.uid, path.path, max(access.ok > 0 AND (access.mode & ?2) = 0 AND (access.mode & ?3) != 0)
-             FROM access
-             JOIN path ON path.id = access.path_id
-             WHERE access.cat = 'storage' AND access.last_ts >= ?1
-             GROUP BY access.uid, access.path_id",
-    )?;
+    let mut stmt = reader.connection().prepare(&attach_folders_sql(since))?;
     let mut paths = stmt.query(params![since, NOT_FILE_OPEN, FILE_OPEN])?;
     while let Some(row) = paths.next()? {
         let (uid, path, was_read): (u32, String, bool) = (row.get(0)?, row.get(1)?, row.get(2)?);
@@ -293,15 +332,20 @@ fn attach_folders(reader: &Reader, since: i64, apps: &mut [AppRow]) -> anyhow::R
     Ok(())
 }
 
+fn attach_topics_sql(since: i64) -> String {
+    format!(
+        "SELECT DISTINCT access.uid, path.path
+             FROM {}
+             JOIN path ON path.id = access.path_id
+             WHERE access.cat NOT IN ('storage', 'provider') AND access.last_ts >= ?1",
+        access_window(since),
+    )
+}
+
 fn attach_topics(reader: &Reader, since: i64, apps: &mut [AppRow]) -> anyhow::Result<()> {
     // What kinds of information each app went after, besides user files.
     let mut topics: HashMap<u32, std::collections::BTreeSet<&'static str>> = HashMap::new();
-    let mut stmt = reader.connection().prepare(
-        "SELECT DISTINCT access.uid, path.path
-             FROM access
-             JOIN path ON path.id = access.path_id
-             WHERE access.cat NOT IN ('storage', 'provider') AND access.last_ts >= ?1",
-    )?;
+    let mut stmt = reader.connection().prepare(&attach_topics_sql(since))?;
     let mut paths = stmt.query(params![since])?;
     while let Some(row) = paths.next()? {
         let (uid, path): (u32, String) = (row.get(0)?, row.get(1)?);
@@ -333,7 +377,7 @@ pub fn files(
 ) -> anyhow::Result<Vec<FileRow>> {
     reader.require_split_schema()?;
     let conn = reader.connection();
-    let (sql, uid_params) = files_query(conn, uids)?;
+    let (sql, uid_params) = files_query(conn, uids, since)?;
     let mut stmt = conn.prepare(&sql)?;
     let cats = any_of(cats.iter().map(|c| c.as_str().to_string()));
     let filters: [&dyn ToSql; 6] = [&since, &prefix, &cats, &contains, &limit, &offset];
@@ -363,7 +407,11 @@ pub fn files(
     Ok(rows.collect::<Result<_, _>>()?)
 }
 
-fn files_query(conn: &Connection, uids: &[u32]) -> anyhow::Result<(String, Vec<Value>)> {
+fn files_query(
+    conn: &Connection,
+    uids: &[u32],
+    since: i64,
+) -> anyhow::Result<(String, Vec<Value>)> {
     let uid_slots = conn
         .limit(Limit::SQLITE_LIMIT_VARIABLE_NUMBER)?
         .saturating_sub(6) as usize;
@@ -390,7 +438,7 @@ fn files_query(conn: &Connection, uids: &[u32]) -> anyhow::Result<(String, Vec<V
         "SELECT access.uid, max(access.pkg), access.cat, path.path, access.mode,
                 sum(access.ok), sum(access.fail), min(access.first_ts), max(access.last_ts),
                 max(access.items)
-             FROM access
+             FROM {}
              JOIN path ON path.id = access.path_id
              WHERE access.last_ts >= ?1
                AND (?2 IS NULL OR substr(path.path, 1, length(?2)) = ?2)
@@ -400,6 +448,7 @@ fn files_query(conn: &Connection, uids: &[u32]) -> anyhow::Result<(String, Vec<V
              GROUP BY access.uid, access.path_id, access.mode
              ORDER BY max(access.last_ts) DESC, path.path, access.uid, access.mode
              LIMIT ?5 OFFSET ?6",
+        access_window(since),
     );
     Ok((sql, params))
 }
@@ -431,13 +480,14 @@ pub fn timeline(
     // Hours whose start is before `before`.
     let mut end = (before - 1).div_euclid(3600) + 1;
     let mut entries = Vec::new();
-    let mut stmt = reader.connection().prepare(
+    let mut stmt = reader.connection().prepare(&format!(
         "SELECT access.hour, access.uid, access.pkg, access.cat, path.path, access.mode,
                 access.ok, access.fail, access.first_ts, access.last_ts, access.items
-             FROM access
+             FROM {}
              JOIN path ON path.id = access.path_id
-             WHERE access.hour >= ?1 AND access.hour < ?2 AND access.last_ts >= ?3",
-    )?;
+             WHERE access.hour >= ?2 AND access.hour < ?3 AND access.last_ts >= ?1",
+        access_window(since),
+    ))?;
     while end > floor {
         let start = (end - TIMELINE_WINDOW_HOURS).max(floor);
         entries.extend(timeline_rows(&mut stmt, start, end, since)?);
@@ -461,7 +511,7 @@ fn timeline_rows(
     end: i64,
     since: i64,
 ) -> anyhow::Result<Vec<TimelineRow>> {
-    let mut rows = stmt.query(params![start, end, since])?;
+    let mut rows = stmt.query(params![since, start, end])?;
     let mut window: Vec<TimelineRow> = group_hours(&mut rows)?
         .into_iter()
         .map(|((hour, uid, cat, topic), acc)| {
@@ -567,424 +617,4 @@ fn group_hours(rows: &mut Rows<'_>) -> rusqlite::Result<HourGroups> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::{
-        record::{MODE_CALL, MODE_CONNECT, MODE_EXEC, MODE_QUERY},
-        store::{Counters, Writer},
-    };
-
-    #[test]
-    fn files_queries_search_the_uid_and_timestamp_index() {
-        let dir = std::env::temp_dir().join(format!("bbd-test-files-plan-{}", std::process::id()));
-        let db = dir.join("bb.db");
-        let mut writer = Writer::open(&db).unwrap();
-        writer.record(
-            10100,
-            "com.a",
-            Category::System,
-            "/proc/cpuinfo".into(),
-            MODE_READ,
-            true,
-            100,
-            0,
-        );
-        writer.flush(&Counters::default(), 100).unwrap();
-        let reader = Reader::open(&db).unwrap();
-        let conn = reader.connection();
-        for uids in [&[10100][..], &[10100, 10200]] {
-            let (sql, uids) = files_query(conn, uids).unwrap();
-            let mut plan = conn.prepare(&format!("EXPLAIN QUERY PLAN {sql}")).unwrap();
-            let params = [
-                Value::from(0),
-                Value::Null,
-                Value::Null,
-                Value::Null,
-                Value::from(10),
-                Value::from(0),
-            ];
-            let steps: Vec<String> = plan
-                .query_map(params_from_iter(params.iter().chain(&uids)), |row| {
-                    row.get(3)
-                })
-                .unwrap()
-                .collect::<rusqlite::Result<_>>()
-                .unwrap();
-            assert!(
-                steps
-                    .iter()
-                    .any(|step| step.contains("SEARCH access USING INDEX access_uid_last")),
-                "{steps:?}"
-            );
-        }
-        conn.set_limit(Limit::SQLITE_LIMIT_VARIABLE_NUMBER, 7)
-            .unwrap();
-        let fallback = files(&reader, &[10100, 10200], &[], None, None, 0, 10, 0).unwrap();
-        assert_eq!(fallback.len(), 1);
-        assert_eq!(fallback[0].uid, 10100);
-        assert!(
-            files(&reader, &[10200, 10300], &[], None, None, 0, 10, 0)
-                .unwrap()
-                .is_empty()
-        );
-        drop((reader, writer));
-        std::fs::remove_dir_all(dir).unwrap();
-    }
-
-    #[test]
-    fn commands_and_destinations_are_counted_and_explained() {
-        let dir = std::env::temp_dir().join(format!("bbd-test-kinds-{}", std::process::id()));
-        let db = dir.join("bb.db");
-        let mut w = Writer::open(&db).unwrap();
-        let t = 5_000_000 * 3600;
-        for (cat, subject, mode, ok) in [
-            (Category::Command, "exec:su", MODE_EXEC, false),
-            (
-                Category::Command,
-                "exec:getprop ro.serialno",
-                MODE_EXEC,
-                true,
-            ),
-            (
-                Category::Network,
-                "net://127.0.0.1:5555",
-                MODE_CONNECT,
-                true,
-            ),
-            (Category::Personal, "content://sms/inbox", MODE_QUERY, true),
-            (
-                Category::Service,
-                "binder:android.content.IClipboard/getPrimaryClip",
-                MODE_CALL,
-                true,
-            ),
-        ] {
-            w.record(10100, "com.a", cat, subject.into(), mode, ok, t, 0);
-        }
-        w.flush(&Counters::default(), t).unwrap();
-
-        let r = Reader::open(&db).unwrap();
-        let apps = apps(&r, 0).unwrap();
-        assert_eq!(
-            (
-                apps[0].command,
-                apps[0].network,
-                apps[0].personal,
-                apps[0].service
-            ),
-            (2, 1, 1, 1)
-        );
-        assert_eq!(
-            apps[0].topics,
-            [
-                "clipboard",
-                "local_ports",
-                "messages",
-                "root_check",
-                "system_properties"
-            ]
-        );
-        let commands = files(&r, &[10100], &[Category::Command], None, None, 0, 10, 0).unwrap();
-        let su = commands.iter().find(|c| c.path == "exec:su").unwrap();
-        assert_eq!((su.mode, su.ok, su.fail), (MODE_EXEC, 0, 1));
-        assert_eq!(su.topic, Some("root_check"));
-        std::fs::remove_dir_all(dir).unwrap();
-    }
-
-    #[test]
-    fn the_timeline_lists_what_clipboard_and_sensor_entries_hold() {
-        let dir =
-            std::env::temp_dir().join(format!("bbd-timeline-subjects-{}", std::process::id()));
-        let db = dir.join("bb.db");
-        let mut w = Writer::open(&db).unwrap();
-        let t = 1_000_000 * 3600;
-        let read = "binder:android.content.IClipboard/getPrimaryClip".to_string();
-        let write = "binder:android.content.IClipboard/setPrimaryClip".to_string();
-        let sv = Category::Service;
-        for (path, ts) in [(&read, t + 1), (&read, t + 2), (&write, t + 3)] {
-            w.record(10100, "com.a", sv, path.clone(), MODE_CALL, true, ts, 0);
-        }
-        let refused = "appop:android:read_clipboard".to_string();
-        w.record(
-            10100,
-            "com.a",
-            Category::Permission,
-            refused.clone(),
-            MODE_READ,
-            false,
-            t + 4,
-            0,
-        );
-        let mac = "/sys/class/net/wlan0/address".to_string();
-        w.record(
-            10100,
-            "com.a",
-            Category::Device,
-            mac,
-            MODE_READ,
-            true,
-            t + 5,
-            0,
-        );
-        w.flush(&Counters::default(), t + 10).unwrap();
-        let r = Reader::open(&db).unwrap();
-        let page = timeline(&r, 0, t + 3600, 100).unwrap();
-        let subjects = |cat: &str| {
-            page.entries
-                .iter()
-                .find(|e| e.cat == cat)
-                .unwrap()
-                .subjects
-                .as_ref()
-                .map(|s| {
-                    s.iter()
-                        .map(|s| (s.path.as_str(), s.ok, s.fail))
-                        .collect::<Vec<_>>()
-                })
-        };
-        assert_eq!(
-            subjects("service"),
-            Some(vec![(read.as_str(), 2, 0), (write.as_str(), 1, 0)])
-        );
-        assert_eq!(subjects("permission"), Some(vec![(refused.as_str(), 0, 1)]));
-        // Not for other kinds, whose records the title already describes.
-        assert_eq!(subjects("device"), None);
-        drop(r);
-        std::fs::remove_dir_all(dir).unwrap();
-    }
-
-    #[test]
-    fn timeline_groups_by_hour_app_and_kind() {
-        let dir = std::env::temp_dir().join(format!("bbd-timeline-{}", std::process::id()));
-        let db = dir.join("bb.db");
-        let mut w = Writer::open(&db).unwrap();
-        let t = 1_000_000 * 3600;
-        record_timeline_window(&mut w, t);
-        let r = Reader::open(&db).unwrap();
-
-        let page = timeline(&r, 0, t + 7200, 100).unwrap();
-        assert!(page.next_before.is_none());
-        let summary: Vec<_> = page
-            .entries
-            .iter()
-            .map(|e| {
-                (
-                    e.hour_ts,
-                    e.uid,
-                    e.cat.as_str(),
-                    e.topic,
-                    e.paths,
-                    e.files_read,
-                )
-            })
-            .collect();
-        assert_eq!(
-            summary,
-            vec![
-                (t + 3600, 10200, "storage", None, 1, 0),
-                // Within an hour, most recent activity first.
-                (t, 10100, "device", Some(crate::topic::MAC_ADDRESS), 1, 0),
-                (t, 10100, "storage", None, 3, 2),
-            ]
-        );
-        let files = &page.entries[2];
-        // The folder of what was read, not of what was only probed.
-        assert_eq!(files.folder.as_deref(), Some("DCIM"));
-        assert_eq!(files.modes, MODE_READ | MODE_PROBE);
-        assert_eq!((page.entries[1].ok, page.entries[1].fail), (0, 1));
-
-        // `before` leaves out the hours that start at or after it.
-        let earlier = timeline(&r, 0, t + 3600, 100).unwrap();
-        assert_eq!(earlier.entries.len(), 2);
-        // `since` leaves out the hours that ended before it.
-        assert_eq!(
-            timeline(&r, t + 3600, t + 7200, 100).unwrap().entries.len(),
-            1
-        );
-
-        // A page ends once the limit is reached, and says where to go on.
-        let mut w = Writer::open(&db).unwrap();
-        let old = t - 3 * 24 * 3600;
-        w.record(
-            10100,
-            "com.a",
-            Category::Storage,
-            "/storage/emulated/0/DCIM/old.jpg".into(),
-            MODE_READ,
-            true,
-            old,
-            0,
-        );
-        w.flush(&Counters::default(), t + 3700).unwrap();
-        let first = timeline(&r, 0, t + 7200, 1).unwrap();
-        assert_eq!(first.entries.len(), 3);
-        let next = first.next_before.expect("an older page");
-        let second = timeline(&r, 0, next, 1).unwrap();
-        assert_eq!(second.entries.len(), 1);
-        assert_eq!(second.entries[0].hour_ts, old - old.rem_euclid(3600));
-        assert!(second.next_before.is_none());
-
-        // An empty range is an empty page.
-        assert!(
-            timeline(&r, t + 7200, t + 9000, 10)
-                .unwrap()
-                .entries
-                .is_empty()
-        );
-        drop(r);
-        std::fs::remove_dir_all(dir).unwrap();
-    }
-
-    fn record_timeline_window(w: &mut Writer, t: i64) {
-        let st = Category::Storage;
-        // Hour 0: two photos read, one Download file only probed, and a
-        // look at the MAC address.
-        for (path, mode, ts) in [
-            ("/storage/emulated/0/DCIM/a.jpg", MODE_READ, t + 10),
-            ("/storage/emulated/0/DCIM/b.jpg", MODE_READ, t + 20),
-            ("/storage/emulated/0/Download/c.pdf", MODE_PROBE, t + 30),
-        ] {
-            w.record(10100, "com.a", st, path.into(), mode, true, ts, 0);
-        }
-        let mac = "/sys/class/net/wlan0/address".to_string();
-        w.record(
-            10100,
-            "com.a",
-            Category::Device,
-            mac,
-            MODE_READ,
-            false,
-            t + 40,
-            0,
-        );
-        // Hour 1: another app's probe only.
-        w.record(
-            10200,
-            "com.b",
-            st,
-            "/storage/emulated/0/Music".into(),
-            MODE_PROBE,
-            true,
-            t + 3600 + 5,
-            0,
-        );
-        w.flush(&Counters::default(), t + 3700).unwrap();
-    }
-
-    #[test]
-    fn files_are_filtered_by_text_category_and_app() {
-        let dir = std::env::temp_dir().join(format!("bbd-contains-{}", std::process::id()));
-        let db = dir.join("bb.db");
-        let mut w = Writer::open(&db).unwrap();
-        let t = 1_000_000 * 3600;
-        for (uid, pkg, path) in [
-            (10100, "com.a", "/storage/emulated/0/DCIM/IMG_1.jpg"),
-            (10200, "com.b", "/storage/emulated/0/DCIM/IMG_1.jpg"),
-            (10200, "com.b", "/storage/emulated/0/Music/a.mp3"),
-        ] {
-            w.record(
-                uid,
-                pkg,
-                Category::Storage,
-                path.into(),
-                MODE_READ,
-                true,
-                t,
-                0,
-            );
-        }
-        w.flush(&Counters::default(), t + 10).unwrap();
-        let r = Reader::open(&db).unwrap();
-        let found = files(&r, &[], &[], None, Some("img_1"), 0, 10, 0).unwrap();
-        let mut uids: Vec<u32> = found.iter().map(|f| f.uid).collect();
-        uids.sort_unstable();
-        assert_eq!(uids, vec![10100, 10200]);
-        let absent = files(&r, &[], &[], None, Some("nothing"), 0, 10, 0).unwrap();
-        assert!(absent.is_empty());
-
-        // Several categories at once, as the search asks for files and the
-        // media library together.
-        let mut w = Writer::open(&db).unwrap();
-        let images = "content://media/external/images/media".to_string();
-        w.record(
-            10100,
-            "com.a",
-            Category::Provider,
-            images,
-            MODE_QUERY,
-            true,
-            t,
-            40,
-        );
-        w.record(
-            10100,
-            "com.a",
-            Category::System,
-            "/proc/media".into(),
-            MODE_READ,
-            true,
-            t,
-            0,
-        );
-        w.flush(&Counters::default(), t + 20).unwrap();
-        let both = files(
-            &r,
-            &[],
-            &[Category::Storage, Category::Provider],
-            None,
-            Some("media"),
-            0,
-            10,
-            0,
-        )
-        .unwrap();
-        assert_eq!(both.len(), 1);
-        assert_eq!(both[0].cat, "provider");
-
-        // Several apps at once, as the search asks for the apps it shows.
-        let mine = files(&r, &[10100, 10300], &[], None, Some("img_1"), 0, 10, 0).unwrap();
-        assert_eq!(mine.iter().map(|f| f.uid).collect::<Vec<_>>(), [10100]);
-        let other = files(&r, &[10300], &[], None, Some("img_1"), 0, 10, 0).unwrap();
-        assert!(other.is_empty());
-        drop(r);
-        std::fs::remove_dir_all(dir).unwrap();
-    }
-
-    #[test]
-    fn timeline_picks_package_deterministically_regardless_of_path_id_order() {
-        let dir = std::env::temp_dir().join(format!("bbd-test-tlpkg-{}", std::process::id()));
-        let db = dir.join("bb.db");
-        let mut w = Writer::open(&db).unwrap();
-        let t = 2_000_000 * 3600 + 10;
-        // Intern `/z` before `/a` so `/z` gets the lower path_id, with lower pkg name.
-        w.record(
-            10100,
-            "com.a",
-            Category::Storage,
-            "/storage/emulated/0/DCIM/z.jpg".into(),
-            MODE_READ,
-            true,
-            t,
-            0,
-        );
-        w.flush(&Counters::default(), t).unwrap();
-        w.record(
-            10100,
-            "com.z",
-            Category::Storage,
-            "/storage/emulated/0/DCIM/a.jpg".into(),
-            MODE_READ,
-            true,
-            t,
-            0,
-        );
-        w.flush(&Counters::default(), t + 1).unwrap();
-
-        let r = Reader::open(&db).unwrap();
-        let tl = timeline(&r, 0, t + 3600, 10).unwrap();
-        assert_eq!(tl.entries.len(), 1);
-        assert_eq!(tl.entries[0].pkg, "com.z");
-        drop((r, w));
-        std::fs::remove_dir_all(dir).unwrap();
-    }
-}
+mod tests;
