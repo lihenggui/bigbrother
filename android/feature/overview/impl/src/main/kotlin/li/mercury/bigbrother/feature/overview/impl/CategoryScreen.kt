@@ -160,7 +160,7 @@ private fun AppsByCategory(
                 AppListItem(
                     app = app,
                     info = state.appInfo[app.packageName],
-                    supporting = categoryDetail(app, state.category),
+                    supporting = listOfNotNull(categoryDetail(app, state.category)),
                     trailing = shortTime(app.lastSeen),
                     index = index,
                     count = members.size,
