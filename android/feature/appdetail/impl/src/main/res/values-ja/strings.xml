@@ -33,7 +33,7 @@
     <string name="action_connect">接続</string>
     <string name="action_exec">実行</string>
     <string name="action_used">使用</string>
-    <string name="action_call">サービス呼び出し</string>
+    <string name="action_call">リクエスト</string>
     <string name="action_clipboard_write">書き込み</string>
     <string name="search_paths">パスを検索</string>
     <plurals name="access_query">
@@ -42,13 +42,6 @@
 
     <string name="internal_storage">内部ストレージ</string>
     <string name="internal_storage_user">内部ストレージ（ユーザー%d)</string>
-
-    <string name="collection_images">写真</string>
-    <string name="collection_videos">動画</string>
-    <string name="collection_audio">音楽とオーディオ</string>
-    <string name="collection_downloads">ダウンロード</string>
-    <string name="collection_files">すべてのメディアとファイル</string>
-    <string name="collection_documents">ファイル選択画面でアクセスを許可したフォルダ</string>
 
     <string name="results_truncated">最新の記録のみを表示しています。</string>
 
@@ -60,7 +53,7 @@
         <item quantity="other">%d回読み取り</item>
     </plurals>
     <plurals name="total_requested">
-        <item quantity="other">%d回呼び出し</item>
+        <item quantity="other">%d回リクエスト</item>
     </plurals>
     <plurals name="total_contacted">
         <item quantity="other">%d回接続</item>

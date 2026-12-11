@@ -209,4 +209,11 @@
     <string name="file_access_denied">Penyimpanan bersama tidak dapat diakses. Periksa apakah akses root diberikan.</string>
     <string name="export_logs_failed">Log tidak dapat dikumpulkan.</string>
     <string name="storage_locked">Buka kunci perangkat untuk mengakses penyimpanan terisolasi.</string>
+
+    <string name="collection_images">Foto</string>
+    <string name="collection_videos">Video</string>
+    <string name="collection_audio">Musik dan audio</string>
+    <string name="collection_downloads">Unduhan</string>
+    <string name="collection_files">Semua media dan file</string>
+    <string name="collection_documents">Folder diberikan melalui pemilih dokumen</string>
 </resources>

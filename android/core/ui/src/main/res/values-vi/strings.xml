@@ -209,4 +209,11 @@
     <string name="file_access_denied">Bộ nhớ chia sẻ không thể truy cập được. Kiểm tra xem quyền truy cập root có được cấp hay không.</string>
     <string name="export_logs_failed">Nhật ký không thể được thu thập.</string>
     <string name="storage_locked">Mở khóa thiết bị để truy cập bộ nhớ cách ly.</string>
+
+    <string name="collection_images">Ảnh</string>
+    <string name="collection_videos">Video</string>
+    <string name="collection_audio">Âm nhạc và âm thanh</string>
+    <string name="collection_downloads">Tải xuống</string>
+    <string name="collection_files">Tất cả phương tiện và tệp</string>
+    <string name="collection_documents">Các thư mục được cấp qua bộ chọn tài liệu</string>
 </resources>

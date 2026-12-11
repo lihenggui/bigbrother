@@ -58,14 +58,6 @@
     <!-- %d: Android user number for this storage volume. -->
     <string name="internal_storage_user">Internal storage (user %d)</string>
 
-    <!-- Well-known media library collections. -->
-    <string name="collection_images">Photos</string>
-    <string name="collection_videos">Videos</string>
-    <string name="collection_audio">Music and audio</string>
-    <string name="collection_downloads">Downloads</string>
-    <string name="collection_files">All media and files</string>
-    <string name="collection_documents">Folders granted via document picker</string>
-
     <string name="results_truncated">Showing the most recent entries only.</string>
 
     <!-- What was done to a path and how often, kept short because several of

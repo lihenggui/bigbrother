@@ -217,4 +217,11 @@
     <string name="file_access_denied">Paylaşılan depolama alanına erişilemiyor. root erişimi verildiğini kontrol edin.</string>
     <string name="export_logs_failed">Günlükler toplanamadı.</string>
     <string name="storage_locked">Yalıtılmış depolamaya erişmek için cihazın kilidini açın.</string>
+
+    <string name="collection_images">Fotoğraflar</string>
+    <string name="collection_videos">Videolar</string>
+    <string name="collection_audio">Müzik ve ses</string>
+    <string name="collection_downloads">İndirilenler</string>
+    <string name="collection_files">Tüm medya ve dosyalar</string>
+    <string name="collection_documents">Belge seçici aracılığıyla verilen klasörler</string>
 </resources>

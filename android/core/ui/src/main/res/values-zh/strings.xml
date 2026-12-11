@@ -210,4 +210,11 @@
     <string name="file_access_denied">无法访问共享存储，请确认已授予 root 权限。</string>
     <string name="export_logs_failed">无法收集日志。</string>
     <string name="storage_locked">解锁设备后即可访问隔离存储。</string>
+
+    <string name="collection_images">照片</string>
+    <string name="collection_videos">视频</string>
+    <string name="collection_audio">音乐和音频</string>
+    <string name="collection_downloads">下载</string>
+    <string name="collection_files">全部媒体和文件</string>
+    <string name="collection_documents">通过文档选择器授权的目录</string>
 </resources>

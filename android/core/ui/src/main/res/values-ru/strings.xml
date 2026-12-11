@@ -235,4 +235,11 @@
     <string name="file_access_denied">Общее хранилище недоступно. Проверьте, предоставлен ли root-доступ.</string>
     <string name="export_logs_failed">Журналы не удалось собрать.</string>
     <string name="storage_locked">Разблокируйте устройство, чтобы получить доступ к изолированному хранилищу.</string>
+
+    <string name="collection_images">Фотографии</string>
+    <string name="collection_videos">Видео</string>
+    <string name="collection_audio">Музыка и аудио</string>
+    <string name="collection_downloads">Загрузки</string>
+    <string name="collection_files">Все медиа и файлы</string>
+    <string name="collection_documents">Папки, предоставленные через средство выбора документов</string>
 </resources>

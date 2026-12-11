@@ -33,7 +33,7 @@
     <string name="action_connect">Conexión</string>
     <string name="action_exec">ejecutado</string>
     <string name="action_used">Uso</string>
-    <string name="action_call">Llamada a servicio</string>
+    <string name="action_call">Solicitado</string>
     <string name="action_clipboard_write">Escritura</string>
     <string name="search_paths">Buscar rutas</string>
     <plurals name="access_query">
@@ -44,13 +44,6 @@
 
     <string name="internal_storage">Almacenamiento interno</string>
     <string name="internal_storage_user">Almacenamiento interno (usuario %d)</string>
-
-    <string name="collection_images">Fotos</string>
-    <string name="collection_videos">Vídeos</string>
-    <string name="collection_audio">Música y audio</string>
-    <string name="collection_downloads">Descargas</string>
-    <string name="collection_files">Todos los medios y archivos</string>
-    <string name="collection_documents">Carpetas otorgadas a través del selector de documentos</string>
 
     <string name="results_truncated">Mostrando solo las entradas más recientes.</string>
 
@@ -64,9 +57,9 @@
         <item quantity="other">Se leyó %d veces</item>
     </plurals>
     <plurals name="total_requested">
-        <item quantity="one">%d llamada al servicio</item>
-        <item quantity="many">%d llamadas al servicio</item>
-        <item quantity="other">%d llamadas al servicio</item>
+        <item quantity="one">Solicitado %d vez</item>
+        <item quantity="many">Solicitado %d veces</item>
+        <item quantity="other">Solicitado %d veces</item>
     </plurals>
     <plurals name="total_contacted">
         <item quantity="one">Conectado %d vez</item>

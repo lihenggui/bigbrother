@@ -209,4 +209,11 @@
     <string name="file_access_denied">無法存取共用儲存空間。請確認已授予 root 權限。</string>
     <string name="export_logs_failed">無法收集日誌。</string>
     <string name="storage_locked">解鎖裝置後即可存取隔離儲存空間。</string>
+
+    <string name="collection_images">照片</string>
+    <string name="collection_videos">影片</string>
+    <string name="collection_audio">音樂和音訊</string>
+    <string name="collection_downloads">下載</string>
+    <string name="collection_files">全部媒體和檔案</string>
+    <string name="collection_documents">透過檔案選擇器授予存取權的資料夾</string>
 </resources>

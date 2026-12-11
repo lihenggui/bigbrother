@@ -33,7 +33,7 @@
     <string name="action_connect">Terhubung</string>
     <string name="action_exec">Dieksekusi</string>
     <string name="action_used">Digunakan</string>
-    <string name="action_call">Layanan dipanggil</string>
+    <string name="action_call">Diminta</string>
     <string name="action_clipboard_write">Ditulis</string>
     <string name="search_paths">Cari jalur</string>
     <plurals name="access_query">
@@ -42,13 +42,6 @@
 
     <string name="internal_storage">Penyimpanan internal</string>
     <string name="internal_storage_user">Penyimpanan internal (pengguna %d)</string>
-
-    <string name="collection_images">Foto</string>
-    <string name="collection_videos">Video</string>
-    <string name="collection_audio">Musik dan audio</string>
-    <string name="collection_downloads">Unduhan</string>
-    <string name="collection_files">Semua media dan file</string>
-    <string name="collection_documents">Folder diberikan melalui pemilih dokumen</string>
 
     <string name="results_truncated">Hanya menampilkan entri terbaru.</string>
 
@@ -60,7 +53,7 @@
         <item quantity="other">Dibaca %d kali</item>
     </plurals>
     <plurals name="total_requested">
-        <item quantity="other">Layanan dipanggil %d kali</item>
+        <item quantity="other">Diminta %d kali</item>
     </plurals>
     <plurals name="total_contacted">
         <item quantity="other">Terhubung %d kali</item>

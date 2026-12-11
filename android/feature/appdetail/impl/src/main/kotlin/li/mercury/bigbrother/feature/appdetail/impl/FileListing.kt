@@ -53,6 +53,7 @@ import li.mercury.bigbrother.core.ui.FadeThrough
 import li.mercury.bigbrother.core.ui.LocalWallClock
 import li.mercury.bigbrother.core.ui.Message
 import li.mercury.bigbrother.core.ui.animatedRow
+import li.mercury.bigbrother.core.ui.collectionLabel
 import li.mercury.bigbrother.core.ui.label
 import li.mercury.bigbrother.core.ui.ltrContent
 import li.mercury.bigbrother.core.ui.rawTextSemantics
@@ -354,21 +355,5 @@ private fun LazyItemScope.CollectionRow(access: Access, index: Int, count: Int) 
         } else {
             Text(access.path, fontFamily = FontFamily.Monospace, style = LocalTextStyle.current.ltrContent())
         }
-    }
-}
-
-/** A readable name for a content URI's collection, if it is a well-known one. */
-internal fun collectionLabel(uri: String): Int? {
-    val authority = uri.substringAfter("://").substringBefore('/')
-    val path = uri.substringAfter("://").substringAfter('/', "")
-    return when {
-        authority == "media" && "/images" in "/$path" -> R.string.collection_images
-        authority == "media" && "/video" in "/$path" -> R.string.collection_videos
-        authority == "media" && "/audio" in "/$path" -> R.string.collection_audio
-        authority == "media" && "/downloads" in "/$path" -> R.string.collection_downloads
-        authority == "media" -> R.string.collection_files
-        "externalstorage" in authority -> R.string.collection_documents
-        "downloads" in authority -> R.string.collection_downloads
-        else -> null
     }
 }

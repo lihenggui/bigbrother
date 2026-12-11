@@ -33,7 +33,7 @@
     <string name="action_connect">Bağlanıldı</string>
     <string name="action_exec">Yürütüldü</string>
     <string name="action_used">Kullanıldı</string>
-    <string name="action_call">Hizmet çağrıldı</string>
+    <string name="action_call">İstendi</string>
     <string name="action_clipboard_write">Yazıldı</string>
     <string name="search_paths">Yol ara</string>
     <plurals name="access_query">
@@ -43,13 +43,6 @@
 
     <string name="internal_storage">Dahili Bellek</string>
     <string name="internal_storage_user">Dahili depolama (kullanıcı %d)</string>
-
-    <string name="collection_images">Fotoğraflar</string>
-    <string name="collection_videos">Videolar</string>
-    <string name="collection_audio">Müzik ve ses</string>
-    <string name="collection_downloads">İndirilenler</string>
-    <string name="collection_files">Tüm medya ve dosyalar</string>
-    <string name="collection_documents">Belge seçici aracılığıyla verilen klasörler</string>
 
     <string name="results_truncated">Yalnızca en son girişler gösteriliyor.</string>
 
@@ -62,8 +55,8 @@
         <item quantity="other">%d kez okundu</item>
     </plurals>
     <plurals name="total_requested">
-        <item quantity="one">Hizmet %d kez çağrıldı</item>
-        <item quantity="other">Hizmet %d kez çağrıldı</item>
+        <item quantity="one">%d kez istendi</item>
+        <item quantity="other">%d kez istendi</item>
     </plurals>
     <plurals name="total_contacted">
         <item quantity="one">%d kez bağlanıldı</item>

@@ -33,7 +33,7 @@
     <string name="action_connect">Verbunden</string>
     <string name="action_exec">Ausgeführt</string>
     <string name="action_used">Verwendet</string>
-    <string name="action_call">Aufgerufen</string>
+    <string name="action_call">Angefordert</string>
     <string name="action_clipboard_write">Geschrieben</string>
     <string name="search_paths">Pfade suchen</string>
     <plurals name="access_query">
@@ -43,13 +43,6 @@
 
     <string name="internal_storage">Interner Speicher</string>
     <string name="internal_storage_user">Interner Speicher (Benutzer %d)</string>
-
-    <string name="collection_images">Fotos</string>
-    <string name="collection_videos">Videos</string>
-    <string name="collection_audio">Musik und Audio</string>
-    <string name="collection_downloads">Downloads</string>
-    <string name="collection_files">Alle Medien und Dateien</string>
-    <string name="collection_documents">Über die Dokumentenauswahl zugewiesene Ordner</string>
 
     <string name="results_truncated">Es werden nur die aktuellsten Einträge angezeigt.</string>
 
@@ -62,8 +55,8 @@
         <item quantity="other">%d-mal gelesen</item>
     </plurals>
     <plurals name="total_requested">
-        <item quantity="one">%d-mal aufgerufen</item>
-        <item quantity="other">%d-mal aufgerufen</item>
+        <item quantity="one">%d-mal angefordert</item>
+        <item quantity="other">%d-mal angefordert</item>
     </plurals>
     <plurals name="total_contacted">
         <item quantity="one">%d Mal verbunden</item>
