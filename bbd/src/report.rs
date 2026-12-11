@@ -198,7 +198,8 @@ fn access_window(since: i64) -> &'static str {
     if since <= 0 {
         return "access";
     }
-    "(SELECT * FROM access
+    "(SELECT hour, uid, pkg, cat, path_id, mode, ok, fail, first_ts, last_ts, items
+        FROM access
         WHERE hour >= ?1 / 3600 AND first_ts >= ?1
       UNION ALL
       SELECT a.hour, a.uid, a.pkg, a.cat, a.path_id, a.mode,

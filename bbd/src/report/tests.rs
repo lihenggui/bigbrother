@@ -36,30 +36,32 @@ fn files_queries_search_the_uid_and_timestamp_index() {
     writer.flush(&Counters::default(), 100).unwrap();
     let reader = Reader::open(&db).unwrap();
     let conn = reader.connection();
-    for uids in [&[10100][..], &[10100, 10200]] {
-        let (sql, uids) = files_query(conn, uids, 0).unwrap();
-        let mut plan = conn.prepare(&format!("EXPLAIN QUERY PLAN {sql}")).unwrap();
-        let params = [
-            Value::from(0),
-            Value::Null,
-            Value::Null,
-            Value::Null,
-            Value::from(10),
-            Value::from(0),
-        ];
-        let steps: Vec<String> = plan
-            .query_map(params_from_iter(params.iter().chain(&uids)), |row| {
-                row.get(3)
-            })
-            .unwrap()
-            .collect::<rusqlite::Result<_>>()
-            .unwrap();
-        assert!(
-            steps
-                .iter()
-                .any(|step| step.contains("SEARCH access USING INDEX access_uid_last")),
-            "{steps:?}"
-        );
+    for since in [0, 90] {
+        for uids in [&[10100][..], &[10100, 10200]] {
+            let (sql, uids) = files_query(conn, uids, since).unwrap();
+            let mut plan = conn.prepare(&format!("EXPLAIN QUERY PLAN {sql}")).unwrap();
+            let params = [
+                Value::from(since),
+                Value::Null,
+                Value::Null,
+                Value::Null,
+                Value::from(10),
+                Value::from(0),
+            ];
+            let steps: Vec<String> = plan
+                .query_map(params_from_iter(params.iter().chain(&uids)), |row| {
+                    row.get(3)
+                })
+                .unwrap()
+                .collect::<rusqlite::Result<_>>()
+                .unwrap();
+            assert!(
+                steps
+                    .iter()
+                    .any(|step| step.contains("SEARCH access USING INDEX access_uid_last")),
+                "{steps:?}"
+            );
+        }
     }
     conn.set_limit(Limit::SQLITE_LIMIT_VARIABLE_NUMBER, 7)
         .unwrap();
@@ -535,6 +537,16 @@ fn short_summaries_do_not_scan_older_hours() {
             0,
         );
     }
+    w.record(
+        10100,
+        "com.example.a",
+        Category::Storage,
+        "/storage/emulated/0/DCIM/a.jpg".into(),
+        MODE_READ,
+        false,
+        719 * 3600 + 10,
+        0,
+    );
     w.flush(&Counters::default(), 720 * 3600).unwrap();
     let r = Reader::open(&db).unwrap();
     let since = 719 * 3600 + 1;
