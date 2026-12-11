@@ -16,6 +16,8 @@
 
 package li.mercury.bigbrother.ui
 
+import android.view.ViewGroup
+import android.view.ViewTreeObserver
 import android.window.SplashScreenView
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -24,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.geometry.Rect
 import androidx.core.splashscreen.SplashScreenViewProvider
+import androidx.core.view.children
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -32,6 +35,23 @@ import kotlinx.coroutines.withTimeoutOrNull
 internal class SplashHandoff {
     private var iconBounds: Rect? by mutableStateOf(null)
     private var exited by mutableStateOf(false)
+
+    /**
+     * Keeps the system's copy of the splash screen in [decorView] from being drawn while the guide shows. The guide
+     * already draws the icon's last frame where the icon is, and the copy shows a frame without its icon first.
+     */
+    fun hideCopy(decorView: ViewGroup, guideShown: () -> Boolean) {
+        decorView.viewTreeObserver.addOnPreDrawListener(
+            object : ViewTreeObserver.OnPreDrawListener {
+                override fun onPreDraw(): Boolean {
+                    val copy = decorView.children.firstOrNull { it is SplashScreenView }
+                    if (copy != null && guideShown()) copy.alpha = 0f
+                    if (copy != null || exited) decorView.viewTreeObserver.removeOnPreDrawListener(this)
+                    return true
+                }
+            },
+        )
+    }
 
     /** Takes the splash screen's place at once; the guide draws the icon at the same bounds on its next frame. */
     fun take(provider: SplashScreenViewProvider, guideShown: Boolean) {
@@ -55,7 +75,8 @@ internal class SplashHandoff {
     fun iconBoundsOrNull(): Rect? = iconBounds
 
     private companion object {
-        // The splash screen exits on the guide's first frame; past this, it is not coming.
-        const val EXIT_TIMEOUT_MS = 1_000L
+        // The splash screen exits on the guide's first frame, once the icon animation has ended; past this, it is not
+        // coming.
+        const val EXIT_TIMEOUT_MS = 1_500L
     }
 }

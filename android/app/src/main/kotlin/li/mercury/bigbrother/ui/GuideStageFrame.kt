@@ -93,9 +93,11 @@ internal class StageFrame {
     var radius = 0f
     var lobes = 0f
     var rotation = 0f
-    var guardX = 0f
-    var guardY = 0f
-    var guardScale = 0f
+
+    // Where guard.xml's camera group puts the guard, in the drawable's 108 units with the drawable across the medallion.
+    var cameraX = 0f
+    var cameraY = 0f
+    var cameraScale = 0f
     var rays = 0f
     var look = 0f
 
@@ -146,10 +148,14 @@ internal class StageFrame {
         radius = lerp(splash.radius, logLerp(StageLayout.MEDALLION_RADIUS, 24f, dock), hand)
         lobes = hand.coerceIn(0f, 1f) * (1 - ramp(s, 0.05f, 0.7f))
         rotation = 45 * dock
-        val k = radius / logLerp(124f, 50f, dock)
-        guardX = cx - lerp(138f, 140f, dock) * k
-        guardY = cy - lerp(114f, 92f, dock) * k
-        guardScale = k
+        // The guide frames him from the belt up and closes in on his head as the medallion docks; on first launch he
+        // comes from the splash icon's last frame with the medallion. The glasses sit (2, -25.22) radii over the span
+        // from the medallion's centre at rest, and (0, -3.22) docked.
+        val span = logLerp(124f, 50f, dock)
+        val units = GuardFraming.UNITS_PER_RADIUS / span
+        cameraX = lerp(SplashGuard.CAMERA_X, GuardFraming.CENTER + units * lerp(2f, 0f, dock), hand)
+        cameraY = lerp(SplashGuard.CAMERA_Y, GuardFraming.CENTER + units * lerp(-25.22f, -3.22f, dock), hand)
+        cameraScale = lerp(SplashGuard.CAMERA_SCALE, units * GuardFraming.FIGURE_SCALE, hand)
         rays = 1 - ramp(s, 0f, 0.45f)
         look = ramp(s, 0.1f, 0.8f)
     }
@@ -221,10 +227,36 @@ internal class StageFrame {
     }
 }
 
+/** guard.xml's camera group, drawn with the drawable's 108 units across three medallion radii, as the adaptive icon is. */
+internal object GuardFraming {
+    /** The drawable's centre, drawn on the medallion's. */
+    const val CENTER = 54f
+
+    /** The camera's pivot, between the lenses, so that the face holds still while the camera scales. */
+    const val PIVOT_X = 54f
+    const val PIVOT_Y = 34f
+
+    /** The drawable's units per medallion radius: its 72-unit icon mask spans the medallion. */
+    const val UNITS_PER_RADIUS = 36f
+
+    /** One unit of the figure measures this many medallion radii over the span. */
+    const val FIGURE_SCALE = 2.38f
+}
+
+/** The splash icon's last frame (splash_icon.xml on guard.xml), where the first-launch guide picks the guard up. */
+internal object SplashGuard {
+    const val CAMERA_X = 54f
+    const val CAMERA_Y = 32.7f
+    const val CAMERA_SCALE = 0.73f
+    const val ARM = 10f
+    const val FOREARM = -10f
+    const val GLINT_ALPHA = 0.85f
+}
+
 /** The circle the medallion starts from: the splash screen's icon, in stage units. */
 internal data class SplashCircle(val x: Float, val y: Float, val radius: Float) {
     companion object {
-        /** The centre of a phone window, where the system draws the splash icon, when its bounds are unknown. */
+        /** The centre of a phone window, where the system draws the splash icon, before the stage is placed. */
         val Default = SplashCircle(164f, 314f, 80f)
     }
 }
