@@ -50,6 +50,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -95,6 +96,9 @@ fun RecordScreen(uid: Int, packageName: String, onClose: () -> Unit, viewModel: 
 /** Details listed before the rest are asked for. */
 private const val DETAILS_SHOWN = 8
 
+/** Properties listed before the rest are asked for: each takes two lines. */
+private const val PROPERTIES_SHOWN = 5
+
 /** Periods up to which every group's are shown open. */
 private const val SESSIONS_SHOWN_OPEN = 12
 
@@ -138,7 +142,7 @@ internal fun RecordScreen(
             }
 
             else -> {
-                recordDetailsSection(group)
+                recordDetailsSection(state.details)
                 sensorSessionsSection(state, now, onRetry)
                 screenSessionsSection(state, group.topic, now, onRetry)
                 recordHistorySection(state, onRetry)
@@ -147,9 +151,7 @@ internal fun RecordScreen(
     }
 }
 
-private fun LazyListScope.recordDetailsSection(group: TopicGroup) {
-    val details = recordDetails(group.accesses.map { it.path }, titled = topicTitle(group.topic) != null)
-        .filterIsInstance<RecordDetail.Plain>()
+private fun LazyListScope.recordDetailsSection(details: List<RecordDetail>) {
     if (details.isNotEmpty()) {
         item(key = "details-header", contentType = "section") { SectionHeader(stringResource(R.string.record_details), Modifier.animatedRow(this, MaterialTheme.motionScheme)) }
         item(key = "details", contentType = "details") { Details(details, Modifier.animatedRow(this, MaterialTheme.motionScheme)) }
@@ -317,11 +319,12 @@ private fun Summary(group: TopicGroup, modifier: Modifier = Modifier) {
     if (group.allowed == 0) DeniedText(summary, modifier) else Text(summary, modifier, style = MaterialTheme.typography.bodyLarge)
 }
 
-/** What exactly was accessed: commands run, addresses contacted. */
+/** What exactly was accessed: commands run, properties read, addresses contacted. */
 @Composable
-private fun Details(details: List<RecordDetail.Plain>, modifier: Modifier = Modifier) {
+private fun Details(details: List<RecordDetail>, modifier: Modifier = Modifier) {
     var showAll by rememberSaveable { mutableStateOf(false) }
-    val shown = if (showAll) details else details.take(DETAILS_SHOWN)
+    val limit = if (details.any { it is RecordDetail.Property }) PROPERTIES_SHOWN else DETAILS_SHOWN
+    val shown = if (showAll) details else details.take(limit)
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -332,9 +335,7 @@ private fun Details(details: List<RecordDetail.Plain>, modifier: Modifier = Modi
     ) {
         SelectionContainer {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                for (detail in shown) {
-                    Text(detail.text, style = MaterialTheme.typography.bodySmall.ltrContent(), fontFamily = FontFamily.Monospace)
-                }
+                for (detail in shown) Detail(detail)
             }
         }
         Reveal(shown.size < details.size) {
@@ -342,5 +343,25 @@ private fun Details(details: List<RecordDetail.Plain>, modifier: Modifier = Modi
                 Text(stringResource(R.string.show_all_details, details.size))
             }
         }
+    }
+}
+
+/** A detail as recorded; a property the app knows a name for, by that name first. */
+@Composable
+private fun Detail(detail: RecordDetail) {
+    val raw = when (detail) {
+        is RecordDetail.Property -> detail.property
+        is RecordDetail.Plain -> detail.text
+        is RecordDetail.App -> detail.packageName
+    }
+    val name = (detail as? RecordDetail.Property)?.let { propertyName(it.property) }
+    Column(if (name != null) Modifier.padding(vertical = 4.dp) else Modifier) {
+        if (name != null) Text(stringResource(name), style = MaterialTheme.typography.bodyLarge)
+        Text(
+            raw,
+            style = MaterialTheme.typography.bodySmall.ltrContent(),
+            fontFamily = FontFamily.Monospace,
+            color = if (name != null) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified,
+        )
     }
 }

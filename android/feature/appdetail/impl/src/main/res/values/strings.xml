@@ -209,6 +209,26 @@
     <string name="record_details">Details</string>
     <string name="record_history">Each access</string>
     <string name="record_history_partial">Times shown for the most recent records of this kind.</string>
+    <!-- Names of system properties an app read, shown above the property itself (in monospace)
+         in the Details of the system properties record. Use the terms of the language's system Settings where they exist. -->
+    <string name="property_model">Model</string>
+    <string name="property_brand">Brand</string>
+    <string name="property_manufacturer">Manufacturer</string>
+    <string name="property_device">Device code name</string>
+    <string name="property_product_name">Product name</string>
+    <string name="property_build_fingerprint">Build fingerprint</string>
+    <string name="property_android_version">Android version</string>
+    <string name="property_api_level">API level</string>
+    <string name="property_security_patch">Security patch level</string>
+    <string name="property_build_tags">Build tags</string>
+    <string name="property_build_type">Build type</string>
+    <string name="property_hardware_platform">Hardware platform</string>
+    <string name="property_serial_number">Serial number</string>
+    <string name="property_bootloader">Bootloader version</string>
+    <string name="property_verified_boot_state">Verified boot state</string>
+    <string name="property_debuggable">Debuggable</string>
+    <string name="property_secure">Secure flag</string>
+    <string name="property_time_zone">Time zone</string>
 
     <!-- Record of sensors: when each sensor was on. -->
     <string name="sensor_sessions">Sensor use</string>

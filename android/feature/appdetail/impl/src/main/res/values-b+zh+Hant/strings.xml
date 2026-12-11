@@ -143,6 +143,24 @@
     <string name="record_details">內容</string>
     <string name="record_history">每次存取</string>
     <string name="record_history_partial">僅顯示此類最近幾筆記錄的時間。</string>
+    <string name="property_model">型號</string>
+    <string name="property_brand">品牌</string>
+    <string name="property_manufacturer">製造商</string>
+    <string name="property_device">裝置代號</string>
+    <string name="property_product_name">產品名稱</string>
+    <string name="property_build_fingerprint">系統指紋</string>
+    <string name="property_android_version">Android 版本</string>
+    <string name="property_api_level">API 級別</string>
+    <string name="property_security_patch">安全性修補程式等級</string>
+    <string name="property_build_tags">建置標記</string>
+    <string name="property_build_type">建置類型</string>
+    <string name="property_hardware_platform">硬體平台</string>
+    <string name="property_serial_number">序號</string>
+    <string name="property_bootloader">開機載入程式版本</string>
+    <string name="property_verified_boot_state">啟動驗證狀態</string>
+    <string name="property_debuggable">可偵錯</string>
+    <string name="property_secure">安全標記</string>
+    <string name="property_time_zone">時區</string>
 
     <string name="sensor_sessions">感測器開啟時段</string>
     <string name="period_total">累計 %s</string>

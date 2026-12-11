@@ -197,4 +197,16 @@ class RecordViewModelTest {
 
         assertFalse(viewModel.uiState.value.partialHistory)
     }
+
+    @Test
+    fun givenPropertiesRead_whenLoaded_thenStateHoldsTheirDetails() = runTest {
+        accessRepository.accesses = listOf("exec:getprop ro.product.model", "exec:sh -c getprop ro.product.model", "exec:getprop").map {
+            Access(Category.COMMAND, it, Action.EXEC, viaProvider = false, items = 0, allowed = 1, denied = 0, lastSeen = 100, topic = "system_properties")
+        }
+        val viewModel = viewModel("system_properties")
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+        advanceUntilIdle()
+
+        assertEquals(listOf(RecordDetail.Property("ro.product.model"), RecordDetail.Plain("getprop")), viewModel.uiState.value.details)
+    }
 }

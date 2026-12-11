@@ -177,6 +177,24 @@
     <string name="record_details">Detalles</string>
     <string name="record_history">Cada acceso</string>
     <string name="record_history_partial">Horarios mostrados para los registros más recientes de este tipo.</string>
+    <string name="property_model">Modelo</string>
+    <string name="property_brand">Marca</string>
+    <string name="property_manufacturer">Fabricante</string>
+    <string name="property_device">Nombre en clave del dispositivo</string>
+    <string name="property_product_name">Nombre del producto</string>
+    <string name="property_build_fingerprint">Huella digital de la compilación</string>
+    <string name="property_android_version">Versión de Android</string>
+    <string name="property_api_level">Nivel de API</string>
+    <string name="property_security_patch">Nivel de parche de seguridad</string>
+    <string name="property_build_tags">Etiquetas de compilación</string>
+    <string name="property_build_type">Tipo de compilación</string>
+    <string name="property_hardware_platform">Plataforma de hardware</string>
+    <string name="property_serial_number">Número de serie</string>
+    <string name="property_bootloader">Versión del gestor de arranque</string>
+    <string name="property_verified_boot_state">Estado del arranque verificado</string>
+    <string name="property_debuggable">Depurable</string>
+    <string name="property_secure">Indicador de seguridad</string>
+    <string name="property_time_zone">Zona horaria</string>
 
     <string name="sensor_sessions">Uso de sensores</string>
     <string name="period_total">total %s</string>

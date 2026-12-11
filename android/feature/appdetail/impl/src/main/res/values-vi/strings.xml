@@ -143,6 +143,24 @@
     <string name="record_details">Chi tiết</string>
     <string name="record_history">Mỗi lần truy cập</string>
     <string name="record_history_partial">Thời gian hiển thị cho các hồ sơ gần đây nhất thuộc loại này.</string>
+    <string name="property_model">Kiểu máy</string>
+    <string name="property_brand">Thương hiệu</string>
+    <string name="property_manufacturer">Nhà sản xuất</string>
+    <string name="property_device">Tên mã thiết bị</string>
+    <string name="property_product_name">Tên sản phẩm</string>
+    <string name="property_build_fingerprint">Dấu vân tay bản dựng</string>
+    <string name="property_android_version">Phiên bản Android</string>
+    <string name="property_api_level">Cấp độ API</string>
+    <string name="property_security_patch">Cấp bản vá bảo mật</string>
+    <string name="property_build_tags">Thẻ bản dựng</string>
+    <string name="property_build_type">Loại bản dựng</string>
+    <string name="property_hardware_platform">Nền tảng phần cứng</string>
+    <string name="property_serial_number">Số sê-ri</string>
+    <string name="property_bootloader">Phiên bản trình tải khởi động</string>
+    <string name="property_verified_boot_state">Trạng thái khởi động đã xác minh</string>
+    <string name="property_debuggable">Có thể gỡ lỗi</string>
+    <string name="property_secure">Cờ bảo mật</string>
+    <string name="property_time_zone">Múi giờ</string>
 
     <string name="sensor_sessions">Sử dụng cảm biến</string>
     <string name="period_total">Tổng số %s</string>

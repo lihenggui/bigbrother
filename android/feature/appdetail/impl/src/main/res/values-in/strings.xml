@@ -143,6 +143,24 @@
     <string name="record_details">Detail</string>
     <string name="record_history">Setiap akses</string>
     <string name="record_history_partial">Waktu yang ditampilkan untuk rekaman terbaru semacam ini.</string>
+    <string name="property_model">Model</string>
+    <string name="property_brand">Merek</string>
+    <string name="property_manufacturer">Produsen</string>
+    <string name="property_device">Nama kode perangkat</string>
+    <string name="property_product_name">Nama produk</string>
+    <string name="property_build_fingerprint">Sidik jari build</string>
+    <string name="property_android_version">Versi Android</string>
+    <string name="property_api_level">Level API</string>
+    <string name="property_security_patch">Level patch keamanan</string>
+    <string name="property_build_tags">Tag build</string>
+    <string name="property_build_type">Jenis build</string>
+    <string name="property_hardware_platform">Platform hardware</string>
+    <string name="property_serial_number">Nomor seri</string>
+    <string name="property_bootloader">Versi bootloader</string>
+    <string name="property_verified_boot_state">Status booting terverifikasi</string>
+    <string name="property_debuggable">Dapat di-debug</string>
+    <string name="property_secure">Tanda keamanan</string>
+    <string name="property_time_zone">Zona waktu</string>
 
     <string name="sensor_sessions">Penggunaan sensor</string>
     <string name="period_total">%s total</string>

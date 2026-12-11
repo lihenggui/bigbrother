@@ -194,6 +194,24 @@
     <string name="record_details">Подробности</string>
     <string name="record_history">Каждый доступ</string>
     <string name="record_history_partial">Время указано для самых последних записей такого рода.</string>
+    <string name="property_model">Модель</string>
+    <string name="property_brand">Бренд</string>
+    <string name="property_manufacturer">Производитель</string>
+    <string name="property_device">Кодовое имя устройства</string>
+    <string name="property_product_name">Название продукта</string>
+    <string name="property_build_fingerprint">Отпечаток сборки</string>
+    <string name="property_android_version">Версия Android</string>
+    <string name="property_api_level">Уровень API</string>
+    <string name="property_security_patch">Уровень исправлений безопасности</string>
+    <string name="property_build_tags">Теги сборки</string>
+    <string name="property_build_type">Тип сборки</string>
+    <string name="property_hardware_platform">Аппаратная платформа</string>
+    <string name="property_serial_number">Серийный номер</string>
+    <string name="property_bootloader">Версия загрузчика</string>
+    <string name="property_verified_boot_state">Состояние проверенной загрузки</string>
+    <string name="property_debuggable">Отладка разрешена</string>
+    <string name="property_secure">Флаг безопасности</string>
+    <string name="property_time_zone">Часовой пояс</string>
 
     <string name="sensor_sessions">Использование датчика</string>
     <string name="period_total">Всего %s</string>

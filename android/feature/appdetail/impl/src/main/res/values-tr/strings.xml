@@ -160,6 +160,24 @@
     <string name="record_details">Ayrıntılar</string>
     <string name="record_history">Her erişim</string>
     <string name="record_history_partial">Bu türden en yeni kayıtlar için gösterilen zamanlar.</string>
+    <string name="property_model">Model</string>
+    <string name="property_brand">Marka</string>
+    <string name="property_manufacturer">Üretici</string>
+    <string name="property_device">Cihaz kod adı</string>
+    <string name="property_product_name">Ürün adı</string>
+    <string name="property_build_fingerprint">Derleme parmak izi</string>
+    <string name="property_android_version">Android sürümü</string>
+    <string name="property_api_level">API düzeyi</string>
+    <string name="property_security_patch">Güvenlik yaması düzeyi</string>
+    <string name="property_build_tags">Derleme etiketleri</string>
+    <string name="property_build_type">Derleme türü</string>
+    <string name="property_hardware_platform">Donanım platformu</string>
+    <string name="property_serial_number">Seri numarası</string>
+    <string name="property_bootloader">Önyükleyici sürümü</string>
+    <string name="property_verified_boot_state">Doğrulanmış önyükleme durumu</string>
+    <string name="property_debuggable">Hata ayıklanabilir</string>
+    <string name="property_secure">Güvenli bayrağı</string>
+    <string name="property_time_zone">Saat dilimi</string>
 
     <string name="sensor_sessions">Sensör kullanımı</string>
     <string name="period_total">%s toplamı</string>

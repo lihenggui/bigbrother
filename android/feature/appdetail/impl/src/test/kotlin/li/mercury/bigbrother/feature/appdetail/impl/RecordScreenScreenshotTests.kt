@@ -20,9 +20,9 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.performSemanticsAction
 import li.mercury.bigbrother.core.model.Access
 import li.mercury.bigbrother.core.model.AccessPeriod
@@ -202,6 +202,7 @@ class RecordScreenScreenshotTests {
                 RecordUiState(
                     appInfo = records.appInfo.getValue(app.packageName),
                     group = group,
+                    details = sheetDetails(group),
                     runs = accessRuns(records.history(app, topic, HISTORY_DAY), group.fromPermissions),
                     sensorSessions = records.sensorSessions(app).takeIf { topic == SENSORS },
                     loaded = true,
@@ -240,10 +241,12 @@ class RecordScreenScreenshotTests {
                 topic = "system_properties",
             )
         }
+        val group = groupByCategory(accesses).values.flatten().single()
         RecordScreen(
             state = RecordUiState(
                 appInfo = records.appInfo.getValue(DemoApp.NEWS.packageName),
-                group = groupByCategory(accesses).values.flatten().single(),
+                group = group,
+                details = sheetDetails(group),
                 runs = accessRuns(periods, fromPermissions = false),
                 loaded = true,
             ),
@@ -266,13 +269,15 @@ class RecordScreenScreenshotTests {
         val sessions = records.screenSessions(app)
         val starts = sessions.filter { it.kind == screenSessionKind(topic) }.map { it.start }
         val access = Access(Category.SERVICE, path, Action.CALL, viaProvider = false, items = 0, allowed = starts.size, denied = 0, lastSeen = starts.max(), topic = topic)
+        val group = groupByCategory(listOf(access)).values.flatten().single()
         // The list of each access shows the date: a fixed day, not the day of the test.
         val shift = clock.at(HISTORY_DAY.atStartOfDay()) - clock.todayAt(0, 0)
         RecordScreen(
             state = state(
                 RecordUiState(
                     appInfo = records.appInfo.getValue(app.packageName),
-                    group = groupByCategory(listOf(access)).values.flatten().single(),
+                    group = group,
+                    details = sheetDetails(group),
                     runs = accessRuns(starts.map { AccessPeriod(Action.CALL, viaProvider = false, allowed = 1, denied = 0, time = it + shift, subject = null) }, fromPermissions = false),
                     screenSessions = sessions,
                     loaded = true,
