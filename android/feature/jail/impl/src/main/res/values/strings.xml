@@ -103,8 +103,10 @@
     <string name="jail_section_items">Isolation</string>
     <!-- Security: Enabled and disabled items give the app different data. -->
     <string name="jail_items_summary">Items that are on return empty or virtual data, or isolated storage. Items that are off keep the system\'s behaviour.</string>
-    <!-- Remove the app’s overrides so it follows the global choices. -->
-    <string name="jail_reset">Use global settings</string>
+    <!-- Clears the app’s own setting of every isolation item and of the network so each follows the global settings again. -->
+    <string name="jail_reset">Reset all to global settings</string>
+    <!-- Security: Clears this item's own setting so it follows the global settings again. %1$s is the global mode it then gets. -->
+    <string name="jail_reset_item">Reset to global setting (%1$s)</string>
     <!-- Expands items for data the app has not requested. -->
     <plurals name="jail_more_items">
         <item quantity="one">%d more item the app does not ask for</item>
@@ -113,7 +115,7 @@
     <string name="jail_fewer_items">Show less</string>
     <!-- Security: Describes the changes that restart the app. -->
     <string name="jail_restart_note">Turning an item on, or changing storage or processor information, restarts the app.</string>
-    <!-- This app overrides at least one global isolation setting. -->
+    <!-- Tag on an item that has a setting of its own for this app, which applies over the global settings. -->
     <string name="jail_custom">Custom</string>
     <!-- %s: localized relative time such as "5 minutes ago" or "Moments ago". -->
     <string name="jail_item_recent_access">Requested · %s</string>
@@ -327,18 +329,14 @@
     <string name="jail_mode_selected_photos_unsupported">Selected photos require Android 14+; storage stays isolated</string>
     <!-- Security: Jail leaves this item to Android’s normal access rules. -->
     <string name="jail_mode_off">Real data</string>
-    <!-- Security: Android’s existing permission rules still apply. -->
-    <string name="jail_mode_off_detail">The app gets what the system gives it.</string>
-    <!-- Follow this item’s global choice for the selected app. -->
-    <string name="jail_mode_global">Use global setting</string>
-    <!-- Security: %1$s is the global mode currently inherited for this item. -->
-    <string name="jail_mode_global_detail">Now: %1$s</string>
     <string name="jail_list_separator">", "</string>
     <string name="jail_select">Select an isolated app or the global settings</string>
 
     <!-- The network: in the jail's list, after what applies to an app. -->
     <!-- Security: Compact app summary for an app whose network is blocked. -->
     <string name="jail_summary_no_network">No network</string>
+    <!-- Security: The network's global setting when it is not blocked, in the reset action of an app's network row. -->
+    <string name="jail_network_allowed">Network allowed</string>
     <!-- Security: Compact app summary for connection recording being on. -->
     <string name="jail_summary_recording">Recording connections</string>
     <string name="jail_summary_separator">" · "</string>

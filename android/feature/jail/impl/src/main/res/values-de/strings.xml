@@ -68,7 +68,8 @@
     <string name="jail_records">Protokoll</string>
     <string name="jail_section_items">Isolation</string>
     <string name="jail_items_summary">Aktive Elemente liefern leere oder virtuelle Daten oder isolierten Speicher. Für deaktivierte Elemente gelten die Regeln des Systems.</string>
-    <string name="jail_reset">Standard übernehmen</string>
+    <string name="jail_reset">Alle auf globale Einstellungen zurücksetzen</string>
+    <string name="jail_reset_item">Auf globale Einstellung zurücksetzen (%1$s)</string>
     <plurals name="jail_more_items">
         <item quantity="one">%d weiterer Artikel, nach dem die App nicht fragt</item>
         <item quantity="other">%d weitere Elemente, nach denen die App nicht fragt</item>
@@ -202,13 +203,11 @@
     <string name="jail_mode_selected_photos_detail">Isolierter Speicher; Fotos und Videos, die in der Android-Berechtigungsauswahl freigegeben wurden, bleiben lesbar.</string>
     <string name="jail_mode_selected_photos_unsupported">Ausgewählte Fotos erfordern Android 14+; Speicher bleibt isoliert</string>
     <string name="jail_mode_off">Echte Daten</string>
-    <string name="jail_mode_off_detail">Die App bekommt, was das System ihr gibt.</string>
-    <string name="jail_mode_global">Globaler Standard</string>
-    <string name="jail_mode_global_detail">Jetzt: %1$s</string>
     <string name="jail_list_separator">", "</string>
     <string name="jail_select">Wählen Sie eine isolierte App oder die globalen Einstellungen aus</string>
 
     <string name="jail_summary_no_network">Kein Netzwerk</string>
+    <string name="jail_network_allowed">Netzwerk erlaubt</string>
     <string name="jail_summary_recording">Verbindungen werden aufgezeichnet</string>
     <string name="jail_summary_separator">" · "</string>
 

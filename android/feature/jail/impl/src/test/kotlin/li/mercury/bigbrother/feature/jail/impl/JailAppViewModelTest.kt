@@ -168,6 +168,95 @@ class JailAppViewModelTest {
     }
 
     @Test
+    fun givenOwnLocation_whenGlobalModeChosen_thenOwnSettingClearedAndFollowsGlobal() = runTest {
+        val viewModel = viewModel()
+        viewModel.choose(SandboxItem.LOCATION, SandboxMode.ON)
+        assertEquals(mapOf(SandboxItem.LOCATION to SandboxMode.ON), viewModel.app().settings)
+
+        viewModel.choose(SandboxItem.LOCATION, SandboxMode.COARSE)
+
+        assertTrue(viewModel.app().settings.isEmpty())
+        assertEquals(SandboxMode.COARSE, viewModel.app().modeOf(SandboxItem.LOCATION))
+        assertFalse(viewModel.uiState.value.isCustom(SandboxItem.LOCATION))
+    }
+
+    @Test
+    fun givenCameraOffGlobally_whenSwitchedOnThenOffAgain_thenOwnSettingCleared() = runTest {
+        val viewModel = viewModel()
+        viewModel.setOn(SandboxItem.CAMERA, on = true)
+        assertTrue(viewModel.uiState.value.isCustom(SandboxItem.CAMERA))
+
+        viewModel.setOn(SandboxItem.CAMERA, on = false)
+
+        assertTrue(viewModel.app().settings.isEmpty())
+        assertFalse(viewModel.uiState.value.isCustom(SandboxItem.CAMERA))
+    }
+
+    @Test
+    fun givenLegacyOwnSettingEqualToGlobal_whenLoaded_thenCustomWithReset() = runTest {
+        val repository = TestSandboxRepository(
+            apps = listOf(sandboxed(UID, PACKAGE, enabled = true).copy(settings = mapOf(SandboxItem.LOCATION to SandboxMode.COARSE))),
+            global = mapOf(SandboxItem.LOCATION to SandboxMode.COARSE),
+        )
+
+        val state = viewModel(sandboxRepository = repository).uiState.value
+
+        assertTrue(state.isCustom(SandboxItem.LOCATION))
+        assertEquals(SandboxMode.COARSE, state.resetTo(SandboxItem.LOCATION))
+        assertTrue(state.hasCustomItems)
+    }
+
+    @Test
+    fun givenOwnNetworkSetting_whenGlobalChangesTwice_thenStillCustomAndStillApplies() = runTest {
+        sandboxRepository.setGlobal(mapOf(SandboxItem.NETWORK to SandboxMode.ON))
+        val viewModel = viewModel()
+        viewModel.setOn(SandboxItem.NETWORK, on = false)
+
+        sandboxRepository.setGlobal(mapOf(SandboxItem.NETWORK to SandboxMode.OFF))
+        assertTrue(viewModel.uiState.value.isCustom(SandboxItem.NETWORK))
+        assertEquals(SandboxMode.OFF, viewModel.uiState.value.resetTo(SandboxItem.NETWORK))
+
+        sandboxRepository.setGlobal(mapOf(SandboxItem.NETWORK to SandboxMode.ON))
+        assertTrue(viewModel.uiState.value.isCustom(SandboxItem.NETWORK))
+        assertEquals(SandboxMode.OFF, viewModel.app().modeOf(SandboxItem.NETWORK))
+    }
+
+    @Test
+    fun givenLocationOff_whenOnlyWhileInUseChosen_thenTurnedOnInThatModeInOneChange() = runTest {
+        val viewModel = viewModel()
+        viewModel.setOn(SandboxItem.LOCATION, on = false)
+        val before = sandboxRepository.setItemsCalls.size
+
+        viewModel.choose(SandboxItem.LOCATION, SandboxMode.FOREGROUND)
+
+        assertEquals(1, sandboxRepository.setItemsCalls.size - before)
+        assertEquals(SandboxMode.FOREGROUND, viewModel.app().modeOf(SandboxItem.LOCATION))
+    }
+
+    @Test
+    fun givenOwnSettingDifferentFromGlobal_whenLoaded_thenCustomWithGlobalModeToResetTo() = runTest {
+        val viewModel = viewModel()
+        viewModel.setOn(SandboxItem.CONTACTS, on = false)
+
+        val state = viewModel.uiState.value
+
+        assertTrue(state.isCustom(SandboxItem.CONTACTS))
+        assertEquals(SandboxMode.ON, state.resetTo(SandboxItem.CONTACTS))
+        assertTrue(state.hasCustomItems)
+    }
+
+    @Test
+    fun givenCustomItem_whenResetToGlobal_thenFollowsGlobalSettings() = runTest {
+        val viewModel = viewModel()
+        viewModel.choose(SandboxItem.LOCATION, SandboxMode.FOREGROUND)
+
+        viewModel.choose(SandboxItem.LOCATION, null)
+
+        assertTrue(viewModel.app().settings.isEmpty())
+        assertEquals(SandboxMode.COARSE, viewModel.app().modeOf(SandboxItem.LOCATION))
+    }
+
+    @Test
     fun givenStorageOnGlobally_whenSelectedPhotosChosen_thenAppHasSelectedPhotosAndRemainsOn() = runTest {
         val viewModel = viewModel()
 
@@ -192,7 +281,7 @@ class JailAppViewModelTest {
     @Test
     fun givenOwnSettings_whenReset_thenEveryItemFollowsGlobalSettings() = runTest {
         val viewModel = viewModel()
-        viewModel.choose(SandboxItem.LOCATION, SandboxMode.COARSE)
+        viewModel.choose(SandboxItem.LOCATION, SandboxMode.FOREGROUND)
         viewModel.setOn(SandboxItem.CONTACTS, on = false)
 
         viewModel.reset()
@@ -222,7 +311,7 @@ class JailAppViewModelTest {
     }
 
     @Test
-    fun givenOwnNetworkAndRecording_whenReset_thenOnlyIsolationItemsFollowGlobalSettings() = runTest {
+    fun givenOwnNetworkAndRecording_whenReset_thenItemsAndNetworkFollowGlobalSettingsAndRecordingStays() = runTest {
         val viewModel = viewModel()
         viewModel.setOn(SandboxItem.NETWORK, on = true)
         viewModel.setRecording(true)
@@ -230,10 +319,17 @@ class JailAppViewModelTest {
 
         viewModel.reset()
 
-        assertEquals(
-            mapOf(SandboxItem.NETWORK to SandboxMode.ON, SandboxItem.NETWORK_RECORD to SandboxMode.ON),
-            viewModel.app().settings,
-        )
+        assertEquals(mapOf(SandboxItem.NETWORK_RECORD to SandboxMode.ON), viewModel.app().settings)
+        assertFalse(viewModel.uiState.value.hasCustomItems)
+    }
+
+    @Test
+    fun givenOnlyNetworkCustom_whenLoaded_thenResetAllShown() = runTest {
+        val viewModel = viewModel()
+
+        viewModel.setOn(SandboxItem.NETWORK, on = true)
+
+        assertTrue(viewModel.uiState.value.hasCustomItems)
     }
 
     @Test

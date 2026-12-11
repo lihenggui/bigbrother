@@ -64,7 +64,8 @@
     <string name="jail_records">存取記錄</string>
     <string name="jail_section_items">隔離項目</string>
     <string name="jail_items_summary">開啟的項目會提供空白或虛擬資料，或隔離儲存空間。關閉的項目依系統規則運作。</string>
-    <string name="jail_reset">恢復全域設定</string>
+    <string name="jail_reset">全部恢復為全域設定</string>
+    <string name="jail_reset_item">恢復為全域設定（%1$s）</string>
     <plurals name="jail_more_items">
         <item quantity="other">另有 %d 項，應用程式未申請相關權限</item>
     </plurals>
@@ -192,13 +193,11 @@
     <string name="jail_mode_selected_photos_detail">維持獨立儲存空間；在系統權限視窗中手動選取的相片與影片仍可讀取。</string>
     <string name="jail_mode_selected_photos_unsupported">選取的相片需要 Android 14 以上版本；儲存空間維持隔離</string>
     <string name="jail_mode_off">使用真實資料</string>
-    <string name="jail_mode_off_detail">應用程式獲得系統提供的資料。</string>
-    <string name="jail_mode_global">跟隨全域設定</string>
-    <string name="jail_mode_global_detail">目前：%1$s</string>
     <string name="jail_list_separator">"、"</string>
     <string name="jail_select">選擇已隔離的應用程式或全域設定</string>
 
     <string name="jail_summary_no_network">禁止連網</string>
+    <string name="jail_network_allowed">允許連網</string>
     <string name="jail_summary_recording">正在記錄連線</string>
     <string name="jail_summary_separator">" · "</string>
 

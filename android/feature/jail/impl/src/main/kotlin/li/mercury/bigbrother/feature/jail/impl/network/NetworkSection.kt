@@ -53,7 +53,9 @@ import li.mercury.bigbrother.feature.jail.impl.R
 
 /** What the network section of an app's page can do. */
 internal class NetworkSectionActions(
+    val onExpandedChange: (Boolean) -> Unit = {},
     val onSetBlocked: (Boolean) -> Unit = {},
+    val onChoose: (SandboxMode?) -> Unit = {},
     val onSetRecording: (Boolean) -> Unit = {},
     val onOpenActivity: () -> Unit = {},
 )
@@ -69,10 +71,11 @@ internal class NetworkSectionActions(
  */
 internal fun LazyListScope.networkSection(
     app: SandboxedApp,
-    globalMode: SandboxMode,
+    resetTo: SandboxMode?,
     requested: Set<String>?,
     destinations: Int?,
     destinationsFailure: LoadFailure?,
+    expanded: Boolean,
     actions: NetworkSectionActions,
 ) {
     item(key = "network_header", contentType = "section") { SectionHeader(stringResource(R.string.jail_section_network), Modifier.animatedRow(this, MaterialTheme.motionScheme)) }
@@ -89,17 +92,15 @@ internal fun LazyListScope.networkSection(
         ItemRow(
             item = SandboxItem.NETWORK,
             mode = app.modeOf(SandboxItem.NETWORK),
-            choice = app.settings[SandboxItem.NETWORK],
-            globalMode = globalMode,
+            resetTo = resetTo,
             unmet = app.unmet[SandboxItem.NETWORK].orEmpty(),
-            expanded = false,
-            onExpandedChange = {},
+            expanded = expanded,
+            onExpandedChange = actions.onExpandedChange,
             onCheckedChange = actions.onSetBlocked,
-            onChoose = {},
+            onChoose = actions.onChoose,
             index = 0,
             count = count,
             modifier = Modifier.animatedRow(this, MaterialTheme.motionScheme),
-            expandable = false,
         )
     }
     item(key = SandboxItem.NETWORK_RECORD.id, contentType = "network-control") {
@@ -151,17 +152,16 @@ internal fun LazyListScope.globalNetworkSection(
         ItemRow(
             item = SandboxItem.NETWORK,
             mode = mode,
-            choice = mode,
-            globalMode = null,
+            resetTo = null,
             unmet = unmet,
             expanded = false,
+            // With no way back to offer and one way to be on, the row does not open.
             onExpandedChange = {},
             onCheckedChange = onSetBlocked,
             onChoose = {},
             index = 0,
             count = 1,
             modifier = Modifier.animatedRow(this, MaterialTheme.motionScheme),
-            expandable = false,
         )
     }
     item(key = "network_note", contentType = "note") { Note(stringResource(R.string.jail_network_global_note), Modifier.animatedRow(this, MaterialTheme.motionScheme).padding(top = 8.dp)) }

@@ -64,7 +64,8 @@
     <string name="jail_records">Catatan akses</string>
     <string name="jail_section_items">Isolasi</string>
     <string name="jail_items_summary">Item yang diaktifkan menyediakan data kosong atau virtual, atau penyimpanan terisolasi. Item yang dinonaktifkan mengikuti aturan sistem.</string>
-    <string name="jail_reset">Gunakan setelan global</string>
+    <string name="jail_reset">Setel ulang semua ke setelan global</string>
+    <string name="jail_reset_item">Setel ulang ke setelan global (%1$s)</string>
     <plurals name="jail_more_items">
         <item quantity="other">%d item lagi yang tidak diminta aplikasi</item>
     </plurals>
@@ -192,13 +193,11 @@
     <string name="jail_mode_selected_photos_detail">Penyimpanan terisolasi; foto dan video yang dipilih melalui pemilih izin Android tetap dapat dibaca.</string>
     <string name="jail_mode_selected_photos_unsupported">Foto terpilih memerlukan Android 14+; penyimpanan tetap terisolasi</string>
     <string name="jail_mode_off">Data asli</string>
-    <string name="jail_mode_off_detail">Aplikasi mendapatkan apa yang diberikan sistem.</string>
-    <string name="jail_mode_global">Gunakan setelan global</string>
-    <string name="jail_mode_global_detail">Sekarang: %1$s</string>
     <string name="jail_list_separator">", "</string>
     <string name="jail_select">Pilih aplikasi yang terisolasi atau setelan global</string>
 
     <string name="jail_summary_no_network">Tidak ada jaringan</string>
+    <string name="jail_network_allowed">Jaringan diizinkan</string>
     <string name="jail_summary_recording">Merekam koneksi</string>
     <string name="jail_summary_separator">" · "</string>
 

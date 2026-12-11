@@ -64,7 +64,8 @@
     <string name="jail_records">Nhật ký truy cập</string>
     <string name="jail_section_items">Cách ly</string>
     <string name="jail_items_summary">Các mục đang bật cung cấp dữ liệu trống, dữ liệu ảo hoặc bộ nhớ cách ly. Các mục đã tắt tuân theo quy tắc của hệ thống.</string>
-    <string name="jail_reset">Sử dụng cài đặt chung</string>
+    <string name="jail_reset">Đặt lại tất cả về cài đặt chung</string>
+    <string name="jail_reset_item">Đặt lại về cài đặt chung (%1$s)</string>
     <plurals name="jail_more_items">
         <item quantity="other">%d mục nữa ứng dụng không yêu cầu</item>
     </plurals>
@@ -192,13 +193,11 @@
     <string name="jail_mode_selected_photos_detail">Bộ nhớ cách ly; ảnh và video do bạn chọn trong trình chọn quyền của Android vẫn có thể đọc được.</string>
     <string name="jail_mode_selected_photos_unsupported">Ảnh đã chọn yêu cầu Android 14+; bộ nhớ vẫn được cách ly</string>
     <string name="jail_mode_off">Dữ liệu thực</string>
-    <string name="jail_mode_off_detail">Ứng dụng nhận được những gì hệ thống cung cấp cho nó.</string>
-    <string name="jail_mode_global">Sử dụng cài đặt chung</string>
-    <string name="jail_mode_global_detail">Bây giờ: %1$s</string>
     <string name="jail_list_separator">", "</string>
     <string name="jail_select">Chọn một ứng dụng bị cách ly hoặc cài đặt chung</string>
 
     <string name="jail_summary_no_network">Không có mạng</string>
+    <string name="jail_network_allowed">Cho phép mạng</string>
     <string name="jail_summary_recording">Đang ghi nhật ký kết nối</string>
     <string name="jail_summary_separator">" · "</string>
 

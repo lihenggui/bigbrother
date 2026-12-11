@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -35,6 +36,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Undo
 import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -71,6 +73,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
@@ -173,20 +176,19 @@ internal fun IsolatedAppIcon(info: AppInfo?, name: String, modifier: Modifier = 
 
 /**
  * One item of the sandbox: what it keeps from the app, a switch that turns it
- * on and off, and, opened, every mode it can have. Opened, the row stands
- * apart from its neighbours, with every corner rounded. A row that is not
- * [expandable] has nothing but its switch to choose.
+ * on and off, and, opened, the ways it can be on, or for an item with one
+ * way, what that way does. Opened, the row stands apart from its
+ * neighbours, with every corner rounded.
  *
- * [choice] is the mode chosen here, null for following the global settings
- * ([globalMode] non-null only where that can be chosen); [mode] is what
- * applies.
+ * [mode] is what applies. [resetTo] is the global mode of an item with a
+ * setting of its own, null otherwise: such an item is tagged, and opened
+ * offers a way back to that mode.
  */
 @Composable
 internal fun ItemRow(
     item: SandboxItem,
     mode: SandboxMode,
-    choice: SandboxMode?,
-    globalMode: SandboxMode?,
+    resetTo: SandboxMode?,
     unmet: Set<SandboxPart>,
     expanded: Boolean,
     onExpandedChange: (Boolean) -> Unit,
@@ -195,12 +197,13 @@ internal fun ItemRow(
     index: Int,
     count: Int,
     modifier: Modifier = Modifier,
-    expandable: Boolean = true,
     appOpsChecking: Boolean = false,
     hookHealth: Map<SandboxPart, SandboxHookState> = emptyMap(),
     recentAccessAt: Long? = null,
     nowMillis: Long = LocalWallClock.current.millis(),
 ) {
+    val onModes = item.availableModes(mode).filter { it.isOn }
+    val expandable = item.explained || resetTo != null
     val open = expanded && expandable
     val spatial = MaterialTheme.motionScheme.fastSpatialSpec<Dp>()
     val top by animateDpAsState(segmentCornerSize(outer = open || index == 0), spatial, label = "top")
@@ -219,7 +222,7 @@ internal fun ItemRow(
                     item = item,
                     title = title,
                     mode = mode,
-                    tagged = globalMode != null && choice != null,
+                    tagged = resetTo != null,
                     unmet = unmet,
                     expanded = expanded.takeIf { expandable },
                     appOpsChecking = appOpsChecking,
@@ -231,10 +234,14 @@ internal fun ItemRow(
                 VerticalDivider(Modifier.fillMaxHeight().padding(vertical = 20.dp))
                 ItemSwitch(title, mode.isOn, onCheckedChange)
             }
-            if (expandable) {
-                Reveal(expanded) {
-                    ModeChoices(item, choice, globalMode, onChoose)
-                }
+            Reveal(open) {
+                ItemChoices(
+                    item = item,
+                    mode = mode,
+                    onModes = onModes,
+                    resetTo = resetTo,
+                    onChoose = onChoose,
+                )
             }
         }
     }
@@ -282,7 +289,7 @@ private fun RowScope.ItemRowHeader(
     ) {
         ShapedIcon(item.icon)
         Column(Modifier.weight(1f)) {
-            TitleWithTag(title, tagged = tagged)
+            Text(title, style = MaterialTheme.typography.bodyLarge)
             val inEffect = unmet.isEmpty() || !mode.isOn
             val checking = appOpsChecking && unmet == setOf(SandboxPart.APP_OPS) && mode.isOn
             val unsupportedMode = inEffect && !isModeSupported(mode)
@@ -303,9 +310,12 @@ private fun RowScope.ItemRowHeader(
                 }
             }
             val color = if ((inEffect && !unsupportedMode) || checking) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
-            // A new status, or the same one turning into a problem, fades through in place.
-            FadeThrough(status to color, kind = { it }) { (text, tint) ->
-                Text(text, style = MaterialTheme.typography.bodyMedium, color = tint)
+            // The tag leads the status line, so that it never pushes the title onto another line.
+            TagThenStatus(tagged) {
+                // A new status, or the same one turning into a problem, fades through in place.
+                FadeThrough(status to color, kind = { it }) { (text, tint) ->
+                    Text(text, style = MaterialTheme.typography.bodyMedium, color = tint)
+                }
             }
             RecentAccessCue(recentAccessAt.takeIf { mode.isOn }, nowMillis)
         }
@@ -342,34 +352,46 @@ private fun ItemSwitch(title: String, checked: Boolean, onCheckedChange: (Boolea
     )
 }
 
-/** Every mode an item can be set to, one to be chosen. */
+/**
+ * The ways an item can be on, one to be chosen when there is more than one
+ * (none chosen while it is off), or what its one way does; and, with
+ * [resetTo], the way back to the global settings' mode.
+ */
 @Composable
-private fun ModeChoices(
+private fun ItemChoices(
     item: SandboxItem,
-    choice: SandboxMode?,
-    globalMode: SandboxMode?,
+    mode: SandboxMode,
+    onModes: List<SandboxMode>,
+    resetTo: SandboxMode?,
     onChoose: (SandboxMode?) -> Unit,
 ) {
-    Column(
-        Modifier
-            .selectableGroup()
-            .padding(start = 60.dp, end = 12.dp, bottom = 12.dp),
-    ) {
-        if (globalMode != null) {
-            ModeChoice(
-                title = stringResource(R.string.jail_mode_global),
-                detail = stringResource(R.string.jail_mode_global_detail, modeLabel(item, globalMode)),
-                selected = choice == null,
-                onClick = { onChoose(null) },
+    Column(Modifier.padding(start = 60.dp, end = 12.dp, bottom = 12.dp)) {
+        if (onModes.size > 1) {
+            // Choosing one turns an item that is off on in that mode, in a single change.
+            Column(Modifier.selectableGroup()) {
+                for (choice in onModes) {
+                    ModeChoice(
+                        title = modeLabel(item, choice),
+                        detail = modeDetail(item, choice),
+                        selected = mode == choice,
+                        onClick = { onChoose(choice) },
+                    )
+                }
+            }
+        } else if (item.explained) {
+            Text(
+                modeDetail(item, SandboxMode.ON),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(vertical = 4.dp),
             )
         }
-        for (mode in item.availableModes(choice)) {
-            ModeChoice(
-                title = modeLabel(item, mode),
-                detail = modeDetail(item, mode),
-                selected = choice == mode,
-                onClick = { onChoose(mode) },
-            )
+        if (resetTo != null) {
+            TextButton(onClick = { onChoose(null) }) {
+                Icon(Icons.AutoMirrored.Outlined.Undo, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.size(8.dp))
+                Text(stringResource(R.string.jail_reset_item, resetLabel(item, resetTo)))
+            }
         }
     }
 }
@@ -393,47 +415,48 @@ private fun ModeChoice(title: String, detail: String, selected: Boolean, onClick
 }
 
 /**
- * An item's title, with the tag that marks a mode of its own after it, or,
- * on a narrow screen, under it rather than squeezing it. A layout of its
- * own: its height for a width, which the row's divider is sized by, is
- * that of the lines it lays out.
+ * The custom tag, if [tagged], then the [status]: after the tag, or under it
+ * where it does not fit beside it. A layout of its own: its height for a
+ * width, which the row's divider is sized by, is that of the lines it lays out.
  */
 @Composable
-private fun TitleWithTag(title: String, tagged: Boolean) {
+private fun TagThenStatus(tagged: Boolean, status: @Composable () -> Unit) {
     val gap = 8.dp
     Layout(
         content = {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
+            status()
             if (tagged) CustomTag()
         },
     ) { measurables, constraints ->
         val loose = constraints.copy(minWidth = 0, minHeight = 0)
-        val text = measurables[0].measure(loose)
         val tag = measurables.getOrNull(1)?.measure(loose)
         val space = gap.roundToPx()
-        val sameLine = tag == null || text.width + space + tag.width <= constraints.maxWidth
-        val width = when {
-            tag == null -> text.width
-            sameLine -> text.width + space + tag.width
-            else -> maxOf(text.width, tag.width)
-        }.coerceIn(constraints.minWidth, constraints.maxWidth)
+        val taken = tag?.width?.plus(space) ?: 0
+        // Beside the tag only where the status fits there on one line.
+        val sameLine = tag == null || taken + measurables[0].maxIntrinsicWidth(Constraints.Infinity) <= constraints.maxWidth
+        val text = measurables[0].measure(if (sameLine) loose.copy(maxWidth = (constraints.maxWidth - taken).coerceAtLeast(0)) else loose)
+        val line = maxOf(text.height, tag?.height ?: 0)
         val height = if (tag == null) {
             text.height
         } else if (sameLine) {
-            maxOf(text.height, tag.height)
+            line
         } else {
-            text.height + tag.height
+            tag.height + text.height
         }
-        layout(width, height) {
-            if (tag == null) {
-                text.placeRelative(0, 0)
-            } else if (sameLine) {
-                val line = maxOf(text.height, tag.height)
-                text.placeRelative(0, (line - text.height) / 2)
-                tag.placeRelative(text.width + space, (line - tag.height) / 2)
-            } else {
-                text.placeRelative(0, 0)
-                tag.placeRelative(0, text.height)
+        val width = if (tag != null && sameLine) tag.width + space + text.width else maxOf(text.width, tag?.width ?: 0)
+        layout(width.coerceIn(constraints.minWidth, constraints.maxWidth), height) {
+            when {
+                tag == null -> text.placeRelative(0, 0)
+
+                sameLine -> {
+                    tag.placeRelative(0, (line - tag.height) / 2)
+                    text.placeRelative(tag.width + space, (line - text.height) / 2)
+                }
+
+                else -> {
+                    tag.placeRelative(0, 0)
+                    text.placeRelative(0, tag.height)
+                }
             }
         }
     }
@@ -469,30 +492,4 @@ internal fun SandboxWarningCard(title: String, body: String, modifier: Modifier 
             }
         }
     }
-}
-
-/**
- * What applies to an app, in one line: which items are off, if any, then
- * whether it is kept from the network and whether its connections are
- * recorded. What is so by default is not said.
- */
-@Composable
-internal fun itemsSummary(items: Map<SandboxItem, SandboxMode>): String {
-    val off = ITEM_ORDER.filter { items[it] == SandboxMode.OFF }
-    val balanced = off.isEmpty() && matchingGlobalPreset(items) == GlobalPreset.BALANCED
-    val isolation = when {
-        balanced -> stringResource(R.string.jail_preset_balanced)
-        off.isEmpty() -> stringResource(R.string.jail_all_items_on)
-        off.size == ITEM_ORDER.size -> stringResource(R.string.jail_no_items_on)
-        else -> stringResource(R.string.jail_items_off, off.map { stringResource(it.title) }.joinToString(stringResource(R.string.jail_list_separator)))
-    }
-    val selectedPhotos = !balanced &&
-        items[SandboxItem.STORAGE] == SandboxMode.SELECTED_PHOTOS &&
-        isModeSupported(SandboxMode.SELECTED_PHOTOS)
-    val extras = listOfNotNull(
-        stringResource(R.string.jail_mode_selected_photos).takeIf { selectedPhotos },
-        stringResource(R.string.jail_summary_no_network).takeIf { items[SandboxItem.NETWORK]?.isOn == true },
-        stringResource(R.string.jail_summary_recording).takeIf { items[SandboxItem.NETWORK_RECORD]?.isOn == true },
-    )
-    return (listOf(isolation) + extras).joinToString(stringResource(R.string.jail_summary_separator))
 }

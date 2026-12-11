@@ -17,6 +17,9 @@
 package li.mercury.bigbrother.feature.jail.impl
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -24,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
@@ -313,12 +317,15 @@ private fun JailAppItems(
         )
         networkSection(
             app = app,
-            globalMode = state.global[SandboxItem.NETWORK] ?: SandboxItem.NETWORK.default,
+            resetTo = state.resetTo(SandboxItem.NETWORK),
             requested = state.requested,
             destinations = state.destinations,
             destinationsFailure = state.destinationsFailure,
+            expanded = expanded == SandboxItem.NETWORK,
             actions = NetworkSectionActions(
+                onExpandedChange = { open -> onExpand(SandboxItem.NETWORK.takeIf { open }) },
                 onSetBlocked = { blocked -> onSetOn(SandboxItem.NETWORK, blocked) },
+                onChoose = { mode -> onChoose(SandboxItem.NETWORK, mode) },
                 onSetRecording = onSetRecording,
                 onOpenActivity = { onOpenNetwork(app.uid, app.packageName) },
             ),
@@ -363,19 +370,7 @@ private fun LazyListScope.jailAppItemSection(
     val concerned = concernedItems(state.requested, activeRecent.items.keys, app.unmet)
     val others = ITEM_ORDER - concerned.toSet()
     item(key = "items", contentType = "section") {
-        Row(Modifier.animatedRow(this, MaterialTheme.motionScheme)) {
-            SectionHeader(
-                stringResource(R.string.jail_section_items),
-                Modifier
-                    .weight(1f)
-                    .alignByBaseline(),
-            )
-            Pop(app.settings.keys.any { it in ITEM_ORDER }, Modifier.alignByBaseline()) {
-                TextButton(onClick = onReset) {
-                    Text(stringResource(R.string.jail_reset))
-                }
-            }
-        }
+        ItemsHeader(state.hasCustomItems, onReset, Modifier.animatedRow(this, MaterialTheme.motionScheme))
     }
     item(key = "summary", contentType = "note") { Note(stringResource(R.string.jail_items_summary), Modifier.animatedRow(this, MaterialTheme.motionScheme)) }
     jailItemRows(concerned, state, app, activeRecent, expanded, onExpand, onSetOn, onChoose)
@@ -404,8 +399,7 @@ private fun LazyListScope.jailItemRows(
             ItemRow(
                 item = item,
                 mode = app.modeOf(item),
-                choice = app.settings[item],
-                globalMode = state.global[item] ?: SandboxMode.ON,
+                resetTo = state.resetTo(item),
                 unmet = app.unmet[item].orEmpty(),
                 hookHealth = app.hookHealth,
                 appOpsChecking = app.appOpsChecking,
@@ -419,6 +413,28 @@ private fun LazyListScope.jailItemRows(
                 count = items.size,
                 modifier = Modifier.animatedRow(this, MaterialTheme.motionScheme),
             )
+        }
+    }
+}
+
+/**
+ * The isolation heading, with the way back to the global settings beside it
+ * while an item has a setting of its own, or under it where both do not fit:
+ * the heading keeps its own width.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ItemsHeader(showReset: Boolean, onReset: () -> Unit, modifier: Modifier = Modifier) {
+    FlowRow(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        SectionHeader(stringResource(R.string.jail_section_items), Modifier.width(IntrinsicSize.Max))
+        Pop(showReset) {
+            TextButton(onClick = onReset) {
+                Text(stringResource(R.string.jail_reset))
+            }
         }
     }
 }

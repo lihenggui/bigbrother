@@ -68,7 +68,8 @@
     <string name="jail_records">Erişim kayıtları</string>
     <string name="jail_section_items">Yalıtım</string>
     <string name="jail_items_summary">Açık öğeler boş veya sanal veri ya da yalıtılmış depolama alanı sağlar. Kapalı öğeler sistem kurallarına uyar.</string>
-    <string name="jail_reset">Genel ayarları kullan</string>
+    <string name="jail_reset">Tümünü genel ayarlara sıfırla</string>
+    <string name="jail_reset_item">Genel ayara sıfırla (%1$s)</string>
     <plurals name="jail_more_items">
         <item quantity="one">Uygulamanın istemediği %d öğe daha</item>
         <item quantity="other">Uygulamanın istemediği %d öğe daha</item>
@@ -202,13 +203,11 @@
     <string name="jail_mode_selected_photos_detail">Yalıtılmış depolama; Android izin seçicisinde seçilen fotoğraflar ve videolar okunabilir kalır.</string>
     <string name="jail_mode_selected_photos_unsupported">Seçilen fotoğraflar için Android 14+ gerekir; depolama yalıtılmış kalır</string>
     <string name="jail_mode_off">Gerçek veriler</string>
-    <string name="jail_mode_off_detail">Uygulama, sistemin ona verdiğini alır.</string>
-    <string name="jail_mode_global">Genel ayarı kullan</string>
-    <string name="jail_mode_global_detail">Şimdi: %1$s</string>
     <string name="jail_list_separator">", "</string>
     <string name="jail_select">Yalıtılmış bir uygulamayı veya genel ayarları seçin</string>
 
     <string name="jail_summary_no_network">Ağ yok</string>
+    <string name="jail_network_allowed">Ağa izin verildi</string>
     <string name="jail_summary_recording">Bağlantılar kaydediliyor</string>
     <string name="jail_summary_separator">" · "</string>
 

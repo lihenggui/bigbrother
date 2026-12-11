@@ -157,14 +157,8 @@ class JailScreenScreenshotTests {
             BigBrotherTheme {
                 CompositionLocalProvider(LocalWallClock provides clock.shownClock) {
                     JailApp(expanded = null) { state ->
-                        val app = state.app!!
-                        state.copy(
-                            app = app.copy(
-                                settings = app.settings + (SandboxItem.CAMERA to SandboxMode.OFF),
-                                items = app.items + (SandboxItem.CAMERA to SandboxMode.OFF),
-                            ),
-                            recentActivity = mapOf(SandboxItem.CAMERA to now - 120),
-                        )
+                        state.withSettings(state.app!!.settings + (SandboxItem.CAMERA to SandboxMode.OFF))
+                            .copy(recentActivity = mapOf(SandboxItem.CAMERA to now - 120))
                     }
                 }
             }
@@ -228,14 +222,29 @@ class JailScreenScreenshotTests {
     fun givenIsolatedAppWithSelectedPhotos_whenStorageExpanded_thenShowsSelectedPhotosChoice() {
         composeTestRule.captureForDevice("phone", DefaultTestDevices.PHONE.spec, "JailAppSelectedPhotos") {
             JailApp(expanded = SandboxItem.STORAGE) { state ->
-                val app = checkNotNull(state.app)
-                state.copy(
-                    app = app.copy(
-                        settings = app.settings + (SandboxItem.STORAGE to SandboxMode.SELECTED_PHOTOS),
-                        items = app.items + (SandboxItem.STORAGE to SandboxMode.SELECTED_PHOTOS),
-                    ),
-                )
+                state.withSettings(checkNotNull(state.app).settings + (SandboxItem.STORAGE to SandboxMode.SELECTED_PHOTOS))
             }
+        }
+    }
+
+    @Test
+    fun givenItemWithOneWayToBeOn_whenOpened_thenExplainsWhatItDoes() {
+        capturePhone("JailAppOneWayOpened") {
+            JailApp(expanded = SandboxItem.CLIPBOARD_ACCOUNTS) { it.withSettings(emptyMap()) }
+        }
+    }
+
+    @Test
+    fun givenOwnOffForItemWithOneWayToBeOn_whenOpened_thenExplainsItAndOffersReset() {
+        capturePhone("JailAppCustomOffReset") {
+            JailApp(expanded = SandboxItem.CLIPBOARD_ACCOUNTS) { it.withSettings(mapOf(SandboxItem.CLIPBOARD_ACCOUNTS to SandboxMode.OFF)) }
+        }
+    }
+
+    @Test
+    fun givenOwnOffForItemWithSeveralWaysToBeOn_whenOpened_thenListsThemWithNoneChosen() {
+        capturePhone("JailAppOffLocationOpened") {
+            JailApp(expanded = SandboxItem.LOCATION) { it.withSettings(mapOf(SandboxItem.LOCATION to SandboxMode.OFF)) }
         }
     }
 
@@ -384,14 +393,14 @@ class JailScreenScreenshotTests {
     @Test
     fun givenAppOfAnotherUserWithoutOwnSettings_whenOpened_thenNamesUserWithoutReset() {
         capturePhone("JailAppOtherUser") {
-            JailApp(expanded = null) { state -> state.copy(otherUser = OTHER_USER, app = state.app?.copy(settings = emptyMap())) }
+            JailApp(expanded = null) { state -> state.withSettings(emptyMap()).copy(otherUser = OTHER_USER) }
         }
     }
 
     @Test
     fun givenChangeFailure_whenShownOnAppPage_thenSnackbarSaysWhy() {
         val failure = DemoLoadFailure
-        capturePhone("JailAppError${failure.screenshotName}") { JailApp(expanded = null) { it.copy(error = failure) } }
+        capturePhone("JailAppError${failure.screenshotName}") { JailApp { it.copy(error = failure) } }
     }
 
     @Test
@@ -609,6 +618,12 @@ class JailScreenScreenshotTests {
             onOpenNetwork = { _, _ -> },
             initiallyExpanded = expanded,
         )
+    }
+
+    /** The state with the app's own [settings], and what applies to it derived from them over the global settings. */
+    private fun JailAppUiState.withSettings(settings: Map<SandboxItem, SandboxMode>): JailAppUiState {
+        val app = checkNotNull(app)
+        return copy(app = app.copy(settings = settings, items = SandboxItem.entries.associateWith { settings[it] ?: globalMode(it) }))
     }
 
     private fun sandboxedApp(app: DemoApp, created: Long, settings: Map<SandboxItem, SandboxMode>) = SandboxedApp(

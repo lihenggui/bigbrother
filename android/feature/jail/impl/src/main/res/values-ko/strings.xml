@@ -64,7 +64,8 @@
     <string name="jail_records">접근 기록</string>
     <string name="jail_section_items">격리 항목</string>
     <string name="jail_items_summary">켜진 항목은 빈 데이터, 가상 데이터 또는 격리 저장공간을 제공합니다. 꺼진 항목은 시스템 동작을 따릅니다.</string>
-    <string name="jail_reset">전역 설정 사용</string>
+    <string name="jail_reset">모두 전역 설정으로 재설정</string>
+    <string name="jail_reset_item">전역 설정으로 재설정(%1$s)</string>
     <plurals name="jail_more_items">
         <item quantity="other">앱이 요구하지 않는 추가 항목 %d개</item>
     </plurals>
@@ -192,13 +193,11 @@
     <string name="jail_mode_selected_photos_detail">격리된 저장소를 유지하면서 Android 권한 선택기에서 직접 선택한 사진과 동영상은 읽을 수 있습니다.</string>
     <string name="jail_mode_selected_photos_unsupported">선택한 사진 기능은 Android 14 이상이 필요합니다. 저장소는 계속 격리됩니다</string>
     <string name="jail_mode_off">실제 데이터</string>
-    <string name="jail_mode_off_detail">앱은 시스템이 제공하는 것을 얻습니다.</string>
-    <string name="jail_mode_global">전역 설정 사용</string>
-    <string name="jail_mode_global_detail">현재: %1$s</string>
     <string name="jail_list_separator">", "</string>
     <string name="jail_select">격리된 앱 또는 전역 설정을 선택하세요</string>
 
     <string name="jail_summary_no_network">네트워크 없음</string>
+    <string name="jail_network_allowed">네트워크 허용</string>
     <string name="jail_summary_recording">연결 기록 중</string>
     <string name="jail_summary_separator">" · "</string>
 

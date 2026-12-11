@@ -76,7 +76,8 @@
     <string name="jail_records">Записи</string>
     <string name="jail_section_items">Изоляция</string>
     <string name="jail_items_summary">Включённые параметры дают приложению пустые или виртуальные данные либо изолированное хранилище. Для остальных параметров действуют правила системы.</string>
-    <string name="jail_reset">Общие настройки</string>
+    <string name="jail_reset">Сбросить всё до глобальных настроек</string>
+    <string name="jail_reset_item">Сбросить до глобальной настройки (%1$s)</string>
     <plurals name="jail_more_items">
         <item quantity="one">Ещё %d пункт без запроса приложения</item>
         <item quantity="few">Ещё %d пункта без запроса приложения</item>
@@ -222,13 +223,11 @@
     <string name="jail_mode_selected_photos_detail">Изолированное хранилище; фото и видео, выбранные вручную в окне разрешений Android, остаются доступными для чтения.</string>
     <string name="jail_mode_selected_photos_unsupported">Выбранные фото доступны с Android 14+; хранилище остаётся изолированным</string>
     <string name="jail_mode_off">Реальные данные</string>
-    <string name="jail_mode_off_detail">Приложение получает то, что дает ему система.</string>
-    <string name="jail_mode_global">Общие настройки</string>
-    <string name="jail_mode_global_detail">Сейчас: %1$s</string>
     <string name="jail_list_separator">", "</string>
     <string name="jail_select">Выберите изолированное приложение или глобальные настройки</string>
 
     <string name="jail_summary_no_network">Нет сети</string>
+    <string name="jail_network_allowed">Сеть разрешена</string>
     <string name="jail_summary_recording">Идёт запись соединений</string>
     <string name="jail_summary_separator">" · "</string>
 

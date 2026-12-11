@@ -260,8 +260,7 @@ private fun LazyListScope.globalItemsSection(
                 ItemRow(
                     item = item,
                     mode = mode,
-                    choice = mode,
-                    globalMode = null,
+                    resetTo = null,
                     unmet = state.status?.unmet(item).orEmpty(),
                     hookHealth = state.status?.hookHealth.orEmpty(),
                     expanded = expanded == item,

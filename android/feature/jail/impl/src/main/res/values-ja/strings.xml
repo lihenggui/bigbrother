@@ -64,7 +64,8 @@
     <string name="jail_records">アクセス記録</string>
     <string name="jail_section_items">隔離項目</string>
     <string name="jail_items_summary">オンの項目では、空のデータ、仮想データ、または隔離ストレージが提供されます。オフの項目はシステムの設定に従います。</string>
-    <string name="jail_reset">共通設定に戻す</string>
+    <string name="jail_reset">すべて共通設定に戻す</string>
+    <string name="jail_reset_item">共通設定に戻す（%1$s）</string>
     <plurals name="jail_more_items">
         <item quantity="other">アプリが要求していない項目をさらに%d件表示</item>
     </plurals>
@@ -192,13 +193,11 @@
     <string name="jail_mode_selected_photos_detail">独立したストレージを維持しつつ、Android の権限ピッカーで手動選択した写真と動画のみ読み取れます。</string>
     <string name="jail_mode_selected_photos_unsupported">選択した写真機能は Android 14 以降が必要です（ストレージは隔離維持）</string>
     <string name="jail_mode_off">実際のデータ</string>
-    <string name="jail_mode_off_detail">アプリはシステムが許可したデータを受け取ります。</string>
-    <string name="jail_mode_global">共通設定を使用</string>
-    <string name="jail_mode_global_detail">現在：%1$s</string>
     <string name="jail_list_separator">"、"</string>
     <string name="jail_select">隔離されたアプリか共通設定を選択してください</string>
 
     <string name="jail_summary_no_network">ネットワークなし</string>
+    <string name="jail_network_allowed">ネットワーク許可</string>
     <string name="jail_summary_recording">接続を記録中</string>
     <string name="jail_summary_separator">" · "</string>
 

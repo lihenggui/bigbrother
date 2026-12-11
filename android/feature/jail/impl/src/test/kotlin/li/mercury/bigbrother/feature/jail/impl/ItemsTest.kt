@@ -29,15 +29,15 @@ class ItemsTest {
     fun givenAndroidVersion_whenStorageModesListed_thenSelectedPhotosOfferedFromAndroid14OrWhenExplicitlyChosen() {
         assertEquals(
             listOf(SandboxMode.ON, SandboxMode.SELECTED_PHOTOS, SandboxMode.OFF),
-            SandboxItem.STORAGE.availableModes(choice = null, sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE),
+            SandboxItem.STORAGE.availableModes(current = null, sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE),
         )
         assertEquals(
             listOf(SandboxMode.ON, SandboxMode.OFF),
-            SandboxItem.STORAGE.availableModes(choice = null, sdkInt = Build.VERSION_CODES.TIRAMISU),
+            SandboxItem.STORAGE.availableModes(current = null, sdkInt = Build.VERSION_CODES.TIRAMISU),
         )
         assertEquals(
             listOf(SandboxMode.ON, SandboxMode.SELECTED_PHOTOS, SandboxMode.OFF),
-            SandboxItem.STORAGE.availableModes(choice = SandboxMode.SELECTED_PHOTOS, sdkInt = Build.VERSION_CODES.TIRAMISU),
+            SandboxItem.STORAGE.availableModes(current = SandboxMode.SELECTED_PHOTOS, sdkInt = Build.VERSION_CODES.TIRAMISU),
         )
         assertEquals(false, isModeSupported(SandboxMode.SELECTED_PHOTOS, sdkInt = Build.VERSION_CODES.TIRAMISU))
         assertEquals(true, isModeSupported(SandboxMode.SELECTED_PHOTOS, sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE))

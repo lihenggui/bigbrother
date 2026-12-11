@@ -72,7 +72,8 @@
     <string name="jail_records">Registros</string>
     <string name="jail_section_items">Aislamiento</string>
     <string name="jail_items_summary">Las opciones activadas proporcionan datos vacíos o virtuales, o almacenamiento aislado. Las desactivadas siguen las reglas del sistema.</string>
-    <string name="jail_reset">Usar ajustes globales</string>
+    <string name="jail_reset">Restablecer todo a los ajustes globales</string>
+    <string name="jail_reset_item">Restablecer al ajuste global (%1$s)</string>
     <plurals name="jail_more_items">
         <item quantity="one">%d elemento más que la aplicación no solicita</item>
         <item quantity="many">%d elementos más que la aplicación no solicita</item>
@@ -212,13 +213,11 @@
     <string name="jail_mode_selected_photos_detail">Almacenamiento aislado; las fotos y los videos elegidos en el selector de permisos de Android siguen siendo legibles.</string>
     <string name="jail_mode_selected_photos_unsupported">Las fotos seleccionadas requieren Android 14+; el almacenamiento sigue aislado</string>
     <string name="jail_mode_off">Datos reales</string>
-    <string name="jail_mode_off_detail">La aplicación obtiene lo que le da el sistema.</string>
-    <string name="jail_mode_global">Usar ajuste global</string>
-    <string name="jail_mode_global_detail">Ahora: %1$s</string>
     <string name="jail_list_separator">", "</string>
     <string name="jail_select">Seleccione una aplicación aislada o la configuración global</string>
 
     <string name="jail_summary_no_network">Sin red</string>
+    <string name="jail_network_allowed">Red permitida</string>
     <string name="jail_summary_recording">Registrando conexiones</string>
     <string name="jail_summary_separator">" · "</string>
 
