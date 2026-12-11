@@ -45,9 +45,12 @@ fun TextStyle.ltrContent(enabled: Boolean = true): TextStyle {
 @Composable
 fun TextStyle.appLabelStyle(label: String, packageName: String, otherUser: Int? = null): TextStyle = ltrContent(otherUser == null && isTechnicalLabel(label, packageName))
 
-/** Expose the text before display-only isolation to accessibility and text matching. */
-fun Modifier.rawTextSemantics(displayText: String): Modifier {
-    val raw = displayText.replace("\u2066", "").replace("\u2069", "")
+/**
+ * Expose the text before display-only isolation to accessibility and text
+ * matching, or [spokenText] in its place when the display shows less.
+ */
+fun Modifier.rawTextSemantics(displayText: String, spokenText: String = displayText): Modifier {
+    val raw = spokenText.replace("\u2066", "").replace("\u2069", "")
     return if (displayText == raw) this else semantics { text = AnnotatedString(raw) }
 }
 

@@ -113,13 +113,14 @@ private fun FirstFittingLine(forms: List<String>, style: TextStyle) {
         val text = remember(forms, style, width, measurer) {
             forms.firstOrNull { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width <= width } ?: forms.last()
         }
-        OneLine(text, style)
+        // Screen readers have no width to fit: they get the fullest form.
+        OneLine(text, style, spoken = forms.first())
     }
 }
 
 @Composable
-private fun OneLine(text: String, style: TextStyle) {
-    Text(text, modifier = Modifier.rawTextSemantics(text), maxLines = 1, overflow = TextOverflow.Ellipsis, style = style)
+private fun OneLine(text: String, style: TextStyle, spoken: String = text) {
+    Text(text, modifier = Modifier.rawTextSemantics(text, spoken), maxLines = 1, overflow = TextOverflow.Ellipsis, style = style)
 }
 
 /** The Android user an app runs as when that is not the main one; an isolated process's name already gives its uid. */
