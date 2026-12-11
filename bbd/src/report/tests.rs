@@ -362,6 +362,7 @@ fn files_are_filtered_by_text_category_and_app() {
     assert_eq!(uids, vec![10100, 10200]);
     let absent = files(&r, &[], &[], None, Some("nothing"), 0, 10, 0).unwrap();
     assert!(absent.is_empty());
+    assert_second_matching_app(&r, 0);
     assert_second_matching_app(&r, t - 1);
 
     // Several categories at once, as the search asks for files and the

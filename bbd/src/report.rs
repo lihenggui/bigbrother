@@ -216,7 +216,8 @@ fn access_window(since: i64) -> &'static str {
 /// after combining repeated hours and modes of the same path.
 fn app_rows_sql(since: i64) -> String {
     format!(
-        "SELECT uid, max(pkg), cat, (SELECT path FROM path WHERE id = access.path_id),
+        "SELECT uid, max(pkg), cat,
+                CASE WHEN cat != 'provider' THEN (SELECT path FROM path WHERE id = access.path_id) END,
                 max(ok > 0 AND (mode & ?2) = 0 AND (mode & ?3) != 0),
                 sum(ok), sum(fail), max(last_ts)
            FROM {} WHERE last_ts >= ?1
@@ -390,7 +391,8 @@ fn files_query(
     };
     // Global searches compare each interned path once. Use a zero limit
     // for a miss: an EXISTS predicate alone still visits the access index.
-    let (matches, path, join, text, limit) = if search && uids.len() != 1 {
+    // Narrow windows and individual apps start with their indexed rows.
+    let (matches, path, join, text, limit) = if search && since <= 0 && uids.len() != 1 {
         (
             "WITH matches AS MATERIALIZED (
                 SELECT id FROM path WHERE instr(lower(path), lower(?4)) > 0
