@@ -152,7 +152,6 @@ class SandboxStorageScreenshotTests {
                     onChoose = { _, _ -> },
                     onReset = {},
                     onErrorDismiss = {},
-                    onAllowNetwork = {},
                     onSetRecording = {},
                     onOpenNetwork = { _, _ -> },
                 )
@@ -180,7 +179,6 @@ class SandboxStorageScreenshotTests {
                     onSetAutoIsolate = {},
                     onReleaseAll = {},
                     onErrorDismiss = {},
-                    onAllowNetwork = {},
                 )
             }
         }

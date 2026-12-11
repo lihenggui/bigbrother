@@ -172,11 +172,11 @@
     <!-- Strict global isolation preset name. -->
     <string name="jail_preset_strict">Strict</string>
     <!-- Security: Balanced preset summary on Android 14+ with selected photos. -->
-    <string name="jail_preset_balanced_summary">Sets camera, microphone and location to only while in use, media to selected photos and videos, and other items below to isolated. Network access stays as set.</string>
+    <string name="jail_preset_balanced_summary">Sets camera, microphone and location to only while in use, media to selected photos and videos, and other items below to isolated. Block network stays as set.</string>
     <!-- Security: Balanced preset summary on Android 13 and older without selected photos. -->
-    <string name="jail_preset_balanced_summary_legacy">Sets camera, microphone and location to only while in use, and other items below to isolated. Network access stays as set.</string>
+    <string name="jail_preset_balanced_summary_legacy">Sets camera, microphone and location to only while in use, and other items below to isolated. Block network stays as set.</string>
     <!-- Security: Strict preset summary. -->
-    <string name="jail_preset_strict_summary">Sets every item below to its strictest default. Network access stays as set.</string>
+    <string name="jail_preset_strict_summary">Sets every item below to its strictest default. Block network stays as set.</string>
     <!-- Shown when individual global settings differ from built-in presets. -->
     <string name="jail_preset_custom_summary">Custom selection. Pick a preset to reset all items below.</string>
     <string name="jail_group_files">Files</string>
@@ -337,7 +337,7 @@
     <string name="jail_select">Select an isolated app or the global settings</string>
 
     <!-- The network: in the jail's list, after what applies to an app. -->
-    <!-- Security: Compact app summary for the network access setting being off. -->
+    <!-- Security: Compact app summary for an app whose network is blocked. -->
     <string name="jail_summary_no_network">No network</string>
     <!-- Security: Compact app summary for connection recording being on. -->
     <string name="jail_summary_recording">Recording connections</string>
@@ -345,16 +345,12 @@
 
     <!-- The network section of an app and of the global settings. -->
     <string name="jail_section_network">Network</string>
-    <!-- Switch controlling whether the app can connect to the network. -->
-    <string name="jail_network_access">Network access</string>
-    <!-- Security: Jail is not blocking the app’s network access. -->
-    <string name="jail_network_allowed">Allowed</string>
+    <!-- Security: Title of the switch that, on, keeps the app from the network. -->
+    <string name="jail_network_block">Block network</string>
     <!-- Security: The app remains subject to Android’s own network rules. -->
-    <string name="jail_network_allowed_detail">Connects as the system allows.</string>
-    <!-- Security: Jail is set to prevent this app from accessing the network. -->
-    <string name="jail_network_blocked">No network</string>
-    <!-- Security: Blocking covers external connections and lookups. On-device connections still work. -->
-    <string name="jail_network_blocked_detail">Connections and name lookups fail at once; connections within the device still work. The app is not restarted.</string>
+    <string name="jail_network_allowed_detail">Connects as the system allows</string>
+    <!-- Security: Status of Block network when on: connections and name lookups to anything outside the device fail. -->
+    <string name="jail_network_blocked_detail">Connections and name lookups fail at once</string>
     <!-- Switch for recording connections. Separate from allowing or blocking them. -->
     <string name="jail_network_record">Record connections</string>
     <!-- Security: The connection data collected and how long it is retained. -->
@@ -383,7 +379,9 @@
     <!-- Security: The packet restriction does not also block name lookups. -->
     <string name="jail_not_in_effect_resolver">Partly in effect: name lookups are not blocked</string>
     <!-- Security: Network defaults for apps with no override. -->
-    <string name="jail_network_global_note">For isolated apps without their own setting. With no network, connections fail at once; apps are not restarted.</string>
+    <string name="jail_network_global_note">For isolated apps without their own setting. Connections within the device still work; apps are not restarted.</string>
+    <!-- Security: Under an app's network section. Blocking leaves connections within the device working and does not restart the app. -->
+    <string name="jail_network_note">Connections within the device still work; the app is not restarted.</string>
 
     <!-- An app's network activity. %1$s: the app. -->
     <!-- Security: Recording is on. %1$s is the app label or package name, with user when needed. -->

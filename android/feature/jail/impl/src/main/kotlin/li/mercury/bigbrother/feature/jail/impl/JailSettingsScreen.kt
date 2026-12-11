@@ -99,7 +99,6 @@ fun JailSettingsScreen(
         onSelectPreset = viewModel::applyPreset,
         onReleaseAll = viewModel::releaseAll,
         onErrorDismiss = viewModel::dismissError,
-        onAllowNetwork = viewModel::setNetworkAllowed,
         onOpenReleasedStorage = onOpenReleasedStorage,
         modifier = modifier,
     )
@@ -117,7 +116,6 @@ internal fun JailSettingsScreen(
     onSetAutoIsolate: (Boolean) -> Unit,
     onReleaseAll: () -> Unit,
     onErrorDismiss: () -> Unit,
-    onAllowNetwork: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     onSelectPreset: (GlobalPreset) -> Unit = {},
     onOpenReleasedStorage: () -> Unit = {},
@@ -168,7 +166,6 @@ internal fun JailSettingsScreen(
                         onChoose = onChoose,
                         onSetAutoIsolate = onSetAutoIsolate,
                         onSelectPreset = onSelectPreset,
-                        onAllowNetwork = onAllowNetwork,
                         onOpenReleasedStorage = onOpenReleasedStorage,
                         onConfirmRelease = { confirming = true },
                     )
@@ -199,7 +196,6 @@ private fun JailSettingsList(
     onChoose: (SandboxItem, SandboxMode) -> Unit,
     onSetAutoIsolate: (Boolean) -> Unit,
     onSelectPreset: (GlobalPreset) -> Unit,
-    onAllowNetwork: (Boolean) -> Unit,
     onOpenReleasedStorage: () -> Unit,
     onConfirmRelease: () -> Unit,
 ) {
@@ -216,7 +212,7 @@ private fun JailSettingsList(
         ),
         verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
     ) {
-        globalItemsSection(state, global, expanded, onExpand, onSetOn, onChoose, onSetAutoIsolate, onSelectPreset, onAllowNetwork)
+        globalItemsSection(state, global, expanded, onExpand, onSetOn, onChoose, onSetAutoIsolate, onSelectPreset)
         val holdNeeded = SandboxItem.entries.any { it != SandboxItem.NETWORK_RECORD && (global[it] ?: it.default).isOn }
         statusSection(state, holdNeeded, onOpenReleasedStorage, onConfirmRelease)
     }
@@ -231,7 +227,6 @@ private fun LazyListScope.globalItemsSection(
     onChoose: (SandboxItem, SandboxMode) -> Unit,
     onSetAutoIsolate: (Boolean) -> Unit,
     onSelectPreset: (GlobalPreset) -> Unit,
-    onAllowNetwork: (Boolean) -> Unit,
 ) {
     item(key = "auto_isolate", contentType = "switch") {
         SegmentedSwitchRow(
@@ -284,10 +279,7 @@ private fun LazyListScope.globalItemsSection(
     globalNetworkSection(
         mode = global[SandboxItem.NETWORK] ?: SandboxItem.NETWORK.default,
         unmet = state.status?.unmet(SandboxItem.NETWORK).orEmpty(),
-        expanded = expanded == SandboxItem.NETWORK,
-        onExpandedChange = { open -> onExpand(SandboxItem.NETWORK.takeIf { open }) },
-        onSetAllowed = onAllowNetwork,
-        onChoose = { mode -> onChoose(SandboxItem.NETWORK, mode) },
+        onSetBlocked = { blocked -> onSetOn(SandboxItem.NETWORK, blocked) },
     )
 }
 

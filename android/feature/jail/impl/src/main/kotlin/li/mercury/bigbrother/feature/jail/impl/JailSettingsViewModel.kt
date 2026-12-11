@@ -39,7 +39,6 @@ import li.mercury.bigbrother.core.model.SandboxAppStorage
 import li.mercury.bigbrother.core.model.SandboxItem
 import li.mercury.bigbrother.core.model.SandboxMode
 import li.mercury.bigbrother.core.model.SandboxStatus
-import li.mercury.bigbrother.feature.jail.impl.network.networkMode
 import javax.inject.Inject
 
 data class JailSettingsUiState(
@@ -154,10 +153,6 @@ class JailSettingsViewModel @Inject constructor(
             onError = ::showError,
             onSettled = ::refreshStatusAsync,
         )
-    }
-
-    fun setNetworkAllowed(allowed: Boolean) {
-        choose(SandboxItem.NETWORK, networkMode(allowed))
     }
 
     fun setAutoIsolate(on: Boolean) {

@@ -103,7 +103,7 @@ internal val SandboxItem.title: Int
         SandboxItem.NEARBY_DEVICES -> R.string.jail_item_nearby_devices
         SandboxItem.NOTIFICATION_CONTENT -> R.string.jail_item_notification_content
         SandboxItem.SCREEN_CONTENT -> R.string.jail_item_screen_content
-        SandboxItem.NETWORK -> R.string.jail_network_access
+        SandboxItem.NETWORK -> R.string.jail_network_block
         SandboxItem.NETWORK_RECORD -> R.string.jail_network_record
     }
 
@@ -147,7 +147,7 @@ private val SandboxItem.onLabel: Int
         SandboxItem.NEARBY_DEVICES -> R.string.jail_item_nearby_devices_on
         SandboxItem.NOTIFICATION_CONTENT -> R.string.jail_item_notification_content_on
         SandboxItem.SCREEN_CONTENT -> R.string.jail_item_screen_content_on
-        SandboxItem.NETWORK -> R.string.jail_network_blocked
+        SandboxItem.NETWORK -> R.string.jail_network_blocked_detail
         SandboxItem.NETWORK_RECORD -> R.string.jail_summary_recording
     }
 
@@ -181,7 +181,7 @@ internal fun modeLabel(item: SandboxItem, mode: SandboxMode): String = stringRes
         SandboxMode.COARSE -> R.string.jail_mode_coarse
         SandboxMode.FOREGROUND -> R.string.jail_mode_foreground
         SandboxMode.SELECTED_PHOTOS -> R.string.jail_mode_selected_photos
-        SandboxMode.OFF -> if (item == SandboxItem.NETWORK) R.string.jail_network_allowed else R.string.jail_mode_off
+        SandboxMode.OFF -> if (item == SandboxItem.NETWORK) R.string.jail_network_allowed_detail else R.string.jail_mode_off
     },
 )
 

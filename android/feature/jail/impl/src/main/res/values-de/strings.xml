@@ -106,9 +106,9 @@
     <string name="jail_preset_title">Standard-Voreinstellung</string>
     <string name="jail_preset_balanced">Ausgewogen</string>
     <string name="jail_preset_strict">Streng</string>
-    <string name="jail_preset_balanced_summary">Stellt Kamera, Mikrofon und Standort auf Nutzung im Vordergrund, Medien auf ausgewählte Fotos und Videos und übrige Punkte unten auf isoliert. Netzwerkzugriff bleibt unverändert.</string>
-    <string name="jail_preset_balanced_summary_legacy">Stellt Kamera, Mikrofon und Standort auf Nutzung im Vordergrund und übrige Punkte unten auf isoliert. Netzwerkzugriff bleibt unverändert.</string>
-    <string name="jail_preset_strict_summary">Stellt jeden Punkt unten auf die strengste Voreinstellung. Netzwerkzugriff bleibt unverändert.</string>
+    <string name="jail_preset_balanced_summary">Stellt Kamera, Mikrofon und Standort auf Nutzung im Vordergrund, Medien auf ausgewählte Fotos und Videos und übrige Punkte unten auf isoliert. „Netzwerk sperren“ bleibt unverändert.</string>
+    <string name="jail_preset_balanced_summary_legacy">Stellt Kamera, Mikrofon und Standort auf Nutzung im Vordergrund und übrige Punkte unten auf isoliert. „Netzwerk sperren“ bleibt unverändert.</string>
+    <string name="jail_preset_strict_summary">Stellt jeden Punkt unten auf die strengste Voreinstellung. „Netzwerk sperren“ bleibt unverändert.</string>
     <string name="jail_preset_custom_summary">Benutzerdefinierte Auswahl. Wähle eine Voreinstellung, um alle Punkte unten zurückzusetzen.</string>
     <string name="jail_group_files">Dateien</string>
     <string name="jail_group_personal">Persönliche Daten</string>
@@ -213,11 +213,9 @@
     <string name="jail_summary_separator">" · "</string>
 
     <string name="jail_section_network">Netzwerk</string>
-    <string name="jail_network_access">Netzwerkzugriff</string>
-    <string name="jail_network_allowed">Erlaubt</string>
-    <string name="jail_network_allowed_detail">Verbindet sich, wie es das System zulässt.</string>
-    <string name="jail_network_blocked">Kein Netzwerk</string>
-    <string name="jail_network_blocked_detail">Verbindungen und Namensanfragen schlagen sofort fehl. Verbindungen innerhalb des Geräts funktionieren weiter. Die App wird nicht neu gestartet.</string>
+    <string name="jail_network_block">Netzwerk sperren</string>
+    <string name="jail_network_allowed_detail">Verbindet sich, wie es das System zulässt</string>
+    <string name="jail_network_blocked_detail">Verbindungen und Namensanfragen schlagen sofort fehl</string>
     <string name="jail_network_record">Verbindungen aufzeichnen</string>
     <string name="jail_network_record_summary">Domänen, Adressen und Ports, mit denen eine Verbindung hergestellt wird; 30 Tage aufbewahrt</string>
     <string name="jail_network_recording_since">Aufzeichnung seit %1$s</string>
@@ -235,7 +233,8 @@
     <string name="jail_network_no_permission">Die App fordert keinen Netzwerkzugriff an</string>
     <string name="jail_not_in_effect_packet_filter">Netzwerkfilterung nicht verfügbar</string>
     <string name="jail_not_in_effect_resolver">Teilweise aktiv: Namensauflösung wird nicht blockiert</string>
-    <string name="jail_network_global_note">Für isolierte Apps ohne eigene Einstellung. Ohne Netzwerk scheitern die Verbindungen sofort; Apps werden nicht neu gestartet.</string>
+    <string name="jail_network_global_note">Für isolierte Apps ohne eigene Einstellung. Verbindungen innerhalb des Geräts funktionieren weiter; Apps werden nicht neu gestartet.</string>
+    <string name="jail_network_note">Verbindungen innerhalb des Geräts funktionieren weiter; die App wird nicht neu gestartet.</string>
 
     <string name="jail_net_subtitle_recording">%1$s · Aufzeichnung läuft</string>
     <string name="jail_net_subtitle_stopped">%1$s · Keine Aufzeichnung</string>

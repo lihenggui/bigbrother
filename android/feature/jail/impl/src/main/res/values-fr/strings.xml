@@ -111,9 +111,9 @@
     <string name="jail_preset_title">Préréglage par défaut</string>
     <string name="jail_preset_balanced">Équilibré</string>
     <string name="jail_preset_strict">Strict</string>
-    <string name="jail_preset_balanced_summary">Règle l\'appareil photo, le micro et la position sur l\'utilisation active, les médias sur les photos et vidéos sélectionnées et les autres éléments ci-dessous sur isolés. L\'accès réseau reste inchangé.</string>
-    <string name="jail_preset_balanced_summary_legacy">Règle l\'appareil photo, le micro et la position sur l\'utilisation active et les autres éléments ci-dessous sur isolés. L\'accès réseau reste inchangé.</string>
-    <string name="jail_preset_strict_summary">Règle chaque élément ci-dessous sur sa valeur par défaut la plus stricte. L\'accès réseau reste inchangé.</string>
+    <string name="jail_preset_balanced_summary">Règle l\'appareil photo, le micro et la position sur l\'utilisation active, les médias sur les photos et vidéos sélectionnées et les autres éléments ci-dessous sur isolés. « Bloquer le réseau » reste inchangé.</string>
+    <string name="jail_preset_balanced_summary_legacy">Règle l\'appareil photo, le micro et la position sur l\'utilisation active et les autres éléments ci-dessous sur isolés. « Bloquer le réseau » reste inchangé.</string>
+    <string name="jail_preset_strict_summary">Règle chaque élément ci-dessous sur sa valeur par défaut la plus stricte. « Bloquer le réseau » reste inchangé.</string>
     <string name="jail_preset_custom_summary">Sélection personnalisée. Choisissez un préréglage pour réinitialiser tous les éléments ci-dessous.</string>
     <string name="jail_group_files">Fichiers</string>
     <string name="jail_group_personal">Données personnelles</string>
@@ -223,11 +223,9 @@
     <string name="jail_summary_separator">" · "</string>
 
     <string name="jail_section_network">Réseau</string>
-    <string name="jail_network_access">Accès au réseau</string>
-    <string name="jail_network_allowed">Autorisé</string>
-    <string name="jail_network_allowed_detail">Se connecte comme le système le permet.</string>
-    <string name="jail_network_blocked">Pas de réseau</string>
-    <string name="jail_network_blocked_detail">Les connexions et les résolutions de noms échouent immédiatement. Les connexions internes à l’appareil fonctionnent toujours. L’application ne redémarre pas.</string>
+    <string name="jail_network_block">Bloquer le réseau</string>
+    <string name="jail_network_allowed_detail">Se connecte comme le système le permet</string>
+    <string name="jail_network_blocked_detail">Les connexions et les résolutions de noms échouent immédiatement</string>
     <string name="jail_network_record">Enregistrer les connexions</string>
     <string name="jail_network_record_summary">Domaines, adresses et ports auxquels il se connecte ; conservé 30 jours</string>
     <string name="jail_network_recording_since">Enregistrement depuis %1$s</string>
@@ -247,7 +245,8 @@
     <string name="jail_network_no_permission">L\'application ne demande pas d\'accès au réseau</string>
     <string name="jail_not_in_effect_packet_filter">Filtrage réseau indisponible</string>
     <string name="jail_not_in_effect_resolver">En vigueur partiellement : la résolution de noms n’est pas bloquée</string>
-    <string name="jail_network_global_note">Pour les applications isolées sans leur propre paramètre. Sans réseau, les connexions échouent immédiatement ; les applications ne sont pas redémarrées.</string>
+    <string name="jail_network_global_note">Pour les applications isolées sans leur propre paramètre. Les connexions internes à l’appareil fonctionnent toujours ; les applications ne sont pas redémarrées.</string>
+    <string name="jail_network_note">Les connexions internes à l’appareil fonctionnent toujours ; l’application ne redémarre pas.</string>
 
     <string name="jail_net_subtitle_recording">%1$s · Enregistrement en cours</string>
     <string name="jail_net_subtitle_stopped">%1$s · Enregistrement arrêté</string>

@@ -116,9 +116,9 @@
     <string name="jail_preset_title">Профиль по умолчанию</string>
     <string name="jail_preset_balanced">Сбалансированный</string>
     <string name="jail_preset_strict">Строгий</string>
-    <string name="jail_preset_balanced_summary">Задаёт для камеры, микрофона и геолокации режим только при использовании, для медиа — выбранные фото и видео, а для остальных пунктов ниже — изоляцию. Доступ к сети не меняется.</string>
-    <string name="jail_preset_balanced_summary_legacy">Задаёт для камеры, микрофона и геолокации режим только при использовании, а для остальных пунктов ниже — изоляцию. Доступ к сети не меняется.</string>
-    <string name="jail_preset_strict_summary">Задаёт самый строгий режим по умолчанию для всех пунктов ниже. Доступ к сети не меняется.</string>
+    <string name="jail_preset_balanced_summary">Задаёт для камеры, микрофона и геолокации режим только при использовании, для медиа — выбранные фото и видео, а для остальных пунктов ниже — изоляцию. «Блокировать сеть» не меняется.</string>
+    <string name="jail_preset_balanced_summary_legacy">Задаёт для камеры, микрофона и геолокации режим только при использовании, а для остальных пунктов ниже — изоляцию. «Блокировать сеть» не меняется.</string>
+    <string name="jail_preset_strict_summary">Задаёт самый строгий режим по умолчанию для всех пунктов ниже. «Блокировать сеть» не меняется.</string>
     <string name="jail_preset_custom_summary">Пользовательская комбинация. Выберите профиль, чтобы сбросить все пункты ниже.</string>
     <string name="jail_group_files">Файлы</string>
     <string name="jail_group_personal">Персональные данные</string>
@@ -233,11 +233,9 @@
     <string name="jail_summary_separator">" · "</string>
 
     <string name="jail_section_network">Сеть</string>
-    <string name="jail_network_access">Доступ к сети</string>
-    <string name="jail_network_allowed">Разрешено</string>
-    <string name="jail_network_allowed_detail">Подключается так, как позволяет система.</string>
-    <string name="jail_network_blocked">Нет сети</string>
-    <string name="jail_network_blocked_detail">Подключения и запросы на разрешение имён сразу отклоняются. Подключения внутри устройства работают. Приложение не перезапускается.</string>
+    <string name="jail_network_block">Блокировать сеть</string>
+    <string name="jail_network_allowed_detail">Подключается так, как позволяет система</string>
+    <string name="jail_network_blocked_detail">Подключения и запросы на разрешение имён сразу отклоняются</string>
     <string name="jail_network_record">Запись соединений</string>
     <string name="jail_network_record_summary">Домены, адреса и порты, к которым он подключается; хранится 30 дней</string>
     <string name="jail_network_recording_since">Запись с %1$s</string>
@@ -259,7 +257,8 @@
     <string name="jail_network_no_permission">Приложение не запрашивает доступ к сети</string>
     <string name="jail_not_in_effect_packet_filter">Сетевая фильтрация недоступна</string>
     <string name="jail_not_in_effect_resolver">Действует частично: разрешение имён не блокируется</string>
-    <string name="jail_network_global_note">Для изолированных приложений без собственных настроек. Без сети соединения сразу же прерываются; приложения не перезапускаются.</string>
+    <string name="jail_network_global_note">Для изолированных приложений без собственных настроек. Подключения внутри устройства работают; приложения не перезапускаются.</string>
+    <string name="jail_network_note">Подключения внутри устройства работают; приложение не перезапускается.</string>
 
     <string name="jail_net_subtitle_recording">%1$s · Идёт запись</string>
     <string name="jail_net_subtitle_stopped">%1$s · Запись не ведётся</string>

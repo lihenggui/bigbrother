@@ -99,7 +99,6 @@ class SandboxStorageUiTest {
                     onChoose = { _, _ -> },
                     onReset = {},
                     onErrorDismiss = {},
-                    onAllowNetwork = {},
                     onSetRecording = {},
                     onOpenNetwork = { _, _ -> },
                 )
@@ -138,7 +137,6 @@ class SandboxStorageUiTest {
                     onChoose = { _, _ -> },
                     onReset = {},
                     onErrorDismiss = {},
-                    onAllowNetwork = {},
                     onSetRecording = {},
                     onOpenNetwork = { _, _ -> },
                 )

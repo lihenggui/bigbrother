@@ -201,13 +201,22 @@ class JailAppViewModelTest {
     }
 
     @Test
-    fun givenGlobalAllowed_whenNetworkSwitchedOff_thenDaemonGetsNetworkOn() = runTest {
+    fun givenGlobalAllowed_whenBlockNetworkSwitchedOn_thenNetworkIsBlocked() = runTest {
         val viewModel = viewModel()
 
-        viewModel.setNetworkAllowed(false)
+        viewModel.setOn(SandboxItem.NETWORK, on = true)
 
         assertEquals(mapOf(SandboxItem.NETWORK to SandboxMode.ON), viewModel.app().settings)
-        viewModel.setNetworkAllowed(true)
+        assertEquals(SandboxMode.ON, viewModel.app().modeOf(SandboxItem.NETWORK))
+    }
+
+    @Test
+    fun givenNetworkBlocked_whenBlockNetworkSwitchedOff_thenFollowsGlobalAllowed() = runTest {
+        val viewModel = viewModel()
+        viewModel.setOn(SandboxItem.NETWORK, on = true)
+
+        viewModel.setOn(SandboxItem.NETWORK, on = false)
+
         assertTrue(viewModel.app().settings.isEmpty())
         assertEquals(SandboxMode.OFF, viewModel.app().modeOf(SandboxItem.NETWORK))
     }
@@ -215,7 +224,7 @@ class JailAppViewModelTest {
     @Test
     fun givenOwnNetworkAndRecording_whenReset_thenOnlyIsolationItemsFollowGlobalSettings() = runTest {
         val viewModel = viewModel()
-        viewModel.setNetworkAllowed(false)
+        viewModel.setOn(SandboxItem.NETWORK, on = true)
         viewModel.setRecording(true)
         viewModel.setOn(SandboxItem.CONTACTS, on = false)
 

@@ -101,9 +101,9 @@
     <string name="jail_preset_title">Preset bawaan</string>
     <string name="jail_preset_balanced">Seimbang</string>
     <string name="jail_preset_strict">Ketat</string>
-    <string name="jail_preset_balanced_summary">Mengatur kamera, mikrofon, dan lokasi ke hanya saat digunakan, media ke foto dan video terpilih, serta item lain di bawah ke terisolasi. Akses jaringan tetap sama.</string>
-    <string name="jail_preset_balanced_summary_legacy">Mengatur kamera, mikrofon, dan lokasi ke hanya saat digunakan, serta item lain di bawah ke terisolasi. Akses jaringan tetap sama.</string>
-    <string name="jail_preset_strict_summary">Mengatur setiap item di bawah ke bawaan paling ketat. Akses jaringan tetap sama.</string>
+    <string name="jail_preset_balanced_summary">Mengatur kamera, mikrofon, dan lokasi ke hanya saat digunakan, media ke foto dan video terpilih, serta item lain di bawah ke terisolasi. Blokir jaringan tetap sama.</string>
+    <string name="jail_preset_balanced_summary_legacy">Mengatur kamera, mikrofon, dan lokasi ke hanya saat digunakan, serta item lain di bawah ke terisolasi. Blokir jaringan tetap sama.</string>
+    <string name="jail_preset_strict_summary">Mengatur setiap item di bawah ke bawaan paling ketat. Blokir jaringan tetap sama.</string>
     <string name="jail_preset_custom_summary">Pilihan kustom. Pilih preset untuk mengatur ulang semua item di bawah.</string>
     <string name="jail_group_files">File</string>
     <string name="jail_group_personal">Data pribadi</string>
@@ -203,11 +203,9 @@
     <string name="jail_summary_separator">" · "</string>
 
     <string name="jail_section_network">Jaringan</string>
-    <string name="jail_network_access">Akses jaringan</string>
-    <string name="jail_network_allowed">Diizinkan</string>
-    <string name="jail_network_allowed_detail">Terhubung jika sistem mengizinkan.</string>
-    <string name="jail_network_blocked">Tidak ada jaringan</string>
-    <string name="jail_network_blocked_detail">Koneksi dan pencarian nama langsung gagal. Koneksi di dalam perangkat tetap berfungsi. Aplikasi tidak dimulai ulang.</string>
+    <string name="jail_network_block">Blokir jaringan</string>
+    <string name="jail_network_allowed_detail">Terhubung jika sistem mengizinkan</string>
+    <string name="jail_network_blocked_detail">Koneksi dan pencarian nama langsung gagal</string>
     <string name="jail_network_record">Rekam koneksi</string>
     <string name="jail_network_record_summary">Domain, alamat, dan port yang terhubung dengannya; disimpan selama 30 hari</string>
     <string name="jail_network_recording_since">Perekaman sejak %1$s</string>
@@ -223,7 +221,8 @@
     <string name="jail_network_no_permission">Aplikasi ini tidak meminta akses jaringan</string>
     <string name="jail_not_in_effect_packet_filter">Pemfilteran jaringan tidak tersedia</string>
     <string name="jail_not_in_effect_resolver">Berlaku sebagian: pencarian nama domain tidak diblokir</string>
-    <string name="jail_network_global_note">Untuk aplikasi terisolasi tanpa setelannya sendiri. Tanpa jaringan, koneksi langsung gagal; aplikasi tidak dimulai ulang.</string>
+    <string name="jail_network_global_note">Untuk aplikasi terisolasi tanpa setelannya sendiri. Koneksi di dalam perangkat tetap berfungsi; aplikasi tidak dimulai ulang.</string>
+    <string name="jail_network_note">Koneksi di dalam perangkat tetap berfungsi; aplikasi tidak dimulai ulang.</string>
 
     <string name="jail_net_subtitle_recording">%1$s · Sedang merekam</string>
     <string name="jail_net_subtitle_stopped">%1$s · Tidak merekam</string>

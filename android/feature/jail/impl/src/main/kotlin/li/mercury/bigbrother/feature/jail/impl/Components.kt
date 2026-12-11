@@ -174,12 +174,12 @@ internal fun IsolatedAppIcon(info: AppInfo?, name: String, modifier: Modifier = 
 /**
  * One item of the sandbox: what it keeps from the app, a switch that turns it
  * on and off, and, opened, every mode it can have. Opened, the row stands
- * apart from its neighbours, with every corner rounded.
+ * apart from its neighbours, with every corner rounded. A row that is not
+ * [expandable] has nothing but its switch to choose.
  *
  * [choice] is the mode chosen here, null for following the global settings
  * ([globalMode] non-null only where that can be chosen); [mode] is what
- * applies. [checked] is what the switch shows: whether the item is on,
- * except for the network, whose switch says whether it is allowed.
+ * applies.
  */
 @Composable
 internal fun ItemRow(
@@ -195,17 +195,18 @@ internal fun ItemRow(
     index: Int,
     count: Int,
     modifier: Modifier = Modifier,
-    checked: Boolean = mode.isOn,
+    expandable: Boolean = true,
     appOpsChecking: Boolean = false,
     hookHealth: Map<SandboxPart, SandboxHookState> = emptyMap(),
     recentAccessAt: Long? = null,
     nowMillis: Long = LocalWallClock.current.millis(),
 ) {
+    val open = expanded && expandable
     val spatial = MaterialTheme.motionScheme.fastSpatialSpec<Dp>()
-    val top by animateDpAsState(segmentCornerSize(outer = expanded || index == 0), spatial, label = "top")
-    val bottom by animateDpAsState(segmentCornerSize(outer = expanded || index == count - 1), spatial, label = "bottom")
+    val top by animateDpAsState(segmentCornerSize(outer = open || index == 0), spatial, label = "top")
+    val bottom by animateDpAsState(segmentCornerSize(outer = open || index == count - 1), spatial, label = "bottom")
     // The gap around an opened row grows with its choices.
-    val gap = animateDpAsState(if (expanded) 6.dp else 0.dp, MaterialTheme.motionScheme.defaultSpatialSpec(), label = "gap")
+    val gap = animateDpAsState(if (open) 6.dp else 0.dp, MaterialTheme.motionScheme.defaultSpatialSpec(), label = "gap")
     val title = stringResource(item.title)
     Surface(
         modifier = modifier.verticalGap(gap),
@@ -214,12 +215,26 @@ internal fun ItemRow(
     ) {
         Column {
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
-                ItemRowHeader(item, title, mode, globalMode != null && choice != null, unmet, expanded, appOpsChecking, hookHealth, recentAccessAt, nowMillis, onExpandedChange)
+                ItemRowHeader(
+                    item = item,
+                    title = title,
+                    mode = mode,
+                    tagged = globalMode != null && choice != null,
+                    unmet = unmet,
+                    expanded = expanded.takeIf { expandable },
+                    appOpsChecking = appOpsChecking,
+                    hookHealth = hookHealth,
+                    recentAccessAt = recentAccessAt,
+                    nowMillis = nowMillis,
+                    onExpandedChange = onExpandedChange,
+                )
                 VerticalDivider(Modifier.fillMaxHeight().padding(vertical = 20.dp))
-                ItemSwitch(title, checked, onCheckedChange)
+                ItemSwitch(title, mode.isOn, onCheckedChange)
             }
-            Reveal(expanded) {
-                ModeChoices(item, choice, globalMode, onChoose)
+            if (expandable) {
+                Reveal(expanded) {
+                    ModeChoices(item, choice, globalMode, onChoose)
+                }
             }
         }
     }
@@ -232,6 +247,7 @@ private fun Modifier.verticalGap(gap: State<Dp>): Modifier = layout { measurable
     layout(placeable.width, placeable.height + 2 * space) { placeable.place(0, space) }
 }
 
+/** The row's icon, title and status; [expanded] is null for a row that does not open. */
 @Composable
 private fun RowScope.ItemRowHeader(
     item: SandboxItem,
@@ -239,21 +255,27 @@ private fun RowScope.ItemRowHeader(
     mode: SandboxMode,
     tagged: Boolean,
     unmet: Set<SandboxPart>,
-    expanded: Boolean,
+    expanded: Boolean?,
     appOpsChecking: Boolean,
     hookHealth: Map<SandboxPart, SandboxHookState>,
     recentAccessAt: Long?,
     nowMillis: Long,
     onExpandedChange: (Boolean) -> Unit,
 ) {
-    val state = stringResource(if (expanded) R.string.jail_choices_shown else R.string.jail_choices_hidden)
-    val action = stringResource(if (expanded) R.string.jail_hide_choices else R.string.jail_show_choices)
+    val toggle = if (expanded != null) {
+        val state = stringResource(if (expanded) R.string.jail_choices_shown else R.string.jail_choices_hidden)
+        val action = stringResource(if (expanded) R.string.jail_hide_choices else R.string.jail_show_choices)
+        Modifier
+            .clickable(onClickLabel = action, onClick = { onExpandedChange(!expanded) })
+            .semantics { stateDescription = state }
+    } else {
+        Modifier
+    }
     Row(
         modifier = Modifier
             .weight(1f)
             .heightIn(min = 72.dp)
-            .clickable(onClickLabel = action, onClick = { onExpandedChange(!expanded) })
-            .semantics { stateDescription = state }
+            .then(toggle)
             .padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -287,7 +309,7 @@ private fun RowScope.ItemRowHeader(
             }
             RecentAccessCue(recentAccessAt.takeIf { mode.isOn }, nowMillis)
         }
-        ExpandChevron(expanded, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (expanded != null) ExpandChevron(expanded, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

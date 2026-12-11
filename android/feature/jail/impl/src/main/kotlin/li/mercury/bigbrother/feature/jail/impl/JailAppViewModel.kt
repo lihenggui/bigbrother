@@ -56,7 +56,6 @@ import li.mercury.bigbrother.core.model.SandboxPart
 import li.mercury.bigbrother.core.model.SandboxedApp
 import li.mercury.bigbrother.core.model.labelOrPackageName
 import li.mercury.bigbrother.core.model.userIdOf
-import li.mercury.bigbrother.feature.jail.impl.network.networkMode
 import li.mercury.bigbrother.feature.jail.impl.storage.AppStorageSummaryState
 import li.mercury.bigbrother.feature.jail.impl.storage.ReleasePrompt
 
@@ -192,11 +191,12 @@ class JailAppViewModel @AssistedInject constructor(
     }
 
     /**
-     * Turns [item] on or off. On, it takes the global mode if that is on
-     * (and so follows the global settings again), and is on otherwise.
+     * Turns [item] on or off. On, it takes the global mode if that is on,
+     * and is on otherwise; either way, where that is what the global
+     * settings say, it follows them again.
      */
     fun setOn(item: SandboxItem, on: Boolean) {
-        val global = uiState.value.global[item] ?: SandboxMode.ON
+        val global = uiState.value.global[item] ?: item.default
         val wanted = if (on) global.takeIf { it.isOn } ?: SandboxMode.ON else SandboxMode.OFF
         choose(item, wanted.takeIf { it != global })
     }
@@ -209,15 +209,6 @@ class JailAppViewModel @AssistedInject constructor(
     /** Has every isolation item follow the global settings again; the network has a section of its own. */
     fun reset() {
         change(ITEM_ORDER.associateWith { null })
-    }
-
-    /**
-     * Allows the app to connect, or keeps it from the network: like any
-     * item, following the global settings again where they say the same.
-     */
-    fun setNetworkAllowed(allowed: Boolean) {
-        val global = uiState.value.global[SandboxItem.NETWORK] ?: SandboxItem.NETWORK.default
-        choose(SandboxItem.NETWORK, networkMode(allowed).takeIf { it != global })
     }
 
     /** Records the app's connections, or stops; there is no global setting to follow. */

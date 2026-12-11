@@ -115,7 +115,6 @@ fun JailAppScreen(
         onChoose = viewModel::choose,
         onReset = viewModel::reset,
         onErrorDismiss = viewModel::dismissError,
-        onAllowNetwork = viewModel::setNetworkAllowed,
         onSetRecording = viewModel::setRecording,
         onOpenNetwork = onOpenNetwork,
         onOpenStorage = onOpenStorage,
@@ -136,7 +135,6 @@ internal fun JailAppScreen(
     onChoose: (SandboxItem, SandboxMode?) -> Unit,
     onReset: () -> Unit,
     onErrorDismiss: () -> Unit,
-    onAllowNetwork: (Boolean) -> Unit,
     onSetRecording: (Boolean) -> Unit,
     onOpenNetwork: (uid: Int, packageName: String) -> Unit,
     modifier: Modifier = Modifier,
@@ -183,7 +181,6 @@ internal fun JailAppScreen(
             onReset = onReset,
             onSetOn = onSetOn,
             onChoose = onChoose,
-            onAllowNetwork = onAllowNetwork,
             onSetRecording = onSetRecording,
         )
     }
@@ -208,7 +205,6 @@ private fun JailAppBody(
     onReset: () -> Unit,
     onSetOn: (SandboxItem, Boolean) -> Unit,
     onChoose: (SandboxItem, SandboxMode?) -> Unit,
-    onAllowNetwork: (Boolean) -> Unit,
     onSetRecording: (Boolean) -> Unit,
 ) {
     FadeThrough(state, kind = { it.kind() }) { shown ->
@@ -239,7 +235,6 @@ private fun JailAppBody(
                     onReset = onReset,
                     onSetOn = onSetOn,
                     onChoose = onChoose,
-                    onAllowNetwork = onAllowNetwork,
                     onSetRecording = onSetRecording,
                 )
             }
@@ -285,7 +280,6 @@ private fun JailAppItems(
     onReset: () -> Unit,
     onSetOn: (SandboxItem, Boolean) -> Unit,
     onChoose: (SandboxItem, SandboxMode?) -> Unit,
-    onAllowNetwork: (Boolean) -> Unit,
     onSetRecording: (Boolean) -> Unit,
 ) {
     val activeRecent = rememberActiveRecent(state.recentActivity, app)
@@ -323,16 +317,12 @@ private fun JailAppItems(
             requested = state.requested,
             destinations = state.destinations,
             destinationsFailure = state.destinationsFailure,
-            expanded = expanded == SandboxItem.NETWORK,
             actions = NetworkSectionActions(
-                onExpandedChange = { open -> onExpand(SandboxItem.NETWORK.takeIf { open }) },
-                onSetAllowed = onAllowNetwork,
-                onChoose = { mode -> onChoose(SandboxItem.NETWORK, mode) },
+                onSetBlocked = { blocked -> onSetOn(SandboxItem.NETWORK, blocked) },
                 onSetRecording = onSetRecording,
                 onOpenActivity = { onOpenNetwork(app.uid, app.packageName) },
             ),
         )
-        item(key = "restart", contentType = "note") { Note(stringResource(R.string.jail_restart_note), Modifier.animatedRow(this, MaterialTheme.motionScheme).padding(top = 8.dp)) }
     }
 }
 
@@ -395,6 +385,8 @@ private fun LazyListScope.jailAppItemSection(
         }
         if (showAll) jailItemRows(others, state, app, activeRecent, expanded, onExpand, onSetOn, onChoose)
     }
+    // Under the items it is about: blocking the network does not restart the app.
+    item(key = "restart", contentType = "note") { Note(stringResource(R.string.jail_restart_note), Modifier.animatedRow(this, MaterialTheme.motionScheme).padding(top = 8.dp)) }
 }
 
 private fun LazyListScope.jailItemRows(

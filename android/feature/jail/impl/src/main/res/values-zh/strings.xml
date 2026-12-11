@@ -101,9 +101,9 @@
     <string name="jail_preset_title">默认策略</string>
     <string name="jail_preset_balanced">日常均衡</string>
     <string name="jail_preset_strict">严格隔离</string>
-    <string name="jail_preset_balanced_summary">将相机、麦克风和位置设为仅在使用期间允许，媒体设为仅选定照片和视频，其余项目设为隔离；网络访问保持不变。</string>
-    <string name="jail_preset_balanced_summary_legacy">将相机、麦克风和位置设为仅在使用期间允许，其余项目设为隔离；网络访问保持不变。</string>
-    <string name="jail_preset_strict_summary">将下方所有隔离项目设为最严格默认值；网络访问保持不变。</string>
+    <string name="jail_preset_balanced_summary">将相机、麦克风和位置设为仅在使用期间允许，媒体设为仅选定照片和视频，其余项目设为隔离；禁止联网保持不变。</string>
+    <string name="jail_preset_balanced_summary_legacy">将相机、麦克风和位置设为仅在使用期间允许，其余项目设为隔离；禁止联网保持不变。</string>
+    <string name="jail_preset_strict_summary">将下方所有隔离项目设为最严格默认值；禁止联网保持不变。</string>
     <string name="jail_preset_custom_summary">当前为自定义组合；选择预设可一键重置下方隔离项。</string>
     <string name="jail_group_files">文件</string>
     <string name="jail_group_personal">个人数据</string>
@@ -203,11 +203,9 @@
     <string name="jail_summary_separator">" · "</string>
 
     <string name="jail_section_network">网络</string>
-    <string name="jail_network_access">允许联网</string>
-    <string name="jail_network_allowed">允许</string>
-    <string name="jail_network_allowed_detail">按系统设置联网。</string>
-    <string name="jail_network_blocked">禁止联网</string>
-    <string name="jail_network_blocked_detail">连接和域名查询立即失败，设备内部的连接不受影响，应用不会重新启动。</string>
+    <string name="jail_network_block">禁止联网</string>
+    <string name="jail_network_allowed_detail">按系统设置联网</string>
+    <string name="jail_network_blocked_detail">连接和域名查询立即失败</string>
     <string name="jail_network_record">记录网络连接</string>
     <string name="jail_network_record_summary">记录连接的域名、地址和端口，保留 30 天</string>
     <string name="jail_network_recording_since">自 %1$s 起记录</string>
@@ -223,7 +221,8 @@
     <string name="jail_network_no_permission">此应用未申请网络权限</string>
     <string name="jail_not_in_effect_packet_filter">无法进行网络过滤</string>
     <string name="jail_not_in_effect_resolver">部分生效：域名查询未被阻止</string>
-    <string name="jail_network_global_note">作用于未单独设置的已隔离应用。禁止联网时连接立即失败，应用不会重新启动。</string>
+    <string name="jail_network_global_note">作用于未单独设置的已隔离应用。设备内部的连接不受影响，应用不会重新启动。</string>
+    <string name="jail_network_note">设备内部的连接不受影响，应用不会重新启动。</string>
 
     <string name="jail_net_subtitle_recording">%1$s · 记录中</string>
     <string name="jail_net_subtitle_stopped">%1$s · 未记录</string>

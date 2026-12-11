@@ -270,7 +270,6 @@ class JailScreenScreenshotTests {
                 onSetAutoIsolate = {},
                 onReleaseAll = {},
                 onErrorDismiss = {},
-                onAllowNetwork = {},
             )
         }
     }
@@ -489,7 +488,6 @@ class JailScreenScreenshotTests {
             onSetAutoIsolate = {},
             onReleaseAll = {},
             onErrorDismiss = {},
-            onAllowNetwork = {},
         )
     }
 
@@ -607,7 +605,6 @@ class JailScreenScreenshotTests {
             onChoose = { _, _ -> },
             onReset = {},
             onErrorDismiss = {},
-            onAllowNetwork = {},
             onSetRecording = {},
             onOpenNetwork = { _, _ -> },
             initiallyExpanded = expanded,

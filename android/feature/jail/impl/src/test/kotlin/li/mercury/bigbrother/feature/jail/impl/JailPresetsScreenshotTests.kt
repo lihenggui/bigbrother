@@ -232,7 +232,6 @@ class JailPresetsScreenshotTests {
             onSetAutoIsolate = {},
             onReleaseAll = {},
             onErrorDismiss = {},
-            onAllowNetwork = {},
         )
     }
 

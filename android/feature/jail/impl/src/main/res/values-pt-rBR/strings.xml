@@ -111,9 +111,9 @@
     <string name="jail_preset_title">Predefinição padrão</string>
     <string name="jail_preset_balanced">Equilibrado</string>
     <string name="jail_preset_strict">Rigoroso</string>
-    <string name="jail_preset_balanced_summary">Define câmera, microfone e localização como apenas em uso, mídia como fotos e vídeos selecionados e os demais itens abaixo como isolados. O acesso à rede permanece como está.</string>
-    <string name="jail_preset_balanced_summary_legacy">Define câmera, microfone e localização como apenas em uso e os demais itens abaixo como isolados. O acesso à rede permanece como está.</string>
-    <string name="jail_preset_strict_summary">Define todos os itens abaixo para o padrão mais rigoroso. O acesso à rede permanece como está.</string>
+    <string name="jail_preset_balanced_summary">Define câmera, microfone e localização como apenas em uso, mídia como fotos e vídeos selecionados e os demais itens abaixo como isolados. “Bloquear rede” permanece como está.</string>
+    <string name="jail_preset_balanced_summary_legacy">Define câmera, microfone e localização como apenas em uso e os demais itens abaixo como isolados. “Bloquear rede” permanece como está.</string>
+    <string name="jail_preset_strict_summary">Define todos os itens abaixo para o padrão mais rigoroso. “Bloquear rede” permanece como está.</string>
     <string name="jail_preset_custom_summary">Seleção personalizada. Escolha uma predefinição para redefinir todos os itens abaixo.</string>
     <string name="jail_group_files">Arquivos</string>
     <string name="jail_group_personal">Dados pessoais</string>
@@ -223,11 +223,9 @@
     <string name="jail_summary_separator">" · "</string>
 
     <string name="jail_section_network">Rede</string>
-    <string name="jail_network_access">Acesso à rede</string>
-    <string name="jail_network_allowed">Permitido</string>
-    <string name="jail_network_allowed_detail">Conecta-se conforme o sistema permite.</string>
-    <string name="jail_network_blocked">Sem rede</string>
-    <string name="jail_network_blocked_detail">As conexões e consultas de nomes falham imediatamente. As conexões dentro do dispositivo continuam funcionando. O app não é reiniciado.</string>
+    <string name="jail_network_block">Bloquear rede</string>
+    <string name="jail_network_allowed_detail">Conecta-se conforme o sistema permite</string>
+    <string name="jail_network_blocked_detail">As conexões e consultas de nomes falham imediatamente</string>
     <string name="jail_network_record">Registrar conexões</string>
     <string name="jail_network_record_summary">Domínios, endereços e portas aos quais se conecta; guardado por 30 dias</string>
     <string name="jail_network_recording_since">Registro desde %1$s</string>
@@ -247,7 +245,8 @@
     <string name="jail_network_no_permission">O app não solicita acesso à rede</string>
     <string name="jail_not_in_effect_packet_filter">Filtragem de rede indisponível</string>
     <string name="jail_not_in_effect_resolver">Em vigor parcialmente: as consultas de nomes não são bloqueadas</string>
-    <string name="jail_network_global_note">Para apps isolados sem configuração própria. Sem rede, as conexões falham imediatamente; os apps não são reiniciados.</string>
+    <string name="jail_network_global_note">Para apps isolados sem configuração própria. As conexões dentro do dispositivo continuam funcionando; os apps não são reiniciados.</string>
+    <string name="jail_network_note">As conexões dentro do dispositivo continuam funcionando; o app não é reiniciado.</string>
 
     <string name="jail_net_subtitle_recording">%1$s · Registrando</string>
     <string name="jail_net_subtitle_stopped">%1$s · Sem registro</string>
