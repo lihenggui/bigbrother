@@ -186,17 +186,45 @@ fn any_of(values: impl Iterator<Item = String>) -> Option<String> {
     (!values.is_empty()).then(|| format!(",{},", values.join(",")))
 }
 
+/// The lower bound is always ?1. Only a row crossing it needs its
+/// second-by-second history. Use the clustered hour key to avoid scanning
+/// older days even when a report groups by uid.
+///
+/// Eviction removes the oldest seconds first. If every second is gone,
+/// last_ts proves one access within the window, but only a uniform outcome
+/// can be inferred. A mixed row has no provable outcome in that case.
+/// Provider result sizes are hourly maxima, unavailable for split rows.
+fn access_window(since: i64) -> &'static str {
+    if since <= 0 {
+        return "access";
+    }
+    "(SELECT * FROM access
+        WHERE hour >= ?1 / 3600 AND first_ts >= ?1
+      UNION ALL
+      SELECT a.hour, a.uid, a.pkg, a.cat, a.path_id, a.mode,
+             coalesce(e.ok, a.fail = 0), coalesce(e.fail, a.ok = 0),
+             coalesce(e.ts, a.last_ts), coalesce(e.ts, a.last_ts), 0
+        FROM access a LEFT JOIN event e
+          ON e.uid = a.uid AND e.path_id = a.path_id AND e.mode = a.mode
+         AND e.ts BETWEEN ?1 AND a.last_ts
+       WHERE a.hour = ?1 / 3600 AND a.first_ts < ?1 AND a.last_ts >= ?1
+         AND (e.ts IS NOT NULL OR a.fail = 0 OR a.ok = 0)) AS access"
+}
+
 /// One row per uid, most recently active first.
 pub fn apps(reader: &Reader, since: i64) -> anyhow::Result<Vec<AppRow>> {
     reader.require_split_schema()?;
+    // Keep counts, folders and topics on the same side of a concurrent flush.
+    let snapshot = reader.connection().unchecked_transaction()?;
     let mut apps = app_rows(reader, since)?;
     attach_folders(reader, since, &mut apps)?;
     attach_topics(reader, since, &mut apps)?;
+    snapshot.commit()?;
     Ok(apps)
 }
 
-fn app_rows(reader: &Reader, since: i64) -> anyhow::Result<Vec<AppRow>> {
-    let mut stmt = reader.connection().prepare(
+fn app_rows_sql(since: i64) -> String {
+    format!(
         "SELECT uid, max(pkg),
                     count(DISTINCT CASE WHEN cat = 'storage' THEN path_id END),
                     count(DISTINCT CASE WHEN cat = 'device' THEN path_id END),
@@ -211,9 +239,14 @@ fn app_rows(reader: &Reader, since: i64) -> anyhow::Result<Vec<AppRow>> {
                     count(DISTINCT CASE WHEN cat = 'storage' AND ok > 0 AND (mode & ?2) = 0
                                              AND (mode & ?3) != 0 THEN path_id END),
                     sum(ok), sum(fail), max(last_ts)
-             FROM access WHERE last_ts >= ?1
+             FROM {} WHERE last_ts >= ?1
              GROUP BY uid ORDER BY max(last_ts) DESC",
-    )?;
+        access_window(since),
+    )
+}
+
+fn app_rows(reader: &Reader, since: i64) -> anyhow::Result<Vec<AppRow>> {
+    let mut stmt = reader.connection().prepare(&app_rows_sql(since))?;
     // A read is a successful open of a file: not a directory listing, a
     // stat-style probe or a watch.
     let rows = stmt.query_map(params![since, NOT_FILE_OPEN, FILE_OPEN], |r| {
@@ -242,18 +275,23 @@ fn app_rows(reader: &Reader, since: i64) -> anyhow::Result<Vec<AppRow>> {
     Ok(rows.collect::<Result<_, _>>()?)
 }
 
+fn attach_folders_sql(since: i64) -> String {
+    format!(
+        "SELECT access.uid, path.path, max(access.ok > 0 AND (access.mode & ?2) = 0 AND (access.mode & ?3) != 0)
+             FROM {}
+             JOIN path ON path.id = access.path_id
+             WHERE access.cat = 'storage' AND access.last_ts >= ?1
+             GROUP BY access.uid, access.path_id",
+        access_window(since),
+    )
+}
+
 fn attach_folders(reader: &Reader, since: i64, apps: &mut [AppRow]) -> anyhow::Result<()> {
     // Which folders each app's files are in: distinct paths per top-level
     // folder, counted separately for files it read and for everything.
     let mut read: HashMap<u32, HashMap<String, u32>> = HashMap::new();
     let mut touched: HashMap<u32, HashMap<String, u32>> = HashMap::new();
-    let mut stmt = reader.connection().prepare(
-        "SELECT access.uid, path.path, max(access.ok > 0 AND (access.mode & ?2) = 0 AND (access.mode & ?3) != 0)
-             FROM access
-             JOIN path ON path.id = access.path_id
-             WHERE access.cat = 'storage' AND access.last_ts >= ?1
-             GROUP BY access.uid, access.path_id",
-    )?;
+    let mut stmt = reader.connection().prepare(&attach_folders_sql(since))?;
     let mut paths = stmt.query(params![since, NOT_FILE_OPEN, FILE_OPEN])?;
     while let Some(row) = paths.next()? {
         let (uid, path, was_read): (u32, String, bool) = (row.get(0)?, row.get(1)?, row.get(2)?);
@@ -293,15 +331,20 @@ fn attach_folders(reader: &Reader, since: i64, apps: &mut [AppRow]) -> anyhow::R
     Ok(())
 }
 
+fn attach_topics_sql(since: i64) -> String {
+    format!(
+        "SELECT DISTINCT access.uid, path.path
+             FROM {}
+             JOIN path ON path.id = access.path_id
+             WHERE access.cat NOT IN ('storage', 'provider') AND access.last_ts >= ?1",
+        access_window(since),
+    )
+}
+
 fn attach_topics(reader: &Reader, since: i64, apps: &mut [AppRow]) -> anyhow::Result<()> {
     // What kinds of information each app went after, besides user files.
     let mut topics: HashMap<u32, std::collections::BTreeSet<&'static str>> = HashMap::new();
-    let mut stmt = reader.connection().prepare(
-        "SELECT DISTINCT access.uid, path.path
-             FROM access
-             JOIN path ON path.id = access.path_id
-             WHERE access.cat NOT IN ('storage', 'provider') AND access.last_ts >= ?1",
-    )?;
+    let mut stmt = reader.connection().prepare(&attach_topics_sql(since))?;
     let mut paths = stmt.query(params![since])?;
     while let Some(row) = paths.next()? {
         let (uid, path): (u32, String) = (row.get(0)?, row.get(1)?);
@@ -333,7 +376,7 @@ pub fn files(
 ) -> anyhow::Result<Vec<FileRow>> {
     reader.require_split_schema()?;
     let conn = reader.connection();
-    let (sql, uid_params) = files_query(conn, uids)?;
+    let (sql, uid_params) = files_query(conn, uids, since)?;
     let mut stmt = conn.prepare(&sql)?;
     let cats = any_of(cats.iter().map(|c| c.as_str().to_string()));
     let filters: [&dyn ToSql; 6] = [&since, &prefix, &cats, &contains, &limit, &offset];
@@ -363,7 +406,11 @@ pub fn files(
     Ok(rows.collect::<Result<_, _>>()?)
 }
 
-fn files_query(conn: &Connection, uids: &[u32]) -> anyhow::Result<(String, Vec<Value>)> {
+fn files_query(
+    conn: &Connection,
+    uids: &[u32],
+    since: i64,
+) -> anyhow::Result<(String, Vec<Value>)> {
     let uid_slots = conn
         .limit(Limit::SQLITE_LIMIT_VARIABLE_NUMBER)?
         .saturating_sub(6) as usize;
@@ -390,7 +437,7 @@ fn files_query(conn: &Connection, uids: &[u32]) -> anyhow::Result<(String, Vec<V
         "SELECT access.uid, max(access.pkg), access.cat, path.path, access.mode,
                 sum(access.ok), sum(access.fail), min(access.first_ts), max(access.last_ts),
                 max(access.items)
-             FROM access
+             FROM {}
              JOIN path ON path.id = access.path_id
              WHERE access.last_ts >= ?1
                AND (?2 IS NULL OR substr(path.path, 1, length(?2)) = ?2)
@@ -400,6 +447,7 @@ fn files_query(conn: &Connection, uids: &[u32]) -> anyhow::Result<(String, Vec<V
              GROUP BY access.uid, access.path_id, access.mode
              ORDER BY max(access.last_ts) DESC, path.path, access.uid, access.mode
              LIMIT ?5 OFFSET ?6",
+        access_window(since),
     );
     Ok((sql, params))
 }
@@ -431,13 +479,14 @@ pub fn timeline(
     // Hours whose start is before `before`.
     let mut end = (before - 1).div_euclid(3600) + 1;
     let mut entries = Vec::new();
-    let mut stmt = reader.connection().prepare(
+    let mut stmt = reader.connection().prepare(&format!(
         "SELECT access.hour, access.uid, access.pkg, access.cat, path.path, access.mode,
                 access.ok, access.fail, access.first_ts, access.last_ts, access.items
-             FROM access
+             FROM {}
              JOIN path ON path.id = access.path_id
-             WHERE access.hour >= ?1 AND access.hour < ?2 AND access.last_ts >= ?3",
-    )?;
+             WHERE access.hour >= ?2 AND access.hour < ?3 AND access.last_ts >= ?1",
+        access_window(since),
+    ))?;
     while end > floor {
         let start = (end - TIMELINE_WINDOW_HOURS).max(floor);
         entries.extend(timeline_rows(&mut stmt, start, end, since)?);
@@ -461,7 +510,7 @@ fn timeline_rows(
     end: i64,
     since: i64,
 ) -> anyhow::Result<Vec<TimelineRow>> {
-    let mut rows = stmt.query(params![start, end, since])?;
+    let mut rows = stmt.query(params![since, start, end])?;
     let mut window: Vec<TimelineRow> = group_hours(&mut rows)?
         .into_iter()
         .map(|((hour, uid, cat, topic), acc)| {

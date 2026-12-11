@@ -37,7 +37,7 @@ fn files_queries_search_the_uid_and_timestamp_index() {
     let reader = Reader::open(&db).unwrap();
     let conn = reader.connection();
     for uids in [&[10100][..], &[10100, 10200]] {
-        let (sql, uids) = files_query(conn, uids).unwrap();
+        let (sql, uids) = files_query(conn, uids, 0).unwrap();
         let mut plan = conn.prepare(&format!("EXPLAIN QUERY PLAN {sql}")).unwrap();
         let params = [
             Value::from(0),
@@ -427,6 +427,132 @@ fn timeline_picks_package_deterministically_regardless_of_path_id_order() {
     let tl = timeline(&r, 0, t + 3600, 10).unwrap();
     assert_eq!(tl.entries.len(), 1);
     assert_eq!(tl.entries[0].pkg, "com.z");
+    drop((r, w));
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn reports_use_only_the_part_of_the_hour_inside_the_range() {
+    let dir = std::env::temp_dir().join(format!("bbd-range-{}", std::process::id()));
+    let db = dir.join("bb.db");
+    let mut w = Writer::open(&db).unwrap();
+    let path = "/storage/emulated/0/DCIM/a.jpg";
+    for (ts, ok) in [(100, true), (1800, false), (2500, false)] {
+        w.record(
+            10100,
+            "com.example.a",
+            Category::Storage,
+            path.into(),
+            MODE_READ,
+            ok,
+            ts,
+            0,
+        );
+        w.flush(&Counters::default(), ts).unwrap();
+    }
+    w.record(
+        10100,
+        "com.example.a",
+        Category::Storage,
+        "/storage/emulated/0/Music/b.mp3".into(),
+        MODE_READ,
+        true,
+        3700,
+        0,
+    );
+    w.flush(&Counters::default(), 3700).unwrap();
+    let r = Reader::open(&db).unwrap();
+    let apps = apps(&r, 1800).unwrap();
+    assert_eq!((apps[0].files_read, apps[0].ok, apps[0].fail), (1, 1, 2));
+    assert_eq!(apps[0].folders, ["Music"]);
+    let rows = files(&r, &[10100], &[], None, None, 1800, 50, 0).unwrap();
+    assert_eq!((rows[1].first_ts, rows[1].ok, rows[1].fail), (1800, 0, 2));
+    let page = timeline(&r, 1800, 5400, 10).unwrap();
+    let first = &page.entries[1];
+    assert_eq!(
+        (first.first_ts, first.files_read, first.ok, first.fail),
+        (1800, 0, 0, 2)
+    );
+    drop((w, r));
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn a_split_hour_with_evicted_seconds_reports_only_proven_outcomes() {
+    let dir = std::env::temp_dir().join(format!("bbd-evicted-{}", std::process::id()));
+    let db = dir.join("bb.db");
+    let mut w = Writer::open(&db).unwrap();
+    for (uid, first, last) in [
+        (10100, true, true),
+        (10200, false, true),
+        (10300, false, false),
+    ] {
+        for (ts, ok) in [(100, first), (2000, last)] {
+            w.record(
+                uid,
+                "com.example.a",
+                Category::Provider,
+                "content://media/test".into(),
+                MODE_QUERY,
+                ok,
+                ts,
+                20,
+            );
+        }
+    }
+    w.flush(&Counters::default(), 2000).unwrap();
+    rusqlite::Connection::open(&db)
+        .unwrap()
+        .execute("DELETE FROM event", [])
+        .unwrap();
+    let r = Reader::open(&db).unwrap();
+    let rows = files(&r, &[], &[], None, None, 1800, 50, 0).unwrap();
+    assert_eq!(
+        rows.iter()
+            .map(|x| (x.uid, x.ok, x.fail, x.items, x.first_ts))
+            .collect::<Vec<_>>(),
+        [(10100, 1, 0, 0, 2000), (10300, 0, 1, 0, 2000)]
+    );
+    assert_eq!(apps(&r, 0).unwrap().len(), 3);
+    drop((r, w));
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn short_summaries_do_not_scan_older_hours() {
+    let dir = std::env::temp_dir().join(format!("bbd-window-plan-{}", std::process::id()));
+    let db = dir.join("bb.db");
+    let mut w = Writer::open(&db).unwrap();
+    for hour in 1..=720 {
+        w.record(
+            10100,
+            "com.example.a",
+            Category::Storage,
+            "/storage/emulated/0/DCIM/a.jpg".into(),
+            MODE_READ,
+            true,
+            hour * 3600,
+            0,
+        );
+    }
+    w.flush(&Counters::default(), 720 * 3600).unwrap();
+    let r = Reader::open(&db).unwrap();
+    let since = 719 * 3600 + 1;
+    for sql in [
+        app_rows_sql(since),
+        attach_folders_sql(since),
+        attach_topics_sql(since),
+    ] {
+        let mut stmt = r.connection().prepare(&sql).unwrap();
+        let args = [since, i64::from(NOT_FILE_OPEN), i64::from(FILE_OPEN)];
+        let mut rows = stmt
+            .query(params_from_iter(&args[..stmt.parameter_count()]))
+            .unwrap();
+        while rows.next().unwrap().is_some() {}
+        drop(rows);
+        let scans = stmt.get_status(rusqlite::StatementStatus::FullscanStep);
+        assert_eq!(scans, 0, "{sql}");
+    }
     drop((r, w));
     std::fs::remove_dir_all(dir).unwrap();
 }

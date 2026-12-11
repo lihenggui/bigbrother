@@ -154,3 +154,14 @@ removes itself at the next boot.
 When the app is updated, it compares the installed module with the one it
 carries, by version code and, for the same version, by the daemon's SHA-256,
 and replaces an older or different module in place (`module/sync.sh`).
+
+## Time ranges in reports
+
+A report uses hourly totals for accesses wholly within the selected range.
+For a total that crosses the start of the range it counts only the retained
+seconds in the range. These seconds carry no provider result sizes, so the
+report omits that hour's maximum for a split total. If all the seconds have
+been evicted, the last timestamp still proves one access. The report counts
+that access if every attempt had the same outcome and omits the split total
+if the outcome is ambiguous. Whole hours remain available until their own
+eviction.
