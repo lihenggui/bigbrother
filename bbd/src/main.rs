@@ -137,6 +137,9 @@ enum Command {
         /// The path exactly as recorded (repeat for several).
         #[arg(long, required = true)]
         path: Vec<String>,
+        /// Restrict history to isolated processes (true) or the app itself (false).
+        #[arg(long, action = clap::ArgAction::Set)]
+        isolated: Option<bool>,
         /// Only the last N hours (default: everything).
         #[arg(long)]
         hours: Option<u32>,
@@ -661,9 +664,17 @@ fn main() -> anyhow::Result<()> {
             before.unwrap_or_else(|| now() + 1),
             limit,
         )?),
-        Command::History { uid, path, hours } => {
-            print_json(&store::Reader::open(&cli.db)?.history_of(uid, &path, since(hours))?)
-        }
+        Command::History {
+            uid,
+            path,
+            hours,
+            isolated,
+        } => print_json(&store::Reader::open(&cli.db)?.history_of(
+            uid,
+            &path,
+            since(hours),
+            isolated,
+        )?),
         Command::Sensors { uid, hours } => {
             print_json(&store::Reader::open(&cli.db)?.sensor_sessions(uid, since(hours))?)
         }

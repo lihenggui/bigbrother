@@ -172,4 +172,19 @@ class RecordViewModelTest {
         assertNull(viewModel.uiState.value.screenSessionsFailure)
         assertEquals(listOf(screenSession), viewModel.uiState.value.screenSessions)
     }
+
+    @Test
+    fun givenSharedPath_whenOpeningEachSource_thenOnlyItsOwnHistoryAppears() = runTest {
+        val app = Access(Category.SYSTEM, "/proc/cpuinfo", Action.READ, false, 0, 1, 0, 100, "cpu_model")
+        accessRepository.accesses = listOf(app, app.copy(lastSeen = 200, fromIsolated = true))
+        accessRepository.history = listOf(period.copy(action = Action.READ, time = 100, subject = app.path))
+        accessRepository.isolatedHistory = listOf(period.copy(action = Action.READ, time = 200, subject = app.path))
+        val main = viewModel("cpu_model")
+        val isolated = viewModel("cpu_model", RecordSource.ISOLATED)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { main.uiState.collect {} }
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { isolated.uiState.collect {} }
+        advanceUntilIdle()
+        assertEquals(listOf(1, 1), listOf(main, isolated).map { it.uiState.value.group?.allowed })
+        assertEquals(listOf(listOf(100L), listOf(200L)), listOf(main, isolated).map { it.uiState.value.periods?.map { p -> p.time } })
+    }
 }

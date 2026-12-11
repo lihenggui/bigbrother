@@ -90,10 +90,10 @@ internal class RootAccessRepository @Inject constructor(
         bbd.getTimeline(range, before, limit).asExternalModel()
     }
 
-    override suspend fun getHistory(uid: Int, paths: List<String>, range: TimeRange): List<AccessPeriod> = withContext(defaultDispatcher) {
+    override suspend fun getHistory(uid: Int, paths: List<String>, range: TimeRange, isolated: Boolean?): List<AccessPeriod> = withContext(defaultDispatcher) {
         // For a single path, the daemon can leave the subject implicit.
         val onlyPath = paths.singleOrNull()
-        bbd.getHistory(uid, paths, range).map { it.asExternalModel(onlyPath) }
+        bbd.getHistory(uid, paths, range, isolated).map { it.asExternalModel(onlyPath) }
     }
 
     override suspend fun getSensorSessions(uid: Int, range: TimeRange): List<SensorSession> = withContext(defaultDispatcher) {

@@ -37,7 +37,7 @@ internal open class TestBbdDataSource : BbdDataSource {
         limit: Int,
     ): List<BbdPathMatch> = error("Unexpected searchPaths call")
 
-    override suspend fun getHistory(uid: Int, paths: List<String>, range: TimeRange): List<BbdAccessPeriod> = error("Unexpected getHistory call")
+    override suspend fun getHistory(uid: Int, paths: List<String>, range: TimeRange, isolated: Boolean?): List<BbdAccessPeriod> = error("Unexpected getHistory call")
 
     override suspend fun getSensorSessions(uid: Int, range: TimeRange): List<BbdSensorSession> = error("Unexpected getSensorSessions call")
 

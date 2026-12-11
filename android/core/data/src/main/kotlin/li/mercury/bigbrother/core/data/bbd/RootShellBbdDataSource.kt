@@ -83,10 +83,11 @@ internal class RootShellBbdDataSource @Inject constructor(
         }
     }
 
-    override suspend fun getHistory(uid: Int, paths: List<String>, range: TimeRange): List<BbdAccessPeriod> = decode {
+    override suspend fun getHistory(uid: Int, paths: List<String>, range: TimeRange, isolated: Boolean?): List<BbdAccessPeriod> = decode {
         val args = buildString {
             append(" --uid $uid")
             paths.forEach { append(" --path=${it.shellQuoted()}") }
+            if (isolated != null) append(" --isolated $isolated")
             append(range.argument())
         }
         JSONArray(rootShell.bbd("history", args)).mapObjects(JSONObject::toBbdAccessPeriod)

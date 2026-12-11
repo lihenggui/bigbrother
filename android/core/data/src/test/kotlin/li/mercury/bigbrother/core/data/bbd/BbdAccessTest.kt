@@ -91,6 +91,16 @@ class BbdAccessTest {
     }
 
     @Test
+    fun givenHistorySource_whenLoadingPeriods_thenPassesTheFilterToTheDaemon() = runTest {
+        for (isolated in listOf(false, true)) {
+            val shell = TestBbdRootShell(bbdFixture("history"))
+            val source = RootShellBbdDataSource(shell, Dispatchers.Unconfined)
+            source.getHistory(10234, listOf("/proc/cpuinfo"), TimeRange.DAY, isolated)
+            assertContains(shell.lines.single(), " --isolated $isolated --hours 24")
+        }
+    }
+
+    @Test
     fun givenNoUids_whenSearchingPaths_thenSkipsDaemonCall() = runTest {
         val shell = TestBbdRootShell("")
         val source = RootShellBbdDataSource(shell, Dispatchers.Unconfined)
