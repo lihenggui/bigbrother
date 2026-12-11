@@ -26,7 +26,7 @@
         <item quantity="other">%d aplicaciones más buscaron archivos sin leerlos</item>
     </plurals>
     <string name="more_count">+%d</string>
-    <string name="other_categories">Otros permisos sensibles</string>
+    <string name="other_categories">Otros datos</string>
     <plurals name="category_count">
         <item quantity="one">%d tipo</item>
         <item quantity="many">%d tipos</item>
@@ -43,6 +43,7 @@
         <item quantity="many">%d aplicaciones solo buscaban archivos</item>
         <item quantity="other">%d aplicaciones solo buscaban archivos</item>
     </plurals>
+    <string name="looked_only_note">Listó carpetas, comprobó si existen archivos o los vigiló, sin leer su contenido.</string>
 
     <string name="status_stopped">Registro detenido</string>
     <string name="daemon_stopped">Mientras tanto, el acceso no queda registrado.</string>

@@ -292,7 +292,7 @@ private fun AppList(
                     // With a category selected, the row says what within it
                     // was accessed; otherwise, which categories.
                     supporting = if (category != null) {
-                        categoryDetail(entry.app, category)
+                        listOfNotNull(categoryDetail(entry.app, category))
                     } else {
                         categoriesSummary(entry.categories)
                     },

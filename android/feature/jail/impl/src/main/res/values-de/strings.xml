@@ -244,8 +244,8 @@
         <item quantity="other">Ziele</item>
     </plurals>
     <plurals name="jail_net_facts">
-        <item quantity="one">%1$s Verbindung · %2$s empfangen · %3$s gesendet</item>
-        <item quantity="other">%1$s Verbindungen · %2$s empfangen · %3$s gesendet</item>
+        <item quantity="one">%1$s Verbindung · %3$s gesendet · %2$s empfangen</item>
+        <item quantity="other">%1$s Verbindungen · %3$s gesendet · %2$s empfangen</item>
     </plurals>
     <plurals name="jail_net_facts_counts">
         <item quantity="one">%1$s Verbindung · %2$s abgelehnt</item>

@@ -22,7 +22,7 @@
         <item quantity="other">%d aplikasi lainnya mencari file tanpa membacanya</item>
     </plurals>
     <string name="more_count">+%d</string>
-    <string name="other_categories">Izin sensitif lainnya</string>
+    <string name="other_categories">Data lainnya</string>
     <plurals name="category_count">
         <item quantity="other">%d jenis</item>
     </plurals>
@@ -33,6 +33,7 @@
     <plurals name="category_group_looked_only">
         <item quantity="other">%d aplikasi hanya mencari file</item>
     </plurals>
+    <string name="looked_only_note">Mencantumkan folder, memeriksa keberadaan file, atau memantau perubahan file tanpa membaca isinya.</string>
 
     <string name="status_stopped">Perekaman dihentikan</string>
     <string name="daemon_stopped">Akses selama perekaman berhenti tidak dicatat.</string>

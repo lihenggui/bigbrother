@@ -24,7 +24,7 @@
         <item quantity="other">%d uygulama daha dosyaları okumadan aradı</item>
     </plurals>
     <string name="more_count">+%d</string>
-    <string name="other_categories">Diğer hassas izinler</string>
+    <string name="other_categories">Diğer veriler</string>
     <plurals name="category_count">
         <item quantity="one">%d çeşit</item>
         <item quantity="other">%d çeşit</item>
@@ -38,6 +38,7 @@
         <item quantity="one">%d uygulama yalnızca dosyaları aradı</item>
         <item quantity="other">%d uygulama yalnızca dosyaları aradı</item>
     </plurals>
+    <string name="looked_only_note">Klasörleri listeledi, dosyaların var olup olmadığını denetledi veya değişiklikleri izledi; içeriklerini okumadı.</string>
 
     <string name="status_stopped">Kayıt durduruldu</string>
     <string name="daemon_stopped">Kayıt durduğunda gerçekleşen erişimler kaydedilmez.</string>

@@ -29,7 +29,7 @@
         <item quantity="other">Еще %d приложений искали файлы, не читая их</item>
     </plurals>
     <string name="more_count">+%d</string>
-    <string name="other_categories">Другие конфиденциальные разрешения</string>
+    <string name="other_categories">Другие данные</string>
     <plurals name="category_count">
         <item quantity="one">%d вид</item>
         <item quantity="few">%d вида</item>
@@ -49,6 +49,7 @@
         <item quantity="many">%d приложений только искали файлы</item>
         <item quantity="other">%d приложений только искали файлы</item>
     </plurals>
+    <string name="looked_only_note">Просмотр папок, проверка наличия файлов или отслеживание изменений без чтения содержимого.</string>
 
     <string name="status_stopped">Запись остановлена</string>
     <string name="daemon_stopped">Доступ в это время не записывается.</string>

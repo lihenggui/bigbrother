@@ -231,7 +231,7 @@
         <item quantity="other">個目標</item>
     </plurals>
     <plurals name="jail_net_facts">
-        <item quantity="other">連線 %1$s 次 · 接收 %2$s · 傳送 %3$s</item>
+        <item quantity="other">連線 %1$s 次 · 傳送 %3$s · 接收 %2$s</item>
     </plurals>
     <plurals name="jail_net_facts_counts">
         <item quantity="other">連線 %1$s 次 · 拒絕 %2$s 次</item>

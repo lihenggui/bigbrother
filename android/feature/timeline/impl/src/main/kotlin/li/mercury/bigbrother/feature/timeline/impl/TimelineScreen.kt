@@ -75,7 +75,7 @@ import li.mercury.bigbrother.core.ui.animatedRow
 import li.mercury.bigbrother.core.ui.dateWithWeekday
 import li.mercury.bigbrother.core.ui.failureTitle
 import li.mercury.bigbrother.core.ui.isolateLtr
-import li.mercury.bigbrother.core.ui.namedList
+import li.mercury.bigbrother.core.ui.namedListForms
 import li.mercury.bigbrother.core.ui.rememberMenuOptions
 import li.mercury.bigbrother.core.ui.timeOfDay
 import li.mercury.bigbrother.core.ui.topicRecordsSummary
@@ -334,9 +334,9 @@ private fun dayLabel(dayStart: Long): String {
  * first kinds ("Location, Installed apps and 2 more").
  */
 @Composable
-private fun rowSummary(entries: List<TimelineEntry>): String {
-    if (entries.size == 1) return entrySummary(entries.single())
-    return namedList(entries.map { entryName(it) }.distinct()).orEmpty()
+private fun rowSummary(entries: List<TimelineEntry>): List<String> {
+    if (entries.size == 1) return listOf(entrySummary(entries.single()))
+    return namedListForms(entries.map { entryName(it) }.distinct())
 }
 
 /** The name of what an entry is about: its files, the media library, or its topic. */

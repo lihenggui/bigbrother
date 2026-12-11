@@ -33,7 +33,7 @@
     <string name="action_connect">已連線</string>
     <string name="action_exec">執行</string>
     <string name="action_used">已使用</string>
-    <string name="action_call">已呼叫</string>
+    <string name="action_call">已請求</string>
     <string name="action_clipboard_write">已寫入</string>
     <string name="search_paths">搜尋路徑</string>
     <plurals name="access_query">
@@ -60,7 +60,7 @@
         <item quantity="other">讀取 %d 次</item>
     </plurals>
     <plurals name="total_requested">
-        <item quantity="other">呼叫 %d 次</item>
+        <item quantity="other">請求 %d 次</item>
     </plurals>
     <plurals name="total_contacted">
         <item quantity="other">連線 %d 次</item>

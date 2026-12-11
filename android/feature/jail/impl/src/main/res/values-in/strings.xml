@@ -231,7 +231,7 @@
         <item quantity="other">tujuan</item>
     </plurals>
     <plurals name="jail_net_facts">
-        <item quantity="other">%1$s koneksi · %2$s diterima · %3$s dikirim</item>
+        <item quantity="other">%1$s koneksi · %3$s dikirim · %2$s diterima</item>
     </plurals>
     <plurals name="jail_net_facts_counts">
         <item quantity="other">%1$s koneksi · %2$s ditolak</item>

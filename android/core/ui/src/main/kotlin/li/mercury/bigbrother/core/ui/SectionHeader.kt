@@ -55,3 +55,14 @@ fun SectionHeader(title: String, modifier: Modifier = Modifier, trailing: String
         }
     }
 }
+
+/** A line of explanation under a [SectionHeader] or below a group, aligned with its text. */
+@Composable
+fun Note(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+    )
+}

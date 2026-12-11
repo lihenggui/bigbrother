@@ -18,6 +18,7 @@ package li.mercury.bigbrother.core.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -32,11 +33,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import li.mercury.bigbrother.core.model.AppInfo
@@ -49,17 +53,19 @@ import li.mercury.bigbrother.core.model.AppSummary
 val LocalShowsDetailBesideList = compositionLocalOf { false }
 
 /**
- * A row naming an app: its icon, its name and, below, [supporting] text,
- * with [trailing] text such as a time at the end. [badge] marks the icon with
- * a kind of data. Part of a segmented list: [index] and [count] place it in
- * its group.
+ * A row naming an app: its icon, its name and, below, one line of
+ * [supporting] text, with [trailing] text such as a time at the end.
+ * [supporting] lists forms of that line, longest first; the row shows the
+ * first that fits, so a count such as "and 3 more" is not cut off. [badge]
+ * marks the icon with a kind of data. Part of a segmented list: [index] and
+ * [count] place it in its group.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun AppListItem(
     app: AppSummary,
     info: AppInfo?,
-    supporting: String?,
+    supporting: List<String>,
     trailing: String?,
     index: Int,
     count: Int,
@@ -70,7 +76,7 @@ fun AppListItem(
     supportingIsTechnical: Boolean = false,
 ) {
     val name = appDisplayName(app, info)
-    val otherUser = app.userId.takeUnless { it == 0 || app.isUnattributedIsolated }
+    val otherUser = app.otherUser
     val displayName = appNameWithUser(name, otherUser, app.packageName)
     ListItem(
         selected = selected && LocalShowsDetailBesideList.current,
@@ -79,16 +85,8 @@ fun AppListItem(
         shapes = ListItemDefaults.segmentedShapes(index, count),
         colors = ListItemDefaults.segmentedColors(),
         leadingContent = { BadgedAppIcon(app, info, name, badge = badge) },
-        supportingContent = supporting?.let {
-            {
-                Text(
-                    it,
-                    modifier = Modifier.rawTextSemantics(it),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = LocalTextStyle.current.ltrContent(supportingIsTechnical),
-                )
-            }
+        supportingContent = supporting.takeIf { it.isNotEmpty() }?.let {
+            { FirstFittingLine(it, LocalTextStyle.current.ltrContent(supportingIsTechnical)) }
         },
         trailingContent = trailing?.let { { Text(it, style = MaterialTheme.typography.labelMedium) } },
     ) {
@@ -101,6 +99,32 @@ fun AppListItem(
         )
     }
 }
+
+/** The first of [forms] that fits on one line, or the last one, cut off. */
+@Composable
+private fun FirstFittingLine(forms: List<String>, style: TextStyle) {
+    if (forms.size == 1) {
+        OneLine(forms.single(), style)
+        return
+    }
+    val measurer = rememberTextMeasurer()
+    BoxWithConstraints {
+        val width = constraints.maxWidth
+        val text = remember(forms, style, width, measurer) {
+            forms.firstOrNull { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width <= width } ?: forms.last()
+        }
+        OneLine(text, style)
+    }
+}
+
+@Composable
+private fun OneLine(text: String, style: TextStyle) {
+    Text(text, modifier = Modifier.rawTextSemantics(text), maxLines = 1, overflow = TextOverflow.Ellipsis, style = style)
+}
+
+/** The Android user an app runs as when that is not the main one; an isolated process's name already gives its uid. */
+val AppSummary.otherUser: Int?
+    get() = userId.takeUnless { it == 0 || isUnattributedIsolated }
 
 /**
  * The name to list an app under. The same app can run as several Android
@@ -121,7 +145,7 @@ fun BadgedAppIcon(
 ) {
     Box(modifier) {
         AppIcon(info, name, size = 40.dp)
-        val corner = badge ?: Icons.Filled.Work.takeIf { app.userId != 0 && !app.isUnattributedIsolated }
+        val corner = badge ?: Icons.Filled.Work.takeIf { app.otherUser != null }
         if (corner != null) {
             val isUser = badge == null
             Box(

@@ -231,7 +231,7 @@
         <item quantity="other">대상</item>
     </plurals>
     <plurals name="jail_net_facts">
-        <item quantity="other">연결 %1$s회 · %2$s 수신 · %3$s 전송</item>
+        <item quantity="other">연결 %1$s회 · %3$s 전송 · %2$s 수신</item>
     </plurals>
     <plurals name="jail_net_facts_counts">
         <item quantity="other">연결 %1$s회 · %2$s회 거부</item>

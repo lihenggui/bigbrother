@@ -395,10 +395,10 @@
         <item quantity="one">destination</item>
         <item quantity="other">destinations</item>
     </plurals>
-    <!-- %1$s: localized connection count. %2$s and %3$s: formatted sizes received and sent. -->
+    <!-- %1$s: localized connection count. %2$s and %3$s: formatted sizes received and sent; sent comes first, as in the rows (↑ then ↓). -->
     <plurals name="jail_net_facts">
-        <item quantity="one">%1$s connection · %2$s received · %3$s sent</item>
-        <item quantity="other">%1$s connections · %2$s received · %3$s sent</item>
+        <item quantity="one">%1$s connection · %3$s sent · %2$s received</item>
+        <item quantity="other">%1$s connections · %3$s sent · %2$s received</item>
     </plurals>
     <!-- %1$s: localized connection count. %2$s: localized refused count. -->
     <plurals name="jail_net_facts_counts">

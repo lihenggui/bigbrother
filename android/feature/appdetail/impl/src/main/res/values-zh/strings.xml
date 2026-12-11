@@ -33,7 +33,7 @@
     <string name="action_connect">连接</string>
     <string name="action_exec">执行</string>
     <string name="action_used">使用</string>
-    <string name="action_call">调用</string>
+    <string name="action_call">请求</string>
     <string name="action_clipboard_write">写入</string>
     <string name="search_paths">搜索路径</string>
     <plurals name="access_query">
@@ -60,7 +60,7 @@
         <item quantity="other">读取 %d 次</item>
     </plurals>
     <plurals name="total_requested">
-        <item quantity="other">调用 %d 次</item>
+        <item quantity="other">请求 %d 次</item>
     </plurals>
     <plurals name="total_contacted">
         <item quantity="other">连接 %d 次</item>
@@ -102,7 +102,7 @@
     </plurals>
     <string name="tab_info">应用信息</string>
     <string name="header_subtitle">%1$s · %2$s</string>
-    <string name="source_permissions">权限记录</string>
+    <string name="source_permissions">权限使用记录</string>
     <plurals name="total_used">
         <item quantity="other">使用 %d 次</item>
     </plurals>

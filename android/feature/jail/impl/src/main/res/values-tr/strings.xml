@@ -244,8 +244,8 @@
         <item quantity="other">hedef</item>
     </plurals>
     <plurals name="jail_net_facts">
-        <item quantity="one">%1$s bağlantı · %2$s alındı · %3$s gönderildi</item>
-        <item quantity="other">%1$s bağlantı · %2$s alındı · %3$s gönderildi</item>
+        <item quantity="one">%1$s bağlantı · %3$s gönderildi · %2$s alındı</item>
+        <item quantity="other">%1$s bağlantı · %3$s gönderildi · %2$s alındı</item>
     </plurals>
     <plurals name="jail_net_facts_counts">
         <item quantity="one">%1$s bağlantı · %2$s reddedildi</item>

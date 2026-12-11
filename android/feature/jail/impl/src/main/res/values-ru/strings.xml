@@ -271,10 +271,10 @@
         <item quantity="other">адресата</item>
     </plurals>
     <plurals name="jail_net_facts">
-        <item quantity="one">%1$s соединение · получено %2$s · отправлено %3$s</item>
-        <item quantity="few">%1$s соединения · получено %2$s · отправлено %3$s</item>
-        <item quantity="many">%1$s соединений · получено %2$s · отправлено %3$s</item>
-        <item quantity="other">%1$s соединения · получено %2$s · отправлено %3$s</item>
+        <item quantity="one">%1$s соединение · отправлено %3$s · получено %2$s</item>
+        <item quantity="few">%1$s соединения · отправлено %3$s · получено %2$s</item>
+        <item quantity="many">%1$s соединений · отправлено %3$s · получено %2$s</item>
+        <item quantity="other">%1$s соединения · отправлено %3$s · получено %2$s</item>
     </plurals>
     <plurals name="jail_net_facts_counts">
         <item quantity="one">%1$s соединение · отклонено %2$s</item>

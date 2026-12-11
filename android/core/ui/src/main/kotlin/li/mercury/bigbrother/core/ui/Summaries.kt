@@ -30,11 +30,21 @@ private const val NAMED_IN_SUMMARY = 2
 
 /** "A, B and 3 more", or null for an empty list. [total] counts names not in [names] too. */
 @Composable
-fun namedList(names: List<String>, total: Int = names.size): String? {
-    if (names.isEmpty()) return null
-    val named = names.take(NAMED_IN_SUMMARY).joinToString(stringResource(R.string.summary_separator))
-    val more = total - minOf(names.size, NAMED_IN_SUMMARY)
-    return if (more > 0) pluralStringResource(R.plurals.summary_more, more, named, more) else named
+fun namedList(names: List<String>, total: Int = names.size): String? = namedListForms(names, total).firstOrNull()
+
+/**
+ * [namedList] in each length it can take, longest first: "A, B and 3 more",
+ * then "A and 4 more", for a line that may have no room for two names
+ * (see [AppListItem]). Empty for an empty list.
+ */
+@Composable
+fun namedListForms(names: List<String>, total: Int = names.size): List<String> {
+    val separator = stringResource(R.string.summary_separator)
+    return (minOf(names.size, NAMED_IN_SUMMARY) downTo 1).map { count ->
+        val named = names.take(count).joinToString(separator)
+        val more = total - count
+        if (more > 0) pluralStringResource(R.plurals.summary_more, more, named, more) else named
+    }
 }
 
 /** The topic ids whose records say more than a count (see [topicRecordsSummary]). */
@@ -55,9 +65,9 @@ fun topicRecordsSummary(topic: String?, records: List<SubjectCount>, compact: Bo
     else -> null
 }
 
-/** The kinds of data an app accessed, most sensitive first: "Files and media, Location and 3 more". */
+/** The kinds of data an app accessed, most sensitive first: "Files and media, Location and 3 more", in each length of [namedListForms]. */
 @Composable
-fun categoriesSummary(categories: List<DataCategory>): String? = namedList(categories.map { stringResource(it.title) })
+fun categoriesSummary(categories: List<DataCategory>): List<String> = namedListForms(categories.map { stringResource(it.title) })
 
 /** Whether an app read any user file, directly or through the media library. */
 val AppSummary.readFiles: Boolean

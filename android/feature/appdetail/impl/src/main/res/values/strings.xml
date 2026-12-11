@@ -43,7 +43,7 @@
     <string name="action_exec">Executed</string>
     <string name="action_used">Used</string>
     <!-- The app called a system service. -->
-    <string name="action_call">Called</string>
+    <string name="action_call">Requested</string>
     <!-- Put something on the clipboard, or cleared it. -->
     <string name="action_clipboard_write">Written</string>
     <string name="search_paths">Search paths</string>
@@ -84,8 +84,8 @@
     </plurals>
     <!-- A request to a system service: what it answered is not known. -->
     <plurals name="total_requested">
-        <item quantity="one">Called %d time</item>
-        <item quantity="other">Called %d times</item>
+        <item quantity="one">Requested %d time</item>
+        <item quantity="other">Requested %d times</item>
     </plurals>
     <plurals name="total_contacted">
         <item quantity="one">Connected %d time</item>
@@ -147,7 +147,7 @@
     <!-- %1$s: app label or package name. %2$s: selected time range or category. -->
     <string name="header_subtitle">%1$s · %2$s</string>
     <!-- Marks a row that comes from the system's permission records. -->
-    <string name="source_permissions">Permission record</string>
+    <string name="source_permissions">Permission usage</string>
     <plurals name="total_used">
         <item quantity="one">Used %d time</item>
         <item quantity="other">Used %d times</item>

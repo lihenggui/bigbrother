@@ -24,7 +24,7 @@
         <item quantity="other">%d weitere Apps suchten nach Dateien, ohne sie zu lesen</item>
     </plurals>
     <string name="more_count">+%d</string>
-    <string name="other_categories">Andere sensible Berechtigungen</string>
+    <string name="other_categories">Andere Daten</string>
     <plurals name="category_count">
         <item quantity="one">%d Art</item>
         <item quantity="other">%d Arten</item>
@@ -38,6 +38,7 @@
         <item quantity="one">%d App hat nur nach Dateien gesucht</item>
         <item quantity="other">%d Apps haben nur nach Dateien gesucht</item>
     </plurals>
+    <string name="looked_only_note">Ordner aufgelistet, geprüft, ob Dateien existieren, oder Dateien überwacht, ohne ihren Inhalt zu lesen.</string>
 
     <string name="status_stopped">Aufzeichnung gestoppt</string>
     <string name="daemon_stopped">Zwischenzeitliche Zugriffe werden nicht erfasst.</string>

@@ -94,19 +94,11 @@ private fun formatDateAndClock(
 
 /** Date and time to the second, in the app's locale and device time zone. */
 @Composable
-fun exactDateTime(epochSeconds: Long): String = exactDateTime(
-    epochSeconds,
+fun exactDateTime(epochSeconds: Long): String = formatDateAndClock(
+    Instant.ofEpochSecond(epochSeconds),
     LocalConfiguration.current.locales[0],
     ZoneId.systemDefault(),
     AndroidDateFormat.is24HourFormat(LocalContext.current),
-)
-
-/** [exactDateTime] for UI that already has the formatting preferences. */
-fun exactDateTime(epochSeconds: Long, locale: Locale, zone: ZoneId, is24Hour: Boolean): String = formatDateAndClock(
-    Instant.ofEpochSecond(epochSeconds),
-    locale,
-    zone,
-    is24Hour,
     includeSeconds = true,
     dateSkeleton = "yMMMd",
 )

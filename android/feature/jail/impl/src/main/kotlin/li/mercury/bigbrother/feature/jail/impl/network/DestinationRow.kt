@@ -21,11 +21,15 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LocalTextStyle
@@ -93,7 +97,18 @@ internal fun DestinationRow(
                 label = "line",
             ) { Text(it) }
         },
-        trailingContent = row.toggle?.let { { BlockToggle(row.title, row.blocked, onToggle) } },
+        trailingContent = when {
+            row.toggle != null -> {
+                { BlockToggle(row.title, row.blocked, onToggle) }
+            }
+
+            // A row that groups several names is blocked from its own page; the chevron says it opens one.
+            onOpen != null -> {
+                { OpensChevron() }
+            }
+
+            else -> null
+        },
         verticalAlignment = Alignment.CenterVertically,
     ) { Text(row.title, style = LocalTextStyle.current.ltrContent()) }
 }
@@ -144,4 +159,12 @@ internal fun countsText(counts: ConnectionCounts): String = when {
     counts.connections == 0 && counts.refused > 0 -> pluralStringResource(R.plurals.jail_net_refused, counts.refused, counts.refused)
     counts.sent != null || counts.received != null -> "↑ ${formatBytes(counts.sent ?: 0)} · ↓ ${formatBytes(counts.received ?: 0)}"
     else -> pluralStringResource(R.plurals.jail_net_connections, counts.connections, counts.connections)
+}
+
+/** Where the block button would be, centred the same, so rows with and without one line up. */
+@Composable
+private fun OpensChevron() {
+    Box(Modifier.size(IconButtonDefaults.smallContainerSize().width), contentAlignment = Alignment.Center) {
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }
