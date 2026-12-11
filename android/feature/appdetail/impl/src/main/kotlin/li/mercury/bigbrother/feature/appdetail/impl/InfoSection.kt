@@ -38,8 +38,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import li.mercury.bigbrother.core.model.AppSummary
 import li.mercury.bigbrother.core.model.PackageDetails
-import li.mercury.bigbrother.core.ui.exactDateTime
 import li.mercury.bigbrother.core.ui.ltrContent
+import li.mercury.bigbrother.core.ui.timeOfDay
 import java.time.ZoneId
 
 /**
@@ -54,15 +54,17 @@ internal fun infoRows(app: AppSummary, details: PackageDetails?): List<Pair<Int,
     }
     val locale = LocalConfiguration.current.locales[0]
     val zone = ZoneId.systemDefault()
-    val is24Hour = DateFormat.is24HourFormat(LocalContext.current)
+    val context = LocalContext.current
+    val is24Hour = DateFormat.is24HourFormat(context)
     return remember(app, details, version, locale, zone, is24Hour) {
         buildList {
             if (app.packageName.isNotEmpty()) add(R.string.info_package to app.packageName)
             if (details != null) {
                 add(R.string.info_version to (version ?: details.versionCode.toString()))
                 add(R.string.info_target_sdk to details.targetSdk.toString())
-                add(R.string.info_first_install to exactDateTime(details.firstInstallTime / MILLIS_PER_SECOND, locale, zone, is24Hour))
-                add(R.string.info_last_update to exactDateTime(details.lastUpdateTime / MILLIS_PER_SECOND, locale, zone, is24Hour))
+                // Seconds say nothing about an install; the date and the minute are enough to match the system's app info.
+                add(R.string.info_first_install to timeOfDay(context, details.firstInstallTime / MILLIS_PER_SECOND, includeDate = true))
+                add(R.string.info_last_update to timeOfDay(context, details.lastUpdateTime / MILLIS_PER_SECOND, includeDate = true))
             }
         }
     }
