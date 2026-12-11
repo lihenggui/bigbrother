@@ -178,7 +178,11 @@ enum Command {
         hours: Option<u32>,
     },
     /// Database and daemon counters.
-    Stats,
+    Stats {
+        /// Skip access totals and time bounds when reading recorder status.
+        #[arg(long)]
+        status_only: bool,
+    },
     /// Attach the probes and check that each fires; exits non-zero if one
     /// does not. Requires root.
     Selftest,
@@ -576,7 +580,8 @@ fn since(hours: Option<u32>) -> i64 {
 #[derive(Serialize)]
 struct StatsOutput {
     #[serde(flatten)]
-    stats: store::Stats,
+    stats: Option<store::Stats>,
+    meta: std::collections::HashMap<String, i64>,
     /// Whether the daemon is running.
     daemon_running: bool,
     /// Why recording is paused, if it is (`low_storage` or `storage_busy`).
@@ -674,7 +679,7 @@ fn main() -> anyhow::Result<()> {
         Command::Screen { uid, hours } => {
             print_json(&store::Reader::open(&cli.db)?.screen_sessions(uid, since(hours))?)
         }
-        Command::Stats => print_stats(&cli.db),
+        Command::Stats { status_only } => print_json(&read_stats(&cli.db, status_only)?),
         Command::Selftest => run_selftest(),
         Command::ModuleCheckDb => store::check_module_database(&cli.db),
         Command::Sandbox { json, command } => sandbox_command(&cli.db, command, json),
@@ -693,8 +698,10 @@ fn print_history(db: &Path, args: HistoryArgs) -> anyhow::Result<()> {
     print_json(&reader.history_of(args.uid, &args.path, since(args.hours), args.isolated)?)
 }
 
-fn print_stats(db: &Path) -> anyhow::Result<()> {
-    let stats = store::Reader::open(db)?.stats()?;
+fn read_stats(db: &Path, status_only: bool) -> anyhow::Result<StatsOutput> {
+    let reader = store::Reader::open(db)?;
+    let stats = (!status_only).then(|| reader.stats()).transpose()?;
+    let meta = reader.meta()?;
     let free_space = match store::has_free_space(db, store::FREE_RESERVE) {
         Ok(has_room) => Some(has_room),
         Err(e) => {
@@ -702,8 +709,7 @@ fn print_stats(db: &Path) -> anyhow::Result<()> {
             None
         }
     };
-    let meta_pause = stats
-        .meta
+    let meta_pause = meta
         .get("storage_paused")
         .copied()
         .and_then(store::PauseReason::from_meta);
@@ -714,8 +720,9 @@ fn print_stats(db: &Path) -> anyhow::Result<()> {
         Some(true) => meta_pause.filter(|p| *p != store::PauseReason::LowStorage),
         None => meta_pause,
     };
-    print_json(&StatsOutput {
+    Ok(StatsOutput {
         stats,
+        meta,
         daemon_running: control::daemon_running(db),
         recording_pause: pause.map(store::PauseReason::as_str),
     })
@@ -813,6 +820,29 @@ mod tests {
     use super::*;
 
     #[test]
+    fn recorder_status_does_not_read_access_rows() {
+        let dir = std::env::temp_dir().join(format!("bbd-status-{}", std::process::id()));
+        let db = dir.join("bb.db");
+        let writer = store::Writer::open(&db).unwrap();
+        writer.set_meta("coverage_screen", 1).unwrap();
+        let full = serde_json::to_value(read_stats(&db, false).unwrap()).unwrap();
+        assert_eq!(full["rows"], 0);
+        assert_eq!(full["apps"], 0);
+        drop(writer);
+        rusqlite::Connection::open(&db)
+            .unwrap()
+            .execute_batch("DROP TABLE access")
+            .unwrap();
+        let status = serde_json::to_value(read_stats(&db, true).unwrap()).unwrap();
+        assert_eq!(status["meta"], full["meta"]);
+        assert_eq!(status["meta"]["coverage_screen"], 1);
+        assert_eq!(status["daemon_running"], false);
+        assert!(status.get("rows").is_none());
+        assert!(read_stats(&db, false).is_err());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn only_commands_that_can_use_records_request_a_flush() {
         let needs_flush = |args: &[&str]| {
             Cli::try_parse_from(std::iter::once("bbd").chain(args.iter().copied()))
@@ -840,6 +870,7 @@ mod tests {
             &["timeline"],
             &["sensors", "--uid", "10100"],
             &["stats"],
+            &["stats", "--status-only"],
             &["net", "activity", "--since", "0", "com.example"],
             &[
                 "net",

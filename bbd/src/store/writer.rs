@@ -1124,10 +1124,11 @@ mod tests {
         assert!(r.history(10200, photo, 0).unwrap().is_empty());
 
         let stats = r.stats().unwrap();
+        let meta = r.meta().unwrap();
         assert_eq!((stats.rows, stats.apps), (4, 2));
-        assert_eq!(stats.meta["events_seen"], 10);
-        assert_eq!(stats.meta["events_dropped"], 2);
-        assert_eq!(stats.meta["dns_lookups_dropped"], 3);
+        assert_eq!(meta["events_seen"], 10);
+        assert_eq!(meta["events_dropped"], 2);
+        assert_eq!(meta["dns_lookups_dropped"], 3);
     }
 
     #[test]
@@ -1176,9 +1177,8 @@ mod tests {
         let last_flush = || {
             Reader::open(&db)
                 .unwrap()
-                .stats()
+                .meta()
                 .unwrap()
-                .meta
                 .get("last_flush")
                 .copied()
         };
