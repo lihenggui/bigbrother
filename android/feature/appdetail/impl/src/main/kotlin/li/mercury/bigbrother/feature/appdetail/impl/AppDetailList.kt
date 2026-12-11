@@ -17,11 +17,13 @@
 package li.mercury.bigbrother.feature.appdetail.impl
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -54,9 +56,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import li.mercury.bigbrother.core.designsystem.component.BigBrotherLoadingIndicator
 import li.mercury.bigbrother.core.model.Action
+import li.mercury.bigbrother.core.model.TimeRange
+import li.mercury.bigbrother.core.ui.LoadFailureMessage
 import li.mercury.bigbrother.core.ui.Message
 import li.mercury.bigbrother.core.ui.SectionHeader
+import li.mercury.bigbrother.core.ui.TimeRangeChip
 import li.mercury.bigbrother.core.ui.animatedRow
 import li.mercury.bigbrother.core.ui.collectionLabel
 import li.mercury.bigbrother.core.ui.isolateLtr
@@ -81,24 +87,31 @@ private fun buildInfoItems(state: AppDetailUiState): List<Item> {
     }
 }
 
+/**
+ * The page under its title: the header, which stays whatever the records
+ * do, then the records of the chosen range, or the loader or why they
+ * could not be read.
+ */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun AppDetailList(
-    records: AppDetailRecords,
     state: AppDetailUiState,
     padding: PaddingValues,
     focusCategory: String?,
     openRecord: String?,
+    onRetry: () -> Unit,
+    onRange: (TimeRange) -> Unit,
     onOpenFiles: (location: String?) -> Unit,
     onOpenRecord: (topic: String, source: String) -> Unit,
 ) {
+    val records = state.records?.takeUnless { state.loadingRecords }
     val info = buildInfoItems(state)
     val listState = rememberLazyListState()
     // Opened for one kind of data, the page starts at it, once.
     var focused by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(records, focusCategory) {
-        if (focused || focusCategory == null) return@LaunchedEffect
-        records.indexOf(focusCategory)?.let { listState.scrollToItem(it) }
+        if (focused || focusCategory == null || records == null) return@LaunchedEffect
+        records.indexOf(focusCategory)?.let { listState.scrollToItem(records.listIndex(it)) }
         focused = true
     }
     val motion = MaterialTheme.motionScheme
@@ -113,30 +126,68 @@ internal fun AppDetailList(
         ),
         verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
     ) {
-        if (records.empty) {
-            item(key = "empty", contentType = "empty") {
-                Message(stringResource(UiR.string.empty_title), "", Modifier.animatedRow(this, motion).fillParentMaxHeight(0.7f))
-            }
+        // One item, so that what joins the header later never lands above the first visible row.
+        item(key = HEADER_KEY, contentType = "header") {
+            AppDetailHeader(state, onRange, Modifier.animatedRow(this, motion))
         }
-        fun itemAt(index: Int) = records.items.getOrNull(index) ?: info[index - records.items.size]
-        items(
-            count = records.items.size + info.size,
-            key = { itemAt(it).key },
-            contentType = { itemAt(it).javaClass },
-        ) { index ->
-            val item = itemAt(index)
-            val modifier = Modifier.animatedRow(this, motion)
-            AppDetailRow(item, openRecord, state.app.packageName, onOpenFiles, onOpenRecord, modifier)
-        }
-        if (state.truncated) {
-            item(key = "truncated", contentType = "note") {
-                Text(
-                    text = stringResource(R.string.results_truncated),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.animatedRow(this, motion).padding(horizontal = 16.dp, vertical = 12.dp),
-                )
+        val failure = state.failure
+        when {
+            state.loadingRecords -> item(key = "loading", contentType = "loading") {
+                BigBrotherLoadingIndicator(Modifier.animatedRow(this, motion).fillMaxWidth().padding(vertical = 96.dp))
             }
+
+            failure != null -> item(key = "failure", contentType = "failure") {
+                LoadFailureMessage(failure, onRetry, Modifier.animatedRow(this, motion).fillParentMaxHeight(0.7f))
+            }
+
+            records != null -> recordRows(records, info, state, openRecord, onOpenFiles, onOpenRecord)
+        }
+    }
+}
+
+/** What stays above the records: the range they cover. */
+@Composable
+private fun AppDetailHeader(state: AppDetailUiState, onRange: (TimeRange) -> Unit, modifier: Modifier = Modifier) {
+    Column(modifier) {
+        TimeRangeChip(state.range, onRange)
+    }
+}
+
+private const val HEADER_KEY = "header"
+
+/** The position in the list of [index] in [AppDetailRecords.items]: after the header, and the message of an empty range. */
+private fun AppDetailRecords.listIndex(index: Int): Int = 1 + (if (empty) 1 else 0) + index
+
+private fun LazyListScope.recordRows(
+    records: AppDetailRecords,
+    info: List<Item>,
+    state: AppDetailUiState,
+    openRecord: String?,
+    onOpenFiles: (location: String?) -> Unit,
+    onOpenRecord: (topic: String, source: String) -> Unit,
+) {
+    if (records.empty) {
+        item(key = "empty", contentType = "empty") {
+            Message(stringResource(UiR.string.empty_title), "", Modifier.animatedRow(this, MaterialTheme.motionScheme).fillParentMaxHeight(0.7f))
+        }
+    }
+    fun itemAt(index: Int) = records.items.getOrNull(index) ?: info[index - records.items.size]
+    items(
+        count = records.items.size + info.size,
+        key = { itemAt(it).key },
+        contentType = { itemAt(it).javaClass },
+    ) { index ->
+        val modifier = Modifier.animatedRow(this, MaterialTheme.motionScheme)
+        AppDetailRow(itemAt(index), openRecord, state.app.packageName, onOpenFiles, onOpenRecord, modifier)
+    }
+    if (state.truncated) {
+        item(key = "truncated", contentType = "note") {
+            Text(
+                text = stringResource(R.string.results_truncated),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.animatedRow(this, MaterialTheme.motionScheme).padding(horizontal = 16.dp, vertical = 12.dp),
+            )
         }
     }
 }

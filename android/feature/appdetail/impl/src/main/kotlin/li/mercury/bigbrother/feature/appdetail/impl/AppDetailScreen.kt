@@ -18,8 +18,6 @@ package li.mercury.bigbrother.feature.appdetail.impl
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.Info
@@ -47,19 +45,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import li.mercury.bigbrother.core.designsystem.component.BigBrotherLoadingIndicator
 import li.mercury.bigbrother.core.designsystem.icon.CageIcons
+import li.mercury.bigbrother.core.model.TimeRange
 import li.mercury.bigbrother.core.ui.AppIcon
-import li.mercury.bigbrother.core.ui.ContentKind
-import li.mercury.bigbrother.core.ui.FadeThrough
-import li.mercury.bigbrother.core.ui.LoadFailureMessage
 import li.mercury.bigbrother.core.ui.LocalShowsDetailBesideList
 import li.mercury.bigbrother.core.ui.Pop
 import li.mercury.bigbrother.core.ui.appDisplayName
 import li.mercury.bigbrother.core.ui.appLabelStyle
-import li.mercury.bigbrother.core.ui.isolateLtr
-import li.mercury.bigbrother.core.ui.label
-import li.mercury.bigbrother.core.ui.rawTextSemantics
+import li.mercury.bigbrother.core.ui.ltrContent
 import li.mercury.bigbrother.core.ui.R as UiR
 
 /**
@@ -72,8 +65,9 @@ fun AppDetailScreen(
     focusCategory: String?,
     openRecord: String?,
     onBack: () -> Unit,
-    onOpenFiles: (location: String?) -> Unit,
-    onOpenRecord: (topic: String, source: String) -> Unit,
+    onOpenFiles: (location: String?, range: TimeRange) -> Unit,
+    onOpenRecord: (topic: String, source: String, range: TimeRange) -> Unit,
+    onRangeChange: () -> Unit,
     onOpenJail: (packageName: String) -> Unit,
     viewModel: AppDetailViewModel,
 ) {
@@ -92,8 +86,12 @@ fun AppDetailScreen(
         openRecord = openRecord,
         onBack = onBack,
         onRetry = viewModel::retry,
-        onOpenFiles = onOpenFiles,
-        onOpenRecord = onOpenRecord,
+        onRange = { range ->
+            viewModel.setRange(range)
+            onRangeChange()
+        },
+        onOpenFiles = { location -> onOpenFiles(location, uiState.range) },
+        onOpenRecord = { topic, source -> onOpenRecord(topic, source, uiState.range) },
         onRequestJail = viewModel::requestJail,
         onConfirmIsolation = viewModel::confirmIsolation,
         onDismissJailAction = viewModel::dismissJailAction,
@@ -108,6 +106,7 @@ internal fun AppDetailScreen(
     openRecord: String?,
     onBack: () -> Unit,
     onRetry: () -> Unit,
+    onRange: (TimeRange) -> Unit,
     onOpenFiles: (location: String?) -> Unit,
     onOpenRecord: (topic: String, source: String) -> Unit,
     onRequestJail: () -> Unit,
@@ -127,24 +126,16 @@ internal fun AppDetailScreen(
             AppDetailTopBar(state, name, background, scrollBehavior, onBack, onRequestJail)
         },
     ) { padding ->
-        FadeThrough(state, kind = { ContentKind.of(it.failure, it.records) }) { shown ->
-            val records = shown.records
-            when {
-                shown.failure != null -> LoadFailureMessage(shown.failure, onRetry, Modifier.padding(padding))
-
-                records == null -> BigBrotherLoadingIndicator(Modifier.fillMaxSize().padding(padding))
-
-                else -> AppDetailList(
-                    records = records,
-                    state = shown,
-                    padding = padding,
-                    focusCategory = focusCategory,
-                    openRecord = openRecord,
-                    onOpenFiles = onOpenFiles,
-                    onOpenRecord = onOpenRecord,
-                )
-            }
-        }
+        AppDetailList(
+            state = state,
+            padding = padding,
+            focusCategory = focusCategory,
+            openRecord = openRecord,
+            onRetry = onRetry,
+            onRange = onRange,
+            onOpenFiles = onOpenFiles,
+            onOpenRecord = onOpenRecord,
+        )
     }
 }
 
@@ -175,17 +166,15 @@ private fun AppDetailTopBar(
                 )
             }
         },
-        // The records cover the range chosen on the list; it is
-        // stated here so the numbers below read correctly.
         subtitle = {
-            val range = stringResource(state.range.label)
-            val text = if (app.packageName.isEmpty()) range else stringResource(R.string.header_subtitle, isolateLtr(app.packageName), range)
-            Text(
-                text,
-                modifier = Modifier.rawTextSemantics(text),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            if (app.packageName.isNotEmpty()) {
+                Text(
+                    app.packageName,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = LocalTextStyle.current.ltrContent(),
+                )
+            }
         },
         // Beside the list, the list itself is the way back.
         navigationIcon = {

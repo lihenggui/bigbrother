@@ -60,6 +60,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.Dispatchers
 import li.mercury.bigbrother.core.designsystem.theme.BigBrotherTheme
@@ -357,9 +358,10 @@ class ListDetailScreenshotTests {
                 ownPackage = ApplicationProvider.getApplicationContext<Application>().packageName,
                 currentUserId = 0,
                 defaultDispatcher = Dispatchers.Unconfined,
+                savedStateHandle = SavedStateHandle(),
                 uid = DemoApp.WEATHER.uid,
                 packageName = DemoApp.WEATHER.packageName,
-                range = TimeRange.DAY,
+                initialRange = TimeRange.DAY,
             )
         }
         val adaptiveInfo = currentWindowAdaptiveInfoV2()
@@ -417,8 +419,9 @@ class ListDetailScreenshotTests {
                                     focusCategory = null,
                                     openRecord = null,
                                     onBack = {},
-                                    onOpenFiles = {},
-                                    onOpenRecord = { _, _ -> },
+                                    onOpenFiles = { _, _ -> },
+                                    onOpenRecord = { _, _, _ -> },
+                                    onRangeChange = {},
                                     onOpenJail = {},
                                     viewModel = detailViewModel,
                                 )

@@ -19,7 +19,20 @@ package li.mercury.bigbrother.feature.appdetail.impl
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
+import li.mercury.bigbrother.core.designsystem.theme.BigBrotherTheme
 import li.mercury.bigbrother.core.model.AppSummary
 import li.mercury.bigbrother.core.model.TimeRange
 import li.mercury.bigbrother.core.screenshottesting.DefaultTestDevices
@@ -39,6 +52,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.annotation.LooperMode
+import kotlin.test.assertNull
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -122,8 +136,38 @@ class AppDetailScreenScreenshotTests {
     }
 
     @Test
+    @Config(qualifiers = "en-rUS")
     fun givenMoreRecordsThanShown_whenScrolledToEnd_thenSaysListIsCut() {
-        capturePhone("AppDetailTruncated") { AppPage(DemoApp.FLASHLIGHT) { it.copy(truncated = true, packageDetails = null) } }
+        composeTestRule.captureForDevice(
+            deviceName = "phone",
+            deviceSpec = DefaultTestDevices.PHONE.spec,
+            screenshotName = "AppDetailTruncated",
+            beforeCapture = {
+                val note = hasText("Showing the most recent", substring = true)
+                composeTestRule.onNode(hasScrollAction()).performScrollToNode(note)
+                composeTestRule.onNode(note).assertIsDisplayed()
+            },
+        ) {
+            AppPage(DemoApp.FLASHLIGHT) { it.copy(truncated = true, packageDetails = null) }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS")
+    fun givenRangeChip_whenOpened_thenSaysWhichRangeIsChosen() {
+        var chosen: TimeRange? = null
+        composeTestRule.setContent {
+            BigBrotherTheme { AppPage(onRange = { chosen = it }) }
+        }
+
+        composeTestRule.onNodeWithContentDescription("Time range: Last 24 hours").performSemanticsAction(SemanticsActions.OnClick)
+        composeTestRule.onNode(hasText("Last 24 hours") and isRangeOption).assertIsSelected()
+        composeTestRule.onNode(hasText("Last 7 days") and isRangeOption).assertIsNotSelected()
+        composeTestRule.onNode(hasText("Last 24 hours") and isRangeOption).performSemanticsAction(SemanticsActions.OnClick)
+        composeTestRule.waitForIdle()
+
+        // The range shown already is no change.
+        assertNull(chosen)
     }
 
     @Test
@@ -137,11 +181,12 @@ class AppDetailScreenScreenshotTests {
             val records = remember { DemoRecords(clock) }
             val app = records.apps.first { it.packageName.isEmpty() }
             AppDetailScreen(
-                state = AppDetailUiState(app = app, records = summarizeAccesses(records.accesses(app.uid))),
+                state = AppDetailUiState(app = app, records = summarizeAccesses(records.accesses(app.uid)), recordsRange = TimeRange.DAY),
                 focusCategory = null,
                 openRecord = null,
                 onBack = {},
                 onRetry = {},
+                onRange = {},
                 onOpenFiles = {},
                 onOpenRecord = { _, _ -> },
                 onRequestJail = {},
@@ -151,13 +196,19 @@ class AppDetailScreenScreenshotTests {
         }
     }
 
+    private val isRangeOption = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)
+
     private fun capturePhone(name: String, body: @Composable () -> Unit) {
         composeTestRule.captureForDevice("phone", DefaultTestDevices.PHONE.spec, name, body = body)
     }
 
     /** The weather app's page, the demo app that did the most, or another [app]'s, in the state [state] makes of it. */
     @Composable
-    private fun AppPage(app: DemoApp = DemoApp.WEATHER, state: (AppDetailUiState) -> AppDetailUiState = { it }) {
+    private fun AppPage(
+        app: DemoApp = DemoApp.WEATHER,
+        onRange: (TimeRange) -> Unit = {},
+        state: (AppDetailUiState) -> AppDetailUiState = { it },
+    ) {
         val records = remember { DemoRecords(clock) }
         AppDetailScreen(
             state = state(
@@ -167,6 +218,7 @@ class AppDetailScreenScreenshotTests {
                     appInfo = records.appInfo.getValue(app.packageName),
                     records = summarizeAccesses(records.accesses(app)),
                     range = TimeRange.DAY,
+                    recordsRange = TimeRange.DAY,
                     packageDetails = records.packageDetails,
                 ),
             ),
@@ -174,6 +226,7 @@ class AppDetailScreenScreenshotTests {
             openRecord = null,
             onBack = {},
             onRetry = {},
+            onRange = onRange,
             onOpenFiles = {},
             onOpenRecord = { _, _ -> },
             onRequestJail = {},

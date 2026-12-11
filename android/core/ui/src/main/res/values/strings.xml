@@ -119,12 +119,8 @@
     <string name="range_day">Last 24 hours</string>
     <string name="range_week">Last 7 days</string>
     <string name="range_all">All time</string>
-
-    <!-- Time ranges, short, for four buttons in a row: the last hour, day and week, or all records. -->
-    <string name="range_hour_short">Hour</string>
-    <string name="range_day_short">Day</string>
-    <string name="range_week_short">Week</string>
-    <string name="range_all_short">All</string>
+    <!-- Spoken by screen readers for the time range chip. %1$s is the current range, such as "Last 24 hours". -->
+    <string name="range_chip_description">Time range: %1$s</string>
 
     <!-- The detail pane beside a list, before anything is selected. -->
     <string name="select_app">Select an app to see what it accessed</string>

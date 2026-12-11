@@ -16,6 +16,8 @@
 
 package li.mercury.bigbrother.feature.appdetail.impl
 
+import androidx.lifecycle.SavedStateHandle
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -25,6 +27,7 @@ import kotlinx.coroutines.test.runTest
 import li.mercury.bigbrother.core.data.RecordsException
 import li.mercury.bigbrother.core.model.AppIconSource
 import li.mercury.bigbrother.core.model.AppInfo
+import li.mercury.bigbrother.core.model.AppSummary
 import li.mercury.bigbrother.core.model.InstalledApp
 import li.mercury.bigbrother.core.model.LoadFailure
 import li.mercury.bigbrother.core.model.SandboxedApp
@@ -117,19 +120,105 @@ class AppDetailViewModelTest {
     }
 
     @Test
-    fun givenLoadedApp_whenRetried_thenBypassesBothRecordCaches() = runTest {
+    fun givenLoadedApp_whenRetried_thenBypassesTheRecordCache() = runTest {
         val model = viewModel()
-        assertEquals(listOf(false), access.appRefreshes)
         assertEquals(listOf(false), access.accessRefreshes)
 
         model.retry()
         runCurrent()
 
-        assertEquals(listOf(false, true), access.appRefreshes)
         assertEquals(listOf(false, true), access.accessRefreshes)
     }
 
-    private fun TestScope.viewModel(repository: TestSandboxRepository = sandbox): AppDetailViewModel {
+    @Test
+    fun givenWeekStillLoading_whenDayChosenAgain_thenShowsDayAndNoWeekRecords() = runTest {
+        val week = CompletableDeferred<Unit>()
+        access.beforeAccesses = { if (it == TimeRange.WEEK) week.await() }
+        val model = viewModel()
+
+        model.setRange(TimeRange.WEEK)
+        runCurrent()
+        // The Day records stay in memory but are not offered as the Week's.
+        assertTrue(model.uiState.value.loadingRecords)
+
+        model.setRange(TimeRange.DAY)
+        runCurrent()
+
+        assertEquals(listOf(TimeRange.DAY, TimeRange.WEEK, TimeRange.DAY), access.accessRanges)
+        assertEquals(TimeRange.DAY, model.uiState.value.recordsRange)
+        assertFalse(model.uiState.value.loadingRecords)
+    }
+
+    @Test
+    fun givenWeekFailed_whenShown_thenKeepsTheRangeToChooseAnother() = runTest {
+        val model = viewModel()
+        access.failure = RecordsException.NoRoot()
+
+        model.setRange(TimeRange.WEEK)
+        runCurrent()
+
+        assertEquals(TimeRange.WEEK, model.uiState.value.recordsRange)
+        assertEquals(LoadFailure.NoRoot, model.uiState.value.failure)
+        access.failure = null
+        model.setRange(TimeRange.DAY)
+        runCurrent()
+        assertEquals(null, model.uiState.value.failure)
+        assertEquals(TimeRange.DAY, model.uiState.value.recordsRange)
+    }
+
+    @Test
+    fun givenWiderRangeNamesAnotherPackage_whenChosen_thenKeepsTheOpenedApp() = runTest {
+        access.apps = listOf(AppSummary(APP_UID, "com.example.older", counts = emptyMap(), lastSeen = 0))
+        val model = viewModel()
+
+        model.setRange(TimeRange.ALL)
+        runCurrent()
+
+        assertEquals(PACKAGE, model.uiState.value.app.packageName)
+        assertTrue(model.uiState.value.canOpenJail)
+    }
+
+    @Test
+    fun givenPageOpenedForDay_whenRangeChosen_thenReloadsThatRangeWithoutBypassingCaches() = runTest {
+        val model = viewModel()
+
+        model.setRange(TimeRange.WEEK)
+        model.setRange(TimeRange.WEEK)
+        runCurrent()
+
+        assertEquals(TimeRange.WEEK, model.uiState.value.range)
+        assertEquals(listOf(TimeRange.DAY, TimeRange.WEEK), access.accessRanges)
+        assertEquals(listOf(false, false), access.accessRefreshes)
+    }
+
+    @Test
+    fun givenRangeChosen_whenRecreatedFromSavedState_thenKeepsThatRange() = runTest {
+        val saved = SavedStateHandle()
+        viewModel(savedStateHandle = saved).setRange(TimeRange.ALL)
+
+        val restored = viewModel(savedStateHandle = SavedStateHandle(saved.keys().associateWith { saved.get<Any>(it) }))
+
+        assertEquals(TimeRange.ALL, restored.uiState.value.range)
+        assertEquals(TimeRange.ALL, access.accessRanges.last())
+    }
+
+    @Test
+    fun givenRangeChosen_whenRetried_thenReloadsChosenRange() = runTest {
+        val model = viewModel()
+        model.setRange(TimeRange.HOUR)
+        runCurrent()
+
+        model.retry()
+        runCurrent()
+
+        assertEquals(listOf(TimeRange.DAY, TimeRange.HOUR, TimeRange.HOUR), access.accessRanges)
+        assertEquals(listOf(false, false, true), access.accessRefreshes)
+    }
+
+    private fun TestScope.viewModel(
+        repository: TestSandboxRepository = sandbox,
+        savedStateHandle: SavedStateHandle = SavedStateHandle(),
+    ): AppDetailViewModel {
         val model = AppDetailViewModel(
             accessRepository = access,
             appInfoRepository = TestAppInfoRepository(mapOf(PACKAGE to info)),
@@ -138,9 +227,10 @@ class AppDetailViewModelTest {
             ownPackage = "li.mercury.bigbrother",
             currentUserId = 0,
             defaultDispatcher = mainDispatcherRule.testDispatcher,
+            savedStateHandle = savedStateHandle,
             uid = APP_UID,
             packageName = PACKAGE,
-            range = TimeRange.DAY,
+            initialRange = TimeRange.DAY,
         )
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { model.uiState.collect {} }
         runCurrent()

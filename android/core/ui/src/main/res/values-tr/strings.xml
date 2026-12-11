@@ -100,11 +100,7 @@
     <string name="range_day">Son 24 saat</string>
     <string name="range_week">Son 7 gün</string>
     <string name="range_all">Tüm zamanlar</string>
-
-    <string name="range_hour_short">Saat</string>
-    <string name="range_day_short">Gün</string>
-    <string name="range_week_short">Hafta</string>
-    <string name="range_all_short">Hepsi</string>
+    <string name="range_chip_description">Zaman aralığı: %1$s</string>
 
     <string name="select_app">Neye eriştiğini görmek için bir uygulama seçin</string>
 

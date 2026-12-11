@@ -100,11 +100,7 @@
     <string name="range_day">24 jam terakhir</string>
     <string name="range_week">7 hari terakhir</string>
     <string name="range_all">Sepanjang waktu</string>
-
-    <string name="range_hour_short">Jam</string>
-    <string name="range_day_short">Hari</string>
-    <string name="range_week_short">Minggu</string>
-    <string name="range_all_short">Semua</string>
+    <string name="range_chip_description">Rentang waktu: %1$s</string>
 
     <string name="select_app">Pilih aplikasi untuk melihat apa yang diaksesnya</string>
 

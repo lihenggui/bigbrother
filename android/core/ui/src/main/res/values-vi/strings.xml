@@ -96,15 +96,11 @@
     <string name="category_device_profile">Vân tay thiết bị</string>
     <string name="category_environment">Phát hiện môi trường</string>
 
-    <string name="range_hour">Giờ trước</string>
+    <string name="range_hour">1 giờ qua</string>
     <string name="range_day">24 giờ qua</string>
     <string name="range_week">7 ngày qua</string>
     <string name="range_all">Toàn bộ thời gian</string>
-
-    <string name="range_hour_short">Giờ</string>
-    <string name="range_day_short">Ngày</string>
-    <string name="range_week_short">Tuần</string>
-    <string name="range_all_short">Tất cả</string>
+    <string name="range_chip_description">Khoảng thời gian: %1$s</string>
 
     <string name="select_app">Chọn một ứng dụng để xem những gì nó đã truy cập</string>
 

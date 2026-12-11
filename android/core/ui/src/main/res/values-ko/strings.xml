@@ -96,15 +96,11 @@
     <string name="category_device_profile">기기 지문</string>
     <string name="category_environment">환경 감지</string>
 
-    <string name="range_hour">지난 시간</string>
+    <string name="range_hour">지난 1시간</string>
     <string name="range_day">지난 24시간</string>
     <string name="range_week">지난 7일</string>
     <string name="range_all">모든 시간</string>
-
-    <string name="range_hour_short">시간</string>
-    <string name="range_day_short">일</string>
-    <string name="range_week_short">주</string>
-    <string name="range_all_short">모두</string>
+    <string name="range_chip_description">기간: %1$s</string>
 
     <string name="select_app">앱을 선택하여 액세스한 내용을 확인하세요</string>
 

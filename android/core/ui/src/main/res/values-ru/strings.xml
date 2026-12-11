@@ -100,11 +100,7 @@
     <string name="range_day">Последние 24 часа</string>
     <string name="range_week">Последние 7 дней</string>
     <string name="range_all">За всё время</string>
-
-    <string name="range_hour_short">Час</string>
-    <string name="range_day_short">День</string>
-    <string name="range_week_short">7 дн.</string>
-    <string name="range_all_short">Все</string>
+    <string name="range_chip_description">Период: %1$s</string>
 
     <string name="select_app">Выберите приложение, чтобы увидеть, к чему оно обращалось</string>
 

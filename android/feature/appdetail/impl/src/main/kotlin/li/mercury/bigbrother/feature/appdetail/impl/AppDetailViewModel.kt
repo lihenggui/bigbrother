@@ -17,6 +17,7 @@
 package li.mercury.bigbrother.feature.appdetail.impl
 
 import androidx.compose.runtime.Immutable
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.assisted.Assisted
@@ -32,6 +33,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -56,21 +58,27 @@ import li.mercury.bigbrother.core.model.userIdOf
 
 @Immutable
 internal data class AppDetailUiState(
-    /** The app's totals. Until loaded, a placeholder that only carries the uid. */
+    /** The app the page was opened for: its uid and package, whichever range is shown. */
     val app: AppSummary,
     val appInfo: AppInfo? = null,
-    /** Everything the app touched; null until loaded. */
+    /** Everything the app touched in [recordsRange]; null until loaded. */
     val records: AppDetailRecords? = null,
     /** There were more records than are shown. */
     val truncated: Boolean = false,
+    /** Why the records of [recordsRange] could not be read. */
     val failure: LoadFailure? = null,
-    /** The time range the records cover. */
+    /** The range [records] or [failure] answer; null until the first answer. */
+    val recordsRange: TimeRange? = null,
+    /** The time range chosen on this page alone. */
     val range: TimeRange = TimeRange.DAY,
     /** Version and install facts; null until loaded or when not installed. */
     val packageDetails: PackageDetails? = null,
     val canOpenJail: Boolean = false,
     val jailAction: JailAction? = null,
-)
+) {
+    /** The records shown belong to another range than the one chosen, or none came yet. */
+    val loadingRecords: Boolean get() = recordsRange != range
+}
 
 internal sealed interface JailAction {
     data object Checking : JailAction
@@ -89,26 +97,50 @@ class AppDetailViewModel @AssistedInject constructor(
     @AppPackageName private val ownPackage: String,
     @CurrentUserId private val currentUserId: Int,
     @Dispatcher(DEFAULT) private val defaultDispatcher: CoroutineDispatcher,
+    private val savedStateHandle: SavedStateHandle,
     @Assisted private val uid: Int,
     @Assisted private val packageName: String,
-    @Assisted private val range: TimeRange,
+    @Assisted initialRange: TimeRange,
 ) : ViewModel() {
+    // The page starts at the range of the screen it was opened from; another
+    // range chosen here is kept across recreation but changes no other screen.
+    private val range = savedStateHandle.getStateFlow(RANGE_HOURS, initialRange.hours)
     private val mutableUiState = MutableStateFlow(
         AppDetailUiState(
             app = AppSummary(uid, packageName, counts = emptyMap(), lastSeen = 0),
-            range = range,
+            range = TimeRange.fromHours(range.value),
         ),
     )
     private val refreshes = MutableStateFlow(0L)
-    private var completed: Long? = null
+
+    /** The last load of the records that finished; any load started since clears it. */
+    private var completed: Load? = null
+
+    /** The last refresh whose records were read past the caches. */
+    private var forced = 0L
+
+    /** The last refresh the package facts were read for. */
+    private var packageRead: Long? = null
 
     internal val uiState: StateFlow<AppDetailUiState> = channelFlow {
         launch {
+            combine(refreshes, range) { request, hours -> Load(request, TimeRange.fromHours(hours)) }.collectLatest { request ->
+                if (request == completed) return@collectLatest
+                // A load cancelled half way may have shown nothing, or part, of
+                // its range: going back to the range done before reads it again.
+                completed = null
+                loadAccesses(request.range, forceRefresh = request.refresh > forced)
+                forced = request.refresh
+                completed = request
+            }
+        }
+        // The package does not depend on the range: choosing one neither
+        // cancels nor repeats its reads.
+        launch {
             refreshes.collectLatest { request ->
-                if (request != completed) {
-                    load(forceRefresh = request != 0L)
-                    completed = request
-                }
+                if (request == packageRead || packageName.isEmpty()) return@collectLatest
+                loadPackage()
+                packageRead = request
             }
         }
         mutableUiState.collect { send(it) }
@@ -116,6 +148,13 @@ class AppDetailViewModel @AssistedInject constructor(
 
     fun retry() {
         refreshes.update { it + 1 }
+    }
+
+    /** Shows the records of [range], with a loader until they are read. */
+    fun setRange(range: TimeRange) {
+        if (range == mutableUiState.value.range) return
+        mutableUiState.update { it.copy(range = range) }
+        savedStateHandle[RANGE_HOURS] = range.hours
     }
 
     fun requestJail() {
@@ -161,11 +200,9 @@ class AppDetailViewModel @AssistedInject constructor(
         mutableUiState.update { it.copy(jailAction = action) }
     }
 
-    private suspend fun load(forceRefresh: Boolean): Unit = coroutineScope {
-        // Package facts and totals can still be shown if reading the records fails.
-        if (packageName.isNotEmpty()) launch { loadPackageInfo() }
-        launch { loadSummary(forceRefresh) }
-        loadAccesses(forceRefresh)
+    /** Reads what the package is, beside the records: the page does not wait for it. */
+    private suspend fun loadPackage(): Unit = coroutineScope {
+        launch { loadPackageInfo() }
     }
 
     private suspend fun loadPackageInfo() {
@@ -175,30 +212,21 @@ class AppDetailViewModel @AssistedInject constructor(
         val canOpenJail = packageName != ownPackage && isNonCoreUid(uid) && info?.uid == uid
         currentCoroutineContext().ensureActive()
         mutableUiState.update {
-            it.copy(appInfo = info, packageDetails = details, canOpenJail = canOpenJail && it.app.packageName == packageName)
+            it.copy(appInfo = info, packageDetails = details, canOpenJail = canOpenJail)
         }
     }
 
-    private suspend fun loadSummary(forceRefresh: Boolean) {
-        try {
-            val apps = accessRepository.getApps(range, forceRefresh)
-            val app = withContext(defaultDispatcher) { apps.firstOrNull { it.uid == uid } } ?: return
-            mutableUiState.update { it.copy(app = app, canOpenJail = it.canOpenJail && app.packageName == packageName) }
-        } catch (_: RecordsException) {
-            // The summary only enriches the header. The access list has its own result.
-        }
-    }
-
-    private suspend fun loadAccesses(forceRefresh: Boolean) {
+    private suspend fun loadAccesses(range: TimeRange, forceRefresh: Boolean) {
         try {
             val accesses = accessRepository.getAccesses(uid, null, range, MAX_ACCESSES, 0, forceRefresh)
             val records = withContext(defaultDispatcher) { summarizeAccesses(accesses) }
+            currentCoroutineContext().ensureActive()
             mutableUiState.update {
-                it.copy(records = records, truncated = accesses.size == MAX_ACCESSES, failure = null)
+                it.copy(records = records, truncated = accesses.size == MAX_ACCESSES, failure = null, recordsRange = range)
             }
         } catch (e: RecordsException) {
             currentCoroutineContext().ensureActive()
-            mutableUiState.update { it.copy(records = null, failure = e.toLoadFailure()) }
+            mutableUiState.update { it.copy(records = null, failure = e.toLoadFailure(), recordsRange = range) }
         }
     }
 
@@ -207,6 +235,11 @@ class AppDetailViewModel @AssistedInject constructor(
         fun create(uid: Int, packageName: String, range: TimeRange): AppDetailViewModel
     }
 }
+
+/** A load of the records: the refresh it answers and the range it covers. */
+private data class Load(val refresh: Long, val range: TimeRange)
+
+private const val RANGE_HOURS = "rangeHours"
 
 /** Most recent paths loaded for one app. */
 internal const val MAX_ACCESSES = 5000

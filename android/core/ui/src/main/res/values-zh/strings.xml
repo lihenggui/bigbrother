@@ -101,11 +101,7 @@
     <string name="range_day">最近 24 小时</string>
     <string name="range_week">最近 7 天</string>
     <string name="range_all">全部时间</string>
-
-    <string name="range_hour_short">1 小时</string>
-    <string name="range_day_short">24 小时</string>
-    <string name="range_week_short">7 天</string>
-    <string name="range_all_short">全部</string>
+    <string name="range_chip_description">时间范围：%1$s</string>
 
     <string name="select_app">选择一个应用，查看它访问了什么</string>
 

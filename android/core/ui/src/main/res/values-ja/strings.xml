@@ -100,11 +100,7 @@
     <string name="range_day">過去24時間</string>
     <string name="range_week">過去7日間</string>
     <string name="range_all">全期間</string>
-
-    <string name="range_hour_short">時間</string>
-    <string name="range_day_short">日</string>
-    <string name="range_week_short">週</string>
-    <string name="range_all_short">すべて</string>
+    <string name="range_chip_description">期間: %1$s</string>
 
     <string name="select_app">アプリを選択して、アクセスしたデータを確認してください</string>
 

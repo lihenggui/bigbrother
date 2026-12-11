@@ -100,11 +100,7 @@
     <string name="range_day">Dernières 24 heures</string>
     <string name="range_week">7 derniers jours</string>
     <string name="range_all">Toute la période</string>
-
-    <string name="range_hour_short">Heure</string>
-    <string name="range_day_short">Jour</string>
-    <string name="range_week_short">7 j</string>
-    <string name="range_all_short">Tout</string>
+    <string name="range_chip_description">Période : %1$s</string>
 
     <string name="select_app">Sélectionnez une application pour voir à quoi elle a accédé</string>
 
