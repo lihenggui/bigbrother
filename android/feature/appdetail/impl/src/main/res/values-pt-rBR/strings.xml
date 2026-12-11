@@ -33,7 +33,7 @@
     <string name="action_connect">Conexão</string>
     <string name="action_exec">Executado</string>
     <string name="action_used">Uso</string>
-    <string name="action_call">Chamada de serviço</string>
+    <string name="action_call">Solicitado</string>
     <string name="action_clipboard_write">Gravação</string>
     <string name="search_paths">Pesquisar caminhos</string>
     <plurals name="access_query">
@@ -45,18 +45,27 @@
     <string name="internal_storage">Espaço interno</string>
     <string name="internal_storage_user">Armazenamento interno (usuário %d)</string>
 
-    <string name="collection_images">Fotos</string>
-    <string name="collection_videos">Vídeos</string>
-    <string name="collection_audio">Música e áudio</string>
-    <string name="collection_downloads">Downloads</string>
-    <string name="collection_files">Todas as mídias e arquivos</string>
-    <string name="collection_documents">Pastas concedidas via seletor de documentos</string>
-
     <string name="results_truncated">Mostrando apenas as entradas mais recentes.</string>
 
     <string name="access_allowed">%1$s %2$d×</string>
     <string name="access_blocked">%1$s %2$d×, acesso negado</string>
     <string name="access_partly_blocked">%1$s %2$d× (%3$d× negado)</string>
+    <string name="access_rate_once_a_minute">Cerca de uma vez por minuto</string>
+    <plurals name="access_rate_per_minute">
+        <item quantity="one">Cerca de %d vez por minuto</item>
+        <item quantity="many">Cerca de %d vezes por minuto</item>
+        <item quantity="other">Cerca de %d vezes por minuto</item>
+    </plurals>
+    <plurals name="access_rate_every_minutes">
+        <item quantity="one">Cerca de uma vez a cada %d minuto</item>
+        <item quantity="many">Cerca de uma vez a cada %d minutos</item>
+        <item quantity="other">Cerca de uma vez a cada %d minutos</item>
+    </plurals>
+    <plurals name="run_times_more">
+        <item quantity="one">E %d anterior</item>
+        <item quantity="many">E %d anteriores</item>
+        <item quantity="other">E %d anteriores</item>
+    </plurals>
     <string name="access_separator">"; "</string>
     <plurals name="total_allowed">
         <item quantity="one">Lido %d vez</item>
@@ -64,9 +73,9 @@
         <item quantity="other">Lido %d vezes</item>
     </plurals>
     <plurals name="total_requested">
-        <item quantity="one">%d chamada ao serviço</item>
-        <item quantity="many">%d chamadas ao serviço</item>
-        <item quantity="other">%d chamadas ao serviço</item>
+        <item quantity="one">Solicitado %d vez</item>
+        <item quantity="many">Solicitado %d vezes</item>
+        <item quantity="other">Solicitado %d vezes</item>
     </plurals>
     <plurals name="total_contacted">
         <item quantity="one">Conectado %d vez</item>
@@ -161,6 +170,24 @@
     <string name="record_details">Detalhes</string>
     <string name="record_history">Cada acesso</string>
     <string name="record_history_partial">Tempos mostrados para os registros mais recentes deste tipo.</string>
+    <string name="property_model">Modelo</string>
+    <string name="property_brand">Marca</string>
+    <string name="property_manufacturer">Fabricante</string>
+    <string name="property_device">Codinome do dispositivo</string>
+    <string name="property_product_name">Nome do produto</string>
+    <string name="property_build_fingerprint">Impressão digital da versão</string>
+    <string name="property_android_version">Versão do Android</string>
+    <string name="property_api_level">Nível da API</string>
+    <string name="property_security_patch">Nível do patch de segurança</string>
+    <string name="property_build_tags">Tags da versão</string>
+    <string name="property_build_type">Tipo de versão</string>
+    <string name="property_hardware_platform">Plataforma de hardware</string>
+    <string name="property_serial_number">Número de série</string>
+    <string name="property_bootloader">Versão do bootloader</string>
+    <string name="property_verified_boot_state">Estado da inicialização verificada</string>
+    <string name="property_debuggable">Depurável</string>
+    <string name="property_secure">Sinalizador de segurança</string>
+    <string name="property_time_zone">Fuso horário</string>
 
     <string name="sensor_sessions">Uso do sensor</string>
     <string name="period_total">%s total</string>

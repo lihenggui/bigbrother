@@ -56,7 +56,6 @@ import li.mercury.bigbrother.core.model.SandboxPart
 import li.mercury.bigbrother.core.model.SandboxedApp
 import li.mercury.bigbrother.core.model.labelOrPackageName
 import li.mercury.bigbrother.core.model.userIdOf
-import li.mercury.bigbrother.feature.jail.impl.network.networkMode
 import li.mercury.bigbrother.feature.jail.impl.storage.AppStorageSummaryState
 import li.mercury.bigbrother.feature.jail.impl.storage.ReleasePrompt
 
@@ -99,7 +98,26 @@ data class JailAppUiState(
     val left: Boolean = false,
 ) {
     val name: String get() = info.labelOrPackageName(packageName)
+
+    /** The mode the global settings give [item]. */
+    fun globalMode(item: SandboxItem): SandboxMode = global[item] ?: item.default
+
+    /**
+     * Whether [item] is custom for the app: it has a setting of its own,
+     * which keeps applying whatever the global settings later say, even
+     * one that equals the global mode now.
+     */
+    fun isCustom(item: SandboxItem): Boolean = app?.settings?.containsKey(item) == true
+
+    /** The global mode a custom [item] can be reset to; null when it is not custom. */
+    fun resetTo(item: SandboxItem): SandboxMode? = globalMode(item).takeIf { isCustom(item) }
+
+    /** Whether any item that resetting all of them covers is custom. */
+    val hasCustomItems: Boolean get() = RESET_ITEMS.any(::isCustom)
 }
+
+/** The items "Reset all to global settings" has follow the global settings again. */
+private val RESET_ITEMS: List<SandboxItem> = ITEM_ORDER + SandboxItem.NETWORK
 
 /** What the sandbox keeps from one app, item by item. */
 @HiltViewModel(assistedFactory = JailAppViewModel.Factory::class)
@@ -192,32 +210,29 @@ class JailAppViewModel @AssistedInject constructor(
     }
 
     /**
-     * Turns [item] on or off. On, it takes the global mode if that is on
-     * (and so follows the global settings again), and is on otherwise.
+     * Turns [item] on or off. On, it takes the global mode if that is on,
+     * and is on otherwise.
      */
     fun setOn(item: SandboxItem, on: Boolean) {
-        val global = uiState.value.global[item] ?: SandboxMode.ON
-        val wanted = if (on) global.takeIf { it.isOn } ?: SandboxMode.ON else SandboxMode.OFF
-        choose(item, wanted.takeIf { it != global })
-    }
-
-    /** Sets [item] to [mode], or with null to follow the global settings. */
-    fun choose(item: SandboxItem, mode: SandboxMode?) {
-        change(mapOf(item to mode))
-    }
-
-    /** Has every isolation item follow the global settings again; the network has a section of its own. */
-    fun reset() {
-        change(ITEM_ORDER.associateWith { null })
+        val global = uiState.value.globalMode(item)
+        choose(item, if (on) global.takeIf { it.isOn } ?: SandboxMode.ON else SandboxMode.OFF)
     }
 
     /**
-     * Allows the app to connect, or keeps it from the network: like any
-     * item, following the global settings again where they say the same.
+     * Sets [item] to [mode], or with null to follow the global settings.
+     * A mode the global settings already give it clears its own setting,
+     * so that it follows them again rather than keeping a copy.
      */
-    fun setNetworkAllowed(allowed: Boolean) {
-        val global = uiState.value.global[SandboxItem.NETWORK] ?: SandboxItem.NETWORK.default
-        choose(SandboxItem.NETWORK, networkMode(allowed).takeIf { it != global })
+    fun choose(item: SandboxItem, mode: SandboxMode?) {
+        change(mapOf(item to mode?.takeIf { it != uiState.value.globalMode(item) }))
+    }
+
+    /**
+     * Has every isolation item and the network follow the global settings
+     * again. Recording and destination rules have no global setting.
+     */
+    fun reset() {
+        change(RESET_ITEMS.associateWith { null })
     }
 
     /** Records the app's connections, or stops; there is no global setting to follow. */

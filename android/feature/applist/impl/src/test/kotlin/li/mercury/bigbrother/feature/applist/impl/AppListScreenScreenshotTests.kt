@@ -17,10 +17,16 @@
 package li.mercury.bigbrother.feature.applist.impl
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.unit.dp
+import li.mercury.bigbrother.core.designsystem.theme.BigBrotherTheme
 import li.mercury.bigbrother.core.domain.AppRecords
 import li.mercury.bigbrother.core.domain.AppVisibility
 import li.mercury.bigbrother.core.model.LoadFailure
@@ -33,6 +39,7 @@ import li.mercury.bigbrother.core.screenshottesting.assertSamplesCover
 import li.mercury.bigbrother.core.screenshottesting.captureForDevice
 import li.mercury.bigbrother.core.screenshottesting.captureMultiDevice
 import li.mercury.bigbrother.core.screenshottesting.screenshotName
+import li.mercury.bigbrother.core.ui.AppListItem
 import li.mercury.bigbrother.core.ui.appDisplayName
 import org.junit.Rule
 import org.junit.Test
@@ -94,6 +101,20 @@ class AppListScreenScreenshotTests {
         for (failure in DemoLoadFailures) {
             capturePhone("AppListFailure${failure.screenshotName}") { AppList { AppListUiState(failure = failure) } }
         }
+    }
+
+    @Test
+    fun givenSummaryTooLongForTheRow_whenShortened_thenScreenReadersGetTheFullestForm() {
+        val fullest = "Files and media, Location and 2 more"
+        composeTestRule.setContent {
+            val records = remember { DemoRecords(clock) }
+            BigBrotherTheme {
+                Box(Modifier.width(240.dp)) {
+                    AppListItem(records.apps.first(), null, listOf(fullest, "Files and media and 3 more"), trailing = null, index = 0, count = 1, onClick = {})
+                }
+            }
+        }
+        composeTestRule.onNodeWithText(fullest, useUnmergedTree = true).assertExists()
     }
 
     @Test

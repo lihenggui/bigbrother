@@ -37,6 +37,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import li.mercury.bigbrother.core.designsystem.theme.BigBrotherTheme
+import li.mercury.bigbrother.core.model.Category
 import li.mercury.bigbrother.core.model.LoadFailure
 import li.mercury.bigbrother.core.model.PathMatch
 import li.mercury.bigbrother.core.screenshottesting.DefaultTestDevices
@@ -77,6 +78,17 @@ class SearchScreenshotTests {
     @Test
     fun givenFilesAndKindOfDataMatch_whenShown_thenGroupedByKind() {
         capturePhone("SearchResults") { Results(cameraResults()) }
+    }
+
+    @Test
+    fun givenMediaCollectionMatches_whenShown_thenNamedByCollection() {
+        capturePhone("SearchResultsCollections") {
+            val records = remember { DemoRecords(clock) }
+            val files = DemoApp.entries.flatMap { app ->
+                records.accesses(app).filter { it.category == Category.PROVIDER && "media" in it.path }.map { PathMatch(app.uid, app.packageName, it) }
+            }
+            Results(SearchUiState(query = "media", files = files, appInfo = records.appInfo))
+        }
     }
 
     @Test

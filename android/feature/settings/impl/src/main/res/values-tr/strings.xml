@@ -43,7 +43,7 @@
     <string name="lsposed_title">LSPosed modülü</string>
     <string name="lsposed_summary">Medya kitaplığına, kişilere, mesajlara ve takvime erişimi kaydetmek için LSPosed\'da Big Brother\'ı etkinleştirin.</string>
     <string name="setting_system_apps">Sistem uygulamalarını göster</string>
-    <string name="setting_system_apps_summary">Bir uygulamaya kadar izlenmeyen izole işlemlerle birlikte varsayılan olarak gizlenir: Verilerin okunması, sistem bileşenlerinin çalışma şeklinin bir parçasıdır.</string>
+    <string name="setting_system_apps_summary">Bir uygulamaya kadar izlenmeyen izole işlemleri de kapsar. Verilerin okunması, sistem bileşenlerinin çalışma şeklinin bir parçasıdır.</string>
     <string name="theme">Tema</string>
     <string name="theme_system">Sistem ayarı</string>
     <string name="theme_light">Açık</string>

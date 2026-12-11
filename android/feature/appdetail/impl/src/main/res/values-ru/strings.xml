@@ -33,7 +33,7 @@
     <string name="action_connect">Подключение</string>
     <string name="action_exec">Выполнено</string>
     <string name="action_used">Использование</string>
-    <string name="action_call">Вызов</string>
+    <string name="action_call">Запрошено</string>
     <string name="action_clipboard_write">Запись</string>
     <string name="search_paths">Поиск по путям</string>
     <plurals name="access_query">
@@ -46,18 +46,30 @@
     <string name="internal_storage">Внутр. накопитель</string>
     <string name="internal_storage_user">Внутренняя память (пользователь %d)</string>
 
-    <string name="collection_images">Фотографии</string>
-    <string name="collection_videos">Видео</string>
-    <string name="collection_audio">Музыка и аудио</string>
-    <string name="collection_downloads">Загрузки</string>
-    <string name="collection_files">Все медиа и файлы</string>
-    <string name="collection_documents">Папки, предоставленные через средство выбора документов</string>
-
     <string name="results_truncated">Показаны только самые последние записи.</string>
 
     <string name="access_allowed">%1$s %2$d×</string>
     <string name="access_blocked">%1$s %2$d×, отказано</string>
     <string name="access_partly_blocked">%1$s %2$d× (%3$d× отказано)</string>
+    <string name="access_rate_once_a_minute">Примерно раз в минуту</string>
+    <plurals name="access_rate_per_minute">
+        <item quantity="one">Примерно %d раз в минуту</item>
+        <item quantity="few">Примерно %d раза в минуту</item>
+        <item quantity="many">Примерно %d раз в минуту</item>
+        <item quantity="other">Примерно %d раза в минуту</item>
+    </plurals>
+    <plurals name="access_rate_every_minutes">
+        <item quantity="one">Примерно раз в %d минуту</item>
+        <item quantity="few">Примерно раз в %d минуты</item>
+        <item quantity="many">Примерно раз в %d минут</item>
+        <item quantity="other">Примерно раз в %d минуты</item>
+    </plurals>
+    <plurals name="run_times_more">
+        <item quantity="one">И ещё %d ранее</item>
+        <item quantity="few">И ещё %d ранее</item>
+        <item quantity="many">И ещё %d ранее</item>
+        <item quantity="other">И ещё %d ранее</item>
+    </plurals>
     <string name="access_separator">"; "</string>
     <plurals name="total_allowed">
         <item quantity="one">Прочитано %d раз</item>
@@ -66,10 +78,10 @@
         <item quantity="other">Прочитано %d раз</item>
     </plurals>
     <plurals name="total_requested">
-        <item quantity="one">Вызовов: %d</item>
-        <item quantity="few">Вызовов: %d</item>
-        <item quantity="many">Вызовов: %d</item>
-        <item quantity="other">Вызовов: %d</item>
+        <item quantity="one">Запрошено %d раз</item>
+        <item quantity="few">Запрошено %d раза</item>
+        <item quantity="many">Запрошено %d раз</item>
+        <item quantity="other">Запрошено %d раз</item>
     </plurals>
     <plurals name="total_contacted">
         <item quantity="one">Подключений: %d</item>
@@ -175,6 +187,24 @@
     <string name="record_details">Подробности</string>
     <string name="record_history">Каждый доступ</string>
     <string name="record_history_partial">Время указано для самых последних записей такого рода.</string>
+    <string name="property_model">Модель</string>
+    <string name="property_brand">Бренд</string>
+    <string name="property_manufacturer">Производитель</string>
+    <string name="property_device">Кодовое имя устройства</string>
+    <string name="property_product_name">Название продукта</string>
+    <string name="property_build_fingerprint">Отпечаток сборки</string>
+    <string name="property_android_version">Версия Android</string>
+    <string name="property_api_level">Уровень API</string>
+    <string name="property_security_patch">Уровень исправлений безопасности</string>
+    <string name="property_build_tags">Теги сборки</string>
+    <string name="property_build_type">Тип сборки</string>
+    <string name="property_hardware_platform">Аппаратная платформа</string>
+    <string name="property_serial_number">Серийный номер</string>
+    <string name="property_bootloader">Версия загрузчика</string>
+    <string name="property_verified_boot_state">Состояние проверенной загрузки</string>
+    <string name="property_debuggable">Отладка разрешена</string>
+    <string name="property_secure">Флаг безопасности</string>
+    <string name="property_time_zone">Часовой пояс</string>
 
     <string name="sensor_sessions">Использование датчика</string>
     <string name="period_total">Всего %s</string>

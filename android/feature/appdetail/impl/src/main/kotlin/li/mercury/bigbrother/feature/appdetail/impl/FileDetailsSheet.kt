@@ -24,7 +24,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -34,15 +36,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
-import li.mercury.bigbrother.core.model.AccessPeriod
 import li.mercury.bigbrother.core.model.Action
-import li.mercury.bigbrother.core.ui.exactDateTime
 import li.mercury.bigbrother.core.ui.failureReason
-import li.mercury.bigbrother.core.ui.label
 import li.mercury.bigbrother.core.ui.ltrContent
 
-/** When one file was accessed: a line per access, most recent first. Shown once the history has loaded. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** When one file was accessed: runs of accesses, most recent first. Shown once the history has loaded. */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun FileDetailsSheet(details: FileDetails, onOpen: () -> Unit, onDismiss: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
@@ -68,13 +67,25 @@ internal fun FileDetailsSheet(details: FileDetails, onOpen: () -> Unit, onDismis
             if (details.failure != null) {
                 Text(text = failureReason(details.failure), color = MaterialTheme.colorScheme.error)
             } else {
-                val keys = remember(periods) { periodKeys(periods) }
+                val runs = remember(periods) { accessRuns(periods, fromPermissions = false) }
                 LazyColumn(
                     // Leaves room for the button below on a long history.
                     modifier = Modifier.weight(1f, fill = false),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
                 ) {
-                    itemsIndexed(periods, key = { index, _ -> keys[index] }) { _, period -> PeriodRow(period) }
+                    itemsIndexed(runs, key = { _, run -> "run:${run.start}" }) { index, run ->
+                        AccessRunItem(run, ListItemDefaults.segmentedShapes(index, runs.size))
+                    }
+                    if (details.partial) {
+                        item(key = "partial") {
+                            Text(
+                                text = stringResource(R.string.results_truncated),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                            )
+                        }
+                    }
                 }
             }
             // A folder that was only listed has nothing to show in a viewer.
@@ -85,29 +96,5 @@ internal fun FileDetailsSheet(details: FileDetails, onOpen: () -> Unit, onDismis
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun PeriodRow(period: AccessPeriod) {
-    val label = actionLabel(period.action, period.viaProvider)
-    Column {
-        Text(text = exactDateTime(period.time), style = MaterialTheme.typography.bodyLarge)
-        Text(
-            text = when {
-                period.allowed == 0 -> stringResource(R.string.access_blocked, label, period.denied)
-
-                period.denied > 0 -> stringResource(
-                    R.string.access_partly_blocked,
-                    label,
-                    period.allowed + period.denied,
-                    period.denied,
-                )
-
-                else -> stringResource(R.string.access_allowed, label, period.allowed)
-            },
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }

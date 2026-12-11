@@ -55,7 +55,7 @@ class CategoryViewModelTest {
     private val access = TestAccessRepository(apps = listOf(olderRead, lookup, system, camera, newerRead))
     private val systemInfo = AppInfo("System", AppIconSource(system.packageName, system.uid, lastUpdateTime = 0), isSystem = true)
     private val appInfo = TestAppInfoRepository(mapOf(system.packageName to systemInfo))
-    private val settings = TestUserDataRepository(UserData(timeRange = TimeRange.WEEK))
+    private val settings = TestUserDataRepository(UserData(timeRange = TimeRange.WEEK, showSystemApps = false))
 
     @Test
     fun givenMixedRecords_whenFilesAreLoaded_thenVisibleReadersPrecedeNewerLookups() = runTest {

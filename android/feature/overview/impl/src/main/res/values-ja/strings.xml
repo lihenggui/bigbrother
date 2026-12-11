@@ -33,7 +33,7 @@
     <plurals name="category_group_looked_only">
         <item quantity="other">%d個のアプリがファイルを探しただけです</item>
     </plurals>
-    <string name="looked_only_note">フォルダの一覧取得、ファイルの存在確認、変更の監視のみで、内容は読み取っていません。</string>
+    <string name="looked_only_note">フォルダの一覧取得、ファイルの存在確認、変更の監視、または拒否されたファイルのオープンのみで、内容は読み取っていません。</string>
 
     <string name="status_stopped">記録停止中</string>
     <string name="daemon_stopped">その間のアクセスは記録されません。</string>

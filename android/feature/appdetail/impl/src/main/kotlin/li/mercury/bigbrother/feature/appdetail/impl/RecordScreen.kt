@@ -50,6 +50,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -57,12 +58,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import li.mercury.bigbrother.core.designsystem.component.BigBrotherLoadingIndicator
 import li.mercury.bigbrother.core.designsystem.component.ShapedIcon
-import li.mercury.bigbrother.core.model.AccessPeriod
 import li.mercury.bigbrother.core.model.AppSummary
-import li.mercury.bigbrother.core.model.ClipboardUse
 import li.mercury.bigbrother.core.model.LoadFailure
 import li.mercury.bigbrother.core.model.ScreenSessionKind
-import li.mercury.bigbrother.core.model.clipboardUse
 import li.mercury.bigbrother.core.ui.FadeThrough
 import li.mercury.bigbrother.core.ui.InlineMessage
 import li.mercury.bigbrother.core.ui.LoadFailureMessage
@@ -75,7 +73,6 @@ import li.mercury.bigbrother.core.ui.animatedRow
 import li.mercury.bigbrother.core.ui.appDisplayName
 import li.mercury.bigbrother.core.ui.appLabelArgument
 import li.mercury.bigbrother.core.ui.appLabelStyle
-import li.mercury.bigbrother.core.ui.exactDateTime
 import li.mercury.bigbrother.core.ui.failureReason
 import li.mercury.bigbrother.core.ui.ltrContent
 import li.mercury.bigbrother.core.ui.rawTextSemantics
@@ -98,6 +95,9 @@ fun RecordScreen(uid: Int, packageName: String, onClose: () -> Unit, viewModel: 
 
 /** Details listed before the rest are asked for. */
 private const val DETAILS_SHOWN = 8
+
+/** Properties listed before the rest are asked for: each takes two lines. */
+private const val PROPERTIES_SHOWN = 5
 
 /** Periods up to which every group's are shown open. */
 private const val SESSIONS_SHOWN_OPEN = 12
@@ -142,18 +142,16 @@ internal fun RecordScreen(
             }
 
             else -> {
-                recordDetailsSection(group)
+                recordDetailsSection(state.details)
                 sensorSessionsSection(state, now, onRetry)
                 screenSessionsSection(state, group.topic, now, onRetry)
-                recordHistorySection(state, group.fromPermissions, onRetry)
+                recordHistorySection(state, onRetry)
             }
         }
     }
 }
 
-private fun LazyListScope.recordDetailsSection(group: TopicGroup) {
-    val details = recordDetails(group.accesses.map { it.path }, titled = topicTitle(group.topic) != null)
-        .filterIsInstance<RecordDetail.Plain>()
+private fun LazyListScope.recordDetailsSection(details: List<RecordDetail>) {
     if (details.isNotEmpty()) {
         item(key = "details-header", contentType = "section") { SectionHeader(stringResource(R.string.record_details), Modifier.animatedRow(this, MaterialTheme.motionScheme)) }
         item(key = "details", contentType = "details") { Details(details, Modifier.animatedRow(this, MaterialTheme.motionScheme)) }
@@ -223,19 +221,19 @@ private fun LazyListScope.screenSessionsSection(state: RecordUiState, topic: Str
     }
 }
 
-private fun LazyListScope.recordHistorySection(state: RecordUiState, fromPermissions: Boolean, onRetry: () -> Unit) {
-    val periods = state.periods
+private fun LazyListScope.recordHistorySection(state: RecordUiState, onRetry: () -> Unit) {
+    val runs = state.runs
     item(key = "history-header", contentType = "section") { SectionHeader(stringResource(R.string.record_history), Modifier.animatedRow(this, MaterialTheme.motionScheme)) }
     if (state.historyFailure != null) {
         item(key = "history-failure", contentType = "history-failure") { HistoryFailure(onRetry, Modifier.animatedRow(this, MaterialTheme.motionScheme)) }
-    } else if (periods == null) {
+    } else if (runs == null) {
         item(key = "history-loading", contentType = "loading") {
             BigBrotherLoadingIndicator(Modifier.animatedRow(this, MaterialTheme.motionScheme).fillMaxWidth().padding(vertical = 24.dp))
         }
     } else {
-        val keys = periodKeys(periods)
-        itemsIndexed(periods, key = { index, _ -> keys[index] }, contentType = { _, _ -> "period" }) { index, period ->
-            PeriodItem(period, fromPermissions, index, periods.size, Modifier.animatedRow(this, MaterialTheme.motionScheme))
+        // A run is known by its first access, which newer ones do not change.
+        itemsIndexed(runs, key = { _, run -> "run:${run.start}" }, contentType = { _, _ -> "run" }) { index, run ->
+            AccessRunItem(run, ListItemDefaults.segmentedShapes(index, runs.size), Modifier.animatedRow(this, MaterialTheme.motionScheme))
         }
         if (state.partialHistory) {
             item(key = "partial", contentType = "note") {
@@ -247,20 +245,6 @@ private fun LazyListScope.recordHistorySection(state: RecordUiState, fromPermiss
                 )
             }
         }
-    }
-}
-
-/**
- * Keys that stay with a period when newer ones are added above it, so that
- * the rows move rather than change. Periods alike in every field are told
- * apart by their order among themselves.
- */
-internal fun periodKeys(periods: List<AccessPeriod>): List<String> {
-    val seen = HashMap<String, Int>()
-    return periods.map { period ->
-        val key = with(period) { "period:$time:$action:$viaProvider:$subject" }
-        val repeat = seen.merge(key, 1, Int::plus) ?: 1
-        if (repeat == 1) key else "$key#$repeat"
     }
 }
 
@@ -335,11 +319,12 @@ private fun Summary(group: TopicGroup, modifier: Modifier = Modifier) {
     if (group.allowed == 0) DeniedText(summary, modifier) else Text(summary, modifier, style = MaterialTheme.typography.bodyLarge)
 }
 
-/** What exactly was accessed: commands run, addresses contacted. */
+/** What exactly was accessed: commands run, properties read, addresses contacted. */
 @Composable
-private fun Details(details: List<RecordDetail.Plain>, modifier: Modifier = Modifier) {
+private fun Details(details: List<RecordDetail>, modifier: Modifier = Modifier) {
     var showAll by rememberSaveable { mutableStateOf(false) }
-    val shown = if (showAll) details else details.take(DETAILS_SHOWN)
+    val limit = if (details.any { it is RecordDetail.Property }) PROPERTIES_SHOWN else DETAILS_SHOWN
+    val shown = if (showAll) details else details.take(limit)
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -350,9 +335,7 @@ private fun Details(details: List<RecordDetail.Plain>, modifier: Modifier = Modi
     ) {
         SelectionContainer {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                for (detail in shown) {
-                    Text(detail.text, style = MaterialTheme.typography.bodySmall.ltrContent(), fontFamily = FontFamily.Monospace)
-                }
+                for (detail in shown) Detail(detail)
             }
         }
         Reveal(shown.size < details.size) {
@@ -363,47 +346,22 @@ private fun Details(details: List<RecordDetail.Plain>, modifier: Modifier = Modi
     }
 }
 
-/** What an access to the clipboard did, as a verb: "Read", "Watched", "Written". */
-private val ClipboardUse.label: Int
-    get() = when (this) {
-        ClipboardUse.READ -> R.string.action_read
-        ClipboardUse.LISTEN -> R.string.action_watch
-        ClipboardUse.WRITE -> R.string.action_clipboard_write
-    }
-
-/** One access, or several in the same second. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+/** A detail as recorded; a property the app knows a name for, by that name first. */
 @Composable
-private fun PeriodItem(period: AccessPeriod, fromPermissions: Boolean, index: Int, count: Int, modifier: Modifier = Modifier) {
-    // The system's permission records say a permission was used, not how;
-    // the clipboard's say which way.
-    val clipboard = period.subject?.let(::clipboardUse)
-    val label = when {
-        clipboard != null -> stringResource(clipboard.label)
-        fromPermissions -> stringResource(R.string.action_used)
-        else -> actionLabel(period.action, period.viaProvider)
+private fun Detail(detail: RecordDetail) {
+    val raw = when (detail) {
+        is RecordDetail.Property -> detail.property
+        is RecordDetail.Plain -> detail.text
+        is RecordDetail.App -> detail.packageName
     }
-    ListItem(
-        modifier = modifier,
-        shapes = ListItemDefaults.segmentedShapes(index, count),
-        colors = ListItemDefaults.segmentedColors(),
-        supportingContent = {
-            when {
-                period.allowed == 0 -> DeniedText(stringResource(R.string.access_blocked, label, period.denied))
-
-                period.denied > 0 -> Text(
-                    stringResource(
-                        R.string.access_partly_blocked,
-                        label,
-                        period.allowed + period.denied,
-                        period.denied,
-                    ),
-                )
-
-                else -> Text(stringResource(R.string.access_allowed, label, period.allowed))
-            }
-        },
-    ) {
-        Text(exactDateTime(period.time))
+    val name = (detail as? RecordDetail.Property)?.let { propertyName(it.property) }
+    Column(if (name != null) Modifier.padding(vertical = 4.dp) else Modifier) {
+        if (name != null) Text(stringResource(name), style = MaterialTheme.typography.bodyLarge)
+        Text(
+            raw,
+            style = MaterialTheme.typography.bodySmall.ltrContent(),
+            fontFamily = FontFamily.Monospace,
+            color = if (name != null) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified,
+        )
     }
 }

@@ -58,6 +58,7 @@ import li.mercury.bigbrother.core.model.Action
 import li.mercury.bigbrother.core.ui.Message
 import li.mercury.bigbrother.core.ui.SectionHeader
 import li.mercury.bigbrother.core.ui.animatedRow
+import li.mercury.bigbrother.core.ui.collectionLabel
 import li.mercury.bigbrother.core.ui.isolateLtr
 import li.mercury.bigbrother.core.ui.label
 import li.mercury.bigbrother.core.ui.ltrContent

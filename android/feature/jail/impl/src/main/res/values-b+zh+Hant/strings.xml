@@ -64,7 +64,8 @@
     <string name="jail_records">存取記錄</string>
     <string name="jail_section_items">隔離項目</string>
     <string name="jail_items_summary">開啟的項目會提供空白或虛擬資料，或隔離儲存空間。關閉的項目依系統規則運作。</string>
-    <string name="jail_reset">恢復全域設定</string>
+    <string name="jail_reset">全部恢復為全域設定</string>
+    <string name="jail_reset_item">恢復為全域設定（%1$s）</string>
     <plurals name="jail_more_items">
         <item quantity="other">另有 %d 項，應用程式未申請相關權限</item>
     </plurals>
@@ -101,9 +102,9 @@
     <string name="jail_preset_title">預設策略</string>
     <string name="jail_preset_balanced">日常均衡</string>
     <string name="jail_preset_strict">嚴格隔離</string>
-    <string name="jail_preset_balanced_summary">將相機、麥克風與位置設為僅限使用期間允許，媒體設為僅限選取的相片與影片，其餘項目設為隔離；網路存取維持不變。</string>
-    <string name="jail_preset_balanced_summary_legacy">將相機、麥克風與位置設為僅限使用期間允許，其餘項目設為隔離；網路存取維持不變。</string>
-    <string name="jail_preset_strict_summary">將下方所有隔離項目設為最嚴格預設值；網路存取維持不變。</string>
+    <string name="jail_preset_balanced_summary">將相機、麥克風與位置設為僅限使用應用程式時，媒體設為僅限選取的相片與影片，其餘項目設為隔離；禁止連網維持不變。</string>
+    <string name="jail_preset_balanced_summary_legacy">將相機、麥克風與位置設為僅限使用應用程式時，其餘項目設為隔離；禁止連網維持不變。</string>
+    <string name="jail_preset_strict_summary">將下方所有隔離項目設為最嚴格預設值；禁止連網維持不變。</string>
     <string name="jail_preset_custom_summary">目前為自訂組合；選擇預設可一鍵重設下方隔離項目。</string>
     <string name="jail_group_files">檔案</string>
     <string name="jail_group_personal">個人資料</string>
@@ -192,22 +193,18 @@
     <string name="jail_mode_selected_photos_detail">維持獨立儲存空間；在系統權限視窗中手動選取的相片與影片仍可讀取。</string>
     <string name="jail_mode_selected_photos_unsupported">選取的相片需要 Android 14 以上版本；儲存空間維持隔離</string>
     <string name="jail_mode_off">使用真實資料</string>
-    <string name="jail_mode_off_detail">應用程式獲得系統提供的資料。</string>
-    <string name="jail_mode_global">跟隨全域設定</string>
-    <string name="jail_mode_global_detail">目前：%1$s</string>
     <string name="jail_list_separator">"、"</string>
     <string name="jail_select">選擇已隔離的應用程式或全域設定</string>
 
     <string name="jail_summary_no_network">禁止連網</string>
+    <string name="jail_network_allowed">允許連網</string>
     <string name="jail_summary_recording">正在記錄連線</string>
     <string name="jail_summary_separator">" · "</string>
 
     <string name="jail_section_network">網路</string>
-    <string name="jail_network_access">網路存取</string>
-    <string name="jail_network_allowed">允許</string>
-    <string name="jail_network_allowed_detail">按系統設定聯網。</string>
-    <string name="jail_network_blocked">禁止連網</string>
-    <string name="jail_network_blocked_detail">連線與名稱查詢會立即失敗，裝置內的連線仍可運作。應用程式不會重新啟動。</string>
+    <string name="jail_network_block">禁止連網</string>
+    <string name="jail_network_allowed_detail">按系統設定聯網</string>
+    <string name="jail_network_blocked_detail">連線與名稱查詢會立即失敗</string>
     <string name="jail_network_record">記錄連線</string>
     <string name="jail_network_record_summary">記錄連線的網域名稱、位址和連接埠，保留 30 天</string>
     <string name="jail_network_recording_since">自 %1$s 起記錄</string>
@@ -223,7 +220,8 @@
     <string name="jail_network_no_permission">此應用程式未申請網路權限</string>
     <string name="jail_not_in_effect_packet_filter">無法進行網路過濾</string>
     <string name="jail_not_in_effect_resolver">部分生效：網域名稱查詢未被封鎖</string>
-    <string name="jail_network_global_note">作用於未單獨設定的已隔離應用程式。禁止連網時連線立即失敗，應用程式不會重新啟動。</string>
+    <string name="jail_network_global_note">作用於未單獨設定的已隔離應用程式。裝置內的連線仍可運作，應用程式不會重新啟動。</string>
+    <string name="jail_network_note">裝置內的連線仍可運作，應用程式不會重新啟動。</string>
 
     <string name="jail_net_subtitle_recording">%1$s · 正在記錄</string>
     <string name="jail_net_subtitle_stopped">%1$s · 未記錄</string>

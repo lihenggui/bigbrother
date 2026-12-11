@@ -33,7 +33,7 @@
     <string name="action_connect">연결함</string>
     <string name="action_exec">실행됨</string>
     <string name="action_used">사용함</string>
-    <string name="action_call">서비스 호출</string>
+    <string name="action_call">요청</string>
     <string name="action_clipboard_write">씀</string>
     <string name="search_paths">경로 검색</string>
     <plurals name="access_query">
@@ -43,24 +43,27 @@
     <string name="internal_storage">내부 저장소</string>
     <string name="internal_storage_user">내부 저장소(사용자 %d)</string>
 
-    <string name="collection_images">사진</string>
-    <string name="collection_videos">비디오</string>
-    <string name="collection_audio">음악 및 오디오</string>
-    <string name="collection_downloads">다운로드</string>
-    <string name="collection_files">모든 미디어 및 파일</string>
-    <string name="collection_documents">문서 선택기를 통해 부여된 폴더</string>
-
     <string name="results_truncated">가장 최근 항목만 표시합니다.</string>
 
     <string name="access_allowed">%1$s %2$d×</string>
     <string name="access_blocked">%1$s %2$d×, 거부됨</string>
     <string name="access_partly_blocked">%1$s %2$d× (%3$d× 거부됨)</string>
+    <string name="access_rate_once_a_minute">1분에 약 1회</string>
+    <plurals name="access_rate_per_minute">
+        <item quantity="other">1분에 약 %d회</item>
+    </plurals>
+    <plurals name="access_rate_every_minutes">
+        <item quantity="other">약 %d분에 1회</item>
+    </plurals>
+    <plurals name="run_times_more">
+        <item quantity="other">이전 %d회 더 있음</item>
+    </plurals>
     <string name="access_separator">"; "</string>
     <plurals name="total_allowed">
         <item quantity="other">%d회 읽음</item>
     </plurals>
     <plurals name="total_requested">
-        <item quantity="other">서비스 %d회 호출</item>
+        <item quantity="other">%d회 요청</item>
     </plurals>
     <plurals name="total_contacted">
         <item quantity="other">%d번 연결됨</item>
@@ -133,6 +136,24 @@
     <string name="record_details">세부정보</string>
     <string name="record_history">각 액세스</string>
     <string name="record_history_partial">이러한 종류의 가장 최근 기록에 대해 표시된 시간입니다.</string>
+    <string name="property_model">모델</string>
+    <string name="property_brand">브랜드</string>
+    <string name="property_manufacturer">제조업체</string>
+    <string name="property_device">기기 코드명</string>
+    <string name="property_product_name">제품 이름</string>
+    <string name="property_build_fingerprint">빌드 지문</string>
+    <string name="property_android_version">Android 버전</string>
+    <string name="property_api_level">API 수준</string>
+    <string name="property_security_patch">보안 패치 수준</string>
+    <string name="property_build_tags">빌드 태그</string>
+    <string name="property_build_type">빌드 유형</string>
+    <string name="property_hardware_platform">하드웨어 플랫폼</string>
+    <string name="property_serial_number">일련번호</string>
+    <string name="property_bootloader">부트로더 버전</string>
+    <string name="property_verified_boot_state">부팅 확인 상태</string>
+    <string name="property_debuggable">디버깅 가능</string>
+    <string name="property_secure">보안 플래그</string>
+    <string name="property_time_zone">시간대</string>
 
     <string name="sensor_sessions">센서 사용</string>
     <string name="period_total">%s 합계</string>

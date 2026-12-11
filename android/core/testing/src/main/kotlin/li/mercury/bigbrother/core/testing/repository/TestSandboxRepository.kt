@@ -64,6 +64,7 @@ class TestSandboxRepository(
     val released = mutableListOf<String>()
     val releaseGuards = mutableListOf<Pair<Int?, String?>>()
     val setGlobalCalls = mutableListOf<Map<SandboxItem, SandboxMode>>()
+    val setItemsCalls = mutableListOf<Map<SandboxItem, SandboxMode?>>()
 
     private val globalModes = global.toMutableMap()
     private val stored = apps.toMutableList()
@@ -152,6 +153,7 @@ class TestSandboxRepository(
 
     override suspend fun setItems(packageName: String, userId: Int, changes: Map<SandboxItem, SandboxMode?>): SandboxedApp? {
         check()
+        setItemsCalls += changes
         stored.replaceAll { app ->
             if (app.packageName != packageName) return@replaceAll app
             val settings = app.settings.toMutableMap()

@@ -43,7 +43,7 @@
     <string name="lsposed_title">LSPosed 模組</string>
     <string name="lsposed_summary">請在 LSPosed 啟用 Big Brother，以記錄媒體庫、聯絡人、簡訊和日曆的存取。</string>
     <string name="setting_system_apps">顯示系統應用程式</string>
-    <string name="setting_system_apps_summary">預設隱藏，包括無法歸屬到應用程式的隔離程序：讀取資料屬於系統元件的正常行為。</string>
+    <string name="setting_system_apps_summary">包括無法歸屬到應用程式的隔離程序。讀取資料屬於系統元件的正常行為。</string>
     <string name="theme">主題</string>
     <string name="theme_system">跟隨系統</string>
     <string name="theme_light">淺色</string>

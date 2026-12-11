@@ -38,7 +38,7 @@
         <item quantity="one">%d App hat nur nach Dateien gesucht</item>
         <item quantity="other">%d Apps haben nur nach Dateien gesucht</item>
     </plurals>
-    <string name="looked_only_note">Ordner aufgelistet, geprüft, ob Dateien existieren, oder Dateien überwacht, ohne ihren Inhalt zu lesen.</string>
+    <string name="looked_only_note">Ordner aufgelistet, geprüft, ob Dateien existieren, Dateien überwacht oder beim Öffnen abgewiesen worden, ohne ihren Inhalt zu lesen.</string>
 
     <string name="status_stopped">Aufzeichnung gestoppt</string>
     <string name="daemon_stopped">Zwischenzeitliche Zugriffe werden nicht erfasst.</string>

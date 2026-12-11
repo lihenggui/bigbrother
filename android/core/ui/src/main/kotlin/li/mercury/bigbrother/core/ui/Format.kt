@@ -22,7 +22,6 @@ import android.icu.util.TimeZone
 import android.text.format.DateUtils
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import java.time.Clock
 import java.time.Instant
@@ -92,17 +91,6 @@ private fun formatDateAndClock(
     return formatter.format(Date.from(time))
 }
 
-/** Date and time to the second, in the app's locale and device time zone. */
-@Composable
-fun exactDateTime(epochSeconds: Long): String = formatDateAndClock(
-    Instant.ofEpochSecond(epochSeconds),
-    LocalConfiguration.current.locales[0],
-    ZoneId.systemDefault(),
-    AndroidDateFormat.is24HourFormat(LocalContext.current),
-    includeSeconds = true,
-    dateSkeleton = "yMMMd",
-)
-
 /** A storage volume's root: `/storage/emulated/<user>` or `/storage/<volume id>`. */
 val VOLUME_ROOT = Regex("^/storage/(?:emulated/\\d+|[^/]+)")
 
@@ -120,18 +108,18 @@ fun shortTime(context: Context, epochSeconds: Long): String {
 @Composable
 fun shortTime(epochSeconds: Long): String = shortTime(LocalContext.current, epochSeconds)
 
-/** Time of day, optionally with an abbreviated date, in the device's locale and time zone. */
-fun timeOfDay(context: Context, epochSeconds: Long, includeDate: Boolean = false): String {
+/** Time of day, optionally with an abbreviated date or seconds, in the device's locale and time zone. */
+fun timeOfDay(context: Context, epochSeconds: Long, includeDate: Boolean = false, includeSeconds: Boolean = false): String {
     val time = Instant.ofEpochSecond(epochSeconds)
     val zone = ZoneId.systemDefault()
-    if (!includeDate) return formatClockTime(context, time, zone = zone)
+    if (!includeDate) return formatClockTime(context, time, includeSeconds, zone)
     val dateSkeleton = if (time.atZone(zone).year == LocalDate.now(zone).year) "MMMd" else "yMMMd"
     return formatDateAndClock(
         time,
         context.resources.configuration.locales[0],
         zone,
         AndroidDateFormat.is24HourFormat(context),
-        includeSeconds = false,
+        includeSeconds,
         dateSkeleton = dateSkeleton,
     )
 }

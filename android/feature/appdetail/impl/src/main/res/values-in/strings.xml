@@ -33,7 +33,7 @@
     <string name="action_connect">Terhubung</string>
     <string name="action_exec">Dieksekusi</string>
     <string name="action_used">Digunakan</string>
-    <string name="action_call">Layanan dipanggil</string>
+    <string name="action_call">Diminta</string>
     <string name="action_clipboard_write">Ditulis</string>
     <string name="search_paths">Cari jalur</string>
     <plurals name="access_query">
@@ -43,24 +43,27 @@
     <string name="internal_storage">Penyimpanan internal</string>
     <string name="internal_storage_user">Penyimpanan internal (pengguna %d)</string>
 
-    <string name="collection_images">Foto</string>
-    <string name="collection_videos">Video</string>
-    <string name="collection_audio">Musik dan audio</string>
-    <string name="collection_downloads">Unduhan</string>
-    <string name="collection_files">Semua media dan file</string>
-    <string name="collection_documents">Folder diberikan melalui pemilih dokumen</string>
-
     <string name="results_truncated">Hanya menampilkan entri terbaru.</string>
 
     <string name="access_allowed">%1$s %2$d×</string>
     <string name="access_blocked">%1$s %2$d×, ditolak</string>
     <string name="access_partly_blocked">%1$s %2$d× (%3$d× ditolak)</string>
+    <string name="access_rate_once_a_minute">Sekitar sekali per menit</string>
+    <plurals name="access_rate_per_minute">
+        <item quantity="other">Sekitar %d kali per menit</item>
+    </plurals>
+    <plurals name="access_rate_every_minutes">
+        <item quantity="other">Sekitar sekali setiap %d menit</item>
+    </plurals>
+    <plurals name="run_times_more">
+        <item quantity="other">Dan %d sebelumnya</item>
+    </plurals>
     <string name="access_separator">"; "</string>
     <plurals name="total_allowed">
         <item quantity="other">Dibaca %d kali</item>
     </plurals>
     <plurals name="total_requested">
-        <item quantity="other">Layanan dipanggil %d kali</item>
+        <item quantity="other">Diminta %d kali</item>
     </plurals>
     <plurals name="total_contacted">
         <item quantity="other">Terhubung %d kali</item>
@@ -133,6 +136,24 @@
     <string name="record_details">Detail</string>
     <string name="record_history">Setiap akses</string>
     <string name="record_history_partial">Waktu yang ditampilkan untuk rekaman terbaru semacam ini.</string>
+    <string name="property_model">Model</string>
+    <string name="property_brand">Merek</string>
+    <string name="property_manufacturer">Produsen</string>
+    <string name="property_device">Nama kode perangkat</string>
+    <string name="property_product_name">Nama produk</string>
+    <string name="property_build_fingerprint">Sidik jari build</string>
+    <string name="property_android_version">Versi Android</string>
+    <string name="property_api_level">Level API</string>
+    <string name="property_security_patch">Level patch keamanan</string>
+    <string name="property_build_tags">Tag build</string>
+    <string name="property_build_type">Jenis build</string>
+    <string name="property_hardware_platform">Platform hardware</string>
+    <string name="property_serial_number">Nomor seri</string>
+    <string name="property_bootloader">Versi bootloader</string>
+    <string name="property_verified_boot_state">Status booting terverifikasi</string>
+    <string name="property_debuggable">Dapat di-debug</string>
+    <string name="property_secure">Tanda keamanan</string>
+    <string name="property_time_zone">Zona waktu</string>
 
     <string name="sensor_sessions">Penggunaan sensor</string>
     <string name="period_total">%s total</string>

@@ -41,7 +41,6 @@ import li.mercury.bigbrother.core.data.RecordsException
 import li.mercury.bigbrother.core.data.repository.AccessRepository
 import li.mercury.bigbrother.core.data.repository.AppInfoRepository
 import li.mercury.bigbrother.core.data.toLoadFailure
-import li.mercury.bigbrother.core.model.AccessPeriod
 import li.mercury.bigbrother.core.model.AppInfo
 import li.mercury.bigbrother.core.model.LoadFailure
 import li.mercury.bigbrother.core.model.ScreenSession
@@ -52,9 +51,11 @@ data class RecordUiState(
     val appInfo: AppInfo? = null,
     /** The records of the kind shown; null until loaded, or if there are none any more. */
     val group: TopicGroup? = null,
-    /** Each access, most recent first; null until loaded. */
-    val periods: List<AccessPeriod>? = null,
-    /** Only the history of some of the paths was loaded. */
+    /** What the group's records were: commands run, properties read, addresses contacted. */
+    val details: List<RecordDetail> = emptyList(),
+    /** The accesses in runs, most recent first; null until loaded. */
+    val runs: List<AccessRun>? = null,
+    /** Only the most recent accesses, or those of some of the paths, were loaded. */
     val partialHistory: Boolean = false,
     /** Why the history could not be loaded, when the records could. */
     val historyFailure: LoadFailure? = null,
@@ -115,12 +116,13 @@ class RecordViewModel @AssistedInject constructor(
         }
         try {
             val accesses = accessRepository.getAccesses(uid, null, range, MAX_ACCESSES, 0, forceRefresh)
-            val group = withContext(defaultDispatcher) {
-                groupByCategory(accesses).values.asSequence().flatten()
+            val (group, details) = withContext(defaultDispatcher) {
+                val group = groupByCategory(accesses).values.asSequence().flatten()
                     .firstOrNull { it.topic == topic && it.source.name == source }
+                group to group?.let(::sheetDetails).orEmpty()
             }
             ensureActive()
-            _uiState.update { it.copy(group = group, loaded = true, failure = null) }
+            _uiState.update { it.copy(group = group, details = details, loaded = true, failure = null) }
             if (group != null) {
                 if (group.topic == SENSORS && group.source == RecordSource.APP) loadSensorSessions()
                 // Reading the screen is known from the system's permission records.
@@ -148,9 +150,11 @@ class RecordViewModel @AssistedInject constructor(
                 RecordSource.ISOLATED -> true
                 RecordSource.PERMISSIONS -> null
             }
-            val periods = accessRepository.getHistory(uid, paths.take(MAX_HISTORY_PATHS), range, isolated).take(MAX_PERIODS)
+            val history = accessRepository.getHistory(uid, paths.take(MAX_HISTORY_PATHS), range, isolated)
+            val runs = withContext(defaultDispatcher) { accessRuns(history.take(MAX_PERIODS), group.fromPermissions) }
             currentCoroutineContext().ensureActive()
-            _uiState.update { it.copy(periods = periods, partialHistory = paths.size > MAX_HISTORY_PATHS) }
+            val partial = paths.size > MAX_HISTORY_PATHS || history.size > MAX_PERIODS
+            _uiState.update { it.copy(runs = runs, partialHistory = partial) }
         } catch (e: RecordsException) {
             currentCoroutineContext().ensureActive()
             _uiState.update { it.copy(historyFailure = e.toLoadFailure()) }

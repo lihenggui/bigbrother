@@ -28,6 +28,7 @@ import li.mercury.bigbrother.core.model.LoadFailure
 import li.mercury.bigbrother.core.model.SandboxFile
 import li.mercury.bigbrother.core.model.SandboxFileKind
 import li.mercury.bigbrother.core.model.SandboxStorageSummary
+import li.mercury.bigbrother.core.model.UserData
 import li.mercury.bigbrother.core.testing.MainDispatcherRule
 import li.mercury.bigbrother.core.testing.repository.TestAppInfoRepository
 import li.mercury.bigbrother.core.testing.repository.TestSandboxStorageRepository
@@ -44,7 +45,7 @@ class ReleasedStorageViewModelTest {
 
     private val storageRepository = TestSandboxStorageRepository()
     private val appInfoRepository = TestAppInfoRepository()
-    private val userDataRepository = TestUserDataRepository()
+    private val userDataRepository = TestUserDataRepository(UserData(showSystemApps = false))
 
     private fun TestScope.viewModel(): ReleasedStorageViewModel {
         val viewModel = ReleasedStorageViewModel(

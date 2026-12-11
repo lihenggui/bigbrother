@@ -37,6 +37,7 @@ import li.mercury.bigbrother.core.model.SandboxItem
 import li.mercury.bigbrother.core.model.SandboxMode
 import li.mercury.bigbrother.core.model.SandboxPart
 import li.mercury.bigbrother.core.model.SandboxStorageSummary
+import li.mercury.bigbrother.core.model.UserData
 import li.mercury.bigbrother.core.testing.MainDispatcherRule
 import li.mercury.bigbrother.core.testing.repository.TestAppInfoRepository
 import li.mercury.bigbrother.core.testing.repository.TestSandboxRepository
@@ -63,7 +64,7 @@ class JailSettingsViewModelTest {
 
     private val storageRepository = TestSandboxStorageRepository()
     private val appInfoRepository = TestAppInfoRepository()
-    private val userDataRepository = TestUserDataRepository()
+    private val userDataRepository = TestUserDataRepository(UserData(showSystemApps = false))
 
     private fun TestScope.mutations(repo: SandboxRepository = sandboxRepository): JailGlobalMutations {
         val appScope = CoroutineScope(SupervisorJob(backgroundScope.coroutineContext[kotlinx.coroutines.Job]) + UnconfinedTestDispatcher(testScheduler))
@@ -122,6 +123,17 @@ class JailSettingsViewModelTest {
 
         viewModel.choose(SandboxItem.STORAGE, SandboxMode.SELECTED_PHOTOS)
         assertEquals(SandboxMode.SELECTED_PHOTOS, viewModel.uiState.value.global?.get(SandboxItem.STORAGE))
+    }
+
+    @Test
+    fun givenNetworkAllowed_whenBlockNetworkSwitchedOn_thenGlobalNetworkIsBlocked() = runTest {
+        val viewModel = viewModel()
+
+        viewModel.setOn(SandboxItem.NETWORK, on = true)
+        assertEquals(SandboxMode.ON, viewModel.uiState.value.global?.get(SandboxItem.NETWORK))
+
+        viewModel.setOn(SandboxItem.NETWORK, on = false)
+        assertEquals(SandboxMode.OFF, viewModel.uiState.value.global?.get(SandboxItem.NETWORK))
     }
 
     @Test
@@ -201,7 +213,7 @@ class JailSettingsViewModelTest {
         assertEquals(PendingPreset.Selected(GlobalPreset.STRICT), viewModel.uiState.value.pendingPreset)
 
         // Unrelated network edits keep the pending preset selected.
-        viewModel.setNetworkAllowed(allowed = false)
+        viewModel.setOn(SandboxItem.NETWORK, on = true)
         assertEquals(PendingPreset.Selected(GlobalPreset.STRICT), viewModel.uiState.value.pendingPreset)
 
         // Queuing a manual edit to a preset item switches the pending card state to Custom so the saved preset stays re-selectable.

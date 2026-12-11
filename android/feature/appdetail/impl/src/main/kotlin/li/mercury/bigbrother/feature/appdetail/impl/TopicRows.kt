@@ -19,6 +19,7 @@ package li.mercury.bigbrother.feature.appdetail.impl
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Block
@@ -232,20 +233,29 @@ internal fun outcome(group: TopicGroup, allowed: Int, asked: Int): String {
     return pluralStringResource(done, allowed, allowed)
 }
 
-/** Text about a refused access, with a "blocked" icon so it is not told apart by color alone. */
+/**
+ * Text about a refused access, with a "blocked" icon so it is not told apart
+ * by color alone. One line unless it may [wrap].
+ */
 @Composable
-internal fun DeniedText(text: String, modifier: Modifier = Modifier) {
+internal fun DeniedText(text: String, modifier: Modifier = Modifier, wrap: Boolean = false) {
     Row(
         modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = if (wrap) Alignment.Top else Alignment.CenterVertically,
     ) {
         Icon(
             Icons.Outlined.Block,
             contentDescription = null,
-            modifier = Modifier.size(16.dp),
+            // Centered on the first line of wrapped text.
+            modifier = (if (wrap) Modifier.padding(top = 2.dp) else Modifier).size(16.dp),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            text,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = if (wrap) Int.MAX_VALUE else 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }

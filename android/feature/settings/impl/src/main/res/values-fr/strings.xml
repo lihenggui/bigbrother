@@ -43,7 +43,7 @@
     <string name="lsposed_title">Module LSPosed</string>
     <string name="lsposed_summary">Activez Big Brother dans LSPosed pour enregistrer l\'accès à la médiathèque, aux contacts, aux messages et au calendrier.</string>
     <string name="setting_system_apps">Afficher les applications système</string>
-    <string name="setting_system_apps_summary">Masqué par défaut, ainsi que des processus isolés non rattachés à une application : la lecture des données fait partie du fonctionnement des composants du système.</string>
+    <string name="setting_system_apps_summary">Y compris les processus isolés non rattachés à une application. La lecture des données fait partie du fonctionnement des composants du système.</string>
     <string name="theme">Thème</string>
     <string name="theme_system">Comme le système</string>
     <string name="theme_light">Clair</string>

@@ -64,7 +64,8 @@
     <string name="jail_records">アクセス記録</string>
     <string name="jail_section_items">隔離項目</string>
     <string name="jail_items_summary">オンの項目では、空のデータ、仮想データ、または隔離ストレージが提供されます。オフの項目はシステムの設定に従います。</string>
-    <string name="jail_reset">共通設定に戻す</string>
+    <string name="jail_reset">すべて共通設定に戻す</string>
+    <string name="jail_reset_item">共通設定に戻す（%1$s）</string>
     <plurals name="jail_more_items">
         <item quantity="other">アプリが要求していない項目をさらに%d件表示</item>
     </plurals>
@@ -101,9 +102,9 @@
     <string name="jail_preset_title">デフォルトプリセット</string>
     <string name="jail_preset_balanced">バランス</string>
     <string name="jail_preset_strict">厳格</string>
-    <string name="jail_preset_balanced_summary">カメラ・マイク・位置情報を使用中のみ、メディアを選択した写真と動画のみ、その他の下記項目を隔離に設定します。ネットワークアクセスは変更されません。</string>
-    <string name="jail_preset_balanced_summary_legacy">カメラ・マイク・位置情報を使用中のみ、その他の下記項目を隔離に設定します。ネットワークアクセスは変更されません。</string>
-    <string name="jail_preset_strict_summary">以下のすべての隔離項目を最も厳格な既定値に設定します。ネットワークアクセスは変更されません。</string>
+    <string name="jail_preset_balanced_summary">カメラ・マイク・位置情報を使用中のみ、メディアを選択した写真と動画のみ、その他の下記項目を隔離に設定します。「ネットワークをブロック」は変更されません。</string>
+    <string name="jail_preset_balanced_summary_legacy">カメラ・マイク・位置情報を使用中のみ、その他の下記項目を隔離に設定します。「ネットワークをブロック」は変更されません。</string>
+    <string name="jail_preset_strict_summary">以下のすべての隔離項目を最も厳格な既定値に設定します。「ネットワークをブロック」は変更されません。</string>
     <string name="jail_preset_custom_summary">カスタム設定です。プリセットを選ぶと下の項目をまとめてリセットできます。</string>
     <string name="jail_group_files">ファイル</string>
     <string name="jail_group_personal">個人データ</string>
@@ -192,22 +193,18 @@
     <string name="jail_mode_selected_photos_detail">独立したストレージを維持しつつ、Android の権限ピッカーで手動選択した写真と動画のみ読み取れます。</string>
     <string name="jail_mode_selected_photos_unsupported">選択した写真機能は Android 14 以降が必要です（ストレージは隔離維持）</string>
     <string name="jail_mode_off">実際のデータ</string>
-    <string name="jail_mode_off_detail">アプリはシステムが許可したデータを受け取ります。</string>
-    <string name="jail_mode_global">共通設定を使用</string>
-    <string name="jail_mode_global_detail">現在：%1$s</string>
     <string name="jail_list_separator">"、"</string>
     <string name="jail_select">隔離されたアプリか共通設定を選択してください</string>
 
     <string name="jail_summary_no_network">ネットワークなし</string>
+    <string name="jail_network_allowed">ネットワーク許可</string>
     <string name="jail_summary_recording">接続を記録中</string>
     <string name="jail_summary_separator">" · "</string>
 
     <string name="jail_section_network">ネットワーク</string>
-    <string name="jail_network_access">ネットワークアクセス</string>
-    <string name="jail_network_allowed">許可</string>
-    <string name="jail_network_allowed_detail">システムの許可に従って接続します。</string>
-    <string name="jail_network_blocked">ネットワークなし</string>
-    <string name="jail_network_blocked_detail">接続と名前解決は直ちに失敗します。デバイス内の接続は引き続き機能します。アプリは再起動されません。</string>
+    <string name="jail_network_block">ネットワークをブロック</string>
+    <string name="jail_network_allowed_detail">システムの許可に従って接続します</string>
+    <string name="jail_network_blocked_detail">接続と名前解決は直ちに失敗します</string>
     <string name="jail_network_record">接続を記録</string>
     <string name="jail_network_record_summary">接続先のドメイン、アドレス、ポートを30日間保存</string>
     <string name="jail_network_recording_since">%1$sから記録中</string>
@@ -223,7 +220,8 @@
     <string name="jail_network_no_permission">アプリがネットワークアクセスの権限を要求していません</string>
     <string name="jail_not_in_effect_packet_filter">ネットワークフィルタリングは使用できません</string>
     <string name="jail_not_in_effect_resolver">一部適用：名前解決はブロックされていません</string>
-    <string name="jail_network_global_note">個別の設定がない隔離済みアプリに適用されます。ネットワークをブロックすると接続は直ちに失敗します。アプリは再起動されません。</string>
+    <string name="jail_network_global_note">個別の設定がない隔離済みアプリに適用されます。デバイス内の接続は引き続き機能します。アプリは再起動されません。</string>
+    <string name="jail_network_note">デバイス内の接続は引き続き機能します。アプリは再起動されません。</string>
 
     <string name="jail_net_subtitle_recording">%1$s・記録中</string>
     <string name="jail_net_subtitle_stopped">%1$s・記録停止中</string>

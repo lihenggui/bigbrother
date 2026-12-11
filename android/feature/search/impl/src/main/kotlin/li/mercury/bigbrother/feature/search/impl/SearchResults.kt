@@ -41,6 +41,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import li.mercury.bigbrother.core.designsystem.component.ShapedIcon
 import li.mercury.bigbrother.core.model.AppSummary
+import li.mercury.bigbrother.core.model.Category
 import li.mercury.bigbrother.core.model.PathMatch
 import li.mercury.bigbrother.core.ui.AppListItem
 import li.mercury.bigbrother.core.ui.BadgedAppIcon
@@ -55,6 +56,7 @@ import li.mercury.bigbrother.core.ui.appDisplayName
 import li.mercury.bigbrother.core.ui.appLabelArgument
 import li.mercury.bigbrother.core.ui.appNameWithUser
 import li.mercury.bigbrother.core.ui.categoriesSummary
+import li.mercury.bigbrother.core.ui.collectionLabel
 import li.mercury.bigbrother.core.ui.dataCategories
 import li.mercury.bigbrother.core.ui.isolateLtr
 import li.mercury.bigbrother.core.ui.ltrContent
@@ -173,7 +175,8 @@ private fun PathMatch.toAppSummary() = AppSummary(uid, packageName, emptyMap(), 
 
 /**
  * A path: its name, then which app touched it and the folder it is in. The
- * name leads because results for one app differ only in it.
+ * name leads because results for one app differ only in it. A media library
+ * collection leads with the collection's name.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -183,9 +186,11 @@ private fun FileResult(match: PathMatch, results: SearchUiState, index: Int, cou
     val appName = appDisplayName(app, info)
     // Below the storage volume, the path says where the file is in terms a file manager uses.
     val path = match.access.path
+    val collection = match.access.category == Category.PROVIDER
     val relative = path.replaceFirst(VOLUME_ROOT, "").removePrefix("/")
-    val name = relative.substringAfterLast('/').ifEmpty { path }
-    val folder = relative.substringBeforeLast('/', missingDelimiterValue = "")
+    // A content URI ends in an item id, which names nothing.
+    val name = if (collection) collectionLabel(path)?.let { stringResource(it) } ?: path else relative.substringAfterLast('/').ifEmpty { path }
+    val folder = if (collection) "" else relative.substringBeforeLast('/', missingDelimiterValue = "")
     // Inside a line, a package name standing in for the label keeps its own direction.
     val shownApp = app.otherUser?.let { appNameWithUser(appName, it, app.packageName) } ?: appLabelArgument(appName, app.packageName)
     val supporting = listOf(shownApp, folder.takeIf { it.isNotEmpty() }?.let(::isolateLtr))

@@ -103,7 +103,7 @@ internal val SandboxItem.title: Int
         SandboxItem.NEARBY_DEVICES -> R.string.jail_item_nearby_devices
         SandboxItem.NOTIFICATION_CONTENT -> R.string.jail_item_notification_content
         SandboxItem.SCREEN_CONTENT -> R.string.jail_item_screen_content
-        SandboxItem.NETWORK -> R.string.jail_network_access
+        SandboxItem.NETWORK -> R.string.jail_network_block
         SandboxItem.NETWORK_RECORD -> R.string.jail_network_record
     }
 
@@ -147,7 +147,7 @@ private val SandboxItem.onLabel: Int
         SandboxItem.NEARBY_DEVICES -> R.string.jail_item_nearby_devices_on
         SandboxItem.NOTIFICATION_CONTENT -> R.string.jail_item_notification_content_on
         SandboxItem.SCREEN_CONTENT -> R.string.jail_item_screen_content_on
-        SandboxItem.NETWORK -> R.string.jail_network_blocked
+        SandboxItem.NETWORK -> R.string.jail_network_blocked_detail
         SandboxItem.NETWORK_RECORD -> R.string.jail_summary_recording
     }
 
@@ -181,7 +181,7 @@ internal fun modeLabel(item: SandboxItem, mode: SandboxMode): String = stringRes
         SandboxMode.COARSE -> R.string.jail_mode_coarse
         SandboxMode.FOREGROUND -> R.string.jail_mode_foreground
         SandboxMode.SELECTED_PHOTOS -> R.string.jail_mode_selected_photos
-        SandboxMode.OFF -> if (item == SandboxItem.NETWORK) R.string.jail_network_allowed else R.string.jail_mode_off
+        SandboxMode.OFF -> if (item == SandboxItem.NETWORK) R.string.jail_network_allowed_detail else R.string.jail_mode_off
     },
 )
 
@@ -191,14 +191,14 @@ internal fun isModeSupported(mode: SandboxMode, sdkInt: Int = Build.VERSION.SDK_
 /**
  * Modes offered in the UI for this item on [sdkInt]. Android 14 introduced
  * `READ_MEDIA_VISUAL_USER_SELECTED`, so older releases omit [SandboxMode.SELECTED_PHOTOS]
- * unless it is explicitly selected on this row (so the user can change away from it).
+ * unless it is the [current] mode (so the user can change away from it).
  */
 internal fun SandboxItem.availableModes(
-    choice: SandboxMode?,
+    current: SandboxMode?,
     sdkInt: Int = Build.VERSION.SDK_INT,
 ): List<SandboxMode> {
     if (this != SandboxItem.STORAGE || isModeSupported(SandboxMode.SELECTED_PHOTOS, sdkInt)) return modes
-    if (choice == SandboxMode.SELECTED_PHOTOS) return modes
+    if (current == SandboxMode.SELECTED_PHOTOS) return modes
     return modes.filterNot { it == SandboxMode.SELECTED_PHOTOS }
 }
 
@@ -266,7 +266,25 @@ internal fun hookFailure(unmet: Set<SandboxPart>, health: Map<SandboxPart, Sandb
     }
 }
 
-/** What [mode] of [item] means for the app. */
+/**
+ * Whether the item's row opens to explain it. The network's one way to be
+ * on is all its status line says, so its row opens only to offer the way
+ * back to the global settings.
+ */
+internal val SandboxItem.explained: Boolean get() = this != SandboxItem.NETWORK
+
+/**
+ * The global mode [item] is reset to, in a few words. For the network, the
+ * words of the jail's list rather than its status line.
+ */
+@Composable
+internal fun resetLabel(item: SandboxItem, mode: SandboxMode): String = when {
+    item != SandboxItem.NETWORK -> modeLabel(item, mode)
+    mode.isOn -> stringResource(R.string.jail_summary_no_network)
+    else -> stringResource(R.string.jail_network_allowed)
+}
+
+/** What [mode] of [item] means for the app; only the ways to be on are offered as choices. */
 @Composable
 internal fun modeDetail(item: SandboxItem, mode: SandboxMode): String = stringResource(
     when (mode) {
@@ -274,6 +292,32 @@ internal fun modeDetail(item: SandboxItem, mode: SandboxMode): String = stringRe
         SandboxMode.COARSE -> R.string.jail_mode_coarse_detail
         SandboxMode.FOREGROUND -> R.string.jail_mode_foreground_detail
         SandboxMode.SELECTED_PHOTOS -> R.string.jail_mode_selected_photos_detail
-        SandboxMode.OFF -> if (item == SandboxItem.NETWORK) R.string.jail_network_allowed_detail else R.string.jail_mode_off_detail
+        SandboxMode.OFF -> error("Off is chosen with the switch")
     },
 )
+
+/**
+ * What applies to an app, in one line: which items are off, if any, then
+ * whether it is kept from the network and whether its connections are
+ * recorded. What is so by default is not said.
+ */
+@Composable
+internal fun itemsSummary(items: Map<SandboxItem, SandboxMode>): String {
+    val off = ITEM_ORDER.filter { items[it] == SandboxMode.OFF }
+    val balanced = off.isEmpty() && matchingGlobalPreset(items) == GlobalPreset.BALANCED
+    val isolation = when {
+        balanced -> stringResource(R.string.jail_preset_balanced)
+        off.isEmpty() -> stringResource(R.string.jail_all_items_on)
+        off.size == ITEM_ORDER.size -> stringResource(R.string.jail_no_items_on)
+        else -> stringResource(R.string.jail_items_off, off.map { stringResource(it.title) }.joinToString(stringResource(R.string.jail_list_separator)))
+    }
+    val selectedPhotos = !balanced &&
+        items[SandboxItem.STORAGE] == SandboxMode.SELECTED_PHOTOS &&
+        isModeSupported(SandboxMode.SELECTED_PHOTOS)
+    val extras = listOfNotNull(
+        stringResource(R.string.jail_mode_selected_photos).takeIf { selectedPhotos },
+        stringResource(R.string.jail_summary_no_network).takeIf { items[SandboxItem.NETWORK]?.isOn == true },
+        stringResource(R.string.jail_summary_recording).takeIf { items[SandboxItem.NETWORK_RECORD]?.isOn == true },
+    )
+    return (listOf(isolation) + extras).joinToString(stringResource(R.string.jail_summary_separator))
+}

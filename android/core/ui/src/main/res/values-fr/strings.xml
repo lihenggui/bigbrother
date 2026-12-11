@@ -226,4 +226,11 @@
     <string name="file_access_denied">Le stockage partagé n\'est pas accessible. Vérifiez que l\'accès root est accordé.</string>
     <string name="export_logs_failed">Les journaux n\'ont pas pu être collectés.</string>
     <string name="storage_locked">Déverrouillez l’appareil pour accéder au stockage isolé.</string>
+
+    <string name="collection_images">Photos</string>
+    <string name="collection_videos">Vidéos</string>
+    <string name="collection_audio">Musique et audio</string>
+    <string name="collection_downloads">Téléchargements</string>
+    <string name="collection_files">Tous les médias et fichiers</string>
+    <string name="collection_documents">Dossiers accordés via le sélecteur de documents</string>
 </resources>
