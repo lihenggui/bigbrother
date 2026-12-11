@@ -46,10 +46,10 @@ import androidx.compose.ui.unit.dp
 import li.mercury.bigbrother.core.designsystem.component.BigBrotherLoadingIndicator
 import li.mercury.bigbrother.core.ui.LoadFailureMessage
 import li.mercury.bigbrother.core.ui.LocalShowsDetailBesideList
+import li.mercury.bigbrother.core.ui.Note
 import li.mercury.bigbrother.core.ui.SectionHeader
 import li.mercury.bigbrother.core.ui.TimeRangeButtonGroup
 import li.mercury.bigbrother.core.ui.animatedRow
-import li.mercury.bigbrother.feature.jail.impl.Note
 import li.mercury.bigbrother.feature.jail.impl.R
 
 @Composable

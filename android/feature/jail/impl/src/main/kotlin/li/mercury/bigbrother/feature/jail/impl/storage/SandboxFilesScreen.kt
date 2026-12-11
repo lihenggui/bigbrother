@@ -52,12 +52,12 @@ import li.mercury.bigbrother.core.ui.ContentKind
 import li.mercury.bigbrother.core.ui.FadeThrough
 import li.mercury.bigbrother.core.ui.LoadFailureMessage
 import li.mercury.bigbrother.core.ui.Message
+import li.mercury.bigbrother.core.ui.Note
 import li.mercury.bigbrother.core.ui.Reveal
 import li.mercury.bigbrother.core.ui.SectionHeader
 import li.mercury.bigbrother.core.ui.animatedRow
 import li.mercury.bigbrother.feature.jail.impl.ErrorEffect
 import li.mercury.bigbrother.feature.jail.impl.JailSnackbarHost
-import li.mercury.bigbrother.feature.jail.impl.Note
 import li.mercury.bigbrother.feature.jail.impl.R
 import li.mercury.bigbrother.feature.jail.impl.network.formatBytes
 
