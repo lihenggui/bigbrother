@@ -289,7 +289,7 @@ impl Tracer {
                 return;
             }
         }
-        self.counters.unresolved += 1;
+        self.discard_event(event);
     }
 
     fn on_event(&mut self, bytes: &[u8], clock: &EventClock) {

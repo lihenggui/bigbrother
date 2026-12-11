@@ -386,19 +386,23 @@ impl Tracer {
     // establishes an outcome, even when earlier PATH candidates failed.
     pub(super) fn discard_call(&mut self, tid: u32) {
         if let Some(call) = self.awaiting_result.remove(&tid) {
-            self.counters.unresolved += call.events.len() as u64;
             for event in call.events {
-                if let Held::Command {
-                    pid,
-                    uid,
-                    origin,
-                    subject,
-                    ts,
-                } = event
-                {
-                    self.searches.outcome(pid, uid, origin, &subject, ts, None);
-                }
+                self.discard_event(event);
             }
+        }
+    }
+
+    pub(super) fn discard_event(&mut self, event: Held) {
+        self.counters.unresolved += 1;
+        if let Held::Command {
+            pid,
+            uid,
+            origin,
+            subject,
+            ts,
+        } = event
+        {
+            self.searches.outcome(pid, uid, origin, &subject, ts, None);
         }
     }
 
@@ -412,8 +416,16 @@ impl Tracer {
         for tid in stale {
             self.discard_call(tid);
         }
-        // Commands looked for and, the search being over, not found.
-        for (uid, origin, subject, ts) in self.searches.finished(cutoff) {
+        // A later PATH candidate can still be running at this cutoff.
+        let pending = self
+            .awaiting_result
+            .values()
+            .flat_map(|call| &call.events)
+            .filter_map(|event| match event {
+                Held::Command { pid, subject, .. } => Some((*pid, subject.as_str())),
+                _ => None,
+            });
+        for (uid, origin, subject, ts) in self.searches.finished(cutoff, pending) {
             self.store(
                 uid,
                 Category::Command,

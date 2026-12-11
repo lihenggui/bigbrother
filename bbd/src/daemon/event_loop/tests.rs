@@ -354,13 +354,13 @@ fn a_later_call_does_not_decide_an_earlier_calls_outcome() {
             boot_ns_low: 101,
             boot_ns_high: 0,
         },
-        call: bb_common::CallId::new(101),
+        call: bb_common::CallId::new((1 << 32) | 101),
         ret: -libc::EACCES,
     };
     assert_eq!(f.tracer.counters.unresolved, 1);
     for stale in [
         bb_common::ResultEvent {
-            call: bb_common::CallId::new(100),
+            call: bb_common::CallId::new(101),
             ret: 0,
             ..result
         },
@@ -384,7 +384,7 @@ fn a_later_call_does_not_decide_an_earlier_calls_outcome() {
         f.tracer
             .on_test_event(crate::selftest::event_bytes(&stale), 101);
     }
-    stage_open(&mut f.tracer, 101);
+    stage_file(&mut f.tracer, 101, 102);
     f.tracer
         .on_test_event(crate::selftest::event_bytes(&result), 101);
     f.tracer.writer.flush(&f.tracer.counters, 102).unwrap();
@@ -401,6 +401,10 @@ fn a_later_call_does_not_decide_an_earlier_calls_outcome() {
 }
 
 fn stage_open(tracer: &mut Tracer, at: i64) {
+    stage_file(tracer, at, at as u32);
+}
+
+fn stage_file(tracer: &mut Tracer, at: i64, stamp: u32) {
     let components = b"cpuinfo\0";
     let file = FileEvent {
         hdr: EventHeader {
@@ -408,14 +412,14 @@ fn stage_open(tracer: &mut Tracer, at: i64) {
             uid: APP,
             pid: 12,
             tid: 12,
-            boot_ns_low: at as u32,
+            boot_ns_low: stamp,
             boot_ns_high: 0,
         },
         flags: libc::O_RDONLY as u32,
         magic: PROC_SUPER_MAGIC,
         dev: 0,
         mode: libc::S_IFREG | 0o444,
-        call: bb_common::CallId::new(at as u64),
+        call: bb_common::CallId::new((1 << 32) | at as u64),
         truncated: 0,
         data_len: components.len() as u32,
     };
