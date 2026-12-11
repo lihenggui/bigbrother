@@ -142,7 +142,7 @@ apd module install big_brother-<version>.apk.zip        # APatch
   installed apps, inspect or export isolated files, and manage per-app network
   rules.
 - **Settings**: Check recording status and per-feature coverage on your device,
-  show or hide system apps (hidden by default), choose **Theme** (**Follow
+  show or hide system apps (shown by default), choose **Theme** (**Follow
   system**, **Light**, **Dark**) and **Use wallpaper colors**, export
   diagnostic logs, or remove recording.
 

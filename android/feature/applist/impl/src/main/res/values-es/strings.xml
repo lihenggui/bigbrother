@@ -19,7 +19,7 @@
     <string name="sort_recent">Último acceso</string>
     <string name="sort_name">Nombre</string>
     <string name="show_system_apps">Mostrar aplicaciones del sistema</string>
-    <string name="only_system_apps">Los registros existen solo para aplicaciones ocultas de forma predeterminada</string>
+    <string name="only_system_apps">Los registros existen solo para aplicaciones del sistema ocultas</string>
     <plurals name="list_group_read_files">
         <item quantity="one">Leer archivos · %d aplicación</item>
         <item quantity="many">Leer archivos · %d aplicaciones</item>

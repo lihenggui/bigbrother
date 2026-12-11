@@ -26,6 +26,7 @@ import li.mercury.bigbrother.core.domain.GetAppVisibilityUseCase
 import li.mercury.bigbrother.core.model.AppIconSource
 import li.mercury.bigbrother.core.model.AppInfo
 import li.mercury.bigbrother.core.model.TimeRange
+import li.mercury.bigbrother.core.model.UserData
 import li.mercury.bigbrother.core.testing.MainDispatcherRule
 import li.mercury.bigbrother.core.testing.data.testAppSummary
 import li.mercury.bigbrother.core.testing.repository.TestAccessRepository
@@ -46,7 +47,7 @@ class AppListViewModelTest {
 
     @Test
     fun givenUnsavedFilters_whenRangeRetriedAndOtherDismissed_thenOnlyRangeChanges() = runTest {
-        val settings = TestUserDataRepository()
+        val settings = TestUserDataRepository(UserData(showSystemApps = false))
         val viewModel = AppListViewModel(GetAppRecordsUseCase(TestAccessRepository(), TestAppInfoRepository()), GetAppVisibilityUseCase(settings, OWN_PACKAGE), settings, mainDispatcherRule.testDispatcher)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
         settings.writeFailure = IOException("Storage unavailable")
@@ -78,7 +79,7 @@ class AppListViewModelTest {
         val access = TestAccessRepository(apps = listOf(system, own))
         val systemInfo = AppInfo("System", AppIconSource(system.packageName, system.uid, lastUpdateTime = 0), isSystem = true)
         val info = TestAppInfoRepository(mapOf(system.packageName to systemInfo))
-        val settings = TestUserDataRepository()
+        val settings = TestUserDataRepository(UserData(showSystemApps = false))
         val viewModel = AppListViewModel(GetAppRecordsUseCase(access, info), GetAppVisibilityUseCase(settings, OWN_PACKAGE), settings, mainDispatcherRule.testDispatcher)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
         advanceUntilIdle()

@@ -37,6 +37,7 @@ import li.mercury.bigbrother.core.model.SandboxItem
 import li.mercury.bigbrother.core.model.SandboxMode
 import li.mercury.bigbrother.core.model.SandboxPart
 import li.mercury.bigbrother.core.model.SandboxStorageSummary
+import li.mercury.bigbrother.core.model.UserData
 import li.mercury.bigbrother.core.testing.MainDispatcherRule
 import li.mercury.bigbrother.core.testing.repository.TestAppInfoRepository
 import li.mercury.bigbrother.core.testing.repository.TestSandboxRepository
@@ -63,7 +64,7 @@ class JailSettingsViewModelTest {
 
     private val storageRepository = TestSandboxStorageRepository()
     private val appInfoRepository = TestAppInfoRepository()
-    private val userDataRepository = TestUserDataRepository()
+    private val userDataRepository = TestUserDataRepository(UserData(showSystemApps = false))
 
     private fun TestScope.mutations(repo: SandboxRepository = sandboxRepository): JailGlobalMutations {
         val appScope = CoroutineScope(SupervisorJob(backgroundScope.coroutineContext[kotlinx.coroutines.Job]) + UnconfinedTestDispatcher(testScheduler))

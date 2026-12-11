@@ -108,9 +108,9 @@ Assembling `:app` needs the daemons in `../out/` (`../scripts/build.sh`).
 - Copy is short and factual, for semi-technical users: no chatty tone, no
   internals such as uids, mode bits or raw paths unless the screen is about
   them. In Chinese, do not address the user with "你的".
-- System apps and unattributed isolated processes are hidden by default
-  (`GetAppVisibilityUseCase` in `core/domain`). New lists of apps must
-  respect that setting.
+- System apps and unattributed isolated processes are shown by default and
+  can be hidden in settings (`GetAppVisibilityUseCase` in `core/domain`).
+  New lists of apps must respect that setting.
 
 ## Tests
 

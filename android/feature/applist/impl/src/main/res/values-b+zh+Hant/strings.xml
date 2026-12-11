@@ -19,7 +19,7 @@
     <string name="sort_recent">最近存取</string>
     <string name="sort_name">名稱</string>
     <string name="show_system_apps">顯示系統應用程式</string>
-    <string name="only_system_apps">僅預設隱藏的應用程式有記錄</string>
+    <string name="only_system_apps">僅已隱藏的系統應用程式有記錄</string>
     <plurals name="list_group_read_files">
         <item quantity="other">讀取了檔案 · %d 個應用程式</item>
     </plurals>

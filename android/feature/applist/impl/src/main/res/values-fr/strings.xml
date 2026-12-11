@@ -19,7 +19,7 @@
     <string name="sort_recent">Dernier accès</string>
     <string name="sort_name">Nom</string>
     <string name="show_system_apps">Afficher les applications système</string>
-    <string name="only_system_apps">Les enregistrements n\'existent que pour les applications masquées par défaut</string>
+    <string name="only_system_apps">Les enregistrements n\'existent que pour les applications système masquées</string>
     <plurals name="list_group_read_files">
         <item quantity="one">Lecture de fichiers · %d application</item>
         <item quantity="many">Lecture de fichiers · %d applications</item>

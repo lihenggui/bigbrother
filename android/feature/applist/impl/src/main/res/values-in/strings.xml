@@ -19,7 +19,7 @@
     <string name="sort_recent">Akses terakhir</string>
     <string name="sort_name">Nama</string>
     <string name="show_system_apps">Tampilkan aplikasi sistem</string>
-    <string name="only_system_apps">Catatan hanya ada untuk aplikasi yang disembunyikan secara default</string>
+    <string name="only_system_apps">Catatan hanya ada untuk aplikasi sistem yang disembunyikan</string>
     <plurals name="list_group_read_files">
         <item quantity="other">Baca file · %d aplikasi</item>
     </plurals>

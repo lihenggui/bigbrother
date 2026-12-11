@@ -27,6 +27,7 @@ import li.mercury.bigbrother.core.model.AppInfo
 import li.mercury.bigbrother.core.model.AppSummary
 import li.mercury.bigbrother.core.model.InstalledApp
 import li.mercury.bigbrother.core.model.TimeRange
+import li.mercury.bigbrother.core.model.UserData
 import li.mercury.bigbrother.core.testing.data.testAppSummary
 import li.mercury.bigbrother.core.testing.repository.TestAccessRepository
 import li.mercury.bigbrother.core.testing.repository.TestAppInfoRepository
@@ -47,7 +48,7 @@ class GetAppVisibilityUseCaseTest {
         val appInfo = TestAppInfoRepository(
             mapOf(system.packageName to system.info(isSystem = true), user.packageName to user.info(isSystem = false)),
         )
-        val userData = TestUserDataRepository()
+        val userData = TestUserDataRepository(UserData(showSystemApps = false))
         val records = GetAppRecordsUseCase(access, appInfo)(TimeRange.DAY)
         val getAppVisibility = GetAppVisibilityUseCase(userData, OWN_PACKAGE)
         val emissions = mutableListOf<VisibleApps>()
@@ -71,7 +72,7 @@ class GetAppVisibilityUseCaseTest {
             InstalledApp(user.packageName, user.uid, user.info(isSystem = false)),
             InstalledApp(own.packageName, own.uid, own.info(isSystem = false)),
         )
-        val userData = TestUserDataRepository()
+        val userData = TestUserDataRepository(UserData(showSystemApps = false))
         val getAppVisibility = GetAppVisibilityUseCase(userData, OWN_PACKAGE)
 
         assertEquals(listOf(apps[1]), apps.filter(getAppVisibility().first()::isShown))
