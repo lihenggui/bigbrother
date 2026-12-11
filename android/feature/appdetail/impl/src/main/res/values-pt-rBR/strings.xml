@@ -33,7 +33,7 @@
     <string name="action_connect">Conexão</string>
     <string name="action_exec">Executado</string>
     <string name="action_used">Uso</string>
-    <string name="action_call">Chamada de serviço</string>
+    <string name="action_call">Solicitado</string>
     <string name="action_clipboard_write">Gravação</string>
     <string name="search_paths">Pesquisar caminhos</string>
     <plurals name="access_query">
@@ -57,9 +57,9 @@
         <item quantity="other">Lido %d vezes</item>
     </plurals>
     <plurals name="total_requested">
-        <item quantity="one">%d chamada ao serviço</item>
-        <item quantity="many">%d chamadas ao serviço</item>
-        <item quantity="other">%d chamadas ao serviço</item>
+        <item quantity="one">Solicitado %d vez</item>
+        <item quantity="many">Solicitado %d vezes</item>
+        <item quantity="other">Solicitado %d vezes</item>
     </plurals>
     <plurals name="total_contacted">
         <item quantity="one">Conectado %d vez</item>

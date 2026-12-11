@@ -33,7 +33,7 @@
     <string name="action_connect">연결함</string>
     <string name="action_exec">실행됨</string>
     <string name="action_used">사용함</string>
-    <string name="action_call">서비스 호출</string>
+    <string name="action_call">요청</string>
     <string name="action_clipboard_write">씀</string>
     <string name="search_paths">경로 검색</string>
     <plurals name="access_query">
@@ -53,7 +53,7 @@
         <item quantity="other">%d회 읽음</item>
     </plurals>
     <plurals name="total_requested">
-        <item quantity="other">서비스 %d회 호출</item>
+        <item quantity="other">%d회 요청</item>
     </plurals>
     <plurals name="total_contacted">
         <item quantity="other">%d번 연결됨</item>

@@ -33,7 +33,7 @@
     <string name="action_connect">Bağlanıldı</string>
     <string name="action_exec">Yürütüldü</string>
     <string name="action_used">Kullanıldı</string>
-    <string name="action_call">Hizmet çağrıldı</string>
+    <string name="action_call">İstendi</string>
     <string name="action_clipboard_write">Yazıldı</string>
     <string name="search_paths">Yol ara</string>
     <plurals name="access_query">
@@ -55,8 +55,8 @@
         <item quantity="other">%d kez okundu</item>
     </plurals>
     <plurals name="total_requested">
-        <item quantity="one">Hizmet %d kez çağrıldı</item>
-        <item quantity="other">Hizmet %d kez çağrıldı</item>
+        <item quantity="one">%d kez istendi</item>
+        <item quantity="other">%d kez istendi</item>
     </plurals>
     <plurals name="total_contacted">
         <item quantity="one">%d kez bağlanıldı</item>

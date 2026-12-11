@@ -33,7 +33,7 @@
     <string name="action_connect">Verbunden</string>
     <string name="action_exec">Ausgeführt</string>
     <string name="action_used">Verwendet</string>
-    <string name="action_call">Aufgerufen</string>
+    <string name="action_call">Angefordert</string>
     <string name="action_clipboard_write">Geschrieben</string>
     <string name="search_paths">Pfade suchen</string>
     <plurals name="access_query">
@@ -55,8 +55,8 @@
         <item quantity="other">%d-mal gelesen</item>
     </plurals>
     <plurals name="total_requested">
-        <item quantity="one">%d-mal aufgerufen</item>
-        <item quantity="other">%d-mal aufgerufen</item>
+        <item quantity="one">%d-mal angefordert</item>
+        <item quantity="other">%d-mal angefordert</item>
     </plurals>
     <plurals name="total_contacted">
         <item quantity="one">%d Mal verbunden</item>

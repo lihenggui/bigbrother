@@ -33,7 +33,7 @@
     <string name="action_connect">Подключение</string>
     <string name="action_exec">Выполнено</string>
     <string name="action_used">Использование</string>
-    <string name="action_call">Вызов</string>
+    <string name="action_call">Запрошено</string>
     <string name="action_clipboard_write">Запись</string>
     <string name="search_paths">Поиск по путям</string>
     <plurals name="access_query">
@@ -59,10 +59,10 @@
         <item quantity="other">Прочитано %d раз</item>
     </plurals>
     <plurals name="total_requested">
-        <item quantity="one">Вызовов: %d</item>
-        <item quantity="few">Вызовов: %d</item>
-        <item quantity="many">Вызовов: %d</item>
-        <item quantity="other">Вызовов: %d</item>
+        <item quantity="one">Запрошено %d раз</item>
+        <item quantity="few">Запрошено %d раза</item>
+        <item quantity="many">Запрошено %d раз</item>
+        <item quantity="other">Запрошено %d раз</item>
     </plurals>
     <plurals name="total_contacted">
         <item quantity="one">Подключений: %d</item>

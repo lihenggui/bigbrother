@@ -33,7 +33,7 @@
     <string name="action_connect">Đã kết nối</string>
     <string name="action_exec">Đã thực hiện</string>
     <string name="action_used">Đã sử dụng</string>
-    <string name="action_call">Đã gọi dịch vụ</string>
+    <string name="action_call">Đã yêu cầu</string>
     <string name="action_clipboard_write">Đã ghi</string>
     <string name="search_paths">Tìm đường dẫn</string>
     <plurals name="access_query">
@@ -53,7 +53,7 @@
         <item quantity="other">Đã đọc %d lần</item>
     </plurals>
     <plurals name="total_requested">
-        <item quantity="other">Đã gọi dịch vụ %d lần</item>
+        <item quantity="other">Đã yêu cầu %d lần</item>
     </plurals>
     <plurals name="total_contacted">
         <item quantity="other">Đã kết nối %d lần</item>

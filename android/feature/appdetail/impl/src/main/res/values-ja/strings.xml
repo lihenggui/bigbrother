@@ -33,7 +33,7 @@
     <string name="action_connect">接続</string>
     <string name="action_exec">実行</string>
     <string name="action_used">使用</string>
-    <string name="action_call">サービス呼び出し</string>
+    <string name="action_call">リクエスト</string>
     <string name="action_clipboard_write">書き込み</string>
     <string name="search_paths">パスを検索</string>
     <plurals name="access_query">
@@ -53,7 +53,7 @@
         <item quantity="other">%d回読み取り</item>
     </plurals>
     <plurals name="total_requested">
-        <item quantity="other">%d回呼び出し</item>
+        <item quantity="other">%d回リクエスト</item>
     </plurals>
     <plurals name="total_contacted">
         <item quantity="other">%d回接続</item>
