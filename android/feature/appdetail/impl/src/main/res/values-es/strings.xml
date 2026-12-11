@@ -57,6 +57,22 @@
     <string name="access_allowed">%1$s %2$d×</string>
     <string name="access_blocked">%1$s %2$d×, acceso denegado</string>
     <string name="access_partly_blocked">%1$s %2$d× (%3$d× con acceso denegado)</string>
+    <string name="access_rate_once_a_minute">Aproximadamente una vez por minuto</string>
+    <plurals name="access_rate_per_minute">
+        <item quantity="one">Aproximadamente %d vez por minuto</item>
+        <item quantity="many">Aproximadamente %d veces por minuto</item>
+        <item quantity="other">Aproximadamente %d veces por minuto</item>
+    </plurals>
+    <plurals name="access_rate_every_minutes">
+        <item quantity="one">Aproximadamente una vez cada %d minuto</item>
+        <item quantity="many">Aproximadamente una vez cada %d minutos</item>
+        <item quantity="other">Aproximadamente una vez cada %d minutos</item>
+    </plurals>
+    <plurals name="run_times_more">
+        <item quantity="one">Y %d anterior</item>
+        <item quantity="many">Y %d anteriores</item>
+        <item quantity="other">Y %d anteriores</item>
+    </plurals>
     <string name="access_separator">"; "</string>
     <plurals name="total_allowed">
         <item quantity="one">Se leyó %d vez</item>

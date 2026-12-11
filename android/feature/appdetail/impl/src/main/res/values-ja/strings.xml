@@ -55,6 +55,16 @@
     <string name="access_allowed">%1$s %2$d×</string>
     <string name="access_blocked">%1$s %2$d×、拒否</string>
     <string name="access_partly_blocked">%1$s %2$d×（%3$d×拒否）</string>
+    <string name="access_rate_once_a_minute">1 分あたり約 1 回</string>
+    <plurals name="access_rate_per_minute">
+        <item quantity="other">1 分あたり約 %d 回</item>
+    </plurals>
+    <plurals name="access_rate_every_minutes">
+        <item quantity="other">約 %d 分に 1 回</item>
+    </plurals>
+    <plurals name="run_times_more">
+        <item quantity="other">それ以前に %d 回</item>
+    </plurals>
     <string name="access_separator">"；"</string>
     <plurals name="total_allowed">
         <item quantity="other">%d回読み取り</item>

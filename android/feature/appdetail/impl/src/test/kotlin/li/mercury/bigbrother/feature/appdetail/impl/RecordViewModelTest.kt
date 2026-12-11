@@ -37,7 +37,9 @@ import li.mercury.bigbrother.core.testing.repository.TestAppInfoRepository
 import org.junit.Rule
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class RecordViewModelTest {
@@ -96,7 +98,7 @@ class RecordViewModelTest {
         advanceUntilIdle()
 
         assertEquals(listOf(session), viewModel.uiState.value.sensorSessions)
-        assertEquals(listOf(period), viewModel.uiState.value.periods)
+        assertEquals(accessRuns(listOf(period), fromPermissions = false), viewModel.uiState.value.runs)
     }
 
     @Test
@@ -109,7 +111,7 @@ class RecordViewModelTest {
         assertNull(viewModel.uiState.value.sensorSessions)
         assertEquals(LoadFailure.Operation.DAEMON_UNAVAILABLE, viewModel.uiState.value.sensorSessionsFailure)
         assertNull(viewModel.uiState.value.failure)
-        assertEquals(listOf(period), viewModel.uiState.value.periods)
+        assertEquals(accessRuns(listOf(period), fromPermissions = false), viewModel.uiState.value.runs)
 
         accessRepository.sensorSessionsFailure = null
         viewModel.retry()
@@ -126,7 +128,7 @@ class RecordViewModelTest {
         advanceUntilIdle()
 
         assertNull(viewModel.uiState.value.sensorSessions)
-        assertEquals(listOf(period), viewModel.uiState.value.periods)
+        assertEquals(accessRuns(listOf(period), fromPermissions = false), viewModel.uiState.value.runs)
         assertEquals(0, accessRepository.sensorSessionReads)
         assertEquals(0, accessRepository.screenSessionReads)
     }
@@ -139,7 +141,7 @@ class RecordViewModelTest {
 
         assertEquals(listOf(screenSession), viewModel.uiState.value.screenSessions)
         assertNull(viewModel.uiState.value.sensorSessions)
-        assertEquals(listOf(period), viewModel.uiState.value.periods)
+        assertEquals(accessRuns(listOf(period), fromPermissions = false), viewModel.uiState.value.runs)
         assertEquals(1, accessRepository.screenSessionReads)
     }
 
@@ -163,7 +165,7 @@ class RecordViewModelTest {
         assertNull(viewModel.uiState.value.screenSessions)
         assertEquals(LoadFailure.ModuleOutdated, viewModel.uiState.value.screenSessionsFailure)
         assertNull(viewModel.uiState.value.failure)
-        assertEquals(listOf(period), viewModel.uiState.value.periods)
+        assertEquals(accessRuns(listOf(period), fromPermissions = false), viewModel.uiState.value.runs)
 
         accessRepository.screenSessionsFailure = null
         viewModel.retry()
@@ -171,5 +173,28 @@ class RecordViewModelTest {
 
         assertNull(viewModel.uiState.value.screenSessionsFailure)
         assertEquals(listOf(screenSession), viewModel.uiState.value.screenSessions)
+    }
+
+    @Test
+    fun givenMoreAccessesThanShown_whenLoaded_thenMostRecentInRunsAndHistoryMarkedPartial() = runTest {
+        accessRepository.history = List(301) { period.copy(time = 100_000L - it) }
+        val viewModel = viewModel("clipboard")
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+        advanceUntilIdle()
+
+        val run = viewModel.uiState.value.runs.orEmpty().single()
+        assertEquals(300, run.times.size)
+        assertEquals(100_000L - 299, run.start)
+        assertTrue(viewModel.uiState.value.partialHistory)
+    }
+
+    @Test
+    fun givenAllAccessesShown_whenLoaded_thenHistoryNotPartial() = runTest {
+        accessRepository.history = List(300) { period.copy(time = 100_000L - it) }
+        val viewModel = viewModel("clipboard")
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+        advanceUntilIdle()
+
+        assertFalse(viewModel.uiState.value.partialHistory)
     }
 }

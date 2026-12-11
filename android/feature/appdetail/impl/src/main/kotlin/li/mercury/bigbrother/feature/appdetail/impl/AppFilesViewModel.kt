@@ -56,6 +56,8 @@ data class FileDetails(
     val path: String,
     /** Null while loading. */
     val periods: List<AccessPeriod>? = null,
+    /** The history reached the daemon's limit: older accesses are left out. */
+    val partial: Boolean = false,
     val failure: LoadFailure? = null,
 )
 
@@ -217,7 +219,8 @@ class AppFilesViewModel @AssistedInject constructor(
 
     private suspend fun loadFileDetails(path: String) {
         val details = try {
-            FileDetails(path, periods = accessRepository.getHistory(uid, listOf(path), range))
+            val periods = accessRepository.getHistory(uid, listOf(path), range)
+            FileDetails(path, periods = periods, partial = periods.size >= AccessRepository.HISTORY_LIMIT)
         } catch (e: RecordsException) {
             FileDetails(path, failure = e.toLoadFailure())
         }

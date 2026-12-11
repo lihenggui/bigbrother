@@ -47,7 +47,7 @@ interface AccessRepository {
         forceRefresh: Boolean = false,
     ): List<Access>
 
-    /** Each time [uid] touched any of [paths], most recent first. */
+    /** Each time [uid] touched any of [paths], most recent first, up to [HISTORY_LIMIT]. */
     suspend fun getHistory(uid: Int, paths: List<String>, range: TimeRange): List<AccessPeriod>
 
     /**
@@ -90,4 +90,9 @@ interface AccessRepository {
         range: TimeRange,
         limit: Int,
     ): List<PathMatch>
+
+    companion object {
+        /** The most accesses a history holds: the daemon's limit. Older ones are left out. */
+        const val HISTORY_LIMIT = 2000
+    }
 }

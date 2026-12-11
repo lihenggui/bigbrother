@@ -74,6 +74,23 @@
     <string name="access_allowed">%1$s %2$d×</string>
     <string name="access_blocked">%1$s %2$d×, denied</string>
     <string name="access_partly_blocked">%1$s %2$d× (%3$d× denied)</string>
+    <!-- How often the accesses of a run came, after what they did: "Executed 12× · About once a minute".
+         A run is accesses no more than 5 minutes apart, so the average gap is at most 5 minutes:
+         %d is accesses per minute (2 or more), or the minutes between accesses (2 to 5). -->
+    <string name="access_rate_once_a_minute">About once a minute</string>
+    <plurals name="access_rate_per_minute">
+        <item quantity="one">About %d time a minute</item>
+        <item quantity="other">About %d times a minute</item>
+    </plurals>
+    <plurals name="access_rate_every_minutes">
+        <item quantity="one">About once every %d minute</item>
+        <item quantity="other">About once every %d minutes</item>
+    </plurals>
+    <!-- Below the times listed in an open run, newest first: how many older ones are not listed. -->
+    <plurals name="run_times_more">
+        <item quantity="one">And %d earlier</item>
+        <item quantity="other">And %d earlier</item>
+    </plurals>
     <string name="access_separator">"; "</string>
     <!-- Between a count and when it last happened: "Called 5 times · 8 min. ago". -->
     <string name="time_separator" translatable="false">" · "</string>

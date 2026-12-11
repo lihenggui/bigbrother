@@ -21,6 +21,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.performSemanticsAction
 import li.mercury.bigbrother.core.model.Access
 import li.mercury.bigbrother.core.model.AccessPeriod
 import li.mercury.bigbrother.core.model.Action
@@ -122,13 +125,13 @@ class RecordScreenScreenshotTests {
 
     @Test
     fun givenHistoryLoading_whenShown_thenShowsRecordAndLoadingIndicator() {
-        capturePhone("RecordHistoryLoading") { Record(DemoApp.KEYBOARD, CLIPBOARD) { it.copy(periods = null) } }
+        capturePhone("RecordHistoryLoading") { Record(DemoApp.KEYBOARD, CLIPBOARD) { it.copy(runs = null) } }
     }
 
     @Test
     fun givenHistoryFailed_whenShown_thenOffersToRetry() {
         capturePhone("RecordHistoryFailure") {
-            Record(DemoApp.KEYBOARD, CLIPBOARD) { it.copy(periods = null, historyFailure = LoadFailure.Operation.DATABASE_BUSY) }
+            Record(DemoApp.KEYBOARD, CLIPBOARD) { it.copy(runs = null, historyFailure = LoadFailure.Operation.DATABASE_BUSY) }
         }
     }
 
@@ -138,36 +141,35 @@ class RecordScreenScreenshotTests {
     }
 
     @Test
-    fun givenManyCommandsRun_whenShown_thenListsFirstAndOffersTheRest() {
-        capturePhone("RecordManyDetails") {
-            val records = remember { DemoRecords(clock) }
-            val accesses = PROPERTIES.mapIndexed { index, property ->
-                Access(
-                    category = Category.COMMAND,
-                    path = "exec:getprop $property",
-                    action = Action.EXEC,
-                    viaProvider = false,
-                    items = 0,
-                    allowed = 1,
-                    denied = 0,
-                    // The list shows the dates: fixed ones, not the day of the test.
-                    lastSeen = clock.at(LocalDateTime.of(2026, 10, 5, 12, 20 + index)),
-                    topic = "system_properties",
-                )
+    fun givenSeveralRefusedAccessesInOneSecond_whenShownInLargeText_thenSummaryWraps() {
+        composeTestRule.captureForDevice("phone_large_text", DefaultTestDevices.PHONE.spec, "RecordRefusedRun", fontScale = 2f) {
+            CompositionLocalProvider(LocalWallClock provides clock.shownClock) {
+                Record(DemoApp.KEYBOARD, CLIPBOARD) {
+                    val time = it.runs.orEmpty().first().start
+                    val refused = listOf(CLIPBOARD_READ, CLIPBOARD_LISTEN, CLIPBOARD_WRITE).map { subject ->
+                        AccessPeriod(Action.CALL, viaProvider = false, allowed = 0, denied = 2, time = time, subject = subject)
+                    }
+                    it.copy(runs = accessRuns(refused, fromPermissions = false))
+                }
             }
-            val group = groupByCategory(accesses).values.flatten().single()
-            RecordScreen(
-                state = RecordUiState(
-                    appInfo = records.appInfo.getValue(DemoApp.NEWS.packageName),
-                    group = group,
-                    periods = accesses.map { AccessPeriod(it.action, it.viaProvider, it.allowed, it.denied, it.lastSeen, it.path) },
-                    loaded = true,
-                ),
-                uid = DemoApp.NEWS.uid,
-                packageName = DemoApp.NEWS.packageName,
-                onClose = {},
-                onRetry = {},
-            )
+        }
+    }
+
+    @Test
+    fun givenManyCommandsRun_whenShown_thenListsFirstAndOffersTheRest() {
+        capturePhone("RecordManyDetails") { PropertiesRecord() }
+    }
+
+    @Test
+    fun givenRepeatedAccesses_whenRunTapped_thenListsEachTime() {
+        composeTestRule.captureForDevice(
+            "phone",
+            DefaultTestDevices.PHONE.spec,
+            "RecordAccessRunExpanded",
+            // A semantic click leaves no ripple behind, whose fade would depend on the machine's speed.
+            beforeCapture = { composeTestRule.onNodeWithText("Executed 12×", substring = true).performSemanticsAction(SemanticsActions.OnClick) },
+        ) {
+            CompositionLocalProvider(LocalWallClock provides clock.shownClock) { PropertiesRecord() }
         }
     }
 
@@ -200,13 +202,53 @@ class RecordScreenScreenshotTests {
                 RecordUiState(
                     appInfo = records.appInfo.getValue(app.packageName),
                     group = group,
-                    periods = records.history(app, topic, HISTORY_DAY),
+                    runs = accessRuns(records.history(app, topic, HISTORY_DAY), group.fromPermissions),
                     sensorSessions = records.sensorSessions(app).takeIf { topic == SENSORS },
                     loaded = true,
                 ),
             ),
             uid = app.uid,
             packageName = app.packageName,
+            onClose = {},
+            onRetry = {},
+        )
+    }
+
+    /**
+     * The news app's system properties: each read once, at 8:15, from 10:02
+     * to 10:04 and every minute from 12:20 to 12:31.
+     */
+    @Composable
+    private fun PropertiesRecord() {
+        val records = remember { DemoRecords(clock) }
+        // The list shows the dates: fixed ones, not the day of the test.
+        val times = listOf(8 to 15, 10 to 2, 10 to 3, 10 to 4) + (20..31).map { 12 to it }
+        val periods = times.reversed().mapIndexed { index, (hour, minute) ->
+            AccessPeriod(Action.EXEC, viaProvider = false, allowed = 1, denied = 0, time = clock.at(LocalDateTime.of(2026, 10, 5, hour, minute)), subject = "exec:getprop ${PROPERTIES[index % PROPERTIES.size]}")
+        }
+        val accesses = PROPERTIES.map { property ->
+            val ofProperty = periods.filter { it.subject == "exec:getprop $property" }
+            Access(
+                category = Category.COMMAND,
+                path = "exec:getprop $property",
+                action = Action.EXEC,
+                viaProvider = false,
+                items = 0,
+                allowed = ofProperty.size,
+                denied = 0,
+                lastSeen = ofProperty.maxOf { it.time },
+                topic = "system_properties",
+            )
+        }
+        RecordScreen(
+            state = RecordUiState(
+                appInfo = records.appInfo.getValue(DemoApp.NEWS.packageName),
+                group = groupByCategory(accesses).values.flatten().single(),
+                runs = accessRuns(periods, fromPermissions = false),
+                loaded = true,
+            ),
+            uid = DemoApp.NEWS.uid,
+            packageName = DemoApp.NEWS.packageName,
             onClose = {},
             onRetry = {},
         )
@@ -231,7 +273,7 @@ class RecordScreenScreenshotTests {
                 RecordUiState(
                     appInfo = records.appInfo.getValue(app.packageName),
                     group = groupByCategory(listOf(access)).values.flatten().single(),
-                    periods = starts.map { AccessPeriod(Action.CALL, viaProvider = false, allowed = 1, denied = 0, time = it + shift, subject = null) },
+                    runs = accessRuns(starts.map { AccessPeriod(Action.CALL, viaProvider = false, allowed = 1, denied = 0, time = it + shift, subject = null) }, fromPermissions = false),
                     screenSessions = sessions,
                     loaded = true,
                 ),
@@ -249,6 +291,9 @@ class RecordScreenScreenshotTests {
 
         const val SENSORS = "sensors"
         const val CLIPBOARD = "clipboard"
+        const val CLIPBOARD_READ = "binder:android.content.IClipboard/getPrimaryClip"
+        const val CLIPBOARD_LISTEN = "binder:android.content.IClipboard/addPrimaryClipChangedListener"
+        const val CLIPBOARD_WRITE = "binder:android.content.IClipboard/setPrimaryClip"
         const val SCREEN_CAPTURE = "screen_capture"
         const val VIRTUAL_DISPLAY = "virtual_display"
         const val PROJECTION_START = "binder:android.media.projection.IMediaProjection/start"

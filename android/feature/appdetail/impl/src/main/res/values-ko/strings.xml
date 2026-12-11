@@ -55,6 +55,16 @@
     <string name="access_allowed">%1$s %2$d×</string>
     <string name="access_blocked">%1$s %2$d×, 거부됨</string>
     <string name="access_partly_blocked">%1$s %2$d× (%3$d× 거부됨)</string>
+    <string name="access_rate_once_a_minute">1분에 약 1회</string>
+    <plurals name="access_rate_per_minute">
+        <item quantity="other">1분에 약 %d회</item>
+    </plurals>
+    <plurals name="access_rate_every_minutes">
+        <item quantity="other">약 %d분에 1회</item>
+    </plurals>
+    <plurals name="run_times_more">
+        <item quantity="other">이전 %d회 더 있음</item>
+    </plurals>
     <string name="access_separator">"; "</string>
     <plurals name="total_allowed">
         <item quantity="other">%d회 읽음</item>

@@ -58,6 +58,25 @@
     <string name="access_allowed">%1$s %2$d×</string>
     <string name="access_blocked">%1$s %2$d×, отказано</string>
     <string name="access_partly_blocked">%1$s %2$d× (%3$d× отказано)</string>
+    <string name="access_rate_once_a_minute">Примерно раз в минуту</string>
+    <plurals name="access_rate_per_minute">
+        <item quantity="one">Примерно %d раз в минуту</item>
+        <item quantity="few">Примерно %d раза в минуту</item>
+        <item quantity="many">Примерно %d раз в минуту</item>
+        <item quantity="other">Примерно %d раза в минуту</item>
+    </plurals>
+    <plurals name="access_rate_every_minutes">
+        <item quantity="one">Примерно раз в %d минуту</item>
+        <item quantity="few">Примерно раз в %d минуты</item>
+        <item quantity="many">Примерно раз в %d минут</item>
+        <item quantity="other">Примерно раз в %d минуты</item>
+    </plurals>
+    <plurals name="run_times_more">
+        <item quantity="one">И ещё %d ранее</item>
+        <item quantity="few">И ещё %d ранее</item>
+        <item quantity="many">И ещё %d ранее</item>
+        <item quantity="other">И ещё %d ранее</item>
+    </plurals>
     <string name="access_separator">"; "</string>
     <plurals name="total_allowed">
         <item quantity="one">Прочитано %d раз</item>

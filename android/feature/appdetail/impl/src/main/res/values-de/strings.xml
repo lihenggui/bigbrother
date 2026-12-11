@@ -56,6 +56,19 @@
     <string name="access_allowed">%1$s %2$d×</string>
     <string name="access_blocked">%1$s %2$d×, abgelehnt</string>
     <string name="access_partly_blocked">%1$s %2$d× (%3$d× abgelehnt)</string>
+    <string name="access_rate_once_a_minute">Etwa einmal pro Minute</string>
+    <plurals name="access_rate_per_minute">
+        <item quantity="one">Etwa %d-mal pro Minute</item>
+        <item quantity="other">Etwa %d-mal pro Minute</item>
+    </plurals>
+    <plurals name="access_rate_every_minutes">
+        <item quantity="one">Etwa alle %d Minute</item>
+        <item quantity="other">Etwa alle %d Minuten</item>
+    </plurals>
+    <plurals name="run_times_more">
+        <item quantity="one">Und %d früher</item>
+        <item quantity="other">Und %d früher</item>
+    </plurals>
     <string name="access_separator">"; "</string>
     <plurals name="total_allowed">
         <item quantity="one">%d-mal gelesen</item>

@@ -55,6 +55,16 @@
     <string name="access_allowed">%1$s %2$d 次</string>
     <string name="access_blocked">%1$s %2$d 次，均被拒绝</string>
     <string name="access_partly_blocked">%1$s %2$d 次（%3$d 次被拒绝）</string>
+    <string name="access_rate_once_a_minute">约每分钟 1 次</string>
+    <plurals name="access_rate_per_minute">
+        <item quantity="other">约每分钟 %d 次</item>
+    </plurals>
+    <plurals name="access_rate_every_minutes">
+        <item quantity="other">约每 %d 分钟 1 次</item>
+    </plurals>
+    <plurals name="run_times_more">
+        <item quantity="other">更早还有 %d 次</item>
+    </plurals>
     <string name="access_separator">；</string>
     <plurals name="total_allowed">
         <item quantity="other">读取 %d 次</item>
