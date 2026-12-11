@@ -51,11 +51,11 @@ import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -66,12 +66,16 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.toSize
 import li.mercury.bigbrother.R
 import li.mercury.bigbrother.feature.jail.impl.R as JailR
 import li.mercury.bigbrother.feature.timeline.impl.R as TimelineR
 
 /** A sample app: its name, what it read, when, and its own launcher colours. */
 private class SampleApp(val name: Int, val data: Int, val time: String, val icon: ImageVector, val dataIcon: ImageVector, val color: Color, val glyph: Color)
+
+// The system draws an animated splash icon with an icon background in a 160 dp circle.
+private val SPLASH_ICON_RADIUS = 80.dp
 
 private val sampleApps = listOf(
     SampleApp(R.string.guide_weather, R.string.guide_location, "14:41", Icons.Rounded.WbSunny, Icons.Outlined.LocationOn, Color(0xFF249DE9), Color(0xFFFFF59D)),
@@ -102,30 +106,29 @@ internal fun GuideIllustration(pager: PagerState, motion: GuideMotion, modifier:
         if (maxWidth > 0.dp && maxHeight > 0.dp) {
             // Only the illustration uses stage units; the guide's copy follows the system font scale.
             val unit = minOf(maxWidth / STAGE_WIDTH.dp, maxHeight / STAGE_HEIGHT.dp)
+            val splashIconRadius = with(LocalDensity.current) { SPLASH_ICON_RADIUS.toPx() }
             CompositionLocalProvider(
                 LocalDensity provides Density(LocalDensity.current.density * unit, 1f),
                 LocalLayoutDirection provides LayoutDirection.Ltr,
             ) {
-                Stage(motion, Modifier.size(STAGE_WIDTH.dp, STAGE_HEIGHT.dp))
+                Stage(motion, splashIconRadius, Modifier.size(STAGE_WIDTH.dp, STAGE_HEIGHT.dp))
             }
         }
     }
 }
 
 @Composable
-private fun Stage(motion: GuideMotion, modifier: Modifier = Modifier) {
+private fun Stage(motion: GuideMotion, splashIconRadius: Float, modifier: Modifier = Modifier) {
     val shapes = remember { StageShapes() }
-    val art = StageArt(
-        guard = rememberGuardPainter(motion),
-        iconBackground = painterResource(R.drawable.ic_launcher_background),
-        iconForeground = painterResource(R.drawable.ic_launcher_foreground),
-    )
+    val guard = rememberGuardPainter(motion)
     Box(
         modifier
-            .onGloballyPositioned { motion.placeStage(it.positionInWindow(), it.size.width / STAGE_WIDTH) }
+            .onGloballyPositioned {
+                motion.placeStage(it.positionInWindow(), it.size.width / STAGE_WIDTH, it.findRootCoordinates().size.toSize(), splashIconRadius)
+            }
             .graphicsLayer { alpha = motion.stageAlpha() },
     ) {
-        StageBack(motion, shapes, art)
+        StageBack(motion, shapes, guard)
         TimelineCard(motion)
         // Weather comes last so that it stays on top when it flies.
         for (index in sampleApps.indices.reversed()) AppIcon(motion, index)

@@ -59,7 +59,7 @@ ui_print "- Kernel $kernel"
 
 ui_print "- Extracting module files"
 unzip -o "$ZIPFILE" module.prop service.sh supervise.sh stop.sh uninstall.sh \
-    action.sh direct.sh -d "$MODPATH" >&2 ||
+    action.sh direct.sh icon.png -d "$MODPATH" >&2 ||
     abort "! Failed to extract module files"
 # Only the daemon for this device, as bin/bbd (-j drops the bin/$ARCH/ part).
 mkdir -p "$MODPATH/bin"
@@ -67,7 +67,7 @@ unzip -o -j "$ZIPFILE" "bin/$ARCH/bbd" -d "$MODPATH/bin" >&2 ||
     abort "! Failed to extract the daemon for $ARCH"
 # unzip does not reliably fail for a name that is missing from the archive.
 for file in module.prop service.sh supervise.sh stop.sh uninstall.sh \
-    action.sh direct.sh bin/bbd; do
+    action.sh direct.sh icon.png bin/bbd; do
     [ -f "$MODPATH/$file" ] || abort "! $file is missing from the archive"
 done
 # The daemon and sandbox recovery load the helpers from the root-owned module.

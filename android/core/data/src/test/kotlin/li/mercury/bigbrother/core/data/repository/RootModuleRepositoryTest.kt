@@ -54,7 +54,7 @@ class RootModuleRepositoryTest {
     @Test
     fun givenMatchingVersionAndPayload_whenCompared_thenBundledModuleIsCurrent() = runTest {
         val apk = directory.newFile("bundled.apk")
-        val files = listOf("module.prop", "service.sh", "supervise.sh", "stop.sh", "uninstall.sh", "action.sh", "direct.sh")
+        val files = listOf("module.prop", "service.sh", "supervise.sh", "stop.sh", "uninstall.sh", "action.sh", "direct.sh", "icon.png")
         val bundledFiles = files + listOf("bin/x64/bbd", "helper.apk")
         ZipOutputStream(apk.outputStream()).use { zip ->
             (bundledFiles + "classes.dex").forEach { name ->

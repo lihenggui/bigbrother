@@ -31,7 +31,7 @@ exec 9>/data/adb/.big_brother_update.lock
 flock -x 0 <&9
 [ -d "$MODDIR" ] && [ ! -e "$MODDIR/remove" ] && [ ! -e "$MODDIR/disable" ] || exit 1
 cp -a "$MODDIR" "$NEXT"
-for file in module.prop service.sh supervise.sh stop.sh uninstall.sh action.sh direct.sh; do
+for file in module.prop service.sh supervise.sh stop.sh uninstall.sh action.sh direct.sh icon.png; do
     rm -f "$NEXT/$file"
     unzip -p "$APK" "$file" > "$NEXT/$file" && [ -s "$NEXT/$file" ] || exit 1
     chmod 644 "$NEXT/$file"

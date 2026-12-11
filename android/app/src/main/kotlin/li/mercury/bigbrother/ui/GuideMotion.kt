@@ -31,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
@@ -68,10 +69,12 @@ internal class GuideMotion(
     /** 0 while the medallion is the splash icon's circle, 1 once it is in place. */
     val hand = Animatable(if (opening && handoff) 0f else 1f)
 
-    /** The launcher icon crossfading into the guard. */
+    /** The splash icon's backdrop crossfading into the medallion's own fill and rays. */
     val reveal = Animatable(if (opening && handoff) 0f else 1f)
-    val flexLeft = Animatable(start)
-    val flexRight = Animatable(start)
+
+    // From the splash screen the guard has flexed already.
+    val flexLeft = Animatable(if (opening && !handoff) 0f else 1f)
+    val flexRight = Animatable(if (opening && !handoff) 0f else 1f)
     val chromeAlpha = Animatable(start)
     val chromeRise = Animatable(start)
     val guideAlpha = Animatable(if (opening && !handoff) 0f else 1f)
@@ -95,6 +98,7 @@ internal class GuideMotion(
     private var visits = if (opening) 0 else APP_COUNT
     private var stageOrigin = Offset.Zero
     private var stageUnit = 0f
+    private var expectedIcon: Rect? = null
     private var circleBounds: Rect? = null
     private var circleUnit = 0f
     private var circle = SplashCircle.Default
@@ -126,42 +130,52 @@ internal class GuideMotion(
     }
 
     /** Where the stage is in the window, to place the splash icon's circle in stage units. */
-    fun placeStage(origin: Offset, unitPx: Float) {
+    fun placeStage(origin: Offset, unitPx: Float, window: Size, splashIconRadius: Float) {
         stageOrigin = origin
         stageUnit = unitPx
+        // The system draws the splash icon at the window's centre; the splash screen hands over its bounds only as it
+        // leaves, and the guide may show before that.
+        expectedIcon = Rect(Offset(window.width / 2, window.height / 2), splashIconRadius)
     }
 
     private fun splashCircle(): SplashCircle {
-        val bounds = splash?.iconBoundsOrNull()
+        val bounds = splash?.iconBoundsOrNull() ?: expectedIcon
         if (bounds == null || stageUnit <= 0f) return SplashCircle.Default
         if (bounds != circleBounds || stageUnit != circleUnit) {
             circleBounds = bounds
             circleUnit = stageUnit
             val center = (bounds.center - stageOrigin) / stageUnit
-            // The adaptive icon's circular mask spans two thirds of the splash icon view.
-            circle = SplashCircle(center.x, center.y, bounds.width / 3 / stageUnit)
+            // The animated splash icon fills its view, which is the icon's mask.
+            circle = SplashCircle(center.x, center.y, bounds.width / 2 / stageUnit)
         }
         return circle
     }
 
-    /** The splash icon becomes the medallion, the guard flexes, the chrome rises, then the apps appear. */
+    /**
+     * The splash icon's last frame becomes the medallion and the chrome rises with it; without the splash screen the
+     * guide fades in and the guard flexes first. Then the apps appear and the beam swings in.
+     */
     suspend fun open(specs: GuideSpecs) = coroutineScope {
         if (splash?.awaitIconBounds() != null) {
             launch { hand.animateTo(1f, specs.spatialDefault) }
             launch { reveal.animateTo(1f, specs.effectsDefault) }
+            delay(150)
+            riseChrome(specs)
+            delay(150)
         } else {
             hand.snapTo(1f)
             reveal.snapTo(1f)
+            flexLeft.snapTo(0f)
+            flexRight.snapTo(0f)
             guideAlpha.snapTo(0f)
             launch { guideAlpha.animateTo(1f, specs.effectsDefault) }
+            delay(400)
+            launch { flexLeft.animateTo(1f, specs.spatialDefault) }
+            riseChrome(specs)
+            delay(35)
+            launch { flexRight.animateTo(1f, specs.spatialDefault) }
+            delay(315)
         }
-        delay(400)
-        launch { flexLeft.animateTo(1f, specs.spatialDefault) }
-        launch { chromeAlpha.animateTo(1f, specs.effectsDefault) }
-        launch { chromeRise.animateTo(1f, specs.spatialDefault) }
-        delay(35)
-        launch { flexRight.animateTo(1f, specs.spatialDefault) }
-        delay(315)
         for (app in apps) {
             launch { app.animateTo(1f, specs.spatialFast) }
             delay(60)
@@ -171,6 +185,11 @@ internal class GuideMotion(
         beam.snapTo(StageLayout.appAngle(0) - 50)
         launch { beamOn.animateTo(1f, specs.effectsDefault) }
         watching = true
+    }
+
+    private fun CoroutineScope.riseChrome(specs: GuideSpecs) {
+        launch { chromeAlpha.animateTo(1f, specs.effectsDefault) }
+        launch { chromeRise.animateTo(1f, specs.spatialDefault) }
     }
 
     /** The beam visits every app quickly, then keeps moving from app to app until cancelled. */

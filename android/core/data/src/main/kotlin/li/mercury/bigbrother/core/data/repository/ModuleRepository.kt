@@ -237,7 +237,7 @@ internal class RootModuleRepository @Inject constructor(
 
     private companion object {
         /** Module files installed besides the daemon; the list module/customize.sh extracts. */
-        val MODULE_FILES = listOf("module.prop", "service.sh", "supervise.sh", "stop.sh", "uninstall.sh", "action.sh", "direct.sh")
+        val MODULE_FILES = listOf("module.prop", "service.sh", "supervise.sh", "stop.sh", "uninstall.sh", "action.sh", "direct.sh", "icon.png")
 
         /** Android ABI -> the architecture name module installers use, as in bin/<arch>/bbd. */
         val ARCH_BY_ABI = mapOf("arm64-v8a" to "arm64", "x86_64" to "x64")

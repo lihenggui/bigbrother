@@ -46,18 +46,14 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** The painted parts of the stage: the guard and the launcher icon he is handed over from. */
-internal class StageArt(val guard: Painter, val iconBackground: Painter, val iconForeground: Painter)
-
 private const val BEAM_LENGTH = 196f
 
-// The largest the guard is drawn; he is rasterized at this size and scaled down from it, never up.
-private const val GUARD_MAX_SCALE = StageLayout.MEDALLION_RADIUS * 1.1f / 124f
-private const val GUARD_VIEWPORT = 280f
+// The largest medallion the guard is drawn in; he is rasterized at this size and scaled down from it, never up.
+private const val GUARD_MAX_RADIUS = StageLayout.MEDALLION_RADIUS * 1.1f
 
 /** Behind the apps: the searchlight, the cage, and the medallion with the guard in it. */
 @Composable
-internal fun StageBack(motion: GuideMotion, shapes: StageShapes, art: StageArt) {
+internal fun StageBack(motion: GuideMotion, shapes: StageShapes, guard: Painter) {
     val colors = MaterialTheme.colorScheme
     Spacer(
         Modifier.fillMaxSize().drawWithCache {
@@ -86,8 +82,7 @@ internal fun StageBack(motion: GuideMotion, shapes: StageShapes, art: StageArt) 
                 clipPath(shapes.medallion) {
                     val rayAlpha = frame.rays * motion.reveal.value
                     if (rayAlpha > 0f) stageTransform(frame.cx, frame.cy, frame.rotation) { drawPath(rays, rayColor, alpha = rayAlpha) }
-                    drawLauncherIcon(art, frame, 1 - motion.reveal.value)
-                    drawGuard(art.guard, frame, motion.reveal.value)
+                    drawGuard(guard, frame)
                 }
             }
         },
@@ -134,22 +129,13 @@ private inline fun DrawScope.stageTransform(x: Float, y: Float, degrees: Float, 
     }) { block() }
 }
 
-private fun DrawScope.drawLauncherIcon(art: StageArt, frame: StageFrame, alpha: Float) {
-    if (alpha <= 0f) return
-    // The adaptive icon's mask, two thirds of its 108-unit canvas, fills the medallion.
-    val size = 3 * frame.radius * density
-    translate((frame.cx * density) - size / 2, (frame.cy * density) - size / 2) {
-        with(art.iconBackground) { draw(Size(size, size), alpha) }
-        with(art.iconForeground) { draw(Size(size, size), alpha) }
-    }
-}
-
-private fun DrawScope.drawGuard(guard: Painter, frame: StageFrame, alpha: Float) {
-    if (alpha <= 0f) return
-    val raster = GUARD_VIEWPORT * GUARD_MAX_SCALE * density
-    translate(frame.guardX * density, frame.guardY * density) {
-        scale(frame.guardScale / GUARD_MAX_SCALE, pivot = Offset.Zero) {
-            with(guard) { draw(Size(raster, raster), alpha) }
+/** guard.xml spans three radii of the medallion, so that its icon mask fills it, as the splash icon's mask did. */
+private fun DrawScope.drawGuard(guard: Painter, frame: StageFrame) {
+    val raster = 3 * GUARD_MAX_RADIUS * density
+    val half = 1.5f * frame.radius * density
+    translate(frame.cx * density - half, frame.cy * density - half) {
+        scale(frame.radius / GUARD_MAX_RADIUS, pivot = Offset.Zero) {
+            with(guard) { draw(Size(raster, raster)) }
         }
     }
 }

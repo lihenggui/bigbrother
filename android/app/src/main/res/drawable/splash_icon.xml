@@ -1,0 +1,308 @@
+<?xml version="1.0" encoding="utf-8"?><!--
+     Copyright (C) 2026 Mercury Li
+
+     This program is free software: you can redistribute it and/or modify
+     it under the terms of the GNU General Public License version 3 as
+     published by the Free Software Foundation.
+
+     This program is distributed in the hope that it will be useful,
+     but WITHOUT ANY WARRANTY; without even the implied warranty of
+     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+     GNU General Public License for more details.
+
+     You should have received a copy of the GNU General Public License
+     along with this program. If not, see <https://www.gnu.org/licenses/>.
+-->
+<animated-vector
+    xmlns:aapt="http://schemas.android.com/aapt"
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/guard">
+    <!-- The splash icon. It starts when the system first draws the splash screen, before the window has opened from
+         the launcher icon, so the guard keeps the launcher icon's pose for that time. Then he braces, lets go of the
+         crossed arms and flexes while the camera pulls back. It ends where the first-launch guide picks the guard up.
+         Its total duration is the theme's windowSplashScreenAnimationDuration. -->
+    <target android:name="brace">
+        <aapt:attr name="android:animation">
+            <set>
+                <!-- The shoulders draw in and up before the arms move. -->
+                <objectAnimator
+                    android:propertyName="scaleX"
+                    android:valueFrom="1"
+                    android:valueTo="0.965"
+                    android:startOffset="240"
+                    android:duration="40"
+                    android:valueType="floatType">
+                    <aapt:attr name="android:interpolator">
+                        <pathInterpolator
+                            android:controlX1="0.3"
+                            android:controlY1="0"
+                            android:controlX2="0.8"
+                            android:controlY2="0.15" />
+                    </aapt:attr>
+                </objectAnimator>
+                <objectAnimator
+                    android:propertyName="scaleY"
+                    android:valueFrom="1"
+                    android:valueTo="1.02"
+                    android:startOffset="240"
+                    android:duration="40"
+                    android:valueType="floatType">
+                    <aapt:attr name="android:interpolator">
+                        <pathInterpolator
+                            android:controlX1="0.3"
+                            android:controlY1="0"
+                            android:controlX2="0.8"
+                            android:controlY2="0.15" />
+                    </aapt:attr>
+                </objectAnimator>
+                <objectAnimator
+                    android:propertyName="scaleX"
+                    android:valueFrom="0.965"
+                    android:valueTo="1"
+                    android:startOffset="280"
+                    android:duration="90"
+                    android:valueType="floatType">
+                    <aapt:attr name="android:interpolator">
+                        <pathInterpolator
+                            android:controlX1="0.05"
+                            android:controlY1="0.7"
+                            android:controlX2="0.1"
+                            android:controlY2="1" />
+                    </aapt:attr>
+                </objectAnimator>
+                <objectAnimator
+                    android:propertyName="scaleY"
+                    android:valueFrom="1.02"
+                    android:valueTo="1"
+                    android:startOffset="280"
+                    android:duration="90"
+                    android:valueType="floatType">
+                    <aapt:attr name="android:interpolator">
+                        <pathInterpolator
+                            android:controlX1="0.05"
+                            android:controlY1="0.7"
+                            android:controlX2="0.1"
+                            android:controlY2="1" />
+                    </aapt:attr>
+                </objectAnimator>
+            </set>
+        </aapt:attr>
+    </target>
+    <target android:name="crossed">
+        <aapt:attr name="android:animation">
+            <set>
+                <!-- At the release the crossed arms give way to the rigged ones in a single frame. -->
+                <objectAnimator
+                    android:propertyName="scaleX"
+                    android:valueFrom="1"
+                    android:valueTo="0"
+                    android:startOffset="280"
+                    android:duration="0"
+                    android:valueType="floatType" />
+            </set>
+        </aapt:attr>
+    </target>
+    <target android:name="flex">
+        <aapt:attr name="android:animation">
+            <set>
+                <objectAnimator
+                    android:propertyName="scaleX"
+                    android:valueFrom="0"
+                    android:valueTo="1"
+                    android:startOffset="280"
+                    android:duration="0"
+                    android:valueType="floatType" />
+            </set>
+        </aapt:attr>
+    </target>
+    <target android:name="camera">
+        <aapt:attr name="android:animation">
+            <set>
+                <!-- Pulls back about the glasses to show the raised arms, without overshoot. -->
+                <objectAnimator
+                    android:propertyName="scaleX"
+                    android:valueFrom="1.05"
+                    android:valueTo="0.73"
+                    android:startOffset="280"
+                    android:duration="190"
+                    android:valueType="floatType">
+                    <aapt:attr name="android:interpolator">
+                        <pathInterpolator
+                            android:controlX1="0.05"
+                            android:controlY1="0.7"
+                            android:controlX2="0.1"
+                            android:controlY2="1" />
+                    </aapt:attr>
+                </objectAnimator>
+                <objectAnimator
+                    android:propertyName="scaleY"
+                    android:valueFrom="1.05"
+                    android:valueTo="0.73"
+                    android:startOffset="280"
+                    android:duration="190"
+                    android:valueType="floatType">
+                    <aapt:attr name="android:interpolator">
+                        <pathInterpolator
+                            android:controlX1="0.05"
+                            android:controlY1="0.7"
+                            android:controlX2="0.1"
+                            android:controlY2="1" />
+                    </aapt:attr>
+                </objectAnimator>
+            </set>
+        </aapt:attr>
+    </target>
+    <target android:name="left_arm">
+        <aapt:attr name="android:animation">
+            <set>
+                <!-- The arms overshoot by about 8 percent; the right one lags the left by 30 ms. -->
+                <objectAnimator
+                    android:propertyName="rotation"
+                    android:valueFrom="34.75"
+                    android:valueTo="10"
+                    android:startOffset="280"
+                    android:duration="220"
+                    android:valueType="floatType">
+                    <aapt:attr name="android:interpolator">
+                        <pathInterpolator
+                            android:controlX1="0.25"
+                            android:controlY1="1.6"
+                            android:controlX2="0.5"
+                            android:controlY2="1" />
+                    </aapt:attr>
+                </objectAnimator>
+            </set>
+        </aapt:attr>
+    </target>
+    <target android:name="left_forearm">
+        <aapt:attr name="android:animation">
+            <set>
+                <!-- The forearms open ahead of the upper arms, so that no frame folds a fist over the biceps. -->
+                <objectAnimator
+                    android:propertyName="rotation"
+                    android:valueFrom="-30"
+                    android:valueTo="-10"
+                    android:startOffset="280"
+                    android:duration="180"
+                    android:valueType="floatType">
+                    <aapt:attr name="android:interpolator">
+                        <pathInterpolator
+                            android:controlX1="0.25"
+                            android:controlY1="1.6"
+                            android:controlX2="0.5"
+                            android:controlY2="1" />
+                    </aapt:attr>
+                </objectAnimator>
+            </set>
+        </aapt:attr>
+    </target>
+    <target android:name="right_arm">
+        <aapt:attr name="android:animation">
+            <set>
+                <objectAnimator
+                    android:propertyName="rotation"
+                    android:valueFrom="39"
+                    android:valueTo="10"
+                    android:startOffset="280"
+                    android:duration="250"
+                    android:valueType="floatType">
+                    <aapt:attr name="android:interpolator">
+                        <pathInterpolator
+                            android:controlX1="0.4"
+                            android:controlY1="1.55"
+                            android:controlX2="0.5"
+                            android:controlY2="1" />
+                    </aapt:attr>
+                </objectAnimator>
+            </set>
+        </aapt:attr>
+    </target>
+    <target android:name="right_forearm">
+        <aapt:attr name="android:animation">
+            <set>
+                <objectAnimator
+                    android:propertyName="rotation"
+                    android:valueFrom="-34"
+                    android:valueTo="-10"
+                    android:startOffset="280"
+                    android:duration="200"
+                    android:valueType="floatType">
+                    <aapt:attr name="android:interpolator">
+                        <pathInterpolator
+                            android:controlX1="0.4"
+                            android:controlY1="1.55"
+                            android:controlX2="0.5"
+                            android:controlY2="1" />
+                    </aapt:attr>
+                </objectAnimator>
+            </set>
+        </aapt:attr>
+    </target>
+    <target android:name="glint">
+        <aapt:attr name="android:animation">
+            <set>
+                <!-- One glint across the glasses, back to the drawable's value by the last frame. -->
+                <objectAnimator
+                    android:propertyName="strokeAlpha"
+                    android:valueFrom="0.85"
+                    android:valueTo="1"
+                    android:startOffset="500"
+                    android:duration="30"
+                    android:valueType="floatType">
+                    <aapt:attr name="android:interpolator">
+                        <pathInterpolator
+                            android:controlX1="0.2"
+                            android:controlY1="0"
+                            android:controlX2="0"
+                            android:controlY2="1" />
+                    </aapt:attr>
+                </objectAnimator>
+                <objectAnimator
+                    android:propertyName="strokeWidth"
+                    android:valueFrom="1.3"
+                    android:valueTo="2.2"
+                    android:startOffset="500"
+                    android:duration="30"
+                    android:valueType="floatType">
+                    <aapt:attr name="android:interpolator">
+                        <pathInterpolator
+                            android:controlX1="0.2"
+                            android:controlY1="0"
+                            android:controlX2="0"
+                            android:controlY2="1" />
+                    </aapt:attr>
+                </objectAnimator>
+                <objectAnimator
+                    android:propertyName="strokeAlpha"
+                    android:valueFrom="1"
+                    android:valueTo="0.85"
+                    android:startOffset="530"
+                    android:duration="40"
+                    android:valueType="floatType">
+                    <aapt:attr name="android:interpolator">
+                        <pathInterpolator
+                            android:controlX1="0.2"
+                            android:controlY1="0"
+                            android:controlX2="0"
+                            android:controlY2="1" />
+                    </aapt:attr>
+                </objectAnimator>
+                <objectAnimator
+                    android:propertyName="strokeWidth"
+                    android:valueFrom="2.2"
+                    android:valueTo="1.3"
+                    android:startOffset="530"
+                    android:duration="40"
+                    android:valueType="floatType">
+                    <aapt:attr name="android:interpolator">
+                        <pathInterpolator
+                            android:controlX1="0.2"
+                            android:controlY1="0"
+                            android:controlX2="0"
+                            android:controlY2="1" />
+                    </aapt:attr>
+                </objectAnimator>
+            </set>
+        </aapt:attr>
+    </target>
+</animated-vector>
