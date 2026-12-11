@@ -316,6 +316,22 @@ fn record_timeline_window(w: &mut Writer, t: i64) {
     w.flush(&Counters::default(), t + 3700).unwrap();
 }
 
+fn assert_second_matching_app(reader: &Reader, since: i64) {
+    let page = files(
+        reader,
+        &[10100, 10200],
+        &[Category::Storage],
+        Some("/storage/emulated/0/DCIM"),
+        Some("IMG"),
+        since,
+        1,
+        1,
+    )
+    .unwrap();
+    assert_eq!(page.len(), 1);
+    assert_eq!(page[0].uid, 10200);
+}
+
 #[test]
 fn files_are_filtered_by_text_category_and_app() {
     let dir = std::env::temp_dir().join(format!("bbd-contains-{}", std::process::id()));
@@ -346,19 +362,7 @@ fn files_are_filtered_by_text_category_and_app() {
     assert_eq!(uids, vec![10100, 10200]);
     let absent = files(&r, &[], &[], None, Some("nothing"), 0, 10, 0).unwrap();
     assert!(absent.is_empty());
-    let page = files(
-        &r,
-        &[10100, 10200],
-        &[Category::Storage],
-        Some("/storage/emulated/0/DCIM"),
-        Some("IMG"),
-        t - 1,
-        1,
-        1,
-    )
-    .unwrap();
-    assert_eq!(page.len(), 1);
-    assert_eq!(page[0].uid, 10200);
+    assert_second_matching_app(&r, t - 1);
 
     // Several categories at once, as the search asks for files and the
     // media library together.
