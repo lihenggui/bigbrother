@@ -49,6 +49,19 @@
     <string name="access_allowed">%1$s %2$d×</string>
     <string name="access_blocked">%1$s %2$d×, abgelehnt</string>
     <string name="access_partly_blocked">%1$s %2$d× (%3$d× abgelehnt)</string>
+    <string name="access_rate_once_a_minute">Etwa einmal pro Minute</string>
+    <plurals name="access_rate_per_minute">
+        <item quantity="one">Etwa %d-mal pro Minute</item>
+        <item quantity="other">Etwa %d-mal pro Minute</item>
+    </plurals>
+    <plurals name="access_rate_every_minutes">
+        <item quantity="one">Etwa alle %d Minute</item>
+        <item quantity="other">Etwa alle %d Minuten</item>
+    </plurals>
+    <plurals name="run_times_more">
+        <item quantity="one">Und %d früher</item>
+        <item quantity="other">Und %d früher</item>
+    </plurals>
     <string name="access_separator">"; "</string>
     <plurals name="total_allowed">
         <item quantity="one">%d-mal gelesen</item>
@@ -140,6 +153,24 @@
     <string name="record_details">Details</string>
     <string name="record_history">Jeder Zugriff</string>
     <string name="record_history_partial">Angezeigte Zeiten für die aktuellsten Aufzeichnungen dieser Art.</string>
+    <string name="property_model">Modell</string>
+    <string name="property_brand">Marke</string>
+    <string name="property_manufacturer">Hersteller</string>
+    <string name="property_device">Gerätecodename</string>
+    <string name="property_product_name">Produktname</string>
+    <string name="property_build_fingerprint">Build-Fingerprint</string>
+    <string name="property_android_version">Android-Version</string>
+    <string name="property_api_level">API-Level</string>
+    <string name="property_security_patch">Stand des Sicherheitspatches</string>
+    <string name="property_build_tags">Build-Tags</string>
+    <string name="property_build_type">Build-Typ</string>
+    <string name="property_hardware_platform">Hardwareplattform</string>
+    <string name="property_serial_number">Seriennummer</string>
+    <string name="property_bootloader">Bootloader-Version</string>
+    <string name="property_verified_boot_state">Status des verifizierten Bootvorgangs</string>
+    <string name="property_debuggable">Debugfähig</string>
+    <string name="property_secure">Sicherheitsflag</string>
+    <string name="property_time_zone">Zeitzone</string>
 
     <string name="sensor_sessions">Verwendung von Sensoren</string>
     <string name="period_total">%s total</string>

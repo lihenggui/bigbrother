@@ -16,6 +16,8 @@
 
 package li.mercury.bigbrother.feature.appdetail.impl
 
+import li.mercury.bigbrother.core.ui.topicTitle
+
 /**
  * What one record says beyond its row's title, shown when the row is
  * expanded.
@@ -25,12 +27,15 @@ package li.mercury.bigbrother.feature.appdetail.impl
  * `/proc/version`. The row's title already says what kind
  * of data it was ("Installed apps", "Kernel version"), so only what tells the
  * records of one row apart and means something to the user is kept: which
- * app was asked about (to count them), which command ran, which address was
- * contacted.
+ * app was asked about (to count them), which command ran or property it
+ * read, which address was contacted.
  */
-internal sealed interface RecordDetail {
+sealed interface RecordDetail {
     /** Another app the app asked the system about. */
     data class App(val packageName: String) : RecordDetail
+
+    /** A system property a command read, such as `ro.product.model`. */
+    data class Property(val property: String) : RecordDetail
 
     data class Plain(val text: String) : RecordDetail
 }
@@ -42,7 +47,9 @@ internal fun recordDetail(subject: String): RecordDetail? = when {
     subject.startsWith(BINDER) ->
         subject.substringAfter('#', "").removePrefix("!").ifEmpty { null }?.let(RecordDetail::App)
 
-    subject.startsWith(EXEC) -> RecordDetail.Plain(subject.removePrefix(EXEC))
+    subject.startsWith(EXEC) -> subject.removePrefix(EXEC).let { command ->
+        propertyRead(command)?.let(RecordDetail::Property) ?: RecordDetail.Plain(command)
+    }
 
     subject.startsWith(NET) -> RecordDetail.Plain(subject.removePrefix(NET))
 
@@ -65,3 +72,9 @@ internal fun recordDetails(subjects: List<String>, titled: Boolean): List<Record
 private const val BINDER = "binder:"
 private const val EXEC = "exec:"
 private const val NET = "net://"
+
+/**
+ * What the record sheet lists of [group]'s records: commands run, properties
+ * read, addresses contacted. Apps asked about are counted elsewhere.
+ */
+internal fun sheetDetails(group: TopicGroup): List<RecordDetail> = recordDetails(group.accesses.map { it.path }, titled = topicTitle(group.topic) != null).filter { it !is RecordDetail.App }

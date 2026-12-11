@@ -22,6 +22,7 @@ import li.mercury.bigbrother.core.model.Category
 import li.mercury.bigbrother.core.ui.DataCategory
 import li.mercury.bigbrother.feature.appdetail.impl.RecordDetail.App
 import li.mercury.bigbrother.feature.appdetail.impl.RecordDetail.Plain
+import li.mercury.bigbrother.feature.appdetail.impl.RecordDetail.Property
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -44,6 +45,16 @@ class RecordDetailTest {
     fun givenCommandOrAddress_whenDetailed_thenKeptAsIs() {
         assertEquals(Plain("which su"), recordDetail("exec:which su"))
         assertEquals(Plain("127.0.0.1:8080"), recordDetail("net://127.0.0.1:8080"))
+    }
+
+    @Test
+    fun givenPropertyRead_whenDetailed_thenOnlyThePropertyIsKept() {
+        assertEquals(Property("ro.product.model"), recordDetail("exec:getprop ro.product.model"))
+        assertEquals(
+            listOf(Property("ro.serialno")),
+            recordDetails(listOf("exec:getprop ro.serialno", "exec:sh -c getprop ro.serialno"), titled = true),
+        )
+        assertEquals(Plain("getprop"), recordDetail("exec:getprop"))
     }
 
     @Test

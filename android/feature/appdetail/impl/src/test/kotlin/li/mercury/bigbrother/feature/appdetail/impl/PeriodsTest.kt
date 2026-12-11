@@ -18,8 +18,12 @@ package li.mercury.bigbrother.feature.appdetail.impl
 
 import li.mercury.bigbrother.core.model.ScreenSession
 import li.mercury.bigbrother.core.model.ScreenSessionKind
+import java.time.ZoneId
+import java.time.ZonedDateTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class PeriodsTest {
     @Test
@@ -68,6 +72,23 @@ class PeriodsTest {
             ScreenSession(ScreenSessionKind.DISPLAY, start = at(14, 52, 0), end = at(14, 55, 0)),
         )
         assertEquals((30 + 10 + 10) * 60L, totalSeconds(periods, now = at(15, 0, 0)))
+    }
+
+    @Test
+    fun givenTimesInOneMinute_whenCompared_thenSameMinute() {
+        assertTrue(sameMinute(at(14, 2, 0), at(14, 2, 59)))
+        assertFalse(sameMinute(at(14, 2, 59), at(14, 3, 0)))
+    }
+
+    @Test
+    fun givenTimesAnHourApartThatReadTheSameWhenClocksFallBack_whenCompared_thenNotSameMinute() {
+        // 2026-11-01 01:30 in New York, before and after the clocks went back.
+        val zone = ZoneId.of("America/New_York")
+        val before = ZonedDateTime.of(2026, 11, 1, 1, 30, 0, 0, zone).withEarlierOffsetAtOverlap().toEpochSecond()
+        val after = ZonedDateTime.of(2026, 11, 1, 1, 30, 0, 0, zone).withLaterOffsetAtOverlap().toEpochSecond()
+
+        assertEquals(3600L, after - before)
+        assertFalse(sameMinute(before, after))
     }
 
     private fun at(hour: Int, minute: Int, second: Int): Long = hour * 3600L + minute * 60L + second

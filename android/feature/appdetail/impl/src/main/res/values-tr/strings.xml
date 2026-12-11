@@ -49,6 +49,19 @@
     <string name="access_allowed">%1$s %2$d×</string>
     <string name="access_blocked">%1$s %2$d×, reddedildi</string>
     <string name="access_partly_blocked">%1$s %2$d × (%3$d × reddedildi)</string>
+    <string name="access_rate_once_a_minute">Dakikada yaklaşık bir kez</string>
+    <plurals name="access_rate_per_minute">
+        <item quantity="one">Dakikada yaklaşık %d kez</item>
+        <item quantity="other">Dakikada yaklaşık %d kez</item>
+    </plurals>
+    <plurals name="access_rate_every_minutes">
+        <item quantity="one">Yaklaşık %d dakikada bir</item>
+        <item quantity="other">Yaklaşık %d dakikada bir</item>
+    </plurals>
+    <plurals name="run_times_more">
+        <item quantity="one">Ve daha önce %d</item>
+        <item quantity="other">Ve daha önce %d</item>
+    </plurals>
     <string name="access_separator">"; "</string>
     <plurals name="total_allowed">
         <item quantity="one">%d kez okundu</item>
@@ -140,6 +153,24 @@
     <string name="record_details">Ayrıntılar</string>
     <string name="record_history">Her erişim</string>
     <string name="record_history_partial">Bu türden en yeni kayıtlar için gösterilen zamanlar.</string>
+    <string name="property_model">Model</string>
+    <string name="property_brand">Marka</string>
+    <string name="property_manufacturer">Üretici</string>
+    <string name="property_device">Cihaz kod adı</string>
+    <string name="property_product_name">Ürün adı</string>
+    <string name="property_build_fingerprint">Derleme parmak izi</string>
+    <string name="property_android_version">Android sürümü</string>
+    <string name="property_api_level">API düzeyi</string>
+    <string name="property_security_patch">Güvenlik yaması düzeyi</string>
+    <string name="property_build_tags">Derleme etiketleri</string>
+    <string name="property_build_type">Derleme türü</string>
+    <string name="property_hardware_platform">Donanım platformu</string>
+    <string name="property_serial_number">Seri numarası</string>
+    <string name="property_bootloader">Önyükleyici sürümü</string>
+    <string name="property_verified_boot_state">Doğrulanmış önyükleme durumu</string>
+    <string name="property_debuggable">Hata ayıklanabilir</string>
+    <string name="property_secure">Güvenli bayrağı</string>
+    <string name="property_time_zone">Saat dilimi</string>
 
     <string name="sensor_sessions">Sensör kullanımı</string>
     <string name="period_total">%s toplamı</string>

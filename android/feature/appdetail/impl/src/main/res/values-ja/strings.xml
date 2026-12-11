@@ -48,6 +48,16 @@
     <string name="access_allowed">%1$s %2$d×</string>
     <string name="access_blocked">%1$s %2$d×、拒否</string>
     <string name="access_partly_blocked">%1$s %2$d×（%3$d×拒否）</string>
+    <string name="access_rate_once_a_minute">1 分あたり約 1 回</string>
+    <plurals name="access_rate_per_minute">
+        <item quantity="other">1 分あたり約 %d 回</item>
+    </plurals>
+    <plurals name="access_rate_every_minutes">
+        <item quantity="other">約 %d 分に 1 回</item>
+    </plurals>
+    <plurals name="run_times_more">
+        <item quantity="other">それ以前に %d 回</item>
+    </plurals>
     <string name="access_separator">"；"</string>
     <plurals name="total_allowed">
         <item quantity="other">%d回読み取り</item>
@@ -126,6 +136,24 @@
     <string name="record_details">詳細</string>
     <string name="record_history">アクセスごとの記録</string>
     <string name="record_history_partial">この種類の最新の記録のみ、時刻を表示しています。</string>
+    <string name="property_model">モデル</string>
+    <string name="property_brand">ブランド</string>
+    <string name="property_manufacturer">メーカー</string>
+    <string name="property_device">デバイスのコードネーム</string>
+    <string name="property_product_name">製品名</string>
+    <string name="property_build_fingerprint">ビルドのフィンガープリント</string>
+    <string name="property_android_version">Android バージョン</string>
+    <string name="property_api_level">API レベル</string>
+    <string name="property_security_patch">セキュリティ パッチ レベル</string>
+    <string name="property_build_tags">ビルドタグ</string>
+    <string name="property_build_type">ビルドタイプ</string>
+    <string name="property_hardware_platform">ハードウェア プラットフォーム</string>
+    <string name="property_serial_number">シリアル番号</string>
+    <string name="property_bootloader">ブートローダーのバージョン</string>
+    <string name="property_verified_boot_state">確認付きブートの状態</string>
+    <string name="property_debuggable">デバッグ可能</string>
+    <string name="property_secure">セキュア フラグ</string>
+    <string name="property_time_zone">タイムゾーン</string>
 
     <string name="sensor_sessions">センサーの使用</string>
     <string name="period_total">合計%s</string>

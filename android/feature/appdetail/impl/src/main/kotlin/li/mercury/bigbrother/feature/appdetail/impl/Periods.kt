@@ -209,15 +209,23 @@ private fun SpanItem(period: TimeSpan, details: String, trailing: (@Composable (
  * end on another day than the start.
  */
 @Composable
-private fun periodSpan(start: Long, end: Long?): String {
+internal fun periodSpan(start: Long, end: Long?): String {
     val context = LocalContext.current
     val zone = ZoneId.systemDefault()
     fun day(time: Long) = Instant.ofEpochSecond(time).atZone(zone).toLocalDate()
     val from = timeWithDateIfNotToday(start)
     if (end == null) return stringResource(R.string.period_since, from)
+    if (sameMinute(start, end)) return from
     val to = timeOfDay(context, end, includeDate = day(end) != day(start))
-    return if (to == from) from else stringResource(R.string.session_span, from, to)
+    return stringResource(R.string.session_span, from, to)
 }
+
+/**
+ * Whether [start] and [end] fall in one minute, which reads as one time.
+ * Compared as instants: when clocks fall back, times an hour apart read
+ * the same.
+ */
+internal fun sameMinute(start: Long, end: Long): Boolean = Math.floorDiv(start, SECONDS_PER_MINUTE) == Math.floorDiv(end, SECONDS_PER_MINUTE)
 
 /** A line under periods that says how to read them. */
 @Composable

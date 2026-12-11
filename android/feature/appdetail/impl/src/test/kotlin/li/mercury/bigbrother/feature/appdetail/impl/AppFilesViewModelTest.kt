@@ -26,7 +26,9 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import li.mercury.bigbrother.core.data.RecordsException
+import li.mercury.bigbrother.core.data.repository.AccessRepository
 import li.mercury.bigbrother.core.model.Access
+import li.mercury.bigbrother.core.model.AccessPeriod
 import li.mercury.bigbrother.core.model.Action
 import li.mercury.bigbrother.core.model.Category
 import li.mercury.bigbrother.core.model.LoadFailure
@@ -125,7 +127,7 @@ class AppFilesViewModelTest {
 
     @Test
     fun givenRootDenied_whenOpeningFile_thenStateShowsAccessFailure() = runTest {
-        val viewModel = viewModel(emptyList(), mainDispatcherRule.testDispatcher) { throw RecordsException.NoRoot() }
+        val viewModel = viewModel(emptyList(), mainDispatcherRule.testDispatcher, ensureAccess = { throw RecordsException.NoRoot() })
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
 
         viewModel.ensureFileAccess("$FOLDER/read.txt")
@@ -137,7 +139,7 @@ class AppFilesViewModelTest {
     @Test
     fun givenFileAccessRequested_whenCollectionStops_thenResultIsAvailableOnReturn() = runTest {
         val access = CompletableDeferred<Unit>()
-        val viewModel = viewModel(emptyList(), mainDispatcherRule.testDispatcher) { access.await() }
+        val viewModel = viewModel(emptyList(), mainDispatcherRule.testDispatcher, ensureAccess = { access.await() })
         val collector = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
         runCurrent()
 
@@ -158,12 +160,29 @@ class AppFilesViewModelTest {
         assertNull(viewModel.uiState.value.fileAccessResult)
     }
 
+    @Test
+    fun givenHistoryAtTheDaemonsLimit_whenFileDetailsShown_thenMarkedPartial() = runTest {
+        val path = "$FOLDER/read.txt"
+        fun details(accesses: Int): FileDetails {
+            val history = List(accesses) { AccessPeriod(Action.READ, viaProvider = false, allowed = 1, denied = 0, time = 5000L - it) }
+            val viewModel = viewModel(emptyList(), mainDispatcherRule.testDispatcher, history = history)
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+            viewModel.showFileDetails(path)
+            runCurrent()
+            return assertNotNull(viewModel.uiState.value.fileDetails)
+        }
+
+        assertTrue(details(AccessRepository.HISTORY_LIMIT).partial)
+        assertFalse(details(AccessRepository.HISTORY_LIMIT - 1).partial)
+    }
+
     private fun viewModel(
         accesses: List<Access>,
         worker: CoroutineDispatcher,
+        history: List<AccessPeriod> = emptyList(),
         ensureAccess: suspend () -> Unit = {},
     ) = AppFilesViewModel(
-        accessRepository = TestAccessRepository(accesses = accesses),
+        accessRepository = TestAccessRepository(accesses = accesses, history = history),
         appInfoRepository = TestAppInfoRepository(),
         fileAccessRepository = TestFileAccessRepository(ensureAccess),
         savedState = SavedStateHandle(),
