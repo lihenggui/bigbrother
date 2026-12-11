@@ -79,6 +79,21 @@ struct Cli {
     command: Command,
 }
 
+#[derive(clap::Args)]
+struct HistoryArgs {
+    #[arg(long)]
+    uid: u32,
+    /// The path exactly as recorded (repeat for several).
+    #[arg(long, required = true)]
+    path: Vec<String>,
+    /// Restrict history to isolated processes (true) or the app itself (false).
+    #[arg(long, action = clap::ArgAction::Set)]
+    isolated: Option<bool>,
+    /// Only the last N hours (default: everything).
+    #[arg(long)]
+    hours: Option<u32>,
+}
+
 #[derive(Subcommand)]
 enum Command {
     /// Trace and record until interrupted. Requires root.
@@ -131,19 +146,7 @@ enum Command {
         offset: u32,
     },
     /// Each time one app touched one path, most recent first.
-    History {
-        #[arg(long)]
-        uid: u32,
-        /// The path exactly as recorded (repeat for several).
-        #[arg(long, required = true)]
-        path: Vec<String>,
-        /// Restrict history to isolated processes (true) or the app itself (false).
-        #[arg(long, action = clap::ArgAction::Set)]
-        isolated: Option<bool>,
-        /// Only the last N hours (default: everything).
-        #[arg(long)]
-        hours: Option<u32>,
-    },
+    History(HistoryArgs),
     /// Each app's activity per hour and kind, most recent first, a page at a time.
     Timeline {
         /// Only the last N hours (default: everything).
@@ -664,17 +667,7 @@ fn main() -> anyhow::Result<()> {
             before.unwrap_or_else(|| now() + 1),
             limit,
         )?),
-        Command::History {
-            uid,
-            path,
-            hours,
-            isolated,
-        } => print_json(&store::Reader::open(&cli.db)?.history_of(
-            uid,
-            &path,
-            since(hours),
-            isolated,
-        )?),
+        Command::History(args) => print_history(&cli.db, args),
         Command::Sensors { uid, hours } => {
             print_json(&store::Reader::open(&cli.db)?.sensor_sessions(uid, since(hours))?)
         }
@@ -693,6 +686,11 @@ fn main() -> anyhow::Result<()> {
         Command::SandboxDetachCovers => sandbox::resolver::detach_recording_covers(&cli.db),
         Command::SandboxRemoveNetwork => sandbox::remove_network(&cli.db),
     }
+}
+
+fn print_history(db: &Path, args: HistoryArgs) -> anyhow::Result<()> {
+    let reader = store::Reader::open(db)?;
+    print_json(&reader.history_of(args.uid, &args.path, since(args.hours), args.isolated)?)
 }
 
 fn print_stats(db: &Path) -> anyhow::Result<()> {
