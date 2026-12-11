@@ -231,7 +231,7 @@
         <item quantity="other">接続先</item>
     </plurals>
     <plurals name="jail_net_facts">
-        <item quantity="other">接続%1$s回・受信%2$s・送信%3$s</item>
+        <item quantity="other">接続%1$s回・送信%3$s・受信%2$s</item>
     </plurals>
     <plurals name="jail_net_facts_counts">
         <item quantity="other">接続%1$s回・拒否%2$s回</item>

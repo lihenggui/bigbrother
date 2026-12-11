@@ -258,9 +258,9 @@
         <item quantity="other">destinos</item>
     </plurals>
     <plurals name="jail_net_facts">
-        <item quantity="one">%1$s conexão · %2$s recebidos · %3$s enviados</item>
-        <item quantity="many">%1$s conexões · %2$s recebidos · %3$s enviados</item>
-        <item quantity="other">%1$s conexões · %2$s recebidos · %3$s enviados</item>
+        <item quantity="one">%1$s conexão · %3$s enviados · %2$s recebidos</item>
+        <item quantity="many">%1$s conexões · %3$s enviados · %2$s recebidos</item>
+        <item quantity="other">%1$s conexões · %3$s enviados · %2$s recebidos</item>
     </plurals>
     <plurals name="jail_net_facts_counts">
         <item quantity="one">%1$s conexão · %2$s recusadas</item>

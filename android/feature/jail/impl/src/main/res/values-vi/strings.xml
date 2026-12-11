@@ -231,7 +231,7 @@
         <item quantity="other">đích đến</item>
     </plurals>
     <plurals name="jail_net_facts">
-        <item quantity="other">%1$s kết nối · đã nhận %2$s · đã gửi %3$s</item>
+        <item quantity="other">%1$s kết nối · đã gửi %3$s · đã nhận %2$s</item>
     </plurals>
     <plurals name="jail_net_facts_counts">
         <item quantity="other">%1$s kết nối · từ chối %2$s</item>
