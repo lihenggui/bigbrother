@@ -44,7 +44,7 @@
         <item quantity="other">%d apps only looked for files</item>
     </plurals>
     <!-- Under the group of apps that only looked for files: what looking means. -->
-    <string name="looked_only_note">Listed folders, checked whether files exist or watched them, without reading their contents.</string>
+    <string name="looked_only_note">Listed folders, checked whether files exist, watched them or were refused when opening them, without reading their contents.</string>
 
     <!-- Recording status, shown only when something needs attention. -->
     <!-- Security: Recording was set up but is currently stopped. -->
