@@ -64,7 +64,8 @@
     <string name="jail_records">접근 기록</string>
     <string name="jail_section_items">격리 항목</string>
     <string name="jail_items_summary">켜진 항목은 빈 데이터, 가상 데이터 또는 격리 저장공간을 제공합니다. 꺼진 항목은 시스템 동작을 따릅니다.</string>
-    <string name="jail_reset">전역 설정 사용</string>
+    <string name="jail_reset">모두 전역 설정으로 재설정</string>
+    <string name="jail_reset_item">전역 설정으로 재설정(%1$s)</string>
     <plurals name="jail_more_items">
         <item quantity="other">앱이 요구하지 않는 추가 항목 %d개</item>
     </plurals>
@@ -101,9 +102,9 @@
     <string name="jail_preset_title">기본 프리셋</string>
     <string name="jail_preset_balanced">균형</string>
     <string name="jail_preset_strict">엄격</string>
-    <string name="jail_preset_balanced_summary">카메라, 마이크, 위치는 사용 중에만, 미디어는 선택한 사진 및 동영상, 아래의 나머지 항목은 격리로 설정합니다. 네트워크 접근은 변경되지 않습니다.</string>
-    <string name="jail_preset_balanced_summary_legacy">카메라, 마이크, 위치는 사용 중에만, 아래의 나머지 항목은 격리로 설정합니다. 네트워크 접근은 변경되지 않습니다.</string>
-    <string name="jail_preset_strict_summary">아래의 모든 격리 항목을 가장 엄격한 기본값으로 설정합니다. 네트워크 접근은 변경되지 않습니다.</string>
+    <string name="jail_preset_balanced_summary">카메라, 마이크, 위치는 사용 중에만, 미디어는 선택한 사진 및 동영상, 아래의 나머지 항목은 격리로 설정합니다. 네트워크 차단 설정은 변경되지 않습니다.</string>
+    <string name="jail_preset_balanced_summary_legacy">카메라, 마이크, 위치는 사용 중에만, 아래의 나머지 항목은 격리로 설정합니다. 네트워크 차단 설정은 변경되지 않습니다.</string>
+    <string name="jail_preset_strict_summary">아래의 모든 격리 항목을 가장 엄격한 기본값으로 설정합니다. 네트워크 차단 설정은 변경되지 않습니다.</string>
     <string name="jail_preset_custom_summary">사용자 지정 조합입니다. 프리셋을 선택하면 아래 항목을 한 번에 재설정합니다.</string>
     <string name="jail_group_files">파일</string>
     <string name="jail_group_personal">개인 데이터</string>
@@ -192,22 +193,18 @@
     <string name="jail_mode_selected_photos_detail">격리된 저장소를 유지하면서 Android 권한 선택기에서 직접 선택한 사진과 동영상은 읽을 수 있습니다.</string>
     <string name="jail_mode_selected_photos_unsupported">선택한 사진 기능은 Android 14 이상이 필요합니다. 저장소는 계속 격리됩니다</string>
     <string name="jail_mode_off">실제 데이터</string>
-    <string name="jail_mode_off_detail">앱은 시스템이 제공하는 것을 얻습니다.</string>
-    <string name="jail_mode_global">전역 설정 사용</string>
-    <string name="jail_mode_global_detail">현재: %1$s</string>
     <string name="jail_list_separator">", "</string>
     <string name="jail_select">격리된 앱 또는 전역 설정을 선택하세요</string>
 
     <string name="jail_summary_no_network">네트워크 없음</string>
+    <string name="jail_network_allowed">네트워크 허용</string>
     <string name="jail_summary_recording">연결 기록 중</string>
     <string name="jail_summary_separator">" · "</string>
 
     <string name="jail_section_network">네트워크</string>
-    <string name="jail_network_access">네트워크 접속</string>
-    <string name="jail_network_allowed">허용됨</string>
-    <string name="jail_network_allowed_detail">시스템이 허용하는 대로 연결됩니다.</string>
-    <string name="jail_network_blocked">네트워크 없음</string>
-    <string name="jail_network_blocked_detail">연결 및 이름 조회가 즉시 실패합니다. 기기 내부 연결은 계속 작동합니다. 앱은 재시작되지 않습니다.</string>
+    <string name="jail_network_block">네트워크 차단</string>
+    <string name="jail_network_allowed_detail">시스템이 허용하는 대로 연결됩니다</string>
+    <string name="jail_network_blocked_detail">연결 및 이름 조회가 즉시 실패합니다</string>
     <string name="jail_network_record">연결 기록</string>
     <string name="jail_network_record_summary">연결되는 도메인, 주소 및 포트 30일 동안 보관됨</string>
     <string name="jail_network_recording_since">%1$s 이후 기록</string>
@@ -223,7 +220,8 @@
     <string name="jail_network_no_permission">앱이 네트워크 액세스를 요청하지 않습니다</string>
     <string name="jail_not_in_effect_packet_filter">네트워크 필터링을 사용할 수 없습니다</string>
     <string name="jail_not_in_effect_resolver">일부 적용 중: 이름 조회는 차단되지 않음</string>
-    <string name="jail_network_global_note">자체 설정이 없는 격리된 앱의 경우. 네트워크가 없으면 연결이 즉시 실패합니다. 앱이 다시 시작되지 않습니다.</string>
+    <string name="jail_network_global_note">자체 설정이 없는 격리된 앱의 경우. 기기 내부 연결은 계속 작동하며 앱은 다시 시작되지 않습니다.</string>
+    <string name="jail_network_note">기기 내부 연결은 계속 작동하며 앱은 다시 시작되지 않습니다.</string>
 
     <string name="jail_net_subtitle_recording">%1$s · 기록 중</string>
     <string name="jail_net_subtitle_stopped">%1$s · 기록 안 함</string>

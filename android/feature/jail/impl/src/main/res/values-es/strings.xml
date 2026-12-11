@@ -72,7 +72,8 @@
     <string name="jail_records">Registros</string>
     <string name="jail_section_items">Aislamiento</string>
     <string name="jail_items_summary">Las opciones activadas proporcionan datos vacíos o virtuales, o almacenamiento aislado. Las desactivadas siguen las reglas del sistema.</string>
-    <string name="jail_reset">Usar ajustes globales</string>
+    <string name="jail_reset">Restablecer todo a los ajustes globales</string>
+    <string name="jail_reset_item">Restablecer al ajuste global (%1$s)</string>
     <plurals name="jail_more_items">
         <item quantity="one">%d elemento más que la aplicación no solicita</item>
         <item quantity="many">%d elementos más que la aplicación no solicita</item>
@@ -111,9 +112,9 @@
     <string name="jail_preset_title">Ajuste predeterminado</string>
     <string name="jail_preset_balanced">Equilibrado</string>
     <string name="jail_preset_strict">Estricto</string>
-    <string name="jail_preset_balanced_summary">Configura cámara, micrófono y ubicación solo en uso, multimedia en fotos y videos seleccionados y el resto de elementos de abajo como aislados. El acceso a la red no cambia.</string>
-    <string name="jail_preset_balanced_summary_legacy">Configura cámara, micrófono y ubicación solo en uso y el resto de elementos de abajo como aislados. El acceso a la red no cambia.</string>
-    <string name="jail_preset_strict_summary">Configura todos los elementos de abajo con su valor predeterminado más estricto. El acceso a la red no cambia.</string>
+    <string name="jail_preset_balanced_summary">Configura cámara, micrófono y ubicación solo en uso, multimedia en fotos y videos seleccionados y el resto de elementos de abajo como aislados. «Bloquear red» no cambia.</string>
+    <string name="jail_preset_balanced_summary_legacy">Configura cámara, micrófono y ubicación solo en uso y el resto de elementos de abajo como aislados. «Bloquear red» no cambia.</string>
+    <string name="jail_preset_strict_summary">Configura todos los elementos de abajo con su valor predeterminado más estricto. «Bloquear red» no cambia.</string>
     <string name="jail_preset_custom_summary">Selección personalizada. Elige un ajuste preestablecido para restablecer todos los elementos de abajo.</string>
     <string name="jail_group_files">Archivos</string>
     <string name="jail_group_personal">Datos personales</string>
@@ -212,22 +213,18 @@
     <string name="jail_mode_selected_photos_detail">Almacenamiento aislado; las fotos y los videos elegidos en el selector de permisos de Android siguen siendo legibles.</string>
     <string name="jail_mode_selected_photos_unsupported">Las fotos seleccionadas requieren Android 14+; el almacenamiento sigue aislado</string>
     <string name="jail_mode_off">Datos reales</string>
-    <string name="jail_mode_off_detail">La aplicación obtiene lo que le da el sistema.</string>
-    <string name="jail_mode_global">Usar ajuste global</string>
-    <string name="jail_mode_global_detail">Ahora: %1$s</string>
     <string name="jail_list_separator">", "</string>
     <string name="jail_select">Seleccione una aplicación aislada o la configuración global</string>
 
     <string name="jail_summary_no_network">Sin red</string>
+    <string name="jail_network_allowed">Red permitida</string>
     <string name="jail_summary_recording">Registrando conexiones</string>
     <string name="jail_summary_separator">" · "</string>
 
     <string name="jail_section_network">Red</string>
-    <string name="jail_network_access">Acceso a la red</string>
-    <string name="jail_network_allowed">Permitido</string>
-    <string name="jail_network_allowed_detail">Se conecta según lo permite el sistema.</string>
-    <string name="jail_network_blocked">Sin red</string>
-    <string name="jail_network_blocked_detail">Las conexiones y las consultas de nombres fallan de inmediato. Las conexiones dentro del dispositivo siguen funcionando. La aplicación no se reinicia.</string>
+    <string name="jail_network_block">Bloquear red</string>
+    <string name="jail_network_allowed_detail">Se conecta según lo permite el sistema</string>
+    <string name="jail_network_blocked_detail">Las conexiones y las consultas de nombres fallan de inmediato</string>
     <string name="jail_network_record">Registrar conexiones</string>
     <string name="jail_network_record_summary">Dominios, direcciones y puertos a los que se conecta; mantenido durante 30 días</string>
     <string name="jail_network_recording_since">Registrando desde %1$s</string>
@@ -247,7 +244,8 @@
     <string name="jail_network_no_permission">La aplicación no solicita acceso a la red</string>
     <string name="jail_not_in_effect_packet_filter">Filtrado de red no disponible</string>
     <string name="jail_not_in_effect_resolver">En vigor parcialmente: las consultas de nombres no se bloquean</string>
-    <string name="jail_network_global_note">Para aplicaciones aisladas sin configuración propia. Sin red, las conexiones fallan de inmediato; las aplicaciones no se reinician.</string>
+    <string name="jail_network_global_note">Para aplicaciones aisladas sin configuración propia. Las conexiones dentro del dispositivo siguen funcionando; las aplicaciones no se reinician.</string>
+    <string name="jail_network_note">Las conexiones dentro del dispositivo siguen funcionando; la aplicación no se reinicia.</string>
 
     <string name="jail_net_subtitle_recording">%1$s · Registrando</string>
     <string name="jail_net_subtitle_stopped">%1$s · Sin registrar</string>

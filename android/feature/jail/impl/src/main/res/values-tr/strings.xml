@@ -68,7 +68,8 @@
     <string name="jail_records">Erişim kayıtları</string>
     <string name="jail_section_items">Yalıtım</string>
     <string name="jail_items_summary">Açık öğeler boş veya sanal veri ya da yalıtılmış depolama alanı sağlar. Kapalı öğeler sistem kurallarına uyar.</string>
-    <string name="jail_reset">Genel ayarları kullan</string>
+    <string name="jail_reset">Tümünü genel ayarlara sıfırla</string>
+    <string name="jail_reset_item">Genel ayara sıfırla (%1$s)</string>
     <plurals name="jail_more_items">
         <item quantity="one">Uygulamanın istemediği %d öğe daha</item>
         <item quantity="other">Uygulamanın istemediği %d öğe daha</item>
@@ -106,9 +107,9 @@
     <string name="jail_preset_title">Varsayılan profil</string>
     <string name="jail_preset_balanced">Dengeli</string>
     <string name="jail_preset_strict">Sıkı</string>
-    <string name="jail_preset_balanced_summary">Kamera, mikrofon ve konumu yalnızca kullanım sırasında, medyayı seçilen fotoğraflar ve videolar, aşağıdaki diğer öğeleri ise yalıtılmış olarak ayarlar. Ağ erişimi değişmez.</string>
-    <string name="jail_preset_balanced_summary_legacy">Kamera, mikrofon ve konumu yalnızca kullanım sırasında, aşağıdaki diğer öğeleri ise yalıtılmış olarak ayarlar. Ağ erişimi değişmez.</string>
-    <string name="jail_preset_strict_summary">Aşağıdaki tüm yalıtım öğelerini en sıkı varsayılana ayarlar. Ağ erişimi değişmez.</string>
+    <string name="jail_preset_balanced_summary">Kamera, mikrofon ve konumu yalnızca kullanım sırasında, medyayı seçilen fotoğraflar ve videolar, aşağıdaki diğer öğeleri ise yalıtılmış olarak ayarlar. Ağı engelle ayarı değişmez.</string>
+    <string name="jail_preset_balanced_summary_legacy">Kamera, mikrofon ve konumu yalnızca kullanım sırasında, aşağıdaki diğer öğeleri ise yalıtılmış olarak ayarlar. Ağı engelle ayarı değişmez.</string>
+    <string name="jail_preset_strict_summary">Aşağıdaki tüm yalıtım öğelerini en sıkı varsayılana ayarlar. Ağı engelle ayarı değişmez.</string>
     <string name="jail_preset_custom_summary">Özel seçim. Aşağıdaki tüm öğeleri sıfırlamak için bir profil seçin.</string>
     <string name="jail_group_files">Dosyalar</string>
     <string name="jail_group_personal">Kişisel veriler</string>
@@ -202,22 +203,18 @@
     <string name="jail_mode_selected_photos_detail">Yalıtılmış depolama; Android izin seçicisinde seçilen fotoğraflar ve videolar okunabilir kalır.</string>
     <string name="jail_mode_selected_photos_unsupported">Seçilen fotoğraflar için Android 14+ gerekir; depolama yalıtılmış kalır</string>
     <string name="jail_mode_off">Gerçek veriler</string>
-    <string name="jail_mode_off_detail">Uygulama, sistemin ona verdiğini alır.</string>
-    <string name="jail_mode_global">Genel ayarı kullan</string>
-    <string name="jail_mode_global_detail">Şimdi: %1$s</string>
     <string name="jail_list_separator">", "</string>
     <string name="jail_select">Yalıtılmış bir uygulamayı veya genel ayarları seçin</string>
 
     <string name="jail_summary_no_network">Ağ yok</string>
+    <string name="jail_network_allowed">Ağa izin verildi</string>
     <string name="jail_summary_recording">Bağlantılar kaydediliyor</string>
     <string name="jail_summary_separator">" · "</string>
 
     <string name="jail_section_network">Ağ</string>
-    <string name="jail_network_access">Ağ erişimi</string>
-    <string name="jail_network_allowed">İzin verildi</string>
-    <string name="jail_network_allowed_detail">Sistemin izin verdiği ölçüde bağlanır.</string>
-    <string name="jail_network_blocked">Ağ yok</string>
-    <string name="jail_network_blocked_detail">Bağlantılar ve ad çözümleme sorguları hemen başarısız olur. Cihaz içindeki bağlantılar çalışmaya devam eder. Uygulama yeniden başlatılmaz.</string>
+    <string name="jail_network_block">Ağı engelle</string>
+    <string name="jail_network_allowed_detail">Sistemin izin verdiği ölçüde bağlanır</string>
+    <string name="jail_network_blocked_detail">Bağlantılar ve ad çözümleme sorguları hemen başarısız olur</string>
     <string name="jail_network_record">Bağlantıları kaydet</string>
     <string name="jail_network_record_summary">Bağlandığı domainler, adresler ve portlar; 30 gün boyunca saklandı</string>
     <string name="jail_network_recording_since">Kayıt başlangıcı: %1$s</string>
@@ -235,7 +232,8 @@
     <string name="jail_network_no_permission">Uygulama ağ erişimi istemiyor</string>
     <string name="jail_not_in_effect_packet_filter">Ağ filtreleme kullanılamıyor</string>
     <string name="jail_not_in_effect_resolver">Kısmen etkin: ad çözümleme engellenmiyor</string>
-    <string name="jail_network_global_note">Kendi ayarları olmayan yalıtılmış uygulamalar için. Ağ olmadığında bağlantılar hemen başarısız olur; uygulamalar yeniden başlatılmaz.</string>
+    <string name="jail_network_global_note">Kendi ayarları olmayan yalıtılmış uygulamalar için. Cihaz içindeki bağlantılar çalışmaya devam eder; uygulamalar yeniden başlatılmaz.</string>
+    <string name="jail_network_note">Cihaz içindeki bağlantılar çalışmaya devam eder; uygulama yeniden başlatılmaz.</string>
 
     <string name="jail_net_subtitle_recording">%1$s · Kayıt sürüyor</string>
     <string name="jail_net_subtitle_stopped">%1$s · Kayıt yapılmıyor</string>

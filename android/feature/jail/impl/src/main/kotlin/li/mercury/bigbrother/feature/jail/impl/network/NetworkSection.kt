@@ -51,28 +51,17 @@ import li.mercury.bigbrother.feature.jail.impl.ItemRow
 import li.mercury.bigbrother.feature.jail.impl.LinkRow
 import li.mercury.bigbrother.feature.jail.impl.R
 
-/**
- * The daemon's mode of the network for access [allowed]. The daemon has the
- * network on when the app is kept from it; the screens say whether access
- * is allowed. This and [allowsNetwork] are the only places that turn one
- * into the other.
- */
-internal fun networkMode(allowed: Boolean): SandboxMode = if (allowed) SandboxMode.OFF else SandboxMode.ON
-
-/** Whether this mode of the network lets the app connect. */
-internal val SandboxMode.allowsNetwork: Boolean get() = !isOn
-
 /** What the network section of an app's page can do. */
 internal class NetworkSectionActions(
     val onExpandedChange: (Boolean) -> Unit = {},
-    val onSetAllowed: (Boolean) -> Unit = {},
+    val onSetBlocked: (Boolean) -> Unit = {},
     val onChoose: (SandboxMode?) -> Unit = {},
     val onSetRecording: (Boolean) -> Unit = {},
     val onOpenActivity: () -> Unit = {},
 )
 
 /**
- * The network section of an app's page: whether it may connect, whether
+ * The network section of an app's page: whether it is blocked, whether
  * its connections are recorded, and, while they are or once something is
  * recorded or blocked, the way to its network activity. An app that does
  * not ask for network access gets a line saying so instead.
@@ -82,7 +71,7 @@ internal class NetworkSectionActions(
  */
 internal fun LazyListScope.networkSection(
     app: SandboxedApp,
-    globalMode: SandboxMode,
+    resetTo: SandboxMode?,
     requested: Set<String>?,
     destinations: Int?,
     destinationsFailure: LoadFailure?,
@@ -100,21 +89,18 @@ internal fun LazyListScope.networkSection(
     val recordingUnmet = app.unmet[SandboxItem.NETWORK_RECORD].orEmpty()
     val blocked = app.networkRules - app.nameRulesNotInEffect
     item(key = SandboxItem.NETWORK.id, contentType = "network-control") {
-        val mode = app.modeOf(SandboxItem.NETWORK)
         ItemRow(
             item = SandboxItem.NETWORK,
-            mode = mode,
-            choice = app.settings[SandboxItem.NETWORK],
-            globalMode = globalMode,
+            mode = app.modeOf(SandboxItem.NETWORK),
+            resetTo = resetTo,
             unmet = app.unmet[SandboxItem.NETWORK].orEmpty(),
             expanded = expanded,
             onExpandedChange = actions.onExpandedChange,
-            onCheckedChange = actions.onSetAllowed,
+            onCheckedChange = actions.onSetBlocked,
             onChoose = actions.onChoose,
             index = 0,
             count = count,
             modifier = Modifier.animatedRow(this, MaterialTheme.motionScheme),
-            checked = mode.allowsNetwork,
         )
     }
     item(key = SandboxItem.NETWORK_RECORD.id, contentType = "network-control") {
@@ -152,33 +138,30 @@ internal fun LazyListScope.networkSection(
             )
         }
     }
+    item(key = "network_note", contentType = "note") { Note(stringResource(R.string.jail_network_note), Modifier.animatedRow(this, MaterialTheme.motionScheme).padding(top = 8.dp)) }
 }
 
-/** The network section of the global settings: access for apps without their own setting. */
+/** The network section of the global settings: whether apps without their own setting are blocked. */
 internal fun LazyListScope.globalNetworkSection(
     mode: SandboxMode,
     unmet: Set<SandboxPart>,
-    expanded: Boolean,
-    onExpandedChange: (Boolean) -> Unit,
-    onSetAllowed: (Boolean) -> Unit,
-    onChoose: (SandboxMode) -> Unit,
+    onSetBlocked: (Boolean) -> Unit,
 ) {
     item(key = "network_header", contentType = "section") { SectionHeader(stringResource(R.string.jail_section_network), Modifier.animatedRow(this, MaterialTheme.motionScheme)) }
     item(key = SandboxItem.NETWORK.id, contentType = "network-control") {
         ItemRow(
             item = SandboxItem.NETWORK,
             mode = mode,
-            choice = mode,
-            globalMode = null,
+            resetTo = null,
             unmet = unmet,
-            expanded = expanded,
-            onExpandedChange = onExpandedChange,
-            onCheckedChange = onSetAllowed,
-            onChoose = { chosen -> if (chosen != null) onChoose(chosen) },
+            expanded = false,
+            // With no way back to offer and one way to be on, the row does not open.
+            onExpandedChange = {},
+            onCheckedChange = onSetBlocked,
+            onChoose = {},
             index = 0,
             count = 1,
             modifier = Modifier.animatedRow(this, MaterialTheme.motionScheme),
-            checked = mode.allowsNetwork,
         )
     }
     item(key = "network_note", contentType = "note") { Note(stringResource(R.string.jail_network_global_note), Modifier.animatedRow(this, MaterialTheme.motionScheme).padding(top = 8.dp)) }

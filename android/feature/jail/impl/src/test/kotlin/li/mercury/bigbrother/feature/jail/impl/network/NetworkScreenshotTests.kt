@@ -118,9 +118,9 @@ class NetworkScreenshotTests {
     }
 
     @Test
-    fun givenAppKeptFromNetwork_whenPageShown_thenSwitchOffWithChoicesOpen() {
+    fun givenAppKeptFromNetwork_whenPageShown_thenBlockNetworkSwitchOn() {
         capture("JailAppNoNetwork", "phone_whole", WHOLE_PAGE) {
-            App(DemoApp.FLASHLIGHT, settings = mapOf(SandboxItem.NETWORK to SandboxMode.ON), rules = 0, recordingSince = null, expanded = SandboxItem.NETWORK)
+            App(DemoApp.FLASHLIGHT, settings = mapOf(SandboxItem.NETWORK to SandboxMode.ON), rules = 0, recordingSince = null)
         }
     }
 
@@ -177,7 +177,6 @@ class NetworkScreenshotTests {
                 onSetAutoIsolate = {},
                 onReleaseAll = {},
                 onErrorDismiss = {},
-                onAllowNetwork = {},
             )
         }
     }
@@ -514,7 +513,6 @@ class NetworkScreenshotTests {
             onChoose = { _, _ -> },
             onReset = {},
             onErrorDismiss = {},
-            onAllowNetwork = {},
             onSetRecording = {},
             onOpenNetwork = { _, _ -> },
             initiallyExpanded = expanded,

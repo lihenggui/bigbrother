@@ -64,7 +64,8 @@
     <string name="jail_records">Nhật ký truy cập</string>
     <string name="jail_section_items">Cách ly</string>
     <string name="jail_items_summary">Các mục đang bật cung cấp dữ liệu trống, dữ liệu ảo hoặc bộ nhớ cách ly. Các mục đã tắt tuân theo quy tắc của hệ thống.</string>
-    <string name="jail_reset">Sử dụng cài đặt chung</string>
+    <string name="jail_reset">Đặt lại tất cả về cài đặt chung</string>
+    <string name="jail_reset_item">Đặt lại về cài đặt chung (%1$s)</string>
     <plurals name="jail_more_items">
         <item quantity="other">%d mục nữa ứng dụng không yêu cầu</item>
     </plurals>
@@ -101,9 +102,9 @@
     <string name="jail_preset_title">Chế độ mặc định</string>
     <string name="jail_preset_balanced">Cân bằng</string>
     <string name="jail_preset_strict">Nghiêm ngặt</string>
-    <string name="jail_preset_balanced_summary">Đặt máy ảnh, micrô và vị trí ở mức chỉ khi đang dùng, phương tiện ở ảnh và video đã chọn, và các mục khác bên dưới ở mức cách ly. Quyền truy cập mạng giữ nguyên.</string>
-    <string name="jail_preset_balanced_summary_legacy">Đặt máy ảnh, micrô và vị trí ở mức chỉ khi đang dùng, và các mục khác bên dưới ở mức cách ly. Quyền truy cập mạng giữ nguyên.</string>
-    <string name="jail_preset_strict_summary">Đặt mọi mục bên dưới về mức mặc định nghiêm ngặt nhất. Quyền truy cập mạng giữ nguyên.</string>
+    <string name="jail_preset_balanced_summary">Đặt máy ảnh, micrô và vị trí ở mức chỉ khi đang dùng, phương tiện ở ảnh và video đã chọn, và các mục khác bên dưới ở mức cách ly. Chặn mạng giữ nguyên.</string>
+    <string name="jail_preset_balanced_summary_legacy">Đặt máy ảnh, micrô và vị trí ở mức chỉ khi đang dùng, và các mục khác bên dưới ở mức cách ly. Chặn mạng giữ nguyên.</string>
+    <string name="jail_preset_strict_summary">Đặt mọi mục bên dưới về mức mặc định nghiêm ngặt nhất. Chặn mạng giữ nguyên.</string>
     <string name="jail_preset_custom_summary">Tùy chỉnh riêng. Chọn một chế độ để đặt lại toàn bộ các mục bên dưới.</string>
     <string name="jail_group_files">Tệp</string>
     <string name="jail_group_personal">Dữ liệu cá nhân</string>
@@ -192,22 +193,18 @@
     <string name="jail_mode_selected_photos_detail">Bộ nhớ cách ly; ảnh và video do bạn chọn trong trình chọn quyền của Android vẫn có thể đọc được.</string>
     <string name="jail_mode_selected_photos_unsupported">Ảnh đã chọn yêu cầu Android 14+; bộ nhớ vẫn được cách ly</string>
     <string name="jail_mode_off">Dữ liệu thực</string>
-    <string name="jail_mode_off_detail">Ứng dụng nhận được những gì hệ thống cung cấp cho nó.</string>
-    <string name="jail_mode_global">Sử dụng cài đặt chung</string>
-    <string name="jail_mode_global_detail">Bây giờ: %1$s</string>
     <string name="jail_list_separator">", "</string>
     <string name="jail_select">Chọn một ứng dụng bị cách ly hoặc cài đặt chung</string>
 
     <string name="jail_summary_no_network">Không có mạng</string>
+    <string name="jail_network_allowed">Cho phép mạng</string>
     <string name="jail_summary_recording">Đang ghi nhật ký kết nối</string>
     <string name="jail_summary_separator">" · "</string>
 
     <string name="jail_section_network">Mạng</string>
-    <string name="jail_network_access">Truy cập mạng</string>
-    <string name="jail_network_allowed">Được phép</string>
-    <string name="jail_network_allowed_detail">Kết nối khi hệ thống cho phép.</string>
-    <string name="jail_network_blocked">Không có mạng</string>
-    <string name="jail_network_blocked_detail">Các kết nối và truy vấn tên thất bại ngay. Kết nối nội bộ trên thiết bị vẫn hoạt động. Ứng dụng không khởi động lại.</string>
+    <string name="jail_network_block">Chặn mạng</string>
+    <string name="jail_network_allowed_detail">Kết nối khi hệ thống cho phép</string>
+    <string name="jail_network_blocked_detail">Các kết nối và truy vấn tên thất bại ngay</string>
     <string name="jail_network_record">Ghi lại kết nối</string>
     <string name="jail_network_record_summary">Tên miền, địa chỉ và cổng mà nó kết nối tới; giữ trong 30 ngày</string>
     <string name="jail_network_recording_since">Ghi nhật ký từ %1$s</string>
@@ -223,7 +220,8 @@
     <string name="jail_network_no_permission">Ứng dụng không yêu cầu quyền truy cập mạng</string>
     <string name="jail_not_in_effect_packet_filter">Lọc mạng không khả dụng</string>
     <string name="jail_not_in_effect_resolver">Có hiệu lực một phần: truy vấn tên miền không bị chặn</string>
-    <string name="jail_network_global_note">Dành cho các ứng dụng bị cách ly không có cài đặt riêng. Không có mạng, kết nối sẽ thất bại ngay lập tức; ứng dụng không được khởi động lại.</string>
+    <string name="jail_network_global_note">Dành cho các ứng dụng bị cách ly không có cài đặt riêng. Kết nối nội bộ trên thiết bị vẫn hoạt động; ứng dụng không được khởi động lại.</string>
+    <string name="jail_network_note">Kết nối nội bộ trên thiết bị vẫn hoạt động; ứng dụng không khởi động lại.</string>
 
     <string name="jail_net_subtitle_recording">%1$s · Đang ghi nhật ký</string>
     <string name="jail_net_subtitle_stopped">%1$s · Không ghi nhật ký</string>

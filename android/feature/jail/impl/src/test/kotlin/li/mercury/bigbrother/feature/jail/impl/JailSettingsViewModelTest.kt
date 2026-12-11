@@ -126,6 +126,17 @@ class JailSettingsViewModelTest {
     }
 
     @Test
+    fun givenNetworkAllowed_whenBlockNetworkSwitchedOn_thenGlobalNetworkIsBlocked() = runTest {
+        val viewModel = viewModel()
+
+        viewModel.setOn(SandboxItem.NETWORK, on = true)
+        assertEquals(SandboxMode.ON, viewModel.uiState.value.global?.get(SandboxItem.NETWORK))
+
+        viewModel.setOn(SandboxItem.NETWORK, on = false)
+        assertEquals(SandboxMode.OFF, viewModel.uiState.value.global?.get(SandboxItem.NETWORK))
+    }
+
+    @Test
     fun givenStrictDefaults_whenBalancedPresetApplied_thenSendsFullPresetMapAndLeavesNetworkAlone() = runTest {
         sandboxRepository.setGlobal(mapOf(SandboxItem.NETWORK to SandboxMode.ON))
         sandboxRepository.setGlobalCalls.clear()
@@ -202,7 +213,7 @@ class JailSettingsViewModelTest {
         assertEquals(PendingPreset.Selected(GlobalPreset.STRICT), viewModel.uiState.value.pendingPreset)
 
         // Unrelated network edits keep the pending preset selected.
-        viewModel.setNetworkAllowed(allowed = false)
+        viewModel.setOn(SandboxItem.NETWORK, on = true)
         assertEquals(PendingPreset.Selected(GlobalPreset.STRICT), viewModel.uiState.value.pendingPreset)
 
         // Queuing a manual edit to a preset item switches the pending card state to Custom so the saved preset stays re-selectable.
