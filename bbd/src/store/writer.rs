@@ -102,6 +102,7 @@ pub struct Writer {
     screen: screen::Pending,
     /// What sandboxed apps connected to, not yet written (see `net`).
     pub(super) net: std::cell::RefCell<net::Pending>,
+    pub(super) net_cutoffs: std::cell::RefCell<HashMap<u32, i64>>,
     pub(super) net_deletes: std::cell::RefCell<HashMap<u32, Option<i64>>>,
     /// The counters last written.
     written: Option<Counters>,
@@ -148,6 +149,7 @@ impl Writer {
             screen: screen::Pending::default(),
             net: std::cell::RefCell::new(HashMap::new()),
             net_deletes: Default::default(),
+            net_cutoffs: Default::default(),
             written: None,
         })
     }
@@ -326,6 +328,7 @@ impl Writer {
             || !self.sessions.is_empty()
             || !self.screen.is_empty()
             || !self.net.borrow().is_empty()
+            || !self.net_deletes.borrow().is_empty()
     }
 
     /// Write buffered rows, with the counters, in one transaction. Without
@@ -856,11 +859,8 @@ mod tests {
         writer.net_record(excess.clone(), seen, 4);
         assert_eq!(writer.net.get_mut().len(), 1);
         assert_eq!(writer.dropped, 1);
-        writer.net_record(existing.clone(), seen, 2);
-        assert_eq!(
-            writer.net.get_mut()[&existing],
-            vec![(2, net::NetSeen { conn: 2, ..seen })]
-        );
+        writer.net_record(existing.clone(), seen, 5);
+        assert_eq!(writer.net.get_mut()[&existing], vec![(2, seen), (5, seen)]);
         assert_eq!(writer.dropped, 1);
         writer.net_clear(existing.uid, None).unwrap();
         assert_eq!(writer.buffered_bytes.get(), 0);

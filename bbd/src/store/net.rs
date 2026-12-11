@@ -83,11 +83,21 @@ pub enum RuleChange {
 /// Keep seconds separate until flush, then write one aggregate per key.
 pub type Pending = HashMap<NetKey, Vec<(i64, NetSeen)>>;
 
+/// UID and inclusive cutoff. Retirement removes even future-dated rows.
+pub type Clear = (u32, Option<i64>);
+
+// Prepay a second observation so an existing destination can still be
+// updated when a fresh key no longer fits. Allow for Vec capacity growth.
 const SECOND_BYTES: usize = 2 * size_of::<(i64, NetSeen)>();
 
 impl NetKey {
-    fn sample_bytes(&self) -> usize {
-        128 + self.host.capacity() + self.addr.capacity()
+    fn sample_bytes(&self, seconds: usize) -> usize {
+        if seconds == 0 {
+            return 0;
+        }
+        128 + self.host.capacity()
+            + self.addr.capacity()
+            + SECOND_BYTES * seconds.saturating_sub(1).max(1)
     }
 }
 
@@ -103,21 +113,34 @@ impl NetSeen {
 
 impl Writer {
     pub fn net_record(&mut self, key: NetKey, seen: NetSeen, ts: i64) {
+        // The kernel ring and DNS queue can deliver earlier seconds after
+        // the notification and even after the durable marker has gone.
+        if self
+            .net_cutoffs
+            .get_mut()
+            .get(&key.uid)
+            .is_some_and(|&end| ts <= end)
+        {
+            return;
+        }
         let (index, bytes) = match self.net.get_mut().get_mut(&key) {
-            None => (0, key.sample_bytes() + SECOND_BYTES),
+            None => (0, key.sample_bytes(1)),
             Some(samples) => match samples.binary_search_by_key(&ts, |s| s.0) {
                 Ok(i) => {
                     samples[i].1.add(seen);
                     return;
                 }
-                Err(i) => (i, SECOND_BYTES),
+                Err(i) => (
+                    i,
+                    key.sample_bytes(samples.len() + 1) - key.sample_bytes(samples.len()),
+                ),
             },
         };
-        if self.reserve_sample(bytes) {
+        if bytes == 0 || self.reserve_sample(bytes) {
             self.net
                 .get_mut()
                 .entry(key)
-                .or_insert_with(|| Vec::with_capacity(1))
+                .or_insert_with(|| Vec::with_capacity(2))
                 .insert(index, (ts, seen));
         }
     }
@@ -173,20 +196,34 @@ impl Writer {
     /// A retired app loses all rows. An active app keeps observations
     /// strictly after the inclusive clear cutoff.
     pub fn net_clear(&self, uid: u32, cutoff: Option<i64>) -> rusqlite::Result<usize> {
+        let cutoff = {
+            let mut cutoffs = self.net_cutoffs.borrow_mut();
+            match cutoff {
+                Some(end) => Some(
+                    *cutoffs
+                        .entry(uid)
+                        .and_modify(|ts| *ts = (*ts).max(end))
+                        .or_insert(end),
+                ),
+                None => {
+                    cutoffs.remove(&uid);
+                    None
+                }
+            }
+        };
         let mut released = 0;
         self.net.borrow_mut().retain(|key, samples| {
             if key.uid != uid {
                 return true;
             }
             let count = cutoff.map_or(samples.len(), |end| samples.partition_point(|s| s.0 <= end));
-            released += SECOND_BYTES * count;
+            released += key.sample_bytes(samples.len()) - key.sample_bytes(samples.len() - count);
             if count == samples.len() {
-                released += key.sample_bytes();
                 return false;
             }
             if count > 0 {
                 samples.drain(..count);
-                samples.shrink_to_fit();
+                samples.shrink_to(2);
             }
             true
         });
@@ -488,6 +525,7 @@ mod tests {
             )
             .unwrap();
         assert!(writer.net_clear(uid, Some(5)).is_err());
+        record_connection(&mut writer, uid, 0);
         writer.net_record(
             NetKey {
                 uid,
@@ -508,11 +546,44 @@ mod tests {
             .unwrap();
         writer.flush(&Counters::default(), 11).unwrap();
         assert!(writer.net_clear_durable(uid, Some(5)).unwrap());
+        record_connection(&mut writer, uid, 0);
+        writer.flush(&Counters::default(), 12).unwrap();
         let rows = Reader::open(&db).unwrap().net_rows(uid, 0, 3600).unwrap();
         assert_eq!(rows.len(), 1);
         assert_eq!(
             (rows[0].first_ts, rows[0].last_ts, rows[0].seen.conn),
             (10, 10, 1)
+        );
+        drop(writer);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn retries_deletes_even_without_a_new_observation() {
+        let dir = std::env::temp_dir().join(format!("bbd-net-retry-idle-{}", std::process::id()));
+        let db = dir.join("bb.db");
+        let mut writer = Writer::open(&db).unwrap();
+        record_connection(&mut writer, 10234, 0);
+        writer.flush(&Counters::default(), 1).unwrap();
+        writer
+            .conn
+            .execute_batch(
+                "CREATE TRIGGER block_delete BEFORE DELETE ON net_dest
+            BEGIN SELECT RAISE(ABORT, 'unavailable'); END;",
+            )
+            .unwrap();
+        assert!(writer.net_clear(10234, Some(5)).is_err());
+        writer
+            .conn
+            .execute_batch("DROP TRIGGER block_delete")
+            .unwrap();
+        writer.flush(&Counters::default(), 11).unwrap();
+        assert!(
+            Reader::open(&db)
+                .unwrap()
+                .net_rows(10234, 0, 3600)
+                .unwrap()
+                .is_empty()
         );
         drop(writer);
         std::fs::remove_dir_all(dir).unwrap();
@@ -609,7 +680,7 @@ mod tests {
         assert_eq!(told.try_recv(), Err(TryRecvError::Empty));
 
         sandbox.request_net_clear(10234, 3600).unwrap();
-        assert_eq!(told.try_recv().unwrap(), (10234, 3600));
+        assert_eq!(told.try_recv().unwrap(), (10234, Some(3600)));
         assert_eq!(told.try_recv(), Err(TryRecvError::Empty));
         drop(sandbox);
         std::fs::remove_dir_all(dir).unwrap();
@@ -630,7 +701,7 @@ mod tests {
         sandbox.request_net_clear(10234, 3600).unwrap();
         // As the event loop does before it writes.
         for (uid, cutoff) in told.try_iter() {
-            recorder.net_clear(uid, Some(cutoff)).unwrap();
+            recorder.net_clear(uid, cutoff).unwrap();
         }
         recorder.flush(&Counters::default(), 3600).unwrap();
 

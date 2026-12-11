@@ -328,8 +328,8 @@ fn clear_notifications_drop_only_the_named_apps_pending_and_written_network_rows
     record_connection(&mut f.tracer.writer, APP, 101);
     record_connection(&mut f.tracer.writer, OTHER_APP, 101);
 
-    send.send((APP, 101)).unwrap();
-    send.send((APP, 101)).unwrap();
+    send.send((APP, Some(101))).unwrap();
+    send.send((APP, Some(101))).unwrap();
     drop_cleared_net(&mut f.tracer, &receive, None);
     f.tracer.writer.flush(&f.tracer.counters, 102).unwrap();
 
@@ -337,6 +337,11 @@ fn clear_notifications_drop_only_the_named_apps_pending_and_written_network_rows
     let other = f.reader.net_rows(OTHER_APP, 0, 3600).unwrap();
     assert_eq!(other.len(), 1);
     assert_eq!(other[0].seen.conn, 1);
+    record_connection(&mut f.tracer.writer, APP, 150);
+    send.send((APP, None)).unwrap();
+    drop_cleared_net(&mut f.tracer, &receive, None);
+    f.tracer.writer.flush(&f.tracer.counters, 151).unwrap();
+    assert!(f.reader.net_rows(APP, 0, 3600).unwrap().is_empty());
 }
 
 #[tokio::test]
