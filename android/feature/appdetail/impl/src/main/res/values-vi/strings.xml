@@ -43,13 +43,6 @@
     <string name="internal_storage">Bộ nhớ trong</string>
     <string name="internal_storage_user">Bộ nhớ trong (người dùng %d)</string>
 
-    <string name="collection_images">Ảnh</string>
-    <string name="collection_videos">Video</string>
-    <string name="collection_audio">Âm nhạc và âm thanh</string>
-    <string name="collection_downloads">Tải xuống</string>
-    <string name="collection_files">Tất cả phương tiện và tệp</string>
-    <string name="collection_documents">Các thư mục được cấp qua bộ chọn tài liệu</string>
-
     <string name="results_truncated">Chỉ hiển thị các mục gần đây nhất.</string>
 
     <string name="access_allowed">%1$s %2$d×</string>

@@ -46,13 +46,6 @@
     <string name="internal_storage">Внутр. накопитель</string>
     <string name="internal_storage_user">Внутренняя память (пользователь %d)</string>
 
-    <string name="collection_images">Фотографии</string>
-    <string name="collection_videos">Видео</string>
-    <string name="collection_audio">Музыка и аудио</string>
-    <string name="collection_downloads">Загрузки</string>
-    <string name="collection_files">Все медиа и файлы</string>
-    <string name="collection_documents">Папки, предоставленные через средство выбора документов</string>
-
     <string name="results_truncated">Показаны только самые последние записи.</string>
 
     <string name="access_allowed">%1$s %2$d×</string>

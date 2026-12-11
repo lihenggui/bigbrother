@@ -209,4 +209,11 @@
     <string name="file_access_denied">共有ストレージにアクセスできません。rootアクセスが許可されていることを確認してください。</string>
     <string name="export_logs_failed">ログを収集できませんでした。</string>
     <string name="storage_locked">隔離ストレージにアクセスするにはデバイスのロックを解除してください。</string>
+
+    <string name="collection_images">写真</string>
+    <string name="collection_videos">動画</string>
+    <string name="collection_audio">音楽とオーディオ</string>
+    <string name="collection_downloads">ダウンロード</string>
+    <string name="collection_files">すべてのメディアとファイル</string>
+    <string name="collection_documents">ファイル選択画面でアクセスを許可したフォルダ</string>
 </resources>

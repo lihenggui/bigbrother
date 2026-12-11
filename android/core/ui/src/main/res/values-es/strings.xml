@@ -225,4 +225,11 @@
     <string name="file_access_denied">No se puede acceder al almacenamiento compartido. Compruebe que se haya concedido acceso de root.</string>
     <string name="export_logs_failed">No se pudieron recopilar los registros.</string>
     <string name="storage_locked">Desbloquea el dispositivo para acceder al almacenamiento aislado.</string>
+
+    <string name="collection_images">Fotos</string>
+    <string name="collection_videos">Vídeos</string>
+    <string name="collection_audio">Música y audio</string>
+    <string name="collection_downloads">Descargas</string>
+    <string name="collection_files">Todos los medios y archivos</string>
+    <string name="collection_documents">Carpetas otorgadas a través del selector de documentos</string>
 </resources>

@@ -43,13 +43,6 @@
     <string name="internal_storage">내부 저장소</string>
     <string name="internal_storage_user">내부 저장소(사용자 %d)</string>
 
-    <string name="collection_images">사진</string>
-    <string name="collection_videos">비디오</string>
-    <string name="collection_audio">음악 및 오디오</string>
-    <string name="collection_downloads">다운로드</string>
-    <string name="collection_files">모든 미디어 및 파일</string>
-    <string name="collection_documents">문서 선택기를 통해 부여된 폴더</string>
-
     <string name="results_truncated">가장 최근 항목만 표시합니다.</string>
 
     <string name="access_allowed">%1$s %2$d×</string>

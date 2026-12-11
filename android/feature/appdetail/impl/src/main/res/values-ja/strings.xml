@@ -43,13 +43,6 @@
     <string name="internal_storage">内部ストレージ</string>
     <string name="internal_storage_user">内部ストレージ（ユーザー%d)</string>
 
-    <string name="collection_images">写真</string>
-    <string name="collection_videos">動画</string>
-    <string name="collection_audio">音楽とオーディオ</string>
-    <string name="collection_downloads">ダウンロード</string>
-    <string name="collection_files">すべてのメディアとファイル</string>
-    <string name="collection_documents">ファイル選択画面でアクセスを許可したフォルダ</string>
-
     <string name="results_truncated">最新の記録のみを表示しています。</string>
 
     <string name="access_allowed">%1$s %2$d×</string>

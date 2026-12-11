@@ -273,4 +273,12 @@
     <string name="file_access_denied">Shared storage is not accessible. Check that root access is granted.</string>
     <string name="export_logs_failed">The logs could not be collected.</string>
     <string name="storage_locked">Unlock the device to access isolated storage.</string>
+
+    <!-- Well-known media library collections. -->
+    <string name="collection_images">Photos</string>
+    <string name="collection_videos">Videos</string>
+    <string name="collection_audio">Music and audio</string>
+    <string name="collection_downloads">Downloads</string>
+    <string name="collection_files">All media and files</string>
+    <string name="collection_documents">Folders granted via document picker</string>
 </resources>

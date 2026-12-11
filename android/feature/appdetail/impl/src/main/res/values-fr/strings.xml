@@ -45,13 +45,6 @@
     <string name="internal_storage">Stockage interne</string>
     <string name="internal_storage_user">Stockage interne (utilisateur %d)</string>
 
-    <string name="collection_images">Photos</string>
-    <string name="collection_videos">Vidéos</string>
-    <string name="collection_audio">Musique et audio</string>
-    <string name="collection_downloads">Téléchargements</string>
-    <string name="collection_files">Tous les médias et fichiers</string>
-    <string name="collection_documents">Dossiers accordés via le sélecteur de documents</string>
-
     <string name="results_truncated">Seules les entrées les plus récentes sont affichées.</string>
 
     <string name="access_allowed">%1$s %2$d×</string>

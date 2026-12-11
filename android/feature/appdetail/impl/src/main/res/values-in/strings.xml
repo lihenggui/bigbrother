@@ -43,13 +43,6 @@
     <string name="internal_storage">Penyimpanan internal</string>
     <string name="internal_storage_user">Penyimpanan internal (pengguna %d)</string>
 
-    <string name="collection_images">Foto</string>
-    <string name="collection_videos">Video</string>
-    <string name="collection_audio">Musik dan audio</string>
-    <string name="collection_downloads">Unduhan</string>
-    <string name="collection_files">Semua media dan file</string>
-    <string name="collection_documents">Folder diberikan melalui pemilih dokumen</string>
-
     <string name="results_truncated">Hanya menampilkan entri terbaru.</string>
 
     <string name="access_allowed">%1$s %2$d×</string>
