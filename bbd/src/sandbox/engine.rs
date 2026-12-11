@@ -23,7 +23,7 @@ use anyhow::Context as _;
 use bb_common::{FIRST_APPLICATION_UID, PER_USER_RANGE};
 
 use crate::{
-    control::{self, Request},
+    control,
     packages::{Packages, app_id_of, user_of},
     store::{AppOpsUndo, SandboxStore},
     sync::{lock, read, write},
@@ -39,6 +39,7 @@ use super::{
     target::Target,
 };
 
+mod commands;
 mod listing;
 mod transactions;
 
@@ -231,86 +232,6 @@ impl Sandbox {
 
     pub fn next_found_save(&self) -> Option<Instant> {
         self.next_found_save
-    }
-
-    /// Answer a request line from `bbd.ctl`.
-    pub fn answer(&mut self, line: &str, writer: &SandboxStore, packages: &mut Packages) -> String {
-        let request = match Request::parse(line) {
-            Ok(request) => request,
-            Err(e) => return control::failure(&e),
-        };
-        self.keep_found(writer);
-        if !self.appops_undo.is_empty() {
-            match &request {
-                Request::SandboxEnable { package, user }
-                | Request::SandboxDisable { package, user, .. }
-                | Request::SandboxSet { package, user, .. } => {
-                    if let Ok(uid) = self.uid_of_entry(writer, packages, package, *user) {
-                        self.retry_appops(writer, uid);
-                    }
-                }
-                Request::SandboxDisableAll => {
-                    for uid in self.appops_undo.keys().copied().collect::<Vec<_>>() {
-                        self.retry_appops(writer, uid);
-                    }
-                }
-                _ => {}
-            }
-        }
-        if !matches!(request, Request::SandboxStatus) {
-            self.release_reassigned(writer, packages);
-        }
-        let answer = match request {
-            Request::SandboxEnable { package, user } => self
-                .enable(writer, packages, &package, user, crate::clock::now())
-                .map(control::success),
-            Request::SandboxDisable {
-                package,
-                user,
-                uid,
-                install_id,
-            } => self
-                .disable_matching(writer, packages, &package, user, uid, install_id.as_deref())
-                .map(control::success),
-            Request::SandboxDisableAll => Ok(control::success(self.disable_all(writer))),
-            Request::SandboxList => self.list(writer).map(control::success),
-            Request::SandboxStatus => Ok(control::success(self.status())),
-            Request::SandboxSet {
-                package,
-                user,
-                settings,
-            } => self
-                .configure(writer, packages, &package, user, &settings)
-                .map(control::success),
-            Request::SandboxGlobal => Ok(control::success(self.global_items())),
-            Request::SandboxSetGlobal { settings } => self
-                .set_global(writer, packages, &settings)
-                .map(control::success),
-            Request::SandboxAuto => Ok(control::success(self.auto_switch())),
-            Request::SandboxSetAuto { on } => {
-                self.set_auto(writer, packages, on).map(control::success)
-            }
-            Request::NetBlock {
-                package,
-                user,
-                target,
-                manual,
-            } => self
-                .net_block(writer, packages, &package, user, &target, manual)
-                .map(control::success),
-            Request::NetUnblock {
-                package,
-                user,
-                target,
-            } => self
-                .net_unblock(writer, packages, &package, user, &target)
-                .map(control::success),
-            Request::NetClear { package, user } => uid_of(packages, &package, user)
-                .and_then(|uid| writer.request_net_clear(uid, crate::clock::now()))
-                .map(|deleted| control::success(serde_json::json!({"deleted": deleted}))),
-        };
-        self.note_recording(writer);
-        answer.unwrap_or_else(|e| control::failure(&format!("{e:#}")))
     }
 
     /// Put `package`, as installed for Android user `user`, in the sandbox,

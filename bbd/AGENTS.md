@@ -69,8 +69,9 @@ daemon loop build on the lower layers, with the CLI at the top.
   links.
 - The errors and log lines of the mounts name the step, not the path: the
   paths have package names in them.
-- Commands run on the main loop and hold up recording while they do: keep
-  what an effect waits for bounded (`appops::ANSWER_WAIT`).
+- The sandbox thread handles commands in `sandbox/engine/commands.rs`.
+  Recording runs on a separate loop. Keep waits for effects bounded
+  (`appops::ANSWER_WAIT`) so other sandbox requests can proceed.
 - `helper/` supervises one resident `FrameworkHelper` for the Binder catalog,
   permission-usage reads and the app-ops guard. The guard uses the bridge
   for enforcement and library queries. Offline recovery runs
