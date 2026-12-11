@@ -38,6 +38,7 @@
         <item quantity="one">%d uygulama yalnızca dosyaları aradı</item>
         <item quantity="other">%d uygulama yalnızca dosyaları aradı</item>
     </plurals>
+    <string name="looked_only_note">Klasörleri listeledi, dosyaların var olup olmadığını denetledi veya değişiklikleri izledi; içeriklerini okumadı.</string>
 
     <string name="status_stopped">Kayıt durduruldu</string>
     <string name="daemon_stopped">Kayıt durduğunda gerçekleşen erişimler kaydedilmez.</string>

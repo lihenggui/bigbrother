@@ -44,6 +44,7 @@
         <item quantity="many">%d apps procuraram apenas arquivos</item>
         <item quantity="other">%d apps procuraram apenas arquivos</item>
     </plurals>
+    <string name="looked_only_note">Listou pastas, verificou se arquivos existem ou os monitorou, sem ler o conteúdo.</string>
 
     <string name="status_stopped">Registro interrompido</string>
     <string name="daemon_stopped">O acesso entretanto não é registado.</string>

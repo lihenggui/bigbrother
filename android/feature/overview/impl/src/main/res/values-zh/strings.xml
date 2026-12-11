@@ -33,6 +33,7 @@
     <plurals name="category_group_looked_only">
         <item quantity="other">%d 个应用仅查找了文件</item>
     </plurals>
+    <string name="looked_only_note">列出文件夹、检查文件是否存在或监视文件变化，未读取文件内容。</string>
 
     <string name="status_stopped">记录已停止</string>
     <string name="daemon_stopped">此期间的访问不会被记录。</string>

@@ -54,6 +54,7 @@ import li.mercury.bigbrother.core.ui.DataCategory
 import li.mercury.bigbrother.core.ui.FadeThrough
 import li.mercury.bigbrother.core.ui.LoadFailureMessage
 import li.mercury.bigbrother.core.ui.Message
+import li.mercury.bigbrother.core.ui.Note
 import li.mercury.bigbrother.core.ui.SectionHeader
 import li.mercury.bigbrother.core.ui.animatedRow
 import li.mercury.bigbrother.core.ui.categoryDetail
@@ -155,6 +156,9 @@ private fun AppsByCategory(
                 item(key = "header:$title", contentType = "section") {
                     SectionHeader(pluralStringResource(title, members.size, members.size), Modifier.animatedRow(this, MaterialTheme.motionScheme))
                 }
+            }
+            if (title == R.plurals.category_group_looked_only) {
+                item(key = "note:$title", contentType = "note") { Note(stringResource(R.string.looked_only_note), Modifier.animatedRow(this, MaterialTheme.motionScheme)) }
             }
             itemsIndexed(members, key = { _, app -> app.uid }, contentType = { _, _ -> "app" }) { index, app ->
                 AppListItem(

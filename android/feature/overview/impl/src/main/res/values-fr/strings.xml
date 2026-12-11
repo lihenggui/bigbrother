@@ -44,6 +44,7 @@
         <item quantity="many">%d applications recherchaient uniquement des fichiers</item>
         <item quantity="other">%d applications recherchaient uniquement des fichiers</item>
     </plurals>
+    <string name="looked_only_note">Dossiers listés, existence de fichiers vérifiée ou fichiers surveillés, sans lecture de leur contenu.</string>
 
     <string name="status_stopped">L\'enregistrement s\'est arrêté</string>
     <string name="daemon_stopped">Entre-temps, l\'accès n\'est pas enregistré.</string>

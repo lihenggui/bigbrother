@@ -33,6 +33,7 @@
     <plurals name="category_group_looked_only">
         <item quantity="other">%d ứng dụng chỉ tìm kiếm tệp</item>
     </plurals>
+    <string name="looked_only_note">Liệt kê thư mục, kiểm tra tệp có tồn tại hoặc theo dõi thay đổi tệp mà không đọc nội dung.</string>
 
     <string name="status_stopped">Đã dừng ghi</string>
     <string name="daemon_stopped">Lượt truy cập trong thời gian này không được ghi lại.</string>
