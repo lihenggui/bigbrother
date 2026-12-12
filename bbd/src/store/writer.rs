@@ -21,6 +21,7 @@ use anyhow::Context as _;
 use rusqlite::{
     Connection, OptionalExtension as _, Statement, Transaction, TransactionBehavior, params,
 };
+use smallvec::SmallVec;
 
 use crate::record::{Category, Mode, ScreenSession, SensorSession};
 
@@ -48,9 +49,42 @@ struct Agg {
     cat: Category,
     ok: u32,
     fail: u32,
-    first_ts: i64,
-    last_ts: i64,
+    // Nonempty and in timestamp order, including out-of-order arrivals.
+    seconds: SmallVec<[Second; 1]>,
     items: u32,
+}
+
+/// Share the UID, path and mode with the hourly row. A one-second
+/// observation fits inline and needs no further allocation.
+#[derive(Default)]
+struct Second {
+    ts: i64,
+    ok: u32,
+    fail: u32,
+}
+
+impl Agg {
+    fn add(&mut self, ts: i64, ok: bool, items: u32, slot: Result<usize, usize>) {
+        let index = slot.unwrap_or_else(|i| {
+            self.seconds.insert(
+                i,
+                Second {
+                    ts,
+                    ..Second::default()
+                },
+            );
+            i
+        });
+        let second = &mut self.seconds[index];
+        self.items = self.items.max(items);
+        let (hour, event) = if ok {
+            (&mut self.ok, &mut second.ok)
+        } else {
+            (&mut self.fail, &mut second.fail)
+        };
+        *hour = hour.saturating_add(1);
+        *event = event.saturating_add(1);
+    }
 }
 
 /// Counters persisted in `meta` so `bbd stats` can report on a running daemon.
@@ -66,15 +100,6 @@ pub struct Counters {
     pub dropped: u64,
     /// Refused DNS lookups the resolver could not queue for recording.
     pub dns_lookups_dropped: u64,
-}
-
-/// Identifies an `event` row.
-#[derive(Hash, PartialEq, Eq)]
-struct EventKey {
-    uid: u32,
-    path: usize,
-    mode: Mode,
-    ts: i64,
 }
 
 // Bound telemetry independently of the state required to undo sandbox changes.
@@ -106,8 +131,6 @@ pub struct Writer {
     /// One owned copy of each buffered path, shared by both kinds of record.
     paths: HashMap<String, usize>,
     pending: HashMap<Key, Agg>,
-    /// Individual accesses not yet written: (allowed, refused) per key.
-    events: HashMap<EventKey, (u32, u32)>,
     /// Sensor sessions started, changed or ended, not yet written.
     sessions: Vec<SensorSession>,
     /// Periods of what apps did with the screen, not yet written.
@@ -160,7 +183,6 @@ impl Writer {
             dropped: Drops::default(),
             paths: HashMap::new(),
             pending: HashMap::new(),
-            events: HashMap::new(),
             sessions: Vec::new(),
             screen: screen::Pending::default(),
             net: std::cell::RefCell::new(HashMap::new()),
@@ -296,29 +318,24 @@ impl Writer {
             Entry::Occupied(found) => (*found.get(), 0),
             Entry::Vacant(new) => (next_id, 64 + new.key().capacity()),
         };
-        let event = self.events.entry(EventKey {
-            uid,
-            path: path_id,
-            mode,
-            ts,
-        });
         let aggregate = self.pending.entry(Key {
             hour: ts / 3600,
             uid,
             path: path_id,
             mode,
         });
-        let bytes = path_bytes
-            + if matches!(event, Entry::Vacant(_)) {
-                128
-            } else {
-                0
+        // Sources can deliver the same second out of order. Search before
+        // reserving so a full buffer can still count existing seconds.
+        let (slot, cost) = match &aggregate {
+            Entry::Vacant(_) => (Err(0), 256 + pkg.len()),
+            Entry::Occupied(a) => {
+                let slot = a.get().seconds.binary_search_by_key(&ts, |s| s.ts);
+                // Allow for spare capacity when spilling the inline bucket,
+                // and keep a bound on the work in a single transaction.
+                (slot, if slot.is_ok() { 0 } else { 64 })
             }
-            + if matches!(aggregate, Entry::Vacant(_)) {
-                128 + pkg.len()
-            } else {
-                0
-            };
+        };
+        let bytes = path_bytes + cost;
         let buffered = self.buffered_bytes.get();
         if bytes > BUFFER_BYTES.saturating_sub(buffered) {
             self.drop_sample();
@@ -327,36 +344,21 @@ impl Writer {
         self.buffered_bytes.set(buffered + bytes);
         self.access_bytes += bytes;
         path.or_insert(path_id);
-        let counts = event.or_default();
-        if ok {
-            counts.0 = counts.0.saturating_add(1);
-        } else {
-            counts.1 = counts.1.saturating_add(1);
-        }
-        let agg = aggregate.or_insert_with(|| Agg {
-            pkg: pkg.to_string(),
-            cat,
-            ok: 0,
-            fail: 0,
-            first_ts: ts,
-            last_ts: ts,
-            items: 0,
-        });
-        agg.items = agg.items.max(items);
-        if ok {
-            agg.ok = agg.ok.saturating_add(1);
-        } else {
-            agg.fail = agg.fail.saturating_add(1);
-        }
-        // Events from different sources are not strictly ordered in time.
-        agg.first_ts = agg.first_ts.min(ts);
-        agg.last_ts = agg.last_ts.max(ts);
+        aggregate
+            .or_insert_with(|| Agg {
+                pkg: pkg.to_string(),
+                cat,
+                ok: 0,
+                fail: 0,
+                seconds: SmallVec::new(),
+                items: 0,
+            })
+            .add(ts, ok, items, slot);
     }
 
     fn has_rows(&self) -> bool {
         self.stats_dirty
             || !self.pending.is_empty()
-            || !self.events.is_empty()
             || !self.sessions.is_empty()
             || !self.screen.is_empty()
             || !self.net.borrow().is_empty()
@@ -455,9 +457,10 @@ impl Writer {
 
     fn discard_batch_for_space(&mut self) -> bool {
         let mut dropped_events = self
-            .events
+            .pending
             .values()
-            .map(|(ok, fail)| u64::from(*ok) + u64::from(*fail))
+            .flat_map(|a| &a.seconds)
+            .map(|s| u64::from(s.ok) + u64::from(s.fail))
             .sum::<u64>();
         let mut retained_closes: Vec<SensorSession> = Vec::new();
         let mut retained_bytes = 0usize;
@@ -499,7 +502,6 @@ impl Writer {
         dropped_events = dropped_events.saturating_add(screen_dropped);
         retained_bytes += screen_bytes;
         let had_rows = !self.pending.is_empty()
-            || !self.events.is_empty()
             || !self.net.borrow().is_empty()
             || dropped_events > 0
             || !retained_closes.is_empty()
@@ -516,7 +518,6 @@ impl Writer {
         self.stats_dirty |= dropped_events != 0;
         self.access_bytes = 0;
         self.pending.clear();
-        self.events.clear();
         self.paths.clear();
         self.net.get_mut().clear();
         self.sessions = retained_closes;
@@ -758,7 +759,7 @@ mod tests {
             1,
             0,
         );
-        assert!(w.events.is_empty() && w.pending.is_empty());
+        assert!(w.pending.is_empty());
         assert_eq!(w.dropped.buffer, 1);
         sb.put_sandbox(&sandbox_entry_for(10100)).unwrap();
         assert!(sb.sandbox_entry(10100).unwrap().is_some());
@@ -878,11 +879,11 @@ mod tests {
             0,
         );
         assert!(w.flush(&Counters::default(), 1).is_err());
-        assert_eq!(w.events.len(), 1);
+        assert_eq!(w.pending.values().next().unwrap().seconds.len(), 1);
         sb.put_sandbox(&sandbox_entry_for(10100)).unwrap();
         w.set_recording_pages(normal);
         w.flush(&Counters::default(), 2).unwrap();
-        assert!(w.events.is_empty());
+        assert!(w.pending.is_empty());
         assert!(sb.sandbox_entry(10100).unwrap().is_some());
         drop((w, sb));
         std::fs::remove_dir_all(dir).unwrap();
