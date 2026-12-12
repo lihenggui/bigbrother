@@ -15,7 +15,7 @@
 //! Commit a burst of hourly and per-second rows without waiting for
 //! ancillary data or moving the timer for the next complete flush.
 
-use std::{collections::HashMap, time::Duration};
+use std::time::Duration;
 
 use rusqlite::{OptionalExtension as _, Statement, Transaction, TransactionBehavior, params};
 
@@ -76,8 +76,13 @@ impl Writer {
                      last_ts = max(last_ts, excluded.last_ts),
                      items = max(items, excluded.items)",
         )?;
-        upsert_aggregates(&mut upsert, &self.pending, &ids)?;
-        let delta = summary_delta(tx, &self.pending, &ids)?;
+        // Both WITHOUT ROWID tables cluster by UID, path ID and mode
+        // within an hour. Reuse one ordered list of references so a burst
+        // writes nearby pages, even for paths interned in an earlier batch.
+        let mut entries = self.pending.iter().collect::<Vec<_>>();
+        entries.sort_unstable_by_key(|(k, _)| (k.hour, k.uid, ids[k.path], k.mode));
+        upsert_aggregates(&mut upsert, &entries, &ids)?;
+        let delta = summary_delta(tx, &entries, &ids)?;
         let mut insert_event = tx.prepare_cached(
             "INSERT INTO event (uid, path_id, mode, ts, ok, fail)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6)
@@ -85,7 +90,7 @@ impl Writer {
                      ok = ok + excluded.ok,
                      fail = fail + excluded.fail",
         )?;
-        insert_events(&mut insert_event, &self.pending, &ids)?;
+        insert_events(&mut insert_event, &entries, &ids)?;
         Ok(delta)
     }
 
@@ -123,7 +128,7 @@ fn intern_paths(
 
 fn upsert_aggregates(
     upsert: &mut Statement<'_>,
-    pending: &HashMap<Key, Agg>,
+    pending: &[(&Key, &Agg)],
     path_ids: &[i64],
 ) -> rusqlite::Result<()> {
     for (k, a) in pending {
@@ -146,12 +151,9 @@ fn upsert_aggregates(
 
 fn summary_delta(
     tx: &Transaction<'_>,
-    pending: &HashMap<Key, Agg>,
+    pending: &[(&Key, &Agg)],
     ids: &[i64],
 ) -> rusqlite::Result<Option<Delta>> {
-    if pending.is_empty() {
-        return Ok(None);
-    }
     let Some(previous) = revision::read(tx)? else {
         return Ok(None);
     };
@@ -167,7 +169,7 @@ fn summary_delta(
 
 fn insert_events(
     insert_event: &mut Statement<'_>,
-    pending: &HashMap<Key, Agg>,
+    pending: &[(&Key, &Agg)],
     path_ids: &[i64],
 ) -> rusqlite::Result<()> {
     for (k, a) in pending {
@@ -528,5 +530,57 @@ mod tests {
         fill(&mut writer);
         writer.flush(&Counters::default(), 20).unwrap();
         assert_eq!(count(&writer), 2);
+    }
+
+    #[test]
+    fn both_tables_receive_a_burst_in_stored_path_order() {
+        let mut writer = Writer::open(Path::new(":memory:")).unwrap();
+        writer
+            .conn
+            .execute_batch(
+                "CREATE TEMP TABLE writes(kind TEXT, id INTEGER, ts INTEGER);
+             CREATE TEMP TRIGGER hourly AFTER INSERT ON access BEGIN
+                 INSERT INTO writes VALUES('hour', NEW.path_id, NEW.first_ts);
+             END;
+             CREATE TEMP TRIGGER seconds AFTER INSERT ON event BEGIN
+                 INSERT INTO writes VALUES('second', NEW.path_id, NEW.ts);
+             END;",
+            )
+            .unwrap();
+        // Database IDs run opposite to the path IDs assigned in memory.
+        for id in (1..=64).rev() {
+            let path = format!("/data/{id}");
+            writer
+                .conn
+                .execute("INSERT INTO path VALUES(?1, ?2)", params![id, path])
+                .unwrap();
+            for ts in [2, 1] {
+                writer.record(
+                    10100,
+                    "com.a",
+                    Category::Storage,
+                    path.clone(),
+                    MODE_PROBE,
+                    false,
+                    ts,
+                    0,
+                );
+            }
+        }
+        writer.flush(&Counters::default(), 3).unwrap();
+        for (kind, n) in [("hour", 1), ("second", 2)] {
+            let writes = writer
+                .conn
+                .prepare("SELECT id,ts FROM writes WHERE kind=?1 ORDER BY rowid")
+                .unwrap()
+                .query_map([kind], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?)))
+                .unwrap()
+                .collect::<rusqlite::Result<Vec<_>>>()
+                .unwrap();
+            let expected = (1..=64)
+                .flat_map(|id| (1..=n).map(move |ts| (id, ts)))
+                .collect::<Vec<_>>();
+            assert_eq!(writes, expected);
+        }
     }
 }
