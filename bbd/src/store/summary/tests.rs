@@ -411,6 +411,8 @@ fn incompatible_or_incomplete_cache_files_are_replaced() {
         "PRAGMA user_version=0",
         "DROP TABLE summary",
         "DROP TABLE meta",
+        "ALTER TABLE summary RENAME TO old; CREATE TABLE summary AS SELECT * FROM old",
+        "PRAGMA journal_mode=WAL",
     ] {
         Connection::open(&path)
             .unwrap()
@@ -482,4 +484,51 @@ fn a_burst_of_ten_thousand_probes_stays_incremental() {
     f.assert_current();
     let app = &report::apps(&f.reader, 0).unwrap()[0];
     assert_eq!((app.storage, app.files_read, app.ok), (10_001, 1, 10_001));
+}
+
+#[test]
+fn interrupted_discard_cannot_publish_a_partial_database() {
+    let mut f = Fixture::new("interrupted");
+    put_photo(&mut f.writer, 100);
+    f.start();
+    let path = cache_path(&f.path);
+    let journal = path.with_file_name("data?#%.db.summary-journal");
+    // Make deleting the journal fail even when the test runs as root.
+    fs::create_dir(&journal).unwrap();
+    assert!(discard(&path).is_err());
+    assert!(!path.exists());
+    assert!(refresh(&f.path, None, CACHE_BYTES).is_err());
+    assert!(!path.exists());
+    assert_eq!(report::apps(&f.reader, 0).unwrap()[0].ok, 1);
+    fs::remove_dir(&journal).unwrap();
+    fs::write(&journal, b"left by an interrupted discard").unwrap();
+    assert_eq!(
+        refresh(&f.path, None, CACHE_BYTES).unwrap(),
+        Refresh::Rebuilt
+    );
+    assert!(!journal.exists());
+    f.assert_current();
+}
+
+#[test]
+fn recovers_a_truncated_cache_even_if_its_header_and_revision_survive() {
+    let mut f = Fixture::new("truncate");
+    put_photo(&mut f.writer, 100);
+    f.start();
+    let path = cache_path(&f.path);
+    let size = path.metadata().unwrap().len();
+    fs::OpenOptions::new()
+        .write(true)
+        .open(&path)
+        .unwrap()
+        .set_len(size - 1)
+        .unwrap();
+    assert!(f.reader.cached_apps(|_| Ok(true)).is_none());
+    assert_eq!(report::apps(&f.reader, 0).unwrap()[0].ok, 1);
+    worker::update(&f.path, None, CACHE_BYTES, 0);
+    if !path.exists() {
+        worker::update(&f.path, None, CACHE_BYTES, 0);
+    }
+    f.assert_current();
+    assert_eq!(path.metadata().unwrap().len(), size);
 }

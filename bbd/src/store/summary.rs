@@ -22,7 +22,7 @@ use std::{
     time::Duration,
 };
 
-use rusqlite::{Connection, OpenFlags, Rows, params};
+use rusqlite::{Connection, ErrorCode, OpenFlags, Rows, params};
 
 use super::{Reader, revision};
 use crate::record::{FILE_OPEN, NOT_FILE_OPEN};
@@ -74,7 +74,7 @@ impl Reader {
             return Ok(None);
         };
         let path = cache_path(Path::new(source));
-        if !self.connection().is_autocommit() || path.symlink_metadata()?.len() > CACHE_BYTES {
+        if !self.connection().is_autocommit() || !path.symlink_metadata()?.is_file() {
             return Ok(None);
         }
         // Pin the path dictionary before checking the cache. A path ID may
@@ -84,21 +84,33 @@ impl Reader {
             return Ok(None);
         };
         let mut cache = Connection::open_with_flags(
-            path,
+            &path,
             OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NOFOLLOW,
         )?;
         // Only the all-time reader waits briefly for a just-committed
         // batch. The recorder keeps draining the kernel buffer.
         cache.busy_timeout(Duration::from_millis(5))?;
-        for delay in [0, 2, 4, 8] {
+        for delay in [0, 2, 4, 8, 16] {
             if delay > 0 {
                 std::thread::sleep(Duration::from_millis(delay));
             }
             let tx = cache.transaction()?;
-            if tx.pragma_query_value(None, "user_version", |r| r.get::<_, i32>(0))? != FORMAT {
-                return Ok(None);
+            match tx.pragma_query_value(None, "user_version", |r| r.get::<_, i32>(0)) {
+                Ok(FORMAT) => {}
+                Err(e)
+                    if matches!(
+                        e.sqlite_error_code(),
+                        Some(ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked)
+                    ) =>
+                {
+                    continue;
+                }
+                _ => return Ok(None),
             }
             if revision::read(&tx)? == Some(version) {
+                if !valid_file(&tx, &path, CACHE_BYTES)? {
+                    return Ok(None);
+                }
                 let mut stmt = tx.prepare(READ)?;
                 return Ok(Some(read(&mut stmt.query([])?)?));
             }
@@ -222,11 +234,13 @@ fn open_cache(source: &Path, budget: u64) -> anyhow::Result<Connection> {
 /// Return None only for a disposable file we cannot reuse. A lock or
 /// transient I/O error must not cause another connection's file to be lost.
 fn open_file(path: &Path, budget: u64) -> anyhow::Result<Option<Connection>> {
-    if let Ok(m) = path.symlink_metadata()
-        && m.is_file()
-        && m.len() > budget
-    {
-        return Ok(None);
+    match path.symlink_metadata() {
+        Ok(m) if !m.is_file() => anyhow::bail!("invalid summary file"),
+        Ok(m) if m.len() > budget => return Ok(None),
+        Ok(_) => {}
+        // A previous discard may have stopped after unlinking the database.
+        Err(e) if e.kind() == io::ErrorKind::NotFound => discard_journals(path)?,
+        Err(e) => return Err(e.into()),
     }
     let mut db =
         Connection::open_with_flags(path, OpenFlags::default() | OpenFlags::SQLITE_OPEN_NOFOLLOW)?;
@@ -255,6 +269,9 @@ fn open_file(path: &Path, budget: u64) -> anyhow::Result<Option<Connection>> {
             tx.commit()?;
         }
         FORMAT => {
+            if !valid_file(&db, path, budget)? {
+                return Ok(None);
+            }
             // SQLITE_ERROR preparing these fixed statements means a
             // missing table or column, even if the version still matches.
             for sql in [READ, "SELECT key, value FROM meta"] {
@@ -271,17 +288,41 @@ fn open_file(path: &Path, budget: u64) -> anyhow::Result<Option<Connection>> {
     Ok(Some(db))
 }
 
-/// Remove journals before the database so a crash cannot leave a hot
-/// journal next to a newly created cache. Only the summary worker writes.
+/// A surviving version and revision alone do not establish that the
+/// last page is intact, or that the key used for increments still exists.
+fn valid_file(db: &Connection, path: &Path, budget: u64) -> anyhow::Result<bool> {
+    let bytes = path.symlink_metadata()?.len();
+    let mode: String = db.pragma_query_value(None, "journal_mode", |r| r.get(0))?;
+    if mode != "delete" || bytes > budget || bytes != super::budget::file_bytes(db)? {
+        return Ok(false);
+    }
+    Ok(db.query_row(
+        "SELECT count(*) = 3 FROM pragma_table_info('summary')
+         WHERE (name, pk) IN (('path_id', 1), ('uid', 2), ('cat', 3))",
+        [],
+        |r| r.get(0),
+    )?)
+}
+
+/// Never expose a partially committed database without its hot journal.
+/// A failure at any step leaves either a recoverable database or no cache.
 fn discard(path: &Path) -> io::Result<()> {
-    for suffix in ["-journal", "-wal", "-shm", ""] {
+    remove_if_present(path)?;
+    discard_journals(path)
+}
+
+fn discard_journals(path: &Path) -> io::Result<()> {
+    for suffix in ["-journal", "-wal", "-shm"] {
         let mut file = path.as_os_str().to_owned();
         file.push(suffix);
-        match fs::remove_file(file) {
-            Ok(()) => {}
-            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-            Err(e) => return Err(e),
-        }
+        remove_if_present(Path::new(&file))?;
     }
     Ok(())
+}
+
+fn remove_if_present(file: &Path) -> io::Result<()> {
+    match fs::remove_file(file) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+        result => result,
+    }
 }

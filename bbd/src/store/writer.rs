@@ -381,7 +381,7 @@ impl Writer {
             if reason == PauseReason::LowStorage
                 && let Some(worker) = &self.summary
             {
-                worker.submit(None);
+                worker.low_space();
             }
             self.persist_pause_reason(Some(reason));
             return Ok(self.discard_batch_for_space());

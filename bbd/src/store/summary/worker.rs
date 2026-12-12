@@ -61,6 +61,7 @@ impl Delta {
 
 enum Job {
     Refresh(Option<Delta>),
+    LowSpace,
     #[cfg(test)]
     Barrier(mpsc::Sender<()>),
 }
@@ -93,6 +94,7 @@ impl Worker {
                                     update(&source, delta.as_ref(), CACHE_BYTES, FREE_RESERVE);
                             }
                         }
+                        Job::LowSpace => retry_at = release(&source, RETRY),
                         #[cfg(test)]
                         Job::Barrier(done) => done.send(()).unwrap(),
                     }
@@ -104,7 +106,15 @@ impl Worker {
     }
 
     pub(in crate::store) fn submit(&self, delta: Option<Delta>) {
-        match self.jobs.try_send(Job::Refresh(delta)) {
+        self.submit_job(Job::Refresh(delta));
+    }
+
+    pub(in crate::store) fn low_space(&self) {
+        self.submit_job(Job::LowSpace);
+    }
+
+    fn submit_job(&self, job: Job) {
+        match self.jobs.try_send(job) {
             Ok(()) => {}
             // The queued job compares against the latest committed revision
             // when it starts, so a gap becomes a rebuild instead of a lost delta.
@@ -140,12 +150,18 @@ pub(super) fn update(source: &Path, delta: Option<&Delta>, budget: u64, reserve:
     };
     // No polling: a later batch retries. Do not log SQLite messages
     // containing user data.
-    let code = error
-        .downcast_ref::<rusqlite::Error>()
-        .and_then(|e| e.sqlite_error_code());
+    let sqlite = error.downcast_ref::<rusqlite::Error>();
+    let code = sqlite.and_then(|e| e.sqlite_error_code());
     eprintln!("bbd: app summary unavailable ({code:?}), using recorded rows");
     match code {
         Some(ErrorCode::DiskFull) => release(source, RETRY_FULL),
+        Some(ErrorCode::SystemIoFailure)
+            if matches!(sqlite,
+                Some(rusqlite::Error::SqliteFailure(e, _)) if e.extended_code == rusqlite::ffi::SQLITE_IOERR_SHORT_READ
+            ) =>
+        {
+            release(source, RETRY)
+        }
         Some(ErrorCode::DatabaseCorrupt | ErrorCode::NotADatabase) => release(source, RETRY),
         _ => Instant::now() + RETRY,
     }
