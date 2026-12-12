@@ -629,15 +629,13 @@ fn short_summaries_do_not_scan_older_hours() {
     drop(stmt);
 
     // A miss on a single interned path must not walk 720 hourly records.
-    let (sql, uids) = files_query(r.connection(), &[10100, 10200], 0, true).unwrap();
+    let (sql, uids) = search::key_query(r.connection(), &[]).unwrap();
     let mut stmt = r.connection().prepare(&sql).unwrap();
     let args = [
         Value::from(0),
         Value::Null,
         Value::Null,
         Value::from("absent".to_owned()),
-        Value::from(100),
-        Value::from(0),
     ];
     {
         let mut rows = stmt
@@ -648,6 +646,158 @@ fn short_summaries_do_not_scan_older_hours() {
     let steps = stmt.get_status(rusqlite::StatementStatus::VmStep);
     assert!(steps < 720, "a miss took {steps} SQLite steps");
     drop(stmt);
+    drop((r, w));
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn all_time_summaries_read_the_clustered_rows_without_timestamp_lookups() {
+    let dir = std::env::temp_dir().join(format!("bbd-all-plan-{}", std::process::id()));
+    let db = dir.join("bb.db");
+    let w = Writer::open(&db).unwrap();
+    let r = Reader::open(&db).unwrap();
+    let sql = app_rows_sql(0);
+    let mut plan = r
+        .connection()
+        .prepare(&format!("EXPLAIN QUERY PLAN {sql}"))
+        .unwrap();
+    let steps = plan
+        .query_map(params![0, NOT_FILE_OPEN, FILE_OPEN], |row| row.get(3))
+        .unwrap()
+        .collect::<rusqlite::Result<Vec<String>>>()
+        .unwrap();
+    assert!(steps.iter().any(|s| s == "SCAN access"), "{steps:?}");
+    drop(plan);
+    drop((r, w));
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn global_search_finds_the_newest_keys_without_grouping_the_history() {
+    let dir = std::env::temp_dir().join(format!("bbd-key-plan-{}", std::process::id()));
+    let db = dir.join("bb.db");
+    let mut w = Writer::open(&db).unwrap();
+    for hour in 1..=720 {
+        w.record(
+            10100,
+            "com.example.a",
+            Category::Storage,
+            "/storage/emulated/0/DCIM/a.jpg".into(),
+            MODE_READ,
+            true,
+            hour * 3600,
+            0,
+        );
+    }
+    w.flush(&Counters::default(), 720 * 3600).unwrap();
+    let r = Reader::open(&db).unwrap();
+    let (sql, uids) = search::key_query(r.connection(), &[]).unwrap();
+    let mut stmt = r.connection().prepare(&sql).unwrap();
+    let args = [
+        Value::from(0),
+        Value::Null,
+        Value::Null,
+        Value::from("DCIM".to_owned()),
+    ];
+    {
+        let mut rows = stmt
+            .query(params_from_iter(args.iter().chain(&uids)))
+            .unwrap();
+        assert!(rows.next().unwrap().is_some());
+    }
+    let steps = stmt.get_status(rusqlite::StatementStatus::VmStep);
+    assert!(steps < 720, "the first match took {steps} SQLite steps");
+    drop(stmt);
+    drop((r, w));
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+fn record_search_history(w: &mut Writer, t: i64) {
+    let a = "content://images/a";
+    let b = "content://images/b";
+    let provider = Category::Provider;
+    // Insert b first so path IDs do not agree with the requested name order.
+    for (uid, path, mode, cat, ts) in [
+        (10200, b, MODE_QUERY, provider, t),
+        (10200, a, MODE_QUERY, provider, t),
+        (10100, a, MODE_QUERY, provider, t),
+        (10100, a, MODE_READ, provider, t),
+        (10100, a, MODE_QUERY, provider, t + 3600),
+        (10100, a, MODE_QUERY, provider, t + 7200),
+        (10100, a, MODE_QUERY, Category::Personal, t + 10800),
+        (10300, a, MODE_QUERY, provider, t + 12000),
+        (
+            10100,
+            "content://other/images",
+            MODE_QUERY,
+            provider,
+            t + 13000,
+        ),
+    ] {
+        w.record(uid, "com.a", cat, path.into(), mode, true, ts, 5);
+    }
+    w.record(
+        10100,
+        "com.z",
+        provider,
+        a.into(),
+        MODE_QUERY,
+        false,
+        100,
+        23,
+    );
+    w.flush(&Counters::default(), t + 14000).unwrap();
+}
+
+#[test]
+fn search_pages_preserve_ties_totals_and_filters_across_sparse_hours() {
+    let dir = std::env::temp_dir().join(format!("bbd-search-pages-{}", std::process::id()));
+    let db = dir.join("bb.db");
+    let mut w = Writer::open(&db).unwrap();
+    let t = 19_000 * 3600;
+    record_search_history(&mut w, t);
+    let r = Reader::open(&db).unwrap();
+    let query = |limit, offset| {
+        files(
+            &r,
+            &[10100, 10200, 10400, 10500, 10600, 10700, 10800, 10900],
+            &[Category::Provider],
+            Some("content://images/"),
+            Some("IMAGES"),
+            0,
+            limit,
+            offset,
+        )
+        .unwrap()
+    };
+    let expected = query(300, 0);
+    assert_eq!(expected.len(), 4);
+    let first = &expected[0];
+    assert_eq!(
+        (first.uid, first.mode, first.ok, first.fail),
+        (10100, MODE_QUERY, 3, 1)
+    );
+    assert_eq!(
+        (first.pkg.as_str(), first.first_ts, first.last_ts),
+        ("com.z", 100, t + 7200)
+    );
+    for variables in [100, 7] {
+        r.connection()
+            .set_limit(Limit::SQLITE_LIMIT_VARIABLE_NUMBER, variables)
+            .unwrap();
+        for (limit, offset) in [(0, 0), (1, 0), (1, 1), (3, 1), (20, 0), (5, 4), (1, 8)] {
+            let page = query(limit, offset);
+            let slice: Vec<_> = expected
+                .iter()
+                .skip(offset as usize)
+                .take(limit as usize)
+                .collect();
+            assert_eq!(
+                serde_json::to_value(page).unwrap(),
+                serde_json::to_value(slice).unwrap()
+            );
+        }
+    }
     drop((r, w));
     std::fs::remove_dir_all(dir).unwrap();
 }
