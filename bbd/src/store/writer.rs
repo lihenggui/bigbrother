@@ -29,7 +29,7 @@ use super::{
     net,
     sandbox_schema::migrate_if_legacy,
     schema::{create_telemetry_schema, maybe_compact_auto_vacuum},
-    screen,
+    screen, summary,
 };
 
 #[derive(Hash, PartialEq, Eq)]
@@ -106,6 +106,7 @@ pub struct Writer {
     pub(super) net_deletes: std::cell::RefCell<HashMap<u32, Option<i64>>>,
     /// The counters last written.
     written: Option<Counters>,
+    summary: Option<summary::Worker>,
 }
 
 impl Writer {
@@ -151,7 +152,19 @@ impl Writer {
             net_deletes: Default::default(),
             net_cutoffs: Default::default(),
             written: None,
+            summary: None,
         })
+    }
+
+    /// Start after startup cleanup so an upgrade needs at most one rebuild.
+    pub fn start_app_summary(&mut self) -> anyhow::Result<()> {
+        self.summary = Some(summary::Worker::start(&self.conn)?);
+        Ok(())
+    }
+
+    #[cfg(test)]
+    pub(super) fn wait_for_summary(&self) {
+        self.summary.as_ref().unwrap().synchronize();
     }
 
     #[cfg(test)]
@@ -367,7 +380,7 @@ impl Writer {
             self.persist_pause_reason(Some(reason));
             return Ok(self.discard_batch_for_space());
         }
-        let result = self.write_batch(counters, now);
+        let result = self.write_batch(counters, now, for_query);
         let result = match result {
             Err(err) if !for_query && is_sqlite_full(&err) => {
                 // One bounded reclaim-and-retry on periodic flushes; query
@@ -385,7 +398,7 @@ impl Writer {
                     {
                         self.full_retries += 1;
                     }
-                    self.write_batch(counters, now)
+                    self.write_batch(counters, now, for_query)
                 } else {
                     Err(err)
                 }
@@ -478,7 +491,12 @@ impl Writer {
         had_rows
     }
 
-    fn write_batch(&mut self, counters: &Counters, now: i64) -> anyhow::Result<()> {
+    fn write_batch(
+        &mut self,
+        counters: &Counters,
+        now: i64,
+        for_query: bool,
+    ) -> anyhow::Result<()> {
         let mut paths = vec![""; self.paths.len()];
         for (path, &id) in &self.paths {
             paths[id] = path;
@@ -486,6 +504,7 @@ impl Writer {
         let tx = self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let delta;
         {
             let mut intern = tx.prepare_cached("INSERT OR IGNORE INTO path (path) VALUES (?1)")?;
             let mut path_id = tx.prepare_cached("SELECT id FROM path WHERE path = ?1")?;
@@ -502,6 +521,7 @@ impl Writer {
                      items = max(items, excluded.items)",
             )?;
             upsert_aggregates(&mut upsert, &self.pending, &ids)?;
+            delta = summary_delta(&tx, &self.pending, &ids)?;
             let mut insert_event = tx.prepare_cached(
                 "INSERT INTO event (uid, path_id, mode, ts, ok, fail)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6)
@@ -534,6 +554,11 @@ impl Writer {
         tx.commit()?;
         // Only now: if anything above failed, the rows stay buffered and
         // are written by the next flush.
+        if !self.pending.is_empty()
+            && let Some(worker) = &self.summary
+        {
+            worker.submit(delta, for_query);
+        }
         self.net_deletes.get_mut().clear();
         self.clear_batch();
         self.written = Some(counters.clone());
@@ -576,12 +601,24 @@ impl Writer {
 
     /// Delete telemetry rows older than `days`. Returns the number of `access` rows removed.
     pub fn prune(&self, days: u32, now: i64) -> anyhow::Result<usize> {
-        budget::prune_expired(&self.conn, &self.path, days, now)
+        let removed = budget::prune_expired(&self.conn, &self.path, days, now)?;
+        self.refresh_after_removal(removed);
+        Ok(removed)
     }
 
     /// Evict oldest telemetry when the database is over its byte budget.
     pub fn reclaim_budget(&self, now: i64) -> anyhow::Result<usize> {
-        budget::reclaim_if_over_budget(&self.conn, &self.path, self.budget(), now)
+        let removed = budget::reclaim_if_over_budget(&self.conn, &self.path, self.budget(), now)?;
+        self.refresh_after_removal(removed);
+        Ok(removed)
+    }
+
+    fn refresh_after_removal(&self, removed: usize) {
+        if removed > 0
+            && let Some(worker) = &self.summary
+        {
+            worker.submit(None, false);
+        }
     }
 
     /// Retry enabling `auto_vacuum = INCREMENTAL` + `VACUUM` if a migrated
@@ -645,9 +682,11 @@ impl Writer {
                 "DELETE FROM event WHERE path_id IN (SELECT value FROM json_each(?1))",
                 params![ids],
             )?;
+            summary::invalidate(&tx)?;
             budget::delete_unused_paths(&tx)?;
         }
         tx.commit()?;
+        self.refresh_after_removal(dropped.len());
         Ok(dropped.len())
     }
 }
@@ -692,6 +731,27 @@ fn upsert_aggregates(
         ])?;
     }
     Ok(())
+}
+
+fn summary_delta(
+    tx: &Transaction<'_>,
+    pending: &HashMap<Key, Agg>,
+    ids: &[i64],
+) -> rusqlite::Result<Option<summary::Delta>> {
+    if pending.is_empty() {
+        return Ok(None);
+    }
+    let Some(previous) = summary::revision(tx)? else {
+        return Ok(None);
+    };
+    summary::invalidate(tx)?;
+    summary::Delta::new(
+        tx,
+        previous,
+        pending
+            .iter()
+            .map(|(k, a)| (k.hour, k.uid, ids[k.path], k.mode, a.ok, a.fail)),
+    )
 }
 
 fn insert_events(

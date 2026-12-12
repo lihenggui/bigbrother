@@ -228,10 +228,12 @@ impl Reader {
             "SELECT key, value FROM meta
              WHERE key NOT GLOB 'sandbox_session:*'
                AND key NOT GLOB 'sandbox_auto_added:*'
-               AND key != ?1",
+               AND key NOT IN (?1, ?2)",
         )?;
         let meta = stmt
-            .query_map([BOOT_ID_META], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .query_map([BOOT_ID_META, super::summary::REVISION], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })?
             .collect::<Result<_, _>>()?;
         Ok(meta)
     }
