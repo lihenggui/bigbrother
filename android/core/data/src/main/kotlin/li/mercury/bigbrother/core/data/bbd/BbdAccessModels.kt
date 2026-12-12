@@ -38,9 +38,11 @@ internal data class BbdAppSummary(
     val counts: Map<Category, Int>,
     val lastSeen: Long,
     val filesRead: Int,
+    val filesFound: Int,
     val folders: List<String>,
     val folderCount: Int,
     val topics: List<String>,
+    val obtained: List<String>,
 )
 
 internal fun BbdAppSummary.asExternalModel(): AppSummary = AppSummary(
@@ -49,9 +51,11 @@ internal fun BbdAppSummary.asExternalModel(): AppSummary = AppSummary(
     counts = counts,
     lastSeen = lastSeen,
     filesRead = filesRead,
+    filesFound = filesFound,
     folders = folders,
     folderCount = folderCount,
     topics = topics,
+    obtained = obtained,
 )
 
 internal data class BbdAccess(

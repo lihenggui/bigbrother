@@ -94,7 +94,7 @@
     <string name="category_device_ids">Идентификаторы устройства</string>
     <string name="category_network">Сеть и ближайшие устройства</string>
     <string name="category_device_profile">Отпечаток устройства</string>
-    <string name="category_environment">Обнаружение окружающей среды</string>
+    <string name="category_environment">Проверка среды выполнения</string>
 
     <string name="range_hour">Последний час</string>
     <string name="range_day">Последние 24 часа</string>

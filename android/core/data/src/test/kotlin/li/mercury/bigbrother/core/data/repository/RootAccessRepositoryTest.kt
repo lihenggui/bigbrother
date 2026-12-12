@@ -54,7 +54,7 @@ class RootAccessRepositoryTest {
         val dataSource = object : TestBbdDataSource() {
             override suspend fun getApps(range: TimeRange): List<BbdAppSummary> {
                 if (++calls == 1) throw RecordsException.CommandFailed()
-                return listOf(BbdAppSummary(10234, "com.example.notes", emptyMap(), 1, 0, emptyList(), 0, emptyList()))
+                return listOf(BbdAppSummary(10234, "com.example.notes", emptyMap(), 1, 0, 0, emptyList(), 0, emptyList(), emptyList()))
             }
         }
         val repository = RootAccessRepository(dataSource, StandardTestDispatcher(testScheduler), backgroundScope)
@@ -91,7 +91,7 @@ class RootAccessRepositoryTest {
     fun givenCachedApps_whenRefreshIsForced_thenPublishesNewRecords() = runTest {
         var reads = 0
         val dataSource = object : TestBbdDataSource() {
-            override suspend fun getApps(range: TimeRange): List<BbdAppSummary> = listOf(BbdAppSummary(UID, PACKAGE, emptyMap(), (++reads).toLong(), 0, emptyList(), 0, emptyList()))
+            override suspend fun getApps(range: TimeRange): List<BbdAppSummary> = listOf(BbdAppSummary(UID, PACKAGE, emptyMap(), (++reads).toLong(), 0, 0, emptyList(), 0, emptyList(), emptyList()))
         }
         val repository = RootAccessRepository(dataSource, StandardTestDispatcher(testScheduler), backgroundScope)
 

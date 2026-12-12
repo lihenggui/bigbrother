@@ -20,8 +20,14 @@
     <string name="sort_name">名称</string>
     <string name="show_system_apps">显示系统应用</string>
     <string name="only_system_apps">仅已隐藏的系统应用有记录</string>
-    <plurals name="list_group_read_files">
-        <item quantity="other">读取了文件 · %d 个应用</item>
+    <plurals name="list_group_personal">
+        <item quantity="other">个人数据 · %d 个应用</item>
+    </plurals>
+    <plurals name="list_group_tracking">
+        <item quantity="other">追踪与画像 · %d 个应用</item>
+    </plurals>
+    <plurals name="list_group_environment">
+        <item quantity="other">运行环境检测 · %d 个应用</item>
     </plurals>
     <plurals name="list_group_other">
         <item quantity="other">其他 · %d 个应用</item>

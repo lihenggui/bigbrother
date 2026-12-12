@@ -21,16 +21,23 @@ import li.mercury.bigbrother.core.model.Occasions
 import li.mercury.bigbrother.core.model.ScreenSessionKind
 import org.json.JSONObject
 
-internal fun JSONObject.toBbdAppSummary(): BbdAppSummary = BbdAppSummary(
-    uid = getInt("uid"),
-    packageName = getString("pkg"),
-    counts = Category.entries.associateWith { optInt(it.id) },
-    lastSeen = getLong("last_ts"),
-    filesRead = getInt("files_read"),
-    folders = optJSONArray("folders").strings(),
-    folderCount = optInt("folder_count"),
-    topics = optJSONArray("topics").strings(),
-)
+internal fun JSONObject.toBbdAppSummary(): BbdAppSummary {
+    val topics = optJSONArray("topics").strings()
+    return BbdAppSummary(
+        uid = getInt("uid"),
+        packageName = getString("pkg"),
+        counts = Category.entries.associateWith { optInt(it.id) },
+        lastSeen = getLong("last_ts"),
+        filesRead = getInt("files_read"),
+        filesFound = optInt("files_found"),
+        folders = optJSONArray("folders").strings(),
+        folderCount = optInt("folder_count"),
+        topics = topics,
+        // A module older than the app, until it is updated, does not tell what
+        // was obtained: everything it went after is ranked as if it was.
+        obtained = if (has("obtained")) optJSONArray("obtained").strings() else topics,
+    )
+}
 
 /** Skip a category this build does not know before reading the rest of the row. */
 internal fun JSONObject.toBbdAccess(): BbdAccess? {
