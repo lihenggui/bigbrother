@@ -25,7 +25,10 @@ use serde::Serialize;
 use crate::{
     clock::{self, DAY, HOUR},
     paths,
-    record::{Category, MODE_DIR, MODE_PROBE, MODE_READ, MODE_WATCH, MODE_WRITE, Mode},
+    record::{
+        Category, MODE_CALL, MODE_CONNECT, MODE_DIR, MODE_PROBE, MODE_READ, MODE_WATCH, MODE_WRITE,
+        Mode,
+    },
     rules,
     store::Reader,
     topic,
@@ -47,6 +50,11 @@ const NOT_FILE_OPEN: Mode = MODE_DIR | MODE_PROBE | MODE_WATCH;
 
 /// Mode bits of accesses that opened a file.
 const FILE_OPEN: Mode = MODE_READ | MODE_WRITE;
+
+/// Mode bits of records that say only that the app asked: the reply to a
+/// binder call and the outcome of a connection are not seen, so these are
+/// stored as successes.
+const ASKED: Mode = MODE_CALL | MODE_CONNECT;
 
 /// The top-level folder most of `paths` are in; a tie goes to the name that
 /// sorts first, so the result is stable.
@@ -81,6 +89,9 @@ pub struct AppRow {
     /// Files on shared storage the app opened successfully: what it actually
     /// read or wrote, as opposed to looked for or was refused.
     pub files_read: i64,
+    /// Files on shared storage it found without opening them: what it
+    /// looked for and was there.
+    pub files_found: i64,
     /// Top-level shared-storage folders of the files it read (of everything
     /// it touched, if it read none), most-touched first, limited to
     /// `TOP_FOLDERS`.
@@ -90,6 +101,10 @@ pub struct AppRow {
     /// Topics (see [`topic`]) of everything it did other than touch
     /// user files, sorted.
     pub topics: Vec<&'static str>,
+    /// Those of `topics` it obtained: those it succeeded in at least once,
+    /// and those it only asked for (a binder call, a connection) unless it
+    /// was refused that topic.
+    pub obtained: Vec<&'static str>,
     pub ok: i64,
     pub fail: i64,
     pub last_ts: i64,
@@ -230,7 +245,7 @@ fn app_rows_sql(since: i64) -> String {
     format!(
         "SELECT uid, max(pkg), cat, path_id,
                 max(ok > 0 AND (mode & ?2) = 0 AND (mode & ?3) != 0),
-                sum(ok), sum(fail), max(last_ts)
+                sum(ok), sum(fail), max(last_ts), max(ok > 0 AND (mode & ?4) = 0)
            FROM {} WHERE +last_ts >= ?1
           GROUP BY path_id, uid, cat
           ORDER BY path_id, uid, cat",
@@ -246,7 +261,7 @@ pub fn apps(reader: &Reader, since: i64) -> anyhow::Result<Vec<AppRow>> {
         .connection()
         .prepare("SELECT path FROM path WHERE id = ?1")?;
     let mut path = SummaryPath::default();
-    let mut rows = stmt.query(params![since, NOT_FILE_OPEN, FILE_OPEN])?;
+    let mut rows = stmt.query(params![since, NOT_FILE_OPEN, FILE_OPEN, ASKED])?;
     let mut summaries = HashMap::<u32, AppSummary>::new();
     while let Some(row) = rows.next()? {
         let uid: u32 = row.get(0)?;
@@ -296,6 +311,11 @@ struct AppSummary {
     read: HashMap<String, u32>,
     touched: HashMap<String, u32>,
     topics: std::collections::BTreeSet<&'static str>,
+    /// Topics with a success the system reported.
+    obtained: std::collections::BTreeSet<&'static str>,
+    /// Topics the app only asked for, and those it was refused.
+    asked: std::collections::BTreeSet<&'static str>,
+    refused: std::collections::BTreeSet<&'static str>,
 }
 
 // Many paths share a top-level folder. Allocate its name only once.
@@ -321,14 +341,17 @@ impl AppSummary {
         if pkg > app.pkg.as_str() {
             pkg.clone_into(&mut app.pkg);
         }
-        app.ok += row.get::<_, i64>(5)?;
-        app.fail += row.get::<_, i64>(6)?;
+        let ok = row.get::<_, i64>(5)?;
+        let fail = row.get::<_, i64>(6)?;
+        app.ok += ok;
+        app.fail += fail;
         app.last_ts = app.last_ts.max(row.get(7)?);
         match cat {
             "storage" => {
                 app.storage += 1;
                 let opened: bool = row.get(4)?;
                 app.files_read += i64::from(opened);
+                app.files_found += i64::from(!opened && ok > 0);
                 if let Some(folder) = path.folder.as_deref() {
                     count_folder(&mut self.touched, folder);
                     if opened {
@@ -353,6 +376,14 @@ impl AppSummary {
         }
         if let Some(topic) = path.topic {
             self.topics.insert(topic);
+            if row.get(8)? {
+                self.obtained.insert(topic);
+            } else if ok > 0 {
+                self.asked.insert(topic);
+            }
+            if fail > 0 {
+                self.refused.insert(topic);
+            }
         }
         Ok(())
     }
@@ -373,6 +404,12 @@ impl AppSummary {
             .map(|(name, _)| name)
             .collect();
         self.app.topics = self.topics.into_iter().collect();
+        // What an app asked for counts as obtained unless the system refused
+        // it that kind of data, as it reports for the clipboard or the
+        // location; most requests have no other record to tell.
+        let mut obtained = self.obtained;
+        obtained.extend(self.asked.difference(&self.refused));
+        self.app.obtained = obtained.into_iter().collect();
         self.app
     }
 }

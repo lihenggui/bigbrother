@@ -16,6 +16,7 @@ use super::*;
 use crate::{
     record::{MODE_CALL, MODE_CONNECT, MODE_EXEC, MODE_QUERY},
     store::{Counters, Writer},
+    topic,
 };
 
 #[test]
@@ -537,9 +538,95 @@ fn summaries_count_each_path_once_across_modes_and_hours() {
         (row.storage, row.files_read, row.ok, row.fail),
         (2, 1, 3, 1)
     );
+    // The probed file that was also opened counts as read only.
+    assert_eq!(row.files_found, 1);
     assert_eq!((row.pkg.as_str(), row.last_ts), ("com.z", 7500));
     assert_eq!(row.folder_count, 1);
     assert_eq!(row.folders, ["DCIM"]);
+    drop((r, w));
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn summaries_tell_what_an_app_obtained_apart_from_what_it_was_refused() {
+    let dir = std::env::temp_dir().join(format!("bbd-obtained-{}", std::process::id()));
+    let db = dir.join("bb.db");
+    let mut w = Writer::open(&db).unwrap();
+    for (cat, path, mode, ok) in [
+        (Category::System, "/proc/cpuinfo", MODE_READ, true),
+        (
+            Category::Device,
+            "/sys/block/mmcblk0/device/cid",
+            MODE_READ,
+            false,
+        ),
+        // Refused once and obtained once is obtained.
+        (
+            Category::Device,
+            "/sys/class/net/eth0/address",
+            MODE_READ,
+            false,
+        ),
+        (
+            Category::Device,
+            "/sys/class/net/eth0/address",
+            MODE_READ,
+            true,
+        ),
+        (
+            Category::Storage,
+            "/storage/emulated/0/Movies/vcam.mp4",
+            MODE_PROBE,
+            false,
+        ),
+        (
+            Category::Storage,
+            "/storage/emulated/0/Music/b.mp3",
+            MODE_PROBE,
+            true,
+        ),
+        // A request with no record of a refusal counts as obtained, as
+        // the reply is not seen; one the system refused does not.
+        (
+            Category::Service,
+            "binder:android.content.pm.IPackageManager/getInstalledPackages",
+            MODE_CALL,
+            true,
+        ),
+        (
+            Category::Service,
+            "binder:android.content.IClipboard/getPrimaryClip",
+            MODE_CALL,
+            true,
+        ),
+        (
+            Category::Permission,
+            "appop:android:read_clipboard",
+            MODE_READ,
+            false,
+        ),
+    ] {
+        w.record(10100, "com.a", cat, path.into(), mode, ok, 100, 0);
+    }
+    w.flush(&Counters::default(), 100).unwrap();
+    let r = Reader::open(&db).unwrap();
+    let row = &apps(&r, 0).unwrap()[0];
+    assert_eq!(
+        row.topics,
+        [
+            topic::CLIPBOARD,
+            topic::CPU_MODEL,
+            topic::DEVICE_SERIAL,
+            topic::INSTALLED_APPS,
+            topic::MAC_ADDRESS
+        ]
+    );
+    assert_eq!(
+        row.obtained,
+        [topic::CPU_MODEL, topic::INSTALLED_APPS, topic::MAC_ADDRESS]
+    );
+    // A file that was not there was not found.
+    assert_eq!((row.storage, row.files_read, row.files_found), (2, 0, 1));
     drop((r, w));
     std::fs::remove_dir_all(dir).unwrap();
 }
@@ -573,10 +660,27 @@ fn reports_use_only_the_part_of_the_hour_inside_the_range() {
         3700,
         0,
     );
+    // Read before the range starts and refused within it.
+    for (ts, ok) in [(100, true), (2000, false)] {
+        w.record(
+            10200,
+            "com.example.b",
+            Category::Device,
+            "/sys/class/net/wlan0/address".into(),
+            MODE_READ,
+            ok,
+            ts,
+            0,
+        );
+    }
     w.flush(&Counters::default(), 3700).unwrap();
     let r = Reader::open(&db).unwrap();
     let apps = apps(&r, 1800).unwrap();
     assert_eq!((apps[0].files_read, apps[0].ok, apps[0].fail), (1, 1, 2));
+    // The file read before the range is neither read nor found within it.
+    assert_eq!(apps[0].files_found, 0);
+    assert_eq!(apps[1].topics, [topic::MAC_ADDRESS]);
+    assert!(apps[1].obtained.is_empty());
     assert_eq!(apps[0].folders, ["Music"]);
     let rows = files(&r, &[10100], &[], None, None, 1800, 50, 0).unwrap();
     assert_eq!((rows[1].first_ts, rows[1].ok, rows[1].fail), (1800, 0, 2));
@@ -664,7 +768,7 @@ fn short_summaries_do_not_scan_older_hours() {
     let sql = app_rows_sql(since);
     let mut stmt = r.connection().prepare(&sql).unwrap();
     let mut rows = stmt
-        .query(params![since, NOT_FILE_OPEN, FILE_OPEN])
+        .query(params![since, NOT_FILE_OPEN, FILE_OPEN, ASKED])
         .unwrap();
     while rows.next().unwrap().is_some() {}
     drop(rows);
@@ -709,7 +813,9 @@ fn all_time_summaries_read_the_clustered_rows_without_timestamp_lookups() {
         .prepare(&format!("EXPLAIN QUERY PLAN {sql}"))
         .unwrap();
     let steps = plan
-        .query_map(params![0, NOT_FILE_OPEN, FILE_OPEN], |row| row.get(3))
+        .query_map(params![0, NOT_FILE_OPEN, FILE_OPEN, ASKED], |row| {
+            row.get(3)
+        })
         .unwrap()
         .collect::<rusqlite::Result<Vec<String>>>()
         .unwrap();
