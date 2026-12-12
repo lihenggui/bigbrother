@@ -24,7 +24,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -49,6 +48,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import li.mercury.bigbrother.core.designsystem.component.segmentShape
 import li.mercury.bigbrother.core.model.ConnectionCounts
+import li.mercury.bigbrother.core.ui.OpenChevron
 import li.mercury.bigbrother.core.ui.ltrContent
 import li.mercury.bigbrother.feature.jail.impl.R
 
@@ -165,6 +165,6 @@ internal fun countsText(counts: ConnectionCounts): String = when {
 @Composable
 private fun OpensChevron() {
     Box(Modifier.size(IconButtonDefaults.smallContainerSize().width), contentAlignment = Alignment.Center) {
-        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        OpenChevron()
     }
 }

@@ -44,6 +44,9 @@ class TestSandboxRepository(
     /** Thrown by [refresh] while set. */
     var refreshFailure: RecordsException? = null
 
+    /** Runs inside each [refresh], after it is counted: a test can hold the read here. */
+    var beforeRefresh: suspend () -> Unit = {}
+
     /** Recent access timestamps per package for [getRecentActivity]. */
     var recentActivity: Map<String, Map<SandboxItem, Long>> = emptyMap()
 
@@ -84,6 +87,7 @@ class TestSandboxRepository(
 
     override suspend fun refresh() {
         refreshCalls++
+        beforeRefresh()
         check()
         refreshFailure?.let { throw it }
         _apps.value = stored.map { it.copy(items = applies(it.settings)) }

@@ -212,4 +212,35 @@
     <string name="collection_downloads">Unduhan</string>
     <string name="collection_files">Semua media dan file</string>
     <string name="collection_documents">Folder diberikan melalui pemilih dokumen</string>
+
+    <string name="jail_group_files">File</string>
+    <string name="jail_group_personal">Data pribadi</string>
+    <string name="jail_group_sensors">Lokasi dan sensor</string>
+    <string name="jail_group_device">Perangkat dan aplikasi</string>
+    <string name="jail_item_storage">File dan media</string>
+    <string name="jail_item_cpu_info">Informasi prosesor</string>
+    <string name="jail_item_contacts">Kontak</string>
+    <string name="jail_item_messages">Pesan dan log panggilan</string>
+    <string name="jail_item_calendar">Kalender</string>
+    <string name="jail_item_clipboard_accounts">Papan klip dan akun</string>
+    <string name="jail_item_location">Lokasi</string>
+    <string name="jail_item_camera">Kamera</string>
+    <string name="jail_item_microphone">Mikrofon</string>
+    <string name="jail_item_body_sensors">Sensor tubuh dan aktivitas fisik</string>
+    <string name="jail_item_device_ids">ID perangkat</string>
+    <string name="jail_item_installed_apps">Aplikasi terinstal</string>
+    <string name="jail_item_nearby_devices">Perangkat di sekitar</string>
+    <string name="jail_item_notification_content">Konten pemberitahuan</string>
+    <string name="jail_item_screen_content">Konten layar</string>
+    <string name="jail_network_block">Blokir jaringan</string>
+    <string name="jail_network_record">Rekam koneksi</string>
+    <string name="jail_preset_balanced">Seimbang</string>
+    <string name="jail_all_items_on">Semua item aktif</string>
+    <string name="jail_no_items_on">Semua item nonaktif</string>
+    <string name="jail_items_off">Nonaktif: %1$s</string>
+    <string name="jail_items_not_in_effect">Tidak berlaku: %1$s</string>
+    <string name="jail_checking_app_ops">Memeriksa batasan Android…</string>
+    <string name="jail_mode_selected_photos">Foto dan video terpilih</string>
+    <string name="jail_summary_no_network">Tidak ada jaringan</string>
+    <string name="jail_summary_recording">Merekam koneksi</string>
 </resources>

@@ -220,4 +220,35 @@
     <string name="collection_downloads">Downloads</string>
     <string name="collection_files">Alle Medien und Dateien</string>
     <string name="collection_documents">Über die Dokumentenauswahl zugewiesene Ordner</string>
+
+    <string name="jail_group_files">Dateien</string>
+    <string name="jail_group_personal">Persönliche Daten</string>
+    <string name="jail_group_sensors">Standort und Sensoren</string>
+    <string name="jail_group_device">Gerät und Apps</string>
+    <string name="jail_item_storage">Dateien und Medien</string>
+    <string name="jail_item_cpu_info">Informationen zum Prozessor</string>
+    <string name="jail_item_contacts">Kontakte</string>
+    <string name="jail_item_messages">Nachrichten und Anrufliste</string>
+    <string name="jail_item_calendar">Kalender</string>
+    <string name="jail_item_clipboard_accounts">Zwischenablage und Konten</string>
+    <string name="jail_item_location">Standort</string>
+    <string name="jail_item_camera">Kamera</string>
+    <string name="jail_item_microphone">Mikrofon</string>
+    <string name="jail_item_body_sensors">Körpersensoren und körperliche Aktivität</string>
+    <string name="jail_item_device_ids">Gerätekennungen</string>
+    <string name="jail_item_installed_apps">Installierte Apps</string>
+    <string name="jail_item_nearby_devices">Geräte in der Nähe</string>
+    <string name="jail_item_notification_content">Benachrichtigungsinhalt</string>
+    <string name="jail_item_screen_content">Bildschirminhalt</string>
+    <string name="jail_network_block">Netzwerk sperren</string>
+    <string name="jail_network_record">Verbindungen aufzeichnen</string>
+    <string name="jail_preset_balanced">Ausgewogen</string>
+    <string name="jail_all_items_on">Alle Elemente an</string>
+    <string name="jail_no_items_on">Alle Elemente aus</string>
+    <string name="jail_items_off">Aus: %1$s</string>
+    <string name="jail_items_not_in_effect">Nicht aktiv: %1$s</string>
+    <string name="jail_checking_app_ops">Android-Einschränkung wird überprüft…</string>
+    <string name="jail_mode_selected_photos">Ausgewählte Fotos und Videos</string>
+    <string name="jail_summary_no_network">Kein Netzwerk</string>
+    <string name="jail_summary_recording">Verbindungen werden aufgezeichnet</string>
 </resources>

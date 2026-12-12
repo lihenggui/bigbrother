@@ -30,6 +30,8 @@ import li.mercury.bigbrother.core.model.AppInfo
 import li.mercury.bigbrother.core.model.AppSummary
 import li.mercury.bigbrother.core.model.InstalledApp
 import li.mercury.bigbrother.core.model.LoadFailure
+import li.mercury.bigbrother.core.model.SandboxItem
+import li.mercury.bigbrother.core.model.SandboxMode
 import li.mercury.bigbrother.core.model.SandboxedApp
 import li.mercury.bigbrother.core.model.TimeRange
 import li.mercury.bigbrother.core.testing.MainDispatcherRule
@@ -41,6 +43,9 @@ import org.junit.Rule
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -215,8 +220,104 @@ class AppDetailViewModelTest {
         assertEquals(listOf(false, false, true), access.accessRefreshes)
     }
 
+    @Test
+    fun givenAppNotInJail_whenLoaded_thenSaysNotIsolated() = runTest {
+        val model = viewModel()
+
+        assertEquals(Isolation.NotIsolated, model.uiState.value.isolation)
+    }
+
+    @Test
+    fun givenAppInJail_whenLoaded_thenSaysIsolatedWithWhatApplies() = runTest {
+        val items = mapOf(SandboxItem.NETWORK to SandboxMode.ON)
+        val repository = TestSandboxRepository(apps = listOf(SandboxedApp(APP_UID, PACKAGE, true, 0, items, emptyMap())))
+
+        val model = viewModel(repository)
+
+        val isolation = assertIs<Isolation.Isolated>(model.uiState.value.isolation)
+        assertEquals(PACKAGE, isolation.app.packageName)
+        assertEquals(SandboxMode.ON, isolation.app.items[SandboxItem.NETWORK])
+    }
+
+    @Test
+    fun givenJailListUnreadable_whenLoaded_thenIsolationStaysUnknownAndRecordsShow() = runTest {
+        sandbox.refreshFailure = RecordsException.NoRoot()
+
+        val model = viewModel()
+
+        assertNull(model.uiState.value.isolation)
+        assertNull(model.uiState.value.failure)
+        assertNotNull(model.uiState.value.records)
+        assertFalse(model.uiState.value.loadingRecords)
+    }
+
+    @Test
+    fun givenJailListStillReading_whenRangeChosen_thenRecordsShowAndTheReadIsNotRepeated() = runTest {
+        val jail = CompletableDeferred<Unit>()
+        sandbox.beforeRefresh = { jail.await() }
+        val model = viewModel()
+        assertNotNull(model.uiState.value.records)
+
+        model.setRange(TimeRange.WEEK)
+        runCurrent()
+        assertEquals(TimeRange.WEEK, model.uiState.value.recordsRange)
+        jail.complete(Unit)
+        runCurrent()
+
+        assertEquals(1, sandbox.refreshCalls)
+        assertEquals(Isolation.NotIsolated, model.uiState.value.isolation)
+    }
+
+    @Test
+    fun givenJailListUnreadable_whenReadLaterElsewhere_thenSaysWhatItHolds() = runTest {
+        sandbox.refreshFailure = RecordsException.NoRoot()
+        val model = viewModel()
+
+        sandbox.refreshFailure = null
+        sandbox.refresh()
+        runCurrent()
+
+        assertEquals(Isolation.NotIsolated, model.uiState.value.isolation)
+    }
+
+    @Test
+    fun givenAppOfAnotherUserInJail_whenLoaded_thenSaysIsolatedThoughItCannotBeIsolatedHere() = runTest {
+        val otherUid = 10 * 100_000 + APP_UID
+        val repository = TestSandboxRepository(apps = listOf(SandboxedApp(otherUid, PACKAGE, true, 0, emptyMap(), emptyMap())))
+
+        val model = viewModel(repository, uid = otherUid)
+
+        assertIs<Isolation.Isolated>(model.uiState.value.isolation)
+        assertFalse(model.uiState.value.canOpenJail)
+        assertEquals(10, model.uiState.value.otherUser)
+    }
+
+    @Test
+    fun givenNotIsolated_whenIsolatedFromPage_thenSaysIsolated() = runTest {
+        val model = viewModel()
+
+        model.requestJail()
+        model.confirmIsolation()
+        runCurrent()
+
+        assertIs<Isolation.Isolated>(model.uiState.value.isolation)
+    }
+
+    @Test
+    fun givenLoadedPage_whenRangeChosen_thenJailListIsNotReadAgain() = runTest {
+        val model = viewModel()
+        val reads = sandbox.refreshCalls
+
+        model.setRange(TimeRange.WEEK)
+        runCurrent()
+
+        assertEquals(reads, sandbox.refreshCalls)
+        assertEquals(Isolation.NotIsolated, model.uiState.value.isolation)
+    }
+
     private fun TestScope.viewModel(
         repository: TestSandboxRepository = sandbox,
+        uid: Int = APP_UID,
         savedStateHandle: SavedStateHandle = SavedStateHandle(),
     ): AppDetailViewModel {
         val model = AppDetailViewModel(
@@ -228,7 +329,7 @@ class AppDetailViewModelTest {
             currentUserId = 0,
             defaultDispatcher = mainDispatcherRule.testDispatcher,
             savedStateHandle = savedStateHandle,
-            uid = APP_UID,
+            uid = uid,
             packageName = PACKAGE,
             initialRange = TimeRange.DAY,
         )

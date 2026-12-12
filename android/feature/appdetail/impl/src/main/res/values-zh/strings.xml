@@ -14,12 +14,13 @@
      along with this program. If not, see <https://www.gnu.org/licenses/>.
 -->
 <resources>
-    <string name="open_jail">隔离或管理应用</string>
     <string name="isolate_app_title">隔离 %1$s？</string>
     <string name="isolate_app_summary">应用将关闭并采用隔离设置。接下来可以调整此应用的限制。</string>
     <string name="isolate_app">隔离</string>
     <string name="isolating_app">正在隔离应用…</string>
     <string name="jail_action_failed">无法打开隔离设置</string>
+    <string name="isolation_isolated">已隔离</string>
+    <string name="isolation_not_isolated">未隔离</string>
 
     <string name="action_read">读取</string>
     <string name="action_write">修改</string>
@@ -90,7 +91,6 @@
 
     <string name="open_file_missing">文件不存在。</string>
     <string name="open_file_no_viewer">没有可打开此文件的应用。</string>
-
 
     <string name="open_file">打开</string>
     <string name="show_all_details">显示全部 %d 项</string>

@@ -212,4 +212,35 @@
     <string name="collection_downloads">ダウンロード</string>
     <string name="collection_files">すべてのメディアとファイル</string>
     <string name="collection_documents">ファイル選択画面でアクセスを許可したフォルダ</string>
+
+    <string name="jail_group_files">ファイル</string>
+    <string name="jail_group_personal">個人データ</string>
+    <string name="jail_group_sensors">位置情報とセンサー</string>
+    <string name="jail_group_device">デバイスとアプリ</string>
+    <string name="jail_item_storage">ファイルとメディア</string>
+    <string name="jail_item_cpu_info">プロセッサー情報</string>
+    <string name="jail_item_contacts">連絡先</string>
+    <string name="jail_item_messages">メッセージと通話履歴</string>
+    <string name="jail_item_calendar">カレンダー</string>
+    <string name="jail_item_clipboard_accounts">クリップボードとアカウント</string>
+    <string name="jail_item_location">位置情報</string>
+    <string name="jail_item_camera">カメラ</string>
+    <string name="jail_item_microphone">マイク</string>
+    <string name="jail_item_body_sensors">ボディセンサーと身体活動</string>
+    <string name="jail_item_device_ids">デバイス識別子</string>
+    <string name="jail_item_installed_apps">インストール済みアプリ</string>
+    <string name="jail_item_nearby_devices">付近のデバイス</string>
+    <string name="jail_item_notification_content">通知の内容</string>
+    <string name="jail_item_screen_content">画面の内容</string>
+    <string name="jail_network_block">ネットワークをブロック</string>
+    <string name="jail_network_record">接続を記録</string>
+    <string name="jail_preset_balanced">バランス</string>
+    <string name="jail_all_items_on">すべての項目がオン</string>
+    <string name="jail_no_items_on">すべての項目がオフ</string>
+    <string name="jail_items_off">オフ：%1$s</string>
+    <string name="jail_items_not_in_effect">無効：%1$s</string>
+    <string name="jail_checking_app_ops">Androidの制限を確認中…</string>
+    <string name="jail_mode_selected_photos">選択した写真と動画のみ</string>
+    <string name="jail_summary_no_network">ネットワークなし</string>
+    <string name="jail_summary_recording">接続を記録中</string>
 </resources>

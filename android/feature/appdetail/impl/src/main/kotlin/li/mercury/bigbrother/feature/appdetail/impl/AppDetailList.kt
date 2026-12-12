@@ -26,7 +26,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.Info
@@ -61,6 +60,8 @@ import li.mercury.bigbrother.core.model.Action
 import li.mercury.bigbrother.core.model.TimeRange
 import li.mercury.bigbrother.core.ui.LoadFailureMessage
 import li.mercury.bigbrother.core.ui.Message
+import li.mercury.bigbrother.core.ui.OpenChevron
+import li.mercury.bigbrother.core.ui.Reveal
 import li.mercury.bigbrother.core.ui.SectionHeader
 import li.mercury.bigbrother.core.ui.TimeRangeChip
 import li.mercury.bigbrother.core.ui.animatedRow
@@ -103,6 +104,8 @@ internal fun AppDetailList(
     onRange: (TimeRange) -> Unit,
     onOpenFiles: (location: String?) -> Unit,
     onOpenRecord: (topic: String, source: String) -> Unit,
+    onOpenJail: (packageName: String) -> Unit,
+    onIsolate: () -> Unit,
 ) {
     val records = state.records?.takeUnless { state.loadingRecords }
     val info = buildInfoItems(state)
@@ -128,7 +131,7 @@ internal fun AppDetailList(
     ) {
         // One item, so that what joins the header later never lands above the first visible row.
         item(key = HEADER_KEY, contentType = "header") {
-            AppDetailHeader(state, onRange, Modifier.animatedRow(this, motion))
+            AppDetailHeader(state, onRange, onOpenJail, onIsolate, Modifier.animatedRow(this, motion))
         }
         val failure = state.failure
         when {
@@ -145,10 +148,33 @@ internal fun AppDetailList(
     }
 }
 
-/** What stays above the records: the range they cover. */
+/** What stays above the records: whether the app is isolated, and the range they cover. */
 @Composable
-private fun AppDetailHeader(state: AppDetailUiState, onRange: (TimeRange) -> Unit, modifier: Modifier = Modifier) {
+private fun AppDetailHeader(
+    state: AppDetailUiState,
+    onRange: (TimeRange) -> Unit,
+    onOpenJail: (packageName: String) -> Unit,
+    onIsolate: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Column(modifier) {
+        // Until known, nothing is said. An isolated app is shown as such even
+        // when it cannot be isolated from here, as for another Android user.
+        val isolation = state.isolation?.takeIf { it is Isolation.Isolated || state.canOpenJail }
+        Reveal(isolation != null) {
+            // Kept through the exit transition, so that the row collapses with its content.
+            var shown by remember { mutableStateOf(isolation) }
+            if (isolation != null) shown = isolation
+            shown?.let {
+                IsolationRow(
+                    isolation = it,
+                    busy = state.jailAction != null,
+                    onOpenJail = onOpenJail,
+                    onIsolate = onIsolate,
+                    modifier = Modifier.padding(top = 8.dp, bottom = 16.dp),
+                )
+            }
+        }
         TimeRangeChip(state.range, onRange)
     }
 }
@@ -317,13 +343,7 @@ private fun BrowseFilesRow(item: Item.BrowseFiles, onClick: () -> Unit, modifier
         supportingContent = parts.takeIf { it.isNotEmpty() }?.let {
             { Text(it.joinToString(stringResource(R.string.time_separator))) }
         },
-        trailingContent = {
-            Icon(
-                Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        },
+        trailingContent = { OpenChevron() },
     ) {
         Text(stringResource(R.string.browse_files))
     }

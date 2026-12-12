@@ -16,44 +16,34 @@
 
 package li.mercury.bigbrother.feature.appdetail.impl
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MediumFlexibleTopAppBar
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import li.mercury.bigbrother.core.designsystem.icon.CageIcons
 import li.mercury.bigbrother.core.model.TimeRange
 import li.mercury.bigbrother.core.ui.AppIcon
+import li.mercury.bigbrother.core.ui.AppPageTopBar
 import li.mercury.bigbrother.core.ui.LocalShowsDetailBesideList
 import li.mercury.bigbrother.core.ui.Pop
 import li.mercury.bigbrother.core.ui.appDisplayName
 import li.mercury.bigbrother.core.ui.appLabelStyle
-import li.mercury.bigbrother.core.ui.ltrContent
-import li.mercury.bigbrother.core.ui.R as UiR
+import li.mercury.bigbrother.core.ui.appNameWithUser
 
 /**
  * Everything one app accessed, on one page: its files first, then each kind
@@ -92,13 +82,14 @@ fun AppDetailScreen(
         },
         onOpenFiles = { location -> onOpenFiles(location, uiState.range) },
         onOpenRecord = { topic, source -> onOpenRecord(topic, source, uiState.range) },
+        onOpenJail = onOpenJail,
         onRequestJail = viewModel::requestJail,
         onConfirmIsolation = viewModel::confirmIsolation,
         onDismissJailAction = viewModel::dismissJailAction,
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AppDetailScreen(
     state: AppDetailUiState,
@@ -109,6 +100,7 @@ internal fun AppDetailScreen(
     onRange: (TimeRange) -> Unit,
     onOpenFiles: (location: String?) -> Unit,
     onOpenRecord: (topic: String, source: String) -> Unit,
+    onOpenJail: (packageName: String) -> Unit,
     onRequestJail: () -> Unit,
     onConfirmIsolation: () -> Unit,
     onDismissJailAction: () -> Unit,
@@ -123,7 +115,7 @@ internal fun AppDetailScreen(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = background,
         topBar = {
-            AppDetailTopBar(state, name, background, scrollBehavior, onBack, onRequestJail)
+            AppDetailTopBar(state, name, background, scrollBehavior, onBack)
         },
     ) { padding ->
         AppDetailList(
@@ -135,11 +127,13 @@ internal fun AppDetailScreen(
             onRange = onRange,
             onOpenFiles = onOpenFiles,
             onOpenRecord = onOpenRecord,
+            onOpenJail = onOpenJail,
+            onIsolate = onRequestJail,
         )
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AppDetailTopBar(
     state: AppDetailUiState,
@@ -147,53 +141,21 @@ private fun AppDetailTopBar(
     background: Color,
     scrollBehavior: TopAppBarScrollBehavior,
     onBack: () -> Unit,
-    onRequestJail: () -> Unit,
 ) {
     val context = LocalContext.current
     val app = state.app
-    MediumFlexibleTopAppBar(
-        title = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                AppIcon(state.appInfo, name, size = 40.dp)
-                Text(
-                    name,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    style = LocalTextStyle.current.appLabelStyle(name, app.packageName),
-                )
-            }
-        },
-        subtitle = {
-            if (app.packageName.isNotEmpty()) {
-                Text(
-                    app.packageName,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = LocalTextStyle.current.ltrContent(),
-                )
-            }
-        },
+    AppPageTopBar(
+        icon = { AppIcon(state.appInfo, name, size = 40.dp) },
+        title = appNameWithUser(name, state.otherUser, app.packageName),
+        packageName = app.packageName,
         // Beside the list, the list itself is the way back.
-        navigationIcon = {
-            if (!LocalShowsDetailBesideList.current) {
-                IconButton(onClick = onBack) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = stringResource(UiR.string.back),
-                    )
-                }
-            }
-        },
+        showBack = !LocalShowsDetailBesideList.current,
+        onBack = onBack,
+        background = background,
+        scrollBehavior = scrollBehavior,
+        titleStyle = { appLabelStyle(name, app.packageName, state.otherUser) },
         actions = {
-            // Both depend on what loads after the page opens.
-            Pop(state.canOpenJail) {
-                IconButton(onClick = onRequestJail, enabled = state.jailAction == null) {
-                    Icon(CageIcons.Outlined, contentDescription = stringResource(R.string.open_jail))
-                }
-            }
+            // It depends on what loads after the page opens.
             Pop(state.packageDetails != null) {
                 IconButton(onClick = { context.startActivity(appSettingsIntent(app.packageName)) }) {
                     Icon(
@@ -203,10 +165,5 @@ private fun AppDetailTopBar(
                 }
             }
         },
-        colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = background,
-            scrolledContainerColor = background,
-        ),
-        scrollBehavior = scrollBehavior,
     )
 }

@@ -212,4 +212,35 @@
     <string name="collection_downloads">Tải xuống</string>
     <string name="collection_files">Tất cả phương tiện và tệp</string>
     <string name="collection_documents">Các thư mục được cấp qua bộ chọn tài liệu</string>
+
+    <string name="jail_group_files">Tệp</string>
+    <string name="jail_group_personal">Dữ liệu cá nhân</string>
+    <string name="jail_group_sensors">Vị trí và cảm biến</string>
+    <string name="jail_group_device">Thiết bị và ứng dụng</string>
+    <string name="jail_item_storage">Tệp và nội dung nghe nhìn</string>
+    <string name="jail_item_cpu_info">Thông tin bộ xử lý</string>
+    <string name="jail_item_contacts">Danh bạ</string>
+    <string name="jail_item_messages">Tin nhắn và nhật ký cuộc gọi</string>
+    <string name="jail_item_calendar">Lịch</string>
+    <string name="jail_item_clipboard_accounts">Bảng nhớ tạm và tài khoản</string>
+    <string name="jail_item_location">Vị trí</string>
+    <string name="jail_item_camera">Camera</string>
+    <string name="jail_item_microphone">Micrô</string>
+    <string name="jail_item_body_sensors">Cảm biến cơ thể và hoạt động thể chất</string>
+    <string name="jail_item_device_ids">Giá trị nhận dạng thiết bị</string>
+    <string name="jail_item_installed_apps">Ứng dụng đã cài đặt</string>
+    <string name="jail_item_nearby_devices">Thiết bị ở gần</string>
+    <string name="jail_item_notification_content">Nội dung thông báo</string>
+    <string name="jail_item_screen_content">Nội dung màn hình</string>
+    <string name="jail_network_block">Chặn mạng</string>
+    <string name="jail_network_record">Ghi lại kết nối</string>
+    <string name="jail_preset_balanced">Cân bằng</string>
+    <string name="jail_all_items_on">Bật tất cả mục</string>
+    <string name="jail_no_items_on">Tắt tất cả mục</string>
+    <string name="jail_items_off">Đã tắt: %1$s</string>
+    <string name="jail_items_not_in_effect">Không có hiệu lực: %1$s</string>
+    <string name="jail_checking_app_ops">Đang kiểm tra hạn chế của Android…</string>
+    <string name="jail_mode_selected_photos">Ảnh và video đã chọn</string>
+    <string name="jail_summary_no_network">Không có mạng</string>
+    <string name="jail_summary_recording">Đang ghi nhật ký kết nối</string>
 </resources>

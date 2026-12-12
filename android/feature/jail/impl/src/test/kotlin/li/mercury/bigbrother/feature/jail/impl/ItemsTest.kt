@@ -21,6 +21,8 @@ import li.mercury.bigbrother.core.model.SandboxHookState
 import li.mercury.bigbrother.core.model.SandboxItem
 import li.mercury.bigbrother.core.model.SandboxMode
 import li.mercury.bigbrother.core.model.SandboxPart
+import li.mercury.bigbrother.core.ui.ITEM_ORDER
+import li.mercury.bigbrother.core.ui.isModeSupported
 import kotlin.test.Test
 import kotlin.test.assertEquals
 

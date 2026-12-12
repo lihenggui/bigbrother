@@ -277,4 +277,47 @@
     <string name="collection_downloads">Downloads</string>
     <string name="collection_files">All media and files</string>
     <string name="collection_documents">Folders granted via document picker</string>
+
+    <!-- Jail: the isolation items by group, and the summary of what applies to an app, shared by the Jail screens and App detail. -->
+    <string name="jail_group_files">Files</string>
+    <string name="jail_group_personal">Personal data</string>
+    <string name="jail_group_sensors">Location and sensors</string>
+    <string name="jail_group_device">Device and apps</string>
+    <string name="jail_item_storage">Files and media</string>
+    <string name="jail_item_cpu_info">Processor information</string>
+    <string name="jail_item_contacts">Contacts</string>
+    <string name="jail_item_messages">Messages and call log</string>
+    <string name="jail_item_calendar">Calendar</string>
+    <string name="jail_item_clipboard_accounts">Clipboard and accounts</string>
+    <string name="jail_item_location">Location</string>
+    <string name="jail_item_camera">Camera</string>
+    <string name="jail_item_microphone">Microphone</string>
+    <string name="jail_item_body_sensors">Body sensors and activity</string>
+    <string name="jail_item_device_ids">Device identifiers</string>
+    <string name="jail_item_installed_apps">Installed apps</string>
+    <string name="jail_item_nearby_devices">Nearby devices</string>
+    <string name="jail_item_notification_content">Notification content</string>
+    <string name="jail_item_screen_content">Screen content</string>
+    <!-- Security: Title of the switch that, on, keeps the app from the network. -->
+    <string name="jail_network_block">Block network</string>
+    <!-- Switch for recording connections. Separate from allowing or blocking them. -->
+    <string name="jail_network_record">Record connections</string>
+    <!-- Balanced global isolation preset name. -->
+    <string name="jail_preset_balanced">Balanced</string>
+    <!-- Security: Summary of an app’s isolation selections. -->
+    <string name="jail_all_items_on">All items on</string>
+    <!-- Security: No isolation item is enabled for this app. -->
+    <string name="jail_no_items_on">All items off</string>
+    <!-- Security: %1$s lists the isolation items that are off. -->
+    <string name="jail_items_off">Off: %1$s</string>
+    <!-- Security: %1$s lists the isolation items that are on but not enforced on this device. -->
+    <string name="jail_items_not_in_effect">Not in effect: %1$s</string>
+    <!-- Security: Android restriction readback is pending. -->
+    <string name="jail_checking_app_ops">Checking Android restriction…</string>
+    <!-- Security: Android 14+ allows reading only user-selected photos and videos. Use the system Settings term. -->
+    <string name="jail_mode_selected_photos">Selected photos and videos</string>
+    <!-- Security: Compact app summary for an app whose network is blocked. -->
+    <string name="jail_summary_no_network">No network</string>
+    <!-- Security: Compact app summary for connection recording being on. -->
+    <string name="jail_summary_recording">Recording connections</string>
 </resources>

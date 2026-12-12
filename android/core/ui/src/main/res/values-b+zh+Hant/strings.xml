@@ -212,4 +212,35 @@
     <string name="collection_downloads">下載</string>
     <string name="collection_files">全部媒體和檔案</string>
     <string name="collection_documents">透過檔案選擇器授予存取權的資料夾</string>
+
+    <string name="jail_group_files">檔案</string>
+    <string name="jail_group_personal">個人資料</string>
+    <string name="jail_group_sensors">位置與感測器</string>
+    <string name="jail_group_device">裝置與應用程式</string>
+    <string name="jail_item_storage">檔案和媒體</string>
+    <string name="jail_item_cpu_info">處理器資訊</string>
+    <string name="jail_item_contacts">聯絡人</string>
+    <string name="jail_item_messages">簡訊和通話記錄</string>
+    <string name="jail_item_calendar">日曆</string>
+    <string name="jail_item_clipboard_accounts">剪貼簿和帳戶</string>
+    <string name="jail_item_location">位置</string>
+    <string name="jail_item_camera">相機</string>
+    <string name="jail_item_microphone">麥克風</string>
+    <string name="jail_item_body_sensors">人體感測器和體能活動</string>
+    <string name="jail_item_device_ids">裝置識別碼</string>
+    <string name="jail_item_installed_apps">已安裝的應用程式</string>
+    <string name="jail_item_nearby_devices">鄰近裝置</string>
+    <string name="jail_item_notification_content">通知內容</string>
+    <string name="jail_item_screen_content">螢幕內容</string>
+    <string name="jail_network_block">禁止連網</string>
+    <string name="jail_network_record">記錄連線</string>
+    <string name="jail_preset_balanced">日常均衡</string>
+    <string name="jail_all_items_on">全部項目開啟</string>
+    <string name="jail_no_items_on">全部項目關閉</string>
+    <string name="jail_items_off">已關閉：%1$s</string>
+    <string name="jail_items_not_in_effect">未生效：%1$s</string>
+    <string name="jail_checking_app_ops">正在驗證 Android 限制…</string>
+    <string name="jail_mode_selected_photos">僅限選取的相片與影片</string>
+    <string name="jail_summary_no_network">禁止連網</string>
+    <string name="jail_summary_recording">正在記錄連線</string>
 </resources>

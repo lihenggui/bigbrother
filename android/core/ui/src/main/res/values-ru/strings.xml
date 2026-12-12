@@ -238,4 +238,35 @@
     <string name="collection_downloads">Загрузки</string>
     <string name="collection_files">Все медиа и файлы</string>
     <string name="collection_documents">Папки, предоставленные через средство выбора документов</string>
+
+    <string name="jail_group_files">Файлы</string>
+    <string name="jail_group_personal">Персональные данные</string>
+    <string name="jail_group_sensors">Местоположение и датчики</string>
+    <string name="jail_group_device">Устройство и приложения</string>
+    <string name="jail_item_storage">Файлы и медиаконтент</string>
+    <string name="jail_item_cpu_info">Информация о процессоре</string>
+    <string name="jail_item_contacts">Контакты</string>
+    <string name="jail_item_messages">Сообщения и список вызовов</string>
+    <string name="jail_item_calendar">Календарь</string>
+    <string name="jail_item_clipboard_accounts">Буфер обмена и аккаунты</string>
+    <string name="jail_item_location">Местоположение</string>
+    <string name="jail_item_camera">Камера</string>
+    <string name="jail_item_microphone">Микрофон</string>
+    <string name="jail_item_body_sensors">Нательные датчики и физическая активность</string>
+    <string name="jail_item_device_ids">Идентификаторы устройства</string>
+    <string name="jail_item_installed_apps">Установленные приложения</string>
+    <string name="jail_item_nearby_devices">Устройства поблизости</string>
+    <string name="jail_item_notification_content">Содержание уведомления</string>
+    <string name="jail_item_screen_content">Содержимое экрана</string>
+    <string name="jail_network_block">Блокировать сеть</string>
+    <string name="jail_network_record">Запись соединений</string>
+    <string name="jail_preset_balanced">Сбалансированный</string>
+    <string name="jail_all_items_on">Все пункты включены</string>
+    <string name="jail_no_items_on">Все пункты выключены</string>
+    <string name="jail_items_off">Выключено: %1$s</string>
+    <string name="jail_items_not_in_effect">Не действует: %1$s</string>
+    <string name="jail_checking_app_ops">Проверка ограничений Android…</string>
+    <string name="jail_mode_selected_photos">Выбранные фото и видео</string>
+    <string name="jail_summary_no_network">Нет сети</string>
+    <string name="jail_summary_recording">Идёт запись соединений</string>
 </resources>

@@ -35,6 +35,7 @@ import li.mercury.bigbrother.core.screenshottesting.DemoApp
 import li.mercury.bigbrother.core.screenshottesting.DemoClockRule
 import li.mercury.bigbrother.core.screenshottesting.SearchScaffold
 import li.mercury.bigbrother.core.screenshottesting.captureForDevice
+import li.mercury.bigbrother.core.ui.GlobalPreset
 import li.mercury.bigbrother.core.ui.LocalWallClock
 import org.junit.Rule
 import org.junit.Test
@@ -211,7 +212,7 @@ class JailPresetsScreenshotTests {
                 }
             }
         }
-        composeTestRule.onNodeWithText("Every item isolated · Selected photos and videos").assertIsDisplayed()
+        composeTestRule.onNodeWithText("All items on · Selected photos and videos").assertIsDisplayed()
     }
 
     @androidx.compose.runtime.Composable

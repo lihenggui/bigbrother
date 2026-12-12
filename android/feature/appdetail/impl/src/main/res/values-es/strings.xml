@@ -14,12 +14,13 @@
      along with this program. If not, see <https://www.gnu.org/licenses/>.
 -->
 <resources>
-    <string name="open_jail">Aislar o gestionar app</string>
     <string name="isolate_app_title">¿Aislar %1$s?</string>
     <string name="isolate_app_summary">La aplicación se cerrará y se le aplicarán los ajustes de la cárcel. Después podrás ajustar sus restricciones.</string>
     <string name="isolate_app">Aislar</string>
     <string name="isolating_app">Aislando la aplicación…</string>
     <string name="jail_action_failed">No se han podido abrir los ajustes de la cárcel</string>
+    <string name="isolation_isolated">Aislada</string>
+    <string name="isolation_not_isolated">No aislada</string>
 
     <string name="action_read">Lectura</string>
     <string name="action_write">Modificación</string>

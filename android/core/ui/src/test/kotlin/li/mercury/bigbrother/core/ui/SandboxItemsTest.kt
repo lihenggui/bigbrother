@@ -14,7 +14,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-package li.mercury.bigbrother.feature.jail.impl
+package li.mercury.bigbrother.core.ui
 
 import android.os.Build
 import li.mercury.bigbrother.core.model.SandboxItem
@@ -23,7 +23,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
-class GlobalPresetsTest {
+class SandboxItemsTest {
     @Test
     fun givenAndroid14_whenBalancedModesBuilt_thenUsesSelectedPhotosAndForegroundSensorsOnly() {
         val balanced = GlobalPreset.BALANCED.modes(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)

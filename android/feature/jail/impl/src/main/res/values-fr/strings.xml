@@ -18,9 +18,6 @@
     <string name="jail_section_settings">Paramètres de la prison</string>
     <string name="jail_add_apps">Ajouter</string>
     <string name="jail_global_settings">Paramètres globaux</string>
-    <string name="jail_all_items_on">Toutes les options isolées</string>
-    <string name="jail_items_off">Non isolé : %1$s</string>
-    <string name="jail_no_items_on">Aucun élément isolé</string>
     <string name="jail_empty_title">Pas d\'applications isolées</string>
     <string name="jail_empty_files_title">Fichiers</string>
     <string name="jail_empty_files">Accès limité à un espace de stockage distinct et vide</string>
@@ -69,7 +66,7 @@
     <string name="jail_close">Fermer</string>
 
     <string name="jail_release">Lever l’isolement</string>
-    <string name="jail_records">Journal</string>
+    <string name="jail_records">Journal des accès</string>
     <string name="jail_section_items">Isolement</string>
     <string name="jail_items_summary">Les options activées fournissent des données vides ou virtuelles, ou un stockage isolé. Les options désactivées suivent les règles du système.</string>
     <string name="jail_reset">Tout rétablir sur les paramètres globaux</string>
@@ -99,7 +96,6 @@
     <string name="jail_mount_setup_failed">Impossible d\'appliquer l\'isolement au démarrage.</string>
     <string name="jail_mount_timed_out">L\'isolement a expiré au démarrage.</string>
     <string name="jail_mount_launch_refused">%1$s L’application ne peut pas démarrer tant que cette option d’isolement est activée. Désactivez les options concernées ou retirez l’application de la prison pour permettre son démarrage.</string>
-    <string name="jail_checking_app_ops">Vérification des restrictions Android…</string>
     <string name="jail_app_ops_unknown">L’état de la restriction Android n’a pas pu être vérifié.</string>
     <string name="jail_not_in_effect_app_ops">Restriction indisponible. L’application pourrait encore avoir accès aux données.</string>
 
@@ -110,16 +106,11 @@
     <string name="jail_auto_isolated_age">Isolée automatiquement · %1$s</string>
     <string name="jail_summary_auto_isolate">Isolation auto activée</string>
     <string name="jail_preset_title">Préréglage par défaut</string>
-    <string name="jail_preset_balanced">Équilibré</string>
     <string name="jail_preset_strict">Strict</string>
     <string name="jail_preset_balanced_summary">Règle l\'appareil photo, le micro et la position sur l\'utilisation active, les médias sur les photos et vidéos sélectionnées et les autres éléments ci-dessous sur isolés. « Bloquer le réseau » reste inchangé.</string>
     <string name="jail_preset_balanced_summary_legacy">Règle l\'appareil photo, le micro et la position sur l\'utilisation active et les autres éléments ci-dessous sur isolés. « Bloquer le réseau » reste inchangé.</string>
     <string name="jail_preset_strict_summary">Règle chaque élément ci-dessous sur sa valeur par défaut la plus stricte. « Bloquer le réseau » reste inchangé.</string>
     <string name="jail_preset_custom_summary">Sélection personnalisée. Choisissez un préréglage pour réinitialiser tous les éléments ci-dessous.</string>
-    <string name="jail_group_files">Fichiers</string>
-    <string name="jail_group_personal">Données personnelles</string>
-    <string name="jail_group_sensors">Localisation et capteurs</string>
-    <string name="jail_group_device">Appareil et applications</string>
     <string name="jail_section_status">Statut</string>
     <string name="jail_status_title">Composants</string>
     <string name="jail_status_ok">L’isolement du stockage, le hook de « Cadre du sous-système » et le filtrage réseau sont en vigueur</string>
@@ -159,49 +150,34 @@
     </plurals>
     <string name="jail_cancel">Annuler</string>
 
-    <string name="jail_item_storage">Fichiers et contenus multimédias</string>
     <string name="jail_item_storage_on">Stockage isolé</string>
     <string name="jail_item_storage_on_detail">L’application dispose d’un espace de stockage distinct, vide au départ. Les fichiers qu’elle enregistre y restent. Les photos, téléchargements et documents réels sont invisibles. Un fichier choisi dans le sélecteur du système n’est accessible que pour cette utilisation.</string>
-    <string name="jail_item_cpu_info">Informations sur le processeur</string>
     <string name="jail_item_cpu_info_on">Modèle de puce masqué</string>
     <string name="jail_item_cpu_info_on_detail">Le nombre de cœurs et le jeu d’instructions restent ; le modèle de puce et les autres identifiants sont supprimés.</string>
-    <string name="jail_item_contacts">Contacts</string>
     <string name="jail_item_contacts_on">Liste vide</string>
     <string name="jail_item_contacts_on_detail">L’autorisation est affichée comme accordée, mais les requêtes de contacts ne renvoient aucune donnée.</string>
-    <string name="jail_item_messages">Messages et journaux d\'appels</string>
     <string name="jail_item_messages_on">Liste vide</string>
     <string name="jail_item_messages_on_detail">L’autorisation est affichée comme accordée, mais les requêtes de messages et de journaux d’appels ne renvoient aucune donnée.</string>
-    <string name="jail_item_calendar">Agenda</string>
     <string name="jail_item_calendar_on">Calendrier vide</string>
     <string name="jail_item_calendar_on_detail">L’autorisation est affichée comme accordée, mais les requêtes d’agenda ne renvoient aucune donnée.</string>
-    <string name="jail_item_clipboard_accounts">Presse-papiers et comptes</string>
     <string name="jail_item_clipboard_accounts_on">Vide</string>
     <string name="jail_item_clipboard_accounts_on_detail">Le presse-papiers et la liste des comptes sont vides.</string>
-    <string name="jail_item_location">Position</string>
     <string name="jail_item_location_on">Aucune position</string>
     <string name="jail_item_location_on_detail">L’autorisation est affichée comme accordée, mais aucune position n’est disponible.</string>
-    <string name="jail_item_camera">Appareil photo</string>
     <string name="jail_item_camera_on">Indisponible</string>
     <string name="jail_item_camera_on_detail">L’autorisation est affichée comme accordée, mais aucune image de la caméra n’est disponible.</string>
-    <string name="jail_item_microphone">Micro</string>
     <string name="jail_item_microphone_on">Sans son</string>
     <string name="jail_item_microphone_on_detail">L’autorisation est affichée comme accordée, mais les enregistrements sont muets.</string>
-    <string name="jail_item_body_sensors">Capteurs corporels et activité physique</string>
     <string name="jail_item_body_sensors_on">Aucune donnée</string>
     <string name="jail_item_body_sensors_on_detail">La fréquence cardiaque, les pas et l\'activité physique ne sont pas disponibles.</string>
-    <string name="jail_item_device_ids">Identifiants de l’appareil</string>
     <string name="jail_item_device_ids_on">ID virtuel</string>
     <string name="jail_item_device_ids_on_detail">L’application reçoit son propre Android ID virtuel et stable. L’identifiant publicitaire, le numéro et l’état du téléphone ne peuvent pas être lus.</string>
-    <string name="jail_item_installed_apps">Applications installées</string>
     <string name="jail_item_installed_apps_on">Applications système uniquement</string>
     <string name="jail_item_installed_apps_on_detail">La liste des applications installées montre uniquement les applications système et l’application isolée elle-même. Les statistiques d’utilisation sont illisibles.</string>
-    <string name="jail_item_nearby_devices">Appareils à proximité</string>
     <string name="jail_item_nearby_devices_on">Aucun trouvé</string>
     <string name="jail_item_nearby_devices_on_detail">Les analyses Bluetooth et Wi-Fi ne renvoient rien.</string>
-    <string name="jail_item_notification_content">Contenu des notifications</string>
     <string name="jail_item_notification_content_on">Pas d\'accès</string>
     <string name="jail_item_notification_content_on_detail">L’application ne peut pas lire les notifications des autres applications. Ses propres notifications restent visibles. L’accès est rétabli à la fin de l’isolement.</string>
-    <string name="jail_item_screen_content">Contenu de l\'écran</string>
     <string name="jail_item_screen_content_on">Pas d\'accès</string>
     <string name="jail_item_screen_content_on_detail">Les services d’accessibilité sont désactivés (rétablis à la fin de l’isolement), la capture privilégiée est bloquée et les nouvelles autorisations d’enregistrement demandent confirmation.</string>
 
@@ -209,23 +185,18 @@
     <string name="jail_mode_coarse_detail">La position précise est désactivée. Seule la position approximative est disponible.</string>
     <string name="jail_mode_foreground">Seulement lors de l\'utilisation de l\'application</string>
     <string name="jail_mode_foreground_detail">Disponible lorsque l\'application est en cours d\'utilisation, pas en arrière-plan.</string>
-    <string name="jail_mode_selected_photos">Photos et vidéos sélectionnées</string>
     <string name="jail_mode_selected_photos_detail">Stockage isolé ; les photos et vidéos choisies dans le sélecteur d\'autorisations d\'Android restent lisibles.</string>
     <string name="jail_mode_selected_photos_unsupported">Les photos sélectionnées nécessitent Android 14+ ; le stockage reste isolé</string>
     <string name="jail_mode_off">Données réelles</string>
     <string name="jail_list_separator">", "</string>
     <string name="jail_select">Sélectionnez une application isolée ou les paramètres globaux</string>
 
-    <string name="jail_summary_no_network">Pas de réseau</string>
     <string name="jail_network_allowed">Réseau autorisé</string>
-    <string name="jail_summary_recording">Connexions en cours d’enregistrement</string>
     <string name="jail_summary_separator">" · "</string>
 
     <string name="jail_section_network">Réseau</string>
-    <string name="jail_network_block">Bloquer le réseau</string>
     <string name="jail_network_allowed_detail">Se connecte comme le système le permet</string>
     <string name="jail_network_blocked_detail">Les connexions et les résolutions de noms échouent immédiatement</string>
-    <string name="jail_network_record">Enregistrer les connexions</string>
     <string name="jail_network_record_summary">Domaines, adresses et ports auxquels il se connecte ; conservé 30 jours</string>
     <string name="jail_network_recording_since">Enregistrement depuis %1$s</string>
     <string name="jail_network_activity">Activité réseau</string>

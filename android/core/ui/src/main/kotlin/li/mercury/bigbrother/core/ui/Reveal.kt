@@ -29,6 +29,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -104,6 +105,12 @@ fun ExpandChevron(expanded: Boolean, modifier: Modifier = Modifier, tint: Color 
     val turn = animateFloatAsState(if (expanded) 180f else 0f, MaterialTheme.motionScheme.fastSpatialSpec(), label = "turn")
     // Read while drawing, so that turning does not compose again on every frame.
     Icon(Icons.Outlined.ExpandMore, contentDescription = null, tint = tint, modifier = modifier.graphicsLayer { rotationZ = turn.value })
+}
+
+/** A chevron pointing forward, at the end of a row that opens another page. */
+@Composable
+fun OpenChevron(modifier: Modifier = Modifier) {
+    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = modifier)
 }
 
 /**

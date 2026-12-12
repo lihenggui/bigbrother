@@ -43,6 +43,9 @@ import li.mercury.bigbrother.core.testing.repository.TestAppInfoRepository
 import li.mercury.bigbrother.core.testing.repository.TestSandboxRepository
 import li.mercury.bigbrother.core.testing.repository.TestSandboxStorageRepository
 import li.mercury.bigbrother.core.testing.repository.TestUserDataRepository
+import li.mercury.bigbrother.core.ui.GlobalPreset
+import li.mercury.bigbrother.core.ui.ITEM_ORDER
+import li.mercury.bigbrother.core.ui.matchingGlobalPreset
 import org.junit.Rule
 import kotlin.test.Test
 import kotlin.test.assertEquals

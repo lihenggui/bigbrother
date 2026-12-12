@@ -51,6 +51,7 @@ import li.mercury.bigbrother.feature.jail.impl.JailSettingsScreen
 import li.mercury.bigbrother.feature.jail.impl.JailSettingsViewModel
 import li.mercury.bigbrother.feature.jail.impl.JailViewModel
 import li.mercury.bigbrother.feature.jail.impl.R
+import li.mercury.bigbrother.feature.jail.impl.RECORDS_RANGE
 import li.mercury.bigbrother.feature.jail.impl.network.DestinationScreen
 import li.mercury.bigbrother.feature.jail.impl.network.DestinationViewModel
 import li.mercury.bigbrother.feature.jail.impl.network.NetworkActivityScreen
@@ -83,7 +84,7 @@ fun EntryProviderScope<NavKey>.jailEntries(navigator: Navigator) {
     entry<JailAppNavKey>(metadata = ListDetailSceneStrategy.detailPane()) { key ->
         JailAppScreen(
             onBack = navigator::goBack,
-            onOpenRecords = { uid, packageName -> navigator.navigateToAppDetail(uid, packageName, TimeRange.DAY) },
+            onOpenRecords = { uid, packageName -> navigator.navigateToAppDetail(uid, packageName, RECORDS_RANGE) },
             onOpenNetwork = navigator::navigateToJailNetwork,
             onOpenStorage = navigator::navigateToJailStorage,
             onLeave = { navigator.closeJailApp(key.uid, key.packageName) },

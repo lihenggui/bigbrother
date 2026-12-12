@@ -212,4 +212,35 @@
     <string name="collection_downloads">다운로드</string>
     <string name="collection_files">모든 미디어 및 파일</string>
     <string name="collection_documents">문서 선택기를 통해 부여된 폴더</string>
+
+    <string name="jail_group_files">파일</string>
+    <string name="jail_group_personal">개인 데이터</string>
+    <string name="jail_group_sensors">위치 및 센서</string>
+    <string name="jail_group_device">기기 및 앱</string>
+    <string name="jail_item_storage">파일 및 미디어</string>
+    <string name="jail_item_cpu_info">프로세서 정보</string>
+    <string name="jail_item_contacts">연락처</string>
+    <string name="jail_item_messages">메시지 및 통화 기록</string>
+    <string name="jail_item_calendar">캘린더</string>
+    <string name="jail_item_clipboard_accounts">클립보드 및 계정</string>
+    <string name="jail_item_location">위치</string>
+    <string name="jail_item_camera">카메라</string>
+    <string name="jail_item_microphone">마이크</string>
+    <string name="jail_item_body_sensors">생체 신호 센서 및 신체 활동</string>
+    <string name="jail_item_device_ids">기기 식별자</string>
+    <string name="jail_item_installed_apps">설치된 앱</string>
+    <string name="jail_item_nearby_devices">근처 기기</string>
+    <string name="jail_item_notification_content">알림 내용</string>
+    <string name="jail_item_screen_content">화면 내용</string>
+    <string name="jail_network_block">네트워크 차단</string>
+    <string name="jail_network_record">연결 기록</string>
+    <string name="jail_preset_balanced">균형</string>
+    <string name="jail_all_items_on">모든 항목 사용</string>
+    <string name="jail_no_items_on">모든 항목 사용 안함</string>
+    <string name="jail_items_off">사용 안함: %1$s</string>
+    <string name="jail_items_not_in_effect">적용되지 않음: %1$s</string>
+    <string name="jail_checking_app_ops">Android 제한사항 확인 중…</string>
+    <string name="jail_mode_selected_photos">선택한 사진 및 동영상</string>
+    <string name="jail_summary_no_network">네트워크 없음</string>
+    <string name="jail_summary_recording">연결 기록 중</string>
 </resources>

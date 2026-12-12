@@ -30,10 +30,15 @@ import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import li.mercury.bigbrother.core.designsystem.theme.BigBrotherTheme
 import li.mercury.bigbrother.core.model.AppSummary
+import li.mercury.bigbrother.core.model.SandboxItem
+import li.mercury.bigbrother.core.model.SandboxMode
+import li.mercury.bigbrother.core.model.SandboxPart
+import li.mercury.bigbrother.core.model.SandboxedApp
 import li.mercury.bigbrother.core.model.TimeRange
 import li.mercury.bigbrother.core.screenshottesting.DefaultTestDevices
 import li.mercury.bigbrother.core.screenshottesting.DemoApp
@@ -52,6 +57,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.annotation.LooperMode
+import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 @RunWith(RobolectricTestRunner::class)
@@ -115,6 +121,62 @@ class AppDetailScreenScreenshotTests {
     @Test
     fun givenAppThatReadPhotos_whenShownOnEachDevice_thenMatchesGolden() {
         composeTestRule.captureMultiDevice("AppDetail") { AppPage() }
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS")
+    fun givenIsolatedApp_whenShown_thenSaysWhatAppliesAndLinksToJail() {
+        var opened: String? = null
+        composeTestRule.captureForDevice(
+            deviceName = "phone",
+            deviceSpec = DefaultTestDevices.PHONE.spec,
+            screenshotName = "AppDetailIsolated",
+            beforeCapture = {
+                composeTestRule.onNodeWithText("Isolated").performSemanticsAction(SemanticsActions.OnClick)
+                assertEquals(DemoApp.WEATHER.packageName, opened)
+            },
+        ) {
+            AppPage(onOpenJail = { opened = it }) { it.copy(isolation = isolated()) }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS")
+    fun givenNetworkBlockedWithoutPacketFilter_whenShown_thenSaysItIsNotInEffect() {
+        val app = isolated().app
+        val unmet = app.copy(unmet = mapOf(SandboxItem.NETWORK to setOf(SandboxPart.PACKET_FILTER)))
+        composeTestRule.setContent { BigBrotherTheme { AppPage { it.copy(isolation = Isolation.Isolated(unmet)) } } }
+
+        composeTestRule.onNodeWithText("Not in effect: Block network").assertExists()
+        composeTestRule.onNodeWithText("No network", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS")
+    fun givenAndroidRestrictionsBeingReadBack_whenShown_thenSaysTheyAreChecked() {
+        val app = isolated().app
+        val checking = app.copy(unmet = mapOf(SandboxItem.CONTACTS to setOf(SandboxPart.APP_OPS)), appOpsChecking = true)
+        composeTestRule.setContent { BigBrotherTheme { AppPage { it.copy(isolation = Isolation.Isolated(checking)) } } }
+
+        composeTestRule.onNodeWithText("Checking Android restriction…").assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "ru")
+    fun givenNotIsolatedOnNarrowScreenWithLargeText_whenShown_thenButtonGoesUnderTheStatus() {
+        composeTestRule.captureForDevice(
+            deviceName = "phone_compact_large_text",
+            deviceSpec = "spec:shape=Normal,width=320,height=640,unit=dp,dpi=480",
+            screenshotName = "AppDetailNotIsolated",
+            fontScale = 1.5f,
+        ) {
+            AppPage()
+        }
+    }
+
+    @Test
+    fun givenIsolationNotKnown_whenShown_thenSaysNothingAboutIt() {
+        capturePhone("AppDetailIsolationUnknown") { AppPage { it.copy(isolation = null) } }
     }
 
     @Test
@@ -189,11 +251,18 @@ class AppDetailScreenScreenshotTests {
                 onRange = {},
                 onOpenFiles = {},
                 onOpenRecord = { _, _ -> },
+                onOpenJail = {},
                 onRequestJail = {},
                 onConfirmIsolation = {},
                 onDismissJailAction = {},
             )
         }
+    }
+
+    /** The weather app in the jail, kept from the network. */
+    private fun isolated(): Isolation.Isolated {
+        val items = SandboxItem.entries.associateWith { it.default } + (SandboxItem.NETWORK to SandboxMode.ON)
+        return Isolation.Isolated(SandboxedApp(DemoApp.WEATHER.uid, DemoApp.WEATHER.packageName, true, 0, items, items))
     }
 
     private val isRangeOption = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)
@@ -207,6 +276,7 @@ class AppDetailScreenScreenshotTests {
     private fun AppPage(
         app: DemoApp = DemoApp.WEATHER,
         onRange: (TimeRange) -> Unit = {},
+        onOpenJail: (String) -> Unit = {},
         state: (AppDetailUiState) -> AppDetailUiState = { it },
     ) {
         val records = remember { DemoRecords(clock) }
@@ -215,6 +285,7 @@ class AppDetailScreenScreenshotTests {
                 AppDetailUiState(
                     app = records.summary(app),
                     canOpenJail = true,
+                    isolation = Isolation.NotIsolated,
                     appInfo = records.appInfo.getValue(app.packageName),
                     records = summarizeAccesses(records.accesses(app)),
                     range = TimeRange.DAY,
@@ -229,6 +300,7 @@ class AppDetailScreenScreenshotTests {
             onRange = onRange,
             onOpenFiles = {},
             onOpenRecord = { _, _ -> },
+            onOpenJail = onOpenJail,
             onRequestJail = {},
             onConfirmIsolation = {},
             onDismissJailAction = {},

@@ -34,6 +34,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -52,6 +53,7 @@ import li.mercury.bigbrother.core.model.AppInfo
 import li.mercury.bigbrother.core.model.AppSummary
 import li.mercury.bigbrother.core.model.LoadFailure
 import li.mercury.bigbrother.core.model.PackageDetails
+import li.mercury.bigbrother.core.model.SandboxedApp
 import li.mercury.bigbrother.core.model.TimeRange
 import li.mercury.bigbrother.core.model.isNonCoreUid
 import li.mercury.bigbrother.core.model.userIdOf
@@ -73,11 +75,23 @@ internal data class AppDetailUiState(
     val range: TimeRange = TimeRange.DAY,
     /** Version and install facts; null until loaded or when not installed. */
     val packageDetails: PackageDetails? = null,
+    /** Whether the app can be isolated from here: installed as recorded, for this user, and not this app. */
     val canOpenJail: Boolean = false,
+    /** The Android user the app belongs to, if not the one this app runs as. */
+    val otherUser: Int? = null,
+    /** Whether the app is in the jail; null while not known, or when it cannot be read. */
+    val isolation: Isolation? = null,
     val jailAction: JailAction? = null,
 ) {
     /** The records shown belong to another range than the one chosen, or none came yet. */
     val loadingRecords: Boolean get() = recordsRange != range
+}
+
+internal sealed interface Isolation {
+    data object NotIsolated : Isolation
+
+    /** In the jail, as [app] reports what applies to it and what is in effect. */
+    data class Isolated(val app: SandboxedApp) : Isolation
 }
 
 internal sealed interface JailAction {
@@ -109,6 +123,7 @@ class AppDetailViewModel @AssistedInject constructor(
         AppDetailUiState(
             app = AppSummary(uid, packageName, counts = emptyMap(), lastSeen = 0),
             range = TimeRange.fromHours(range.value),
+            otherUser = userIdOf(uid).takeIf { it != currentUserId },
         ),
     )
     private val refreshes = MutableStateFlow(0L)
@@ -121,6 +136,13 @@ class AppDetailViewModel @AssistedInject constructor(
 
     /** The last refresh the package facts were read for. */
     private var packageRead: Long? = null
+
+    /**
+     * The jail's list as it was before this page read it, perhaps out of date.
+     * Any list read since is shown, whether this page or another read it.
+     */
+    private val unreadApps = sandboxRepository.apps.value
+    private val sandboxRead = MutableStateFlow(false)
 
     internal val uiState: StateFlow<AppDetailUiState> = channelFlow {
         launch {
@@ -143,6 +165,14 @@ class AppDetailViewModel @AssistedInject constructor(
                 packageRead = request
             }
         }
+        launch {
+            combine(sandboxRead, sandboxRepository.apps) { read, apps -> apps?.takeIf { read || it !== unreadApps } }
+                .filterNotNull()
+                .collect { apps ->
+                    val isolation = withContext(defaultDispatcher) { isolationOf(apps) }
+                    mutableUiState.update { it.copy(isolation = isolation) }
+                }
+        }
         mutableUiState.collect { send(it) }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), mutableUiState.value)
 
@@ -164,7 +194,8 @@ class AppDetailViewModel @AssistedInject constructor(
         viewModelScope.launch {
             try {
                 sandboxRepository.refresh()
-                val isolated = sandboxRepository.apps.value?.firstOrNull { it.uid == uid && it.enabled }
+                val apps = sandboxRepository.apps.value.orEmpty()
+                val isolated = withContext(defaultDispatcher) { apps.firstOrNull { it.uid == uid && it.enabled } }
                 showJailAction(if (isolated == null) JailAction.Confirm else JailAction.Open(isolated.packageName))
             } catch (e: RecordsException) {
                 showJailAction(JailAction.Failed(e.toLoadFailure()))
@@ -184,7 +215,8 @@ class AppDetailViewModel @AssistedInject constructor(
                     return@launch
                 }
                 sandboxRepository.isolate(packageName, mutableUiState.value.app.userId)
-                val entry = sandboxRepository.apps.value?.firstOrNull { it.uid == uid && it.enabled }
+                val apps = sandboxRepository.apps.value.orEmpty()
+                val entry = withContext(defaultDispatcher) { apps.firstOrNull { it.uid == uid && it.enabled } }
                 showJailAction(JailAction.Open(entry?.packageName ?: packageName))
             } catch (e: RecordsException) {
                 showJailAction(JailAction.Failed(e.toLoadFailure()))
@@ -200,9 +232,10 @@ class AppDetailViewModel @AssistedInject constructor(
         mutableUiState.update { it.copy(jailAction = action) }
     }
 
-    /** Reads what the package is, beside the records: the page does not wait for it. */
+    /** Reads what the package is and whether it is isolated, beside the records: the page does not wait for either. */
     private suspend fun loadPackage(): Unit = coroutineScope {
         launch { loadPackageInfo() }
+        launch { loadIsolation() }
     }
 
     private suspend fun loadPackageInfo() {
@@ -215,6 +248,20 @@ class AppDetailViewModel @AssistedInject constructor(
             it.copy(appInfo = info, packageDetails = details, canOpenJail = canOpenJail)
         }
     }
+
+    /** Reads the jail's list again, so that the page does not show one from before. */
+    private suspend fun loadIsolation() {
+        try {
+            sandboxRepository.refresh()
+            sandboxRead.value = true
+        } catch (_: RecordsException) {
+            // Not known is shown as nothing, not as an app that is not isolated.
+        }
+    }
+
+    // Matched by uid alone: an app of another Android user is isolated under
+    // its own uid, though the package manager here describes this user's copy.
+    private fun isolationOf(apps: List<SandboxedApp>): Isolation = apps.firstOrNull { it.uid == uid && it.enabled }?.let(Isolation::Isolated) ?: Isolation.NotIsolated
 
     private suspend fun loadAccesses(range: TimeRange, forceRefresh: Boolean) {
         try {

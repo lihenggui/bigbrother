@@ -44,36 +44,9 @@ import li.mercury.bigbrother.core.model.SandboxItem
 import li.mercury.bigbrother.core.model.SandboxMode
 import li.mercury.bigbrother.core.model.SandboxPart
 import li.mercury.bigbrother.core.model.SandboxStatus
-
-/** The items by what they keep from the app, as the global settings list them. */
-internal enum class ItemGroup(@StringRes val title: Int, val items: List<SandboxItem>) {
-    FILES(R.string.jail_group_files, listOf(SandboxItem.STORAGE)),
-    PERSONAL(
-        R.string.jail_group_personal,
-        listOf(
-            SandboxItem.CONTACTS,
-            SandboxItem.MESSAGES,
-            SandboxItem.CALENDAR,
-            SandboxItem.CLIPBOARD_ACCOUNTS,
-            SandboxItem.NOTIFICATION_CONTENT,
-            SandboxItem.SCREEN_CONTENT,
-        ),
-    ),
-    SENSORS(
-        R.string.jail_group_sensors,
-        listOf(SandboxItem.LOCATION, SandboxItem.CAMERA, SandboxItem.MICROPHONE, SandboxItem.BODY_SENSORS),
-    ),
-    DEVICE(
-        R.string.jail_group_device,
-        listOf(SandboxItem.DEVICE_IDS, SandboxItem.INSTALLED_APPS, SandboxItem.NEARBY_DEVICES, SandboxItem.CPU_INFO),
-    ),
-}
-
-/**
- * Every isolation item in the order the groups list them: files first, then
- * personal data. The network is not one of them: it has a section of its own.
- */
-internal val ITEM_ORDER: List<SandboxItem> = ItemGroup.entries.flatMap { it.items }
+import li.mercury.bigbrother.core.ui.ITEM_ORDER
+import li.mercury.bigbrother.core.ui.isModeSupported
+import li.mercury.bigbrother.core.ui.R as UiR
 
 /**
  * The items listed open for an app that asks for [requested], every one when
@@ -84,28 +57,6 @@ internal val ITEM_ORDER: List<SandboxItem> = ItemGroup.entries.flatMap { it.item
 internal fun concernedItems(requested: Set<String>?, recent: Set<SandboxItem>, unmet: Map<SandboxItem, Set<SandboxPart>>): List<SandboxItem> = requested?.let {
     ITEM_ORDER.filter { item -> item.concerns(requested) || item in recent || !unmet[item].isNullOrEmpty() }
 } ?: ITEM_ORDER
-
-@get:StringRes
-internal val SandboxItem.title: Int
-    get() = when (this) {
-        SandboxItem.STORAGE -> R.string.jail_item_storage
-        SandboxItem.CPU_INFO -> R.string.jail_item_cpu_info
-        SandboxItem.CONTACTS -> R.string.jail_item_contacts
-        SandboxItem.MESSAGES -> R.string.jail_item_messages
-        SandboxItem.CALENDAR -> R.string.jail_item_calendar
-        SandboxItem.CLIPBOARD_ACCOUNTS -> R.string.jail_item_clipboard_accounts
-        SandboxItem.LOCATION -> R.string.jail_item_location
-        SandboxItem.CAMERA -> R.string.jail_item_camera
-        SandboxItem.MICROPHONE -> R.string.jail_item_microphone
-        SandboxItem.BODY_SENSORS -> R.string.jail_item_body_sensors
-        SandboxItem.DEVICE_IDS -> R.string.jail_item_device_ids
-        SandboxItem.INSTALLED_APPS -> R.string.jail_item_installed_apps
-        SandboxItem.NEARBY_DEVICES -> R.string.jail_item_nearby_devices
-        SandboxItem.NOTIFICATION_CONTENT -> R.string.jail_item_notification_content
-        SandboxItem.SCREEN_CONTENT -> R.string.jail_item_screen_content
-        SandboxItem.NETWORK -> R.string.jail_network_block
-        SandboxItem.NETWORK_RECORD -> R.string.jail_network_record
-    }
 
 internal val SandboxItem.icon: ImageVector
     get() = when (this) {
@@ -148,7 +99,7 @@ private val SandboxItem.onLabel: Int
         SandboxItem.NOTIFICATION_CONTENT -> R.string.jail_item_notification_content_on
         SandboxItem.SCREEN_CONTENT -> R.string.jail_item_screen_content_on
         SandboxItem.NETWORK -> R.string.jail_network_blocked_detail
-        SandboxItem.NETWORK_RECORD -> R.string.jail_summary_recording
+        SandboxItem.NETWORK_RECORD -> UiR.string.jail_summary_recording
     }
 
 @get:StringRes
@@ -180,13 +131,10 @@ internal fun modeLabel(item: SandboxItem, mode: SandboxMode): String = stringRes
         SandboxMode.ON -> item.onLabel
         SandboxMode.COARSE -> R.string.jail_mode_coarse
         SandboxMode.FOREGROUND -> R.string.jail_mode_foreground
-        SandboxMode.SELECTED_PHOTOS -> R.string.jail_mode_selected_photos
+        SandboxMode.SELECTED_PHOTOS -> UiR.string.jail_mode_selected_photos
         SandboxMode.OFF -> if (item == SandboxItem.NETWORK) R.string.jail_network_allowed_detail else R.string.jail_mode_off
     },
 )
-
-/** Whether [mode] can take effect on [sdkInt]. */
-internal fun isModeSupported(mode: SandboxMode, sdkInt: Int = Build.VERSION.SDK_INT): Boolean = mode != SandboxMode.SELECTED_PHOTOS || sdkInt >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
 
 /**
  * Modes offered in the UI for this item on [sdkInt]. Android 14 introduced
@@ -280,7 +228,7 @@ internal val SandboxItem.explained: Boolean get() = this != SandboxItem.NETWORK
 @Composable
 internal fun resetLabel(item: SandboxItem, mode: SandboxMode): String = when {
     item != SandboxItem.NETWORK -> modeLabel(item, mode)
-    mode.isOn -> stringResource(R.string.jail_summary_no_network)
+    mode.isOn -> stringResource(UiR.string.jail_summary_no_network)
     else -> stringResource(R.string.jail_network_allowed)
 }
 
@@ -295,29 +243,3 @@ internal fun modeDetail(item: SandboxItem, mode: SandboxMode): String = stringRe
         SandboxMode.OFF -> error("Off is chosen with the switch")
     },
 )
-
-/**
- * What applies to an app, in one line: which items are off, if any, then
- * whether it is kept from the network and whether its connections are
- * recorded. What is so by default is not said.
- */
-@Composable
-internal fun itemsSummary(items: Map<SandboxItem, SandboxMode>): String {
-    val off = ITEM_ORDER.filter { items[it] == SandboxMode.OFF }
-    val balanced = off.isEmpty() && matchingGlobalPreset(items) == GlobalPreset.BALANCED
-    val isolation = when {
-        balanced -> stringResource(R.string.jail_preset_balanced)
-        off.isEmpty() -> stringResource(R.string.jail_all_items_on)
-        off.size == ITEM_ORDER.size -> stringResource(R.string.jail_no_items_on)
-        else -> stringResource(R.string.jail_items_off, off.map { stringResource(it.title) }.joinToString(stringResource(R.string.jail_list_separator)))
-    }
-    val selectedPhotos = !balanced &&
-        items[SandboxItem.STORAGE] == SandboxMode.SELECTED_PHOTOS &&
-        isModeSupported(SandboxMode.SELECTED_PHOTOS)
-    val extras = listOfNotNull(
-        stringResource(R.string.jail_mode_selected_photos).takeIf { selectedPhotos },
-        stringResource(R.string.jail_summary_no_network).takeIf { items[SandboxItem.NETWORK]?.isOn == true },
-        stringResource(R.string.jail_summary_recording).takeIf { items[SandboxItem.NETWORK_RECORD]?.isOn == true },
-    )
-    return (listOf(isolation) + extras).joinToString(stringResource(R.string.jail_summary_separator))
-}

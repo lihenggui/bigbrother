@@ -67,6 +67,9 @@ class TestAccessRepository(
     val appRefreshes = mutableListOf<Boolean>()
     val accessRefreshes = mutableListOf<Boolean>()
 
+    /** The range of each [getApps] call, in order. */
+    val appRanges = mutableListOf<TimeRange>()
+
     /** The range of each [getAccesses] call, in order. */
     val accessRanges = mutableListOf<TimeRange>()
 
@@ -91,6 +94,7 @@ class TestAccessRepository(
         appsFailure?.let { throw it }
         appReads++
         appRefreshes += forceRefresh
+        appRanges += range
         return apps
     }
 

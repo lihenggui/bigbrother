@@ -66,12 +66,15 @@ import li.mercury.bigbrother.core.model.SandboxMode
 import li.mercury.bigbrother.core.model.SandboxStatus
 import li.mercury.bigbrother.core.ui.ContentKind
 import li.mercury.bigbrother.core.ui.FadeThrough
+import li.mercury.bigbrother.core.ui.GlobalPreset
 import li.mercury.bigbrother.core.ui.LoadFailureMessage
 import li.mercury.bigbrother.core.ui.LocalShowsDetailBesideList
 import li.mercury.bigbrother.core.ui.Note
+import li.mercury.bigbrother.core.ui.SandboxItemGroup
 import li.mercury.bigbrother.core.ui.SectionHeader
 import li.mercury.bigbrother.core.ui.animatedRow
 import li.mercury.bigbrother.core.ui.failureReason
+import li.mercury.bigbrother.core.ui.matchingGlobalPreset
 import li.mercury.bigbrother.feature.jail.impl.network.formatBytes
 import li.mercury.bigbrother.feature.jail.impl.network.globalNetworkSection
 
@@ -252,7 +255,7 @@ private fun LazyListScope.globalItemsSection(
         )
     }
     item(key = "summary", contentType = "note") { Note(stringResource(R.string.jail_items_summary), Modifier.animatedRow(this, MaterialTheme.motionScheme)) }
-    for (group in ItemGroup.entries) {
+    for (group in SandboxItemGroup.entries) {
         item(key = group.name, contentType = "section") { SectionHeader(stringResource(group.title), Modifier.animatedRow(this, MaterialTheme.motionScheme)) }
         group.items.forEachIndexed { index, item ->
             item(key = item.id, contentType = "jail-item") {

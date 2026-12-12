@@ -14,12 +14,13 @@
      along with this program. If not, see <https://www.gnu.org/licenses/>.
 -->
 <resources>
-    <string name="open_jail">Yalıt veya yönet</string>
     <string name="isolate_app_title">Yalıtılsın mı: %1$s?</string>
     <string name="isolate_app_summary">Uygulama kapanıp hapishane ayarlarını kullanır. Kısıtlamalarını daha sonra değiştirebilirsiniz.</string>
     <string name="isolate_app">Yalıt</string>
     <string name="isolating_app">Uygulama yalıtılıyor…</string>
     <string name="jail_action_failed">Hapishane ayarları açılamadı</string>
+    <string name="isolation_isolated">Yalıtıldı</string>
+    <string name="isolation_not_isolated">Yalıtılmadı</string>
 
     <string name="action_read">Okundu</string>
     <string name="action_write">Değiştirildi</string>
