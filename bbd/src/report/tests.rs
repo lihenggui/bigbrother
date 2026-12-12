@@ -712,12 +712,7 @@ fn global_search_finds_the_newest_keys_without_grouping_the_history() {
     std::fs::remove_dir_all(dir).unwrap();
 }
 
-#[test]
-fn search_pages_preserve_ties_totals_and_filters_across_sparse_hours() {
-    let dir = std::env::temp_dir().join(format!("bbd-search-pages-{}", std::process::id()));
-    let db = dir.join("bb.db");
-    let mut w = Writer::open(&db).unwrap();
-    let t = 19_000 * 3600;
+fn record_search_history(w: &mut Writer, t: i64) {
     let a = "content://images/a";
     let b = "content://images/b";
     let provider = Category::Provider;
@@ -752,15 +747,21 @@ fn search_pages_preserve_ties_totals_and_filters_across_sparse_hours() {
         23,
     );
     w.flush(&Counters::default(), t + 14000).unwrap();
+}
+
+#[test]
+fn search_pages_preserve_ties_totals_and_filters_across_sparse_hours() {
+    let dir = std::env::temp_dir().join(format!("bbd-search-pages-{}", std::process::id()));
+    let db = dir.join("bb.db");
+    let mut w = Writer::open(&db).unwrap();
+    let t = 19_000 * 3600;
+    record_search_history(&mut w, t);
     let r = Reader::open(&db).unwrap();
-    r.connection()
-        .set_limit(Limit::SQLITE_LIMIT_VARIABLE_NUMBER, 7)
-        .unwrap();
     let query = |limit, offset| {
         files(
             &r,
             &[10100, 10200, 10400, 10500, 10600, 10700, 10800, 10900],
-            &[provider],
+            &[Category::Provider],
             Some("content://images/"),
             Some("IMAGES"),
             0,
@@ -780,17 +781,22 @@ fn search_pages_preserve_ties_totals_and_filters_across_sparse_hours() {
         (first.pkg.as_str(), first.first_ts, first.last_ts),
         ("com.z", 100, t + 7200)
     );
-    for (limit, offset) in [(0, 0), (1, 0), (1, 1), (3, 1), (20, 0), (5, 4), (1, 8)] {
-        let page = query(limit, offset);
-        let slice: Vec<_> = expected
-            .iter()
-            .skip(offset as usize)
-            .take(limit as usize)
-            .collect();
-        assert_eq!(
-            serde_json::to_value(page).unwrap(),
-            serde_json::to_value(slice).unwrap()
-        );
+    for variables in [100, 7] {
+        r.connection()
+            .set_limit(Limit::SQLITE_LIMIT_VARIABLE_NUMBER, variables)
+            .unwrap();
+        for (limit, offset) in [(0, 0), (1, 0), (1, 1), (3, 1), (20, 0), (5, 4), (1, 8)] {
+            let page = query(limit, offset);
+            let slice: Vec<_> = expected
+                .iter()
+                .skip(offset as usize)
+                .take(limit as usize)
+                .collect();
+            assert_eq!(
+                serde_json::to_value(page).unwrap(),
+                serde_json::to_value(slice).unwrap()
+            );
+        }
     }
     drop((r, w));
     std::fs::remove_dir_all(dir).unwrap();

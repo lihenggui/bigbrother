@@ -389,7 +389,9 @@ pub fn files(
     let global = contains.is_some() && since <= 0 && uids.len() != 1;
     if global && search::use_page(uids, limit, offset) {
         let filters: [&dyn ToSql; 4] = [&since, &prefix, &cats, &contains];
-        return search::page(conn, uids, filters, limit, offset);
+        if let Some(page) = search::page(conn, uids, filters, limit, offset)? {
+            return Ok(page);
+        }
     }
     let (sql, uid_params) = files_query(conn, uids, since, global)?;
     let mut stmt = conn.prepare(&sql)?;
@@ -426,29 +428,27 @@ fn uid_filter(
     conn: &Connection,
     uids: &[u32],
     fixed: usize,
+    column: &str,
 ) -> anyhow::Result<(String, Vec<Value>)> {
     let max_variables = conn.limit(Limit::SQLITE_LIMIT_VARIABLE_NUMBER)? as usize;
     let uid_slots = max_variables.saturating_sub(fixed);
     let start = fixed + 1;
     let (filter, params) = match uids {
         [] => (String::new(), Vec::new()),
-        [uid] => (
-            format!("AND access.uid = ?{start}"),
-            vec![Value::from(*uid)],
-        ),
+        [uid] => (format!("AND {column} = ?{start}"), vec![Value::from(*uid)]),
         uids if uids.len() <= uid_slots => {
             let placeholders = (start..start + uids.len())
                 .map(|index| format!("?{index}"))
                 .collect::<Vec<_>>()
                 .join(", ");
             (
-                format!("AND access.uid IN ({placeholders})"),
+                format!("AND {column} IN ({placeholders})"),
                 uids.iter().copied().map(Value::from).collect(),
             )
         }
         // Keep a single global sort and pagination even for larger UID lists.
         uids => (
-            format!("AND access.uid IN (SELECT value FROM json_each(?{start}))"),
+            format!("AND {column} IN (SELECT value FROM json_each(?{start}))"),
             vec![Value::from(serde_json::to_string(uids)?)],
         ),
     };
@@ -461,7 +461,16 @@ fn files_query(
     since: i64,
     global: bool,
 ) -> anyhow::Result<(String, Vec<Value>)> {
-    let (filter, params) = uid_filter(conn, uids, 6)?;
+    // A broad search that could not fill its page from recent rows should
+    // scan the table once instead of fetching it through a secondary index.
+    let scan = global && search::wide(uids);
+    let uid = if scan { "+access.uid" } else { "access.uid" };
+    let last = if scan {
+        "+access.last_ts"
+    } else {
+        "access.last_ts"
+    };
+    let (filter, params) = uid_filter(conn, uids, 6, uid)?;
     // Global searches compare each interned path once. Use a zero limit
     // for a miss: an EXISTS predicate alone still visits the access index.
     // Narrow windows and individual apps start with their indexed rows.
@@ -488,7 +497,7 @@ fn files_query(
                 sum(access.ok), sum(access.fail), min(access.first_ts), max(access.last_ts),
                 max(access.items)
              FROM {} {join}
-             WHERE access.last_ts >= ?1
+             WHERE {last} >= ?1
                AND (?3 IS NULL OR instr(?3, ',' || access.cat || ',') > 0)
                {text} {filter}
              GROUP BY access.uid, access.path_id, access.mode
