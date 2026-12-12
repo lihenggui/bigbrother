@@ -6,7 +6,7 @@ shared with the daemon are in [bbd-cli-errors.txt](../bbd-cli-errors.txt).
 
 | Command after `bbd` | Arguments | Fields read |
 | --- | --- | --- |
-| `apps` | Optional `--hours HOURS` | Array of `uid`, `pkg`, per-category counts, `last_ts`, `files_read`, `folders`, `folder_count`, `topics` |
+| `apps` | Optional `--hours HOURS` | Array of `uid`, `pkg`, per-category counts, `last_ts`, `files_read`, `files_found`, `folders`, `folder_count`, `topics`, `obtained` |
 | `files` (app records) | `--uid UID --limit LIMIT --offset OFFSET`, optional `--cat CATEGORY` and `--hours HOURS` | Array of `cat`, `mode`, `path`, `items`, `ok`, `fail`, `last_ts`, `topic`, and `ok_days`, `fail_days`, `ok_hours`, `fail_hours`: bit `i` for the `i`-th 24 hours or hour back from the current hour, by the hour stored |
 | `files` (search) | `--contains=TEXT`, repeated `--cat CATEGORY` and `--uid UID`, `--limit LIMIT`, optional `--hours HOURS` | The same rows plus `uid` and `pkg` |
 | `history` | `--uid UID`, repeated `--path=PATH`, optional `--hours HOURS` | Array of `mode`, `ok`, `fail`, `ts`, `path` |

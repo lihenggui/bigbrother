@@ -20,8 +20,14 @@
     <string name="sort_name">名稱</string>
     <string name="show_system_apps">顯示系統應用程式</string>
     <string name="only_system_apps">僅已隱藏的系統應用程式有記錄</string>
-    <plurals name="list_group_read_files">
-        <item quantity="other">讀取了檔案 · %d 個應用程式</item>
+    <plurals name="list_group_personal">
+        <item quantity="other">個人資料 · %d 個應用程式</item>
+    </plurals>
+    <plurals name="list_group_tracking">
+        <item quantity="other">追蹤與剖析 · %d 個應用程式</item>
+    </plurals>
+    <plurals name="list_group_environment">
+        <item quantity="other">執行環境偵測 · %d 個應用程式</item>
     </plurals>
     <plurals name="list_group_other">
         <item quantity="other">其他 · %d 個應用程式</item>

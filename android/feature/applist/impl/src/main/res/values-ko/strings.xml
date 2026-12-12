@@ -20,8 +20,14 @@
     <string name="sort_name">이름</string>
     <string name="show_system_apps">시스템 앱 표시</string>
     <string name="only_system_apps">숨겨진 시스템 앱에 대해서만 기록이 존재합니다</string>
-    <plurals name="list_group_read_files">
-        <item quantity="other">파일 읽기 · 앱 %d개</item>
+    <plurals name="list_group_personal">
+        <item quantity="other">개인 데이터 · 앱 %d개</item>
+    </plurals>
+    <plurals name="list_group_tracking">
+        <item quantity="other">추적 및 프로파일링 · 앱 %d개</item>
+    </plurals>
+    <plurals name="list_group_environment">
+        <item quantity="other">환경 감지 · 앱 %d개</item>
     </plurals>
     <plurals name="list_group_other">
         <item quantity="other">기타 · 앱 %d개</item>

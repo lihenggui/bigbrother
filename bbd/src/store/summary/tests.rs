@@ -484,6 +484,7 @@ fn a_burst_of_ten_thousand_probes_stays_incremental() {
     f.assert_current();
     let app = &report::apps(&f.reader, 0).unwrap()[0];
     assert_eq!((app.storage, app.files_read, app.ok), (10_001, 1, 10_001));
+    assert_eq!(app.files_found, 10_000);
 }
 
 #[test]
@@ -531,4 +532,40 @@ fn recovers_a_truncated_cache_even_if_its_header_and_revision_survive() {
     }
     f.assert_current();
     assert_eq!(path.metadata().unwrap().len(), size);
+}
+
+#[test]
+fn a_request_then_a_refusal_then_a_confirmed_access_update_the_obtained_topics() {
+    use crate::{record::MODE_CALL, topic::CLIPBOARD};
+    let mut f = Fixture::new("obtained");
+    f.writer.record(
+        10100,
+        "com.a",
+        Category::Service,
+        "binder:android.content.IClipboard/getPrimaryClip".into(),
+        MODE_CALL,
+        true,
+        100,
+        0,
+    );
+    f.writer.flush(&Counters::default(), 100).unwrap();
+    f.start();
+    assert_eq!(report::apps(&f.reader, 0).unwrap()[0].obtained, [CLIPBOARD]);
+    f.reject_rebuild();
+    for (ts, ok) in [(110, false), (120, true)] {
+        f.writer.record(
+            10100,
+            "com.a",
+            Category::Permission,
+            "appop:android:read_clipboard".into(),
+            MODE_READ,
+            ok,
+            ts,
+            0,
+        );
+        f.flush(ts);
+        let app = &report::apps(&f.reader, 0).unwrap()[0];
+        assert_eq!(app.topics, [CLIPBOARD]);
+        assert_eq!(app.obtained.contains(&CLIPBOARD), ok);
+    }
 }

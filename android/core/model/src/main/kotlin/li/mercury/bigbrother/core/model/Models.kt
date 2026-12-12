@@ -148,6 +148,8 @@ data class AppSummary(
      * as opposed to looked for or was refused.
      */
     val filesRead: Int = 0,
+    /** Files on shared storage it found without opening them. */
+    val filesFound: Int = 0,
     /**
      * Top-level shared-storage folders of the files it read (of everything it
      * touched, if it read none), most-touched first; a short list.
@@ -157,6 +159,8 @@ data class AppSummary(
     val folderCount: Int = 0,
     /** Kinds of information it went after besides user files, as topic ids. */
     val topics: List<String> = emptyList(),
+    /** Those of [topics] it obtained at least once, rather than was refused or did not find. */
+    val obtained: List<String> = emptyList(),
 ) {
     /** Android user the app runs as. */
     val userId: Int get() = userIdOf(uid)

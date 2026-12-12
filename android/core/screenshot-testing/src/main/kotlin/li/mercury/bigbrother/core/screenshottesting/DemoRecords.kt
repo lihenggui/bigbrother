@@ -451,9 +451,11 @@ class DemoRecords(
             counts = events.groupBy { it.category }.mapValues { (_, events) -> events.distinctBy { it.path }.size },
             lastSeen = events.maxOf { it.time },
             filesRead = read.distinctBy { it.path }.size,
+            filesFound = storage.filter { it.allowed > 0 }.map { it.path }.distinct().count { path -> read.none { it.path == path } },
             folders = topFolders(read.ifEmpty { storage }),
             folderCount = storage.mapNotNull { topFolderOf(it.path) }.distinct().size,
             topics = topics,
+            obtained = topics.filter { topic -> events.any { it.topic == topic && it.allowed > 0 } },
         )
     }
 

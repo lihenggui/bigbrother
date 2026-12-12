@@ -26,14 +26,14 @@ use std::{
 use rusqlite::{Connection, ErrorCode, OpenFlags, Rows, params};
 
 use super::{Reader, revision};
-use crate::record::{FILE_OPEN, NOT_FILE_OPEN};
+use crate::record::{ASKED, FILE_OPEN, NOT_FILE_OPEN};
 use worker::Delta;
 
 #[cfg(test)]
 mod tests;
 pub(super) mod worker;
 
-const FORMAT: i32 = 1;
+const FORMAT: i32 = 2;
 const CACHE_BYTES: u64 = 64 * 1024 * 1024;
 
 fn cache_path(source: &Path) -> PathBuf {
@@ -49,7 +49,7 @@ pub(crate) fn grouped(source: &str) -> String {
     format!(
         "SELECT uid, max(pkg), cat, path_id,
                 max(ok > 0 AND (mode & ?2) = 0 AND (mode & ?3) != 0),
-                sum(ok), sum(fail), max(last_ts)
+                sum(ok), sum(fail), max(last_ts), max(ok > 0 AND (mode & ?4) = 0)
            FROM {source} WHERE +last_ts >= ?1
           GROUP BY path_id, uid, cat
           ORDER BY path_id, uid, cat"
@@ -125,7 +125,7 @@ impl Reader {
     }
 }
 
-const READ: &str = "SELECT uid, pkg, cat, path_id, opened, ok, fail, last_ts
+const READ: &str = "SELECT uid, pkg, cat, path_id, opened, ok, fail, last_ts, confirmed
                       FROM summary ORDER BY path_id, uid, cat";
 
 const SCHEMA: &str = "
@@ -139,6 +139,7 @@ const SCHEMA: &str = "
         ok INTEGER NOT NULL,
         fail INTEGER NOT NULL,
         last_ts INTEGER NOT NULL,
+        confirmed INTEGER NOT NULL,
         PRIMARY KEY (path_id, uid, cat)
     ) WITHOUT ROWID;";
 
@@ -149,7 +150,8 @@ const APPLY: &str = "
     INSERT INTO summary
     SELECT a.uid, a.pkg, a.cat, a.path_id,
            a.ok > 0 AND (a.mode & ?2) = 0 AND (a.mode & ?3) != 0,
-           json_extract(d.value, '$[4]'), json_extract(d.value, '$[5]'), a.last_ts
+           json_extract(d.value, '$[4]'), json_extract(d.value, '$[5]'), a.last_ts,
+           a.ok > 0 AND (a.mode & ?4) = 0
       FROM json_each(?1) d CROSS JOIN records.access a
         ON (a.hour, a.uid, a.path_id, a.mode) =
            (json_extract(d.value, '$[0]'), json_extract(d.value, '$[1]'),
@@ -160,7 +162,8 @@ const APPLY: &str = "
         opened = max(opened, excluded.opened),
         ok = ok + excluded.ok,
         fail = fail + excluded.fail,
-        last_ts = max(last_ts, excluded.last_ts)";
+        last_ts = max(last_ts, excluded.last_ts),
+        confirmed = max(confirmed, excluded.confirmed)";
 
 #[derive(Debug, PartialEq)]
 enum Refresh {
@@ -188,7 +191,8 @@ fn refresh(source: &Path, delta: Option<&Delta>, budget: u64) -> anyhow::Result<
                 params![
                     serde_json::to_string(&batch.rows)?,
                     NOT_FILE_OPEN,
-                    FILE_OPEN
+                    FILE_OPEN,
+                    ASKED
                 ],
             )?;
             anyhow::ensure!(updated == batch.rows.len(), "incomplete app summary update");
@@ -199,7 +203,7 @@ fn refresh(source: &Path, delta: Option<&Delta>, budget: u64) -> anyhow::Result<
             // successful opens cannot be recovered by subtracting counts.
             tx.execute("DELETE FROM summary", [])?;
             let sql = format!("INSERT INTO summary {}", grouped("records.access"));
-            tx.execute(&sql, params![0, NOT_FILE_OPEN, FILE_OPEN])?;
+            tx.execute(&sql, params![0, NOT_FILE_OPEN, FILE_OPEN, ASKED])?;
             Refresh::Rebuilt
         }
     };

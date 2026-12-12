@@ -70,8 +70,20 @@ class BbdAccessTest {
         assertEquals(3, app.counts[Category.STORAGE])
         assertEquals(2, app.filesRead)
         assertEquals(listOf("Download"), app.folders)
-        assertEquals(listOf("camera"), app.topics)
+        assertEquals(listOf("camera", "device_serial"), app.topics)
+        assertEquals(listOf("camera"), app.obtained)
+        assertEquals(1, app.filesFound)
         assertContains(shell.lines.single(), "bbd apps;")
+    }
+
+    @Test
+    fun givenAppsFromAnOlderModule_whenRead_thenCountsEverythingAskedForAsObtained() = runTest {
+        val shell = TestBbdRootShell("""[{"uid":10234,"pkg":"com.example.notes","last_ts":1,"files_read":0,"topics":["camera"]}]""")
+
+        val app = RootShellBbdDataSource(shell, Dispatchers.Unconfined).getApps(TimeRange.ALL).single()
+
+        assertEquals(listOf("camera"), app.obtained)
+        assertEquals(0, app.filesFound)
     }
 
     @Test

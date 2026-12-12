@@ -20,9 +20,17 @@
     <string name="sort_name">İsim</string>
     <string name="show_system_apps">Sistem uygulamalarını göster</string>
     <string name="only_system_apps">Kayıtlar yalnızca gizlenen sistem uygulamaları için mevcuttur</string>
-    <plurals name="list_group_read_files">
-        <item quantity="one">Dosyaları oku · %d uygulama</item>
-        <item quantity="other">Dosyaları okuma · %d uygulama</item>
+    <plurals name="list_group_personal">
+        <item quantity="one">Kişisel veriler · %d uygulama</item>
+        <item quantity="other">Kişisel veriler · %d uygulama</item>
+    </plurals>
+    <plurals name="list_group_tracking">
+        <item quantity="one">İzleme ve profil oluşturma · %d uygulama</item>
+        <item quantity="other">İzleme ve profil oluşturma · %d uygulama</item>
+    </plurals>
+    <plurals name="list_group_environment">
+        <item quantity="one">Ortam algılama · %d uygulama</item>
+        <item quantity="other">Ortam algılama · %d uygulama</item>
     </plurals>
     <plurals name="list_group_other">
         <item quantity="one">Diğer · %d uygulama</item>
