@@ -41,6 +41,10 @@
         <item quantity="one">Einmal abgefragt, %2$d Einträge</item>
         <item quantity="other">%1$d Mal abgefragt, bis zu %2$d Einträge</item>
     </plurals>
+    <plurals name="query_up_to">
+        <item quantity="one">Abgefragt, bis zu %d Eintrag</item>
+        <item quantity="other">Abgefragt, bis zu %d Einträge</item>
+    </plurals>
 
     <string name="internal_storage">Interner Speicher</string>
     <string name="internal_storage_user">Interner Speicher (Benutzer %d)</string>
@@ -80,13 +84,25 @@
         <item quantity="one">%d-mal ausgeführt</item>
         <item quantity="other">%d-mal ausgeführt</item>
     </plurals>
-    <plurals name="total_not_run">
-        <item quantity="one">Die Ausführung ist %d Mal fehlgeschlagen</item>
-        <item quantity="other">Die Ausführung schlug %d Mal fehl</item>
-    </plurals>
     <plurals name="total_blocked">
         <item quantity="one">%d Mal abgelehnt</item>
         <item quantity="other">%d Mal abgelehnt</item>
+    </plurals>
+    <string name="outcome_denied">Abgelehnt</string>
+    <string name="outcome_not_run">Ausführung fehlgeschlagen</string>
+    <string name="frequency_every_day">jeden Tag</string>
+    <plurals name="frequency_days_of_week">
+        <item quantity="one">an %d von 7 Tagen</item>
+        <item quantity="other">an %d von 7 Tagen</item>
+    </plurals>
+    <string name="frequency_every_hour">jede Stunde</string>
+    <plurals name="frequency_hours_of_day">
+        <item quantity="one">in %d von 24 Stunden</item>
+        <item quantity="other">in %d von 24 Stunden</item>
+    </plurals>
+    <plurals name="frequency_days">
+        <item quantity="one">an %d Tag</item>
+        <item quantity="other">an %d Tagen</item>
     </plurals>
     <string name="removable_storage">Speicher %s</string>
 
@@ -145,10 +161,6 @@
     </plurals>
     <string name="browse_files">Alle Dateizugriffe</string>
     <string name="media_collection">Medienbibliothek · %s</string>
-    <plurals name="opened_via_media">
-        <item quantity="one">%d Mal geöffnet</item>
-        <item quantity="other">%d Mal geöffnet</item>
-    </plurals>
     <string name="files_title">Dateien</string>
     <string name="close">Schließen</string>
     <string name="record_details">Details</string>

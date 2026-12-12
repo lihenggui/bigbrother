@@ -40,6 +40,9 @@
     <plurals name="access_query">
         <item quantity="other">Dikueri %1$d kali, hingga %2$d entri</item>
     </plurals>
+    <plurals name="query_up_to">
+        <item quantity="other">Dikueri, hingga %d entri</item>
+    </plurals>
 
     <string name="internal_storage">Penyimpanan internal</string>
     <string name="internal_storage_user">Penyimpanan internal (pengguna %d)</string>
@@ -72,11 +75,21 @@
     <plurals name="total_ran">
         <item quantity="other">Dijalankan %d kali</item>
     </plurals>
-    <plurals name="total_not_run">
-        <item quantity="other">Eksekusi gagal %d kali</item>
-    </plurals>
     <plurals name="total_blocked">
         <item quantity="other">Ditolak %d kali</item>
+    </plurals>
+    <string name="outcome_denied">Ditolak</string>
+    <string name="outcome_not_run">Eksekusi gagal</string>
+    <string name="frequency_every_day">setiap hari</string>
+    <plurals name="frequency_days_of_week">
+        <item quantity="other">%d dari 7 hari</item>
+    </plurals>
+    <string name="frequency_every_hour">setiap jam</string>
+    <plurals name="frequency_hours_of_day">
+        <item quantity="other">%d dari 24 jam</item>
+    </plurals>
+    <plurals name="frequency_days">
+        <item quantity="other">%d hari</item>
     </plurals>
     <string name="removable_storage">Penyimpanan %s</string>
 
@@ -129,9 +142,6 @@
     </plurals>
     <string name="browse_files">Semua catatan akses file</string>
     <string name="media_collection">Perpustakaan media · %s</string>
-    <plurals name="opened_via_media">
-        <item quantity="other">Dibuka %d kali</item>
-    </plurals>
     <string name="files_title">File</string>
     <string name="close">Tutup</string>
     <string name="record_details">Detail</string>

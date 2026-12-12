@@ -204,7 +204,7 @@ private fun LazyListScope.recordRows(
         contentType = { itemAt(it).javaClass },
     ) { index ->
         val modifier = Modifier.animatedRow(this, MaterialTheme.motionScheme)
-        AppDetailRow(itemAt(index), openRecord, state.app.packageName, onOpenFiles, onOpenRecord, modifier)
+        AppDetailRow(itemAt(index), state.range, openRecord, state.app.packageName, onOpenFiles, onOpenRecord, modifier)
     }
     if (state.truncated) {
         item(key = "truncated", contentType = "note") {
@@ -221,6 +221,7 @@ private fun LazyListScope.recordRows(
 @Composable
 private fun AppDetailRow(
     item: Item,
+    range: TimeRange,
     openRecord: String?,
     launchPackage: String,
     onOpenFiles: (location: String?) -> Unit,
@@ -236,12 +237,13 @@ private fun AppDetailRow(
 
         is Item.Folder -> FolderRow(item, onClick = { onOpenFiles(item.folder.path) }, modifier = modifier)
 
-        is Item.Collection -> CollectionSummaryRow(item, onClick = { onOpenFiles(Location.MEDIA) }, modifier = modifier)
+        is Item.Collection -> CollectionSummaryRow(item, range, onClick = { onOpenFiles(Location.MEDIA) }, modifier = modifier)
 
         is Item.BrowseFiles -> BrowseFilesRow(item, onClick = { onOpenFiles(null) }, modifier = modifier)
 
         is Item.Topic -> TopicRow(
             group = item.group,
+            range = range,
             index = item.index,
             count = item.count,
             selected = openRecord == item.group.key,
@@ -290,7 +292,7 @@ private fun FolderRow(item: Item.Folder, onClick: () -> Unit, modifier: Modifier
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun CollectionSummaryRow(item: Item.Collection, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun CollectionSummaryRow(item: Item.Collection, range: TimeRange, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val access = item.access
     val label = collectionLabel(access.path)
     ListItem(
@@ -300,16 +302,17 @@ private fun CollectionSummaryRow(item: Item.Collection, onClick: () -> Unit, mod
         colors = ListItemDefaults.segmentedColors(),
         leadingContent = { Icon(Icons.Outlined.PhotoLibrary, contentDescription = null) },
         supportingContent = {
-            when {
-                access.allowed == 0 -> DeniedText(
-                    pluralStringResource(R.plurals.total_blocked, access.denied, access.denied),
-                )
-
-                access.action == Action.QUERY -> Text(
-                    pluralStringResource(R.plurals.access_query, access.allowed, access.allowed, access.items),
-                )
-
-                else -> Text(pluralStringResource(R.plurals.opened_via_media, access.allowed, access.allowed))
+            if (access.allowed == 0) {
+                DeniedText(withFrequency(stringResource(R.string.outcome_denied), access.deniedOn, range), wrap = true)
+            } else {
+                // The most entries a query returned is not known for one
+                // split at the start of the range.
+                val done = when {
+                    access.action != Action.QUERY -> actionLabel(access.action, viaProvider = false)
+                    access.items > 0 -> pluralStringResource(R.plurals.query_up_to, access.items, access.items)
+                    else -> stringResource(R.string.action_query)
+                }
+                Text(withFrequency(done, access.allowedOn, range))
             }
         },
         trailingContent = { Text(shortTime(access.lastSeen), style = MaterialTheme.typography.labelMedium) },

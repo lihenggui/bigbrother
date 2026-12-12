@@ -146,11 +146,11 @@
         <item quantity="many">Escrita negada %d vezes</item>
         <item quantity="other">Escrita negada %d vezes</item>
     </plurals>
-    <string name="clipboard_read_short">Leitura %d×</string>
-    <string name="clipboard_listens_short">Monitoramento</string>
-    <string name="clipboard_written_short">Escrita %d×</string>
-    <string name="clipboard_read_denied_short">Leitura negada %d×</string>
-    <string name="clipboard_write_denied_short">Escrita negada %d×</string>
+    <string name="clipboard_way_read">Leitura</string>
+    <string name="clipboard_way_written">Escrita</string>
+    <string name="clipboard_way_read_denied">Leitura negada</string>
+    <string name="clipboard_way_write_denied">Escrita negada</string>
+    <string name="clipboard_way_some_denied">%s (com recusas)</string>
     <string name="clipboard_partly_denied">%1$s (recusas: %2$d)</string>
 
     <string name="sensor_high_rate">%s (alta taxa de amostragem)</string>
@@ -159,7 +159,6 @@
         <item quantity="many">%d vezes</item>
         <item quantity="other">%d vezes</item>
     </plurals>
-    <string name="sensor_times_short">%d×</string>
     <string name="sensor_unknown">Sensor desconhecido</string>
     <string name="sensor_type_number">Tipo de sensor %s</string>
     <string name="sensor_accelerometer">Acelerômetro</string>

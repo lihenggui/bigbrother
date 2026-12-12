@@ -99,16 +99,15 @@ fun sensorName(type: String, highRate: Boolean): String {
 }
 
 /**
- * The sensors an app turned on and how often: "Accelerometer, Gyroscope
- * (high rate) · 12 times", or, [compact], "... · 12×".
+ * The sensors an app turned on and how many times if [style] says so:
+ * "Accelerometer, Gyroscope (high rate) · 12 times", or the names alone.
  */
 @Composable
-fun sensorsSummary(used: SensorsUsed, compact: Boolean = false): String {
+fun sensorsSummary(used: SensorsUsed, style: SummaryCounts): String {
     val names = used.sensors.map { sensorName(it.type, it.highRate) }
-    val times = if (compact) {
-        stringResource(R.string.sensor_times_short, used.times)
-    } else {
-        pluralStringResource(R.plurals.sensor_times, used.times, used.times)
+    val times = when (style) {
+        SummaryCounts.NONE -> null
+        SummaryCounts.FULL -> pluralStringResource(R.plurals.sensor_times, used.times, used.times)
     }
     return listOfNotNull(namedList(names), times).joinToString(stringResource(R.string.dot_separator))
 }

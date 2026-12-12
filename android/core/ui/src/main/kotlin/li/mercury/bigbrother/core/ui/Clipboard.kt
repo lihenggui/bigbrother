@@ -24,22 +24,23 @@ import androidx.compose.ui.res.stringResource
 import li.mercury.bigbrother.core.model.ClipboardCounts
 
 /**
- * Which way an app used the clipboard, reads and listening before writes:
- * "Read 3 times · Listens for changes · Written once", or, [compact], for a
- * line shared with more, "Read 3× · Listens · Written 1×". Reads and writes
- * the system refused are counted with the rest and said how many ("Read 3
- * times (1 denied)"), or on their own if it refused all.
+ * Which way an app used the clipboard, reads and listening before writes,
+ * and how many times if [style] says so: "Read 3 times · Listens for
+ * changes · Written once", or "Read · Listens for changes · Written".
+ * Reads and writes the system refused are counted with the rest and said
+ * how many ("Read 3 times (1 denied)", "Read (some denied)"), or on their
+ * own if it refused all.
  */
 @Composable
-fun clipboardSummary(counts: ClipboardCounts, compact: Boolean = false): String {
-    val parts = if (compact) {
-        listOfNotNull(
-            countWithDenied(counts.read, counts.readDenied, R.string.clipboard_read_short, R.string.clipboard_read_denied_short),
-            if (counts.listened > 0) stringResource(R.string.clipboard_listens_short) else null,
-            countWithDenied(counts.written, counts.writeDenied, R.string.clipboard_written_short, R.string.clipboard_write_denied_short),
+fun clipboardSummary(counts: ClipboardCounts, style: SummaryCounts): String {
+    val parts = when (style) {
+        SummaryCounts.NONE -> listOfNotNull(
+            wayWithDenied(counts.read, counts.readDenied, R.string.clipboard_way_read, R.string.clipboard_way_read_denied),
+            if (counts.listened > 0) stringResource(R.string.clipboard_listens) else null,
+            wayWithDenied(counts.written, counts.writeDenied, R.string.clipboard_way_written, R.string.clipboard_way_write_denied),
         )
-    } else {
-        listOfNotNull(
+
+        SummaryCounts.FULL -> listOfNotNull(
             pluralsWithDenied(counts.read, counts.readDenied, R.plurals.clipboard_read, R.plurals.clipboard_read_denied),
             if (counts.listened > 0) stringResource(R.string.clipboard_listens) else null,
             pluralsWithDenied(counts.written, counts.writeDenied, R.plurals.clipboard_written, R.plurals.clipboard_write_denied),
@@ -49,17 +50,17 @@ fun clipboardSummary(counts: ClipboardCounts, compact: Boolean = false): String 
 }
 
 @Composable
-private fun pluralsWithDenied(allowed: Int, denied: Int, @PluralsRes done: Int, @PluralsRes refused: Int): String? = when {
-    allowed > 0 && denied > 0 -> stringResource(R.string.clipboard_partly_denied, pluralStringResource(done, allowed + denied, allowed + denied), denied)
-    allowed > 0 -> pluralStringResource(done, allowed, allowed)
-    denied > 0 -> pluralStringResource(refused, denied, denied)
+private fun wayWithDenied(allowed: Int, denied: Int, @StringRes done: Int, @StringRes refused: Int): String? = when {
+    allowed > 0 && denied > 0 -> stringResource(R.string.clipboard_way_some_denied, stringResource(done))
+    allowed > 0 -> stringResource(done)
+    denied > 0 -> stringResource(refused)
     else -> null
 }
 
 @Composable
-private fun countWithDenied(allowed: Int, denied: Int, @StringRes done: Int, @StringRes refused: Int): String? = when {
-    allowed > 0 && denied > 0 -> stringResource(R.string.clipboard_partly_denied, stringResource(done, allowed + denied), denied)
-    allowed > 0 -> stringResource(done, allowed)
-    denied > 0 -> stringResource(refused, denied)
+private fun pluralsWithDenied(allowed: Int, denied: Int, @PluralsRes done: Int, @PluralsRes refused: Int): String? = when {
+    allowed > 0 && denied > 0 -> stringResource(R.string.clipboard_partly_denied, pluralStringResource(done, allowed + denied, allowed + denied), denied)
+    allowed > 0 -> pluralStringResource(done, allowed, allowed)
+    denied > 0 -> pluralStringResource(refused, denied, denied)
     else -> null
 }

@@ -138,11 +138,11 @@
         <item quantity="one">Yazma bir kez reddedildi</item>
         <item quantity="other">Yazma %d kez reddedildi</item>
     </plurals>
-    <string name="clipboard_read_short">Okuma %d×</string>
-    <string name="clipboard_listens_short">İzliyor</string>
-    <string name="clipboard_written_short">Yazma %d×</string>
-    <string name="clipboard_read_denied_short">Okuma reddedildi %d×</string>
-    <string name="clipboard_write_denied_short">Yazma reddedildi %d×</string>
+    <string name="clipboard_way_read">Okuma</string>
+    <string name="clipboard_way_written">Yazma</string>
+    <string name="clipboard_way_read_denied">Okuma reddedildi</string>
+    <string name="clipboard_way_write_denied">Yazma reddedildi</string>
+    <string name="clipboard_way_some_denied">%s (kısmen reddedildi)</string>
     <string name="clipboard_partly_denied">%1$s (%2$d ret)</string>
 
     <string name="sensor_high_rate">%s (yüksek örnekleme hızı)</string>
@@ -150,7 +150,6 @@
         <item quantity="one">%d kez</item>
         <item quantity="other">%d kez</item>
     </plurals>
-    <string name="sensor_times_short">%d×</string>
     <string name="sensor_unknown">Bilinmeyen sensör</string>
     <string name="sensor_type_number">Sensör tipi %s</string>
     <string name="sensor_accelerometer">İvmeölçer</string>

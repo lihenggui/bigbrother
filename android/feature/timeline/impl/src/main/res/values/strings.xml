@@ -40,12 +40,6 @@
         <item quantity="one">Media library denied %d time</item>
         <item quantity="other">Media library denied %d times</item>
     </plurals>
-    <plurals name="times">
-        <item quantity="one">%d time</item>
-        <item quantity="other">%d times</item>
-    </plurals>
-    <plurals name="times_denied">
-        <item quantity="one">Denied %d time</item>
-        <item quantity="other">Denied %d times</item>
-    </plurals>
+    <!-- After what an app asked for in an hour, when the system refused it every time: "Android ID · Denied". -->
+    <string name="denied">Denied</string>
 </resources>

@@ -40,6 +40,9 @@
     <plurals name="access_query">
         <item quantity="other">Truy vấn %1$d lần, tối đa %2$d mục</item>
     </plurals>
+    <plurals name="query_up_to">
+        <item quantity="other">Truy vấn, tối đa %d mục</item>
+    </plurals>
 
     <string name="internal_storage">Bộ nhớ trong</string>
     <string name="internal_storage_user">Bộ nhớ trong (người dùng %d)</string>
@@ -72,11 +75,21 @@
     <plurals name="total_ran">
         <item quantity="other">Đã chạy %d lần</item>
     </plurals>
-    <plurals name="total_not_run">
-        <item quantity="other">Thực hiện thất bại %d lần</item>
-    </plurals>
     <plurals name="total_blocked">
         <item quantity="other">Bị từ chối %d lần</item>
+    </plurals>
+    <string name="outcome_denied">Bị từ chối</string>
+    <string name="outcome_not_run">Thực hiện thất bại</string>
+    <string name="frequency_every_day">mỗi ngày</string>
+    <plurals name="frequency_days_of_week">
+        <item quantity="other">%d trong 7 ngày</item>
+    </plurals>
+    <string name="frequency_every_hour">mỗi giờ</string>
+    <plurals name="frequency_hours_of_day">
+        <item quantity="other">%d trong 24 giờ</item>
+    </plurals>
+    <plurals name="frequency_days">
+        <item quantity="other">%d ngày</item>
     </plurals>
     <string name="removable_storage">Bộ nhớ %s</string>
 
@@ -129,9 +142,6 @@
     </plurals>
     <string name="browse_files">Tất cả nhật ký truy cập tệp</string>
     <string name="media_collection">Thư viện phương tiện · %s</string>
-    <plurals name="opened_via_media">
-        <item quantity="other">Đã mở %d lần</item>
-    </plurals>
     <string name="files_title">Tệp</string>
     <string name="close">Đóng</string>
     <string name="record_details">Chi tiết</string>

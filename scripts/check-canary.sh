@@ -21,7 +21,8 @@
 # Requires adb, a connected device with the module installed and running,
 # and the canary built: (cd android && ./gradlew :canary:assembleDebug)
 #
-# Exits non-zero if a required record is missing.
+# Exits non-zero if a required record is missing or one that is meant to
+# be skipped is there.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -45,10 +46,10 @@ REQUIRED=(
     # Recorded under the device's real sysfs path if the read is allowed.
     "net/wlan0/address"
     "/storage/emulated/0/Download"
+    '"path":"/storage/emulated/0/DCIM","mode":8,'
     "exec:getprop ro.serialno"
     "exec:su"
     "net://127.0.0.1:5555"
-    "net://192.168.255.254:9"
     "net://239.255.255.250:1900"
     "netlink:route/"
     "binder:android.content.pm.IPackageManager/getInstalledPackages"
@@ -98,6 +99,16 @@ SCREEN_PERIODS=(
 # How many times the records are read before one counts as missing: enough
 # to take in a reading of the app ops, every 30 s.
 QUERY_ATTEMPTS=8
+# What the canary also does but must not leave a record of: looking at the
+# root of shared storage (mode 8; its isolated process lists it, which is
+# recorded) and a blocked name. A name lookup on the device's own network
+# and a peer on another network are added once the canary has said which
+# addresses it used.
+UNRECORDED=(
+    '"path":"/storage/emulated/0","mode":8,'
+    "net://127.0.0.1:443"
+    "net://0.0.0.0:443"
+)
 # Recorded only with the LSPosed hook enabled for these providers, and only
 # if the system let the query through (it has to be granted the permission).
 OPTIONAL=(
@@ -219,6 +230,20 @@ history_before="$(counted_history)" || {
 adb logcat -c
 # The probes start once the canary's window has focus.
 launch_and_wait_for_canary 60 || { echo "error: $canary_error" >&2; exit 2; }
+# The addresses the canary chose for a device nearby and a peer elsewhere.
+canary_address() {
+    local address
+    address="$(sed -n "/^$1=/{s///p;q}" <<<"$canary_view")"
+    if [[ ! "$address" =~ ^[0-9.]+$ ]]; then
+        echo "error: the canary found no $2: ${address:-not reported}" >&2
+        exit 2
+    fi
+    printf '%s' "$address"
+}
+nearby="$(canary_address nearby_address 'private network the device is on')" || exit 2
+far="$(canary_address far_address 'private address off the device'"'"'s networks')" || exit 2
+REQUIRED+=("net://$nearby:9\"")
+UNRECORDED+=("net://$nearby:53\"" "net://$far:9\"")
 missing=0
 report=""
 say() { report+="$*"$'\n'; }
@@ -226,13 +251,23 @@ say() { report+="$*"$'\n'; }
 check() {
     local want="$1" required="$2"
     if grep -qF -- "$want" <<<"$records"; then
-        say "  recorded  ${want%\"}"
+        say "  recorded  ${want%[,\"]}"
     elif [[ "$required" == yes ]]; then
         say "  MISSING   ${want%\"}"
         missing=$((missing + 1))
     else
         say "  absent    ${want%\"} (optional)"
         absent=$((absent + 1))
+    fi
+}
+
+check_unrecorded() {
+    local unwanted="$1"
+    if grep -qF -- "$unwanted" <<<"$records"; then
+        say "  UNWANTED  ${unwanted%[,\"]}"
+        missing=$((missing + 1))
+    else
+        say "  skipped   ${unwanted%[,\"]}"
     fi
 }
 
@@ -347,6 +382,7 @@ for ((attempt = 1; ; attempt++)); do
     say "records for uid $uid:"
     for want in "${REQUIRED[@]}"; do check "$want" yes; done
     for want in "${OPTIONAL[@]}"; do check "$want" no; done
+    for unwanted in "${UNRECORDED[@]}"; do check_unrecorded "$unwanted"; done
     check_counted_calls
     say "sensor sessions:"
     for expected in "${SENSOR_SESSIONS[@]}"; do
@@ -366,7 +402,7 @@ printf '%s' "$report"
 # What a green run did not cover, in sight.
 echo "$absent optional record(s) absent"
 if ((missing > 0)); then
-    echo "$missing required record(s) missing"
+    echo "$missing required record(s) missing or skipped one(s) recorded"
     exit 1
 fi
 echo "all required records present"

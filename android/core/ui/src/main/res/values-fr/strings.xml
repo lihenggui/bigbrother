@@ -146,11 +146,11 @@
         <item quantity="many">Ecriture refusée %d fois</item>
         <item quantity="other">Ecriture refusée %d fois</item>
     </plurals>
-    <string name="clipboard_read_short">Lecture %d×</string>
-    <string name="clipboard_listens_short">Surveillance</string>
-    <string name="clipboard_written_short">Écriture %d×</string>
-    <string name="clipboard_read_denied_short">Lecture refusée %d×</string>
-    <string name="clipboard_write_denied_short">Ecriture refusée %d×</string>
+    <string name="clipboard_way_read">Lecture</string>
+    <string name="clipboard_way_written">Écriture</string>
+    <string name="clipboard_way_read_denied">Lecture refusée</string>
+    <string name="clipboard_way_write_denied">Écriture refusée</string>
+    <string name="clipboard_way_some_denied">%s (avec refus)</string>
     <string name="clipboard_partly_denied">%1$s (%2$d refus)</string>
 
     <string name="sensor_high_rate">%s (fréquence d’échantillonnage élevée)</string>
@@ -159,7 +159,6 @@
         <item quantity="many">%d fois</item>
         <item quantity="other">%d fois</item>
     </plurals>
-    <string name="sensor_times_short">%d×</string>
     <string name="sensor_unknown">Capteur inconnu</string>
     <string name="sensor_type_number">Type de capteur %s</string>
     <string name="sensor_accelerometer">Accéléromètre</string>

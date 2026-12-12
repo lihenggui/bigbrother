@@ -24,7 +24,7 @@
 
 use std::{
     collections::HashMap,
-    fs,
+    fs, io,
     net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
     time::{Duration, Instant},
 };
@@ -37,7 +37,10 @@ use bb_common::{
     },
 };
 
-use crate::topic;
+use crate::{
+    log::{Limited, Policy, RECURRING_INTERVAL},
+    topic,
+};
 
 /// Prefix of a stored destination.
 pub const SCHEME: &str = "net://";
@@ -87,6 +90,15 @@ impl Destination {
 
     pub fn is_loopback(&self) -> bool {
         self.class == NET_LOOPBACK
+    }
+
+    /// A private or link-local address, which may be a device near the user.
+    pub fn is_local(&self) -> bool {
+        self.class == NET_LOCAL
+    }
+
+    pub fn ip(&self) -> IpAddr {
+        self.address.ip()
     }
 
     pub fn port(&self) -> u16 {
@@ -246,11 +258,21 @@ const SOCKET_TABLES: &[(&str, bool)] = &[
     ("/proc/net/udp", false),
     ("/proc/net/udp6", false),
 ];
-/// How long the tables are trusted for a port that is in them.
+/// How long a table read from the system is trusted for what is in it.
 const MAX_AGE: Duration = Duration::from_secs(2);
-/// How soon they are read again for a port that is not: it may have been
-/// opened since.
+/// How soon it is read again for what is not: it may have come since.
 const RECHECK_AFTER: Duration = Duration::from_millis(250);
+
+/// Whether a table read `age` ago (never: `None`) must be read before a
+/// lookup.
+fn must_read(age: Option<Duration>) -> bool {
+    age.is_none_or(|age| age > MAX_AGE)
+}
+
+/// Whether a table read `age` ago is read again for something not in it.
+fn may_read_again(age: Option<Duration>) -> bool {
+    age.is_some_and(|age| age > RECHECK_AFTER && age <= MAX_AGE)
+}
 /// `TCP_LISTEN`, as /proc/net/tcp prints it.
 const STATE_LISTEN: &str = "0A";
 
@@ -265,13 +287,13 @@ impl Listeners {
     /// True if `uid` itself has a socket on `port`.
     pub fn owned_by(&mut self, port: u16, uid: u32) -> bool {
         let age = self.loaded_at.map(|at| at.elapsed());
-        if age.is_none_or(|age| age > MAX_AGE) {
+        if must_read(age) {
             self.reload();
         }
         if self.has(port, uid) {
             return true;
         }
-        if age.is_some_and(|age| age > RECHECK_AFTER && age <= MAX_AGE) {
+        if may_read_again(age) {
             self.reload();
             return self.has(port, uid);
         }
@@ -314,6 +336,177 @@ fn parse_sockets(text: &str, listening_only: bool) -> impl Iterator<Item = (u16,
         let port = u16::from_str_radix(local.rsplit(':').next()?, 16).ok()?;
         (port != 0).then_some((port, uid.parse().ok()?))
     })
+}
+
+/// A network the device is on: an interface's address and prefix length.
+pub type Subnet = (IpAddr, u32);
+
+/// The networks the device is on.
+///
+/// A private address outside them is no device near the user but one on
+/// another network: the candidates a mesh VPN, a video stream's peers or a
+/// call try for a peer on the other side of the internet. An app that
+/// walks the addresses of the network it is on stays within it.
+pub struct Subnets {
+    read: fn() -> io::Result<Vec<Subnet>>,
+    /// `None` while they cannot be read.
+    nets: Option<Vec<Subnet>>,
+    /// Networks the device was on until the given time.
+    left: Vec<(Subnet, Instant)>,
+    loaded_at: Option<Instant>,
+    errors: Limited,
+}
+
+/// How long a network the device left still counts. An event waits in the
+/// kernel's buffer for up to a flush interval before it is read, so a
+/// connection made just before the device changed networks is judged by
+/// the network it was made on.
+const LEFT_FOR: Duration = Duration::from_secs(120);
+
+impl Subnets {
+    pub fn new(read: fn() -> io::Result<Vec<Subnet>>) -> Self {
+        Self {
+            read,
+            nets: None,
+            left: Vec::new(),
+            loaded_at: None,
+            errors: Limited::new(RECURRING_INTERVAL, Policy::ResetOnChange),
+        }
+    }
+
+    /// Whether `ip` may be a device near the user: link-local, on a network
+    /// the device is or was just on, or the networks cannot be read, in
+    /// which case nothing is left out.
+    pub fn may_reach(&mut self, ip: IpAddr) -> bool {
+        if is_link_local(ip) {
+            return true;
+        }
+        let age = self.loaded_at.map(|at| at.elapsed());
+        if must_read(age) {
+            self.reload();
+        }
+        if self.contain(ip) {
+            return true;
+        }
+        if may_read_again(age) {
+            self.reload();
+            return self.contain(ip);
+        }
+        false
+    }
+
+    fn contain(&self, ip: IpAddr) -> bool {
+        self.nets
+            .as_ref()
+            .is_none_or(|nets| nets.iter().any(|net| on_subnet(ip, *net)))
+            || self.left.iter().any(|(net, _)| on_subnet(ip, *net))
+    }
+
+    fn reload(&mut self) {
+        let now = Instant::now();
+        self.loaded_at = Some(now);
+        let nets = match (self.read)() {
+            Ok(nets) => Some(nets),
+            Err(e) => {
+                self.errors
+                    .log(format_args!("bbd: cannot read the network interfaces: {e}"));
+                None
+            }
+        };
+        if let (Some(old), Some(new)) = (&self.nets, &nets) {
+            let gone = old.iter().filter(|net| !new.contains(net));
+            self.left.extend(gone.map(|net| (*net, now)));
+        }
+        self.left
+            .retain(|(_, until)| now.duration_since(*until) < LEFT_FOR);
+        self.nets = nets;
+    }
+}
+
+fn is_link_local(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(ip) => ip.is_link_local(),
+        IpAddr::V6(ip) => ip.is_unicast_link_local(),
+    }
+}
+
+fn on_subnet(ip: IpAddr, (net, prefix): Subnet) -> bool {
+    match (ip, net) {
+        (IpAddr::V4(ip), IpAddr::V4(net)) => {
+            let mask = u32::MAX.checked_shl(32 - prefix.min(32)).unwrap_or(0);
+            u32::from(ip) & mask == u32::from(net) & mask
+        }
+        (IpAddr::V6(ip), IpAddr::V6(net)) => {
+            let mask = u128::MAX.checked_shl(128 - prefix.min(128)).unwrap_or(0);
+            u128::from(ip) & mask == u128::from(net) & mask
+        }
+        _ => false,
+    }
+}
+
+/// The networks of the device's interfaces.
+pub fn interface_subnets() -> io::Result<Vec<Subnet>> {
+    let mut head: *mut libc::ifaddrs = std::ptr::null_mut();
+    // SAFETY: getifaddrs sets `head` to a list that is freed below.
+    if unsafe { libc::getifaddrs(&raw mut head) } != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    let mut nets = Vec::new();
+    let mut entry = head;
+    while !entry.is_null() {
+        // SAFETY: a node of the list getifaddrs returned, not yet freed;
+        // its address and mask are null or of the size their family has.
+        let ifa = unsafe { &*entry };
+        // A point-to-point link's prefix is its peer's, which is where it
+        // leads.
+        let point_to_point = ifa.ifa_flags & libc::IFF_POINTOPOINT as libc::c_uint != 0;
+        let (address, mask) = unsafe {
+            let address = if point_to_point {
+                ifa.ifa_ifu
+            } else {
+                ifa.ifa_addr
+            };
+            (ip_of(address), ip_of(ifa.ifa_netmask))
+        };
+        if let (Some(address), Some(mask)) = (address, mask) {
+            nets.push((address, prefix_len(mask)));
+        }
+        entry = ifa.ifa_next;
+    }
+    // SAFETY: the list getifaddrs returned, freed once.
+    unsafe { libc::freeifaddrs(head) };
+    Ok(nets)
+}
+
+/// The address in `sa`, if it is an IP one.
+///
+/// # Safety
+/// `sa` is null or points to a socket address of the size its family has.
+unsafe fn ip_of(sa: *const libc::sockaddr) -> Option<IpAddr> {
+    if sa.is_null() {
+        return None;
+    }
+    // SAFETY: see the function's safety section.
+    match i32::from(unsafe { (*sa).sa_family }) {
+        libc::AF_INET => {
+            let sin = unsafe { &*sa.cast::<libc::sockaddr_in>() };
+            Some(IpAddr::V4(Ipv4Addr::from(u32::from_be(
+                sin.sin_addr.s_addr,
+            ))))
+        }
+        libc::AF_INET6 => {
+            let sin6 = unsafe { &*sa.cast::<libc::sockaddr_in6>() };
+            Some(IpAddr::V6(Ipv6Addr::from(sin6.sin6_addr.s6_addr)))
+        }
+        _ => None,
+    }
+}
+
+fn prefix_len(mask: IpAddr) -> u32 {
+    match mask {
+        IpAddr::V4(mask) => u32::from(mask).count_ones(),
+        IpAddr::V6(mask) => u128::from(mask).count_ones(),
+    }
 }
 
 #[cfg(test)]
@@ -563,5 +756,84 @@ mod tests {
         assert!(listeners.owned_by(8080, 10123));
         assert!(!listeners.owned_by(8080, 10200));
         assert!(!listeners.owned_by(9, 10123));
+    }
+
+    #[test]
+    fn lookups_and_blocked_names_are_left_in_the_kernel() {
+        use bb_common::filter::is_unrecorded_destination;
+        for (class, port) in [
+            (NET_LOCAL, 53),
+            (NET_LOOPBACK, 53),
+            (NET_LOOPBACK, 443),
+            (NET_LOOPBACK, 80),
+        ] {
+            assert!(is_unrecorded_destination(class, port), "{class} {port}");
+        }
+        for (class, port) in [
+            (NET_PUBLIC, 53),
+            (NET_LOOPBACK, 27042),
+            (NET_LOCAL, 443),
+            (NET_MULTICAST, 5353),
+        ] {
+            assert!(!is_unrecorded_destination(class, port), "{class} {port}");
+        }
+    }
+
+    fn home_and_vpn() -> io::Result<Vec<Subnet>> {
+        Ok(vec![
+            (Ipv4Addr::new(192, 168, 1, 183).into(), 24),
+            (Ipv4Addr::new(100, 92, 4, 7).into(), 16),
+            ("fd00:976a::1c".parse::<Ipv6Addr>().unwrap().into(), 64),
+        ])
+    }
+
+    #[test]
+    fn only_private_addresses_on_the_devices_networks_or_link_local_are_near() {
+        let mut subnets = Subnets::new(home_and_vpn);
+        for near in [
+            "192.168.1.1",
+            "192.168.1.254",
+            "169.254.3.4",
+            "fd00:976a::9",
+            "fe80::1",
+        ] {
+            assert!(subnets.may_reach(near.parse().unwrap()), "{near}");
+        }
+        for far in ["192.168.2.1", "10.0.0.35", "172.16.0.113", "fd00:976b::9"] {
+            assert!(!subnets.may_reach(far.parse().unwrap()), "{far}");
+        }
+    }
+
+    #[test]
+    fn a_network_the_device_just_left_still_counts() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        static MOVED: AtomicBool = AtomicBool::new(false);
+        fn read() -> io::Result<Vec<Subnet>> {
+            let net = if MOVED.load(Ordering::Relaxed) {
+                [10, 64, 0, 9]
+            } else {
+                [192, 168, 1, 183]
+            };
+            Ok(vec![(Ipv4Addr::from(net).into(), 24)])
+        }
+        let mut subnets = Subnets::new(read);
+        assert!(subnets.may_reach("192.168.1.20".parse().unwrap()));
+        MOVED.store(true, Ordering::Relaxed);
+        subnets.reload();
+        assert!(subnets.contain("192.168.1.20".parse().unwrap()));
+        assert!(subnets.contain("10.64.0.1".parse().unwrap()));
+        assert!(!subnets.contain("172.16.0.1".parse().unwrap()));
+    }
+
+    #[test]
+    fn every_address_is_near_while_the_networks_cannot_be_read() {
+        let mut subnets = Subnets::new(|| Err(io::Error::from(io::ErrorKind::PermissionDenied)));
+        assert!(subnets.may_reach("10.0.0.35".parse().unwrap()));
+    }
+
+    #[test]
+    fn interface_subnets_include_loopback() {
+        let nets = interface_subnets().unwrap();
+        assert!(nets.contains(&(Ipv4Addr::LOCALHOST.into(), 8)), "{nets:?}");
     }
 }

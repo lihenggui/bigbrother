@@ -43,6 +43,12 @@
         <item quantity="many">Запросов: %1$d · до %2$d записей</item>
         <item quantity="other">Запросов: %1$d · до %2$d записей</item>
     </plurals>
+    <plurals name="query_up_to">
+        <item quantity="one">Запрошено · до %d записи</item>
+        <item quantity="few">Запрошено · до %d записей</item>
+        <item quantity="many">Запрошено · до %d записей</item>
+        <item quantity="other">Запрошено · до %d записи</item>
+    </plurals>
 
     <string name="internal_storage">Внутр. накопитель</string>
     <string name="internal_storage_user">Внутренняя память (пользователь %d)</string>
@@ -96,17 +102,33 @@
         <item quantity="many">Выполнено %d раз</item>
         <item quantity="other">Выполнено %d раз</item>
     </plurals>
-    <plurals name="total_not_run">
-        <item quantity="one">Не выполнено %d раз</item>
-        <item quantity="few">Не выполнено %d раза</item>
-        <item quantity="many">Не выполнено %d раз</item>
-        <item quantity="other">Не выполнено %d раз</item>
-    </plurals>
     <plurals name="total_blocked">
         <item quantity="one">Отказано %d раз</item>
         <item quantity="few">Отказано %d раза</item>
         <item quantity="many">Отказано %d раз</item>
         <item quantity="other">Отказано %d раз</item>
+    </plurals>
+    <string name="outcome_denied">Отказано</string>
+    <string name="outcome_not_run">Не выполнено</string>
+    <string name="frequency_every_day">каждый день</string>
+    <plurals name="frequency_days_of_week">
+        <item quantity="one">%d из 7 дней</item>
+        <item quantity="few">%d из 7 дней</item>
+        <item quantity="many">%d из 7 дней</item>
+        <item quantity="other">%d из 7 дней</item>
+    </plurals>
+    <string name="frequency_every_hour">каждый час</string>
+    <plurals name="frequency_hours_of_day">
+        <item quantity="one">%d из 24 часов</item>
+        <item quantity="few">%d из 24 часов</item>
+        <item quantity="many">%d из 24 часов</item>
+        <item quantity="other">%d из 24 часов</item>
+    </plurals>
+    <plurals name="frequency_days">
+        <item quantity="one">%d день</item>
+        <item quantity="few">%d дня</item>
+        <item quantity="many">%d дней</item>
+        <item quantity="other">%d дня</item>
     </plurals>
     <string name="removable_storage">Накопитель %s</string>
 
@@ -177,12 +199,6 @@
     </plurals>
     <string name="browse_files">Все записи доступа к файлам</string>
     <string name="media_collection">Медиатека · %s</string>
-    <plurals name="opened_via_media">
-        <item quantity="one">Открыто %d раз</item>
-        <item quantity="few">Открыто %d раза</item>
-        <item quantity="many">Открыто %d раз</item>
-        <item quantity="other">Открыто %d раз</item>
-    </plurals>
     <string name="files_title">Файлы</string>
     <string name="close">Закрыть</string>
     <string name="record_details">Подробности</string>

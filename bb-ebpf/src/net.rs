@@ -21,7 +21,9 @@ use aya_ebpf::{
     maps::{HashMap, LruHashMap},
     programs::{ProbeContext, RawTracePointContext, SkBuffContext},
 };
-use bb_common::filter::{NET_PUBLIC, ipv4_class, ipv6_class, netlink_matters};
+use bb_common::filter::{
+    NET_PUBLIC, ipv4_class, ipv6_class, is_unrecorded_destination, netlink_matters,
+};
 use bb_common::{
     AF_INET, AF_INET6, ConnectEvent, EV_CONNECT, EV_NETLINK, EV_TRAFFIC, FIRST_APPLICATION_UID,
     NetRuleKey, NetlinkEvent, OFF_SK_DADDR, OFF_SK_DPORT, OFF_SK_FAMILY, OFF_SK_UID,
@@ -129,6 +131,9 @@ fn report_destination(uid: u32, sockaddr: u64, len: u64) -> Result<(), i32> {
     } else {
         return Ok(());
     };
+    if is_unrecorded_destination(class, port) {
+        return Ok(());
+    }
     // Destinations on the internet are those of the apps the user has the
     // connections recorded of, and of no other.
     if class == NET_PUBLIC && unsafe { NETWORK_RECORDED.get(&uid) }.is_none() {

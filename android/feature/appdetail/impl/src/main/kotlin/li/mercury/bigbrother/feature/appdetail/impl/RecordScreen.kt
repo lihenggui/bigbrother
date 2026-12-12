@@ -69,6 +69,7 @@ import li.mercury.bigbrother.core.ui.LocalWallClock
 import li.mercury.bigbrother.core.ui.Message
 import li.mercury.bigbrother.core.ui.Reveal
 import li.mercury.bigbrother.core.ui.SectionHeader
+import li.mercury.bigbrother.core.ui.SummaryCounts
 import li.mercury.bigbrother.core.ui.animatedRow
 import li.mercury.bigbrother.core.ui.appDisplayName
 import li.mercury.bigbrother.core.ui.appLabelArgument
@@ -311,7 +312,7 @@ private fun Summary(group: TopicGroup, modifier: Modifier = Modifier) {
     val last = remember(group, clock) { relativeTime(group.lastSeen, clock.millis()) }
     val records = remember(group) { group.records }
     val summary = if (group.allowed == 0) {
-        topicRecordsSummary(group.topic, records)
+        topicRecordsSummary(group.topic, records, SummaryCounts.FULL)
             ?: pluralStringResource(R.plurals.total_blocked, group.denied, group.denied)
     } else {
         outcome(group, group.allowed, asked)

@@ -78,6 +78,53 @@ fn files_queries_search_the_uid_and_timestamp_index() {
 }
 
 #[test]
+fn file_rows_tell_on_which_days_and_hours_an_access_succeeded_or_failed() {
+    let dir = std::env::temp_dir().join(format!("bbd-test-occasions-{}", std::process::id()));
+    let db = dir.join("bb.db");
+    let mut writer = Writer::open(&db).unwrap();
+    let now = clock::now();
+    let hour = now - now % HOUR;
+    let path = "/storage/emulated/0/DCIM/a.jpg";
+    // In the current hour, twice in the one before, then 36 hours, five
+    // days and a hundred days before.
+    for (ago, ok) in [
+        (0, true),
+        (1, true),
+        (HOUR - 1, true),
+        (36 * HOUR - 5, false),
+        (5 * DAY, true),
+        (100 * DAY, true),
+    ] {
+        writer.record(
+            10100,
+            "com.a",
+            Category::Storage,
+            path.into(),
+            MODE_READ,
+            ok,
+            hour - ago,
+            0,
+        );
+    }
+    writer.flush(&Counters::default(), now).unwrap();
+    let reader = Reader::open(&db).unwrap();
+    // One app's rows, and a search of every app, which reads its page
+    // hour by hour.
+    for (uids, contains) in [(&[10100][..], None), (&[][..], Some("dcim"))] {
+        let rows = files(&reader, uids, &[], None, contains, 0, 10, 0).unwrap();
+        assert_eq!(rows.len(), 1);
+        let row = &rows[0];
+        // The last bit stands for everything older.
+        let older = 1 << 62;
+        assert_eq!(row.ok_days, 1 | 1 << 5 | older);
+        assert_eq!(row.fail_days, 1 << 1);
+        assert_eq!(row.ok_hours, 1 | 1 << 1 | older);
+        assert_eq!(row.fail_hours, 1 << 36);
+    }
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn commands_and_destinations_are_counted_and_explained() {
     let dir = std::env::temp_dir().join(format!("bbd-test-kinds-{}", std::process::id()));
     let db = dir.join("bb.db");

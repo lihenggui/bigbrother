@@ -16,6 +16,10 @@
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
+/// Seconds in an hour and in a day, for unix times.
+pub const HOUR: i64 = 3600;
+pub const DAY: i64 = 24 * HOUR;
+
 pub fn now() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)

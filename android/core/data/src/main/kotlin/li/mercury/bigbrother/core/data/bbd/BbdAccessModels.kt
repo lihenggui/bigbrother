@@ -21,6 +21,7 @@ import li.mercury.bigbrother.core.model.AccessPeriod
 import li.mercury.bigbrother.core.model.Action
 import li.mercury.bigbrother.core.model.AppSummary
 import li.mercury.bigbrother.core.model.Category
+import li.mercury.bigbrother.core.model.Occasions
 import li.mercury.bigbrother.core.model.PathMatch
 import li.mercury.bigbrother.core.model.RecorderStatus
 import li.mercury.bigbrother.core.model.RecordingPause
@@ -62,6 +63,8 @@ internal data class BbdAccess(
     val denied: Int,
     val lastSeen: Long,
     val topic: String?,
+    val allowedOn: Occasions,
+    val deniedOn: Occasions,
 )
 
 internal fun BbdAccess.asExternalModel(): Access = Access(
@@ -75,6 +78,8 @@ internal fun BbdAccess.asExternalModel(): Access = Access(
     action = Action.fromMode(mode),
     viaProvider = Action.isViaProvider(mode),
     fromIsolated = Action.isFromIsolated(mode),
+    allowedOn = allowedOn,
+    deniedOn = deniedOn,
 )
 
 internal data class BbdPathMatch(

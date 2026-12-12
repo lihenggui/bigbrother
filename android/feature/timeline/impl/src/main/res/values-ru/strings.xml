@@ -45,16 +45,5 @@
         <item quantity="many">Отказы в медиатеке: %d</item>
         <item quantity="other">Отказы в медиатеке: %d</item>
     </plurals>
-    <plurals name="times">
-        <item quantity="one">%d раз</item>
-        <item quantity="few">%d раза</item>
-        <item quantity="many">%d раз</item>
-        <item quantity="other">%d раз</item>
-    </plurals>
-    <plurals name="times_denied">
-        <item quantity="one">Отказано %d раз</item>
-        <item quantity="few">Отказано %d раза</item>
-        <item quantity="many">Отказано %d раз</item>
-        <item quantity="other">Отказано %d раз</item>
-    </plurals>
+    <string name="denied">Отказано</string>
 </resources>

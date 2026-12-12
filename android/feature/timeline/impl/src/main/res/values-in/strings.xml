@@ -33,10 +33,5 @@
     <plurals name="media_denied">
         <item quantity="other">Akses perpustakaan media ditolak %d kali</item>
     </plurals>
-    <plurals name="times">
-        <item quantity="other">%d kali</item>
-    </plurals>
-    <plurals name="times_denied">
-        <item quantity="other">Ditolak %d kali</item>
-    </plurals>
+    <string name="denied">Ditolak</string>
 </resources>

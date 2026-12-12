@@ -18,7 +18,10 @@ app      reads the daemon's JSON output as root
 - Opens are observed at the `file_open` security hook, after path
   resolution. The recorded path is rebuilt from the dentry chain, so `..`,
   symlinks and `/proc/self/root` do not hide a file. Shared storage is
-  identified by filesystem type (FUSE), not by path prefix.
+  identified by filesystem type (FUSE), not by path prefix. An app's own
+  `Android/data`, `obb` and `media` folders are not recorded, nor is
+  looking at a folder every volume has (its root, `Android` and the
+  folders above the app-specific ones).
 - A syscall's reports carry the boot timestamp of its first report. The
   recorder matches returns by app, process, thread and this timestamp. A
   missing return (including an exec that changes thread ID) counts as
@@ -32,8 +35,12 @@ app      reads the daemon's JSON output as root
   offsets from BTF and passes them to the eBPF programs, so one binary works
   across kernel versions. `bbd run` and `bbd selftest` share the loader.
 - Network destinations are classified in the kernel; only loopback, private,
-  link-local and multicast addresses leave it. A connection to a port the
-  app itself listens on is not recorded. Destinations on the internet leave
+  link-local and multicast addresses leave it, without name lookups (port
+  53) and the device's own ports 80 and 443, which an app reaches when a
+  blocker answers a name with `0.0.0.0`. A connection to a port the app
+  itself listens on is not recorded, nor is a private address on none of
+  the networks the device's interfaces are on, or were on in the last two
+  minutes: a peer elsewhere, such as a VPN's or a call's. Destinations on the internet leave
   it only of an app in the sandbox whose connections the user has recorded
   ([sandbox.md](sandbox.md)), and are kept apart from the other records.
 - The kernel side timestamps each event and keeps it in a buffer. The daemon

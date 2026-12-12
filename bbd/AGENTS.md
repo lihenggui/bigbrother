@@ -21,11 +21,12 @@ JSON.
 ## Module layering
 
 The leaf modules (`record`, `topic`, `proc`, `dir`, `clock`, `sync`, `log`,
-`backoff`, `sandbox_item`, and `sandbox/target`) depend on nothing above
-them. Of the daemon modules, `store` depends only on `record`. Classifiers
-such as `rules` and `paths` sit above the shared types and helpers. `report`
-reads the store and classifies records for queries. The engines and the
-daemon loop build on the lower layers, with the CLI at the top.
+`backoff`, `sandbox_item`, and `sandbox/target`) depend on nothing above them.
+Of the daemon modules, `store` depends only on `record` and `clock`.
+Classifiers such as `rules` and `paths` sit above the shared types and
+helpers. `report` reads the store and classifies records for queries. The
+engines and the daemon loop build on the lower layers, with the CLI at the
+top.
 
 ## Shared helpers and errors
 

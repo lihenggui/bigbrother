@@ -42,6 +42,11 @@
         <item quantity="many">Interrogé %1$d fois, jusqu\'à %2$d entrées</item>
         <item quantity="other">Interrogé %1$d fois, jusqu\'à %2$d entrées</item>
     </plurals>
+    <plurals name="query_up_to">
+        <item quantity="one">Interrogé, jusqu\'à %d entrée</item>
+        <item quantity="many">Interrogé, jusqu\'à %d entrées</item>
+        <item quantity="other">Interrogé, jusqu\'à %d entrées</item>
+    </plurals>
 
     <string name="internal_storage">Stockage interne</string>
     <string name="internal_storage_user">Stockage interne (utilisateur %d)</string>
@@ -88,15 +93,29 @@
         <item quantity="many">Exécuté %d fois</item>
         <item quantity="other">Exécuté %d fois</item>
     </plurals>
-    <plurals name="total_not_run">
-        <item quantity="one">L\'exécution a échoué %d fois</item>
-        <item quantity="many">L\'exécution a échoué %d fois</item>
-        <item quantity="other">L\'exécution a échoué %d fois</item>
-    </plurals>
     <plurals name="total_blocked">
         <item quantity="one">Refusé %d fois</item>
         <item quantity="many">Refusé %d fois</item>
         <item quantity="other">Refusé %d fois</item>
+    </plurals>
+    <string name="outcome_denied">Refusé</string>
+    <string name="outcome_not_run">Échec de l\'exécution</string>
+    <string name="frequency_every_day">tous les jours</string>
+    <plurals name="frequency_days_of_week">
+        <item quantity="one">%d jour sur 7</item>
+        <item quantity="many">%d jours sur 7</item>
+        <item quantity="other">%d jours sur 7</item>
+    </plurals>
+    <string name="frequency_every_hour">toutes les heures</string>
+    <plurals name="frequency_hours_of_day">
+        <item quantity="one">%d heure sur 24</item>
+        <item quantity="many">%d heures sur 24</item>
+        <item quantity="other">%d heures sur 24</item>
+    </plurals>
+    <plurals name="frequency_days">
+        <item quantity="one">%d jour</item>
+        <item quantity="many">%d jours</item>
+        <item quantity="other">%d jours</item>
     </plurals>
     <string name="removable_storage">Stockage %s</string>
 
@@ -161,11 +180,6 @@
     </plurals>
     <string name="browse_files">Tous les accès aux fichiers</string>
     <string name="media_collection">Médiathèque · %s</string>
-    <plurals name="opened_via_media">
-        <item quantity="one">Ouvert %d fois</item>
-        <item quantity="many">Ouvert %d fois</item>
-        <item quantity="other">Ouvert %d fois</item>
-    </plurals>
     <string name="files_title">Fichiers</string>
     <string name="close">Fermer</string>
     <string name="record_details">Détails</string>

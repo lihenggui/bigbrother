@@ -17,6 +17,7 @@
 package li.mercury.bigbrother.core.data.bbd
 
 import li.mercury.bigbrother.core.model.Category
+import li.mercury.bigbrother.core.model.Occasions
 import li.mercury.bigbrother.core.model.ScreenSessionKind
 import org.json.JSONObject
 
@@ -43,6 +44,9 @@ internal fun JSONObject.toBbdAccess(): BbdAccess? {
         denied = getInt("fail"),
         lastSeen = getLong("last_ts"),
         topic = optString("topic").ifEmpty { null },
+        // Absent from a module older than the app until it is updated.
+        allowedOn = Occasions(days = optLong("ok_days"), hours = optLong("ok_hours")),
+        deniedOn = Occasions(days = optLong("fail_days"), hours = optLong("fail_hours")),
     )
 }
 

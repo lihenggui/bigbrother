@@ -41,6 +41,10 @@
         <item quantity="one">Bir kez sorgulandı, %2$d giriş</item>
         <item quantity="other">%1$d kez sorgulandı, en fazla %2$d giriş</item>
     </plurals>
+    <plurals name="query_up_to">
+        <item quantity="one">Sorgulandı, en fazla %d giriş</item>
+        <item quantity="other">Sorgulandı, en fazla %d giriş</item>
+    </plurals>
 
     <string name="internal_storage">Dahili Bellek</string>
     <string name="internal_storage_user">Dahili depolama (kullanıcı %d)</string>
@@ -80,13 +84,25 @@
         <item quantity="one">%d kez çalıştırıldı</item>
         <item quantity="other">%d kez çalıştırıldı</item>
     </plurals>
-    <plurals name="total_not_run">
-        <item quantity="one">Yürütme %d kez başarısız oldu</item>
-        <item quantity="other">Yürütme %d kez başarısız oldu</item>
-    </plurals>
     <plurals name="total_blocked">
         <item quantity="one">%d kez reddedildi</item>
         <item quantity="other">%d kez reddedildi</item>
+    </plurals>
+    <string name="outcome_denied">Reddedildi</string>
+    <string name="outcome_not_run">Yürütme başarısız</string>
+    <string name="frequency_every_day">her gün</string>
+    <plurals name="frequency_days_of_week">
+        <item quantity="one">7 günün %d gününde</item>
+        <item quantity="other">7 günün %d gününde</item>
+    </plurals>
+    <string name="frequency_every_hour">her saat</string>
+    <plurals name="frequency_hours_of_day">
+        <item quantity="one">24 saatin %d saatinde</item>
+        <item quantity="other">24 saatin %d saatinde</item>
+    </plurals>
+    <plurals name="frequency_days">
+        <item quantity="one">%d gün</item>
+        <item quantity="other">%d gün</item>
     </plurals>
     <string name="removable_storage">Depolama %s</string>
 
@@ -145,10 +161,6 @@
     </plurals>
     <string name="browse_files">Tüm dosya kayıtları</string>
     <string name="media_collection">Medya kitaplığı · %s</string>
-    <plurals name="opened_via_media">
-        <item quantity="one">%d kez açıldı</item>
-        <item quantity="other">%d kez açıldı</item>
-    </plurals>
     <string name="files_title">Dosyalar</string>
     <string name="close">Kapat</string>
     <string name="record_details">Ayrıntılar</string>

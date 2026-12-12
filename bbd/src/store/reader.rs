@@ -15,7 +15,11 @@
 use std::{collections::HashMap, path::Path};
 
 use anyhow::Context as _;
-use rusqlite::{Connection, OpenFlags, params};
+use rusqlite::{
+    Connection, OpenFlags,
+    functions::{Aggregate, Context, FunctionFlags},
+    params,
+};
 use serde::Serialize;
 
 use crate::record::{MODE_ISOLATED, Mode, is_high_rate};
@@ -27,6 +31,32 @@ use super::{
 
 /// Most entries returned for one path's history.
 const HISTORY_LIMIT: u32 = 2000;
+
+/// The highest bit [`Bits`] sets, which also stands for every larger number.
+const LAST_BIT: i64 = 62;
+
+/// `bits(n)`: the union of bit `n` of every row, `n` in 0 to [`LAST_BIT`]
+/// and a larger one counted as the last; rows without `n` add nothing. A
+/// set of small numbers in one integer, gathered without the temporary
+/// table `sum(DISTINCT 1 << n)` builds for each group.
+struct Bits;
+
+impl Aggregate<i64, i64> for Bits {
+    fn init(&self, _: &mut Context<'_>) -> rusqlite::Result<i64> {
+        Ok(0)
+    }
+
+    fn step(&self, ctx: &mut Context<'_>, bits: &mut i64) -> rusqlite::Result<()> {
+        if let Some(n) = ctx.get::<Option<i64>>(0)? {
+            *bits |= 1 << n.clamp(0, LAST_BIT);
+        }
+        Ok(())
+    }
+
+    fn finalize(&self, _: &mut Context<'_>, bits: Option<i64>) -> rusqlite::Result<i64> {
+        Ok(bits.unwrap_or(0))
+    }
+}
 
 /// Most sensor sessions returned for one app.
 const SENSOR_SESSIONS_LIMIT: u32 = 2000;
@@ -87,6 +117,12 @@ impl Reader {
                 path.display()
             );
         }
+        conn.create_aggregate_function(
+            "bits",
+            1,
+            FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
+            Bits,
+        )?;
         Ok(Self { conn })
     }
 

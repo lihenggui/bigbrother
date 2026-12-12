@@ -135,6 +135,7 @@ pub(super) struct Tracer {
     mounts: Mounts,
     spool: Spool,
     listeners: Listeners,
+    subnets: net::Subnets,
     /// Ports each app has contacted, to recognise a scan.
     scans: net::Scans,
     /// What the sandbox refuses of the network, for the connections
@@ -183,6 +184,7 @@ impl Tracer {
             mounts: Mounts::new(),
             spool: Spool::new(),
             listeners: Listeners::new(),
+            subnets: net::Subnets::new(net::interface_subnets),
             scans: net::Scans::default(),
             net: None,
             refused_lookups: None,

@@ -172,12 +172,14 @@
         <item quantity="one">Write denied once</item>
         <item quantity="other">Write denied %d times</item>
     </plurals>
-    <!-- The same, shorter, for a line shared with more: "Read 3× · Listens · Written 1×". -->
-    <string name="clipboard_read_short">Read %d×</string>
-    <string name="clipboard_listens_short">Listens</string>
-    <string name="clipboard_written_short">Written %d×</string>
-    <string name="clipboard_read_denied_short">Read denied %d×</string>
-    <string name="clipboard_write_denied_short">Write denied %d×</string>
+    <!-- The same without how many times, for a line that says on how many days
+         or in how many hours instead: "Read · Listens for changes · Written". -->
+    <string name="clipboard_way_read">Read</string>
+    <string name="clipboard_way_written">Written</string>
+    <string name="clipboard_way_read_denied">Read denied</string>
+    <string name="clipboard_way_write_denied">Write denied</string>
+    <!-- %s: a way the app used the clipboard, such as "Read". The system refused it some of the times. -->
+    <string name="clipboard_way_some_denied">%s (some denied)</string>
     <!-- %1$s: summary of successful clipboard actions. %2$d: how many actions Android denied. -->
     <string name="clipboard_partly_denied">%1$s (%2$d\u00A0denied)</string>
 
@@ -190,7 +192,6 @@
         <item quantity="one">%d time</item>
         <item quantity="other">%d times</item>
     </plurals>
-    <string name="sensor_times_short">%d×</string>
     <string name="sensor_unknown">Unknown sensor</string>
     <!-- A sensor the device names only by number. -->
     <!-- %s: Android’s numeric identifier for an unrecognized sensor type. -->
