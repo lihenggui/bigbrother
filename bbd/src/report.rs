@@ -17,7 +17,8 @@
 use std::collections::HashMap;
 
 use rusqlite::{
-    Connection, Rows, Statement, ToSql, limits::Limit, params, params_from_iter, types::Value,
+    Connection, OptionalExtension as _, Rows, Statement, ToSql, limits::Limit, params,
+    params_from_iter, types::Value,
 };
 use serde::Serialize;
 
@@ -212,16 +213,17 @@ fn access_window(since: i64) -> &'static str {
          AND (e.ts IS NOT NULL OR a.fail = 0 OR a.ok = 0)) AS access"
 }
 
-/// Count distinct paths once for all categories. Read the path text only
-/// after combining repeated hours and modes of the same path.
+/// For the full history, '+' keeps SQLite from walking the timestamp
+/// index and fetching the same table again for every row. Ranged reports
+/// still seek to their first hour inside access_window.
 fn app_rows_sql(since: i64) -> String {
     format!(
-        "SELECT uid, max(pkg), cat,
-                CASE WHEN cat != 'provider' THEN (SELECT path FROM path WHERE id = access.path_id) END,
+        "SELECT uid, max(pkg), cat, path_id,
                 max(ok > 0 AND (mode & ?2) = 0 AND (mode & ?3) != 0),
                 sum(ok), sum(fail), max(last_ts)
-           FROM {} WHERE last_ts >= ?1
-          GROUP BY path_id, uid, cat",
+           FROM {} WHERE +last_ts >= ?1
+          GROUP BY path_id, uid, cat
+          ORDER BY path_id, uid, cat",
         access_window(since),
     )
 }
@@ -230,15 +232,52 @@ fn app_rows_sql(since: i64) -> String {
 pub fn apps(reader: &Reader, since: i64) -> anyhow::Result<Vec<AppRow>> {
     reader.require_split_schema()?;
     let mut stmt = reader.connection().prepare(&app_rows_sql(since))?;
+    let mut lookup = reader
+        .connection()
+        .prepare("SELECT path FROM path WHERE id = ?1")?;
+    let mut path = SummaryPath::default();
     let mut rows = stmt.query(params![since, NOT_FILE_OPEN, FILE_OPEN])?;
     let mut summaries = HashMap::<u32, AppSummary>::new();
     while let Some(row) = rows.next()? {
         let uid: u32 = row.get(0)?;
-        summaries.entry(uid).or_default().add(uid, row)?;
+        let cat = row.get_ref(2)?.as_str()?;
+        if cat != "provider" {
+            path.load(&mut lookup, row.get(3)?)?;
+        }
+        summaries
+            .entry(uid)
+            .or_default()
+            .add(uid, row, cat, &path)?;
     }
     let mut apps: Vec<_> = summaries.into_values().map(AppSummary::finish).collect();
     apps.sort_unstable_by_key(|app| (std::cmp::Reverse(app.last_ts), app.uid));
     Ok(apps)
+}
+
+/// Apps often share a path. Classify only the current path
+/// while the access statement holds its read snapshot.
+#[derive(Default)]
+struct SummaryPath {
+    id: Option<i64>,
+    folder: Option<String>,
+    topic: Option<&'static str>,
+}
+
+impl SummaryPath {
+    fn load(&mut self, lookup: &mut Statement<'_>, id: i64) -> rusqlite::Result<()> {
+        if self.id != Some(id) {
+            let name = lookup
+                .query_row([id], |r| r.get::<_, String>(0))
+                .optional()?;
+            self.id = Some(id);
+            self.folder = name
+                .as_deref()
+                .and_then(paths::top_level_folder)
+                .map(str::to_owned);
+            self.topic = name.as_deref().and_then(rules::topic_of);
+        }
+        Ok(())
+    }
 }
 
 #[derive(Default)]
@@ -249,28 +288,41 @@ struct AppSummary {
     topics: std::collections::BTreeSet<&'static str>,
 }
 
+// Many paths share a top-level folder. Allocate its name only once.
+fn count_folder(counts: &mut HashMap<String, u32>, folder: &str) {
+    if let Some(count) = counts.get_mut(folder) {
+        *count += 1;
+    } else {
+        counts.insert(folder.to_owned(), 1);
+    }
+}
+
 impl AppSummary {
-    fn add(&mut self, uid: u32, row: &rusqlite::Row<'_>) -> rusqlite::Result<()> {
+    fn add(
+        &mut self,
+        uid: u32,
+        row: &rusqlite::Row<'_>,
+        cat: &str,
+        path: &SummaryPath,
+    ) -> anyhow::Result<()> {
         let app = &mut self.app;
         app.uid = uid;
-        let pkg: String = row.get(1)?;
-        if pkg > app.pkg {
-            app.pkg = pkg;
+        let pkg = row.get_ref(1)?.as_str()?;
+        if pkg > app.pkg.as_str() {
+            pkg.clone_into(&mut app.pkg);
         }
         app.ok += row.get::<_, i64>(5)?;
         app.fail += row.get::<_, i64>(6)?;
         app.last_ts = app.last_ts.max(row.get(7)?);
-        let cat: String = row.get(2)?;
-        let path = row.get::<_, Option<String>>(3)?;
-        match cat.as_str() {
+        match cat {
             "storage" => {
                 app.storage += 1;
                 let opened: bool = row.get(4)?;
                 app.files_read += i64::from(opened);
-                if let Some(folder) = path.as_deref().and_then(paths::top_level_folder) {
-                    *self.touched.entry(folder.to_owned()).or_default() += 1;
+                if let Some(folder) = path.folder.as_deref() {
+                    count_folder(&mut self.touched, folder);
                     if opened {
-                        *self.read.entry(folder.to_owned()).or_default() += 1;
+                        count_folder(&mut self.read, folder);
                     }
                 }
                 return Ok(());
@@ -289,7 +341,7 @@ impl AppSummary {
             "permission" => app.permission += 1,
             _ => {}
         }
-        if let Some(topic) = path.as_deref().and_then(rules::topic_of) {
+        if let Some(topic) = path.topic {
             self.topics.insert(topic);
         }
         Ok(())
@@ -315,6 +367,8 @@ impl AppSummary {
     }
 }
 
+mod search;
+
 /// Paths, aggregated across hours, most recent first. `uids` and `cats`
 /// (any of them), `prefix` and `contains` (a substring, ignoring ASCII
 /// case) narrow the result when given.
@@ -331,9 +385,14 @@ pub fn files(
 ) -> anyhow::Result<Vec<FileRow>> {
     reader.require_split_schema()?;
     let conn = reader.connection();
-    let (sql, uid_params) = files_query(conn, uids, since, contains.is_some())?;
-    let mut stmt = conn.prepare(&sql)?;
     let cats = any_of(cats.iter().map(|c| c.as_str().to_string()));
+    let global = contains.is_some() && since <= 0 && uids.len() != 1;
+    if global && search::use_page(uids, limit, offset) {
+        let filters: [&dyn ToSql; 4] = [&since, &prefix, &cats, &contains];
+        return search::page(conn, uids, filters, limit, offset);
+    }
+    let (sql, uid_params) = files_query(conn, uids, since, global)?;
+    let mut stmt = conn.prepare(&sql)?;
     let filters: [&dyn ToSql; 6] = [&since, &prefix, &cats, &contains, &limit, &offset];
     let rows = stmt.query_map(
         params_from_iter(
@@ -341,40 +400,44 @@ pub fn files(
                 .into_iter()
                 .chain(uid_params.iter().map(|uid| uid as &dyn ToSql)),
         ),
-        |r| {
-            let path: String = r.get(3)?;
-            Ok(FileRow {
-                uid: r.get(0)?,
-                pkg: r.get(1)?,
-                cat: r.get(2)?,
-                topic: rules::topic_of(&path),
-                path,
-                mode: r.get(4)?,
-                ok: r.get(5)?,
-                fail: r.get(6)?,
-                first_ts: r.get(7)?,
-                last_ts: r.get(8)?,
-                items: r.get(9)?,
-            })
-        },
+        file_row,
     )?;
     Ok(rows.collect::<Result<_, _>>()?)
 }
 
-fn files_query(
+fn file_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<FileRow> {
+    let path: String = r.get(3)?;
+    Ok(FileRow {
+        uid: r.get(0)?,
+        pkg: r.get(1)?,
+        cat: r.get(2)?,
+        topic: rules::topic_of(&path),
+        path,
+        mode: r.get(4)?,
+        ok: r.get(5)?,
+        fail: r.get(6)?,
+        first_ts: r.get(7)?,
+        last_ts: r.get(8)?,
+        items: r.get(9)?,
+    })
+}
+
+fn uid_filter(
     conn: &Connection,
     uids: &[u32],
-    since: i64,
-    search: bool,
+    fixed: usize,
 ) -> anyhow::Result<(String, Vec<Value>)> {
-    let uid_slots = conn
-        .limit(Limit::SQLITE_LIMIT_VARIABLE_NUMBER)?
-        .saturating_sub(6) as usize;
+    let max_variables = conn.limit(Limit::SQLITE_LIMIT_VARIABLE_NUMBER)? as usize;
+    let uid_slots = max_variables.saturating_sub(fixed);
+    let start = fixed + 1;
     let (filter, params) = match uids {
         [] => (String::new(), Vec::new()),
-        [uid] => ("AND access.uid = ?7".into(), vec![Value::from(*uid)]),
+        [uid] => (
+            format!("AND access.uid = ?{start}"),
+            vec![Value::from(*uid)],
+        ),
         uids if uids.len() <= uid_slots => {
-            let placeholders = (7..7 + uids.len())
+            let placeholders = (start..start + uids.len())
                 .map(|index| format!("?{index}"))
                 .collect::<Vec<_>>()
                 .join(", ");
@@ -385,18 +448,26 @@ fn files_query(
         }
         // Keep a single global sort and pagination even for larger UID lists.
         uids => (
-            "AND access.uid IN (SELECT value FROM json_each(?7))".into(),
+            format!("AND access.uid IN (SELECT value FROM json_each(?{start}))"),
             vec![Value::from(serde_json::to_string(uids)?)],
         ),
     };
+    Ok((filter, params))
+}
+
+fn files_query(
+    conn: &Connection,
+    uids: &[u32],
+    since: i64,
+    global: bool,
+) -> anyhow::Result<(String, Vec<Value>)> {
+    let (filter, params) = uid_filter(conn, uids, 6)?;
     // Global searches compare each interned path once. Use a zero limit
     // for a miss: an EXISTS predicate alone still visits the access index.
     // Narrow windows and individual apps start with their indexed rows.
-    let (matches, path, join, text, limit) = if search && since <= 0 && uids.len() != 1 {
+    let (matches, path, join, text, limit) = if global {
         (
-            "WITH matches AS MATERIALIZED (
-                SELECT id FROM path WHERE instr(lower(path), lower(?4)) > 0
-                  AND (?2 IS NULL OR substr(path, 1, length(?2)) = ?2))",
+            search::MATCHES,
             "(SELECT path FROM path WHERE id = access.path_id)",
             "",
             "AND access.path_id IN (SELECT id FROM matches)",
