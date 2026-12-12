@@ -564,4 +564,25 @@ mod tests {
         assert!(!listeners.owned_by(8080, 10200));
         assert!(!listeners.owned_by(9, 10123));
     }
+
+    #[test]
+    fn lookups_and_blocked_names_are_left_in_the_kernel() {
+        use bb_common::filter::is_unrecorded_destination;
+        for (class, port) in [
+            (NET_LOCAL, 53),
+            (NET_LOOPBACK, 53),
+            (NET_LOOPBACK, 443),
+            (NET_LOOPBACK, 80),
+        ] {
+            assert!(is_unrecorded_destination(class, port), "{class} {port}");
+        }
+        for (class, port) in [
+            (NET_PUBLIC, 53),
+            (NET_LOOPBACK, 27042),
+            (NET_LOCAL, 443),
+            (NET_MULTICAST, 5353),
+        ] {
+            assert!(!is_unrecorded_destination(class, port), "{class} {port}");
+        }
+    }
 }

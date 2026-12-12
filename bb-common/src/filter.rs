@@ -97,6 +97,16 @@ pub const NET_LOCAL: u32 = 2;
 /// Multicast or broadcast: how devices on the local network are discovered.
 pub const NET_MULTICAST: u32 = 3;
 
+/// Whether a connection to a destination that is not on the internet says
+/// nothing worth recording: a name lookup (port 53), and the device's own
+/// ports 80 and 443, which an app reaches when a blocker answers a name
+/// with 0.0.0.0. Other ports of the device, such as those debugging tools
+/// listen on, are recorded.
+#[inline(always)]
+pub fn is_unrecorded_destination(class: u32, port: u32) -> bool {
+    class != NET_PUBLIC && (port == 53 || (class == NET_LOOPBACK && (port == 80 || port == 443)))
+}
+
 /// Where an IPv4 address (network byte order) leads.
 #[inline(always)]
 pub fn ipv4_class(a: [u8; 4]) -> u32 {

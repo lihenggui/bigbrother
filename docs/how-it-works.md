@@ -35,8 +35,10 @@ app      reads the daemon's JSON output as root
   offsets from BTF and passes them to the eBPF programs, so one binary works
   across kernel versions. `bbd run` and `bbd selftest` share the loader.
 - Network destinations are classified in the kernel; only loopback, private,
-  link-local and multicast addresses leave it. A connection to a port the
-  app itself listens on is not recorded. Destinations on the internet leave
+  link-local and multicast addresses leave it, without name lookups (port
+  53) and the device's own ports 80 and 443, which an app reaches when a
+  blocker answers a name with `0.0.0.0`. A connection to a port the app
+  itself listens on is not recorded. Destinations on the internet leave
   it only of an app in the sandbox whose connections the user has recorded
   ([sandbox.md](sandbox.md)), and are kept apart from the other records.
 - The kernel side timestamps each event and keeps it in a buffer. The daemon
