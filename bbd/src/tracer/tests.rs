@@ -12,7 +12,11 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
-use std::{fs, net::UdpSocket, path::PathBuf};
+use std::{
+    fs,
+    net::{Ipv4Addr, UdpSocket},
+    path::PathBuf,
+};
 
 use bb_common::{
     ABI_NATIVE, AF_INET, BINDER_ARGS_CAP, BinderEvent, ConnectEvent, EXEC_ARG_CAP, EXEC_ARGS,
@@ -53,7 +57,7 @@ impl Fixture {
              com.example.installed 10101 0 /data/user/0/com.example.installed default none\n",
         )
         .unwrap();
-        let tracer = Tracer::new(
+        let mut tracer = Tracer::new(
             list.to_str().unwrap(),
             Writer::open(&dir.join("bb.db")).unwrap(),
             sensors::Sensors::new(|| Ok(String::new())),
@@ -61,6 +65,7 @@ impl Fixture {
             false,
             false,
         );
+        tracer.subnets = net::Subnets::new(|| Ok(vec![(Ipv4Addr::new(192, 168, 1, 7).into(), 24)]));
         Self { tracer, dir }
     }
 
@@ -437,6 +442,39 @@ fn loopback_to_the_callers_own_listener_is_ignored() {
     assert_eq!(fixture.tracer.counters.seen, 1);
     assert!(fixture.rows(Category::Network).is_empty());
     assert!(fixture.flush().net_rows(uid, 0, 3600).unwrap().is_empty());
+}
+
+#[test]
+fn peers_on_other_networks_are_not_recorded() {
+    let mut fixture = Fixture::new("peers");
+    for (addr, port) in [
+        ([127, 0, 0, 1], 27042),
+        ([192, 168, 1, 20], 8009),
+        ([192, 168, 2, 20], 8009),
+        ([10, 0, 0, 35], 51820),
+        ([169, 254, 9, 9], 80),
+    ] {
+        fixture.event(&ConnectEvent {
+            hdr: header(EV_CONNECT),
+            family: AF_INET,
+            port,
+            addr: ipv4(addr),
+        });
+    }
+    let mut rows: Vec<_> = fixture
+        .rows(Category::Network)
+        .into_iter()
+        .map(|row| row.path)
+        .collect();
+    rows.sort();
+    assert_eq!(
+        rows,
+        [
+            "net://127.0.0.1:27042",
+            "net://169.254.9.9:80",
+            "net://192.168.1.20:8009"
+        ]
+    );
 }
 
 #[test]

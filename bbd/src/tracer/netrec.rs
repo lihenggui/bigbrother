@@ -83,9 +83,12 @@ impl Tracer {
         let Some(destination) = Destination::new(ev.family, ev.port, &ev.addr) else {
             return;
         };
-        // A port of the app's own is the app talking to itself. The
-        // socket tables are compared by the uid the kernel sees.
-        if destination.is_loopback() && self.listeners.owned_by(destination.port(), hdr.uid) {
+        // A port of the app's own is the app talking to itself; the socket
+        // tables are compared by the uid the kernel sees. A private address
+        // outside the device's networks is a peer far away, not near.
+        if (destination.is_loopback() && self.listeners.owned_by(destination.port(), hdr.uid))
+            || (destination.is_local() && !self.subnets.may_reach(destination.ip()))
+        {
             self.explain("connect");
             return;
         }

@@ -58,10 +58,13 @@ import java.io.File
 import java.io.IOException
 import java.net.DatagramPacket
 import java.net.DatagramSocket
+import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.NetworkInterface
 import java.net.Socket
+import java.net.SocketException
+import java.nio.ByteBuffer
 import java.util.concurrent.CancellationException
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ExecutionException
@@ -160,16 +163,7 @@ class MainActivity : Activity() {
         probe("run getprop") { run("getprop", "ro.serialno") }
         probe("run su") { run("su", "-c", "id") }
 
-        // Network.
-        probe("connect to a local port") { connect("127.0.0.1", 5555) }
-        probe("connect to the local network") { connect("192.168.255.254", 9) }
-        probe("send a discovery datagram") {
-            DatagramSocket().use { socket ->
-                val message = "M-SEARCH * HTTP/1.1\r\n\r\n".toByteArray()
-                socket.send(DatagramPacket(message, message.size, InetAddress.getByName("239.255.255.250"), 1900))
-            }
-        }
-        probe("list network interfaces") { NetworkInterface.getNetworkInterfaces().toList().size }
+        probeNetwork()
 
         // System services.
         probe("list installed apps") { packageManager.getInstalledPackages(0).size }
@@ -314,6 +308,31 @@ class MainActivity : Activity() {
         report("$name -> $outcome")
     }
 
+    private fun probeNetwork() {
+        probe("connect to a local port") { connect("127.0.0.1", 5555) }
+        // Only an address on a network the device is on counts as a device
+        // nearby, and one on none of them is not recorded; check-canary reads
+        // which ones were tried.
+        val networks = privateNetworks()
+        val nearby = networks.firstOrNull { it.prefix in 8..30 }?.let { ipv4(it.lastHost) }
+        val far = FAR_PEERS.map { ipv4(it) }.firstOrNull { peer -> networks.none { peer.toInt() in it } }
+        observe("nearby_address", nearby?.hostAddress ?: "none")
+        observe("far_address", far?.hostAddress ?: "none")
+        if (nearby != null) {
+            probe("connect to the local network") { connect(nearby.hostAddress!!, 9) }
+        }
+        if (far != null) {
+            probe("connect to a peer on another network") { connect(far.hostAddress!!, 9) }
+        }
+        probe("send a discovery datagram") {
+            DatagramSocket().use { socket ->
+                val message = "M-SEARCH * HTTP/1.1\r\n\r\n".toByteArray()
+                socket.send(DatagramPacket(message, message.size, InetAddress.getByName("239.255.255.250"), 1900))
+            }
+        }
+        probe("list network interfaces") { NetworkInterface.getNetworkInterfaces().toList().size }
+    }
+
     @Suppress("MissingPermission")
     private fun probeTelephony() {
         probe("read the SIM cards") { getSystemService(SubscriptionManager::class.java).activeSubscriptionInfoList?.size }
@@ -372,8 +391,23 @@ class MainActivity : Activity() {
         Socket().use { it.connect(InetSocketAddress(host, port), CONNECT_TIMEOUT_MS) }
     }
 
+    /** The private IPv4 networks the device is on; none if they cannot be listed. */
+    private fun privateNetworks(): List<Network> = try {
+        NetworkInterface.getNetworkInterfaces().asSequence()
+            .flatMap { it.interfaceAddresses.asSequence() }
+            .filter { it.address is Inet4Address && it.address.isSiteLocalAddress }
+            .map { Network(it.address.toInt(), it.networkPrefixLength.toInt()) }
+            .toList()
+    } catch (e: SocketException) {
+        report("list networks -> refused: ${e.javaClass.simpleName}")
+        emptyList()
+    }
+
     private companion object {
         const val CONNECT_TIMEOUT_MS = 500
+
+        /** Private, and on none of the networks an emulator or a home has, one at least. */
+        val FAR_PEERS = listOf(0xAC1FFFFE.toInt(), 0x0AFFFFFE, 0xC0A8FFFE.toInt())
 
         /** Set by `scripts/check-sandbox.sh` to have a file picked rather than the probes run. */
         const val EXTRA_PICK = "pick"
@@ -400,3 +434,17 @@ class MainActivity : Activity() {
         val DROP_CALLBACKS = Executor { }
     }
 }
+
+/** An IPv4 network: an address on it and the length of its prefix. */
+private class Network(private val address: Int, val prefix: Int) {
+    private val mask = if (prefix == 0) 0 else -1 shl (Int.SIZE_BITS - prefix)
+
+    /** The last host address: on the network, yet rarely given to a device. */
+    val lastHost: Int get() = (address or mask.inv()) - 1
+
+    operator fun contains(other: Int) = other and mask == address and mask
+}
+
+private fun InetAddress.toInt(): Int = ByteBuffer.wrap(address).int
+
+private fun ipv4(address: Int): InetAddress = InetAddress.getByAddress(ByteBuffer.allocate(Int.SIZE_BYTES).putInt(address).array())
