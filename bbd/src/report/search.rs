@@ -26,13 +26,13 @@ use super::{FileRow, file_row, occasion_columns, uid_filter};
 // is cheaper than seeking each page key in every hour. No UIDs means all.
 const MIN_UIDS: usize = 8;
 
-// Bound both the deduplication set and the primary-key probes per hour.
-// Larger exports and deep pages use the grouped query.
+// Cap primary-key probes per hour independently of the pagination offset.
 const MAX_KEYS: u32 = 256;
 
 // Stop speculative work on sparse matches or a clock that has jumped
 // beyond the normal 30-day retention window.
 const MAX_RECENT: usize = 4096;
+const MAX_TIE_ROWS: i64 = 32_768;
 const MAX_HOURS: usize = 31 * 24;
 
 pub(super) fn wide(uids: &[u32]) -> bool {
@@ -40,7 +40,7 @@ pub(super) fn wide(uids: &[u32]) -> bool {
 }
 
 pub(super) fn use_page(uids: &[u32], limit: u32, offset: u32) -> bool {
-    wide(uids) && limit.saturating_add(offset) <= MAX_KEYS
+    wide(uids) && limit <= MAX_KEYS && limit.saturating_add(offset) <= MAX_RECENT as u32
 }
 
 pub(super) const MATCHES: &str = "WITH matches AS MATERIALIZED (
@@ -108,6 +108,8 @@ SELECT access.uid, max(access.pkg), access.cat,
 struct Candidates {
     keys: BTreeSet<(u32, i64, Mode)>,
     newest_hour: i64,
+    // Ranking a large page in SQL already skips the preceding keys.
+    offset: u32,
 }
 
 /// None asks the caller to run the complete grouped query. No result is
@@ -124,7 +126,7 @@ pub(super) fn page(
     }
     // A concurrent flush or eviction must not change the page between reads.
     let tx = conn.unchecked_transaction()?;
-    let Some(page) = candidates(&tx, uids, filters, limit + offset)? else {
+    let Some(page) = candidates(&tx, uids, filters, limit, offset)? else {
         return Ok(None);
     };
     if page.keys.is_empty() {
@@ -149,7 +151,7 @@ pub(super) fn page(
                 cats,
                 serde_json::to_string(&hours)?,
                 limit,
-                offset
+                page.offset
             ],
             file_row,
         )?
@@ -162,8 +164,10 @@ fn candidates(
     conn: &Connection,
     uids: &[u32],
     filters: [&dyn ToSql; 4],
-    wanted: u32,
+    limit: u32,
+    offset: u32,
 ) -> anyhow::Result<Option<Candidates>> {
+    let wanted = limit + offset;
     let (sql, uid_params) = key_query(conn, uids)?;
     let mut stmt = conn.prepare(&sql)?;
     let mut rows = stmt.query(params_from_iter(
@@ -171,30 +175,91 @@ fn candidates(
             .into_iter()
             .chain(uid_params.iter().map(|uid| uid as &dyn ToSql)),
     ))?;
-    let mut page = Candidates::default();
+    let mut page = Candidates {
+        offset,
+        ..Candidates::default()
+    };
     let mut cutoff = None;
     let mut visited = 0;
     while let Some(row) = rows.next()? {
         let ts: i64 = row.get(0)?;
-        // Include the whole last second. Only the final sort knows which
-        // path wins a tie, independent of the order of the numeric IDs.
+        // Numeric IDs cannot break ties in path order. Include the
+        // whole last second or rank it in SQL if it is too large.
         if cutoff.is_some_and(|end| ts < end) {
             break;
         }
         visited += 1;
         if visited > MAX_RECENT {
-            return Ok(None);
+            return match cutoff {
+                Some(end) => ranked_candidates(conn, uids, filters, limit, offset, end),
+                None => Ok(None),
+            };
         }
         if row.get::<_, bool>(5)? {
             page.keys.insert((row.get(1)?, row.get(2)?, row.get(3)?));
             page.newest_hour = page.newest_hour.max(row.get(4)?);
-            if page.keys.len() > MAX_KEYS as usize {
-                return Ok(None);
-            }
             if page.keys.len() >= wanted as usize {
+                if page.keys.len() > MAX_KEYS as usize {
+                    return ranked_candidates(conn, uids, filters, limit, offset, ts);
+                }
                 cutoff = Some(ts);
             }
         }
+    }
+    // A partially filled deep page can still need too many probes.
+    Ok((page.keys.len() <= MAX_KEYS as usize).then_some(page))
+}
+
+/// Once the visible page is full, older seconds cannot displace a key.
+/// Rank the complete boundary second with the same tie breakers as the
+/// report before reading any historical totals.
+fn rank_query(conn: &Connection, uids: &[u32]) -> anyhow::Result<(String, Vec<Value>)> {
+    let (filter, params) = uid_filter(conn, uids, 6, "a.uid")?;
+    let sql = format!(
+        "SELECT a.uid, a.path_id, a.mode, max(a.hour)
+           FROM access a INDEXED BY access_last CROSS JOIN path p ON p.id = a.path_id
+          WHERE a.last_ts >= ?1
+            AND (?2 IS NULL OR substr(p.path, 1, length(?2)) = ?2)
+            AND (?3 IS NULL OR instr(?3, ',' || a.cat || ',') > 0)
+            AND instr(lower(p.path), lower(?4)) > 0 {filter}
+          GROUP BY a.uid, a.path_id, a.mode
+          ORDER BY max(a.last_ts) DESC, p.path, a.uid, a.mode
+          LIMIT ?5 OFFSET ?6"
+    );
+    Ok((sql, params))
+}
+
+fn ranked_candidates(
+    conn: &Connection,
+    uids: &[u32],
+    filters: [&dyn ToSql; 4],
+    limit: u32,
+    offset: u32,
+    cutoff: i64,
+) -> anyhow::Result<Option<Candidates>> {
+    // Count raw index entries, including filtered rows, to cap grouping
+    // work even if the device clock stopped advancing.
+    if conn
+        .prepare(
+            "SELECT 1 FROM access INDEXED BY access_last
+                     WHERE last_ts >= ?1 LIMIT 1 OFFSET ?2",
+        )?
+        .exists(params![cutoff, MAX_TIE_ROWS])?
+    {
+        return Ok(None);
+    }
+    let (sql, uid_params) = rank_query(conn, uids)?;
+    let [_, prefix, cats, contains] = filters;
+    let args: [&dyn ToSql; 6] = [&cutoff, prefix, cats, contains, &limit, &offset];
+    let mut stmt = conn.prepare(&sql)?;
+    let mut rows = stmt.query(params_from_iter(
+        args.into_iter()
+            .chain(uid_params.iter().map(|uid| uid as &dyn ToSql)),
+    ))?;
+    let mut page = Candidates::default();
+    while let Some(row) = rows.next()? {
+        page.keys.insert((row.get(0)?, row.get(1)?, row.get(2)?));
+        page.newest_hour = page.newest_hour.max(row.get(3)?);
     }
     Ok(Some(page))
 }
@@ -227,7 +292,10 @@ mod tests {
         assert!(use_page(&[], 100, 0));
         assert!(use_page(&[10000; MIN_UIDS], 100, 0));
         assert!(!use_page(&[10000, 10001], 100, 0));
-        assert!(!use_page(&[], 1, MAX_KEYS));
+        assert!(use_page(&[], 1, MAX_KEYS));
+        assert!(use_page(&[], 1, MAX_RECENT as u32 - 1));
+        assert!(!use_page(&[], 1, MAX_RECENT as u32));
+        assert!(!use_page(&[], MAX_KEYS + 1, 0));
         assert!(!use_page(&[], u32::MAX, 1));
     }
 
@@ -254,8 +322,23 @@ mod tests {
             assert!(plan.contains("SEARCH a USING PRIMARY KEY"), "{plan}");
             assert!(!plan.contains("TEMP B-TREE FOR ORDER BY"), "{plan}");
 
-            let (sql, uids) = files_query(conn, VISIBLE, 0, true).unwrap();
             let page = [Value::from(100), Value::from(0)];
+            let (sql, uids) = rank_query(conn, VISIBLE).unwrap();
+            let plan = explain(
+                conn,
+                &sql,
+                params_from_iter(args.iter().chain(&page).chain(&uids)),
+            );
+            assert!(
+                plan.contains("SEARCH a USING INDEX access_last (last_ts>?)"),
+                "{plan}"
+            );
+            assert!(
+                plan.contains("SEARCH p USING INTEGER PRIMARY KEY"),
+                "{plan}"
+            );
+
+            let (sql, uids) = files_query(conn, VISIBLE, 0, true).unwrap();
             let plan = explain(
                 conn,
                 &sql,
@@ -371,6 +454,122 @@ mod tests {
         assert_eq!(result.len(), 1);
         assert_eq!(result[0].ok, n);
         drop((r, seed, w));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_large_tie_uses_the_page_path_and_keeps_the_complete_history() {
+        let dir = std::env::temp_dir().join(format!("bbd-tie-pages-{}", std::process::id()));
+        let db = dir.join("bb.db");
+        let w = Writer::open(&db).unwrap();
+        let seed = Connection::open(&db).unwrap();
+        // Path order opposes ID order. More recent and older hours must
+        // participate in ranking and totals, respectively.
+        seed.execute_batch(
+            "WITH RECURSIVE ids(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM ids WHERE i<6000)
+             INSERT INTO path SELECT i, printf('/photos/IMG_%05d',6001-i) FROM ids;
+             INSERT INTO access SELECT 3,10100,'a','storage',id,8,1,2,10800,10800,0 FROM path;
+             INSERT INTO access SELECT 1,10100,'z','storage',id,8,5,4,3600,3600,7 FROM path;
+             INSERT INTO access SELECT 2,10100,'a','device',id,8,99,99,7200,7200,0 FROM path;
+             INSERT INTO access VALUES
+             (4,10100,'a','storage',1,8,2,0,14400,14400,0),
+             (3,10200,'b','storage',6000,8,0,2,10800,10800,0),
+             (3,10100,'a','storage',6000,1,2,0,10800,10800,0),
+             (5,99999,'b','storage',6000,1,1,0,18000,18000,0);
+             INSERT INTO path VALUES (6001,'/other/img');
+             INSERT INTO access VALUES (5,10100,'a','storage',6001,1,1,0,18000,18000,0);",
+        )
+        .unwrap();
+        let reader = Reader::open(&db).unwrap();
+        let conn = reader.connection();
+        let filters: [&dyn ToSql; 4] = [&0, &"/photos/", &CATS, &"img"];
+        for vars in [100, 7] {
+            conn.set_limit(Limit::SQLITE_LIMIT_VARIABLE_NUMBER, vars)
+                .unwrap();
+            for uids in [VISIBLE, &[][..]] {
+                let all = files(
+                    &reader,
+                    uids,
+                    &[Category::Storage, Category::Provider],
+                    Some("/photos/"),
+                    Some("img"),
+                    0,
+                    5000,
+                    0,
+                )
+                .unwrap();
+                for (limit, offset) in [
+                    (100, 0),
+                    (100, 100),
+                    (100, 156),
+                    (100, 200),
+                    (100, 3990),
+                    (1, 3),
+                ] {
+                    let result = page(conn, uids, filters, limit, offset)
+                        .unwrap()
+                        .expect("bounded tie");
+                    let expected = &all[offset as usize..(limit + offset) as usize];
+                    assert_eq!(
+                        serde_json::to_value(&result).unwrap(),
+                        serde_json::to_value(expected).unwrap()
+                    );
+                }
+            }
+        }
+        drop((reader, seed, w));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_long_second_counts_even_rejected_rows_against_the_ranking_budget() {
+        let dir = std::env::temp_dir().join(format!("bbd-tie-limit-{}", std::process::id()));
+        let db = dir.join("bb.db");
+        let w = Writer::open(&db).unwrap();
+        let seed = Connection::open(&db).unwrap();
+        seed.execute(
+            "WITH RECURSIVE ids(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM ids WHERE i<?1)
+             INSERT INTO path SELECT i, '/data/' || i FROM ids",
+            [MAX_TIE_ROWS],
+        )
+        .unwrap();
+        // The first and last rows match. The rest exhaust MAX_RECENT.
+        seed.execute(
+            "INSERT INTO access SELECT 1,10100,'a',
+             CASE WHEN id IN (1,?1) THEN 'storage' ELSE 'device' END,
+             id,8,1,0,3600,3600,0 FROM path",
+            [MAX_TIE_ROWS],
+        )
+        .unwrap();
+        let reader = Reader::open(&db).unwrap();
+        let filters: [&dyn ToSql; 4] = [&0, &Value::Null, &CATS, &"data"];
+        let result = page(reader.connection(), VISIBLE, filters, 1, 0)
+            .unwrap()
+            .unwrap();
+        assert_eq!(result[0].path, "/data/1");
+        seed.execute(
+            "INSERT INTO access VALUES(1,10200,'a','storage',1,8,1,0,3600,3600,0)",
+            [],
+        )
+        .unwrap();
+        assert!(
+            page(reader.connection(), VISIBLE, filters, 1, 0)
+                .unwrap()
+                .is_none()
+        );
+        let result = files(
+            &reader,
+            VISIBLE,
+            &[Category::Storage],
+            None,
+            Some("data"),
+            0,
+            1,
+            0,
+        )
+        .unwrap();
+        assert_eq!((result[0].uid, result[0].path.as_str()), (10100, "/data/1"));
+        drop((reader, seed, w));
         std::fs::remove_dir_all(dir).unwrap();
     }
 }
