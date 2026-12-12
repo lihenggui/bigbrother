@@ -119,6 +119,39 @@ class AppDetailScreenScreenshotTests {
     }
 
     @Test
+    @Config(qualifiers = "en-rUS")
+    fun givenAppThatAskedOnSomeDays_whenShownForAWeek_thenSaysOnHowManyDays() {
+        composeTestRule.captureForDevice(
+            deviceName = "phone",
+            deviceSpec = DefaultTestDevices.PHONE.spec,
+            screenshotName = "AppDetailWeek",
+            beforeCapture = {
+                composeTestRule.onNodeWithText("Requested · every day").assertExists()
+                composeTestRule.onNodeWithText("Requested · on 5 of 7 days").assertExists()
+            },
+        ) {
+            AppPage { it.copy(range = TimeRange.WEEK, recordsRange = TimeRange.WEEK) }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS")
+    fun givenRefusedOnSomeDaysWithLargeText_whenShownForAWeek_thenHowOftenWraps() {
+        composeTestRule.captureForDevice(
+            deviceName = "phone_large_text",
+            deviceSpec = DefaultTestDevices.PHONE.spec,
+            screenshotName = "AppDetailWeek",
+            fontScale = 1.5f,
+            beforeCapture = {
+                composeTestRule.onNode(hasScrollAction()).performScrollToNode(hasText("MAC address"))
+                composeTestRule.onNodeWithText("Denied · on 3 of 7 days").assertIsDisplayed()
+            },
+        ) {
+            AppPage { it.copy(range = TimeRange.WEEK, recordsRange = TimeRange.WEEK) }
+        }
+    }
+
+    @Test
     fun givenAppThatReadPhotos_whenShownOnEachDevice_thenMatchesGolden() {
         composeTestRule.captureMultiDevice("AppDetail") { AppPage() }
     }

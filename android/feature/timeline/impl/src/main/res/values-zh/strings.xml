@@ -33,10 +33,5 @@
     <plurals name="media_denied">
         <item quantity="other">媒体库访问被拒绝 %d 次</item>
     </plurals>
-    <plurals name="times">
-        <item quantity="other">%d 次</item>
-    </plurals>
-    <plurals name="times_denied">
-        <item quantity="other">已拒绝 %d 次</item>
-    </plurals>
+    <string name="denied">已拒绝</string>
 </resources>

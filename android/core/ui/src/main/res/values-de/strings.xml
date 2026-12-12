@@ -138,11 +138,11 @@
         <item quantity="one">Schreiben einmal verweigert</item>
         <item quantity="other">Schreiben %d-mal verweigert</item>
     </plurals>
-    <string name="clipboard_read_short">Gelesen %d×</string>
-    <string name="clipboard_listens_short">Überwacht</string>
-    <string name="clipboard_written_short">Geschrieben %d×</string>
-    <string name="clipboard_read_denied_short">Lesen verweigert %d×</string>
-    <string name="clipboard_write_denied_short">Schreiben verweigert %d×</string>
+    <string name="clipboard_way_read">Gelesen</string>
+    <string name="clipboard_way_written">Geschrieben</string>
+    <string name="clipboard_way_read_denied">Lesen verweigert</string>
+    <string name="clipboard_way_write_denied">Schreiben verweigert</string>
+    <string name="clipboard_way_some_denied">%s (teils abgelehnt)</string>
     <string name="clipboard_partly_denied">%1$s (%2$d abgelehnt)</string>
 
     <string name="sensor_high_rate">%s (hohe Abtastrate)</string>
@@ -150,7 +150,6 @@
         <item quantity="one">%d Mal</item>
         <item quantity="other">%d Mal</item>
     </plurals>
-    <string name="sensor_times_short">%d×</string>
     <string name="sensor_unknown">Unbekannter Sensor</string>
     <string name="sensor_type_number">Sensortyp %s</string>
     <string name="sensor_accelerometer">Beschleunigungsmesser</string>

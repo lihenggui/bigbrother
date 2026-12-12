@@ -33,10 +33,5 @@
     <plurals name="media_denied">
         <item quantity="other">Quyền truy cập thư viện phương tiện bị từ chối %d lần</item>
     </plurals>
-    <plurals name="times">
-        <item quantity="other">%d lần</item>
-    </plurals>
-    <plurals name="times_denied">
-        <item quantity="other">Bị từ chối %d lần</item>
-    </plurals>
+    <string name="denied">Bị từ chối</string>
 </resources>

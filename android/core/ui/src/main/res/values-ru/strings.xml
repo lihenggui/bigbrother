@@ -154,11 +154,11 @@
         <item quantity="many">В записи отказано %d раз</item>
         <item quantity="other">В записи отказано %d раз</item>
     </plurals>
-    <string name="clipboard_read_short">Чтение %d×</string>
-    <string name="clipboard_listens_short">Отслеживание</string>
-    <string name="clipboard_written_short">Запись %d×</string>
-    <string name="clipboard_read_denied_short">Чтение отклонено %d×</string>
-    <string name="clipboard_write_denied_short">Запись отклонена %d×</string>
+    <string name="clipboard_way_read">Чтение</string>
+    <string name="clipboard_way_written">Запись</string>
+    <string name="clipboard_way_read_denied">Чтение отклонено</string>
+    <string name="clipboard_way_write_denied">Запись отклонена</string>
+    <string name="clipboard_way_some_denied">%s (с отказами)</string>
     <string name="clipboard_partly_denied">%1$s (отказано: %2$d)</string>
 
     <string name="sensor_high_rate">%s (высокая частота опроса)</string>
@@ -168,7 +168,6 @@
         <item quantity="many">%d раз</item>
         <item quantity="other">%d раз</item>
     </plurals>
-    <string name="sensor_times_short">%d×</string>
     <string name="sensor_unknown">Неизвестный датчик</string>
     <string name="sensor_type_number">Тип датчика %s</string>
     <string name="sensor_accelerometer">Акселерометр</string>

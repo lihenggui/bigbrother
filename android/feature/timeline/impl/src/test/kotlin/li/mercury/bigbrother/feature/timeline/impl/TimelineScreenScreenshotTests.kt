@@ -20,6 +20,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import li.mercury.bigbrother.core.domain.AppVisibility
 import li.mercury.bigbrother.core.model.LoadFailure
 import li.mercury.bigbrother.core.screenshottesting.DefaultTestDevices
@@ -109,6 +110,26 @@ class TimelineScreenScreenshotTests {
     @Test
     fun givenOlderPageFailed_whenShown_thenOffersToRetryAtEnd() {
         capturePhone("TimelineLoadMoreFailed") { Timeline { it.firstPage().copy(loadMoreFailure = LoadFailure.Operation.COMMAND_FAILED) } }
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS")
+    fun givenOneKindOfRecordInAnHour_whenShown_thenNamesItWithoutCountingCalls() {
+        composeTestRule.captureForDevice(
+            deviceName = "phone",
+            deviceSpec = DefaultTestDevices.PHONE.spec,
+            screenshotName = "TimelineOneKind",
+            beforeCapture = {
+                composeTestRule.onNodeWithText("Android ID").assertExists()
+                composeTestRule.onNodeWithText("MAC address · Denied").assertExists()
+            },
+        ) {
+            Timeline { state ->
+                // The flashlight's first Android ID request, in the morning, and its refused MAC address read, after 2 PM.
+                val entries = state.entries.orEmpty()
+                state.copy(entries = listOf(entries.first { it.topic == "mac_address" }, entries.last { it.topic == "android_id" }))
+            }
+        }
     }
 
     @Test

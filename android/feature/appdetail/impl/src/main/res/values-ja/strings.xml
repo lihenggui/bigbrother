@@ -40,6 +40,9 @@
     <plurals name="access_query">
         <item quantity="other">%1$d回問い合わせ・最大%2$d件</item>
     </plurals>
+    <plurals name="query_up_to">
+        <item quantity="other">問い合わせ・最大%d件</item>
+    </plurals>
 
     <string name="internal_storage">内部ストレージ</string>
     <string name="internal_storage_user">内部ストレージ（ユーザー%d)</string>
@@ -72,11 +75,21 @@
     <plurals name="total_ran">
         <item quantity="other">%d回実行</item>
     </plurals>
-    <plurals name="total_not_run">
-        <item quantity="other">実行失敗%d回</item>
-    </plurals>
     <plurals name="total_blocked">
         <item quantity="other">%d回拒否</item>
+    </plurals>
+    <string name="outcome_denied">拒否</string>
+    <string name="outcome_not_run">実行失敗</string>
+    <string name="frequency_every_day">毎日</string>
+    <plurals name="frequency_days_of_week">
+        <item quantity="other">7日中%d日</item>
+    </plurals>
+    <string name="frequency_every_hour">毎時間</string>
+    <plurals name="frequency_hours_of_day">
+        <item quantity="other">24時間中%d時間</item>
+    </plurals>
+    <plurals name="frequency_days">
+        <item quantity="other">計%d日</item>
     </plurals>
     <string name="removable_storage">ストレージ%s</string>
 
@@ -129,9 +142,6 @@
     </plurals>
     <string name="browse_files">ファイルの全記録</string>
     <string name="media_collection">メディアライブラリ · %s</string>
-    <plurals name="opened_via_media">
-        <item quantity="other">%d回開いた</item>
-    </plurals>
     <string name="files_title">ファイル</string>
     <string name="close">閉じる</string>
     <string name="record_details">詳細</string>

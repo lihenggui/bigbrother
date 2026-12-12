@@ -32,7 +32,7 @@
     <string name="action_write_provider">Modificación a través del proveedor</string>
     <string name="action_query">Consulta</string>
     <string name="action_connect">Conexión</string>
-    <string name="action_exec">ejecutado</string>
+    <string name="action_exec">Ejecutado</string>
     <string name="action_used">Uso</string>
     <string name="action_call">Solicitado</string>
     <string name="action_clipboard_write">Escritura</string>
@@ -41,6 +41,11 @@
         <item quantity="one">Consultado una vez, %2$d entradas</item>
         <item quantity="many">Consultado %1$d veces, hasta %2$d entradas</item>
         <item quantity="other">Consultado %1$d veces, hasta %2$d entradas</item>
+    </plurals>
+    <plurals name="query_up_to">
+        <item quantity="one">Consultado, hasta %d entrada</item>
+        <item quantity="many">Consultado, hasta %d entradas</item>
+        <item quantity="other">Consultado, hasta %d entradas</item>
     </plurals>
 
     <string name="internal_storage">Almacenamiento interno</string>
@@ -88,15 +93,29 @@
         <item quantity="many">Ejecutado %d veces</item>
         <item quantity="other">Ejecutado %d veces</item>
     </plurals>
-    <plurals name="total_not_run">
-        <item quantity="one">La ejecución falló %d vez</item>
-        <item quantity="many">La ejecución falló %d veces</item>
-        <item quantity="other">La ejecución falló %d veces</item>
-    </plurals>
     <plurals name="total_blocked">
         <item quantity="one">Denegado %d vez</item>
         <item quantity="many">Negado %d veces</item>
         <item quantity="other">Negado %d veces</item>
+    </plurals>
+    <string name="outcome_denied">Denegado</string>
+    <string name="outcome_not_run">Ejecución fallida</string>
+    <string name="frequency_every_day">todos los días</string>
+    <plurals name="frequency_days_of_week">
+        <item quantity="one">%d de 7 días</item>
+        <item quantity="many">%d de 7 días</item>
+        <item quantity="other">%d de 7 días</item>
+    </plurals>
+    <string name="frequency_every_hour">cada hora</string>
+    <plurals name="frequency_hours_of_day">
+        <item quantity="one">%d de 24 horas</item>
+        <item quantity="many">%d de 24 horas</item>
+        <item quantity="other">%d de 24 horas</item>
+    </plurals>
+    <plurals name="frequency_days">
+        <item quantity="one">%d día</item>
+        <item quantity="many">%d días</item>
+        <item quantity="other">%d días</item>
     </plurals>
     <string name="removable_storage">Almacenamiento %s</string>
 
@@ -161,11 +180,6 @@
     </plurals>
     <string name="browse_files">Todos los registros de archivos</string>
     <string name="media_collection">Biblioteca multimedia · %s</string>
-    <plurals name="opened_via_media">
-        <item quantity="one">Abierto %d vez</item>
-        <item quantity="many">Abierto %d veces</item>
-        <item quantity="other">Abierto %d veces</item>
-    </plurals>
     <string name="files_title">Archivos</string>
     <string name="close">Cerrar</string>
     <string name="record_details">Detalles</string>

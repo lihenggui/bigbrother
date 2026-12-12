@@ -37,12 +37,5 @@
         <item quantity="one">Medya kitaplığına erişim %d kez reddedildi</item>
         <item quantity="other">Medya kitaplığına erişim %d kez reddedildi</item>
     </plurals>
-    <plurals name="times">
-        <item quantity="one">%d kez</item>
-        <item quantity="other">%d kez</item>
-    </plurals>
-    <plurals name="times_denied">
-        <item quantity="one">%d kez reddedildi</item>
-        <item quantity="other">%d kez reddedildi</item>
-    </plurals>
+    <string name="denied">Reddedildi</string>
 </resources>

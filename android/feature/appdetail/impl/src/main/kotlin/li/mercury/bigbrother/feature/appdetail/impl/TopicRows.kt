@@ -16,6 +16,7 @@
 
 package li.mercury.bigbrother.feature.appdetail.impl
 
+import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -41,9 +42,13 @@ import androidx.compose.ui.unit.dp
 import li.mercury.bigbrother.core.model.Access
 import li.mercury.bigbrother.core.model.Action
 import li.mercury.bigbrother.core.model.Category
+import li.mercury.bigbrother.core.model.Occasions
 import li.mercury.bigbrother.core.model.SubjectCount
+import li.mercury.bigbrother.core.model.TimeRange
+import li.mercury.bigbrother.core.model.sensorUse
 import li.mercury.bigbrother.core.ui.DataCategory
 import li.mercury.bigbrother.core.ui.LocalShowsDetailBesideList
+import li.mercury.bigbrother.core.ui.SummaryCounts
 import li.mercury.bigbrother.core.ui.dataCategoryOf
 import li.mercury.bigbrother.core.ui.ltrContent
 import li.mercury.bigbrother.core.ui.shortTime
@@ -90,6 +95,28 @@ class TopicGroup(
     val allowed: Int get() = accesses.sumOf { it.allowed }
     val denied: Int get() = accesses.sumOf { it.denied }
     val lastSeen: Long get() = accesses.maxOf { it.lastSeen }
+
+    /** When any record it names was allowed, a day or hour of several counted once. */
+    val allowedOn: Occasions get() = named.fold(Occasions.NONE) { on, access -> on + access.allowedOn }
+
+    /** When any record it names was refused. */
+    val deniedOn: Occasions get() = named.fold(Occasions.NONE) { on, access -> on + access.deniedOn }
+
+    /**
+     * The records its summary names, when it names some: the sensors turned
+     * on, or the apps asked about. How often is told of these alone, so that
+     * a sensor is not said to be used on a day the app only reached the
+     * sensor service.
+     */
+    private val named: List<Access>
+        get() {
+            val sensors = accesses.filter { sensorUse(it.path) != null }
+            return when {
+                sensors.isNotEmpty() -> sensors
+                appsAsked(this) > 0 -> accesses.filter { recordDetail(it.path) is RecordDetail.App }
+                else -> accesses
+            }
+        }
 
     /** Each record with its counts. */
     val records: List<SubjectCount> get() = accesses.map { SubjectCount(it.path, it.allowed, it.denied) }
@@ -140,12 +167,14 @@ internal fun appsAsked(group: TopicGroup): Int {
 
 /**
  * One kind of private data: what it is, where the record comes from, and how
- * often it was accessed. Tapping opens what exactly was accessed and when.
+ * often in [range] it was accessed. Tapping opens what exactly was accessed
+ * and when.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun TopicRow(
     group: TopicGroup,
+    range: TimeRange,
     index: Int,
     count: Int,
     selected: Boolean,
@@ -162,7 +191,7 @@ internal fun TopicRow(
         leadingContent = {
             Icon(topicIcon(group.topic.takeIf { title != null }), contentDescription = null)
         },
-        supportingContent = { TopicSummary(group) },
+        supportingContent = { TopicSummary(group, range) },
         trailingContent = { Text(shortTime(group.lastSeen), style = MaterialTheme.typography.labelMedium) },
     ) {
         Text(
@@ -175,63 +204,76 @@ internal fun TopicRow(
 }
 
 /**
- * How often the records of a row were accessed, and by whom. For lookups of
- * other apps, how many apps were asked about, which says more than how many
- * calls it took; for the clipboard, which way it went; for sensors, which
- * ones. An access the system always refused is marked as such, but not as
- * an error: the refusal protected the data.
+ * What the records of a row did, by whom, and on how many days or in how
+ * many hours of [range]: "Requested · on 4 of 7 days". How often an app did
+ * something says more than how many calls it took, which depends on how the
+ * app is written. For lookups of other apps, how many apps were asked
+ * about; for the clipboard, which way it went; for sensors, which ones. An
+ * access the system always refused is marked as such, but not as an error:
+ * the refusal protected the data.
  */
 @Composable
-internal fun TopicSummary(group: TopicGroup) {
+internal fun TopicSummary(group: TopicGroup, range: TimeRange) {
     val asked = remember(group) { appsAsked(group) }
     val source = group.source.label?.let {
         stringResource(it) + stringResource(R.string.time_separator)
     }.orEmpty()
-    val allowed = group.allowed
-    val detail = topicRecordsSummary(group.topic, remember(group) { group.records })
-    if (allowed == 0 && detail != null) {
-        DeniedText(source + detail)
+    val detail = topicRecordsSummary(group.topic, remember(group) { group.records }, SummaryCounts.NONE)
+    if (group.allowed == 0) {
+        val refused = detail ?: stringResource(if (group.done == Done.RAN) R.string.outcome_not_run else R.string.outcome_denied)
+        // How often may not fit on one line with large text.
+        DeniedText(source + withFrequency(refused, group.deniedOn, range), wrap = true)
         return
     }
-    if (allowed == 0) {
-        val kind = group.accesses.map { it.action }.distinct().singleOrNull()
-        val blocked = if (kind == Action.EXEC) R.plurals.total_not_run else R.plurals.total_blocked
-        DeniedText(source + pluralStringResource(blocked, group.denied, group.denied))
-        return
-    }
-    // The clipboard's directions and the sensors' names may take a second line.
-    Text(source + (detail ?: outcome(group, allowed, asked)), maxLines = 2, overflow = TextOverflow.Ellipsis)
+    val done = detail ?: appsAskedSummary(group, asked) ?: stringResource(group.done.verb)
+    // The clipboard's directions, the sensors' names and how often may take a second line.
+    Text(source + withFrequency(done, group.allowedOn, range), maxLines = 2, overflow = TextOverflow.Ellipsis)
 }
 
-/** "Read 3 times", "Looked up 12 apps" and the like. */
+/** "Read 3 times", "Looked up 12 apps" and the like, for the page of one record, which tells each access. */
 @Composable
 internal fun outcome(group: TopicGroup, allowed: Int, asked: Int): String {
-    topicRecordsSummary(group.topic, remember(group) { group.records })?.let { return it }
-    if (asked > 0) {
-        val plural = when (group.topic) {
-            ROOT_CHECK -> R.plurals.root_apps_asked
-            APP_PROBE -> R.plurals.absent_apps_asked
-            else -> R.plurals.apps_asked
-        }
-        return pluralStringResource(plural, asked, asked)
-    }
-    // What is known differs by how it was observed: a file was read, a
-    // service was only seen being asked.
-    val kind = group.accesses.map { it.action }.distinct().singleOrNull()
-    val done = when {
-        // The system's own records say the permission was used.
-        group.fromPermissions -> R.plurals.total_used
-
-        kind == Action.CALL -> R.plurals.total_requested
-
-        kind == Action.CONNECT -> R.plurals.total_contacted
-
-        kind == Action.EXEC -> R.plurals.total_ran
-
-        else -> R.plurals.total_allowed
-    }
-    return pluralStringResource(done, allowed, allowed)
+    topicRecordsSummary(group.topic, remember(group) { group.records }, SummaryCounts.FULL)?.let { return it }
+    appsAskedSummary(group, asked)?.let { return it }
+    return pluralStringResource(group.done.counted, allowed, allowed)
 }
+
+/** "Looked up 12 apps" and the like, or null when the records are not lookups of [asked] apps. */
+@Composable
+private fun appsAskedSummary(group: TopicGroup, asked: Int): String? {
+    if (asked == 0) return null
+    val plural = when (group.topic) {
+        ROOT_CHECK -> R.plurals.root_apps_asked
+        APP_PROBE -> R.plurals.absent_apps_asked
+        else -> R.plurals.apps_asked
+    }
+    return pluralStringResource(plural, asked, asked)
+}
+
+/**
+ * What the records of a group say was done, which differs by how it was
+ * observed: a file was read, a service was only seen being asked.
+ */
+private enum class Done(@StringRes val verb: Int, @PluralsRes val counted: Int) {
+    /** The system's own records say the permission was used. */
+    USED(R.string.action_used, R.plurals.total_used),
+    REQUESTED(R.string.action_call, R.plurals.total_requested),
+    CONNECTED(R.string.action_connect, R.plurals.total_contacted),
+    RAN(R.string.action_exec, R.plurals.total_ran),
+    READ(R.string.action_read, R.plurals.total_allowed),
+}
+
+private val TopicGroup.done: Done
+    get() {
+        val kind = accesses.map { it.action }.distinct().singleOrNull()
+        return when {
+            fromPermissions -> Done.USED
+            kind == Action.CALL -> Done.REQUESTED
+            kind == Action.CONNECT -> Done.CONNECTED
+            kind == Action.EXEC -> Done.RAN
+            else -> Done.READ
+        }
+    }
 
 /**
  * Text about a refused access, with a "blocked" icon so it is not told apart

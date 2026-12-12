@@ -37,12 +37,5 @@
         <item quantity="one">Medienbibliothek: %d Zugriff verweigert</item>
         <item quantity="other">Medienbibliothek: %d Zugriffe verweigert</item>
     </plurals>
-    <plurals name="times">
-        <item quantity="one">%d Mal</item>
-        <item quantity="other">%d Mal</item>
-    </plurals>
-    <plurals name="times_denied">
-        <item quantity="one">%d Mal abgelehnt</item>
-        <item quantity="other">%d Mal abgelehnt</item>
-    </plurals>
+    <string name="denied">Abgelehnt</string>
 </resources>

@@ -41,14 +41,5 @@
         <item quantity="many">%d accès à la médiathèque refusés</item>
         <item quantity="other">%d accès à la médiathèque refusés</item>
     </plurals>
-    <plurals name="times">
-        <item quantity="one">%d fois</item>
-        <item quantity="many">%d fois</item>
-        <item quantity="other">%d fois</item>
-    </plurals>
-    <plurals name="times_denied">
-        <item quantity="one">Refusé %d fois</item>
-        <item quantity="many">Refusé %d fois</item>
-        <item quantity="other">Refusé %d fois</item>
-    </plurals>
+    <string name="denied">Refusé</string>
 </resources>

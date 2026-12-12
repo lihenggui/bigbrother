@@ -33,10 +33,5 @@
     <plurals name="media_denied">
         <item quantity="other">メディアライブラリで%d回拒否</item>
     </plurals>
-    <plurals name="times">
-        <item quantity="other">%d回</item>
-    </plurals>
-    <plurals name="times_denied">
-        <item quantity="other">%d回拒否されました</item>
-    </plurals>
+    <string name="denied">拒否</string>
 </resources>

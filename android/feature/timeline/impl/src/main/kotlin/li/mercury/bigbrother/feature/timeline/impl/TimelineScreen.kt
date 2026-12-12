@@ -71,6 +71,7 @@ import li.mercury.bigbrother.core.ui.LoadFailureMessage
 import li.mercury.bigbrother.core.ui.MenuFilterChip
 import li.mercury.bigbrother.core.ui.Message
 import li.mercury.bigbrother.core.ui.Reveal
+import li.mercury.bigbrother.core.ui.SummaryCounts
 import li.mercury.bigbrother.core.ui.animatedRow
 import li.mercury.bigbrother.core.ui.dateWithWeekday
 import li.mercury.bigbrother.core.ui.failureTitle
@@ -357,8 +358,10 @@ private fun entryName(entry: TimelineEntry): String = when (entry.category) {
 private const val SENSORS = "sensors"
 
 /**
- * One entry in a few words: "Read 23 files · DCIM", "Android ID · 3 times",
- * "Clipboard · Read 2× · Written 1×", "Accelerometer · 4×".
+ * One entry in a few words: "Read 23 files · DCIM", "Android ID",
+ * "Clipboard · Read · Written", "Accelerometer". Calls are not counted: an
+ * entry is one hour, and how many calls an app makes in it says how the app
+ * is written. One the system refused every time is marked as such.
  */
 @Composable
 private fun entrySummary(entry: TimelineEntry): String {
@@ -381,17 +384,12 @@ private fun entrySummary(entry: TimelineEntry): String {
 
         // Sensors are named by the sensors turned on, which say what they are.
         else -> {
-            val records = topicRecordsSummary(entry.topic, entry.subjects, compact = true)
+            val records = topicRecordsSummary(entry.topic, entry.subjects, SummaryCounts.NONE)
             if (records != null && entry.topic == SENSORS) return records
             val title = entry.topic?.let { topicTitle(it) }?.let { stringResource(it) }
                 ?: stringResource(entry.dataCategory.title)
             if (records != null) return title + separator + records
-            val count = if (entry.allowed == 0) {
-                pluralStringResource(R.plurals.times_denied, entry.denied, entry.denied)
-            } else {
-                pluralStringResource(R.plurals.times, entry.allowed, entry.allowed)
-            }
-            title + separator + count
+            if (entry.allowed == 0) title + separator + stringResource(R.string.denied) else title
         }
     }
 }

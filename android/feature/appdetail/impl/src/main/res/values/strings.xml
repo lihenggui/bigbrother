@@ -55,6 +55,12 @@
         <item quantity="one">Queried once, %2$d entries</item>
         <item quantity="other">Queried %1$d times, up to %2$d entries</item>
     </plurals>
+    <!-- A media library query in the range shown, without how many times:
+         the most entries one listing returned. -->
+    <plurals name="query_up_to">
+        <item quantity="one">Queried, up to %d entry</item>
+        <item quantity="other">Queried, up to %d entries</item>
+    </plurals>
 
     <string name="internal_storage">Internal storage</string>
     <!-- %d: Android user number for this storage volume. -->
@@ -86,9 +92,11 @@
         <item quantity="other">And %d earlier</item>
     </plurals>
     <string name="access_separator">"; "</string>
-    <!-- Between a count and when it last happened: "Called 5 times · 8 min. ago". -->
+    <!-- Between parts of a line: what was done and how often, "Read · on 4 of 7 days",
+         or a count and when it last happened, "Called 5 times · 8 min. ago". -->
     <string name="time_separator" translatable="false">" · "</string>
-    <!-- Outcome for a whole group of files: how often and whether denied. -->
+    <!-- How many times accesses were allowed or refused, on the page of one record
+         and for media library queries. -->
     <plurals name="total_allowed">
         <item quantity="one">Read %d time</item>
         <item quantity="other">Read %d times</item>
@@ -106,13 +114,30 @@
         <item quantity="one">Executed %d time</item>
         <item quantity="other">Executed %d times</item>
     </plurals>
-    <plurals name="total_not_run">
-        <item quantity="one">Execution failed %d time</item>
-        <item quantity="other">Execution failed %d times</item>
-    </plurals>
     <plurals name="total_blocked">
         <item quantity="one">Denied %d time</item>
         <item quantity="other">Denied %d times</item>
+    </plurals>
+    <!-- A row of records the system refused every time, before how often: "Denied · on 2 of 7 days". -->
+    <string name="outcome_denied">Denied</string>
+    <!-- Commands the app tried to run, none of which ran. -->
+    <string name="outcome_not_run">Execution failed</string>
+    <!-- How often an app did something, after what it did ("Read · on 4 of 7 days"):
+         on how many of the last 7 days, of the last 24 hours, or of all the days
+         records are kept. Counts days and hours, not calls. -->
+    <string name="frequency_every_day">every day</string>
+    <plurals name="frequency_days_of_week">
+        <item quantity="one">on %d of 7 days</item>
+        <item quantity="other">on %d of 7 days</item>
+    </plurals>
+    <string name="frequency_every_hour">every hour</string>
+    <plurals name="frequency_hours_of_day">
+        <item quantity="one">in %d of 24 hours</item>
+        <item quantity="other">in %d of 24 hours</item>
+    </plurals>
+    <plurals name="frequency_days">
+        <item quantity="one">on %d day</item>
+        <item quantity="other">on %d days</item>
     </plurals>
     <!-- %s: storage volume identifier, such as "1234-ABCD". -->
     <string name="removable_storage">Storage %s</string>
@@ -192,10 +217,6 @@
     <string name="browse_files">All file records</string>
     <!-- %s: a media collection label or its content URI. -->
     <string name="media_collection">Media library · %s</string>
-    <plurals name="opened_via_media">
-        <item quantity="one">Opened %d time</item>
-        <item quantity="other">Opened %d times</item>
-    </plurals>
     <string name="files_title">Files</string>
     <string name="close">Close</string>
     <!-- Record of one kind of data: what exactly was accessed, then each access. -->

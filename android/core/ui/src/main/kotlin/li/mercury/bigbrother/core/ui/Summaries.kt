@@ -51,17 +51,26 @@ fun namedListForms(names: List<String>, total: Int = names.size): List<String> {
 private const val CLIPBOARD = "clipboard"
 private const val SENSORS = "sensors"
 
+/** How a summary of records says how many times. */
+enum class SummaryCounts {
+    /** Not at all, for a line that says on how many days or in how many hours instead: "Read · Written". */
+    NONE,
+
+    /** In words, for the page of one record: "Read 3 times · Written once". */
+    FULL,
+}
+
 /**
  * What the records of one kind say beyond how often, for the kinds where
  * they differ: which way the clipboard went ("Read 3 times · Written once"),
  * which sensors were turned on ("Accelerometer, Gyroscope (high rate) · 12
- * times"); [compact] for a line shared with more. Null for other kinds, and
+ * times"), with how many times as [style] says. Null for other kinds, and
  * for records that do not say it.
  */
 @Composable
-fun topicRecordsSummary(topic: String?, records: List<SubjectCount>, compact: Boolean = false): String? = when (topic) {
-    CLIPBOARD -> clipboardCounts(records)?.let { clipboardSummary(it, compact) }
-    SENSORS -> sensorsUsed(records)?.let { sensorsSummary(it, compact) }
+fun topicRecordsSummary(topic: String?, records: List<SubjectCount>, style: SummaryCounts): String? = when (topic) {
+    CLIPBOARD -> clipboardCounts(records)?.let { clipboardSummary(it, style) }
+    SENSORS -> sensorsUsed(records)?.let { sensorsSummary(it, style) }
     else -> null
 }
 

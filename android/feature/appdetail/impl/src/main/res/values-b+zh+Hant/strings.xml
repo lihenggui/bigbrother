@@ -40,6 +40,9 @@
     <plurals name="access_query">
         <item quantity="other">查詢 %1$d 次，單次最多回傳 %2$d 條</item>
     </plurals>
+    <plurals name="query_up_to">
+        <item quantity="other">查詢，單次最多回傳 %d 條</item>
+    </plurals>
 
     <string name="internal_storage">內部儲存空間</string>
     <string name="internal_storage_user">內部儲存空間（使用者 %d）</string>
@@ -72,11 +75,21 @@
     <plurals name="total_ran">
         <item quantity="other">執行 %d 次</item>
     </plurals>
-    <plurals name="total_not_run">
-        <item quantity="other">執行失敗 %d 次</item>
-    </plurals>
     <plurals name="total_blocked">
         <item quantity="other">被拒絕 %d 次</item>
+    </plurals>
+    <string name="outcome_denied">被拒絕</string>
+    <string name="outcome_not_run">執行失敗</string>
+    <string name="frequency_every_day">每天</string>
+    <plurals name="frequency_days_of_week">
+        <item quantity="other">7 天中有 %d 天</item>
+    </plurals>
+    <string name="frequency_every_hour">每小時</string>
+    <plurals name="frequency_hours_of_day">
+        <item quantity="other">24 小時中有 %d 小時</item>
+    </plurals>
+    <plurals name="frequency_days">
+        <item quantity="other">共 %d 天</item>
     </plurals>
     <string name="removable_storage">儲存裝置 %s</string>
 
@@ -129,9 +142,6 @@
     </plurals>
     <string name="browse_files">所有檔案存取記錄</string>
     <string name="media_collection">媒體庫 · %s</string>
-    <plurals name="opened_via_media">
-        <item quantity="other">開啟 %d 次</item>
-    </plurals>
     <string name="files_title">檔案</string>
     <string name="close">關閉</string>
     <string name="record_details">內容</string>

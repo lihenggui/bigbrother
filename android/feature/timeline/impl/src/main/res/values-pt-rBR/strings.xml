@@ -41,14 +41,5 @@
         <item quantity="many">%d acessos à biblioteca de mídia negados</item>
         <item quantity="other">%d acessos à biblioteca de mídia negados</item>
     </plurals>
-    <plurals name="times">
-        <item quantity="one">%d vez</item>
-        <item quantity="many">%d vezes</item>
-        <item quantity="other">%d vezes</item>
-    </plurals>
-    <plurals name="times_denied">
-        <item quantity="one">Negado %d vez</item>
-        <item quantity="many">Negado %d vezes</item>
-        <item quantity="other">Negado %d vezes</item>
-    </plurals>
+    <string name="denied">Negado</string>
 </resources>

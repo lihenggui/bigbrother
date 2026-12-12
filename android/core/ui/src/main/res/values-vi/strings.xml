@@ -131,18 +131,17 @@
     <plurals name="clipboard_write_denied">
         <item quantity="other">Viết bị từ chối %d lần</item>
     </plurals>
-    <string name="clipboard_read_short">Đọc %d×</string>
-    <string name="clipboard_listens_short">Theo dõi</string>
-    <string name="clipboard_written_short">Ghi %d×</string>
-    <string name="clipboard_read_denied_short">Đọc bị từ chối %d×</string>
-    <string name="clipboard_write_denied_short">Viết từ chối %d×</string>
+    <string name="clipboard_way_read">Đọc</string>
+    <string name="clipboard_way_written">Ghi</string>
+    <string name="clipboard_way_read_denied">Đọc bị từ chối</string>
+    <string name="clipboard_way_write_denied">Ghi bị từ chối</string>
+    <string name="clipboard_way_some_denied">%s (có lần bị từ chối)</string>
     <string name="clipboard_partly_denied">%1$s (từ chối %2$d lần)</string>
 
     <string name="sensor_high_rate">%s (tần suất lấy mẫu cao)</string>
     <plurals name="sensor_times">
         <item quantity="other">%d lần</item>
     </plurals>
-    <string name="sensor_times_short">%d×</string>
     <string name="sensor_unknown">Cảm biến không xác định</string>
     <string name="sensor_type_number">Loại cảm biến %s</string>
     <string name="sensor_accelerometer">Gia tốc kế</string>

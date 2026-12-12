@@ -131,18 +131,17 @@
     <plurals name="clipboard_write_denied">
         <item quantity="other">Tulis ditolak %d kali</item>
     </plurals>
-    <string name="clipboard_read_short">Dibaca %d×</string>
-    <string name="clipboard_listens_short">Memantau</string>
-    <string name="clipboard_written_short">Ditulis %d×</string>
-    <string name="clipboard_read_denied_short">Baca ditolak %d×</string>
-    <string name="clipboard_write_denied_short">Tulisan ditolak %d×</string>
+    <string name="clipboard_way_read">Dibaca</string>
+    <string name="clipboard_way_written">Ditulis</string>
+    <string name="clipboard_way_read_denied">Baca ditolak</string>
+    <string name="clipboard_way_write_denied">Tulis ditolak</string>
+    <string name="clipboard_way_some_denied">%s (sebagian ditolak)</string>
     <string name="clipboard_partly_denied">%1$s (%2$d ditolak)</string>
 
     <string name="sensor_high_rate">%s (laju sampel tinggi)</string>
     <plurals name="sensor_times">
         <item quantity="other">%d kali</item>
     </plurals>
-    <string name="sensor_times_short">%d×</string>
     <string name="sensor_unknown">Sensor tidak dikenal</string>
     <string name="sensor_type_number">Tipe sensor %s</string>
     <string name="sensor_accelerometer">Akselerometer</string>

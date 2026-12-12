@@ -33,10 +33,5 @@
     <plurals name="media_denied">
         <item quantity="other">미디어 라이브러리 접근 %d회 거부됨</item>
     </plurals>
-    <plurals name="times">
-        <item quantity="other">%d회</item>
-    </plurals>
-    <plurals name="times_denied">
-        <item quantity="other">%d번 거부됨</item>
-    </plurals>
+    <string name="denied">거부됨</string>
 </resources>

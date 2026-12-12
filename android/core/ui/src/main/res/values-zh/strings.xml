@@ -132,18 +132,17 @@
     <plurals name="clipboard_write_denied">
         <item quantity="other">写入被拒绝 %d 次</item>
     </plurals>
-    <string name="clipboard_read_short">读取 %d 次</string>
-    <string name="clipboard_listens_short">监听变化</string>
-    <string name="clipboard_written_short">写入 %d 次</string>
-    <string name="clipboard_read_denied_short">读取被拒绝 %d 次</string>
-    <string name="clipboard_write_denied_short">写入被拒绝 %d 次</string>
+    <string name="clipboard_way_read">读取</string>
+    <string name="clipboard_way_written">写入</string>
+    <string name="clipboard_way_read_denied">读取被拒绝</string>
+    <string name="clipboard_way_write_denied">写入被拒绝</string>
+    <string name="clipboard_way_some_denied">%s（部分被拒绝）</string>
     <string name="clipboard_partly_denied">%1$s（%2$d 次被拒绝）</string>
 
     <string name="sensor_high_rate">%s（高采样率）</string>
     <plurals name="sensor_times">
         <item quantity="other">%d 次</item>
     </plurals>
-    <string name="sensor_times_short">%d 次</string>
     <string name="sensor_unknown">未知传感器</string>
     <string name="sensor_type_number">传感器类型 %s</string>
     <string name="sensor_accelerometer">加速度计</string>

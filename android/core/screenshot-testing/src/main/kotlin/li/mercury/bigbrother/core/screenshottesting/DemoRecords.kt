@@ -22,6 +22,7 @@ import li.mercury.bigbrother.core.model.Action
 import li.mercury.bigbrother.core.model.AppInfo
 import li.mercury.bigbrother.core.model.AppSummary
 import li.mercury.bigbrother.core.model.Category
+import li.mercury.bigbrother.core.model.Occasions
 import li.mercury.bigbrother.core.model.PackageDetails
 import li.mercury.bigbrother.core.model.ScreenSession
 import li.mercury.bigbrother.core.model.ScreenSessionKind
@@ -56,7 +57,8 @@ import java.util.Locale
  * installed apps; the keyboard read and wrote the clipboard; the step counter
  * turned motion sensors on, the gyroscope once at a high rate; the notes app
  * read a document in Download. System apps and an isolated process have
- * records too, which the screens leave out.
+ * records too, which the screens leave out. On the days before, the weather
+ * app did some of the same: what its page tells for a week.
  *
  * Everything is derived from one list of accesses, so that the overview, an
  * app's page, its files and the timeline agree. [clock] places them today,
@@ -91,6 +93,8 @@ class DemoRecords(
     fun accesses(uid: Int): List<Access> = events.filter { it.uid == uid }
         .groupBy { AccessKey(it.category, it.path, it.action, it.viaProvider) }
         .map { (key, events) ->
+            val topic = events.first().topic
+            val earlier = DemoApp.entries.firstOrNull { it.uid == uid }?.let { EARLIER_DAYS[it to topic] }.orEmpty()
             Access(
                 category = key.category,
                 path = key.path,
@@ -100,10 +104,31 @@ class DemoRecords(
                 allowed = events.sumOf { it.allowed },
                 denied = events.sumOf { it.denied },
                 lastSeen = events.maxOf { it.time },
-                topic = events.first().topic,
+                topic = topic,
+                allowedOn = occasionsOf(events.filter { it.allowed > 0 }, earlier),
+                deniedOn = occasionsOf(events.filter { it.denied > 0 }, earlier),
             )
         }
         .sortedByDescending { it.lastSeen }
+
+    /**
+     * The days and hours of [events] counted back from the shown time, as
+     * the daemon reports them, and the [earlier] days, counted back too, on
+     * which the same happened. Those days' records are not listed anywhere.
+     */
+    private fun occasionsOf(events: List<Event>, earlier: List<Int>): Occasions {
+        if (events.isEmpty()) return Occasions.NONE
+        val hour = clock.shownClock.instant().epochSecond / SECONDS_PER_HOUR
+        var days = earlier.fold(0L) { days, day -> days or (1L shl day) }
+        var hours = 0L
+        for (event in events) {
+            // Counted back from the current hour by the hour of each event.
+            val ago = (hour - event.time / SECONDS_PER_HOUR).coerceAtLeast(0)
+            days = days or (1L shl (ago / HOURS_PER_DAY).toInt().coerceAtMost(OLDEST_OCCASION))
+            hours = hours or (1L shl ago.toInt().coerceAtMost(OLDEST_OCCASION))
+        }
+        return Occasions(days, hours)
+    }
 
     /** Each access of one kind by [app], most recent first, as AccessRepository.getHistory gives them. */
     fun history(app: DemoApp, topic: String): List<AccessPeriod> = events.filter { it.uid == app.uid && it.topic == topic }
@@ -474,6 +499,26 @@ class DemoRecords(
     private companion object {
         /** An isolated process, which has a uid of its own and no package. */
         const val ISOLATED_UID = 99042
+
+        const val SECONDS_PER_HOUR = 3_600L
+        const val HOURS_PER_DAY = 24
+
+        /** The daemon's highest bit of occasions, which stands for everything older. */
+        const val OLDEST_OCCASION = 62
+
+        /**
+         * The days before today, counted back, on which an app did the same
+         * kind of thing, by app and topic: the weather app asks for the
+         * location and the Android ID every day, scans Wi-Fi on most days,
+         * and looked up other apps and was refused the MAC address before.
+         */
+        val EARLIER_DAYS: Map<Pair<DemoApp, String?>, List<Int>> = mapOf(
+            (WEATHER to "location") to (1..6).toList(),
+            (WEATHER to "android_id") to (1..6).toList(),
+            (WEATHER to "wifi_info") to listOf(1, 2, 4, 5),
+            (WEATHER to "installed_apps") to listOf(3),
+            (WEATHER to "mac_address") to listOf(2, 5),
+        )
 
         const val STORAGE = "/storage/emulated/0"
         const val IMAGES = "content://media/external/images/media"
