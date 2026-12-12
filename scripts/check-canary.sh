@@ -46,6 +46,7 @@ REQUIRED=(
     # Recorded under the device's real sysfs path if the read is allowed.
     "net/wlan0/address"
     "/storage/emulated/0/Download"
+    '"path":"/storage/emulated/0/DCIM","mode":8,'
     "exec:getprop ro.serialno"
     "exec:su"
     "net://127.0.0.1:5555"
@@ -98,9 +99,16 @@ SCREEN_PERIODS=(
 # How many times the records are read before one counts as missing: enough
 # to take in a reading of the app ops, every 30 s.
 QUERY_ATTEMPTS=8
-# What the canary also does but must not leave a record of: a peer on
-# another network, added once the canary has said which address it used.
-UNRECORDED=()
+# What the canary also does but must not leave a record of: looking at the
+# root of shared storage (mode 8; its isolated process lists it, which is
+# recorded) and a blocked name. A name lookup on the device's own network
+# and a peer on another network are added once the canary has said which
+# addresses it used.
+UNRECORDED=(
+    '"path":"/storage/emulated/0","mode":8,'
+    "net://127.0.0.1:443"
+    "net://0.0.0.0:443"
+)
 # Recorded only with the LSPosed hook enabled for these providers, and only
 # if the system let the query through (it has to be granted the permission).
 OPTIONAL=(
@@ -235,7 +243,7 @@ canary_address() {
 nearby="$(canary_address nearby_address 'private network the device is on')" || exit 2
 far="$(canary_address far_address 'private address off the device'"'"'s networks')" || exit 2
 REQUIRED+=("net://$nearby:9\"")
-UNRECORDED+=("net://$far:9\"")
+UNRECORDED+=("net://$nearby:53\"" "net://$far:9\"")
 missing=0
 report=""
 say() { report+="$*"$'\n'; }

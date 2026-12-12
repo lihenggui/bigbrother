@@ -158,6 +158,9 @@ class MainActivity : Activity() {
         probe("read /proc/cpuinfo") { File("/proc/cpuinfo").readText().length }
         probe("read the Wi-Fi hardware address") { File("/sys/class/net/wlan0/address").readText() }
         probe("list shared storage") { File("/storage/emulated/0/Download").list()?.size }
+        probe("look at a shared folder") { File("/storage/emulated/0/DCIM").exists() }
+        // Not recorded: every volume has it, so it says nothing about the user's files.
+        probe("look at the root of shared storage") { File("/storage/emulated/0").exists() }
 
         // Commands.
         probe("run getprop") { run("getprop", "ro.serialno") }
@@ -320,10 +323,19 @@ class MainActivity : Activity() {
         observe("far_address", far?.hostAddress ?: "none")
         if (nearby != null) {
             probe("connect to the local network") { connect(nearby.hostAddress!!, 9) }
+            // Not recorded: a name lookup.
+            probe("look up a name on the local network") {
+                DatagramSocket().use { socket ->
+                    socket.send(DatagramPacket(ByteArray(DNS_HEADER_BYTES), DNS_HEADER_BYTES, nearby, 53))
+                }
+            }
         }
         if (far != null) {
             probe("connect to a peer on another network") { connect(far.hostAddress!!, 9) }
         }
+        // Not recorded: a name a blocker answered with 0.0.0.0, which Java
+        // connects to as localhost.
+        probe("reach a blocked name") { connect("0.0.0.0", 443) }
         probe("send a discovery datagram") {
             DatagramSocket().use { socket ->
                 val message = "M-SEARCH * HTTP/1.1\r\n\r\n".toByteArray()
@@ -405,6 +417,7 @@ class MainActivity : Activity() {
 
     private companion object {
         const val CONNECT_TIMEOUT_MS = 500
+        const val DNS_HEADER_BYTES = 12
 
         /** Private, and on none of the networks an emulator or a home has, one at least. */
         val FAR_PEERS = listOf(0xAC1FFFFE.toInt(), 0x0AFFFFFE, 0xC0A8FFFE.toInt())
