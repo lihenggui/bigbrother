@@ -18,7 +18,7 @@ use anyhow::Context as _;
 use rusqlite::{Connection, OpenFlags, params};
 use serde::Serialize;
 
-use crate::record::{Mode, is_high_rate};
+use crate::record::{MODE_ISOLATED, Mode, is_high_rate};
 
 use super::{
     schema::{SPLIT_SCHEMA, has_schema, require_schema},
@@ -102,44 +102,46 @@ impl Reader {
     }
 
     /// When one app touched one path, most recent first.
+    #[cfg(test)]
     pub fn history(&self, uid: u32, path: &str, since: i64) -> anyhow::Result<Vec<HistoryRow>> {
-        let mut stmt = self.connection().prepare(
-            "SELECT e.ts, e.mode, e.ok, e.fail
-             FROM event e JOIN path p ON p.id = e.path_id
-             WHERE e.uid = ?1 AND p.path = ?2 AND e.ts >= ?3
-             ORDER BY e.ts DESC, e.mode
-             LIMIT ?4",
-        )?;
-        let rows = stmt.query_map(params![uid, path, since, HISTORY_LIMIT], |r| {
-            Ok(HistoryRow {
-                ts: r.get(0)?,
-                mode: r.get(1)?,
-                ok: r.get(2)?,
-                fail: r.get(3)?,
-                path: None,
-            })
-        })?;
-        Ok(rows.collect::<Result<_, _>>()?)
+        self.history_of(uid, &[path.to_owned()], since, None)
     }
 
-    /// The histories of several paths of one app, merged, most recent first.
+    /// Apply the source filter before either limit so a busy isolated
+    /// process cannot push all of the app's own observations off the page.
     pub fn history_of(
         &self,
         uid: u32,
         paths: &[String],
         since: i64,
+        isolated: Option<bool>,
     ) -> anyhow::Result<Vec<HistoryRow>> {
+        let mut stmt = self.connection().prepare(
+            "SELECT e.ts, e.mode, e.ok, e.fail
+             FROM event e JOIN path p ON p.id = e.path_id
+             WHERE e.uid = ?1 AND p.path = ?2 AND e.ts >= ?3
+               AND (?5 IS NULL OR ((e.mode & ?6) != 0) = ?5)
+             ORDER BY e.ts DESC, e.mode
+             LIMIT ?4",
+        )?;
         let mut rows = Vec::new();
         for path in paths {
             let named = (paths.len() > 1).then_some(path);
-            rows.extend(
-                self.history(uid, path, since)?
-                    .into_iter()
-                    .map(|row| HistoryRow {
+            let matches = stmt.query_map(
+                params![uid, path, since, HISTORY_LIMIT, isolated, MODE_ISOLATED],
+                |r| {
+                    Ok(HistoryRow {
+                        ts: r.get(0)?,
+                        mode: r.get(1)?,
+                        ok: r.get(2)?,
+                        fail: r.get(3)?,
                         path: named.cloned(),
-                        ..row
-                    }),
-            );
+                    })
+                },
+            )?;
+            for row in matches {
+                rows.push(row?);
+            }
         }
         rows.sort_by_key(|row| std::cmp::Reverse(row.ts));
         rows.truncate(HISTORY_LIMIT as usize);
@@ -203,6 +205,45 @@ mod tests {
         record::{Category, MODE_READ, SensorSession},
         store::{Counters, Writer},
     };
+
+    #[test]
+    fn filters_isolated_history_before_the_per_path_limit() {
+        let dir = std::env::temp_dir().join(format!("bbd-history-source-{}", std::process::id()));
+        let db = dir.join("bb.db");
+        let mut w = Writer::open(&db).unwrap();
+        let paths = [String::from("/proc/cpuinfo")];
+        for ts in 1..=i64::from(HISTORY_LIMIT) + 1 {
+            let mode = if ts == 1 {
+                MODE_READ
+            } else {
+                MODE_READ | MODE_ISOLATED
+            };
+            w.record(
+                10200,
+                "com.b",
+                Category::System,
+                paths[0].clone(),
+                mode,
+                true,
+                ts,
+                0,
+            );
+        }
+        w.flush(&Counters::default(), 3000).unwrap();
+        let r = Reader::open(&db).unwrap();
+        let own = r.history_of(10200, &paths, 0, Some(false)).unwrap();
+        assert_eq!(own.len(), 1);
+        assert_eq!((own[0].ts, own[0].mode), (1, MODE_READ));
+        let isolated = r.history_of(10200, &paths, 0, Some(true)).unwrap();
+        assert_eq!(isolated.len(), HISTORY_LIMIT as usize);
+        assert!(isolated.iter().all(|row| row.mode & MODE_ISOLATED != 0));
+        assert_eq!(
+            r.history_of(10200, &paths, 0, None).unwrap().len(),
+            HISTORY_LIMIT as usize
+        );
+        drop((r, w));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 
     fn session(start_ts: i64, end_ts: Option<i64>) -> SensorSession {
         SensorSession {
@@ -325,7 +366,7 @@ mod tests {
         w.flush(&Counters::default(), t + 3610).unwrap();
         let r = Reader::open(&db).unwrap();
         let history = r
-            .history_of(10200, &[photo.to_string(), song.to_string()], 0)
+            .history_of(10200, &[photo.to_string(), song.to_string()], 0, None)
             .unwrap();
         assert_eq!(
             history.iter().map(|h| h.ts).collect::<Vec<_>>(),
@@ -339,7 +380,7 @@ mod tests {
                 .collect::<Vec<_>>(),
             [Some(song), Some(photo)]
         );
-        let one = r.history_of(10200, &[photo.to_string()], 0).unwrap();
+        let one = r.history_of(10200, &[photo.to_string()], 0, None).unwrap();
         assert_eq!(one[0].path, None);
         std::fs::remove_dir_all(dir).unwrap();
     }

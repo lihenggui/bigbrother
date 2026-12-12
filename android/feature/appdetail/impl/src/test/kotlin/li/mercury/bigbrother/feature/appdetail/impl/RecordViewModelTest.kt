@@ -209,4 +209,20 @@ class RecordViewModelTest {
 
         assertEquals(listOf(RecordDetail.Property("ro.product.model"), RecordDetail.Plain("getprop")), viewModel.uiState.value.details)
     }
+
+    @Test
+    fun givenSharedPath_whenOpeningEachSource_thenOnlyItsOwnHistoryAppears() = runTest {
+        val app = Access(Category.SYSTEM, "/proc/cpuinfo", Action.READ, false, 0, 1, 0, 100, "cpu_model")
+        accessRepository.accesses = listOf(app, app.copy(lastSeen = 200, fromIsolated = true))
+        accessRepository.history = listOf(period.copy(action = Action.READ, time = 100, subject = app.path))
+        accessRepository.isolatedHistory = listOf(period.copy(action = Action.READ, time = 200, subject = app.path))
+        val main = viewModel("cpu_model")
+        val isolated = viewModel("cpu_model", RecordSource.ISOLATED)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { main.uiState.collect {} }
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { isolated.uiState.collect {} }
+        advanceUntilIdle()
+        assertEquals(listOf(1, 1), listOf(main, isolated).map { it.uiState.value.group?.allowed })
+        assertEquals(accessRuns(accessRepository.history, fromPermissions = false), main.uiState.value.runs)
+        assertEquals(accessRuns(accessRepository.isolatedHistory, fromPermissions = false), isolated.uiState.value.runs)
+    }
 }

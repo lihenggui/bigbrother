@@ -47,8 +47,8 @@ interface AccessRepository {
         forceRefresh: Boolean = false,
     ): List<Access>
 
-    /** Each time [uid] touched any of [paths], most recent first, up to [HISTORY_LIMIT]. */
-    suspend fun getHistory(uid: Int, paths: List<String>, range: TimeRange): List<AccessPeriod>
+    /** Each time [uid] touched any of [paths], most recent first, up to [HISTORY_LIMIT]. A null [isolated] includes both sources. */
+    suspend fun getHistory(uid: Int, paths: List<String>, range: TimeRange, isolated: Boolean? = null): List<AccessPeriod>
 
     /**
      * The periods in which [uid] had a sensor turned on that overlap

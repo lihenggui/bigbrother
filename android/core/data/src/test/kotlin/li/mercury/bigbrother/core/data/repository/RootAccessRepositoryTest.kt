@@ -179,16 +179,17 @@ class RootAccessRepositoryTest {
     @Test
     fun givenImplicitAndExplicitSubjects_whenReadingHistory_thenUsesOnlyPathAsFallback() = runTest {
         val dataSource = object : TestBbdDataSource() {
-            override suspend fun getHistory(uid: Int, paths: List<String>, range: TimeRange): List<BbdAccessPeriod> {
+            override suspend fun getHistory(uid: Int, paths: List<String>, range: TimeRange, isolated: Boolean?): List<BbdAccessPeriod> {
                 assertEquals(UID, uid)
                 assertEquals(PATH, paths.first())
+                assertEquals(if (paths.size == 1) true else null, isolated)
                 assertEquals(TimeRange.HOUR, range)
                 return listOf(BbdAccessPeriod(1, 2, 0, 100, null), BbdAccessPeriod(1, 1, 0, 90, PATH))
             }
         }
         val repository = RootAccessRepository(dataSource, StandardTestDispatcher(testScheduler), backgroundScope)
 
-        val single = repository.getHistory(UID, listOf(PATH), TimeRange.HOUR)
+        val single = repository.getHistory(UID, listOf(PATH), TimeRange.HOUR, isolated = true)
         val multiple = repository.getHistory(UID, listOf(PATH, "/sdcard/other"), TimeRange.HOUR)
 
         assertEquals(listOf(PATH, PATH), single.map { it.subject })

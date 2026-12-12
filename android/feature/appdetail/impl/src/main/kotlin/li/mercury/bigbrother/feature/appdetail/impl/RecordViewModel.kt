@@ -145,7 +145,12 @@ class RecordViewModel @AssistedInject constructor(
             group.accesses.sortedByDescending { it.lastSeen }.map { it.path }.distinct()
         }
         try {
-            val history = accessRepository.getHistory(uid, paths.take(MAX_HISTORY_PATHS), range)
+            val isolated = when (group.source) {
+                RecordSource.APP -> false
+                RecordSource.ISOLATED -> true
+                RecordSource.PERMISSIONS -> null
+            }
+            val history = accessRepository.getHistory(uid, paths.take(MAX_HISTORY_PATHS), range, isolated)
             val runs = withContext(defaultDispatcher) { accessRuns(history.take(MAX_PERIODS), group.fromPermissions) }
             currentCoroutineContext().ensureActive()
             val partial = paths.size > MAX_HISTORY_PATHS || history.size > MAX_PERIODS

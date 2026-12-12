@@ -39,6 +39,7 @@ class TestAccessRepository(
     var apps: List<AppSummary> = emptyList(),
     var accesses: List<Access> = emptyList(),
     var history: List<AccessPeriod> = emptyList(),
+    var isolatedHistory: List<AccessPeriod> = emptyList(),
     var timelinePages: Map<Long?, TimelinePage> = emptyMap(),
     var status: RecorderStatus = RecorderStatus(recording = true),
     var sensorSessions: List<SensorSession> = emptyList(),
@@ -94,9 +95,13 @@ class TestAccessRepository(
         return accesses.drop(offset).take(limit)
     }
 
-    override suspend fun getHistory(uid: Int, paths: List<String>, range: TimeRange): List<AccessPeriod> {
+    override suspend fun getHistory(uid: Int, paths: List<String>, range: TimeRange, isolated: Boolean?): List<AccessPeriod> {
         check()
-        return history
+        return when (isolated) {
+            true -> isolatedHistory
+            false -> history
+            null -> (history + isolatedHistory).sortedByDescending { it.time }
+        }
     }
 
     override suspend fun getSensorSessions(uid: Int, range: TimeRange): List<SensorSession> {

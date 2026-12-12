@@ -37,7 +37,7 @@ internal interface BbdDataSource {
         limit: Int,
     ): List<BbdPathMatch>
 
-    suspend fun getHistory(uid: Int, paths: List<String>, range: TimeRange): List<BbdAccessPeriod>
+    suspend fun getHistory(uid: Int, paths: List<String>, range: TimeRange, isolated: Boolean? = null): List<BbdAccessPeriod>
 
     suspend fun getSensorSessions(uid: Int, range: TimeRange): List<BbdSensorSession>
 
