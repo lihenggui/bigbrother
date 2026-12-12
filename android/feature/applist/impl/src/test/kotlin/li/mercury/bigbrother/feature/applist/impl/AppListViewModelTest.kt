@@ -16,6 +16,7 @@
 
 package li.mercury.bigbrother.feature.applist.impl
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -93,6 +94,27 @@ class AppListViewModelTest {
         assertEquals(listOf(system), viewModel.uiState.value.apps)
         assertEquals(0, viewModel.uiState.value.hiddenApps)
         assertEquals(1, access.appReads)
+    }
+
+    @Test
+    fun givenWeekStillLoading_whenDayChosenAgain_thenShowsDayAgain() = runTest {
+        val week = CompletableDeferred<Unit>()
+        val access = TestAccessRepository(apps = listOf(testAppSummary(10001, "com.example.notes")))
+        access.beforeApps = { if (it == TimeRange.WEEK) week.await() }
+        val settings = TestUserDataRepository(UserData(showSystemApps = false))
+        val viewModel = AppListViewModel(GetAppRecordsUseCase(access, TestAppInfoRepository()), GetAppVisibilityUseCase(settings, OWN_PACKAGE), settings, mainDispatcherRule.testDispatcher)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+        advanceUntilIdle()
+
+        viewModel.setRange(TimeRange.WEEK)
+        advanceUntilIdle()
+        assertEquals(TimeRange.WEEK, viewModel.uiState.value.range)
+        viewModel.setRange(TimeRange.DAY)
+        advanceUntilIdle()
+
+        assertEquals(listOf(TimeRange.DAY, TimeRange.WEEK, TimeRange.DAY), access.appRanges)
+        assertEquals(TimeRange.DAY, viewModel.uiState.value.range)
+        assertFalse(viewModel.uiState.value.refreshing)
     }
 
     private companion object {

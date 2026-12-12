@@ -124,6 +124,8 @@ fun EntryProviderScope<NavKey>.jailEntries(navigator: Navigator) {
             selectedTarget = open?.takeIf { it.uid == key.uid }?.target,
             onBack = navigator::goBack,
             onOpenDestination = { target, rangeHours -> navigator.navigateToJailDestination(key.uid, key.packageName, target, rangeHours) },
+            // A destination open beside the page covers the range it was opened for.
+            onRangeChange = { navigator.state.currentSubStack.removeAll { it is JailDestinationNavKey } },
             viewModel = hiltViewModel<NetworkActivityViewModel, NetworkActivityViewModel.Factory>(key = "network:${key.uid}") { factory ->
                 factory.create(key.uid, key.packageName)
             },

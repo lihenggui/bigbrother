@@ -79,7 +79,12 @@ class AppListViewModel @Inject constructor(
     private val settingsWriter = UserSettingsWriter(viewModelScope) { Timber.w(it) }
     private val refreshes = MutableStateFlow(0L)
     private val load = MutableStateFlow(AppListLoad())
+
+    /** The request the records shown answer; null while another loads. */
     private var completed: Pair<TimeRange, Long>? = null
+
+    /** The last refresh whose records were read past the caches. */
+    private var forced = 0L
 
     /** When the last successful load finished, on the elapsed realtime clock. */
     private var loadedAt = 0L
@@ -113,16 +118,21 @@ class AppListViewModel @Inject constructor(
 
     private suspend fun loadApps(request: Pair<TimeRange, Long>) {
         val range = request.first
+        // The chip shows the range at once. Should this load be cancelled for
+        // another, going back to the range done before has to read it again.
+        completed = null
         load.update { it.copy(ui = it.ui.copy(range = range, refreshing = true)) }
         try {
-            val loaded = getAppRecords(range, forceRefresh = request.second != (completed?.second ?: 0L))
+            val loaded = getAppRecords(range, forceRefresh = request.second != forced)
             currentCoroutineContext().ensureActive()
             loadedAt = SystemClock.elapsedRealtime()
             completed = request
+            forced = request.second
             load.update { AppListLoad(it.ui.copy(refreshing = false, failure = null), loaded) }
         } catch (e: RecordsException) {
             currentCoroutineContext().ensureActive()
             completed = request
+            forced = request.second
             load.update { it.copy(ui = it.ui.copy(refreshing = false, failure = e.toLoadFailure())) }
         } finally {
             load.update { it.copy(ui = it.ui.copy(refreshing = false)) }

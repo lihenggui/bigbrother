@@ -106,7 +106,12 @@ class OverviewViewModel @Inject constructor(
     private val screenResumed = MutableStateFlow(false)
     private val recorderBusy = MutableStateFlow(false)
     private val load = MutableStateFlow(OverviewLoad())
+
+    /** The request the records shown answer; null while another loads. */
     private var completed: OverviewRequest? = null
+
+    /** The last refresh whose records were read past the caches. */
+    private var forced = 0L
 
     /** When the last successful load finished, on the elapsed realtime clock. */
     private var loadedAt = 0L
@@ -152,12 +157,16 @@ class OverviewViewModel @Inject constructor(
 
     private suspend fun loadOverview(request: OverviewRequest) {
         val start = SystemClock.elapsedRealtime()
+        // The chip shows the range at once. Should this load be cancelled for
+        // another, going back to the range done before has to read it again.
+        completed = null
         load.update { it.copy(ui = it.ui.copy(range = request.range, refreshing = true)) }
         try {
             val failure = readOverview(request, start)
             currentCoroutineContext().ensureActive()
             val shouldUpdate = moduleUpdater.shouldUpdate(failure)
             completed = request
+            forced = request.refresh
             if (shouldUpdate) {
                 updateModule()
             } else if (failure == LoadFailure.Operation.COMMAND_FAILED && shouldStartAutomatically()) {
@@ -171,6 +180,7 @@ class OverviewViewModel @Inject constructor(
             currentCoroutineContext().ensureActive()
             // A failed comparison must be retried before an update can be offered.
             completed = request
+            forced = request.refresh
             updateState { it.copy(failure = e.toLoadFailure()) }
         } finally {
             updateState { it.copy(refreshing = false) }
@@ -178,7 +188,7 @@ class OverviewViewModel @Inject constructor(
     }
 
     private suspend fun readOverview(request: OverviewRequest, start: Long): LoadFailure? = try {
-        val forceRefresh = request.refresh != (completed?.refresh ?: 0L)
+        val forceRefresh = request.refresh != forced
         val (records, status, pending) = withContext(defaultDispatcher) {
             Triple(
                 getAppRecords(request.range, forceRefresh),

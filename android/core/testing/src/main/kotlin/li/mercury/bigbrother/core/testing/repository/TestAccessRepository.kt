@@ -70,6 +70,9 @@ class TestAccessRepository(
     /** The range of each [getApps] call, in order. */
     val appRanges = mutableListOf<TimeRange>()
 
+    /** Runs inside each [getApps] call, after it is counted: a test can hold a range's read here. */
+    var beforeApps: suspend (TimeRange) -> Unit = {}
+
     /** The range of each [getAccesses] call, in order. */
     val accessRanges = mutableListOf<TimeRange>()
 
@@ -95,6 +98,7 @@ class TestAccessRepository(
         appReads++
         appRefreshes += forceRefresh
         appRanges += range
+        beforeApps(range)
         return apps
     }
 
