@@ -2,6 +2,62 @@
 
 ## [Unreleased]
 
+## [v0.6.3] - 2026-12-12
+
+### Added
+
+- Group accesses no more than five minutes apart into runs on the record and
+  file details sheets. A run shows its time span, summed counts per action
+  and an approximate rate; tapping it lists its 60 most recent times.
+- Name the system properties an app read (model, build fingerprint, security
+  patch level and others). A command that reads one property through
+  `getprop`, a shell or toybox is shown as that property.
+- Show on how many days or in how many hours of the chosen range an app did
+  something ("on 4 of 7 days"). `bbd files` rows add `ok_days`, `fail_days`,
+  `ok_hours` and `fail_hours`.
+- Add a Sensitivity order that ranks apps by how many kinds of data they
+  obtained at each level (personal data, tracking and profiling, environment
+  detection, other device information) and groups them by the highest level.
+  `bbd apps` rows add `obtained` and `files_found`.
+- Show on the app page whether the app is isolated and what is in effect,
+  with a link to its Jail page or an Isolate button.
+- Play an animated guard on the splash screen. The module ships the launcher
+  icon as `icon.png`, which KernelSU uses for the module action shortcut.
+
+### Changed
+
+- List system apps by default. A value saved in **Show system apps** is kept.
+- Rename the Jail network row to **Block network**: on blocks the network,
+  like the other isolation items. An item's options list only the ways
+  it can be on; an item with its own setting is tagged Custom and offers
+  **Reset to global setting**.
+- Use one time range chip on Overview, Apps, App detail and Network activity.
+  App detail keeps its own range.
+- Stop recording `stat` and `access` calls on a volume's root, `Android`,
+  `Android/data`, `Android/obb` and `Android/media`. Leave out name lookups to
+  addresses that are not on the internet and connections to the device's own
+  ports 80 and 443. Count a private address as a local device only when it is
+  link-local or on one of the device's networks.
+- Keep an incremental all-time app summary in a separate database of at most
+  64 MiB, which speeds up the app list and global search.
+- Speed up global search, recorder status and timeline paging, write access
+  bursts before the recording buffer fills, and store repeated per-second
+  accesses in less memory.
+- Shorten list summaries to fit one line, lead file search results with the
+  file name, name media collections in search, and complete wording across
+  languages.
+
+### Fixed
+
+- Count only accesses inside the selected time range in app summaries, files
+  and the timeline.
+- Match syscall results to the calls that made them, so a lost return no
+  longer carries earlier events into the next call.
+- Keep recording connections after a network history clear.
+- Keep the histories of an app and its isolated processes separate on record
+  details.
+- Stop Overview and Apps from showing a time range whose load was cancelled.
+
 ## [v0.6.2] - 2026-12-10
 
 ### Added
@@ -256,7 +312,8 @@
   as an APK.
 - Update the installed module from the app without rebooting.
 
-[Unreleased]: https://github.com/lihenggui/bigbrother/compare/v0.6.2...main
+[Unreleased]: https://github.com/lihenggui/bigbrother/compare/v0.6.3...main
+[v0.6.3]: https://github.com/lihenggui/bigbrother/compare/v0.6.2...v0.6.3
 [v0.6.2]: https://github.com/lihenggui/bigbrother/compare/v0.6.1...v0.6.2
 [v0.6.1]: https://github.com/lihenggui/bigbrother/compare/v0.6.0...v0.6.1
 [v0.6.0]: https://github.com/lihenggui/bigbrother/compare/v0.5.0...v0.6.0
