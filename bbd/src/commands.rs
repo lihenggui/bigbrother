@@ -171,8 +171,7 @@ const MAX_NOT_FOUND: usize = 4096;
 
 impl Searches {
     /// Take in the result of one exec: the syscall's return value, or `None`
-    /// if it never arrived (which is how a successful exec from a secondary
-    /// thread looks). Returns `Some(true)` for a command that started, to be
+    /// if it never arrived. Returns `Some(true)` for a command that started, to be
     /// recorded now; a failure is reported later, by [`Self::finished`].
     pub fn outcome(
         &mut self,
@@ -194,16 +193,24 @@ impl Searches {
             }
             _ => {
                 self.not_found.remove(&(pid, command.to_owned()));
-                Some(true)
+                ret.map(|_| true)
             }
         }
     }
 
     /// The searches that started at or before `cutoff` and ran nothing.
-    pub fn finished(&mut self, cutoff: i64) -> Vec<NotFound> {
+    pub fn finished<'a>(
+        &mut self,
+        cutoff: i64,
+        pending: impl IntoIterator<Item = (u32, &'a str)>,
+    ) -> Vec<NotFound> {
+        if self.not_found.is_empty() {
+            return Vec::new();
+        }
+        let pending: std::collections::HashSet<_> = pending.into_iter().collect();
         let mut done = Vec::new();
-        self.not_found.retain(|(_, command), (uid, origin, ts)| {
-            if *ts > cutoff {
+        self.not_found.retain(|(pid, command), (uid, origin, ts)| {
+            if *ts > cutoff || pending.contains(&(*pid, command.as_str())) {
                 return true;
             }
             done.push((*uid, *origin, command.clone(), *ts));
@@ -232,9 +239,9 @@ mod tests {
             searches.outcome(0, 10100, 0, "exec:getprop", 101, Some(0)),
             Some(true)
         );
-        assert_eq!(searches.finished(100).len(), MAX_NOT_FOUND - 1);
+        assert_eq!(searches.finished(100, []).len(), MAX_NOT_FOUND - 1);
         searches.outcome(99, 10100, 0, "exec:getprop", 102, missing);
-        assert_eq!(searches.finished(102).len(), 1);
+        assert_eq!(searches.finished(102, []).len(), 1);
     }
 
     #[test]
@@ -254,18 +261,18 @@ mod tests {
             searches.outcome(7, 10100, 0, "exec:getprop", 100, Some(0)),
             Some(true)
         );
-        assert!(searches.finished(i64::MAX).is_empty());
+        assert!(searches.finished(i64::MAX, []).is_empty());
 
         // su: nowhere. One finding, once the search is over.
         for _ in 0..10 {
             assert_eq!(searches.outcome(8, 10100, 0, "exec:su", 200, missing), None);
         }
-        assert!(searches.finished(199).is_empty());
+        assert!(searches.finished(199, []).is_empty());
         assert_eq!(
-            searches.finished(200),
+            searches.finished(200, []),
             [(10100, 0, "exec:su".to_string(), 200)]
         );
-        assert!(searches.finished(i64::MAX).is_empty());
+        assert!(searches.finished(i64::MAX, []).is_empty());
 
         // A directory that may not be searched, or a program that may not
         // be run, is part of the same search.
@@ -274,12 +281,11 @@ mod tests {
             searches.outcome(9, 10100, 0, "exec:su", 300, Some(-libc::EACCES)),
             None
         );
-        assert_eq!(searches.finished(i64::MAX).len(), 1);
-        // No result at all is taken for a success.
-        assert_eq!(
-            searches.outcome(9, 10100, 0, "exec:sh", 300, None),
-            Some(true)
-        );
+        assert_eq!(searches.finished(i64::MAX, []).len(), 1);
+        // An incomplete search cannot establish either outcome.
+        assert_eq!(searches.outcome(9, 10100, 0, "exec:sh", 300, missing), None);
+        assert_eq!(searches.outcome(9, 10100, 0, "exec:sh", 300, None), None);
+        assert!(searches.finished(i64::MAX, []).is_empty());
     }
 
     fn s(path: &str, args: &[&str]) -> Option<String> {

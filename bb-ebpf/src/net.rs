@@ -221,13 +221,14 @@ fn try_enter_netlink(ctx: &ProbeContext) -> Result<(), i32> {
         count_drop();
         return Err(-1);
     };
+    let hdr = header(EV_NETLINK, uid, pid_tgid);
     entry.write(NetlinkEvent {
-        hdr: header(EV_NETLINK, uid, pid_tgid),
+        hdr,
         protocol,
         msg_type,
     });
     entry.submit(wakeup_flags());
-    expect_result(pid_tgid)
+    expect_result(pid_tgid, hdr.boot_ns())
 }
 
 // ---- sandbox network --------------------------------------------------------

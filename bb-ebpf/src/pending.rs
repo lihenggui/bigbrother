@@ -25,11 +25,8 @@ pub(super) struct Pending {
     pub(super) flags: u32,
     pub(super) abi: u32,
     pub(super) op: u32,
-    /// Set by `file_open` once it has reported a file for this syscall.
-    pub(super) reported: u32,
-    /// Always 0. Fills what would be padding after `reported`, which no
-    /// store would write (see `assert_no_padding`).
-    pub(super) _pad: u32,
+    /// First report of this call, shared by all subsequent reports.
+    pub(super) call_ns: u64,
 }
 
 bb_common::assert_no_padding!(Pending {
@@ -39,8 +36,7 @@ bb_common::assert_no_padding!(Pending {
     flags,
     abi,
     op,
-    reported,
-    _pad
+    call_ns
 });
 
 /// Covers kernels without task storage and calls for which allocation failed.
@@ -63,17 +59,25 @@ pub(super) fn remember(id: u64, pending: Pending) -> Result<(), i32> {
 }
 
 #[inline(always)]
-pub(super) fn mark_reported(id: u64) -> bool {
+pub(super) fn mark_reported(id: u64, now: u64) -> u64 {
     #[cfg(feature = "task-storage")]
     if let Some(slot) = local::active(id) {
-        unsafe { (*slot).pending.reported = 1 };
-        return true;
+        return unsafe { (*slot).pending.report(now) };
     }
     if let Some(pending) = PENDING.get_ptr_mut(&id) {
-        unsafe { (*pending).reported = 1 };
-        return true;
+        return unsafe { (*pending).report(now) };
     }
-    false
+    0
+}
+
+impl Pending {
+    #[inline(always)]
+    fn report(&mut self, now: u64) -> u64 {
+        if self.call_ns == 0 {
+            self.call_ns = now;
+        }
+        self.call_ns
+    }
 }
 
 #[inline(always)]

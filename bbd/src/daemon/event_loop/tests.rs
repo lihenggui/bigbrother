@@ -339,7 +339,72 @@ fn clear_notifications_drop_only_the_named_apps_pending_and_written_network_rows
     assert_eq!(other[0].seen.conn, 1);
 }
 
+#[test]
+fn a_later_call_does_not_decide_an_earlier_calls_outcome() {
+    let mut f = Fixture::new("review-missing-result");
+    stage_open(&mut f.tracer, 100);
+    // No result arrived for that open. Another open on the same thread fails.
+    stage_open(&mut f.tracer, 101);
+    let result = bb_common::ResultEvent {
+        hdr: EventHeader {
+            kind: bb_common::EV_RESULT,
+            uid: APP,
+            pid: 12,
+            tid: 12,
+            boot_ns_low: 101,
+            boot_ns_high: 0,
+        },
+        call: bb_common::CallId::new((1 << 32) | 101),
+        ret: -libc::EACCES,
+    };
+    assert_eq!(f.tracer.counters.unresolved, 1);
+    for stale in [
+        bb_common::ResultEvent {
+            call: bb_common::CallId::new(101),
+            ret: 0,
+            ..result
+        },
+        bb_common::ResultEvent {
+            hdr: EventHeader {
+                uid: OTHER_APP,
+                ..result.hdr
+            },
+            ret: 0,
+            ..result
+        },
+        bb_common::ResultEvent {
+            hdr: EventHeader {
+                pid: 13,
+                ..result.hdr
+            },
+            ret: 0,
+            ..result
+        },
+    ] {
+        f.tracer
+            .on_test_event(crate::selftest::event_bytes(&stale), 101);
+    }
+    stage_file(&mut f.tracer, 101, 102);
+    f.tracer
+        .on_test_event(crate::selftest::event_bytes(&result), 101);
+    f.tracer.writer.flush(&f.tracer.counters, 102).unwrap();
+    let history = f.reader.history(APP, "/proc/cpuinfo", 0).unwrap();
+    assert_eq!((history.len(), history[0].fail, history[0].ok), (1, 2, 0));
+    assert_eq!(
+        history
+            .iter()
+            .filter(|row| row.fail > 0)
+            .map(|row| row.ts)
+            .collect::<Vec<_>>(),
+        vec![101]
+    );
+}
+
 fn stage_open(tracer: &mut Tracer, at: i64) {
+    stage_file(tracer, at, at as u32);
+}
+
+fn stage_file(tracer: &mut Tracer, at: i64, stamp: u32) {
     let components = b"cpuinfo\0";
     let file = FileEvent {
         hdr: EventHeader {
@@ -347,14 +412,14 @@ fn stage_open(tracer: &mut Tracer, at: i64) {
             uid: APP,
             pid: 12,
             tid: 12,
-            boot_ns_low: 0,
+            boot_ns_low: stamp,
             boot_ns_high: 0,
         },
         flags: libc::O_RDONLY as u32,
         magic: PROC_SUPER_MAGIC,
         dev: 0,
         mode: libc::S_IFREG | 0o444,
-        in_syscall: 1,
+        call: bb_common::CallId::new((1 << 32) | at as u64),
         truncated: 0,
         data_len: components.len() as u32,
     };
@@ -364,7 +429,7 @@ fn stage_open(tracer: &mut Tracer, at: i64) {
 }
 
 #[tokio::test]
-async fn flush_expires_missing_syscall_results_at_the_deadline_and_persists_them_once() {
+async fn flush_counts_missing_results_once_without_assuming_success() {
     let mut f = Fixture::new("expire");
     let mut permissions = permission_uses();
     let (_clear, net) = mpsc::channel();
@@ -380,12 +445,19 @@ async fn flush_expires_missing_syscall_results_at_the_deadline_and_persists_them
     assert_eq!(f.tracer.writer.meta("last_flush").unwrap(), None);
 
     flush_records(&mut f.tracer, &mut permissions, &net, None, true, || 110).await;
-    let rows = f.reader.history(APP, "/proc/cpuinfo", 0).unwrap();
-    assert_eq!(rows.len(), 1);
-    assert_eq!((rows[0].ts, rows[0].ok, rows[0].fail), (100, 1, 0));
-    assert_eq!(f.tracer.writer.meta("last_flush").unwrap(), Some(110));
-
+    assert!(
+        f.reader
+            .history(APP, "/proc/cpuinfo", 0)
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(f.tracer.counters.unresolved, 1);
     flush_records(&mut f.tracer, &mut permissions, &net, None, true, || 120).await;
-    assert_eq!(f.tracer.writer.meta("last_flush").unwrap(), Some(110));
-    assert_eq!(f.reader.history(APP, "/proc/cpuinfo", 0).unwrap()[0].ok, 1);
+    assert_eq!(f.tracer.counters.unresolved, 1);
+    assert!(
+        f.reader
+            .history(APP, "/proc/cpuinfo", 0)
+            .unwrap()
+            .is_empty()
+    );
 }

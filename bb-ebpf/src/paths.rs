@@ -83,8 +83,7 @@ fn syscall_enter(ctx: &ProbeContext, op: u32, shape: Shape) -> Result<(), i32> {
             ABI_NATIVE
         },
         op,
-        reported: 0,
-        _pad: 0,
+        call_ns: 0,
     };
     pending::remember(bpf_get_current_pid_tgid(), pending)
 }
@@ -137,7 +136,7 @@ pub fn enter_watch(ctx: ProbeContext) -> u32 {
 /// Have `sys_ret` send the return value of the call this thread is in,
 /// which has just been reported.
 #[inline(always)]
-pub(super) fn expect_result(pid_tgid: u64) -> Result<(), i32> {
+pub(super) fn expect_result(pid_tgid: u64, call_ns: u64) -> Result<(), i32> {
     let pending = Pending {
         path_ptr: 0,
         how_ptr: 0,
@@ -145,8 +144,7 @@ pub(super) fn expect_result(pid_tgid: u64) -> Result<(), i32> {
         flags: 0,
         abi: ABI_NATIVE,
         op: OP_PAIRED,
-        reported: 1,
-        _pad: 0,
+        call_ns,
     };
     pending::remember(pid_tgid, pending)
 }
@@ -177,8 +175,9 @@ fn exec_enter(ctx: &ProbeContext, first: usize) -> Result<(), i32> {
     // caller has only just written these strings, so they are present.
     let mut argc = 0u32;
     let mut ended = false;
+    let hdr = header(EV_EXEC, uid, pid_tgid);
     unsafe {
-        (*ev).hdr = header(EV_EXEC, uid, pid_tgid);
+        (*ev).hdr = hdr;
         (*ev).path_len = match bpf_probe_read_user_str_bytes(path_ptr as *const u8, &mut (*ev).path)
         {
             Ok(s) => s.len() as u32 + 1,
@@ -214,7 +213,7 @@ fn exec_enter(ctx: &ProbeContext, first: usize) -> Result<(), i32> {
         (*ev).argc = argc;
     }
     entry.submit(wakeup_flags());
-    expect_result(pid_tgid)
+    expect_result(pid_tgid, hdr.boot_ns())
 }
 
 /// execve(path, argv, envp)
@@ -251,13 +250,14 @@ fn try_sys_ret(ctx: &RetProbeContext) -> Result<(), i32> {
     let ret = ctx.ret::<i64>() as i32;
 
     // `file_open` already reported the real file; just attach the result.
-    if pending.reported != 0 {
+    if pending.call_ns != 0 {
         let Some(mut entry) = EVENTS.reserve::<ResultEvent>(0) else {
             count_drop();
             return Err(-1);
         };
         entry.write(ResultEvent {
             hdr: header(EV_RESULT, uid, pid_tgid),
+            call: bb_common::CallId::new(pending.call_ns),
             ret,
         });
         entry.submit(wakeup_flags());

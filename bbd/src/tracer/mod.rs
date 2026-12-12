@@ -84,6 +84,20 @@ struct Opened {
     ts: i64,
 }
 
+/// A thread can issue another syscall before a lost result expires.
+struct PendingCall {
+    uid: u32,
+    pid: u32,
+    id: bb_common::CallId,
+    events: Vec<Held>,
+}
+
+impl PendingCall {
+    fn matches(&self, hdr: EventHeader, id: bb_common::CallId) -> bool {
+        (self.uid, self.pid, self.id) == (hdr.uid, hdr.pid, id)
+    }
+}
+
 /// Something an app did, held until its syscall's return value arrives.
 enum Held {
     File(Opened),
@@ -145,7 +159,7 @@ pub(super) struct Tracer {
     pub(super) counters: Counters,
     pub(super) user_activity: u64,
     /// Keyed by thread id.
-    awaiting_result: HashMap<u32, Vec<Held>>,
+    awaiting_result: HashMap<u32, PendingCall>,
     /// (pid, isolated uid) -> the app it was attributed to, and when last seen.
     isolated_owners: HashMap<(u32, u32), (u32, Instant)>,
     verbose: bool,
@@ -252,15 +266,30 @@ impl Tracer {
         }
     }
 
-    fn hold_result(&mut self, tid: u32, event: Held) {
-        if self.awaiting_result.len() < 1024 || self.awaiting_result.contains_key(&tid) {
-            let waiting = self.awaiting_result.entry(tid).or_default();
-            if waiting.len() < 16 {
-                waiting.push(event);
+    fn hold_result(&mut self, hdr: EventHeader, id: bb_common::CallId, event: Held) {
+        if self
+            .awaiting_result
+            .get(&hdr.tid)
+            .is_some_and(|call| !call.matches(hdr, id))
+        {
+            self.discard_call(hdr.tid);
+        }
+        if self.awaiting_result.len() < 1024 || self.awaiting_result.contains_key(&hdr.tid) {
+            let waiting = self
+                .awaiting_result
+                .entry(hdr.tid)
+                .or_insert_with(|| PendingCall {
+                    uid: hdr.uid,
+                    pid: hdr.pid,
+                    id,
+                    events: Vec::new(),
+                });
+            if waiting.events.len() < 16 {
+                waiting.events.push(event);
                 return;
             }
         }
-        self.counters.unresolved += 1;
+        self.discard_event(event);
     }
 
     fn on_event(&mut self, bytes: &[u8], clock: &EventClock) {
@@ -274,7 +303,7 @@ impl Tracer {
         let ts = clock.unix_secs(hdr.boot_ns());
         match hdr.kind {
             EV_FILE => self.on_file(bytes, hdr, ts),
-            EV_RESULT => self.on_result(bytes, hdr.tid),
+            EV_RESULT => self.on_result(bytes),
             EV_PATH => self.on_path(bytes, hdr, ts),
             EV_EXEC => self.on_exec(bytes, hdr, ts),
             EV_PROCESS => self.on_process(bytes, hdr, ts),

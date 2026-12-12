@@ -68,13 +68,10 @@ fn process_enter(ctx: &ProbeContext, how: u32, pid_arg: usize) -> Result<(), i32
         count_drop();
         return Err(-1);
     };
-    entry.write(ProcessEvent {
-        hdr: header(EV_PROCESS, uid, pid_tgid),
-        how,
-        target,
-    });
+    let hdr = header(EV_PROCESS, uid, pid_tgid);
+    entry.write(ProcessEvent { hdr, how, target });
     entry.submit(wakeup_flags());
-    expect_result(pid_tgid)
+    expect_result(pid_tgid, hdr.boot_ns())
 }
 
 /// ptrace(request, pid, addr, data)

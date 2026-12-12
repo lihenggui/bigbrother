@@ -149,7 +149,7 @@ fn truncated_file_paths_are_unresolved() {
         magic: PROC_SUPER_MAGIC,
         dev: 0,
         mode: libc::S_IFREG | 0o444,
-        in_syscall: 0,
+        call: bb_common::CallId::new(0),
         truncated: 1,
         data_len: components.len() as u32,
     };
@@ -184,7 +184,11 @@ fn exec_arguments_are_recorded_with_the_syscall_result() {
     fixture.event(&event);
     assert_eq!(fixture.tracer.counters.kept, 0);
     fixture.event(&ResultEvent {
-        hdr: header(EV_RESULT),
+        hdr: EventHeader {
+            kind: EV_RESULT,
+            ..event.hdr
+        },
+        call: bb_common::CallId::new(event.hdr.boot_ns()),
         ret: 0,
     });
 
@@ -197,6 +201,63 @@ fn exec_arguments_are_recorded_with_the_syscall_result() {
         (MODE_EXEC, 1, 0, FIXTURE_TS)
     );
     assert_eq!(fixture.tracer.counters.seen, 1);
+}
+
+fn pending_command(f: &mut Fixture, tid: u32) {
+    let hdr = EventHeader {
+        tid,
+        boot_ns_low: 1,
+        ..header(EV_EXEC)
+    };
+    let subject = "exec:su";
+    assert_eq!(
+        f.tracer
+            .searches
+            .outcome(hdr.pid, APP_UID, 0, subject, 100, Some(-libc::ENOENT)),
+        None
+    );
+    f.tracer.hold_result(
+        hdr,
+        bb_common::CallId::new(hdr.boot_ns()),
+        Held::Command {
+            pid: hdr.pid,
+            uid: APP_UID,
+            origin: 0,
+            subject: subject.into(),
+            ts: 101,
+        },
+    );
+}
+
+#[test]
+fn an_unanswered_exec_does_not_turn_a_path_search_into_a_denial() {
+    let mut f = Fixture::new("pending-command");
+    pending_command(&mut f, 123);
+    f.tracer.expire(100);
+    assert!(f.rows(Category::Command).is_empty());
+    f.tracer.expire(101);
+    assert!(f.rows(Category::Command).is_empty());
+    assert_eq!(f.tracer.counters.unresolved, 1);
+}
+
+#[test]
+fn a_full_call_table_cancels_an_incomplete_path_search() {
+    let mut f = Fixture::new("overflow-command");
+    for tid in 1..=1024 {
+        f.tracer.awaiting_result.insert(
+            tid,
+            PendingCall {
+                uid: APP_UID,
+                pid: tid,
+                id: bb_common::CallId::new(1),
+                events: Vec::new(),
+            },
+        );
+    }
+    pending_command(&mut f, 1025);
+    assert_eq!(f.tracer.counters.unresolved, 1);
+    f.tracer.expire(i64::MAX);
+    assert!(f.rows(Category::Command).is_empty());
 }
 
 #[test]
@@ -223,7 +284,11 @@ fn process_events_ignore_the_callers_own_uid() {
     };
     fixture.event(&event);
     fixture.event(&ResultEvent {
-        hdr: header(EV_RESULT),
+        hdr: EventHeader {
+            kind: EV_RESULT,
+            ..event.hdr
+        },
+        call: bb_common::CallId::new(event.hdr.boot_ns()),
         ret: -libc::EPERM,
     });
 

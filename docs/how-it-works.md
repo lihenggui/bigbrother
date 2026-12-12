@@ -19,6 +19,10 @@ app      reads the daemon's JSON output as root
   resolution. The recorded path is rebuilt from the dentry chain, so `..`,
   symlinks and `/proc/self/root` do not hide a file. Shared storage is
   identified by filesystem type (FUSE), not by path prefix.
+- A syscall's reports carry the boot timestamp of its first report. The
+  recorder matches returns by app, process, thread and this timestamp. A
+  missing return (including an exec that changes thread ID) counts as
+  unresolved and contributes neither a success nor a denial.
 - The probes on security hooks attach to SELinux's hook functions, which
   the kernel calls through its table of security modules. The
   `security_*` functions that call them can be inlined into their callers,
