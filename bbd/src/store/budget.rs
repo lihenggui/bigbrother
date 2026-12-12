@@ -23,6 +23,8 @@ use std::{io::ErrorKind, path::Path, time::Duration};
 
 use rusqlite::{Connection, OptionalExtension as _, Transaction, TransactionBehavior, params};
 
+use crate::clock::{DAY, HOUR};
+
 /// Maximum telemetry footprint before FIFO eviction reclaims older records.
 pub(super) const DB_BYTES: u64 = 256 * 1024 * 1024;
 /// Target telemetry footprint after eviction, leaving hysteresis headroom.
@@ -36,8 +38,6 @@ pub(super) const INSTALLER_SCRATCH_MARGIN: u64 = 32 * 1024 * 1024;
 const BATCH_HEADROOM: u64 = 8 * 1024 * 1024;
 const DEFAULT_BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 const CHECKPOINT_BUSY_TIMEOUT: Duration = Duration::from_millis(100);
-const SECS_PER_DAY: i64 = 86_400;
-const SECS_PER_HOUR: i64 = 3600;
 const INCREMENTAL_VACUUM_PAGES: u32 = 4096;
 const EVICT_BATCH_ROWS: i64 = 5_000;
 const FLUSH_EVICT_STEPS: usize = 4;
@@ -332,7 +332,7 @@ pub(super) fn prune_expired(
     if checkpoint_truncate(conn).is_blocked() {
         return Ok(0);
     }
-    let cutoff = now.saturating_sub(i64::from(retention_days) * SECS_PER_DAY);
+    let cutoff = now.saturating_sub(i64::from(retention_days) * DAY);
     let mut total_access = 0usize;
     let mut total_removed = 0usize;
     let mut blocked = false;
@@ -409,7 +409,7 @@ fn prune_expired_step(conn: &Connection, cutoff: i64) -> anyhow::Result<(usize, 
              ORDER BY hour, uid, host, addr, port
              LIMIT ?2
          )",
-        params![cutoff.div_euclid(SECS_PER_HOUR), EVICT_BATCH_ROWS],
+        params![cutoff.div_euclid(HOUR), EVICT_BATCH_ROWS],
     )?;
     let access_removed = tx.execute(
         "DELETE FROM access
@@ -636,7 +636,7 @@ pub(super) fn evict_one_batch(conn: &Connection, now: i64) -> anyhow::Result<(us
     // (comparing against `now`, not `max(ts)`, so a future clock outlier cannot
     // cause recent valid events to be wiped). Deleting `event` rows alone does
     // not orphan paths still referenced by `access`.
-    let recent_floor = now.saturating_sub(SECS_PER_HOUR);
+    let recent_floor = now.saturating_sub(HOUR);
     if let Some(min_event_ts) = min_i64(conn, "SELECT min(ts) FROM event")?
         && min_event_ts < recent_floor
     {

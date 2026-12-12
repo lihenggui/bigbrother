@@ -28,6 +28,7 @@ use anyhow::Context as _;
 use serde_json::{Value, json};
 
 use crate::{
+    clock::{DAY, HOUR},
     packages::user_of,
     sandbox::{
         items::Settings,
@@ -297,8 +298,6 @@ impl Query<'_> {
     }
 }
 
-const HOUR: i64 = 3600;
-const DAY: i64 = 24 * HOUR;
 const MOST_BUCKETS: usize = 1000;
 const LONGEST_DAY: i64 = 2 * DAY;
 
