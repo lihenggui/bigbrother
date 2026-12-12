@@ -36,7 +36,7 @@ pub const FREE_RESERVE: u64 = 64 * 1024 * 1024;
 pub(super) const INSTALLER_SCRATCH_MARGIN: u64 = 32 * 1024 * 1024;
 
 const BATCH_HEADROOM: u64 = 8 * 1024 * 1024;
-const DEFAULT_BUSY_TIMEOUT: Duration = Duration::from_secs(5);
+pub(super) const DEFAULT_BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 const CHECKPOINT_BUSY_TIMEOUT: Duration = Duration::from_millis(100);
 const INCREMENTAL_VACUUM_PAGES: u32 = 4096;
 const EVICT_BATCH_ROWS: i64 = 5_000;
@@ -103,7 +103,7 @@ impl Budget {
         BATCH_HEADROOM.min(self.budget_bytes / 4)
     }
 
-    fn needs_reclaim(self, conn: &Connection, path: &Path) -> anyhow::Result<bool> {
+    pub(super) fn needs_reclaim(self, conn: &Connection, path: &Path) -> anyhow::Result<bool> {
         let stats = page_stats(conn)?;
         let wal = wal_bytes(path);
         let headroom = self.headroom();

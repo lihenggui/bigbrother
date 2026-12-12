@@ -455,6 +455,11 @@ impl Tracer {
             );
         }
         self.writer.record(uid, pkg, cat, path, mode, ok, ts, items);
+        if self.writer.flush_access_if_needed().is_err() {
+            self.write_errors.log(format_args!(
+                "bbd: early access write failed, retaining batch"
+            ));
+        }
     }
 }
 

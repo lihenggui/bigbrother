@@ -121,8 +121,9 @@ top.
 
 The daemon runs on every device all the time; its cost is the product's cost.
 
-- No busy loops and no timers shorter than needed. It writes every 30 seconds,
-  and only when there is something to write; it holds no wakelock.
+- No busy loops and no timers shorter than needed. It normally writes every 30 seconds
+  when data is pending. An access burst may trigger an early write without
+  waking the device or moving the timer. It holds no wakelock.
 - Permission usage is read at startup, on a query and at shutdown. Scheduled
   flushes read it after a callback or when user-app activity warrants a
   fallback read. The helper's guard timer is armed only while it holds
