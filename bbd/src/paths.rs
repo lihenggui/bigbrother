@@ -106,15 +106,37 @@ pub fn canonicalize(absolute: &str, user: u32) -> Option<String> {
 /// component below the volume root: `DCIM` for
 /// `/storage/emulated/0/DCIM/Camera/a.jpg`. `None` for the volume root itself.
 pub fn top_level_folder(canonical: &str) -> Option<&str> {
+    below_volume(canonical)?.next()
+}
+
+/// The components of a canonical shared-storage path below its volume
+/// root, which is `/storage/emulated/<user>` or `/storage/<volume-id>`.
+/// `None` for a path that is not on shared storage.
+fn below_volume(canonical: &str) -> Option<impl Iterator<Item = &str>> {
     let mut parts = canonical.split('/').filter(|c| !c.is_empty());
     if parts.next() != Some("storage") {
         return None;
     }
-    // Volume root is /storage/emulated/<user> or /storage/<volume-id>.
     if parts.next()? == "emulated" {
         parts.next()?;
     }
-    parts.next()
+    Some(parts)
+}
+
+/// True for the folders every volume has: its root, `Android` and the
+/// folders the app-specific directories are in. Apps look at them to find
+/// their own storage or the free space, which says nothing about the
+/// user's files.
+pub fn is_fixed_dir(canonical: &str) -> bool {
+    let Some(mut parts) = below_volume(canonical) else {
+        return false;
+    };
+    matches!(
+        (parts.next(), parts.next(), parts.next()),
+        (None, ..)
+            | (Some("Android"), None, _)
+            | (Some("Android"), Some("data" | "obb" | "media"), None)
+    )
 }
 
 /// True when a canonical path is inside the app-specific directory of one of
@@ -123,14 +145,9 @@ pub fn top_level_folder(canonical: &str) -> Option<&str> {
 ///
 /// App-specific directories are `<volume>/Android/{data,obb,media}/<package>`.
 pub fn is_own_dir(canonical: &str, packages: &[String]) -> bool {
-    let mut parts = canonical.split('/').filter(|c| !c.is_empty());
-    if parts.next() != Some("storage") {
+    let Some(mut parts) = below_volume(canonical) else {
         return false;
-    }
-    // Volume root is /storage/emulated/<user> or /storage/<volume-id>.
-    if parts.next() == Some("emulated") {
-        parts.next();
-    }
+    };
     if parts.next() != Some("Android") {
         return false;
     }
@@ -259,6 +276,31 @@ mod tests {
             "/storage/emulated/0/Download/Android/data/com.x/a",
         ] {
             assert!(!is_own_dir(foreign, &pkgs), "{foreign}");
+        }
+    }
+
+    #[test]
+    fn fixed_dirs_are_a_volumes_root_and_the_parents_of_app_dirs() {
+        for fixed in [
+            "/storage/emulated/0",
+            "/storage/emulated/999",
+            "/storage/1A2B-3C4D",
+            "/storage/emulated/0/Android",
+            "/storage/emulated/0/Android/data",
+            "/storage/emulated/0/Android/obb",
+            "/storage/1A2B-3C4D/Android/media",
+        ] {
+            assert!(is_fixed_dir(fixed), "{fixed}");
+        }
+        for other in [
+            "/storage/emulated",
+            "/storage/emulated/0/DCIM",
+            "/storage/emulated/0/Android/data/com.x",
+            "/storage/emulated/0/Android/other",
+            "/storage/emulated/0/Download/Android",
+            "/data/data/com.x",
+        ] {
+            assert!(!is_fixed_dir(other), "{other}");
         }
     }
 }

@@ -367,6 +367,12 @@ impl Tracer {
                 self.explain(source);
                 return;
             }
+            // Nearly every app looks at these, and so does the system on an
+            // app's behalf, even as apps that never run.
+            Some(path) if opened.mode == MODE_PROBE && paths::is_fixed_dir(&path) => {
+                self.explain(source);
+                return;
+            }
             Some(path) => (Category::Storage, path),
             // A process reading its own /proc entries is the one that
             // opened them, so the comparison is with its own uid, which for

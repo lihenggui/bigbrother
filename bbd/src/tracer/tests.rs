@@ -16,7 +16,7 @@ use std::{fs, net::UdpSocket, path::PathBuf};
 
 use bb_common::{
     ABI_NATIVE, AF_INET, BINDER_ARGS_CAP, BinderEvent, ConnectEvent, EXEC_ARG_CAP, EXEC_ARGS,
-    EXEC_PATH_CAP, EventData, ExecEvent, FileEvent, OP_OPEN, PATH_CAP, PROC_SUPER_MAGIC,
+    EXEC_PATH_CAP, EventData, ExecEvent, FileEvent, OP_OPEN, OP_PROBE, PATH_CAP, PROC_SUPER_MAGIC,
     PROCESS_READ, PathEvent, ProcessEvent, ResultEvent, TrafficEvent,
 };
 
@@ -137,6 +137,48 @@ fn complete_path_events_are_recorded_and_other_bytes_are_ignored() {
         (1, 0, MODE_READ, FIXTURE_TS)
     );
     assert_eq!(fixture.tracer.counters.seen, 1);
+}
+
+fn path_event(op: u32, path: &str) -> PathEvent {
+    let mut event = PathEvent {
+        hdr: header(EV_PATH),
+        op,
+        ret: 0,
+        dfd: libc::AT_FDCWD,
+        flags: libc::O_RDONLY as u32,
+        abi: ABI_NATIVE,
+        path_len: path.len() as u32 + 1,
+        path: [0; PATH_CAP],
+    };
+    event.path[..path.len()].copy_from_slice(path.as_bytes());
+    event
+}
+
+#[test]
+fn looking_at_a_folder_every_volume_has_is_not_recorded() {
+    let mut fixture = Fixture::new("fixed-dirs");
+    for path in [
+        "/sdcard",
+        "/storage/emulated/0/Android/data",
+        "/storage/emulated/999",
+    ] {
+        fixture.event(&path_event(OP_PROBE, path));
+    }
+    fixture.event(&path_event(OP_PROBE, "/sdcard/DCIM"));
+    fixture.event(&path_event(OP_OPEN, "/sdcard"));
+    let mut rows: Vec<_> = fixture
+        .rows(Category::Storage)
+        .into_iter()
+        .map(|row| (row.path, row.mode))
+        .collect();
+    rows.sort();
+    assert_eq!(
+        rows,
+        [
+            ("/storage/emulated/0".to_string(), MODE_READ),
+            ("/storage/emulated/0/DCIM".to_string(), MODE_PROBE),
+        ]
+    );
 }
 
 #[test]

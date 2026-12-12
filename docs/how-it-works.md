@@ -18,7 +18,10 @@ app      reads the daemon's JSON output as root
 - Opens are observed at the `file_open` security hook, after path
   resolution. The recorded path is rebuilt from the dentry chain, so `..`,
   symlinks and `/proc/self/root` do not hide a file. Shared storage is
-  identified by filesystem type (FUSE), not by path prefix.
+  identified by filesystem type (FUSE), not by path prefix. An app's own
+  `Android/data`, `obb` and `media` folders are not recorded, nor is
+  looking at a folder every volume has (its root, `Android` and the
+  folders above the app-specific ones).
 - A syscall's reports carry the boot timestamp of its first report. The
   recorder matches returns by app, process, thread and this timestamp. A
   missing return (including an exec that changes thread ID) counts as
