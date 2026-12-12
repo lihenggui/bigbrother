@@ -38,7 +38,7 @@ fn files_queries_search_the_uid_and_timestamp_index() {
     let conn = reader.connection();
     for since in [0, 90] {
         for uids in [&[10100][..], &[10100, 10200]] {
-            let (sql, uids) = files_query(conn, uids, since).unwrap();
+            let (sql, uids) = files_query(conn, uids, since, false).unwrap();
             let mut plan = conn.prepare(&format!("EXPLAIN QUERY PLAN {sql}")).unwrap();
             let params = [
                 Value::from(since),
@@ -316,6 +316,22 @@ fn record_timeline_window(w: &mut Writer, t: i64) {
     w.flush(&Counters::default(), t + 3700).unwrap();
 }
 
+fn assert_second_matching_app(reader: &Reader, since: i64) {
+    let page = files(
+        reader,
+        &[10100, 10200],
+        &[Category::Storage],
+        Some("/storage/emulated/0/DCIM"),
+        Some("IMG"),
+        since,
+        1,
+        1,
+    )
+    .unwrap();
+    assert_eq!(page.len(), 1);
+    assert_eq!(page[0].uid, 10200);
+}
+
 #[test]
 fn files_are_filtered_by_text_category_and_app() {
     let dir = std::env::temp_dir().join(format!("bbd-contains-{}", std::process::id()));
@@ -346,6 +362,8 @@ fn files_are_filtered_by_text_category_and_app() {
     assert_eq!(uids, vec![10100, 10200]);
     let absent = files(&r, &[], &[], None, Some("nothing"), 0, 10, 0).unwrap();
     assert!(absent.is_empty());
+    assert_second_matching_app(&r, 0);
+    assert_second_matching_app(&r, t - 1);
 
     // Several categories at once, as the search asks for files and the
     // media library together.
@@ -429,6 +447,52 @@ fn timeline_picks_package_deterministically_regardless_of_path_id_order() {
     let tl = timeline(&r, 0, t + 3600, 10).unwrap();
     assert_eq!(tl.entries.len(), 1);
     assert_eq!(tl.entries[0].pkg, "com.z");
+    drop((r, w));
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn summaries_count_each_path_once_across_modes_and_hours() {
+    let dir = std::env::temp_dir().join(format!("bbd-distinct-path-{}", std::process::id()));
+    let db = dir.join("bb.db");
+    let mut w = Writer::open(&db).unwrap();
+    for (ts, pkg, mode, ok) in [
+        (100, "com.z", MODE_PROBE, true),
+        (3700, "com.a", MODE_READ, false),
+        (7300, "com.a", MODE_READ, true),
+    ] {
+        w.record(
+            10100,
+            pkg,
+            Category::Storage,
+            "/storage/emulated/0/DCIM/a.jpg".into(),
+            mode,
+            ok,
+            ts,
+            0,
+        );
+    }
+    w.record(
+        10100,
+        "com.a",
+        Category::Storage,
+        "/storage/emulated/0/Music/b.mp3".into(),
+        MODE_PROBE,
+        true,
+        7500,
+        0,
+    );
+    w.flush(&Counters::default(), 7500).unwrap();
+    let r = Reader::open(&db).unwrap();
+    let result = apps(&r, 0).unwrap();
+    let row = &result[0];
+    assert_eq!(
+        (row.storage, row.files_read, row.ok, row.fail),
+        (2, 1, 3, 1)
+    );
+    assert_eq!((row.pkg.as_str(), row.last_ts), ("com.z", 7500));
+    assert_eq!(row.folder_count, 1);
+    assert_eq!(row.folders, ["DCIM"]);
     drop((r, w));
     std::fs::remove_dir_all(dir).unwrap();
 }
@@ -550,21 +614,40 @@ fn short_summaries_do_not_scan_older_hours() {
     w.flush(&Counters::default(), 720 * 3600).unwrap();
     let r = Reader::open(&db).unwrap();
     let since = 719 * 3600 + 1;
-    for sql in [
-        app_rows_sql(since),
-        attach_folders_sql(since),
-        attach_topics_sql(since),
-    ] {
-        let mut stmt = r.connection().prepare(&sql).unwrap();
-        let args = [since, i64::from(NOT_FILE_OPEN), i64::from(FILE_OPEN)];
+    let sql = app_rows_sql(since);
+    let mut stmt = r.connection().prepare(&sql).unwrap();
+    let mut rows = stmt
+        .query(params![since, NOT_FILE_OPEN, FILE_OPEN])
+        .unwrap();
+    while rows.next().unwrap().is_some() {}
+    drop(rows);
+    assert_eq!(
+        stmt.get_status(rusqlite::StatementStatus::FullscanStep),
+        0,
+        "{sql}"
+    );
+    drop(stmt);
+
+    // A miss on a single interned path must not walk 720 hourly records.
+    let (sql, uids) = files_query(r.connection(), &[10100, 10200], 0, true).unwrap();
+    let mut stmt = r.connection().prepare(&sql).unwrap();
+    let args = [
+        Value::from(0),
+        Value::Null,
+        Value::Null,
+        Value::from("absent".to_owned()),
+        Value::from(100),
+        Value::from(0),
+    ];
+    {
         let mut rows = stmt
-            .query(params_from_iter(&args[..stmt.parameter_count()]))
+            .query(params_from_iter(args.iter().chain(&uids)))
             .unwrap();
-        while rows.next().unwrap().is_some() {}
-        drop(rows);
-        let scans = stmt.get_status(rusqlite::StatementStatus::FullscanStep);
-        assert_eq!(scans, 0, "{sql}");
+        assert!(rows.next().unwrap().is_none());
     }
+    let steps = stmt.get_status(rusqlite::StatementStatus::VmStep);
+    assert!(steps < 720, "a miss took {steps} SQLite steps");
+    drop(stmt);
     drop((r, w));
     std::fs::remove_dir_all(dir).unwrap();
 }

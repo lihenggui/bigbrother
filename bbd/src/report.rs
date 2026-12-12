@@ -61,7 +61,7 @@ fn most_common_folder(paths: &std::collections::HashSet<String>) -> Option<Strin
         .map(|(folder, _)| folder.to_string())
 }
 
-#[derive(Serialize)]
+#[derive(Default, Serialize)]
 pub struct AppRow {
     pub uid: u32,
     pub pkg: String,
@@ -212,153 +212,107 @@ fn access_window(since: i64) -> &'static str {
          AND (e.ts IS NOT NULL OR a.fail = 0 OR a.ok = 0)) AS access"
 }
 
+/// Count distinct paths once for all categories. Read the path text only
+/// after combining repeated hours and modes of the same path.
+fn app_rows_sql(since: i64) -> String {
+    format!(
+        "SELECT uid, max(pkg), cat,
+                CASE WHEN cat != 'provider' THEN (SELECT path FROM path WHERE id = access.path_id) END,
+                max(ok > 0 AND (mode & ?2) = 0 AND (mode & ?3) != 0),
+                sum(ok), sum(fail), max(last_ts)
+           FROM {} WHERE last_ts >= ?1
+          GROUP BY path_id, uid, cat",
+        access_window(since),
+    )
+}
+
 /// One row per uid, most recently active first.
 pub fn apps(reader: &Reader, since: i64) -> anyhow::Result<Vec<AppRow>> {
     reader.require_split_schema()?;
-    // Keep counts, folders and topics on the same side of a concurrent flush.
-    let snapshot = reader.connection().unchecked_transaction()?;
-    let mut apps = app_rows(reader, since)?;
-    attach_folders(reader, since, &mut apps)?;
-    attach_topics(reader, since, &mut apps)?;
-    snapshot.commit()?;
+    let mut stmt = reader.connection().prepare(&app_rows_sql(since))?;
+    let mut rows = stmt.query(params![since, NOT_FILE_OPEN, FILE_OPEN])?;
+    let mut summaries = HashMap::<u32, AppSummary>::new();
+    while let Some(row) = rows.next()? {
+        let uid: u32 = row.get(0)?;
+        summaries.entry(uid).or_default().add(uid, row)?;
+    }
+    let mut apps: Vec<_> = summaries.into_values().map(AppSummary::finish).collect();
+    apps.sort_unstable_by_key(|app| (std::cmp::Reverse(app.last_ts), app.uid));
     Ok(apps)
 }
 
-fn app_rows_sql(since: i64) -> String {
-    format!(
-        "SELECT uid, max(pkg),
-                    count(DISTINCT CASE WHEN cat = 'storage' THEN path_id END),
-                    count(DISTINCT CASE WHEN cat = 'device' THEN path_id END),
-                    count(DISTINCT CASE WHEN cat = 'system' THEN path_id END),
-                    count(DISTINCT CASE WHEN cat = 'process' THEN path_id END),
-                    count(DISTINCT CASE WHEN cat = 'provider' THEN path_id END),
-                    count(DISTINCT CASE WHEN cat = 'network' THEN path_id END),
-                    count(DISTINCT CASE WHEN cat = 'command' THEN path_id END),
-                    count(DISTINCT CASE WHEN cat = 'personal' THEN path_id END),
-                    count(DISTINCT CASE WHEN cat = 'service' THEN path_id END),
-                    count(DISTINCT CASE WHEN cat = 'permission' THEN path_id END),
-                    count(DISTINCT CASE WHEN cat = 'storage' AND ok > 0 AND (mode & ?2) = 0
-                                             AND (mode & ?3) != 0 THEN path_id END),
-                    sum(ok), sum(fail), max(last_ts)
-             FROM {} WHERE last_ts >= ?1
-             GROUP BY uid ORDER BY max(last_ts) DESC",
-        access_window(since),
-    )
+#[derive(Default)]
+struct AppSummary {
+    app: AppRow,
+    read: HashMap<String, u32>,
+    touched: HashMap<String, u32>,
+    topics: std::collections::BTreeSet<&'static str>,
 }
 
-fn app_rows(reader: &Reader, since: i64) -> anyhow::Result<Vec<AppRow>> {
-    let mut stmt = reader.connection().prepare(&app_rows_sql(since))?;
-    // A read is a successful open of a file: not a directory listing, a
-    // stat-style probe or a watch.
-    let rows = stmt.query_map(params![since, NOT_FILE_OPEN, FILE_OPEN], |r| {
-        Ok(AppRow {
-            uid: r.get(0)?,
-            pkg: r.get(1)?,
-            storage: r.get(2)?,
-            device: r.get(3)?,
-            system: r.get(4)?,
-            process: r.get(5)?,
-            provider: r.get(6)?,
-            network: r.get(7)?,
-            command: r.get(8)?,
-            personal: r.get(9)?,
-            service: r.get(10)?,
-            permission: r.get(11)?,
-            files_read: r.get(12)?,
-            folders: Vec::new(),
-            folder_count: 0,
-            topics: Vec::new(),
-            ok: r.get(13)?,
-            fail: r.get(14)?,
-            last_ts: r.get(15)?,
-        })
-    })?;
-    Ok(rows.collect::<Result<_, _>>()?)
-}
-
-fn attach_folders_sql(since: i64) -> String {
-    format!(
-        "SELECT access.uid, path.path, max(access.ok > 0 AND (access.mode & ?2) = 0 AND (access.mode & ?3) != 0)
-             FROM {}
-             JOIN path ON path.id = access.path_id
-             WHERE access.cat = 'storage' AND access.last_ts >= ?1
-             GROUP BY access.uid, access.path_id",
-        access_window(since),
-    )
-}
-
-fn attach_folders(reader: &Reader, since: i64, apps: &mut [AppRow]) -> anyhow::Result<()> {
-    // Which folders each app's files are in: distinct paths per top-level
-    // folder, counted separately for files it read and for everything.
-    let mut read: HashMap<u32, HashMap<String, u32>> = HashMap::new();
-    let mut touched: HashMap<u32, HashMap<String, u32>> = HashMap::new();
-    let mut stmt = reader.connection().prepare(&attach_folders_sql(since))?;
-    let mut paths = stmt.query(params![since, NOT_FILE_OPEN, FILE_OPEN])?;
-    while let Some(row) = paths.next()? {
-        let (uid, path, was_read): (u32, String, bool) = (row.get(0)?, row.get(1)?, row.get(2)?);
-        let Some(folder) = paths::top_level_folder(&path) else {
-            continue;
-        };
-        *touched
-            .entry(uid)
-            .or_default()
-            .entry(folder.to_string())
-            .or_default() += 1;
-        if was_read {
-            *read
-                .entry(uid)
-                .or_default()
-                .entry(folder.to_string())
-                .or_default() += 1;
+impl AppSummary {
+    fn add(&mut self, uid: u32, row: &rusqlite::Row<'_>) -> rusqlite::Result<()> {
+        let app = &mut self.app;
+        app.uid = uid;
+        let pkg: String = row.get(1)?;
+        if pkg > app.pkg {
+            app.pkg = pkg;
         }
+        app.ok += row.get::<_, i64>(5)?;
+        app.fail += row.get::<_, i64>(6)?;
+        app.last_ts = app.last_ts.max(row.get(7)?);
+        let cat: String = row.get(2)?;
+        let path = row.get::<_, Option<String>>(3)?;
+        match cat.as_str() {
+            "storage" => {
+                app.storage += 1;
+                let opened: bool = row.get(4)?;
+                app.files_read += i64::from(opened);
+                if let Some(folder) = path.as_deref().and_then(paths::top_level_folder) {
+                    *self.touched.entry(folder.to_owned()).or_default() += 1;
+                    if opened {
+                        *self.read.entry(folder.to_owned()).or_default() += 1;
+                    }
+                }
+                return Ok(());
+            }
+            "provider" => {
+                app.provider += 1;
+                return Ok(());
+            }
+            "device" => app.device += 1,
+            "system" => app.system += 1,
+            "process" => app.process += 1,
+            "network" => app.network += 1,
+            "command" => app.command += 1,
+            "personal" => app.personal += 1,
+            "service" => app.service += 1,
+            "permission" => app.permission += 1,
+            _ => {}
+        }
+        if let Some(topic) = path.as_deref().and_then(rules::topic_of) {
+            self.topics.insert(topic);
+        }
+        Ok(())
     }
-    for app in apps {
-        // Name the folders of what was read; for an app that read nothing,
-        // the folders it tried.
-        let Some(folders) = read.remove(&app.uid).or_else(|| touched.remove(&app.uid)) else {
-            continue;
+
+    fn finish(mut self) -> AppRow {
+        // Prefer folders of successful opens, then those merely touched.
+        let folders = if self.read.is_empty() {
+            self.touched
+        } else {
+            self.read
         };
-        app.folder_count = folders.len();
-        let mut ranked: Vec<(String, u32)> = folders.into_iter().collect();
-        // Most-touched first; ties alphabetically so the output is stable.
-        ranked.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
-        app.folders = ranked
+        self.app.folder_count = folders.len();
+        let mut ranked: Vec<_> = folders.into_iter().collect();
+        ranked.sort_unstable_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        self.app.folders = ranked
             .into_iter()
             .take(TOP_FOLDERS)
             .map(|(name, _)| name)
             .collect();
+        self.app.topics = self.topics.into_iter().collect();
+        self.app
     }
-
-    Ok(())
-}
-
-fn attach_topics_sql(since: i64) -> String {
-    format!(
-        "SELECT DISTINCT access.uid, path.path
-             FROM {}
-             JOIN path ON path.id = access.path_id
-             WHERE access.cat NOT IN ('storage', 'provider') AND access.last_ts >= ?1",
-        access_window(since),
-    )
-}
-
-fn attach_topics(reader: &Reader, since: i64, apps: &mut [AppRow]) -> anyhow::Result<()> {
-    // What kinds of information each app went after, besides user files.
-    let mut topics: HashMap<u32, std::collections::BTreeSet<&'static str>> = HashMap::new();
-    let mut stmt = reader.connection().prepare(&attach_topics_sql(since))?;
-    let mut paths = stmt.query(params![since])?;
-    while let Some(row) = paths.next()? {
-        let (uid, path): (u32, String) = (row.get(0)?, row.get(1)?);
-        if let Some(topic) = rules::topic_of(&path) {
-            topics.entry(uid).or_default().insert(topic);
-        }
-    }
-    for app in apps {
-        if let Some(found) = topics.remove(&app.uid) {
-            app.topics = found.into_iter().collect();
-        }
-    }
-    Ok(())
 }
 
 /// Paths, aggregated across hours, most recent first. `uids` and `cats`
@@ -377,7 +331,7 @@ pub fn files(
 ) -> anyhow::Result<Vec<FileRow>> {
     reader.require_split_schema()?;
     let conn = reader.connection();
-    let (sql, uid_params) = files_query(conn, uids, since)?;
+    let (sql, uid_params) = files_query(conn, uids, since, contains.is_some())?;
     let mut stmt = conn.prepare(&sql)?;
     let cats = any_of(cats.iter().map(|c| c.as_str().to_string()));
     let filters: [&dyn ToSql; 6] = [&since, &prefix, &cats, &contains, &limit, &offset];
@@ -411,6 +365,7 @@ fn files_query(
     conn: &Connection,
     uids: &[u32],
     since: i64,
+    search: bool,
 ) -> anyhow::Result<(String, Vec<Value>)> {
     let uid_slots = conn
         .limit(Limit::SQLITE_LIMIT_VARIABLE_NUMBER)?
@@ -434,20 +389,40 @@ fn files_query(
             vec![Value::from(serde_json::to_string(uids)?)],
         ),
     };
+    // Global searches compare each interned path once. Use a zero limit
+    // for a miss: an EXISTS predicate alone still visits the access index.
+    // Narrow windows and individual apps start with their indexed rows.
+    let (matches, path, join, text, limit) = if search && since <= 0 && uids.len() != 1 {
+        (
+            "WITH matches AS MATERIALIZED (
+                SELECT id FROM path WHERE instr(lower(path), lower(?4)) > 0
+                  AND (?2 IS NULL OR substr(path, 1, length(?2)) = ?2))",
+            "(SELECT path FROM path WHERE id = access.path_id)",
+            "",
+            "AND access.path_id IN (SELECT id FROM matches)",
+            "CASE WHEN EXISTS (SELECT 1 FROM matches) THEN ?5 ELSE 0 END",
+        )
+    } else {
+        (
+            "",
+            "path.path",
+            "JOIN path ON path.id = access.path_id",
+            "AND (?2 IS NULL OR substr(path.path, 1, length(?2)) = ?2)
+             AND (?4 IS NULL OR instr(lower(path.path), lower(?4)) > 0)",
+            "?5",
+        )
+    };
     let sql = format!(
-        "SELECT access.uid, max(access.pkg), access.cat, path.path, access.mode,
+        "{matches} SELECT access.uid, max(access.pkg), access.cat, {path} AS name, access.mode,
                 sum(access.ok), sum(access.fail), min(access.first_ts), max(access.last_ts),
                 max(access.items)
-             FROM {}
-             JOIN path ON path.id = access.path_id
+             FROM {} {join}
              WHERE access.last_ts >= ?1
-               AND (?2 IS NULL OR substr(path.path, 1, length(?2)) = ?2)
                AND (?3 IS NULL OR instr(?3, ',' || access.cat || ',') > 0)
-               AND (?4 IS NULL OR instr(lower(path.path), lower(?4)) > 0)
-               {filter}
+               {text} {filter}
              GROUP BY access.uid, access.path_id, access.mode
-             ORDER BY max(access.last_ts) DESC, path.path, access.uid, access.mode
-             LIMIT ?5 OFFSET ?6",
+             ORDER BY max(access.last_ts) DESC, name, access.uid, access.mode
+             LIMIT {limit} OFFSET ?6",
         access_window(since),
     );
     Ok((sql, params))
