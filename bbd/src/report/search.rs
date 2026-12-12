@@ -256,7 +256,7 @@ mod tests {
                 &sql,
                 params_from_iter(args.iter().chain(&page).chain(&uids)),
             );
-            assert!(plan.contains("SCAN access"), "{plan}");
+            assert!(plan.lines().any(|step| step == "SCAN access"), "{plan}");
         }
         let plan = explain(conn, HOURS, params![720, 745]);
         assert!(plan.contains("PRIMARY KEY (hour>?)"), "{plan}");

@@ -462,7 +462,8 @@ fn files_query(
     global: bool,
 ) -> anyhow::Result<(String, Vec<Value>)> {
     // A broad search that could not fill its page from recent rows should
-    // scan the table once instead of fetching it through a secondary index.
+    // scan the table once. Disqualify the secondary indexes in GROUP BY
+    // as well as WHERE or SQLite still walks access_uid_last for ordering.
     let scan = global && search::wide(uids);
     let uid = if scan { "+access.uid" } else { "access.uid" };
     let last = if scan {
@@ -500,7 +501,7 @@ fn files_query(
              WHERE {last} >= ?1
                AND (?3 IS NULL OR instr(?3, ',' || access.cat || ',') > 0)
                {text} {filter}
-             GROUP BY access.uid, access.path_id, access.mode
+             GROUP BY {uid}, access.path_id, access.mode
              ORDER BY max(access.last_ts) DESC, name, access.uid, access.mode
              LIMIT {limit} OFFSET ?6",
         access_window(since),
