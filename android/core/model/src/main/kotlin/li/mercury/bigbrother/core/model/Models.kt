@@ -203,7 +203,35 @@ data class Access(
      * the like) rather than by the app itself.
      */
     val fromIsolated: Boolean = false,
+    /** When the system allowed it. */
+    val allowedOn: Occasions = Occasions.NONE,
+    /** When the system refused it. */
+    val deniedOn: Occasions = Occasions.NONE,
 )
+
+/**
+ * On which days and in which hours something happened: bit `i` of [days]
+ * stands for the `i`-th 24 hours counted back from when the records were
+ * read, bit `i` of [hours] for the `i`-th hour, and the highest bit of each
+ * for everything older. How often an app does something is told by these,
+ * not by how many calls it took, which depends on how the app is written.
+ */
+data class Occasions(val days: Long, val hours: Long) {
+    /** Both together, an occasion of either counted once. */
+    operator fun plus(other: Occasions) = Occasions(days or other.days, hours or other.hours)
+
+    /** How many of the last [count] days it happened on. */
+    fun daysIn(count: Int): Int = (days and lowBits(count)).countOneBits()
+
+    /** How many of the last [count] hours it happened in. */
+    fun hoursIn(count: Int): Int = (hours and lowBits(count)).countOneBits()
+
+    companion object {
+        val NONE = Occasions(0, 0)
+
+        private fun lowBits(count: Int): Long = if (count >= Long.SIZE_BITS) -1L else (1L shl count) - 1
+    }
+}
 
 /**
  * One entry in a path's history: an access, or several within the same

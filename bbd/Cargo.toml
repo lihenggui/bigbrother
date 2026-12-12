@@ -12,7 +12,7 @@ anyhow = { workspace = true, default-features = true }
 aya = { workspace = true }
 libc = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt", "net", "process", "signal", "sync", "time"] }
-rusqlite = { version = "0.43.0", features = ["bundled", "limits"] }
+rusqlite = { version = "0.43.0", features = ["bundled", "functions", "limits"] }
 socket2 = "0.6.5"
 clap = { version = "4.6.8", default-features = false, features = ["std", "derive", "env", "help", "usage", "error-context"] }
 serde = { version = "1.0.229", features = ["derive"] }

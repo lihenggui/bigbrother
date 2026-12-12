@@ -32,6 +32,7 @@ import li.mercury.bigbrother.core.data.bbd.BbdTimelinePage
 import li.mercury.bigbrother.core.data.bbd.TestBbdDataSource
 import li.mercury.bigbrother.core.model.Action
 import li.mercury.bigbrother.core.model.Category
+import li.mercury.bigbrother.core.model.Occasions
 import li.mercury.bigbrother.core.model.ScreenSession
 import li.mercury.bigbrother.core.model.ScreenSessionKind
 import li.mercury.bigbrother.core.model.SensorSession
@@ -231,7 +232,18 @@ class RootAccessRepositoryTest {
         )
     }
 
-    private val access = BbdAccess(Category.STORAGE, PATH, 1, items = 0, allowed = 3, denied = 0, lastSeen = 1, topic = null)
+    private val access = BbdAccess(
+        Category.STORAGE,
+        PATH,
+        1,
+        items = 0,
+        allowed = 3,
+        denied = 0,
+        lastSeen = 1,
+        topic = null,
+        allowedOn = Occasions.NONE,
+        deniedOn = Occasions.NONE,
+    )
 
     private companion object {
         const val UID = 10234

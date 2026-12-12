@@ -23,6 +23,7 @@ use rusqlite::{
 use serde::Serialize;
 
 use crate::{
+    clock::{self, DAY, HOUR},
     paths,
     record::{Category, MODE_DIR, MODE_PROBE, MODE_READ, MODE_WATCH, MODE_WRITE, Mode},
     rules,
@@ -111,6 +112,15 @@ pub struct FileRow {
     /// provider URIs.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub topic: Option<&'static str>,
+    /// When it succeeded and when it failed: bit `i` stands for the `i`-th
+    /// hour, or 24 hours, counted back from the current hour, which is the
+    /// 0th, and the last bit for everything older. How often something
+    /// happens is told by these, not by the number of calls, which depends
+    /// on how the app is written.
+    pub ok_days: i64,
+    pub fail_days: i64,
+    pub ok_hours: i64,
+    pub fail_hours: i64,
 }
 
 /// One app's activity of one kind within one hour: what the timeline lists.
@@ -421,7 +431,29 @@ fn file_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<FileRow> {
         first_ts: r.get(7)?,
         last_ts: r.get(8)?,
         items: r.get(9)?,
+        ok_days: r.get(10)?,
+        fail_days: r.get(11)?,
+        ok_hours: r.get(12)?,
+        fail_hours: r.get(13)?,
     })
+}
+
+/// The columns of a [`FileRow`] after `items`, aggregated over `access`:
+/// on which days and in which hours it succeeded and failed. Counted by
+/// the hour a record is stored in, so that the records of one hour fall on
+/// one bit, as they do on the timeline.
+fn occasion_columns() -> String {
+    let hour = clock::now() / HOUR;
+    let occasions = |outcome: &str, hours: i64| {
+        format!("bits(CASE WHEN access.{outcome} > 0 THEN ({hour} - access.hour) / {hours} END)")
+    };
+    [
+        occasions("ok", DAY / HOUR),
+        occasions("fail", DAY / HOUR),
+        occasions("ok", 1),
+        occasions("fail", 1),
+    ]
+    .join(", ")
 }
 
 fn uid_filter(
@@ -472,6 +504,7 @@ fn files_query(
         "access.last_ts"
     };
     let (filter, params) = uid_filter(conn, uids, 6, uid)?;
+    let occasions = occasion_columns();
     // Global searches compare each interned path once. Use a zero limit
     // for a miss: an EXISTS predicate alone still visits the access index.
     // Narrow windows and individual apps start with their indexed rows.
@@ -496,7 +529,7 @@ fn files_query(
     let sql = format!(
         "{matches} SELECT access.uid, max(access.pkg), access.cat, {path} AS name, access.mode,
                 sum(access.ok), sum(access.fail), min(access.first_ts), max(access.last_ts),
-                max(access.items)
+                max(access.items), {occasions}
              FROM {} {join}
              WHERE {last} >= ?1
                AND (?3 IS NULL OR instr(?3, ',' || access.cat || ',') > 0)

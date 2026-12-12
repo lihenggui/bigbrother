@@ -26,6 +26,7 @@ import li.mercury.bigbrother.core.data.root.CommandResult
 import li.mercury.bigbrother.core.data.root.ModulePaths.BBD
 import li.mercury.bigbrother.core.data.root.ModulePaths.LOCATE
 import li.mercury.bigbrother.core.model.Category
+import li.mercury.bigbrother.core.model.Occasions
 import li.mercury.bigbrother.core.model.RecordingPause
 import li.mercury.bigbrother.core.model.ScreenSessionKind
 import li.mercury.bigbrother.core.model.TimeRange
@@ -51,7 +52,10 @@ class BbdAccessTest {
         // The shell fake can answer immediately, so the dispatch comes from the data source.
         assertFalse(read.isCompleted)
         assertEquals(emptyList(), shell.lines)
-        assertEquals("/storage/emulated/0/Download/file.txt", read.await().single().path)
+        val access = read.await().single()
+        assertEquals("/storage/emulated/0/Download/file.txt", access.path)
+        assertEquals(Occasions(days = 5, hours = 1), access.allowedOn)
+        assertEquals(Occasions.NONE, access.deniedOn)
         assertContains(shell.lines.single(), "bbd files --uid 10234 --limit 100 --offset 5 --cat storage --hours 1;")
         assertEquals("bbd files", shell.labels.single())
     }

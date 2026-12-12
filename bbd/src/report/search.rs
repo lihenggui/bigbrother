@@ -20,7 +20,7 @@ use rusqlite::{Connection, ToSql, params, params_from_iter, types::Value};
 
 use crate::record::Mode;
 
-use super::{FileRow, file_row, uid_filter};
+use super::{FileRow, file_row, occasion_columns, uid_filter};
 
 // For small UID lists, grouping the matching rows from access_uid_last
 // is cheaper than seeking each page key in every hour. No UIDs means all.
@@ -83,21 +83,26 @@ SELECT hour FROM hours WHERE hour <= ?1 LIMIT ?2";
 /// Sorted keys within each hour follow the clustered primary key. Apply
 /// the category filter again because an older hour may differ. Resolve
 /// timestamp ties and pagination only after calculating the totals.
-const TOTALS: &str = "WITH page AS MATERIALIZED (
+fn totals() -> String {
+    format!(
+        "WITH page AS MATERIALIZED (
     SELECT json_extract(value, '$[0]') AS uid, json_extract(value, '$[1]') AS path_id,
            json_extract(value, '$[2]') AS mode FROM json_each(?1)
 )
 SELECT access.uid, max(access.pkg), access.cat,
        (SELECT path FROM path WHERE id = access.path_id) AS name, access.mode,
        sum(access.ok), sum(access.fail), min(access.first_ts), max(access.last_ts),
-       max(access.items)
+       max(access.items), {}
   FROM json_each(?4) AS hours CROSS JOIN page CROSS JOIN access
     ON (access.hour, access.uid, access.path_id, access.mode) =
        (hours.value, page.uid, page.path_id, page.mode)
  WHERE access.last_ts >= ?2 AND (?3 IS NULL OR instr(?3, ',' || access.cat || ',') > 0)
  GROUP BY access.uid, access.path_id, access.mode
  ORDER BY max(access.last_ts) DESC, name, access.uid, access.mode
- LIMIT ?5 OFFSET ?6";
+ LIMIT ?5 OFFSET ?6",
+        occasion_columns()
+    )
+}
 
 #[derive(Default)]
 struct Candidates {
@@ -136,7 +141,7 @@ pub(super) fn page(
     }
     let [since, _, cats, _] = filters;
     let rows = tx
-        .prepare(TOTALS)?
+        .prepare(&totals())?
         .query_map(
             params![
                 serde_json::to_string(&page.keys)?,
@@ -262,7 +267,7 @@ mod tests {
         assert!(plan.contains("PRIMARY KEY (hour>?)"), "{plan}");
         let plan = explain(
             conn,
-            TOTALS,
+            &totals(),
             params!["[[10100,1,1]]", 0, CATS, "[1]", 100, 0],
         );
         assert!(
