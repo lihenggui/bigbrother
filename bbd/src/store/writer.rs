@@ -30,8 +30,10 @@ use super::{
     sandbox_schema::migrate_if_legacy,
     schema::{create_telemetry_schema, maybe_compact_auto_vacuum},
     screen,
-    summary::worker::{Delta, Worker},
+    summary::worker::Worker,
 };
+
+mod access;
 
 #[derive(Hash, PartialEq, Eq)]
 struct Key {
@@ -79,6 +81,12 @@ struct EventKey {
 const BUFFER_BYTES: usize = 4 * 1024 * 1024;
 const RETAINED_CLOSES_CAP: usize = 4096;
 
+#[derive(Default)]
+struct Drops {
+    buffer: u64,
+    storage: u64,
+}
+
 pub struct Writer {
     recording_pages: u32,
     budget_bytes: u64,
@@ -88,7 +96,10 @@ pub struct Writer {
     #[cfg(test)]
     full_retries: u32,
     buffered_bytes: std::cell::Cell<usize>,
-    dropped: u64,
+    access_bytes: usize,
+    defer_pressure: bool,
+    stats_dirty: bool,
+    dropped: Drops,
     pub(super) conn: Connection,
     /// Where the telemetry database is, to locate its WAL and companion files.
     path: PathBuf,
@@ -143,7 +154,10 @@ impl Writer {
             #[cfg(test)]
             full_retries: 0,
             buffered_bytes: std::cell::Cell::new(0),
-            dropped: 0,
+            access_bytes: 0,
+            defer_pressure: false,
+            stats_dirty: false,
+            dropped: Drops::default(),
             paths: HashMap::new(),
             pending: HashMap::new(),
             events: HashMap::new(),
@@ -182,11 +196,8 @@ impl Writer {
     /// sessions are not left stuck open under pressure.
     pub fn sensor_session(&mut self, session: SensorSession) {
         let cost = session.sensor.len() + 128;
-        if self.reserve_sample(cost) {
-            self.sessions.push(session);
-        } else if session.end_ts.is_some() && self.sessions.len() < RETAINED_CLOSES_CAP {
-            self.buffered_bytes
-                .set(self.buffered_bytes.get().saturating_add(cost));
+        let reserve = session.end_ts.is_some() && self.sessions.len() < RETAINED_CLOSES_CAP;
+        if self.reserve_sample_with_allowance(cost, reserve) {
             self.sessions.push(session);
         }
     }
@@ -205,6 +216,11 @@ impl Writer {
         }
     }
 
+    fn drop_sample(&mut self) {
+        self.dropped.buffer = self.dropped.buffer.saturating_add(1);
+        self.stats_dirty = true;
+    }
+
     pub(super) fn reserve_sample(&mut self, bytes: usize) -> bool {
         self.reserve_sample_with_allowance(bytes, false)
     }
@@ -212,7 +228,7 @@ impl Writer {
     fn reserve_sample_with_allowance(&mut self, bytes: usize, allow_overflow: bool) -> bool {
         let buffered = self.buffered_bytes.get();
         if !allow_overflow && bytes > BUFFER_BYTES.saturating_sub(buffered) {
-            self.dropped = self.dropped.saturating_add(1);
+            self.drop_sample();
             return false;
         }
         self.buffered_bytes.set(buffered + bytes);
@@ -271,7 +287,7 @@ impl Writer {
         items: u32,
     ) {
         if path.len() > BUFFER_BYTES {
-            self.dropped = self.dropped.saturating_add(1);
+            self.drop_sample();
             return;
         }
         let next_id = self.paths.len();
@@ -305,10 +321,11 @@ impl Writer {
             };
         let buffered = self.buffered_bytes.get();
         if bytes > BUFFER_BYTES.saturating_sub(buffered) {
-            self.dropped = self.dropped.saturating_add(1);
+            self.drop_sample();
             return;
         }
         self.buffered_bytes.set(buffered + bytes);
+        self.access_bytes += bytes;
         path.or_insert(path_id);
         let counts = event.or_default();
         if ok {
@@ -337,7 +354,8 @@ impl Writer {
     }
 
     fn has_rows(&self) -> bool {
-        !self.pending.is_empty()
+        self.stats_dirty
+            || !self.pending.is_empty()
             || !self.events.is_empty()
             || !self.sessions.is_empty()
             || !self.screen.is_empty()
@@ -345,9 +363,8 @@ impl Writer {
             || !self.net_deletes.borrow().is_empty()
     }
 
-    /// Write buffered rows, with the counters, in one transaction. Without
-    /// rows nothing is written: a device on which nothing is recorded is
-    /// not written to. Returns whether rows were dropped to reserve disk space.
+    /// A pressure flush or a rejected sample can leave counters to persist
+    /// even without buffered rows. Never write on an idle tick.
     pub fn flush(&mut self, counters: &Counters, now: i64) -> anyhow::Result<bool> {
         if !self.has_rows() {
             return Ok(false);
@@ -487,7 +504,17 @@ impl Writer {
             || dropped_events > 0
             || !retained_closes.is_empty()
             || !self.screen.is_empty();
-        self.dropped = self.dropped.saturating_add(dropped_events);
+        // Each pending destination sample covers one recorded second.
+        dropped_events = dropped_events.saturating_add(
+            self.net
+                .get_mut()
+                .values()
+                .map(|seconds| seconds.len() as u64)
+                .sum::<u64>(),
+        );
+        self.dropped.storage = self.dropped.storage.saturating_add(dropped_events);
+        self.stats_dirty |= dropped_events != 0;
+        self.access_bytes = 0;
         self.pending.clear();
         self.events.clear();
         self.paths.clear();
@@ -498,39 +525,9 @@ impl Writer {
     }
 
     fn write_batch(&mut self, counters: &Counters, now: i64) -> anyhow::Result<()> {
-        let mut paths = vec![""; self.paths.len()];
-        for (path, &id) in &self.paths {
-            paths[id] = path;
-        }
-        let tx = self
-            .conn
-            .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let delta;
+        let tx = Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate)?;
+        let delta = self.write_access(&tx)?;
         {
-            let mut intern = tx.prepare_cached("INSERT OR IGNORE INTO path (path) VALUES (?1)")?;
-            let mut path_id = tx.prepare_cached("SELECT id FROM path WHERE path = ?1")?;
-            let ids = intern_paths(&mut intern, &mut path_id, &paths)?;
-            let mut upsert = tx.prepare_cached(
-                "INSERT INTO access
-                     (hour, uid, pkg, cat, path_id, mode, ok, fail, first_ts, last_ts, items)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
-                 ON CONFLICT (hour, uid, path_id, mode) DO UPDATE SET
-                     ok = ok + excluded.ok,
-                     fail = fail + excluded.fail,
-                     first_ts = min(first_ts, excluded.first_ts),
-                     last_ts = max(last_ts, excluded.last_ts),
-                     items = max(items, excluded.items)",
-            )?;
-            upsert_aggregates(&mut upsert, &self.pending, &ids)?;
-            delta = summary_delta(&tx, &self.pending, &ids)?;
-            let mut insert_event = tx.prepare_cached(
-                "INSERT INTO event (uid, path_id, mode, ts, ok, fail)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)
-                 ON CONFLICT (uid, path_id, mode, ts) DO UPDATE SET
-                     ok = ok + excluded.ok,
-                     fail = fail + excluded.fail",
-            )?;
-            insert_events(&mut insert_event, &self.events, &ids)?;
             let mut session = tx.prepare_cached(
                 "INSERT INTO sensor_session
                      (uid, pid, proc_start, connection, handle, sensor, continuous, period_ns,
@@ -548,32 +545,22 @@ impl Writer {
                 "INSERT INTO meta (key, value) VALUES (?1, ?2)
                  ON CONFLICT (key) DO UPDATE SET value = excluded.value",
             )?;
-            write_meta(&mut meta, counters, self.dropped, now)?;
+            write_meta(&mut meta, counters, &self.dropped, now)?;
         }
         Self::write_net(&self.net.borrow(), &self.net_deletes.borrow(), &tx)?;
         screen::write(&self.screen, &tx)?;
         tx.commit()?;
         // Only now: if anything above failed, the rows stay buffered and
         // are written by the next flush.
-        if !self.pending.is_empty()
-            && let Some(worker) = &self.summary
-        {
-            worker.submit(delta);
-        }
+        self.commit_access(delta);
+        self.stats_dirty = false;
         self.net_deletes.get_mut().clear();
-        self.clear_batch();
         self.written = Some(counters.clone());
-        Ok(())
-    }
-
-    fn clear_batch(&mut self) {
-        self.pending.clear();
-        self.events.clear();
-        self.paths.clear();
         self.sessions.clear();
         self.screen.clear();
         self.net.get_mut().clear();
         self.buffered_bytes.set(0);
+        Ok(())
     }
 
     pub fn set_meta(&self, key: &str, value: i64) -> anyhow::Result<()> {
@@ -697,75 +684,6 @@ fn is_sqlite_full(err: &anyhow::Error) -> bool {
         .is_some_and(|e| matches!(e.sqlite_error_code(), Some(rusqlite::ErrorCode::DiskFull)))
 }
 
-fn intern_paths(
-    intern: &mut Statement<'_>,
-    path_id: &mut Statement<'_>,
-    paths: &[&str],
-) -> rusqlite::Result<Vec<i64>> {
-    paths
-        .iter()
-        .map(|path| {
-            intern.execute([path])?;
-            path_id.query_row([path], |r| r.get(0))
-        })
-        .collect()
-}
-
-fn upsert_aggregates(
-    upsert: &mut Statement<'_>,
-    pending: &HashMap<Key, Agg>,
-    path_ids: &[i64],
-) -> rusqlite::Result<()> {
-    for (k, a) in pending {
-        upsert.execute(params![
-            k.hour,
-            k.uid,
-            a.pkg,
-            a.cat.as_str(),
-            path_ids[k.path],
-            k.mode,
-            a.ok,
-            a.fail,
-            a.first_ts,
-            a.last_ts,
-            a.items
-        ])?;
-    }
-    Ok(())
-}
-
-fn summary_delta(
-    tx: &Transaction<'_>,
-    pending: &HashMap<Key, Agg>,
-    ids: &[i64],
-) -> rusqlite::Result<Option<Delta>> {
-    if pending.is_empty() {
-        return Ok(None);
-    }
-    let Some(previous) = revision::read(tx)? else {
-        return Ok(None);
-    };
-    revision::invalidate(tx)?;
-    Delta::new(
-        tx,
-        previous,
-        pending
-            .iter()
-            .map(|(k, a)| (k.hour, k.uid, ids[k.path], k.mode, a.ok, a.fail)),
-    )
-}
-
-fn insert_events(
-    insert_event: &mut Statement<'_>,
-    events: &HashMap<EventKey, (u32, u32)>,
-    path_ids: &[i64],
-) -> rusqlite::Result<()> {
-    for (k, (ok, fail)) in events {
-        insert_event.execute(params![k.uid, path_ids[k.path], k.mode, k.ts, ok, fail])?;
-    }
-    Ok(())
-}
-
 fn write_sessions(session: &mut Statement<'_>, sessions: &[SensorSession]) -> rusqlite::Result<()> {
     // In the order they changed: the last change of a session wins.
     for s in sessions {
@@ -789,7 +707,7 @@ fn write_sessions(session: &mut Statement<'_>, sessions: &[SensorSession]) -> ru
 fn write_meta(
     meta: &mut Statement<'_>,
     counters: &Counters,
-    dropped: u64,
+    dropped: &Drops,
     now: i64,
 ) -> rusqlite::Result<()> {
     for (key, value) in [
@@ -798,8 +716,14 @@ fn write_meta(
         ("events_unresolved", counters.unresolved as i64),
         (
             "events_dropped",
-            counters.dropped.saturating_add(dropped) as i64,
+            counters
+                .dropped
+                .saturating_add(dropped.buffer)
+                .saturating_add(dropped.storage) as i64,
         ),
+        ("events_dropped_kernel", counters.dropped as i64),
+        ("events_dropped_buffer", dropped.buffer as i64),
+        ("events_dropped_storage", dropped.storage as i64),
         ("dns_lookups_dropped", counters.dns_lookups_dropped as i64),
         ("last_flush", now),
         ("storage_paused", 0),
@@ -835,7 +759,7 @@ mod tests {
             0,
         );
         assert!(w.events.is_empty() && w.pending.is_empty());
-        assert_eq!(w.dropped, 1);
+        assert_eq!(w.dropped.buffer, 1);
         sb.put_sandbox(&sandbox_entry_for(10100)).unwrap();
         assert!(sb.sandbox_entry(10100).unwrap().is_some());
         drop((w, sb));
@@ -919,10 +843,10 @@ mod tests {
         assert!(writer.buffered_bytes.get() <= BUFFER_BYTES);
         writer.net_record(excess.clone(), seen, 4);
         assert_eq!(writer.net.get_mut().len(), 1);
-        assert_eq!(writer.dropped, 1);
+        assert_eq!(writer.dropped.buffer, 1);
         writer.net_record(existing.clone(), seen, 5);
         assert_eq!(writer.net.get_mut()[&existing], vec![(2, seen), (5, seen)]);
-        assert_eq!(writer.dropped, 1);
+        assert_eq!(writer.dropped.buffer, 1);
         writer.net_clear(existing.uid, None).unwrap();
         assert_eq!(writer.buffered_bytes.get(), 0);
         writer.net_record(excess.clone(), seen, 6);
@@ -1648,7 +1572,7 @@ mod tests {
         };
         w.sensor_session(closed);
         assert!(w.buffered_bytes.get() > BUFFER_BYTES);
-        let dropped_before = w.dropped;
+        assert_eq!(w.dropped.buffer, 0);
         w.record(
             10100,
             "com.a",
@@ -1671,7 +1595,7 @@ mod tests {
             start_ts: t + 2,
             end_ts: None,
         });
-        assert_eq!(w.dropped, dropped_before + 2);
+        assert_eq!(w.dropped.buffer, 2);
         assert_eq!(w.sessions.len(), 1);
         drop(w);
         std::fs::remove_dir_all(dir).unwrap();

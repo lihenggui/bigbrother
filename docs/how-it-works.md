@@ -45,8 +45,16 @@ app      reads the daemon's JSON output as root
   ([sandbox.md](sandbox.md)), and are kept apart from the other records.
 - The kernel side timestamps each event and keeps it in a buffer. The daemon
   takes the events in and writes them to the database every 30 seconds, or
-  sooner if the buffer is filling up. Each query from the app has it write
-  first, so the app sees the latest records.
+  before an app query. At 3 MiB of the 4 MiB recording buffer, the daemon
+  also writes the hourly and per-second access rows early if they occupy at
+  least 1 MiB. It leaves other samples in place. If the database is busy
+  or needs space reclaimed, the normal flush handles the batch.
+- The `events_dropped` total in `bbd stats` covers losses since startup.
+  `events_dropped_kernel` counts kernel buffer losses, `events_dropped_buffer`
+  counts samples the daemon could not fit, and `events_dropped_storage` counts
+  buffered records discarded during a storage pause. Network samples in a
+  discarded batch count once per destination and second. The next successful
+  full flush publishes the counters.
 - Only the file probes are required. The others are attached if the kernel
   allows it. A probe can attach and still never run, when the function it
   is on has been inlined into its callers, so after attaching, the daemon

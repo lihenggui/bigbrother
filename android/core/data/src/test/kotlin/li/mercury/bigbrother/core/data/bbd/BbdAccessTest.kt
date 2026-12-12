@@ -224,6 +224,17 @@ class BbdAccessTest {
     }
 
     @Test
+    fun givenDropCounters_whenGatheringDiagnostics_thenPreservesTheBreakdown() = runTest {
+        val stats = bbdFixture("stats")
+        val source = RootShellBbdDataSource(TestBbdRootShell(stats), Dispatchers.Unconfined)
+
+        assertEquals(stats, source.getDiagnostics().stats)
+        assertContains(stats, "events_dropped_kernel")
+        assertContains(stats, "events_dropped_buffer")
+        assertContains(stats, "events_dropped_storage")
+    }
+
+    @Test
     fun givenStatsCommandFailed_whenGatheringDiagnostics_thenKeepsRawOutput() = runTest {
         val shell = TestBbdRootShell { label ->
             when (label) {

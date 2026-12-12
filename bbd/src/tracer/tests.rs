@@ -747,3 +747,32 @@ fn isolated_owner_cache_rejects_new_processes_when_full_and_prunes_expired_ones(
     assert_eq!(tracer.owner_uid(uid, u32::MAX), (owner, MODE_ISOLATED));
     assert_eq!(tracer.isolated_owners.len(), 2);
 }
+
+#[test]
+fn consecutive_probe_bursts_are_written_before_the_next_timer() {
+    let mut fixture = Fixture::new("bursts");
+    let reader = Reader::open(&fixture.dir.join("bb.db")).unwrap();
+    for second in 0..2 {
+        for i in 0..10_000 {
+            let name = format!("/storage/emulated/0/Photos/{second}/{i:060}.jpg");
+            fixture.tracer.store(
+                APP_UID,
+                Category::Storage,
+                name,
+                MODE_PROBE,
+                false,
+                FIXTURE_TS + second,
+                0,
+            );
+        }
+    }
+    let committed = reader.stats().unwrap().rows;
+    assert!(
+        committed > 10_000 && committed < 20_000,
+        "committed {committed}"
+    );
+    let reader = fixture.flush();
+    let row = &report::apps(&reader, 0).unwrap()[0];
+    assert_eq!((row.storage, row.fail, row.ok), (20_000, 20_000, 0));
+    assert_eq!(reader.meta().unwrap()["events_dropped"], 0);
+}
