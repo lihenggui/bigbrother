@@ -455,7 +455,7 @@ fn read(db: &Path, package: &str, user: u32, chart: &Chart) -> anyhow::Result<Re
         snap.commit()?;
         (entry, global, rules, recording, pending_clear_before)
     };
-    let meta = reader.stats()?.meta;
+    let meta = reader.meta()?;
     let can = |key: &str| meta.get(key).copied().unwrap_or(0) > 0;
     let items = items_of(&entry, &global);
     let blocked = entry.enabled && items.network_refused();

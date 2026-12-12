@@ -113,7 +113,7 @@ internal class RootShellBbdDataSource @Inject constructor(
     }
 
     override suspend fun getRecorderStatus(): BbdRecorderStatus = decode {
-        JSONObject(rootShell.bbd("stats")).toBbdRecorderStatus()
+        JSONObject(rootShell.bbd("stats", " --status-only")).toBbdRecorderStatus()
     }
 
     override suspend fun getDiagnostics(): BbdDiagnostics = withContext(ioDispatcher) {

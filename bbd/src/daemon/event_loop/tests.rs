@@ -293,13 +293,7 @@ fn a_new_boot_ends_open_captures_and_displays_and_keeps_grants() {
             ("display", 100, Some(200)),
         ]
     );
-    assert!(
-        !f.reader
-            .stats()
-            .unwrap()
-            .meta
-            .contains_key("screen_boot_id")
-    );
+    assert!(!f.reader.meta().unwrap().contains_key("screen_boot_id"));
 }
 
 fn record_connection(writer: &mut Writer, uid: u32, at: i64) {

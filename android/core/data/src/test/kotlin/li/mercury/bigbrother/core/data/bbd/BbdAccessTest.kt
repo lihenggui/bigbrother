@@ -174,7 +174,7 @@ class BbdAccessTest {
         assertEquals(true, status.recording)
         assertEquals(listOf("binder", "sensors"), status.unavailable)
         assertNull(status.pause)
-        assertContains(shell.lines.single(), "bbd stats;")
+        assertContains(shell.lines.single(), "bbd stats --status-only;")
     }
 
     @Test

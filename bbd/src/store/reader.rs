@@ -70,7 +70,6 @@ pub struct Stats {
     pub apps: i64,
     pub oldest_ts: Option<i64>,
     pub newest_ts: Option<i64>,
-    pub meta: HashMap<String, i64>,
 }
 
 pub struct Reader {
@@ -179,6 +178,16 @@ impl Reader {
             [],
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
         )?;
+        Ok(Stats {
+            rows,
+            apps,
+            oldest_ts,
+            newest_ts,
+        })
+    }
+
+    /// Recorder status and network coverage do not need access totals.
+    pub fn meta(&self) -> anyhow::Result<HashMap<String, i64>> {
         let mut stmt = self.connection().prepare(
             "SELECT key, value FROM meta
              WHERE key NOT GLOB 'sandbox_session:*'
@@ -188,13 +197,7 @@ impl Reader {
         let meta = stmt
             .query_map([BOOT_ID_META], |r| Ok((r.get(0)?, r.get(1)?)))?
             .collect::<Result<_, _>>()?;
-        Ok(Stats {
-            rows,
-            apps,
-            oldest_ts,
-            newest_ts,
-            meta,
-        })
+        Ok(meta)
     }
 }
 
@@ -386,7 +389,7 @@ mod tests {
     }
 
     #[test]
-    fn stats_excludes_per_uid_sandbox_meta_keys() {
+    fn recorder_metadata_excludes_per_uid_sandbox_keys() {
         let dir = std::env::temp_dir().join(format!("bbd-stats-meta-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
@@ -412,13 +415,10 @@ mod tests {
         .unwrap();
         w.flush(&Counters::default(), 1_700_000_200).unwrap();
 
-        let stats = Reader::open(&db).unwrap().stats().unwrap();
+        let meta = Reader::open(&db).unwrap().meta().unwrap();
         assert!(
-            stats
-                .meta
-                .iter()
-                .all(|(k, _)| !k.starts_with("sandbox_session:")
-                    && !k.starts_with("sandbox_auto_added:"))
+            meta.iter().all(|(k, _)| !k.starts_with("sandbox_session:")
+                && !k.starts_with("sandbox_auto_added:"))
         );
         std::fs::remove_dir_all(dir).unwrap();
     }
