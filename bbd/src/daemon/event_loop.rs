@@ -80,7 +80,7 @@ pub(super) struct Recording {
     pub(super) tracer: Tracer,
     pub(super) events: KernelEvents,
     pub(super) permissions: PermissionUses,
-    pub(super) net_cleared: Receiver<u32>,
+    pub(super) net_cleared: Receiver<crate::store::net::Clear>,
     pub(super) sandbox_store: Option<SandboxStore>,
 }
 
@@ -204,7 +204,7 @@ impl Recording {
 async fn flush_records(
     tracer: &mut Tracer,
     permissions: &mut PermissionUses,
-    net_cleared: &Receiver<u32>,
+    net_cleared: &Receiver<crate::store::net::Clear>,
     sandbox_store: Option<&SandboxStore>,
     query: bool,
     now: impl Fn() -> i64,
@@ -236,15 +236,15 @@ async fn flush_records(
 
 fn drop_cleared_net(
     tracer: &mut Tracer,
-    net_cleared: &Receiver<u32>,
+    net_cleared: &Receiver<crate::store::net::Clear>,
     sandbox_store: Option<&SandboxStore>,
 ) {
     // What the sandbox cleared of an app's network is not written from
     // what was held of it.
     let mut saw_clear = false;
-    while let Ok(uid) = net_cleared.try_recv() {
+    while let Ok((uid, cutoff)) = net_cleared.try_recv() {
         saw_clear = true;
-        if let Err(e) = tracer.writer.net_clear(uid) {
+        if let Err(e) = tracer.writer.net_clear(uid, cutoff) {
             tracer
                 .write_errors
                 .log(format_args!("bbd: could not clear network records: {e:#}"));

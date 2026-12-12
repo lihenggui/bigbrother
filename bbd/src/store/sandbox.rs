@@ -44,7 +44,7 @@ pub struct SandboxStore {
     telemetry_db: PathBuf,
     /// Notifies the telemetry writer to drop buffered `net_dest` rows and
     /// drain `net_clear_pending` for cleared or retired UIDs.
-    net_cleared: Option<mpsc::Sender<u32>>,
+    net_cleared: Option<mpsc::Sender<super::net::Clear>>,
 }
 
 /// Read-only control-plane reader backed by `sandbox.db` (or a legacy pre-v16
@@ -69,7 +69,7 @@ impl SandboxStore {
     /// Connect the telemetry channel so `request_net_clear` and
     /// `retire_sandbox` notify the recording loop to drop buffered rows and
     /// delete `net_dest` in `bb.db`.
-    pub fn tell_net_cleared(&mut self, cleared: mpsc::Sender<u32>) {
+    pub fn tell_net_cleared(&mut self, cleared: mpsc::Sender<super::net::Clear>) {
         self.net_cleared = Some(cleared);
     }
 
@@ -107,7 +107,7 @@ impl SandboxStore {
             Self::record_net_clear_pending(tx, entry.uid, now)?;
             Ok(())
         })?;
-        self.dispatch_net_clear(entry.uid, now);
+        self.dispatch_net_clear(entry.uid, now, true);
         Ok(())
     }
 
@@ -116,7 +116,7 @@ impl SandboxStore {
     /// rows when `bb.db` is writable.
     pub fn request_net_clear(&self, uid: u32, now: i64) -> anyhow::Result<usize> {
         self.write_sandbox(|tx| Self::record_net_clear_pending(tx, uid, now))?;
-        Ok(self.dispatch_net_clear(uid, now))
+        Ok(self.dispatch_net_clear(uid, now, false))
     }
 
     fn record_net_clear_pending(
@@ -132,16 +132,17 @@ impl SandboxStore {
         Ok(())
     }
 
-    fn dispatch_net_clear(&self, uid: u32, before_ts: i64) -> usize {
+    fn dispatch_net_clear(&self, uid: u32, before_ts: i64, retired: bool) -> usize {
+        let cutoff = (!retired).then_some(before_ts);
         let mut deleted = 0usize;
         if let Some(cleared) = &self.net_cleared {
             // Notify the recording loop to drop buffered rows and drain pending clears.
-            let _ = cleared.send(uid);
+            let _ = cleared.send((uid, cutoff));
         }
         if self.telemetry_db != Path::new(":memory:")
             && self.telemetry_db.exists()
             && let Ok(conn) = Connection::open(&self.telemetry_db)
-            && let Ok(n) = conn.execute("DELETE FROM net_dest WHERE uid = ?1", params![uid])
+            && let Ok(n) = super::net::delete_net(&conn, uid, cutoff)
         {
             deleted = n;
             // Only clear the tombstone here when no separate recording loop holds
