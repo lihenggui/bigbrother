@@ -100,11 +100,7 @@
     <string name="range_day">Son 24 saat</string>
     <string name="range_week">Son 7 gün</string>
     <string name="range_all">Tüm zamanlar</string>
-
-    <string name="range_hour_short">Saat</string>
-    <string name="range_day_short">Gün</string>
-    <string name="range_week_short">Hafta</string>
-    <string name="range_all_short">Hepsi</string>
+    <string name="range_chip_description">Zaman aralığı: %1$s</string>
 
     <string name="select_app">Neye eriştiğini görmek için bir uygulama seçin</string>
 
@@ -224,4 +220,35 @@
     <string name="collection_downloads">İndirilenler</string>
     <string name="collection_files">Tüm medya ve dosyalar</string>
     <string name="collection_documents">Belge seçici aracılığıyla verilen klasörler</string>
+
+    <string name="jail_group_files">Dosyalar</string>
+    <string name="jail_group_personal">Kişisel veriler</string>
+    <string name="jail_group_sensors">Konum ve sensörler</string>
+    <string name="jail_group_device">Cihaz ve uygulamalar</string>
+    <string name="jail_item_storage">Dosyalar ve medya</string>
+    <string name="jail_item_cpu_info">İşlemci bilgileri</string>
+    <string name="jail_item_contacts">Kişiler</string>
+    <string name="jail_item_messages">Mesajlar ve arama kayıtları</string>
+    <string name="jail_item_calendar">Takvim</string>
+    <string name="jail_item_clipboard_accounts">Pano ve hesaplar</string>
+    <string name="jail_item_location">Konum</string>
+    <string name="jail_item_camera">Kamera</string>
+    <string name="jail_item_microphone">Mikrofon</string>
+    <string name="jail_item_body_sensors">Vücut sensörleri ve fiziksel aktivite</string>
+    <string name="jail_item_device_ids">Cihaz tanımlayıcıları</string>
+    <string name="jail_item_installed_apps">Yüklü uygulamalar</string>
+    <string name="jail_item_nearby_devices">Yakındaki cihazlar</string>
+    <string name="jail_item_notification_content">Bildirim içeriği</string>
+    <string name="jail_item_screen_content">Ekran içeriği</string>
+    <string name="jail_network_block">Ağı engelle</string>
+    <string name="jail_network_record">Bağlantıları kaydet</string>
+    <string name="jail_preset_balanced">Dengeli</string>
+    <string name="jail_all_items_on">Tüm öğeler açık</string>
+    <string name="jail_no_items_on">Tüm öğeler kapalı</string>
+    <string name="jail_items_off">Kapalı: %1$s</string>
+    <string name="jail_items_not_in_effect">Etkin değil: %1$s</string>
+    <string name="jail_checking_app_ops">Android kısıtlaması kontrol ediliyor…</string>
+    <string name="jail_mode_selected_photos">Seçilen fotoğraflar ve videolar</string>
+    <string name="jail_summary_no_network">Ağ yok</string>
+    <string name="jail_summary_recording">Bağlantılar kaydediliyor</string>
 </resources>

@@ -14,12 +14,13 @@
      along with this program. If not, see <https://www.gnu.org/licenses/>.
 -->
 <resources>
-    <string name="open_jail">Cách ly hoặc quản lý ứng dụng</string>
     <string name="isolate_app_title">Cách ly %1$s?</string>
     <string name="isolate_app_summary">Ứng dụng sẽ đóng và áp dụng chế độ cài đặt của nhà tù. Sau đó có thể điều chỉnh các hạn chế của ứng dụng.</string>
     <string name="isolate_app">Cách ly</string>
     <string name="isolating_app">Đang cách ly ứng dụng…</string>
     <string name="jail_action_failed">Không mở được phần cài đặt của nhà tù</string>
+    <string name="isolation_isolated">Đã cách ly</string>
+    <string name="isolation_not_isolated">Chưa cách ly</string>
 
     <string name="action_read">Đã đọc</string>
     <string name="action_write">Đã sửa</string>

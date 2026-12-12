@@ -18,9 +18,6 @@
     <string name="jail_section_settings">監獄設定</string>
     <string name="jail_add_apps">新增應用程式</string>
     <string name="jail_global_settings">全域設定</string>
-    <string name="jail_all_items_on">所有項目已隔離</string>
-    <string name="jail_items_off">未隔離：%1$s</string>
-    <string name="jail_no_items_on">未隔離任何項目</string>
     <string name="jail_empty_title">沒有已隔離的應用程式</string>
     <string name="jail_empty_files_title">檔案</string>
     <string name="jail_empty_files">只能存取專用的空白儲存空間</string>
@@ -89,7 +86,6 @@
     <string name="jail_mount_setup_failed">啟動時未能啟用隔離。</string>
     <string name="jail_mount_timed_out">應用程式啟動時隔離逾時。</string>
     <string name="jail_mount_launch_refused">%1$s 此隔離項目開啟時，應用程式無法啟動。關閉受影響的項目，或將應用程式移出監獄，即可啟動。</string>
-    <string name="jail_checking_app_ops">正在驗證 Android 限制…</string>
     <string name="jail_app_ops_unknown">無法確認 Android 限制是否生效。</string>
     <string name="jail_not_in_effect_app_ops">無法套用限制。應用程式仍可能存取資料。</string>
 
@@ -100,16 +96,11 @@
     <string name="jail_auto_isolated_age">自動隔離 · %1$s</string>
     <string name="jail_summary_auto_isolate">自動隔離已開啟</string>
     <string name="jail_preset_title">預設策略</string>
-    <string name="jail_preset_balanced">日常均衡</string>
     <string name="jail_preset_strict">嚴格隔離</string>
     <string name="jail_preset_balanced_summary">將相機、麥克風與位置設為僅限使用應用程式時，媒體設為僅限選取的相片與影片，其餘項目設為隔離；禁止連網維持不變。</string>
     <string name="jail_preset_balanced_summary_legacy">將相機、麥克風與位置設為僅限使用應用程式時，其餘項目設為隔離；禁止連網維持不變。</string>
     <string name="jail_preset_strict_summary">將下方所有隔離項目設為最嚴格預設值；禁止連網維持不變。</string>
     <string name="jail_preset_custom_summary">目前為自訂組合；選擇預設可一鍵重設下方隔離項目。</string>
-    <string name="jail_group_files">檔案</string>
-    <string name="jail_group_personal">個人資料</string>
-    <string name="jail_group_sensors">位置與感測器</string>
-    <string name="jail_group_device">裝置與應用程式</string>
     <string name="jail_section_status">狀態</string>
     <string name="jail_status_title">元件</string>
     <string name="jail_status_ok">儲存空間隔離、「系統框架」掛鉤及網路篩選已生效</string>
@@ -139,49 +130,34 @@
     </plurals>
     <string name="jail_cancel">取消</string>
 
-    <string name="jail_item_storage">檔案和媒體</string>
     <string name="jail_item_storage_on">隔離儲存空間</string>
     <string name="jail_item_storage_on_detail">應用程式有獨立且初始為空的儲存空間，儲存的檔案會留在其中。應用程式看不到真實的相片、下載項目與文件。透過系統檔案選擇器選取的檔案僅供該次使用。</string>
-    <string name="jail_item_cpu_info">處理器資訊</string>
     <string name="jail_item_cpu_info_on">隱藏晶片型號</string>
     <string name="jail_item_cpu_info_on_detail">保留核心數量和指令集，移除晶片型號及其他識別碼。</string>
-    <string name="jail_item_contacts">聯絡人</string>
     <string name="jail_item_contacts_on">空清單</string>
     <string name="jail_item_contacts_on_detail">權限顯示為已授予，但聯絡人查詢傳回空結果。</string>
-    <string name="jail_item_messages">簡訊和通話記錄</string>
     <string name="jail_item_messages_on">空清單</string>
     <string name="jail_item_messages_on_detail">權限顯示為已授予，但簡訊和通話記錄查詢傳回空結果。</string>
-    <string name="jail_item_calendar">日曆</string>
     <string name="jail_item_calendar_on">空日曆</string>
     <string name="jail_item_calendar_on_detail">權限顯示為已授予，但日曆查詢傳回空結果。</string>
-    <string name="jail_item_clipboard_accounts">剪貼簿和帳戶</string>
     <string name="jail_item_clipboard_accounts_on">空</string>
     <string name="jail_item_clipboard_accounts_on_detail">剪貼簿和帳戶清單均為空白。</string>
-    <string name="jail_item_location">位置</string>
     <string name="jail_item_location_on">不提供位置</string>
     <string name="jail_item_location_on_detail">權限顯示為已授予，但無法取得位置。</string>
-    <string name="jail_item_camera">相機</string>
     <string name="jail_item_camera_on">無法使用</string>
     <string name="jail_item_camera_on_detail">權限顯示為已授予，但無法取得相機畫面。</string>
-    <string name="jail_item_microphone">麥克風</string>
     <string name="jail_item_microphone_on">靜音</string>
     <string name="jail_item_microphone_on_detail">權限顯示為已授予，但錄音沒有聲音。</string>
-    <string name="jail_item_body_sensors">人體感測器和體能活動</string>
     <string name="jail_item_body_sensors_on">無資料</string>
     <string name="jail_item_body_sensors_on_detail">無法取得心率、步數和健身運動資料。</string>
-    <string name="jail_item_device_ids">裝置識別碼</string>
     <string name="jail_item_device_ids_on">虛擬 ID</string>
     <string name="jail_item_device_ids_on_detail">應用程式會取得專用且固定的虛擬 Android ID，無法讀取廣告 ID、電話號碼或電話狀態。</string>
-    <string name="jail_item_installed_apps">已安裝的應用程式</string>
     <string name="jail_item_installed_apps_on">僅系統應用程式</string>
     <string name="jail_item_installed_apps_on_detail">已安裝的應用程式清單只會列出系統應用程式和該應用程式本身。無法讀取使用統計資料。</string>
-    <string name="jail_item_nearby_devices">鄰近裝置</string>
     <string name="jail_item_nearby_devices_on">無裝置</string>
     <string name="jail_item_nearby_devices_on_detail">藍牙和 Wi‑Fi 掃描結果為空。</string>
-    <string name="jail_item_notification_content">通知內容</string>
     <string name="jail_item_notification_content_on">無法讀取</string>
     <string name="jail_item_notification_content_on_detail">應用程式無法讀取其他應用程式的通知，本身的通知仍會顯示。解除隔離後即恢復存取。</string>
-    <string name="jail_item_screen_content">螢幕內容</string>
     <string name="jail_item_screen_content_on">無法讀取</string>
     <string name="jail_item_screen_content_on_detail">無障礙服務已關閉（解除隔離後即恢復），封鎖特權錄影，新的錄影授權需要確認。</string>
 
@@ -189,23 +165,18 @@
     <string name="jail_mode_coarse_detail">確切位置已關閉，僅能取得大概位置。</string>
     <string name="jail_mode_foreground">僅限使用應用程式時</string>
     <string name="jail_mode_foreground_detail">應用程式使用期間可用，在背景時不可用。</string>
-    <string name="jail_mode_selected_photos">僅限選取的相片與影片</string>
     <string name="jail_mode_selected_photos_detail">維持獨立儲存空間；在系統權限視窗中手動選取的相片與影片仍可讀取。</string>
     <string name="jail_mode_selected_photos_unsupported">選取的相片需要 Android 14 以上版本；儲存空間維持隔離</string>
     <string name="jail_mode_off">使用真實資料</string>
     <string name="jail_list_separator">"、"</string>
     <string name="jail_select">選擇已隔離的應用程式或全域設定</string>
 
-    <string name="jail_summary_no_network">禁止連網</string>
     <string name="jail_network_allowed">允許連網</string>
-    <string name="jail_summary_recording">正在記錄連線</string>
     <string name="jail_summary_separator">" · "</string>
 
     <string name="jail_section_network">網路</string>
-    <string name="jail_network_block">禁止連網</string>
     <string name="jail_network_allowed_detail">按系統設定聯網</string>
     <string name="jail_network_blocked_detail">連線與名稱查詢會立即失敗</string>
-    <string name="jail_network_record">記錄連線</string>
     <string name="jail_network_record_summary">記錄連線的網域名稱、位址和連接埠，保留 30 天</string>
     <string name="jail_network_recording_since">自 %1$s 起記錄</string>
     <string name="jail_network_activity">網路活動</string>

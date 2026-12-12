@@ -18,9 +18,6 @@
     <string name="jail_section_settings">Cài đặt nhà tù</string>
     <string name="jail_add_apps">Thêm ứng dụng</string>
     <string name="jail_global_settings">Cài đặt chung</string>
-    <string name="jail_all_items_on">Đã cách ly tất cả mục</string>
-    <string name="jail_items_off">Không bị cách ly: %1$s</string>
-    <string name="jail_no_items_on">Không có mục nào bị cách ly</string>
     <string name="jail_empty_title">Không có ứng dụng bị cách ly</string>
     <string name="jail_empty_files_title">Tệp</string>
     <string name="jail_empty_files">Chỉ truy cập được bộ nhớ riêng, ban đầu để trống</string>
@@ -89,7 +86,6 @@
     <string name="jail_mount_setup_failed">Không thể áp dụng cách ly khi khởi động.</string>
     <string name="jail_mount_timed_out">Đã hết thời gian cách ly khi khởi động.</string>
     <string name="jail_mount_launch_refused">%1$s Ứng dụng không thể khởi động khi chế độ cách ly này đang bật. Để ứng dụng có thể khởi động, hãy tắt các mục bị ảnh hưởng hoặc đưa ứng dụng ra khỏi nhà tù.</string>
-    <string name="jail_checking_app_ops">Đang kiểm tra hạn chế của Android…</string>
     <string name="jail_app_ops_unknown">Không xác minh được trạng thái hạn chế của Android.</string>
     <string name="jail_not_in_effect_app_ops">Hạn chế không khả dụng. Ứng dụng có thể vẫn truy cập được dữ liệu.</string>
 
@@ -100,16 +96,11 @@
     <string name="jail_auto_isolated_age">Tự động cách ly · %1$s</string>
     <string name="jail_summary_auto_isolate">Đang bật tự động cách ly</string>
     <string name="jail_preset_title">Chế độ mặc định</string>
-    <string name="jail_preset_balanced">Cân bằng</string>
     <string name="jail_preset_strict">Nghiêm ngặt</string>
     <string name="jail_preset_balanced_summary">Đặt máy ảnh, micrô và vị trí ở mức chỉ khi đang dùng, phương tiện ở ảnh và video đã chọn, và các mục khác bên dưới ở mức cách ly. Chặn mạng giữ nguyên.</string>
     <string name="jail_preset_balanced_summary_legacy">Đặt máy ảnh, micrô và vị trí ở mức chỉ khi đang dùng, và các mục khác bên dưới ở mức cách ly. Chặn mạng giữ nguyên.</string>
     <string name="jail_preset_strict_summary">Đặt mọi mục bên dưới về mức mặc định nghiêm ngặt nhất. Chặn mạng giữ nguyên.</string>
     <string name="jail_preset_custom_summary">Tùy chỉnh riêng. Chọn một chế độ để đặt lại toàn bộ các mục bên dưới.</string>
-    <string name="jail_group_files">Tệp</string>
-    <string name="jail_group_personal">Dữ liệu cá nhân</string>
-    <string name="jail_group_sensors">Vị trí và cảm biến</string>
-    <string name="jail_group_device">Thiết bị và ứng dụng</string>
     <string name="jail_section_status">Trạng thái</string>
     <string name="jail_status_title">Thành phần</string>
     <string name="jail_status_ok">Cách ly bộ nhớ, hook “Framework Hệ thống” và tính năng lọc mạng đang có hiệu lực</string>
@@ -139,49 +130,34 @@
     </plurals>
     <string name="jail_cancel">Hủy bỏ</string>
 
-    <string name="jail_item_storage">Tệp và nội dung nghe nhìn</string>
     <string name="jail_item_storage_on">Bộ nhớ cách ly</string>
     <string name="jail_item_storage_on_detail">Ứng dụng có bộ nhớ riêng, ban đầu để trống. Tệp do ứng dụng lưu sẽ nằm ở đó. Ứng dụng không thấy ảnh, tệp tải xuống và tài liệu thực. Tệp được chọn qua trình chọn tệp của hệ thống chỉ truy cập được cho lần sử dụng đó.</string>
-    <string name="jail_item_cpu_info">Thông tin bộ xử lý</string>
     <string name="jail_item_cpu_info_on">Mô hình chip ẩn</string>
     <string name="jail_item_cpu_info_on_detail">Số lượng lõi và tập lệnh vẫn giữ nguyên; mô hình chip và các mã nhận dạng khác sẽ bị xóa.</string>
-    <string name="jail_item_contacts">Danh bạ</string>
     <string name="jail_item_contacts_on">Danh sách trống</string>
     <string name="jail_item_contacts_on_detail">Quyền hiển thị là đã cấp, nhưng truy vấn danh bạ không trả về dữ liệu.</string>
-    <string name="jail_item_messages">Tin nhắn và nhật ký cuộc gọi</string>
     <string name="jail_item_messages_on">Danh sách trống</string>
     <string name="jail_item_messages_on_detail">Quyền hiển thị là đã cấp, nhưng truy vấn tin nhắn và nhật ký cuộc gọi không trả về dữ liệu.</string>
-    <string name="jail_item_calendar">Lịch</string>
     <string name="jail_item_calendar_on">lịch trống</string>
     <string name="jail_item_calendar_on_detail">Quyền hiển thị là đã cấp, nhưng truy vấn lịch không trả về dữ liệu.</string>
-    <string name="jail_item_clipboard_accounts">Bảng nhớ tạm và tài khoản</string>
     <string name="jail_item_clipboard_accounts_on">trống</string>
     <string name="jail_item_clipboard_accounts_on_detail">Bảng nhớ tạm và danh sách tài khoản đều trống.</string>
-    <string name="jail_item_location">Vị trí</string>
     <string name="jail_item_location_on">Không có vị trí</string>
     <string name="jail_item_location_on_detail">Quyền hiển thị là đã cấp, nhưng không có dữ liệu vị trí.</string>
-    <string name="jail_item_camera">Camera</string>
     <string name="jail_item_camera_on">Không có sẵn</string>
     <string name="jail_item_camera_on_detail">Quyền hiển thị là đã cấp, nhưng không có hình ảnh từ camera.</string>
-    <string name="jail_item_microphone">Micrô</string>
     <string name="jail_item_microphone_on">Không có âm thanh</string>
     <string name="jail_item_microphone_on_detail">Quyền hiển thị là đã cấp, nhưng bản ghi âm không có tiếng.</string>
-    <string name="jail_item_body_sensors">Cảm biến cơ thể và hoạt động thể chất</string>
     <string name="jail_item_body_sensors_on">Không có dữ liệu</string>
     <string name="jail_item_body_sensors_on_detail">Nhịp tim, số bước và hoạt động thể chất không có sẵn.</string>
-    <string name="jail_item_device_ids">Giá trị nhận dạng thiết bị</string>
     <string name="jail_item_device_ids_on">ID ảo</string>
     <string name="jail_item_device_ids_on_detail">Ứng dụng nhận một Android ID ảo cố định riêng. Không đọc được mã nhận dạng quảng cáo, số điện thoại và trạng thái điện thoại.</string>
-    <string name="jail_item_installed_apps">Ứng dụng đã cài đặt</string>
     <string name="jail_item_installed_apps_on">Chỉ ứng dụng hệ thống</string>
     <string name="jail_item_installed_apps_on_detail">Danh sách ứng dụng đã cài đặt chỉ hiển thị ứng dụng hệ thống và chính ứng dụng đó. Không thể đọc số liệu sử dụng.</string>
-    <string name="jail_item_nearby_devices">Thiết bị ở gần</string>
     <string name="jail_item_nearby_devices_on">Không tìm thấy</string>
     <string name="jail_item_nearby_devices_on_detail">Quét Bluetooth và Wi-Fi không trả lại kết quả gì.</string>
-    <string name="jail_item_notification_content">Nội dung thông báo</string>
     <string name="jail_item_notification_content_on">Không có quyền truy cập</string>
     <string name="jail_item_notification_content_on_detail">Ứng dụng không thể đọc thông báo của ứng dụng khác. Thông báo của chính ứng dụng vẫn hiển thị. Quyền truy cập được khôi phục khi kết thúc cách ly.</string>
-    <string name="jail_item_screen_content">Nội dung màn hình</string>
     <string name="jail_item_screen_content_on">Không có quyền truy cập</string>
     <string name="jail_item_screen_content_on_detail">Dịch vụ hỗ trợ tiếp cận đã tắt (khôi phục khi kết thúc cách ly), chặn ghi màn hình đặc quyền và yêu cầu xác nhận với các cấp quyền ghi màn hình mới.</string>
 
@@ -189,23 +165,18 @@
     <string name="jail_mode_coarse_detail">Vị trí chính xác đã tắt; chỉ có một vị trí gần đúng có sẵn.</string>
     <string name="jail_mode_foreground">Chỉ khi dùng ứng dụng</string>
     <string name="jail_mode_foreground_detail">Khả dụng khi ứng dụng đang được sử dụng, không phải ở chế độ nền.</string>
-    <string name="jail_mode_selected_photos">Ảnh và video đã chọn</string>
     <string name="jail_mode_selected_photos_detail">Bộ nhớ cách ly; ảnh và video do bạn chọn trong trình chọn quyền của Android vẫn có thể đọc được.</string>
     <string name="jail_mode_selected_photos_unsupported">Ảnh đã chọn yêu cầu Android 14+; bộ nhớ vẫn được cách ly</string>
     <string name="jail_mode_off">Dữ liệu thực</string>
     <string name="jail_list_separator">", "</string>
     <string name="jail_select">Chọn một ứng dụng bị cách ly hoặc cài đặt chung</string>
 
-    <string name="jail_summary_no_network">Không có mạng</string>
     <string name="jail_network_allowed">Cho phép mạng</string>
-    <string name="jail_summary_recording">Đang ghi nhật ký kết nối</string>
     <string name="jail_summary_separator">" · "</string>
 
     <string name="jail_section_network">Mạng</string>
-    <string name="jail_network_block">Chặn mạng</string>
     <string name="jail_network_allowed_detail">Kết nối khi hệ thống cho phép</string>
     <string name="jail_network_blocked_detail">Các kết nối và truy vấn tên thất bại ngay</string>
-    <string name="jail_network_record">Ghi lại kết nối</string>
     <string name="jail_network_record_summary">Tên miền, địa chỉ và cổng mà nó kết nối tới; giữ trong 30 ngày</string>
     <string name="jail_network_recording_since">Ghi nhật ký từ %1$s</string>
     <string name="jail_network_activity">Hoạt động mạng</string>

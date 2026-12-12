@@ -92,30 +92,34 @@ import li.mercury.bigbrother.core.ui.ExpandChevron
 import li.mercury.bigbrother.core.ui.FadeThrough
 import li.mercury.bigbrother.core.ui.LocalWallClock
 import li.mercury.bigbrother.core.ui.Reveal
+import li.mercury.bigbrother.core.ui.isModeSupported
 import li.mercury.bigbrother.core.ui.rawTextSemantics
 import li.mercury.bigbrother.core.ui.relativeTime
+import li.mercury.bigbrother.core.ui.title
 
 /**
- * A row that opens something, in a segmented group. [selected] is whether
- * it is what the pane beside the list shows, null without such a pane.
+ * A row that opens something, in a segmented group. [selected] is whether it is what
+ * the pane beside the list shows, null without such a pane. [trailing] ends the row.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun LinkRow(
     title: String,
-    supporting: String,
+    supporting: String?,
     onClick: () -> Unit,
     index: Int,
     count: Int,
     leading: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     selected: Boolean? = null,
+    enabled: Boolean = true,
     titleStyle: @Composable TextStyle.() -> TextStyle = { this },
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     ListItem(
         modifier = modifier
             .clip(segmentShape(index, count))
-            .clickable(onClick = onClick)
+            .clickable(enabled = enabled, onClick = onClick)
             // Told as selected or not only where one of the rows can be.
             .then(if (selected != null) Modifier.semantics { this.selected = selected } else Modifier),
         shapes = ListItemDefaults.segmentedShapes(index, count),
@@ -125,7 +129,8 @@ internal fun LinkRow(
             ListItemDefaults.segmentedColors()
         },
         leadingContent = leading,
-        supportingContent = { Text(supporting) },
+        trailingContent = trailing,
+        supportingContent = supporting?.let { { Text(it) } },
         verticalAlignment = Alignment.CenterVertically,
     ) { Text(title, modifier = Modifier.rawTextSemantics(title), style = LocalTextStyle.current.titleStyle()) }
 }
@@ -298,7 +303,7 @@ private fun RowScope.ItemRowHeader(
 
                 inEffect -> modeLabel(item, mode)
 
-                checking -> stringResource(R.string.jail_checking_app_ops)
+                checking -> stringResource(li.mercury.bigbrother.core.ui.R.string.jail_checking_app_ops)
 
                 else -> {
                     val reason = stringResource(notInEffect(item, unmet, hookHealth))

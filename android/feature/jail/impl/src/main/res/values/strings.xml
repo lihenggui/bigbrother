@@ -23,12 +23,6 @@
     <string name="jail_add_apps">Add apps</string>
     <!-- Defaults for apps that have no override. -->
     <string name="jail_global_settings">Global settings</string>
-    <!-- Security: Summary of an app’s isolation selections. -->
-    <string name="jail_all_items_on">Every item isolated</string>
-    <!-- Security: %1$s lists the isolation items that are off. -->
-    <string name="jail_items_off">Not isolated: %1$s</string>
-    <!-- Security: No isolation item is enabled for this app. -->
-    <string name="jail_no_items_on">No item isolated</string>
     <!-- Security: No apps are assigned to Jail. -->
     <string name="jail_empty_title">No isolated apps</string>
     <string name="jail_empty_files_title">Files</string>
@@ -148,8 +142,6 @@
     <string name="jail_mount_timed_out">Isolation timed out at startup.</string>
     <!-- Security: Startup was prevented. %1$s is the specific failure reason. -->
     <string name="jail_mount_launch_refused">%1$s The app can’t start while this isolation is on. Turn off the affected items or remove the app from Jail to let it start.</string>
-    <!-- Security: Android restriction readback is pending. -->
-    <string name="jail_checking_app_ops">Checking Android restriction…</string>
     <!-- Security: Android restriction readback failed. The actual state is unknown. -->
     <string name="jail_app_ops_unknown">Android restriction could not be verified.</string>
     <!-- Security: The restriction is unavailable and the app may still get the data. -->
@@ -169,8 +161,6 @@
     <string name="jail_summary_auto_isolate">Auto-isolate on</string>
     <!-- Heading for one-tap global isolation presets. -->
     <string name="jail_preset_title">Default preset</string>
-    <!-- Balanced global isolation preset name. -->
-    <string name="jail_preset_balanced">Balanced</string>
     <!-- Strict global isolation preset name. -->
     <string name="jail_preset_strict">Strict</string>
     <!-- Security: Balanced preset summary on Android 14+ with selected photos. -->
@@ -181,10 +171,6 @@
     <string name="jail_preset_strict_summary">Sets every item below to its strictest default. Block network stays as set.</string>
     <!-- Shown when individual global settings differ from built-in presets. -->
     <string name="jail_preset_custom_summary">Custom selection. Pick a preset to reset all items below.</string>
-    <string name="jail_group_files">Files</string>
-    <string name="jail_group_personal">Personal data</string>
-    <string name="jail_group_sensors">Location and sensors</string>
-    <string name="jail_group_device">Device and apps</string>
     <!-- Heading for the current state of the Jail components. -->
     <string name="jail_section_status">Status</string>
     <!-- The row opens details for the components that enforce Jail settings. -->
@@ -235,78 +221,63 @@
     </plurals>
     <string name="jail_cancel">Cancel</string>
 
-    <!-- The items: a title, what the app gets with the item on, and what that means. -->
-    <string name="jail_item_storage">Files and media</string>
+    <!-- The items: what the app gets with the item on, and what that means. Their titles are in core:ui. -->
     <!-- Security: Separate storage is available while the item is on. -->
     <string name="jail_item_storage_on">Isolated storage</string>
     <!-- Security: Distinguish isolated storage from a one-time file picker grant. -->
     <string name="jail_item_storage_on_detail">A separate, empty storage of its own, where what it saves stays. Real photos, downloads and documents are not visible; a file chosen for it in the system\'s file picker is open to it for that use only.</string>
-    <string name="jail_item_cpu_info">Processor information</string>
     <!-- Security: Processor identification is limited while the item is on. -->
     <string name="jail_item_cpu_info_on">Chip model hidden</string>
     <!-- Security: The app still sees the core count and instruction set. -->
     <string name="jail_item_cpu_info_on_detail">The core count and instruction set stay; the chip model and other identifiers are removed.</string>
-    <string name="jail_item_contacts">Contacts</string>
     <!-- Security: The app receives an empty contact list. -->
     <string name="jail_item_contacts_on">Empty list</string>
     <!-- Security: An apparently granted permission still returns no contacts. -->
     <string name="jail_item_contacts_on_detail">Shown as granted; contact queries return nothing.</string>
-    <string name="jail_item_messages">Messages and call log</string>
     <!-- Security: The app receives an empty list of messages and call entries. -->
     <string name="jail_item_messages_on">Empty list</string>
     <!-- Security: An apparently granted permission still returns no messages or call entries. -->
     <string name="jail_item_messages_on_detail">Shown as granted; message and call log queries return nothing.</string>
-    <string name="jail_item_calendar">Calendar</string>
     <!-- Security: The app receives an empty calendar. -->
     <string name="jail_item_calendar_on">Empty calendar</string>
     <!-- Security: An apparently granted permission still returns no calendar data. -->
     <string name="jail_item_calendar_on_detail">Shown as granted; calendar queries return nothing.</string>
-    <string name="jail_item_clipboard_accounts">Clipboard and accounts</string>
     <!-- Security: Clipboard and account data are withheld. -->
     <string name="jail_item_clipboard_accounts_on">Empty</string>
     <!-- Security: The app sees no clipboard content or accounts. -->
     <string name="jail_item_clipboard_accounts_on_detail">The clipboard and the account list are empty.</string>
-    <string name="jail_item_location">Location</string>
     <!-- Security: The app receives no location in this mode. -->
     <string name="jail_item_location_on">No location</string>
     <!-- Security: An apparently granted permission still returns no location. -->
     <string name="jail_item_location_on_detail">Shown as granted; no location is available.</string>
-    <string name="jail_item_camera">Camera</string>
     <!-- Security: The app receives no camera image in this mode. -->
     <string name="jail_item_camera_on">Unavailable</string>
     <!-- Security: An apparently granted permission still returns no camera image. -->
     <string name="jail_item_camera_on_detail">Shown as granted; no camera image is available.</string>
-    <string name="jail_item_microphone">Microphone</string>
     <!-- Security: The app receives silent audio in this mode. -->
     <string name="jail_item_microphone_on">Silence</string>
     <!-- Security: An apparently granted permission still results in silence. -->
     <string name="jail_item_microphone_on_detail">Shown as granted; recordings are silent.</string>
-    <string name="jail_item_body_sensors">Body sensors and activity</string>
     <!-- Security: Body sensor and activity data are withheld. -->
     <string name="jail_item_body_sensors_on">No data</string>
     <!-- Security: Covers body measurements and physical activity data. -->
     <string name="jail_item_body_sensors_on_detail">Heart rate, steps and physical activity are not available.</string>
-    <string name="jail_item_device_ids">Device identifiers</string>
     <!-- Security: The app receives a substitute Android ID. -->
     <string name="jail_item_device_ids_on">Virtual ID</string>
     <!-- Security: The app receives its own stable substitute for Android ID and loses access to the other listed identifiers. -->
     <string name="jail_item_device_ids_on_detail">A fixed virtual Android ID of its own; the advertising ID, phone number and phone state cannot be read.</string>
-    <string name="jail_item_installed_apps">Installed apps</string>
     <!-- Security: Visibility of other installed apps is restricted. -->
     <string name="jail_item_installed_apps_on">System apps only</string>
     <!-- Security: The list still includes the isolated app itself and system apps. -->
     <string name="jail_item_installed_apps_on_detail">The installed app list holds only system apps and itself; usage statistics cannot be read.</string>
-    <string name="jail_item_nearby_devices">Nearby devices</string>
     <!-- Security: The app finds no nearby devices while this is on. -->
     <string name="jail_item_nearby_devices_on">None found</string>
     <!-- Security: Both Wi-Fi and Bluetooth discovery are affected. -->
     <string name="jail_item_nearby_devices_on_detail">Bluetooth and Wi-Fi scans return nothing.</string>
-    <string name="jail_item_notification_content">Notification content</string>
     <!-- Security: The app cannot read other apps’ notifications. -->
     <string name="jail_item_notification_content_on">No access</string>
     <!-- Security: Its own notifications still work and access is restored when isolation ends. -->
     <string name="jail_item_notification_content_on_detail">Cannot read the notifications of other apps; its own notifications still show. Restored when isolation ends.</string>
-    <string name="jail_item_screen_content">Screen content</string>
     <!-- Security: The app’s accessibility services are switched off. -->
     <string name="jail_item_screen_content_on">No access</string>
     <!-- Security: Covers reading and acting on the screen. Access is restored when isolation ends. -->
@@ -321,8 +292,6 @@
     <string name="jail_mode_foreground">Only while in use</string>
     <!-- Security: The restriction applies in the background. -->
     <string name="jail_mode_foreground_detail">Available while the app is in use, not in the background.</string>
-    <!-- Security: Android 14+ allows reading only user-selected photos and videos. Use the system Settings term. -->
-    <string name="jail_mode_selected_photos">Selected photos and videos</string>
     <!-- Security: Storage stays isolated while user-selected photos and videos remain readable. -->
     <string name="jail_mode_selected_photos_detail">Isolated storage, while photos and videos chosen in Android’s permission picker remain readable.</string>
     <!-- Security: Selected-photo access requires Android 14+; storage remains isolated on older Android versions. -->
@@ -333,24 +302,16 @@
     <string name="jail_select">Select an isolated app or the global settings</string>
 
     <!-- The network: in the jail's list, after what applies to an app. -->
-    <!-- Security: Compact app summary for an app whose network is blocked. -->
-    <string name="jail_summary_no_network">No network</string>
     <!-- Security: The network's global setting when it is not blocked, in the reset action of an app's network row. -->
     <string name="jail_network_allowed">Network allowed</string>
-    <!-- Security: Compact app summary for connection recording being on. -->
-    <string name="jail_summary_recording">Recording connections</string>
     <string name="jail_summary_separator">" · "</string>
 
     <!-- The network section of an app and of the global settings. -->
     <string name="jail_section_network">Network</string>
-    <!-- Security: Title of the switch that, on, keeps the app from the network. -->
-    <string name="jail_network_block">Block network</string>
     <!-- Security: The app remains subject to Android’s own network rules. -->
     <string name="jail_network_allowed_detail">Connects as the system allows</string>
     <!-- Security: Status of Block network when on: connections and name lookups to anything outside the device fail. -->
     <string name="jail_network_blocked_detail">Connections and name lookups fail at once</string>
-    <!-- Switch for recording connections. Separate from allowing or blocking them. -->
-    <string name="jail_network_record">Record connections</string>
     <!-- Security: The connection data collected and how long it is retained. -->
     <string name="jail_network_record_summary">Domains, addresses and ports it connects to; kept for 30 days</string>
     <!-- Security: %1$s is when connection recording last started. -->

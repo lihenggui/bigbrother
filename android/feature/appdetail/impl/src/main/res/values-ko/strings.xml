@@ -14,12 +14,13 @@
      along with this program. If not, see <https://www.gnu.org/licenses/>.
 -->
 <resources>
-    <string name="open_jail">앱 격리 또는 관리</string>
     <string name="isolate_app_title">%1$s 앱을 격리할까요?</string>
     <string name="isolate_app_summary">앱이 종료되고 감옥 설정이 적용됩니다. 이후 제한을 조정할 수 있습니다.</string>
     <string name="isolate_app">격리</string>
     <string name="isolating_app">앱을 격리하는 중…</string>
     <string name="jail_action_failed">감옥 설정을 열 수 없음</string>
+    <string name="isolation_isolated">격리됨</string>
+    <string name="isolation_not_isolated">격리되지 않음</string>
 
     <string name="action_read">읽음</string>
     <string name="action_write">수정함</string>

@@ -48,7 +48,7 @@ import li.mercury.bigbrother.core.ui.LoadFailureMessage
 import li.mercury.bigbrother.core.ui.LocalShowsDetailBesideList
 import li.mercury.bigbrother.core.ui.Note
 import li.mercury.bigbrother.core.ui.SectionHeader
-import li.mercury.bigbrother.core.ui.TimeRangeButtonGroup
+import li.mercury.bigbrother.core.ui.TimeRangeChip
 import li.mercury.bigbrother.core.ui.animatedRow
 import li.mercury.bigbrother.feature.jail.impl.R
 
@@ -92,7 +92,7 @@ private fun LazyListScope.activityContent(
     val activity = state.activity
     if (activity != null) notices(activity, actions)
     item(key = "range", contentType = "range") {
-        TimeRangeButtonGroup(
+        TimeRangeChip(
             range = state.range,
             onRange = actions.onRange,
             options = ACTIVITY_RANGES,

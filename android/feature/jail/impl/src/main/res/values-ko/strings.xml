@@ -18,9 +18,6 @@
     <string name="jail_section_settings">감옥 설정</string>
     <string name="jail_add_apps">앱 추가</string>
     <string name="jail_global_settings">전역 설정</string>
-    <string name="jail_all_items_on">모든 항목 격리</string>
-    <string name="jail_items_off">격리되지 않음: %1$s</string>
-    <string name="jail_no_items_on">격리된 항목 없음</string>
     <string name="jail_empty_title">격리된 앱 없음</string>
     <string name="jail_empty_files_title">파일</string>
     <string name="jail_empty_files">별도의 빈 저장공간에만 접근할 수 있음</string>
@@ -89,7 +86,6 @@
     <string name="jail_mount_setup_failed">시작 시 격리를 적용할 수 없습니다.</string>
     <string name="jail_mount_timed_out">시작 시 격리 시간이 초과되었습니다.</string>
     <string name="jail_mount_launch_refused">%1$s 이 격리 설정이 켜져 있으면 앱을 시작할 수 없습니다. 앱을 시작하려면 영향을 받는 항목을 끄거나 앱을 감옥에서 제거하세요.</string>
-    <string name="jail_checking_app_ops">Android 제한사항 확인 중…</string>
     <string name="jail_app_ops_unknown">Android 제한이 적용되는지 확인할 수 없습니다.</string>
     <string name="jail_not_in_effect_app_ops">제한을 사용할 수 없습니다. 앱이 여전히 접근할 가능성이 있습니다.</string>
 
@@ -100,16 +96,11 @@
     <string name="jail_auto_isolated_age">자동 격리 · %1$s</string>
     <string name="jail_summary_auto_isolate">자동 격리 켜짐</string>
     <string name="jail_preset_title">기본 프리셋</string>
-    <string name="jail_preset_balanced">균형</string>
     <string name="jail_preset_strict">엄격</string>
     <string name="jail_preset_balanced_summary">카메라, 마이크, 위치는 사용 중에만, 미디어는 선택한 사진 및 동영상, 아래의 나머지 항목은 격리로 설정합니다. 네트워크 차단 설정은 변경되지 않습니다.</string>
     <string name="jail_preset_balanced_summary_legacy">카메라, 마이크, 위치는 사용 중에만, 아래의 나머지 항목은 격리로 설정합니다. 네트워크 차단 설정은 변경되지 않습니다.</string>
     <string name="jail_preset_strict_summary">아래의 모든 격리 항목을 가장 엄격한 기본값으로 설정합니다. 네트워크 차단 설정은 변경되지 않습니다.</string>
     <string name="jail_preset_custom_summary">사용자 지정 조합입니다. 프리셋을 선택하면 아래 항목을 한 번에 재설정합니다.</string>
-    <string name="jail_group_files">파일</string>
-    <string name="jail_group_personal">개인 데이터</string>
-    <string name="jail_group_sensors">위치 및 센서</string>
-    <string name="jail_group_device">기기 및 앱</string>
     <string name="jail_section_status">상태</string>
     <string name="jail_status_title">구성요소</string>
     <string name="jail_status_ok">저장공간 격리, ‘시스템 프레임워크’ 후크, 네트워크 필터링이 적용 중</string>
@@ -139,49 +130,34 @@
     </plurals>
     <string name="jail_cancel">취소</string>
 
-    <string name="jail_item_storage">파일 및 미디어</string>
     <string name="jail_item_storage_on">격리 저장공간</string>
     <string name="jail_item_storage_on_detail">앱 전용 저장공간은 처음에 비어 있으며, 앱이 저장한 파일은 이곳에 남습니다. 실제 사진, 다운로드 파일, 문서는 표시되지 않습니다. 시스템 파일 선택 도구로 선택한 파일에는 해당 작업에서만 접근할 수 있습니다.</string>
-    <string name="jail_item_cpu_info">프로세서 정보</string>
     <string name="jail_item_cpu_info_on">칩 모델 숨김</string>
     <string name="jail_item_cpu_info_on_detail">코어 수와 명령어 세트는 그대로 유지됩니다. 칩 모델 및 기타 식별자가 제거됩니다.</string>
-    <string name="jail_item_contacts">연락처</string>
     <string name="jail_item_contacts_on">빈 목록</string>
     <string name="jail_item_contacts_on_detail">권한이 허용된 것으로 표시되지만 연락처 조회 결과는 비어 있습니다.</string>
-    <string name="jail_item_messages">메시지 및 통화 기록</string>
     <string name="jail_item_messages_on">빈 목록</string>
     <string name="jail_item_messages_on_detail">권한이 허용된 것으로 표시되지만 메시지 및 통화 기록 조회 결과는 비어 있습니다.</string>
-    <string name="jail_item_calendar">캘린더</string>
     <string name="jail_item_calendar_on">빈 달력</string>
     <string name="jail_item_calendar_on_detail">권한이 허용된 것으로 표시되지만 캘린더 조회 결과는 비어 있습니다.</string>
-    <string name="jail_item_clipboard_accounts">클립보드 및 계정</string>
     <string name="jail_item_clipboard_accounts_on">비어 있음</string>
     <string name="jail_item_clipboard_accounts_on_detail">클립보드와 계정 목록이 비어 있습니다.</string>
-    <string name="jail_item_location">위치</string>
     <string name="jail_item_location_on">위치 없음</string>
     <string name="jail_item_location_on_detail">권한이 허용된 것으로 표시되지만 위치 정보는 사용할 수 없습니다.</string>
-    <string name="jail_item_camera">카메라</string>
     <string name="jail_item_camera_on">이용 불가</string>
     <string name="jail_item_camera_on_detail">권한이 허용된 것으로 표시되지만 카메라 영상은 사용할 수 없습니다.</string>
-    <string name="jail_item_microphone">마이크</string>
     <string name="jail_item_microphone_on">무음</string>
     <string name="jail_item_microphone_on_detail">권한이 허용된 것으로 표시되지만 녹음에 소리가 들어가지 않습니다.</string>
-    <string name="jail_item_body_sensors">생체 신호 센서 및 신체 활동</string>
     <string name="jail_item_body_sensors_on">데이터 없음</string>
     <string name="jail_item_body_sensors_on_detail">심박수, 걸음 수, 신체 활동은 사용할 수 없습니다.</string>
-    <string name="jail_item_device_ids">기기 식별자</string>
     <string name="jail_item_device_ids_on">가상 ID</string>
     <string name="jail_item_device_ids_on_detail">앱은 고정된 가상 Android ID를 개별적으로 받습니다. 광고 ID, 전화번호, 전화 상태는 읽을 수 없습니다.</string>
-    <string name="jail_item_installed_apps">설치된 앱</string>
     <string name="jail_item_installed_apps_on">시스템 앱만</string>
     <string name="jail_item_installed_apps_on_detail">설치된 앱 목록에는 시스템 앱과 해당 앱 자체만 표시됩니다. 사용 통계는 읽을 수 없습니다.</string>
-    <string name="jail_item_nearby_devices">근처 기기</string>
     <string name="jail_item_nearby_devices_on">찾을 수 없음</string>
     <string name="jail_item_nearby_devices_on_detail">Bluetooth 및 Wi-Fi 검색은 아무것도 반환하지 않습니다.</string>
-    <string name="jail_item_notification_content">알림 내용</string>
     <string name="jail_item_notification_content_on">접근 불가</string>
     <string name="jail_item_notification_content_on_detail">앱이 다른 앱의 알림을 읽을 수 없습니다. 자체 알림은 계속 표시됩니다. 격리를 해제하면 접근이 복원됩니다.</string>
-    <string name="jail_item_screen_content">화면 내용</string>
     <string name="jail_item_screen_content_on">접근 불가</string>
     <string name="jail_item_screen_content_on_detail">접근성 서비스가 꺼지며(격리 해제 시 복원), 권한이 있는 화면 녹화가 차단되고 새 화면 녹화 권한 부여 시 확인을 요청합니다.</string>
 
@@ -189,23 +165,18 @@
     <string name="jail_mode_coarse_detail">정확한 위치가 꺼졌습니다. 대략적인 위치만 사용할 수 있습니다.</string>
     <string name="jail_mode_foreground">앱 사용 중에만</string>
     <string name="jail_mode_foreground_detail">백그라운드가 아닌 앱 사용 중에 사용할 수 있습니다.</string>
-    <string name="jail_mode_selected_photos">선택한 사진 및 동영상</string>
     <string name="jail_mode_selected_photos_detail">격리된 저장소를 유지하면서 Android 권한 선택기에서 직접 선택한 사진과 동영상은 읽을 수 있습니다.</string>
     <string name="jail_mode_selected_photos_unsupported">선택한 사진 기능은 Android 14 이상이 필요합니다. 저장소는 계속 격리됩니다</string>
     <string name="jail_mode_off">실제 데이터</string>
     <string name="jail_list_separator">", "</string>
     <string name="jail_select">격리된 앱 또는 전역 설정을 선택하세요</string>
 
-    <string name="jail_summary_no_network">네트워크 없음</string>
     <string name="jail_network_allowed">네트워크 허용</string>
-    <string name="jail_summary_recording">연결 기록 중</string>
     <string name="jail_summary_separator">" · "</string>
 
     <string name="jail_section_network">네트워크</string>
-    <string name="jail_network_block">네트워크 차단</string>
     <string name="jail_network_allowed_detail">시스템이 허용하는 대로 연결됩니다</string>
     <string name="jail_network_blocked_detail">연결 및 이름 조회가 즉시 실패합니다</string>
-    <string name="jail_network_record">연결 기록</string>
     <string name="jail_network_record_summary">연결되는 도메인, 주소 및 포트 30일 동안 보관됨</string>
     <string name="jail_network_recording_since">%1$s 이후 기록</string>
     <string name="jail_network_activity">네트워크 활동</string>

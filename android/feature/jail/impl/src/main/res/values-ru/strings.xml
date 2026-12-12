@@ -18,9 +18,6 @@
     <string name="jail_section_settings">Настройки тюрьмы</string>
     <string name="jail_add_apps">Добавить</string>
     <string name="jail_global_settings">Глобальные настройки</string>
-    <string name="jail_all_items_on">Все пункты изолированы</string>
-    <string name="jail_items_off">Не изолировано: %1$s</string>
-    <string name="jail_no_items_on">Ни один элемент не изолирован</string>
     <string name="jail_empty_title">Нет изолированных приложений</string>
     <string name="jail_empty_files_title">Файлы</string>
     <string name="jail_empty_files">Только отдельное пустое хранилище</string>
@@ -73,7 +70,7 @@
     <string name="jail_close">Закрыть</string>
 
     <string name="jail_release">Снять изоляцию</string>
-    <string name="jail_records">Записи</string>
+    <string name="jail_records">Записи доступа</string>
     <string name="jail_section_items">Изоляция</string>
     <string name="jail_items_summary">Включённые параметры дают приложению пустые или виртуальные данные либо изолированное хранилище. Для остальных параметров действуют правила системы.</string>
     <string name="jail_reset">Сбросить всё до глобальных настроек</string>
@@ -104,7 +101,6 @@
     <string name="jail_mount_setup_failed">Не удалось применить изоляцию при запуске.</string>
     <string name="jail_mount_timed_out">Время изоляции истекло при запуске.</string>
     <string name="jail_mount_launch_refused">%1$s Приложение не может запуститься, пока включён этот параметр изоляции. Чтобы разрешить запуск, отключите затронутые пункты или уберите приложение из тюрьмы.</string>
-    <string name="jail_checking_app_ops">Проверка ограничений Android…</string>
     <string name="jail_app_ops_unknown">Не удалось проверить, действует ли ограничение Android.</string>
     <string name="jail_not_in_effect_app_ops">Ограничение недоступно. Приложение всё ещё может иметь доступ к данным.</string>
 
@@ -115,16 +111,11 @@
     <string name="jail_auto_isolated_age">Автоизоляция · %1$s</string>
     <string name="jail_summary_auto_isolate">Автоизоляция включена</string>
     <string name="jail_preset_title">Профиль по умолчанию</string>
-    <string name="jail_preset_balanced">Сбалансированный</string>
     <string name="jail_preset_strict">Строгий</string>
     <string name="jail_preset_balanced_summary">Задаёт для камеры, микрофона и геолокации режим только при использовании, для медиа — выбранные фото и видео, а для остальных пунктов ниже — изоляцию. «Блокировать сеть» не меняется.</string>
     <string name="jail_preset_balanced_summary_legacy">Задаёт для камеры, микрофона и геолокации режим только при использовании, а для остальных пунктов ниже — изоляцию. «Блокировать сеть» не меняется.</string>
     <string name="jail_preset_strict_summary">Задаёт самый строгий режим по умолчанию для всех пунктов ниже. «Блокировать сеть» не меняется.</string>
     <string name="jail_preset_custom_summary">Пользовательская комбинация. Выберите профиль, чтобы сбросить все пункты ниже.</string>
-    <string name="jail_group_files">Файлы</string>
-    <string name="jail_group_personal">Персональные данные</string>
-    <string name="jail_group_sensors">Местоположение и датчики</string>
-    <string name="jail_group_device">Устройство и приложения</string>
     <string name="jail_section_status">Статус</string>
     <string name="jail_status_title">Компоненты</string>
     <string name="jail_status_ok">Изоляция хранилища, перехват в области «Системный фреймворк» и фильтрация сети действуют</string>
@@ -169,49 +160,34 @@
     </plurals>
     <string name="jail_cancel">Отмена</string>
 
-    <string name="jail_item_storage">Файлы и медиаконтент</string>
     <string name="jail_item_storage_on">Изолированное хранилище</string>
     <string name="jail_item_storage_on_detail">Приложению выделено отдельное, изначально пустое хранилище. Сохранённые им файлы остаются там. Настоящие фото, скачанные файлы и документы недоступны. Если выбрать файл в системном окне, он будет доступен только для этого действия.</string>
-    <string name="jail_item_cpu_info">Информация о процессоре</string>
     <string name="jail_item_cpu_info_on">Модель чипа скрыта</string>
     <string name="jail_item_cpu_info_on_detail">Количество ядер и набор команд остаются; модель чипа и другие идентификаторы удаляются.</string>
-    <string name="jail_item_contacts">Контакты</string>
     <string name="jail_item_contacts_on">Пустой список</string>
     <string name="jail_item_contacts_on_detail">Разрешение отображается как выданное. Запросы контактов ничего не возвращают.</string>
-    <string name="jail_item_messages">Сообщения и список вызовов</string>
     <string name="jail_item_messages_on">Пустой список</string>
     <string name="jail_item_messages_on_detail">Разрешение отображается как выданное. Запросы сообщений и списка вызовов ничего не возвращают.</string>
-    <string name="jail_item_calendar">Календарь</string>
     <string name="jail_item_calendar_on">Пустой календарь</string>
     <string name="jail_item_calendar_on_detail">Разрешение отображается как выданное. Запросы к календарю ничего не возвращают.</string>
-    <string name="jail_item_clipboard_accounts">Буфер обмена и аккаунты</string>
     <string name="jail_item_clipboard_accounts_on">Пусто</string>
     <string name="jail_item_clipboard_accounts_on_detail">Буфер обмена и список учетных записей пусты.</string>
-    <string name="jail_item_location">Местоположение</string>
     <string name="jail_item_location_on">Нет местоположения</string>
     <string name="jail_item_location_on_detail">Разрешение отображается как выданное. Местоположение недоступно.</string>
-    <string name="jail_item_camera">Камера</string>
     <string name="jail_item_camera_on">Недоступно</string>
     <string name="jail_item_camera_on_detail">Разрешение отображается как выданное. Изображение с камеры недоступно.</string>
-    <string name="jail_item_microphone">Микрофон</string>
     <string name="jail_item_microphone_on">Без звука</string>
     <string name="jail_item_microphone_on_detail">Разрешение отображается как выданное. В записях нет звука.</string>
-    <string name="jail_item_body_sensors">Нательные датчики и физическая активность</string>
     <string name="jail_item_body_sensors_on">Нет данных</string>
     <string name="jail_item_body_sensors_on_detail">Частота пульса, шаги и физическая активность недоступны.</string>
-    <string name="jail_item_device_ids">Идентификаторы устройства</string>
     <string name="jail_item_device_ids_on">Вирт. ID</string>
     <string name="jail_item_device_ids_on_detail">Приложение получает собственный постоянный виртуальный Android ID. Рекламный идентификатор, номер телефона и состояние телефона недоступны.</string>
-    <string name="jail_item_installed_apps">Установленные приложения</string>
     <string name="jail_item_installed_apps_on">Только системные приложения</string>
     <string name="jail_item_installed_apps_on_detail">В списке установленных приложений видны только системные приложения и само это приложение. Статистика использования недоступна.</string>
-    <string name="jail_item_nearby_devices">Устройства поблизости</string>
     <string name="jail_item_nearby_devices_on">Ничего не найдено</string>
     <string name="jail_item_nearby_devices_on_detail">Сканирование Bluetooth и Wi-Fi ничего не возвращает.</string>
-    <string name="jail_item_notification_content">Содержание уведомления</string>
     <string name="jail_item_notification_content_on">Нет доступа</string>
     <string name="jail_item_notification_content_on_detail">Приложение не может читать уведомления других приложений. Его уведомления по-прежнему отображаются. После снятия изоляции доступ восстанавливается.</string>
-    <string name="jail_item_screen_content">Содержимое экрана</string>
     <string name="jail_item_screen_content_on">Нет доступа</string>
     <string name="jail_item_screen_content_on_detail">Службы специальных возможностей отключены (восстанавливаются после снятия изоляции), привилегированный захват экрана заблокирован, а новые разрешения на запись экрана требуют подтверждения.</string>
 
@@ -219,23 +195,18 @@
     <string name="jail_mode_coarse_detail">Точное местоположение отключено; доступно только приблизительное местоположение.</string>
     <string name="jail_mode_foreground">Когда открыто приложение</string>
     <string name="jail_mode_foreground_detail">Доступно, пока приложение используется, а не в фоновом режиме.</string>
-    <string name="jail_mode_selected_photos">Выбранные фото и видео</string>
     <string name="jail_mode_selected_photos_detail">Изолированное хранилище; фото и видео, выбранные вручную в окне разрешений Android, остаются доступными для чтения.</string>
     <string name="jail_mode_selected_photos_unsupported">Выбранные фото доступны с Android 14+; хранилище остаётся изолированным</string>
     <string name="jail_mode_off">Реальные данные</string>
     <string name="jail_list_separator">", "</string>
     <string name="jail_select">Выберите изолированное приложение или глобальные настройки</string>
 
-    <string name="jail_summary_no_network">Нет сети</string>
     <string name="jail_network_allowed">Сеть разрешена</string>
-    <string name="jail_summary_recording">Идёт запись соединений</string>
     <string name="jail_summary_separator">" · "</string>
 
     <string name="jail_section_network">Сеть</string>
-    <string name="jail_network_block">Блокировать сеть</string>
     <string name="jail_network_allowed_detail">Подключается так, как позволяет система</string>
     <string name="jail_network_blocked_detail">Подключения и запросы на разрешение имён сразу отклоняются</string>
-    <string name="jail_network_record">Запись соединений</string>
     <string name="jail_network_record_summary">Домены, адреса и порты, к которым он подключается; хранится 30 дней</string>
     <string name="jail_network_recording_since">Запись с %1$s</string>
     <string name="jail_network_activity">Сетевая активность</string>

@@ -91,7 +91,9 @@ import li.mercury.bigbrother.core.ui.appLabelArgument
 import li.mercury.bigbrother.core.ui.appLabelStyle
 import li.mercury.bigbrother.core.ui.appNameWithUser
 import li.mercury.bigbrother.core.ui.failureReason
+import li.mercury.bigbrother.core.ui.itemsSummary
 import li.mercury.bigbrother.core.ui.relativeTime
+import li.mercury.bigbrother.core.ui.sandboxedAppSummary
 import li.mercury.bigbrother.core.ui.R as UiR
 
 /**
@@ -288,7 +290,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.isolatedAppRows(
     onOpenApp: (IsolatedApp) -> Unit,
 ) {
     itemsIndexed(apps, key = { _, app -> app.app.uid }, contentType = { _, _ -> "isolated-app" }) { index, app ->
-        val summary = itemsSummary(app.app.items)
+        val summary = sandboxedAppSummary(app.app)
         val supporting = if (showAutoAge && app.app.autoIsolatedAt != null) {
             listOf(
                 stringResource(R.string.jail_auto_isolated_age, relativeTime(app.app.autoIsolatedAt!!, nowMillis)),

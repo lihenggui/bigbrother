@@ -31,6 +31,8 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import li.mercury.bigbrother.core.data.RecordsException
 import li.mercury.bigbrother.core.data.repository.SandboxRepository
+import li.mercury.bigbrother.core.model.AppSummary
+import li.mercury.bigbrother.core.model.Category
 import li.mercury.bigbrother.core.model.LoadFailure
 import li.mercury.bigbrother.core.model.SandboxExportResult
 import li.mercury.bigbrother.core.model.SandboxFile
@@ -40,12 +42,16 @@ import li.mercury.bigbrother.core.model.SandboxItem
 import li.mercury.bigbrother.core.model.SandboxMode
 import li.mercury.bigbrother.core.model.SandboxPart
 import li.mercury.bigbrother.core.model.SandboxedApp
+import li.mercury.bigbrother.core.model.TimeRange
 import li.mercury.bigbrother.core.testing.MainDispatcherRule
+import li.mercury.bigbrother.core.testing.repository.TestAccessRepository
 import li.mercury.bigbrother.core.testing.repository.TestAppInfoRepository
 import li.mercury.bigbrother.core.testing.repository.TestInstalledAppRepository
 import li.mercury.bigbrother.core.testing.repository.TestNetworkRepository
 import li.mercury.bigbrother.core.testing.repository.TestSandboxRepository
 import li.mercury.bigbrother.core.testing.repository.TestSandboxStorageRepository
+import li.mercury.bigbrother.core.ui.DataCategory
+import li.mercury.bigbrother.core.ui.dataCategories
 import li.mercury.bigbrother.feature.jail.impl.network.emptyActivity
 import li.mercury.bigbrother.feature.jail.impl.storage.AppStorageSummaryState
 import li.mercury.bigbrother.feature.jail.impl.storage.ReleasePrompt
@@ -70,6 +76,7 @@ class JailAppViewModelTest {
 
     private val networkRepository = TestNetworkRepository(emptyActivity())
     private val storageRepository = TestSandboxStorageRepository()
+    private val accessRepository = TestAccessRepository()
 
     private fun TestScope.viewModel(
         uid: Int = UID,
@@ -85,8 +92,10 @@ class JailAppViewModelTest {
             TestAppInfoRepository(),
             installedAppRepository,
             networkRepository,
+            accessRepository,
             applicationScope,
             currentUserId = 0,
+            defaultDispatcher = UnconfinedTestDispatcher(testScheduler),
         )
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
         viewModel.refresh()
@@ -94,6 +103,30 @@ class JailAppViewModelTest {
     }
 
     private fun JailAppViewModel.app() = uiState.value.app!!
+
+    @Test
+    fun givenRecordsInLastDay_whenLoaded_thenLinkToRecordsKnowsWhatTheAppAccessed() = runTest {
+        val summary = AppSummary(UID, PACKAGE, counts = mapOf(Category.PERSONAL to 3), lastSeen = 1, topics = listOf("contacts"))
+        accessRepository.apps = listOf(AppSummary(UID + 1, "com.example.other", emptyMap(), 0), summary)
+
+        val viewModel = viewModel()
+        runCurrent()
+
+        assertEquals(listOf(TimeRange.DAY), accessRepository.appRanges)
+        assertEquals(listOf(DataCategory.CONTACTS), viewModel.uiState.value.records?.dataCategories())
+    }
+
+    @Test
+    fun givenRecordsUnreadable_whenLoaded_thenPageStillLoadsWithoutThem() = runTest {
+        accessRepository.failure = RecordsException.NoRoot()
+
+        val viewModel = viewModel()
+        runCurrent()
+
+        assertNull(viewModel.uiState.value.records)
+        assertNull(viewModel.uiState.value.failure)
+        assertFalse(viewModel.uiState.value.loading)
+    }
 
     @Test
     fun givenIsolatedApp_whenLoaded_thenGlobalModesApplyAndPermissionsKnown() = runTest {

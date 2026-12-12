@@ -18,9 +18,6 @@
     <string name="jail_section_settings">Setelan Penjara</string>
     <string name="jail_add_apps">Tambahkan aplikasi</string>
     <string name="jail_global_settings">Setelan global</string>
-    <string name="jail_all_items_on">Semua item diisolasi</string>
-    <string name="jail_items_off">Tidak terisolasi: %1$s</string>
-    <string name="jail_no_items_on">Tidak ada item yang diisolasi</string>
     <string name="jail_empty_title">Tidak ada aplikasi yang terisolasi</string>
     <string name="jail_empty_files_title">File</string>
     <string name="jail_empty_files">Hanya dapat mengakses penyimpanan terpisah yang kosong</string>
@@ -89,7 +86,6 @@
     <string name="jail_mount_setup_failed">Tidak dapat menerapkan isolasi saat startup.</string>
     <string name="jail_mount_timed_out">Waktu isolasi habis saat startup.</string>
     <string name="jail_mount_launch_refused">%1$s Aplikasi tidak dapat dimulai selama opsi isolasi ini diaktifkan. Nonaktifkan item yang terdampak atau keluarkan aplikasi dari Penjara agar aplikasi dapat dimulai.</string>
-    <string name="jail_checking_app_ops">Memeriksa batasan Android…</string>
     <string name="jail_app_ops_unknown">Status pembatasan Android tidak dapat diverifikasi.</string>
     <string name="jail_not_in_effect_app_ops">Pembatasan tidak tersedia. Aplikasi mungkin masih memiliki akses.</string>
 
@@ -100,16 +96,11 @@
     <string name="jail_auto_isolated_age">Diisolasi otomatis · %1$s</string>
     <string name="jail_summary_auto_isolate">Isolasi otomatis aktif</string>
     <string name="jail_preset_title">Preset bawaan</string>
-    <string name="jail_preset_balanced">Seimbang</string>
     <string name="jail_preset_strict">Ketat</string>
     <string name="jail_preset_balanced_summary">Mengatur kamera, mikrofon, dan lokasi ke hanya saat digunakan, media ke foto dan video terpilih, serta item lain di bawah ke terisolasi. Blokir jaringan tetap sama.</string>
     <string name="jail_preset_balanced_summary_legacy">Mengatur kamera, mikrofon, dan lokasi ke hanya saat digunakan, serta item lain di bawah ke terisolasi. Blokir jaringan tetap sama.</string>
     <string name="jail_preset_strict_summary">Mengatur setiap item di bawah ke bawaan paling ketat. Blokir jaringan tetap sama.</string>
     <string name="jail_preset_custom_summary">Pilihan kustom. Pilih preset untuk mengatur ulang semua item di bawah.</string>
-    <string name="jail_group_files">File</string>
-    <string name="jail_group_personal">Data pribadi</string>
-    <string name="jail_group_sensors">Lokasi dan sensor</string>
-    <string name="jail_group_device">Perangkat dan aplikasi</string>
     <string name="jail_section_status">Status</string>
     <string name="jail_status_title">Komponen</string>
     <string name="jail_status_ok">Isolasi penyimpanan, hook “Kerangka kerja sistem”, dan pemfilteran jaringan berlaku</string>
@@ -139,49 +130,34 @@
     </plurals>
     <string name="jail_cancel">Batalkan</string>
 
-    <string name="jail_item_storage">File dan media</string>
     <string name="jail_item_storage_on">Penyimpanan terisolasi</string>
     <string name="jail_item_storage_on_detail">Aplikasi memiliki penyimpanan terpisah yang awalnya kosong. File yang disimpan tetap berada di sana. Foto, download, dan dokumen asli tidak terlihat. File yang dipilih lewat pemilih file sistem hanya dapat diakses untuk penggunaan tersebut.</string>
-    <string name="jail_item_cpu_info">Informasi prosesor</string>
     <string name="jail_item_cpu_info_on">Model chip disembunyikan</string>
     <string name="jail_item_cpu_info_on_detail">Jumlah inti dan set instruksi tetap ada; model chip dan pengidentifikasi lainnya dihapus.</string>
-    <string name="jail_item_contacts">Kontak</string>
     <string name="jail_item_contacts_on">Daftar kosong</string>
     <string name="jail_item_contacts_on_detail">Izin tampak diberikan, tetapi kueri kontak tidak mengembalikan data.</string>
-    <string name="jail_item_messages">Pesan dan log panggilan</string>
     <string name="jail_item_messages_on">Daftar kosong</string>
     <string name="jail_item_messages_on_detail">Izin tampak diberikan, tetapi kueri pesan dan log panggilan tidak mengembalikan data.</string>
-    <string name="jail_item_calendar">Kalender</string>
     <string name="jail_item_calendar_on">Kalender kosong</string>
     <string name="jail_item_calendar_on_detail">Izin tampak diberikan, tetapi kueri kalender tidak mengembalikan data.</string>
-    <string name="jail_item_clipboard_accounts">Papan klip dan akun</string>
     <string name="jail_item_clipboard_accounts_on">Kosong</string>
     <string name="jail_item_clipboard_accounts_on_detail">Papan klip dan daftar akun kosong.</string>
-    <string name="jail_item_location">Lokasi</string>
     <string name="jail_item_location_on">Tidak ada lokasi</string>
     <string name="jail_item_location_on_detail">Izin tampak diberikan, tetapi lokasi tidak tersedia.</string>
-    <string name="jail_item_camera">Kamera</string>
     <string name="jail_item_camera_on">Tidak tersedia</string>
     <string name="jail_item_camera_on_detail">Izin tampak diberikan, tetapi gambar kamera tidak tersedia.</string>
-    <string name="jail_item_microphone">Mikrofon</string>
     <string name="jail_item_microphone_on">Tanpa suara</string>
     <string name="jail_item_microphone_on_detail">Izin tampak diberikan, tetapi hasil rekaman tidak bersuara.</string>
-    <string name="jail_item_body_sensors">Sensor tubuh dan aktivitas fisik</string>
     <string name="jail_item_body_sensors_on">Tidak ada data</string>
     <string name="jail_item_body_sensors_on_detail">Detak jantung, jumlah langkah, dan aktivitas fisik tidak tersedia.</string>
-    <string name="jail_item_device_ids">ID perangkat</string>
     <string name="jail_item_device_ids_on">ID virtual</string>
     <string name="jail_item_device_ids_on_detail">Aplikasi mendapat Android ID virtual tetap untuk dirinya sendiri. ID iklan, nomor telepon, dan status telepon tidak dapat dibaca.</string>
-    <string name="jail_item_installed_apps">Aplikasi terinstal</string>
     <string name="jail_item_installed_apps_on">Hanya aplikasi sistem</string>
     <string name="jail_item_installed_apps_on_detail">Daftar aplikasi terinstal hanya menampilkan aplikasi sistem dan aplikasi itu sendiri. Statistik penggunaan tidak dapat dibaca.</string>
-    <string name="jail_item_nearby_devices">Perangkat di sekitar</string>
     <string name="jail_item_nearby_devices_on">Tidak ada yang ditemukan</string>
     <string name="jail_item_nearby_devices_on_detail">Pemindaian Bluetooth dan Wi-Fi tidak menghasilkan apa pun.</string>
-    <string name="jail_item_notification_content">Konten pemberitahuan</string>
     <string name="jail_item_notification_content_on">Tidak ada akses</string>
     <string name="jail_item_notification_content_on_detail">Aplikasi tidak dapat membaca notifikasi aplikasi lain. Notifikasinya tetap muncul. Akses dipulihkan saat isolasi berakhir.</string>
-    <string name="jail_item_screen_content">Konten layar</string>
     <string name="jail_item_screen_content_on">Tidak ada akses</string>
     <string name="jail_item_screen_content_on_detail">Layanan aksesibilitas dimatikan (dipulihkan saat isolasi berakhir), perekaman layar istimewa diblokir, dan izin perekaman layar baru meminta konfirmasi.</string>
 
@@ -189,23 +165,18 @@
     <string name="jail_mode_coarse_detail">Lokasi tepatnya dimatikan; hanya perkiraan lokasi yang tersedia.</string>
     <string name="jail_mode_foreground">Hanya saat menggunakan aplikasi</string>
     <string name="jail_mode_foreground_detail">Tersedia saat aplikasi sedang digunakan, bukan di latar belakang.</string>
-    <string name="jail_mode_selected_photos">Foto dan video terpilih</string>
     <string name="jail_mode_selected_photos_detail">Penyimpanan terisolasi; foto dan video yang dipilih melalui pemilih izin Android tetap dapat dibaca.</string>
     <string name="jail_mode_selected_photos_unsupported">Foto terpilih memerlukan Android 14+; penyimpanan tetap terisolasi</string>
     <string name="jail_mode_off">Data asli</string>
     <string name="jail_list_separator">", "</string>
     <string name="jail_select">Pilih aplikasi yang terisolasi atau setelan global</string>
 
-    <string name="jail_summary_no_network">Tidak ada jaringan</string>
     <string name="jail_network_allowed">Jaringan diizinkan</string>
-    <string name="jail_summary_recording">Merekam koneksi</string>
     <string name="jail_summary_separator">" · "</string>
 
     <string name="jail_section_network">Jaringan</string>
-    <string name="jail_network_block">Blokir jaringan</string>
     <string name="jail_network_allowed_detail">Terhubung jika sistem mengizinkan</string>
     <string name="jail_network_blocked_detail">Koneksi dan pencarian nama langsung gagal</string>
-    <string name="jail_network_record">Rekam koneksi</string>
     <string name="jail_network_record_summary">Domain, alamat, dan port yang terhubung dengannya; disimpan selama 30 hari</string>
     <string name="jail_network_recording_since">Perekaman sejak %1$s</string>
     <string name="jail_network_activity">Aktivitas jaringan</string>

@@ -16,27 +16,18 @@
 
 package li.mercury.bigbrother.core.ui
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.ToggleButton
-import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,73 +35,38 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import li.mercury.bigbrother.core.model.TimeRange
 
-/** Short name of a time range, for a button: "24 hours". */
-val TimeRange.shortLabel: Int
-    get() = when (this) {
-        TimeRange.HOUR -> R.string.range_hour_short
-        TimeRange.DAY -> R.string.range_day_short
-        TimeRange.WEEK -> R.string.range_week_short
-        TimeRange.ALL -> R.string.range_all_short
-    }
-
 /**
- * The time ranges as a connected button group, one always selected. For a
- * screen whose content is the summary of the range, where the choice
- * should stay in view. [options] are the ranges offered.
+ * The time range of a screen, as a chip that names the current range and
+ * opens a menu of [options]: one control on every screen with a range.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun TimeRangeButtonGroup(
+fun TimeRangeChip(
     range: TimeRange,
     onRange: (TimeRange) -> Unit,
     modifier: Modifier = Modifier,
     options: List<TimeRange> = TimeRange.entries,
 ) {
-    val largeText = LocalDensity.current.fontScale > 1f
-    val padding = remember(largeText) {
-        val defaultPadding = ToggleButtonDefaults.contentPaddingFor(ToggleButtonDefaults.size)
-        if (largeText) {
-            // Leave scaled labels more room within each segment.
-            PaddingValues(horizontal = 8.dp, vertical = defaultPadding.calculateTopPadding())
-        } else {
-            defaultPadding
-        }
-    }
-    Row(
-        // Material caps a connected group's width on large windows.
-        modifier = modifier
-            .widthIn(max = 480.dp)
-            .fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
-    ) {
-        options.forEachIndexed { index, option ->
-            ToggleButton(
-                checked = option == range,
-                onCheckedChange = { onRange(option) },
-                modifier = Modifier
-                    .weight(1f)
-                    .semantics { role = Role.RadioButton },
-                contentPadding = padding,
-                shapes = when (index) {
-                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                    options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                },
-            ) {
-                Text(stringResource(option.shortLabel), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
-    }
+    val label = stringResource(range.label)
+    MenuFilterChip(
+        label = label,
+        options = rememberMenuOptions(options) { it.label },
+        selected = range,
+        // The range shown already is no change: nothing is saved and no pane closes.
+        onSelect = { if (it != range) onRange(it) },
+        modifier = modifier,
+        // The value alone, "Last 24 hours", does not say what the chip filters.
+        contentDescription = stringResource(R.string.range_chip_description, label),
+    )
 }
 
 /** One option of a [MenuFilterChip]. */
@@ -138,6 +94,7 @@ fun <T> MenuFilterChip(
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
     highlighted: Boolean = false,
+    contentDescription: String? = null,
     extra: (@Composable (close: () -> Unit) -> Unit)? = null,
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -145,6 +102,7 @@ fun <T> MenuFilterChip(
         FilterChip(
             selected = highlighted,
             onClick = { expanded = true },
+            modifier = if (contentDescription != null) Modifier.semantics { this.contentDescription = contentDescription } else Modifier,
             label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             trailingIcon = {
                 Icon(
@@ -159,8 +117,11 @@ fun <T> MenuFilterChip(
                 val isSelected = option.value == selected
                 DropdownMenuItem(
                     text = { Text(option.label) },
-                    // A check mark, in addition to the item's own selection
-                    // style, says which choice is current.
+                    // The check mark is drawn only; this says which choice is current.
+                    modifier = Modifier.semantics {
+                        role = Role.RadioButton
+                        this.selected = isSelected
+                    },
                     trailingIcon = if (isSelected) {
                         { Icon(Icons.Filled.Check, contentDescription = null) }
                     } else {

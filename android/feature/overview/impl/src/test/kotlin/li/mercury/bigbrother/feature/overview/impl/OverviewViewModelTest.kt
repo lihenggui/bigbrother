@@ -17,6 +17,7 @@
 package li.mercury.bigbrother.feature.overview.impl
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -49,6 +50,7 @@ import org.junit.Rule
 import java.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -93,6 +95,24 @@ class OverviewViewModelTest {
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
         viewModel.onScreenResumed()
         return viewModel
+    }
+
+    @Test
+    fun givenWeekStillLoading_whenDayChosenAgain_thenShowsDayAgain() = runTest {
+        val week = CompletableDeferred<Unit>()
+        accessRepository.beforeApps = { if (it == TimeRange.WEEK) week.await() }
+        val viewModel = collectedViewModel()
+        runCurrent()
+
+        userDataRepository.setTimeRange(TimeRange.WEEK)
+        runCurrent()
+        assertEquals(TimeRange.WEEK, viewModel.uiState.value.range)
+        userDataRepository.setTimeRange(TimeRange.DAY)
+        runCurrent()
+
+        assertEquals(listOf(TimeRange.DAY, TimeRange.WEEK, TimeRange.DAY), accessRepository.appRanges)
+        assertEquals(TimeRange.DAY, viewModel.uiState.value.range)
+        assertFalse(viewModel.uiState.value.refreshing)
     }
 
     @Test

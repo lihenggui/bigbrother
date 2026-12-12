@@ -39,6 +39,7 @@ import li.mercury.bigbrother.core.model.SandboxAppStorage
 import li.mercury.bigbrother.core.model.SandboxItem
 import li.mercury.bigbrother.core.model.SandboxMode
 import li.mercury.bigbrother.core.model.SandboxStatus
+import li.mercury.bigbrother.core.ui.GlobalPreset
 import javax.inject.Inject
 
 data class JailSettingsUiState(

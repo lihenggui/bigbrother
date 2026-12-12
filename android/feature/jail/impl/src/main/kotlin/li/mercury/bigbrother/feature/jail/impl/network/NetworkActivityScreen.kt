@@ -68,12 +68,14 @@ internal class NetworkActivityActions(
  * Where an app in the jail connected to: how much, when, to which domains
  * and addresses, with a button on each to block it. [selectedTarget] is the
  * destination open beside the page, as the daemon writes it.
+ * [onRangeChange] runs when another range is chosen, after the page has it.
  */
 @Composable
 fun NetworkActivityScreen(
     selectedTarget: String?,
     onBack: () -> Unit,
     onOpenDestination: (target: String, rangeHours: Int) -> Unit,
+    onRangeChange: () -> Unit,
     viewModel: NetworkActivityViewModel,
     modifier: Modifier = Modifier,
 ) {
@@ -88,7 +90,10 @@ fun NetworkActivityScreen(
         actions = NetworkActivityActions(
             onBack = onBack,
             onRefresh = viewModel::refresh,
-            onRange = viewModel::setRange,
+            onRange = { range ->
+                viewModel.setRange(range)
+                onRangeChange()
+            },
             onSelectBucket = viewModel::selectBucket,
             onBlockedOnly = viewModel::setBlockedOnly,
             onSort = viewModel::setSort,

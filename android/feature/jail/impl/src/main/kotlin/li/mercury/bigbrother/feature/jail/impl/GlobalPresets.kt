@@ -51,44 +51,10 @@ import androidx.compose.ui.unit.dp
 import li.mercury.bigbrother.core.model.SandboxItem
 import li.mercury.bigbrother.core.model.SandboxMode
 import li.mercury.bigbrother.core.ui.FadeThrough
+import li.mercury.bigbrother.core.ui.GlobalPreset
 import li.mercury.bigbrother.core.ui.Pop
-
-/**
- * Built-in global isolation presets for items in [ITEM_ORDER].
- * Network access and connection recording are left untouched.
- */
-enum class GlobalPreset {
-    BALANCED,
-    STRICT,
-    ;
-
-    fun modes(sdkInt: Int = Build.VERSION.SDK_INT): Map<SandboxItem, SandboxMode> = when (this) {
-        STRICT -> ITEM_ORDER.associateWith { SandboxMode.ON }
-
-        BALANCED -> ITEM_ORDER.associateWith { item ->
-            when (item) {
-                SandboxItem.STORAGE -> if (isModeSupported(SandboxMode.SELECTED_PHOTOS, sdkInt)) {
-                    SandboxMode.SELECTED_PHOTOS
-                } else {
-                    SandboxMode.ON
-                }
-
-                SandboxItem.LOCATION, SandboxItem.CAMERA, SandboxItem.MICROPHONE -> SandboxMode.FOREGROUND
-
-                else -> SandboxMode.ON
-            }
-        }
-    }
-}
-
-/** The preset that matches every item in [ITEM_ORDER], or null for a custom combination. */
-internal fun matchingGlobalPreset(
-    global: Map<SandboxItem, SandboxMode>,
-    sdkInt: Int = Build.VERSION.SDK_INT,
-): GlobalPreset? {
-    val effective = ITEM_ORDER.associateWith { global[it] ?: it.default }
-    return GlobalPreset.entries.firstOrNull { it.modes(sdkInt) == effective }
-}
+import li.mercury.bigbrother.core.ui.isModeSupported
+import li.mercury.bigbrother.core.ui.R as UiR
 
 /** Connected Material 3 Expressive preset selector for global Jail defaults. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -168,7 +134,7 @@ private fun GlobalPresetButtons(
                 else -> ButtonGroupDefaults.connectedTrailingButtonShapes()
             }
             val label = when (preset) {
-                GlobalPreset.BALANCED -> stringResource(R.string.jail_preset_balanced)
+                GlobalPreset.BALANCED -> stringResource(UiR.string.jail_preset_balanced)
                 GlobalPreset.STRICT -> stringResource(R.string.jail_preset_strict)
             }
             ToggleButton(

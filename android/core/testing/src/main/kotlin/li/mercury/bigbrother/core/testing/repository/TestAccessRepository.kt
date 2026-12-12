@@ -67,6 +67,18 @@ class TestAccessRepository(
     var screenSessionsFailure: RecordsException? = null
     val appRefreshes = mutableListOf<Boolean>()
     val accessRefreshes = mutableListOf<Boolean>()
+
+    /** The range of each [getApps] call, in order. */
+    val appRanges = mutableListOf<TimeRange>()
+
+    /** Runs inside each [getApps] call, after it is counted: a test can hold a range's read here. */
+    var beforeApps: suspend (TimeRange) -> Unit = {}
+
+    /** The range of each [getAccesses] call, in order. */
+    val accessRanges = mutableListOf<TimeRange>()
+
+    /** Runs inside each [getAccesses] call, after it is counted: a test can hold a range's read here. */
+    var beforeAccesses: suspend (TimeRange) -> Unit = {}
     var appReads = 0
         private set
     var sensorSessionReads = 0
@@ -86,12 +98,16 @@ class TestAccessRepository(
         appsFailure?.let { throw it }
         appReads++
         appRefreshes += forceRefresh
+        appRanges += range
+        beforeApps(range)
         return apps
     }
 
     override suspend fun getAccesses(uid: Int, category: Category?, range: TimeRange, limit: Int, offset: Int, forceRefresh: Boolean): List<Access> {
         check()
         accessRefreshes += forceRefresh
+        accessRanges += range
+        beforeAccesses(range)
         return accesses.drop(offset).take(limit)
     }
 

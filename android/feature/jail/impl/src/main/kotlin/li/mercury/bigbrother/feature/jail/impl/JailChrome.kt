@@ -49,12 +49,11 @@ internal fun JailAppTopBar(
     scrollBehavior: TopAppBarScrollBehavior,
     onBack: () -> Unit,
     titleStyle: @Composable TextStyle.() -> TextStyle = { this },
-    subtitleStyle: @Composable TextStyle.() -> TextStyle = { this },
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     MediumFlexibleTopAppBar(
         title = { Text(title, modifier = Modifier.rawTextSemantics(title), style = LocalTextStyle.current.titleStyle()) },
-        subtitle = { Text(subtitle, style = LocalTextStyle.current.subtitleStyle()) },
+        subtitle = { Text(subtitle) },
         navigationIcon = {
             if (showBack) {
                 IconButton(onClick = onBack) {

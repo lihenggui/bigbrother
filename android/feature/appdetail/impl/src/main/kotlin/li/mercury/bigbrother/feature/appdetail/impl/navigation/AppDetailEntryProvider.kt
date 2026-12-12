@@ -51,10 +51,12 @@ fun EntryProviderScope<NavKey>.appDetailEntries(navigator: Navigator, onOpenJail
             focusCategory = key.category,
             openRecord = openRecord?.takeIf { it.uid == key.uid }?.let { "${it.topic}:${it.source}" },
             onBack = navigator::goBack,
-            onOpenFiles = { location -> navigator.navigateToAppFiles(key.uid, key.packageName, range, location) },
-            onOpenRecord = { topic, source ->
-                navigator.navigateToRecord(key.uid, key.packageName, range, topic, source)
+            onOpenFiles = { location, shown -> navigator.navigateToAppFiles(key.uid, key.packageName, shown, location) },
+            onOpenRecord = { topic, source, shown ->
+                navigator.navigateToRecord(key.uid, key.packageName, shown, topic, source)
             },
+            // What is open beside the page belongs to the range it was opened in.
+            onRangeChange = { navigator.state.currentSubStack.removeAll { it is AppFilesNavKey || it is RecordNavKey } },
             onOpenJail = { packageName -> onOpenJail(key.uid, packageName) },
             viewModel = hiltViewModel<AppDetailViewModel, AppDetailViewModel.Factory>(
                 key = "${key.uid}:${key.rangeHours}",

@@ -58,7 +58,7 @@ import li.mercury.bigbrother.core.ui.FadeThrough
 import li.mercury.bigbrother.core.ui.InlineMessage
 import li.mercury.bigbrother.core.ui.LoadFailureMessage
 import li.mercury.bigbrother.core.ui.SectionHeader
-import li.mercury.bigbrother.core.ui.TimeRangeButtonGroup
+import li.mercury.bigbrother.core.ui.TimeRangeChip
 import li.mercury.bigbrother.core.ui.UserSettingsWriter
 import li.mercury.bigbrother.core.ui.isolateLtr
 import li.mercury.bigbrother.core.ui.namedList
@@ -157,10 +157,10 @@ private fun Content(
                 .padding(start = margin, end = margin, bottom = 24.dp + padding.calculateBottomPadding()),
         ) {
             RecorderStatusCards(state, onUpdateModule, onStartDaemon)
-            TimeRangeButtonGroup(
+            TimeRangeChip(
                 range = state.range,
                 onRange = onRange,
-                modifier = Modifier.padding(top = 4.dp, bottom = 16.dp),
+                modifier = Modifier.padding(bottom = 8.dp),
             )
             FilesCard(files, state.appInfo, wide = columns > 1, onClick = { onOpenCategory(DataCategory.FILES) })
             OtherCategories(state.categories, empty = files.readers.isEmpty() && files.lookedOnly == 0, columns, onOpenCategory)

@@ -24,11 +24,13 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import li.mercury.bigbrother.core.designsystem.theme.BigBrotherTheme
 import li.mercury.bigbrother.core.model.AppIconSource
 import li.mercury.bigbrother.core.model.AppInfo
@@ -105,7 +107,10 @@ class SandboxStorageUiTest {
             }
         }
 
-        composeRule.onNodeWithText(composeRule.activity.getString(R.string.jail_release)).performClick()
+        // The way out is the last row of the page.
+        val release = hasText(composeRule.activity.getString(R.string.jail_release))
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(release)
+        composeRule.onNode(release).performClick()
 
         assertTrue(released)
         assertFalse(exportedAndReleased)

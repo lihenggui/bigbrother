@@ -23,6 +23,7 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -39,9 +40,13 @@ import kotlinx.coroutines.flow.runningReduce
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import li.mercury.bigbrother.core.common.di.ApplicationScope
 import li.mercury.bigbrother.core.common.di.CurrentUserId
+import li.mercury.bigbrother.core.common.dispatchers.BigBrotherDispatchers.DEFAULT
+import li.mercury.bigbrother.core.common.dispatchers.Dispatcher
 import li.mercury.bigbrother.core.data.RecordsException
+import li.mercury.bigbrother.core.data.repository.AccessRepository
 import li.mercury.bigbrother.core.data.repository.AppInfoRepository
 import li.mercury.bigbrother.core.data.repository.InstalledAppRepository
 import li.mercury.bigbrother.core.data.repository.NetworkRepository
@@ -49,13 +54,16 @@ import li.mercury.bigbrother.core.data.repository.SandboxRepository
 import li.mercury.bigbrother.core.data.repository.SandboxStorageRepository
 import li.mercury.bigbrother.core.data.toLoadFailure
 import li.mercury.bigbrother.core.model.AppInfo
+import li.mercury.bigbrother.core.model.AppSummary
 import li.mercury.bigbrother.core.model.LoadFailure
 import li.mercury.bigbrother.core.model.SandboxItem
 import li.mercury.bigbrother.core.model.SandboxMode
 import li.mercury.bigbrother.core.model.SandboxPart
 import li.mercury.bigbrother.core.model.SandboxedApp
+import li.mercury.bigbrother.core.model.TimeRange
 import li.mercury.bigbrother.core.model.labelOrPackageName
 import li.mercury.bigbrother.core.model.userIdOf
+import li.mercury.bigbrother.core.ui.ITEM_ORDER
 import li.mercury.bigbrother.feature.jail.impl.storage.AppStorageSummaryState
 import li.mercury.bigbrother.feature.jail.impl.storage.ReleasePrompt
 
@@ -79,6 +87,8 @@ data class JailAppUiState(
     /** How many destinations it reached in the last 24 hours; null if not read. */
     val destinations: Int? = null,
     val destinationsFailure: LoadFailure? = null,
+    /** What the app accessed in the last 24 hours, for the link to its records; null if nothing or not read. */
+    val records: AppSummary? = null,
     /** Latest recorded access (epochSeconds) within the last hour for each sandbox item. */
     val recentActivity: Map<SandboxItem, Long> = emptyMap(),
     /** Summary of files stored inside this app's isolated storage directory; null if omitted. */
@@ -129,8 +139,10 @@ class JailAppViewModel @AssistedInject constructor(
     private val appInfoRepository: AppInfoRepository,
     private val installedAppRepository: InstalledAppRepository,
     private val networkRepository: NetworkRepository,
+    private val accessRepository: AccessRepository,
     @ApplicationScope private val applicationScope: CoroutineScope,
     @CurrentUserId currentUserId: Int,
+    @Dispatcher(DEFAULT) private val defaultDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
     @AssistedFactory
     interface Factory {
@@ -172,6 +184,7 @@ class JailAppViewModel @AssistedInject constructor(
                 coroutineScope {
                     launch { readDestinations() }
                     launch { readRecentActivity() }
+                    launch { readRecords() }
                     val storageJob = launch { readStorageSummary() }
                     storageReadJob = storageJob
                 }
@@ -257,6 +270,19 @@ class JailAppViewModel @AssistedInject constructor(
         } catch (e: RecordsException) {
             load.update { it.copy(destinations = null, destinationsFailure = e.toLoadFailure()) }
         }
+    }
+
+    /** Reads what the app accessed in the range its records open in, to say it on the link to them. */
+    private suspend fun readRecords() {
+        val records = try {
+            val apps = accessRepository.getApps(RECORDS_RANGE)
+            // Every app that accessed anything is in the list: not a scan for the main thread.
+            withContext(defaultDispatcher) { apps.firstOrNull { it.uid == uid } }
+        } catch (_: RecordsException) {
+            // The link still opens the records, which say why they cannot be read.
+            null
+        }
+        load.update { it.copy(records = records) }
     }
 
     /** Reads the last hour's records so isolated items touched recently can be highlighted. */
@@ -522,3 +548,6 @@ class JailAppViewModel @AssistedInject constructor(
         const val RECOVERY_REFRESH_MS = 30_000L
     }
 }
+
+/** The range an app's records open in from its page in the jail. */
+internal val RECORDS_RANGE = TimeRange.DAY

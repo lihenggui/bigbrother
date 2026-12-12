@@ -50,6 +50,7 @@ import li.mercury.bigbrother.core.ui.timeWithDateIfNotToday
 import li.mercury.bigbrother.feature.jail.impl.ItemRow
 import li.mercury.bigbrother.feature.jail.impl.LinkRow
 import li.mercury.bigbrother.feature.jail.impl.R
+import li.mercury.bigbrother.core.ui.R as UiR
 
 /** What the network section of an app's page can do. */
 internal class NetworkSectionActions(
@@ -182,7 +183,7 @@ private fun RecordRow(
     modifier: Modifier = Modifier,
 ) {
     SegmentedSwitchRow(
-        title = stringResource(R.string.jail_network_record),
+        title = stringResource(UiR.string.jail_network_record),
         summary = when {
             recording && SandboxPart.RECORDING in unmet -> stringResource(R.string.jail_network_recording_unavailable)
             recording && SandboxPart.DNS_NAMES in unmet -> stringResource(R.string.jail_net_names_missing_title)

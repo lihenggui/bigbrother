@@ -14,12 +14,13 @@
      along with this program. If not, see <https://www.gnu.org/licenses/>.
 -->
 <resources>
-    <string name="open_jail">Isolasi atau kelola aplikasi</string>
     <string name="isolate_app_title">Isolasikan %1$s?</string>
     <string name="isolate_app_summary">Aplikasi akan ditutup dan mengikuti setelan Penjara. Pembatasannya dapat disesuaikan setelah itu.</string>
     <string name="isolate_app">Isolasi</string>
     <string name="isolating_app">Mengisolasi aplikasi…</string>
     <string name="jail_action_failed">Setelan Penjara tidak dapat dibuka</string>
+    <string name="isolation_isolated">Diisolasi</string>
+    <string name="isolation_not_isolated">Tidak diisolasi</string>
 
     <string name="action_read">Dibaca</string>
     <string name="action_write">Diubah</string>

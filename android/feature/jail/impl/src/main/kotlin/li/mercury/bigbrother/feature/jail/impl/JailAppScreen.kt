@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -35,11 +34,8 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -64,28 +60,36 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import li.mercury.bigbrother.core.designsystem.component.BigBrotherLoadingIndicator
+import li.mercury.bigbrother.core.designsystem.component.ShapedIcon
 import li.mercury.bigbrother.core.designsystem.icon.CageIcons
+import li.mercury.bigbrother.core.model.AppSummary
 import li.mercury.bigbrother.core.model.SandboxItem
 import li.mercury.bigbrother.core.model.SandboxMode
 import li.mercury.bigbrother.core.model.SandboxedApp
+import li.mercury.bigbrother.core.ui.AppPageTopBar
 import li.mercury.bigbrother.core.ui.ContentKind
 import li.mercury.bigbrother.core.ui.ExpandChevron
 import li.mercury.bigbrother.core.ui.FadeThrough
+import li.mercury.bigbrother.core.ui.ITEM_ORDER
 import li.mercury.bigbrother.core.ui.LoadFailureMessage
 import li.mercury.bigbrother.core.ui.LocalShowsDetailBesideList
 import li.mercury.bigbrother.core.ui.LocalWallClock
 import li.mercury.bigbrother.core.ui.Note
+import li.mercury.bigbrother.core.ui.OpenChevron
 import li.mercury.bigbrother.core.ui.Pop
 import li.mercury.bigbrother.core.ui.SectionHeader
 import li.mercury.bigbrother.core.ui.animatedRow
 import li.mercury.bigbrother.core.ui.appLabelStyle
 import li.mercury.bigbrother.core.ui.appNameWithUser
-import li.mercury.bigbrother.core.ui.ltrContent
+import li.mercury.bigbrother.core.ui.categoriesSummary
+import li.mercury.bigbrother.core.ui.dataCategories
+import li.mercury.bigbrother.core.ui.label
 import li.mercury.bigbrother.feature.jail.impl.network.NetworkSectionActions
 import li.mercury.bigbrother.feature.jail.impl.network.networkSection
 import li.mercury.bigbrother.feature.jail.impl.storage.AppStorageSummaryState
 import li.mercury.bigbrother.feature.jail.impl.storage.JailAppReleaseDialog
 import li.mercury.bigbrother.feature.jail.impl.storage.storageSection
+import li.mercury.bigbrother.core.ui.R as UiR
 
 /** What the sandbox keeps from one app in the jail, item by item. */
 @Composable
@@ -158,18 +162,15 @@ internal fun JailAppScreen(
         containerColor = background,
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
-            JailAppTopBar(
+            AppPageTopBar(
+                icon = { IsolatedAppIcon(state.info, state.name) },
                 title = appNameWithUser(state.name, state.otherUser, state.packageName),
-                titleStyle = { appLabelStyle(state.name, state.packageName, state.otherUser) },
-                subtitle = state.packageName,
-                subtitleStyle = { ltrContent() },
+                packageName = state.packageName,
                 showBack = showBack,
+                onBack = onBack,
                 background = background,
                 scrollBehavior = scrollBehavior,
-                onBack = onBack,
-                actions = {
-                    Pop(state.app != null) { IsolatedAppIcon(state.info, state.name, Modifier.padding(end = 16.dp)) }
-                },
+                titleStyle = { appLabelStyle(state.name, state.packageName, state.otherUser) },
             )
         },
     ) { padding ->
@@ -300,13 +301,8 @@ private fun JailAppItems(
         ),
         verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
     ) {
-        item(key = "header", contentType = "actions") {
-            Actions(
-                onRelease = onRelease,
-                onOpenRecords = { onOpenRecords(app.uid, app.packageName) },
-                releasing = state.releasing,
-                modifier = Modifier.animatedRow(this, MaterialTheme.motionScheme),
-            )
+        item(key = "records", contentType = "link") {
+            RecordsRow(state.records, { onOpenRecords(app.uid, app.packageName) }, Modifier.animatedRow(this, MaterialTheme.motionScheme).padding(top = 8.dp))
         }
         jailAppItemSection(state, app, activeRecent, expanded, showAll, onExpand, onToggleShowAll, onSetOn, onChoose, onReset)
         val storageInstallId = (state.storage as? AppStorageSummaryState.Ready)?.installId?.takeIf { it.isNotBlank() }
@@ -330,6 +326,10 @@ private fun JailAppItems(
                 onOpenActivity = { onOpenNetwork(app.uid, app.packageName) },
             ),
         )
+        // Last, as in the global settings: what ends the page comes after what it is for.
+        item(key = "release", contentType = "release") {
+            ReleaseRow(onRelease, enabled = !state.releasing, Modifier.animatedRow(this, MaterialTheme.motionScheme).padding(top = 24.dp))
+        }
     }
 }
 
@@ -456,24 +456,33 @@ private fun ShowAllToggle(showAll: Boolean, count: Int, onClick: () -> Unit, mod
     }
 }
 
-/** What can be done with the app: take it out of the sandbox, or see what it did. */
+/** The way to what the app accessed, with the kinds of data it accessed in the range that opens. */
 @Composable
-private fun Actions(
-    onRelease: () -> Unit,
-    onOpenRecords: () -> Unit,
-    releasing: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = modifier.padding(top = 8.dp)) {
-        OutlinedButton(onClick = onRelease, enabled = !releasing, modifier = Modifier.weight(1f)) {
-            Icon(CageIcons.Open, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.size(8.dp))
-            Text(stringResource(R.string.jail_release))
-        }
-        FilledTonalButton(onClick = onOpenRecords, modifier = Modifier.weight(1f)) {
-            Icon(Icons.Outlined.History, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.size(8.dp))
-            Text(stringResource(R.string.jail_records))
-        }
-    }
+private fun RecordsRow(records: AppSummary?, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    LinkRow(
+        // The window is named: App detail may have been showing another.
+        title = listOf(stringResource(R.string.jail_records), stringResource(RECORDS_RANGE.label)).joinToString(stringResource(UiR.string.dot_separator)),
+        supporting = records?.dataCategories()?.let { categoriesSummary(it).firstOrNull() },
+        onClick = onClick,
+        index = 0,
+        count = 1,
+        leading = { ShapedIcon(Icons.Outlined.History) },
+        modifier = modifier,
+        trailing = { OpenChevron() },
+    )
+}
+
+/** Takes the app out of the sandbox; its isolated storage keeps what it saved. */
+@Composable
+private fun ReleaseRow(onClick: () -> Unit, enabled: Boolean, modifier: Modifier = Modifier) {
+    LinkRow(
+        title = stringResource(R.string.jail_release),
+        supporting = stringResource(R.string.jail_release_all_summary),
+        onClick = onClick,
+        index = 0,
+        count = 1,
+        leading = { ShapedIcon(CageIcons.Open) },
+        modifier = modifier,
+        enabled = enabled,
+    )
 }

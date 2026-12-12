@@ -18,9 +18,6 @@
     <string name="jail_section_settings">監獄の設定</string>
     <string name="jail_add_apps">追加</string>
     <string name="jail_global_settings">共通設定</string>
-    <string name="jail_all_items_on">すべての項目を隔離</string>
-    <string name="jail_items_off">隔離していない項目：%1$s</string>
-    <string name="jail_no_items_on">隔離中の項目なし</string>
     <string name="jail_empty_title">隔離中のアプリはありません</string>
     <string name="jail_empty_files_title">ファイル</string>
     <string name="jail_empty_files">専用の空のストレージのみ</string>
@@ -89,7 +86,6 @@
     <string name="jail_mount_setup_failed">起動時に隔離を適用できませんでした。</string>
     <string name="jail_mount_timed_out">起動時の隔離処理がタイムアウトしました。</string>
     <string name="jail_mount_launch_refused">%1$s\nこの隔離項目がオンの間はアプリを起動できません。起動するには、該当する項目をオフにするか、アプリを監獄から外してください。</string>
-    <string name="jail_checking_app_ops">Androidの制限を確認中…</string>
     <string name="jail_app_ops_unknown">Androidの制限が有効かどうかを確認できませんでした。</string>
     <string name="jail_not_in_effect_app_ops">制限を利用できません。アプリは引き続きアクセスできる可能性があります。</string>
 
@@ -100,16 +96,11 @@
     <string name="jail_auto_isolated_age">自動隔離 · %1$s</string>
     <string name="jail_summary_auto_isolate">自動隔離オン</string>
     <string name="jail_preset_title">デフォルトプリセット</string>
-    <string name="jail_preset_balanced">バランス</string>
     <string name="jail_preset_strict">厳格</string>
     <string name="jail_preset_balanced_summary">カメラ・マイク・位置情報を使用中のみ、メディアを選択した写真と動画のみ、その他の下記項目を隔離に設定します。「ネットワークをブロック」は変更されません。</string>
     <string name="jail_preset_balanced_summary_legacy">カメラ・マイク・位置情報を使用中のみ、その他の下記項目を隔離に設定します。「ネットワークをブロック」は変更されません。</string>
     <string name="jail_preset_strict_summary">以下のすべての隔離項目を最も厳格な既定値に設定します。「ネットワークをブロック」は変更されません。</string>
     <string name="jail_preset_custom_summary">カスタム設定です。プリセットを選ぶと下の項目をまとめてリセットできます。</string>
-    <string name="jail_group_files">ファイル</string>
-    <string name="jail_group_personal">個人データ</string>
-    <string name="jail_group_sensors">位置情報とセンサー</string>
-    <string name="jail_group_device">デバイスとアプリ</string>
     <string name="jail_section_status">ステータス</string>
     <string name="jail_status_title">コンポーネント</string>
     <string name="jail_status_ok">ストレージの隔離、「システムフレームワーク」のフック、ネットワークフィルタリングが有効です</string>
@@ -139,49 +130,34 @@
     </plurals>
     <string name="jail_cancel">キャンセル</string>
 
-    <string name="jail_item_storage">ファイルとメディア</string>
     <string name="jail_item_storage_on">隔離ストレージ</string>
     <string name="jail_item_storage_on_detail">アプリ専用のストレージです。最初は空で、アプリが保存したファイルはここに残ります。実際の写真、ダウンロード、ドキュメントは見えません。システムのファイル選択画面で選んだファイルに限り、その操作中だけアクセスできます。</string>
-    <string name="jail_item_cpu_info">プロセッサー情報</string>
     <string name="jail_item_cpu_info_on">チップモデル非表示</string>
     <string name="jail_item_cpu_info_on_detail">コア数と命令セットはそのままです。チップモデルやその他の識別子は除かれます。</string>
-    <string name="jail_item_contacts">連絡先</string>
     <string name="jail_item_contacts_on">空のリスト</string>
     <string name="jail_item_contacts_on_detail">権限は許可済みと表示されますが、連絡先の問い合わせ結果は空になります。</string>
-    <string name="jail_item_messages">メッセージと通話履歴</string>
     <string name="jail_item_messages_on">空のリスト</string>
     <string name="jail_item_messages_on_detail">権限は許可済みと表示されますが、メッセージと通話履歴の問い合わせ結果は空になります。</string>
-    <string name="jail_item_calendar">カレンダー</string>
     <string name="jail_item_calendar_on">空のカレンダー</string>
     <string name="jail_item_calendar_on_detail">権限は許可済みと表示されますが、カレンダーの問い合わせ結果は空になります。</string>
-    <string name="jail_item_clipboard_accounts">クリップボードとアカウント</string>
     <string name="jail_item_clipboard_accounts_on">空</string>
     <string name="jail_item_clipboard_accounts_on_detail">クリップボードとアカウントリストは空です。</string>
-    <string name="jail_item_location">位置情報</string>
     <string name="jail_item_location_on">位置情報なし</string>
     <string name="jail_item_location_on_detail">権限は許可済みと表示されますが、位置情報は取得できません。</string>
-    <string name="jail_item_camera">カメラ</string>
     <string name="jail_item_camera_on">利用不可</string>
     <string name="jail_item_camera_on_detail">権限は許可済みと表示されますが、カメラ画像は取得できません。</string>
-    <string name="jail_item_microphone">マイク</string>
     <string name="jail_item_microphone_on">無音</string>
     <string name="jail_item_microphone_on_detail">権限は許可済みと表示されますが、録音は無音になります。</string>
-    <string name="jail_item_body_sensors">ボディセンサーと身体活動</string>
     <string name="jail_item_body_sensors_on">データなし</string>
     <string name="jail_item_body_sensors_on_detail">心拍数、歩数、身体活動は利用できません。</string>
-    <string name="jail_item_device_ids">デバイス識別子</string>
     <string name="jail_item_device_ids_on">仮想ID</string>
     <string name="jail_item_device_ids_on_detail">アプリ専用の固定された仮想Android IDが割り当てられます。広告ID、電話番号、電話の状態を読み取ることはできません。</string>
-    <string name="jail_item_installed_apps">インストール済みアプリ</string>
     <string name="jail_item_installed_apps_on">システムアプリのみ</string>
     <string name="jail_item_installed_apps_on_detail">インストール済みアプリの一覧には、システムアプリとそのアプリ自身だけが表示されます。使用状況の統計は読み取れません。</string>
-    <string name="jail_item_nearby_devices">付近のデバイス</string>
     <string name="jail_item_nearby_devices_on">デバイスなし</string>
     <string name="jail_item_nearby_devices_on_detail">BluetoothとWi-Fiのスキャン結果は空になります。</string>
-    <string name="jail_item_notification_content">通知の内容</string>
     <string name="jail_item_notification_content_on">アクセス不可</string>
     <string name="jail_item_notification_content_on_detail">他のアプリの通知は読み取れません。そのアプリ自身の通知は引き続き表示されます。隔離を解除すると通知へのアクセスが元に戻ります。</string>
-    <string name="jail_item_screen_content">画面の内容</string>
     <string name="jail_item_screen_content_on">アクセス不可</string>
     <string name="jail_item_screen_content_on_detail">ユーザー補助サービスがオフになり（隔離解除時に元に戻ります）、特権画面録画をブロックし、新しい画面録画の許可には確認を求めます。</string>
 
@@ -189,23 +165,18 @@
     <string name="jail_mode_coarse_detail">正確な位置情報はオフです。おおよその現在地のみ取得できます。</string>
     <string name="jail_mode_foreground">アプリの使用中のみ</string>
     <string name="jail_mode_foreground_detail">アプリの使用中のみ利用できます。バックグラウンドでは利用できません。</string>
-    <string name="jail_mode_selected_photos">選択した写真と動画のみ</string>
     <string name="jail_mode_selected_photos_detail">独立したストレージを維持しつつ、Android の権限ピッカーで手動選択した写真と動画のみ読み取れます。</string>
     <string name="jail_mode_selected_photos_unsupported">選択した写真機能は Android 14 以降が必要です（ストレージは隔離維持）</string>
     <string name="jail_mode_off">実際のデータ</string>
     <string name="jail_list_separator">"、"</string>
     <string name="jail_select">隔離されたアプリか共通設定を選択してください</string>
 
-    <string name="jail_summary_no_network">ネットワークなし</string>
     <string name="jail_network_allowed">ネットワーク許可</string>
-    <string name="jail_summary_recording">接続を記録中</string>
     <string name="jail_summary_separator">" · "</string>
 
     <string name="jail_section_network">ネットワーク</string>
-    <string name="jail_network_block">ネットワークをブロック</string>
     <string name="jail_network_allowed_detail">システムの許可に従って接続します</string>
     <string name="jail_network_blocked_detail">接続と名前解決は直ちに失敗します</string>
-    <string name="jail_network_record">接続を記録</string>
     <string name="jail_network_record_summary">接続先のドメイン、アドレス、ポートを30日間保存</string>
     <string name="jail_network_recording_since">%1$sから記録中</string>
     <string name="jail_network_activity">ネット通信状況</string>

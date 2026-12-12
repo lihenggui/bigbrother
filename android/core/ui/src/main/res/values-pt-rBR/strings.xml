@@ -100,11 +100,7 @@
     <string name="range_day">Últimas 24 horas</string>
     <string name="range_week">Últimos 7 dias</string>
     <string name="range_all">Todo o tempo</string>
-
-    <string name="range_hour_short">Hora</string>
-    <string name="range_day_short">Dia</string>
-    <string name="range_week_short">Semana</string>
-    <string name="range_all_short">Todos</string>
+    <string name="range_chip_description">Período: %1$s</string>
 
     <string name="select_app">Selecione um app para ver o que ele acessou</string>
 
@@ -233,4 +229,35 @@
     <string name="collection_downloads">Downloads</string>
     <string name="collection_files">Todas as mídias e arquivos</string>
     <string name="collection_documents">Pastas concedidas via seletor de documentos</string>
+
+    <string name="jail_group_files">Arquivos</string>
+    <string name="jail_group_personal">Dados pessoais</string>
+    <string name="jail_group_sensors">Localização e sensores</string>
+    <string name="jail_group_device">Dispositivo e apps</string>
+    <string name="jail_item_storage">Arquivos e mídia</string>
+    <string name="jail_item_cpu_info">Informações do processador</string>
+    <string name="jail_item_contacts">Contatos</string>
+    <string name="jail_item_messages">Mensagens e registro de chamadas</string>
+    <string name="jail_item_calendar">Agenda</string>
+    <string name="jail_item_clipboard_accounts">Área de transferência e contas</string>
+    <string name="jail_item_location">Localização</string>
+    <string name="jail_item_camera">Câmera</string>
+    <string name="jail_item_microphone">Microfone</string>
+    <string name="jail_item_body_sensors">Sensores corporais e atividade física</string>
+    <string name="jail_item_device_ids">Identificadores do dispositivo</string>
+    <string name="jail_item_installed_apps">Apps instalados</string>
+    <string name="jail_item_nearby_devices">Dispositivos por perto</string>
+    <string name="jail_item_notification_content">Conteúdo de notificação</string>
+    <string name="jail_item_screen_content">Conteúdo da tela</string>
+    <string name="jail_network_block">Bloquear rede</string>
+    <string name="jail_network_record">Registrar conexões</string>
+    <string name="jail_preset_balanced">Equilibrado</string>
+    <string name="jail_all_items_on">Todos os itens ativados</string>
+    <string name="jail_no_items_on">Todos os itens desativados</string>
+    <string name="jail_items_off">Desativado: %1$s</string>
+    <string name="jail_items_not_in_effect">Sem efeito: %1$s</string>
+    <string name="jail_checking_app_ops">Verificando restrição do Android…</string>
+    <string name="jail_mode_selected_photos">Fotos e vídeos selecionados</string>
+    <string name="jail_summary_no_network">Sem rede</string>
+    <string name="jail_summary_recording">Registrando conexões</string>
 </resources>

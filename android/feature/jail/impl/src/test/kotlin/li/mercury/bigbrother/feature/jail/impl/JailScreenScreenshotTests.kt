@@ -40,6 +40,7 @@ import li.mercury.bigbrother.core.screenshottesting.DefaultTestDevices
 import li.mercury.bigbrother.core.screenshottesting.DemoApp
 import li.mercury.bigbrother.core.screenshottesting.DemoClockRule
 import li.mercury.bigbrother.core.screenshottesting.DemoLoadFailure
+import li.mercury.bigbrother.core.screenshottesting.DemoRecords
 import li.mercury.bigbrother.core.screenshottesting.SearchScaffold
 import li.mercury.bigbrother.core.screenshottesting.assertSamplesCover
 import li.mercury.bigbrother.core.screenshottesting.captureForDevice
@@ -595,10 +596,12 @@ class JailScreenScreenshotTests {
     ) {
         val app = DemoApp.WEATHER
         val settings = mapOf(SandboxItem.LOCATION to SandboxMode.COARSE)
+        val records = remember { DemoRecords(clock) }
         JailAppScreen(
             state = state(
                 JailAppUiState(
                     packageName = app.packageName,
+                    records = records.summary(app),
                     app = sandboxedApp(app, clock.todayAt(9, 12) - 2 * 24 * 60 * 60L, settings).copy(unmet = unmet, hookHealth = hookHealth),
                     info = app.appInfo(demoLocale()),
                     requested = setOf("android.permission.ACCESS_FINE_LOCATION", "android.permission.ACCESS_COARSE_LOCATION"),

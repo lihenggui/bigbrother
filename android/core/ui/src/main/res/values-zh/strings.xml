@@ -101,11 +101,7 @@
     <string name="range_day">最近 24 小时</string>
     <string name="range_week">最近 7 天</string>
     <string name="range_all">全部时间</string>
-
-    <string name="range_hour_short">1 小时</string>
-    <string name="range_day_short">24 小时</string>
-    <string name="range_week_short">7 天</string>
-    <string name="range_all_short">全部</string>
+    <string name="range_chip_description">时间范围：%1$s</string>
 
     <string name="select_app">选择一个应用，查看它访问了什么</string>
 
@@ -217,4 +213,35 @@
     <string name="collection_downloads">下载</string>
     <string name="collection_files">全部媒体和文件</string>
     <string name="collection_documents">通过文档选择器授权的目录</string>
+
+    <string name="jail_group_files">文件</string>
+    <string name="jail_group_personal">个人数据</string>
+    <string name="jail_group_sensors">位置与传感器</string>
+    <string name="jail_group_device">设备与应用</string>
+    <string name="jail_item_storage">文件和媒体</string>
+    <string name="jail_item_cpu_info">处理器信息</string>
+    <string name="jail_item_contacts">通讯录</string>
+    <string name="jail_item_messages">短信和通话记录</string>
+    <string name="jail_item_calendar">日历</string>
+    <string name="jail_item_clipboard_accounts">剪贴板和账户</string>
+    <string name="jail_item_location">位置信息</string>
+    <string name="jail_item_camera">相机</string>
+    <string name="jail_item_microphone">麦克风</string>
+    <string name="jail_item_body_sensors">身体传感器和健身运动</string>
+    <string name="jail_item_device_ids">设备标识符</string>
+    <string name="jail_item_installed_apps">已安装的应用</string>
+    <string name="jail_item_nearby_devices">附近设备</string>
+    <string name="jail_item_notification_content">通知内容</string>
+    <string name="jail_item_screen_content">屏幕内容</string>
+    <string name="jail_network_block">禁止联网</string>
+    <string name="jail_network_record">记录网络连接</string>
+    <string name="jail_preset_balanced">日常均衡</string>
+    <string name="jail_all_items_on">全部项目开启</string>
+    <string name="jail_no_items_on">全部项目关闭</string>
+    <string name="jail_items_off">已关闭：%1$s</string>
+    <string name="jail_items_not_in_effect">未生效：%1$s</string>
+    <string name="jail_checking_app_ops">正在验证 Android 限制…</string>
+    <string name="jail_mode_selected_photos">仅选定照片和视频</string>
+    <string name="jail_summary_no_network">禁止联网</string>
+    <string name="jail_summary_recording">正在记录连接</string>
 </resources>

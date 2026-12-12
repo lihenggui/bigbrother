@@ -68,12 +68,12 @@ import li.mercury.bigbrother.core.ui.MenuFilterChip
 import li.mercury.bigbrother.core.ui.Message
 import li.mercury.bigbrother.core.ui.Reveal
 import li.mercury.bigbrother.core.ui.SectionHeader
+import li.mercury.bigbrother.core.ui.TimeRangeChip
 import li.mercury.bigbrother.core.ui.UserSettingsWriter
 import li.mercury.bigbrother.core.ui.animatedRow
 import li.mercury.bigbrother.core.ui.appDisplayName
 import li.mercury.bigbrother.core.ui.categoriesSummary
 import li.mercury.bigbrother.core.ui.categoryDetail
-import li.mercury.bigbrother.core.ui.label
 import li.mercury.bigbrother.core.ui.rememberMenuOptions
 import li.mercury.bigbrother.core.ui.rememberSettingsWriteSnackbar
 import li.mercury.bigbrother.core.ui.shortTime
@@ -208,12 +208,7 @@ private fun Filters(
             .padding(horizontal = 16.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        MenuFilterChip(
-            label = stringResource(range.label),
-            options = rememberMenuOptions(TimeRange.entries) { it.label },
-            selected = range,
-            onSelect = onRange,
-        )
+        TimeRangeChip(range, onRange)
         MenuFilterChip(
             label = category?.let { stringResource(it.title) } ?: stringResource(R.string.all_categories),
             options = rememberMenuOptions(categories) { it?.title ?: R.string.all_categories },

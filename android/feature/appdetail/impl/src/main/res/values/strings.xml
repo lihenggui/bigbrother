@@ -14,8 +14,6 @@
      along with this program. If not, see <https://www.gnu.org/licenses/>.
 -->
 <resources>
-    <!-- Opens isolation controls for the app whose records are shown. -->
-    <string name="open_jail">Isolate or manage app</string>
     <!-- %1$s: app label or package name. -->
     <string name="isolate_app_title">Isolate %1$s?</string>
     <!-- Security: Describes the change that will happen on confirmation. -->
@@ -25,6 +23,10 @@
     <string name="isolating_app">Isolating app…</string>
     <!-- Security: The isolation action did not complete. -->
     <string name="jail_action_failed">Could not open Jail settings</string>
+    <!-- Security: Status of the app on its records page: it is in Jail. Followed by what applies to it. -->
+    <string name="isolation_isolated">Isolated</string>
+    <!-- Security: Status of the app on its records page: it is not in Jail. -->
+    <string name="isolation_not_isolated">Not isolated</string>
 
     <!-- What an app did with a path. -->
     <string name="action_read">Read</string>
@@ -130,7 +132,6 @@
 
     <string name="open_file_missing">File not found.</string>
     <string name="open_file_no_viewer">No app can open this file.</string>
-
 
     <!-- File details: opens the file in a viewer app. -->
     <string name="open_file">Open</string>
