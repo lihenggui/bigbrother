@@ -18,6 +18,7 @@
 
 use std::{
     fs, io,
+    os::unix::fs::MetadataExt as _,
     path::{Path, PathBuf},
     time::Duration,
 };
@@ -74,7 +75,8 @@ impl Reader {
             return Ok(None);
         };
         let path = cache_path(Path::new(source));
-        if !self.connection().is_autocommit() || !path.symlink_metadata()?.is_file() {
+        let original = path.symlink_metadata()?;
+        if !self.connection().is_autocommit() || !original.is_file() {
             return Ok(None);
         }
         // Pin the path dictionary before checking the cache. A path ID may
@@ -108,7 +110,11 @@ impl Reader {
                 _ => return Ok(None),
             }
             if revision::read(&tx)? == Some(version) {
-                if !valid_file(&tx, &path, CACHE_BYTES)? {
+                // An open descriptor can outlive a discarded cache and
+                // its journal. Never validate it against the replacement.
+                if original.ino() != path.symlink_metadata()?.ino()
+                    || !valid_file(&tx, &path, CACHE_BYTES)?
+                {
                     return Ok(None);
                 }
                 let mut stmt = tx.prepare(READ)?;
