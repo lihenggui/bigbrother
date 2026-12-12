@@ -17,9 +17,9 @@
 
 use std::{collections::HashMap, time::Duration};
 
-use rusqlite::{Statement, Transaction, TransactionBehavior, params};
+use rusqlite::{OptionalExtension as _, Statement, Transaction, TransactionBehavior, params};
 
-use super::{Agg, BUFFER_BYTES, EventKey, Key, Writer};
+use super::{Agg, BUFFER_BYTES, Key, Writer};
 use crate::store::{budget, revision, summary::worker::Delta};
 
 impl Writer {
@@ -62,7 +62,7 @@ impl Writer {
         for (path, &id) in &self.paths {
             paths[id] = path;
         }
-        let mut intern = tx.prepare_cached("INSERT OR IGNORE INTO path (path) VALUES (?1)")?;
+        let mut intern = tx.prepare_cached("INSERT INTO path (path) VALUES (?1)")?;
         let mut path_id = tx.prepare_cached("SELECT id FROM path WHERE path = ?1")?;
         let ids = intern_paths(&mut intern, &mut path_id, &paths)?;
         let mut upsert = tx.prepare_cached(
@@ -85,7 +85,7 @@ impl Writer {
                      ok = ok + excluded.ok,
                      fail = fail + excluded.fail",
         )?;
-        insert_events(&mut insert_event, &self.events, &ids)?;
+        insert_events(&mut insert_event, &self.pending, &ids)?;
         Ok(delta)
     }
 
@@ -99,7 +99,6 @@ impl Writer {
         self.access_bytes = 0;
         self.defer_pressure = false;
         self.pending.clear();
-        self.events.clear();
         self.paths.clear();
     }
 }
@@ -112,8 +111,12 @@ fn intern_paths(
     paths
         .iter()
         .map(|path| {
-            intern.execute([path])?;
-            path_id.query_row([path], |r| r.get(0))
+            // Both flush paths hold the immediate write transaction, so a
+            // miss stays a miss until this insert. Repeats only need a lookup.
+            if let Some(id) = path_id.query_row([path], |r| r.get(0)).optional()? {
+                return Ok(id);
+            }
+            intern.insert([path])
         })
         .collect()
 }
@@ -133,8 +136,8 @@ fn upsert_aggregates(
             k.mode,
             a.ok,
             a.fail,
-            a.first_ts,
-            a.last_ts,
+            a.seconds[0].ts,
+            a.seconds[a.seconds.len() - 1].ts,
             a.items
         ])?;
     }
@@ -164,11 +167,13 @@ fn summary_delta(
 
 fn insert_events(
     insert_event: &mut Statement<'_>,
-    events: &HashMap<EventKey, (u32, u32)>,
+    pending: &HashMap<Key, Agg>,
     path_ids: &[i64],
 ) -> rusqlite::Result<()> {
-    for (k, (ok, fail)) in events {
-        insert_event.execute(params![k.uid, path_ids[k.path], k.mode, k.ts, ok, fail])?;
+    for (k, a) in pending {
+        for s in &a.seconds {
+            insert_event.execute(params![k.uid, path_ids[k.path], k.mode, s.ts, s.ok, s.fail])?;
+        }
     }
     Ok(())
 }
@@ -364,5 +369,164 @@ mod tests {
         }
         writer.flush(&counters, 60).unwrap();
         assert_eq!(writer.meta("last_flush").unwrap(), Some(30));
+    }
+
+    #[test]
+    fn thirty_seconds_of_repeated_probes_fit_before_the_timer() {
+        let mut writer = Writer::open(Path::new(":memory:")).unwrap();
+        for ts in 0..30 {
+            for id in 0..1200 {
+                writer.record(
+                    10100,
+                    "com.a",
+                    Category::Storage,
+                    format!("/storage/emulated/0/Documents/{id:04}"),
+                    MODE_PROBE,
+                    false,
+                    ts,
+                    0,
+                );
+            }
+        }
+        assert_eq!(writer.dropped.buffer, 0);
+        assert!(writer.buffered_bytes.get() < BUFFER_BYTES * 3 / 4);
+        writer.flush(&Counters::default(), 30).unwrap();
+        assert_eq!(count(&writer), 36_000);
+        let rows: (u32, u32) = writer
+            .conn
+            .query_row("SELECT count(*), sum(fail) FROM access", [], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
+            .unwrap();
+        assert_eq!(rows, (1200, 36_000));
+    }
+
+    #[test]
+    fn unordered_seconds_survive_a_rollback_and_merge_across_flushes() {
+        let mut writer = Writer::open(Path::new(":memory:")).unwrap();
+        let record = |writer: &mut Writer, ts, ok, items| {
+            writer.record(
+                10100,
+                "com.a",
+                Category::Storage,
+                "/one".into(),
+                MODE_PROBE,
+                ok,
+                ts,
+                items,
+            );
+        };
+        for (ts, ok, items) in [
+            (3599, false, 1),
+            (3596, true, 3),
+            (3600, false, 1),
+            (3598, false, 4),
+            (3598, true, 2),
+            (3597, false, 1),
+        ] {
+            record(&mut writer, ts, ok, items);
+        }
+        writer
+            .conn
+            .execute_batch(
+                "CREATE TRIGGER reject BEFORE INSERT ON event
+            WHEN NEW.ts = 3598 BEGIN SELECT RAISE(ABORT, 'refused'); END;",
+            )
+            .unwrap();
+        let buffered = writer.buffered_bytes.get();
+        assert!(writer.flush(&Counters::default(), 3600).is_err());
+        assert_eq!(writer.buffered_bytes.get(), buffered);
+        assert_eq!(count(&writer), 0);
+        writer.conn.execute_batch("DROP TRIGGER reject").unwrap();
+        writer.flush(&Counters::default(), 3601).unwrap();
+        record(&mut writer, 3599, true, 5);
+        record(&mut writer, 3598, false, 1);
+        writer.flush(&Counters::default(), 3602).unwrap();
+        let events = writer
+            .conn
+            .prepare("SELECT ts,ok,fail FROM event ORDER BY ts")
+            .unwrap()
+            .query_map([], |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, u32>(1)?,
+                    r.get::<_, u32>(2)?,
+                ))
+            })
+            .unwrap()
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .unwrap();
+        assert_eq!(
+            events,
+            [
+                (3596, 1, 0),
+                (3597, 0, 1),
+                (3598, 1, 2),
+                (3599, 1, 1),
+                (3600, 0, 1)
+            ]
+        );
+        let hours = writer
+            .conn
+            .prepare("SELECT first_ts,last_ts,ok,fail,items FROM access ORDER BY hour")
+            .unwrap()
+            .query_map([], |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, i64>(1)?,
+                    r.get::<_, u32>(2)?,
+                    r.get::<_, u32>(3)?,
+                    r.get::<_, u32>(4)?,
+                ))
+            })
+            .unwrap()
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .unwrap();
+        assert_eq!(hours, [(3596, 3599, 3, 4, 5), (3600, 3600, 0, 1, 1)]);
+    }
+
+    #[test]
+    fn a_full_buffer_accepts_existing_seconds_and_discards_exact_counts() {
+        let mut writer = Writer::open(Path::new(":memory:")).unwrap();
+        let record = |writer: &mut Writer, ts, ok| {
+            writer.record(
+                10100,
+                "com.a",
+                Category::Storage,
+                "/one".into(),
+                MODE_PROBE,
+                ok,
+                ts,
+                0,
+            );
+        };
+        record(&mut writer, 1, true);
+        record(&mut writer, 3, false);
+        writer.buffered_bytes.set(BUFFER_BYTES);
+        record(&mut writer, 1, false);
+        record(&mut writer, 2, false);
+        record(&mut writer, 3, true);
+        assert_eq!(writer.dropped.buffer, 1);
+        assert!(writer.discard_batch_for_space());
+        assert_eq!(writer.dropped.storage, 4);
+        assert_eq!(writer.buffered_bytes.get(), 0);
+        assert_eq!(writer.access_bytes, 0);
+    }
+
+    #[test]
+    fn an_existing_path_needs_no_insert_on_a_later_flush() {
+        let mut writer = Writer::open(Path::new(":memory:")).unwrap();
+        fill(&mut writer);
+        writer.flush_access_if_needed().unwrap();
+        writer
+            .conn
+            .execute_batch(
+                "CREATE TRIGGER reject BEFORE INSERT ON path
+             BEGIN SELECT RAISE(ABORT, 'already recorded'); END;",
+            )
+            .unwrap();
+        fill(&mut writer);
+        writer.flush(&Counters::default(), 20).unwrap();
+        assert_eq!(count(&writer), 2);
     }
 }
