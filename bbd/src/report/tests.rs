@@ -14,7 +14,7 @@
 
 use super::*;
 use crate::{
-    record::{MODE_CALL, MODE_CONNECT, MODE_EXEC, MODE_QUERY},
+    record::{MODE_CALL, MODE_CONNECT, MODE_EXEC, MODE_PROBE, MODE_QUERY, MODE_READ},
     store::{Counters, Writer},
     topic,
 };

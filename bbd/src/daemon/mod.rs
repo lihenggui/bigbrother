@@ -197,6 +197,9 @@ fn prepare_database(db: &Path, retention_days: u32) -> anyhow::Result<(Writer, u
     if let Err(e) = writer.refresh_storage_status() {
         eprintln!("bbd: could not refresh storage status at startup: {e:#}");
     }
+    if writer.start_app_summary().is_err() {
+        eprintln!("bbd: cannot start app summary, using recorded rows");
+    }
     Ok((writer, pruned))
 }
 

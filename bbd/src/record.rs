@@ -40,6 +40,17 @@ pub const MODE_CALL: Mode = 512;
 /// like), attributed to the app. Combined with the other bits.
 pub const MODE_ISOLATED: Mode = 1024;
 
+/// Mode bits of accesses that only looked for a file rather than opened it.
+pub(crate) const NOT_FILE_OPEN: Mode = MODE_DIR | MODE_PROBE | MODE_WATCH;
+
+/// Mode bits of accesses that opened a file.
+pub(crate) const FILE_OPEN: Mode = MODE_READ | MODE_WRITE;
+
+/// Mode bits of records that say only that the app asked: the reply to a
+/// binder call and the outcome of a connection are not seen, so these are
+/// stored as successes.
+pub(crate) const ASKED: Mode = MODE_CALL | MODE_CONNECT;
+
 /// What kind of information a recorded path exposes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, clap::ValueEnum)]
 pub enum Category {

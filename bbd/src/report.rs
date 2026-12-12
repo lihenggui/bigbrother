@@ -25,10 +25,7 @@ use serde::Serialize;
 use crate::{
     clock::{self, DAY, HOUR},
     paths,
-    record::{
-        Category, MODE_CALL, MODE_CONNECT, MODE_DIR, MODE_PROBE, MODE_READ, MODE_WATCH, MODE_WRITE,
-        Mode,
-    },
+    record::{ASKED, Category, FILE_OPEN, Mode, NOT_FILE_OPEN},
     rules,
     store::Reader,
     topic,
@@ -44,17 +41,6 @@ const TIMELINE_WINDOW_HOURS: i64 = 24;
 /// clipboard was read or written, which sensor was turned on); the timeline
 /// lists them for these, where there are a handful per entry.
 const SUBJECTS_LISTED: &[&str] = &[topic::CLIPBOARD, topic::SENSORS];
-
-/// Mode bits of accesses that only looked for a file rather than opened it.
-const NOT_FILE_OPEN: Mode = MODE_DIR | MODE_PROBE | MODE_WATCH;
-
-/// Mode bits of accesses that opened a file.
-const FILE_OPEN: Mode = MODE_READ | MODE_WRITE;
-
-/// Mode bits of records that say only that the app asked: the reply to a
-/// binder call and the outcome of a connection are not seen, so these are
-/// stored as successes.
-const ASKED: Mode = MODE_CALL | MODE_CONNECT;
 
 /// The top-level folder most of `paths` are in; a tie goes to the name that
 /// sorts first, so the result is stable.
@@ -238,30 +224,28 @@ fn access_window(since: i64) -> &'static str {
          AND (e.ts IS NOT NULL OR a.fail = 0 OR a.ok = 0)) AS access"
 }
 
-/// For the full history, '+' keeps SQLite from walking the timestamp
-/// index and fetching the same table again for every row. Ranged reports
-/// still seek to their first hour inside access_window.
 fn app_rows_sql(since: i64) -> String {
-    format!(
-        "SELECT uid, max(pkg), cat, path_id,
-                max(ok > 0 AND (mode & ?2) = 0 AND (mode & ?3) != 0),
-                sum(ok), sum(fail), max(last_ts), max(ok > 0 AND (mode & ?4) = 0)
-           FROM {} WHERE +last_ts >= ?1
-          GROUP BY path_id, uid, cat
-          ORDER BY path_id, uid, cat",
-        access_window(since),
-    )
+    crate::store::summary::grouped(access_window(since))
 }
 
 /// One row per uid, most recently active first.
 pub fn apps(reader: &Reader, since: i64) -> anyhow::Result<Vec<AppRow>> {
     reader.require_split_schema()?;
+    if since == 0
+        && let Some(apps) = reader.cached_apps(|rows| collect_apps(reader, rows))
+    {
+        return Ok(apps);
+    }
     let mut stmt = reader.connection().prepare(&app_rows_sql(since))?;
+    let mut rows = stmt.query(params![since, NOT_FILE_OPEN, FILE_OPEN, ASKED])?;
+    collect_apps(reader, &mut rows)
+}
+
+fn collect_apps(reader: &Reader, rows: &mut Rows<'_>) -> anyhow::Result<Vec<AppRow>> {
     let mut lookup = reader
         .connection()
         .prepare("SELECT path FROM path WHERE id = ?1")?;
     let mut path = SummaryPath::default();
-    let mut rows = stmt.query(params![since, NOT_FILE_OPEN, FILE_OPEN, ASKED])?;
     let mut summaries = HashMap::<u32, AppSummary>::new();
     while let Some(row) = rows.next()? {
         let uid: u32 = row.get(0)?;
