@@ -20,10 +20,16 @@
     <string name="sort_name">名前</string>
     <string name="show_system_apps">システムアプリを表示</string>
     <string name="only_system_apps">記録があるのは非表示のシステムアプリのみです</string>
-    <plurals name="list_group_read_files">
-        <item quantity="other">ファイルの読み取り · %dつのアプリ</item>
+    <plurals name="list_group_personal">
+        <item quantity="other">個人データ · %d個のアプリ</item>
+    </plurals>
+    <plurals name="list_group_tracking">
+        <item quantity="other">追跡とプロファイリング · %d個のアプリ</item>
+    </plurals>
+    <plurals name="list_group_environment">
+        <item quantity="other">環境検出 · %d個のアプリ</item>
     </plurals>
     <plurals name="list_group_other">
-        <item quantity="other">その他 · %dつのアプリ</item>
+        <item quantity="other">その他 · %d個のアプリ</item>
     </plurals>
 </resources>

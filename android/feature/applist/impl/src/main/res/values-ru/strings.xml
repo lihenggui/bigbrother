@@ -20,11 +20,23 @@
     <string name="sort_name">Имя</string>
     <string name="show_system_apps">Показать системные приложения</string>
     <string name="only_system_apps">Записи существуют только для скрытых системных приложений</string>
-    <plurals name="list_group_read_files">
-        <item quantity="one">Чтение файлов · %d приложение</item>
-        <item quantity="few">Чтение файлов · %d приложения</item>
-        <item quantity="many">Чтение файлов · %d приложений</item>
-        <item quantity="other">Чтение файлов · %d приложений</item>
+    <plurals name="list_group_personal">
+        <item quantity="one">Персональные данные · %d приложение</item>
+        <item quantity="few">Персональные данные · %d приложения</item>
+        <item quantity="many">Персональные данные · %d приложений</item>
+        <item quantity="other">Персональные данные · %d приложений</item>
+    </plurals>
+    <plurals name="list_group_tracking">
+        <item quantity="one">Отслеживание и профилирование · %d приложение</item>
+        <item quantity="few">Отслеживание и профилирование · %d приложения</item>
+        <item quantity="many">Отслеживание и профилирование · %d приложений</item>
+        <item quantity="other">Отслеживание и профилирование · %d приложений</item>
+    </plurals>
+    <plurals name="list_group_environment">
+        <item quantity="one">Проверка среды выполнения · %d приложение</item>
+        <item quantity="few">Проверка среды выполнения · %d приложения</item>
+        <item quantity="many">Проверка среды выполнения · %d приложений</item>
+        <item quantity="other">Проверка среды выполнения · %d приложений</item>
     </plurals>
     <plurals name="list_group_other">
         <item quantity="one">Другое · %d приложение</item>

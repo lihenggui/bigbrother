@@ -20,10 +20,20 @@
     <string name="sort_name">Nome</string>
     <string name="show_system_apps">Mostrar apps do sistema</string>
     <string name="only_system_apps">Os registros existem apenas para apps do sistema ocultos</string>
-    <plurals name="list_group_read_files">
-        <item quantity="one">Ler arquivos · %d app</item>
-        <item quantity="many">Ler arquivos · %d apps</item>
-        <item quantity="other">Ler arquivos · %d apps</item>
+    <plurals name="list_group_personal">
+        <item quantity="one">Dados pessoais · %d app</item>
+        <item quantity="many">Dados pessoais · %d apps</item>
+        <item quantity="other">Dados pessoais · %d apps</item>
+    </plurals>
+    <plurals name="list_group_tracking">
+        <item quantity="one">Rastreamento e perfil · %d app</item>
+        <item quantity="many">Rastreamento e perfil · %d apps</item>
+        <item quantity="other">Rastreamento e perfil · %d apps</item>
+    </plurals>
+    <plurals name="list_group_environment">
+        <item quantity="one">Detecção de ambiente · %d app</item>
+        <item quantity="many">Detecção de ambiente · %d apps</item>
+        <item quantity="other">Detecção de ambiente · %d apps</item>
     </plurals>
     <plurals name="list_group_other">
         <item quantity="one">Outros · %d app</item>

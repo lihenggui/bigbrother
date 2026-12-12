@@ -131,8 +131,11 @@ apd module install big_brother-<version>.apk.zip        # APatch
 - **Overview**: Access summary for the selected period (last hour, 24 hours,
   7 days, or all), grouped by data category and app count. The top card lists
   apps that read files.
-- **Apps**: Every app with recorded activity, sorted with the most sensitive
-  accesses first. Open an app to see the folders and files it read, other data
+- **Apps**: Every app with recorded activity, sorted by the sensitivity of the
+  data it obtained and grouped into four levels, highest first: personal data
+  (files, messages, location), tracking and profiling (device identifiers,
+  installed apps), environment detection (root, emulators), and other device
+  information. Open an app to see the folders and files it read, other data
   it asked for, and timestamps for each access.
 - **Timeline**: Hour-by-hour activity across apps.
 - **Search**: Search across all records by app, filename, or data category from

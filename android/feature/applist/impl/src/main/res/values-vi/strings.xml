@@ -20,8 +20,14 @@
     <string name="sort_name">Tên</string>
     <string name="show_system_apps">Hiển thị ứng dụng hệ thống</string>
     <string name="only_system_apps">Bản ghi chỉ tồn tại đối với các ứng dụng hệ thống bị ẩn</string>
-    <plurals name="list_group_read_files">
-        <item quantity="other">Đọc tệp · %d ứng dụng</item>
+    <plurals name="list_group_personal">
+        <item quantity="other">Dữ liệu cá nhân · %d ứng dụng</item>
+    </plurals>
+    <plurals name="list_group_tracking">
+        <item quantity="other">Theo dõi và lập hồ sơ · %d ứng dụng</item>
+    </plurals>
+    <plurals name="list_group_environment">
+        <item quantity="other">Phát hiện môi trường · %d ứng dụng</item>
     </plurals>
     <plurals name="list_group_other">
         <item quantity="other">Khác · %d ứng dụng</item>

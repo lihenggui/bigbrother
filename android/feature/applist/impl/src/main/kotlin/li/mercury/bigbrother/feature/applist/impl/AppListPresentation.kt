@@ -16,15 +16,16 @@
 
 package li.mercury.bigbrother.feature.applist.impl
 
+import androidx.annotation.PluralsRes
 import li.mercury.bigbrother.core.model.AppInfo
 import li.mercury.bigbrother.core.model.AppSummary
 import li.mercury.bigbrother.core.ui.DataCategory
+import li.mercury.bigbrother.core.ui.Tier
 import li.mercury.bigbrother.core.ui.dataCategories
-import li.mercury.bigbrother.core.ui.readFiles
 
 /** How the app list is ordered. */
 internal enum class SortOrder(val label: Int) {
-    /** Apps that read files first, then by their most sensitive category, most recent first within. */
+    /** By the kinds of data they obtained, most sensitive tier first (see [Sensitivity]), most recent first within. */
     SENSITIVITY(R.string.sort_sensitivity),
     RECENT(R.string.sort_recent),
     NAME(R.string.sort_name),
@@ -32,15 +33,7 @@ internal enum class SortOrder(val label: Int) {
 
 /** An app with the categories of private data it accessed, computed once per load. */
 internal data class AppListEntry(val app: AppSummary, val categories: List<DataCategory>) {
-    /**
-     * Position in the sensitivity order: apps that read the user's files
-     * lead; the rest follow their most sensitive other category. Merely
-     * looking for files, which nearly every app does, does not count.
-     */
-    val rank: Int = when {
-        app.readFiles -> DataCategory.FILES.ordinal
-        else -> categories.firstOrNull { it != DataCategory.FILES }?.ordinal ?: DataCategory.FILES.ordinal
-    }
+    val sensitivity: Sensitivity = app.sensitivity()
 }
 
 internal data class AppListFilter(val sort: SortOrder = SortOrder.SENSITIVITY, val category: DataCategory? = null)
@@ -60,20 +53,28 @@ internal fun AppListUiState.present(filter: AppListFilter, displayName: (AppSumm
     val present = DataCategory.entries.filter { c -> c == category || entries.any { c in it.categories } }
     val matching = entries.filter { category == null || category in it.categories }
     val shown = when (sort) {
-        SortOrder.SENSITIVITY -> matching.sortedWith(compareBy<AppListEntry> { it.rank }.thenByDescending { it.app.lastSeen })
+        SortOrder.SENSITIVITY -> matching.sortedWith(compareBy<AppListEntry> { it.sensitivity }.thenByDescending { it.app.lastSeen })
 
         // The daemon already lists the most recent first.
         SortOrder.RECENT -> matching
 
         SortOrder.NAME -> matching.sortedBy { displayName(it.app, appInfo[it.app.packageName]).lowercase() }
     }
-    // In sensitivity order the apps that read files form a group of their
-    // own, which says why they come first.
+    // In sensitivity order the apps form a group for the most sensitive
+    // tier they obtained anything in, which says why they come where they
+    // do. Those that obtained only device facts, or nothing, go together.
     val groups: List<Pair<Int?, List<AppListEntry>>> = if (sort == SortOrder.SENSITIVITY && category == null) {
-        val (read, other) = shown.partition { it.app.readFiles }
-        listOf(R.plurals.list_group_read_files to read, R.plurals.list_group_other to other).filter { it.second.isNotEmpty() }
+        shown.groupBy { it.sensitivity.highest.groupTitle() }.map { (title, apps) -> title to apps }
     } else {
         listOf(null to shown)
     }
     return AppListPresentation(this, filter, groups, present)
+}
+
+@PluralsRes
+private fun Tier?.groupTitle(): Int = when (this) {
+    Tier.PERSONAL -> R.plurals.list_group_personal
+    Tier.TRACKING -> R.plurals.list_group_tracking
+    Tier.ENVIRONMENT -> R.plurals.list_group_environment
+    Tier.DEVICE, null -> R.plurals.list_group_other
 }

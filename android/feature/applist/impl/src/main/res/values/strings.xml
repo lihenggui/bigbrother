@@ -23,9 +23,17 @@
     <!-- Records exist, but the display setting hides the apps they belong to. -->
     <string name="only_system_apps">Records exist only for hidden system apps</string>
     <!-- Groups in sensitivity order. -->
-    <plurals name="list_group_read_files">
-        <item quantity="one">Read files · %d app</item>
-        <item quantity="other">Read files · %d apps</item>
+    <plurals name="list_group_personal">
+        <item quantity="one">Personal data · %d app</item>
+        <item quantity="other">Personal data · %d apps</item>
+    </plurals>
+    <plurals name="list_group_tracking">
+        <item quantity="one">Tracking and profiling · %d app</item>
+        <item quantity="other">Tracking and profiling · %d apps</item>
+    </plurals>
+    <plurals name="list_group_environment">
+        <item quantity="one">Environment detection · %d app</item>
+        <item quantity="other">Environment detection · %d apps</item>
     </plurals>
     <plurals name="list_group_other">
         <item quantity="one">Other · %d app</item>

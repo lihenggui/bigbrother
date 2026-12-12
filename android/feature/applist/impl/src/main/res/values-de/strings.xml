@@ -20,9 +20,17 @@
     <string name="sort_name">Name</string>
     <string name="show_system_apps">System-Apps anzeigen</string>
     <string name="only_system_apps">Datensätze sind nur für ausgeblendete System-Apps vorhanden</string>
-    <plurals name="list_group_read_files">
-        <item quantity="one">Dateizugriffe · %d App</item>
-        <item quantity="other">Dateizugriffe · %d Apps</item>
+    <plurals name="list_group_personal">
+        <item quantity="one">Persönliche Daten · %d App</item>
+        <item quantity="other">Persönliche Daten · %d Apps</item>
+    </plurals>
+    <plurals name="list_group_tracking">
+        <item quantity="one">Tracking und Profilbildung · %d App</item>
+        <item quantity="other">Tracking und Profilbildung · %d Apps</item>
+    </plurals>
+    <plurals name="list_group_environment">
+        <item quantity="one">Umgebungserkennung · %d App</item>
+        <item quantity="other">Umgebungserkennung · %d Apps</item>
     </plurals>
     <plurals name="list_group_other">
         <item quantity="one">Sonstiges · %d App</item>
