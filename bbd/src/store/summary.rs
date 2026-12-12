@@ -22,17 +22,16 @@ use std::{
     time::Duration,
 };
 
-use rusqlite::{Connection, OpenFlags, OptionalExtension as _, Rows, params};
+use rusqlite::{Connection, OpenFlags, Rows, params};
 
-use super::Reader;
+use super::{Reader, revision};
 use crate::record::{FILE_OPEN, NOT_FILE_OPEN};
+use worker::Delta;
 
-mod worker;
-pub(super) use worker::{Delta, Worker};
 #[cfg(test)]
 mod tests;
+pub(super) mod worker;
 
-pub(super) const REVISION: &str = "access_revision";
 const FORMAT: i32 = 1;
 const CACHE_BYTES: u64 = 64 * 1024 * 1024;
 
@@ -40,26 +39,6 @@ fn cache_path(source: &Path) -> PathBuf {
     let mut name = source.as_os_str().to_owned();
     name.push(".summary");
     name.into()
-}
-
-/// A missing revision means no cache was ever enabled for this database.
-/// Random values never reuse the sequence of a replaced database or a
-/// transaction lost after a power failure.
-pub(super) fn revision(db: &Connection) -> rusqlite::Result<Option<i64>> {
-    db.query_row("SELECT value FROM meta WHERE key = ?1", [REVISION], |r| {
-        r.get(0)
-    })
-    .optional()
-}
-
-/// Called in the transaction changing hourly records, including every
-/// deletion batch. Removing seconds alone does not affect these totals.
-pub(super) fn invalidate(db: &Connection) -> rusqlite::Result<()> {
-    db.execute(
-        "UPDATE meta SET value = random() WHERE key = ?1",
-        [REVISION],
-    )?;
-    Ok(())
 }
 
 /// Use exactly the same grouping for a rebuild and a direct report.
@@ -101,7 +80,7 @@ impl Reader {
         // Pin the path dictionary before checking the cache. A path ID may
         // be reused after the last reference to it expires.
         let records = self.connection().unchecked_transaction()?;
-        let Some(version) = revision(&records)? else {
+        let Some(version) = revision::read(&records)? else {
             return Ok(None);
         };
         let mut cache = Connection::open_with_flags(
@@ -119,7 +98,7 @@ impl Reader {
             if tx.pragma_query_value(None, "user_version", |r| r.get::<_, i32>(0))? != FORMAT {
                 return Ok(None);
             }
-            if revision(&tx)? == Some(version) {
+            if revision::read(&tx)? == Some(version) {
                 let mut stmt = tx.prepare(READ)?;
                 return Ok(Some(read(&mut stmt.query([])?)?));
             }
@@ -177,10 +156,10 @@ fn refresh(source: &Path, delta: Option<&Delta>, budget: u64) -> anyhow::Result<
     let tx = db.transaction()?;
     let current: i64 = tx.query_row(
         "SELECT value FROM records.meta WHERE key = ?1",
-        [REVISION],
+        [revision::KEY],
         |r| r.get(0),
     )?;
-    let cached = revision(&tx)?;
+    let cached = revision::read(&tx)?;
     if cached == Some(current) {
         return Ok(Refresh::Current);
     }
@@ -208,7 +187,7 @@ fn refresh(source: &Path, delta: Option<&Delta>, budget: u64) -> anyhow::Result<
     };
     tx.execute(
         "INSERT OR REPLACE INTO meta (key, value) VALUES (?1, ?2)",
-        params![REVISION, current],
+        params![revision::KEY, current],
     )?;
     tx.commit()?;
     Ok(outcome)

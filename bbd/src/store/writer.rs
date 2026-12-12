@@ -26,10 +26,11 @@ use crate::record::{Category, Mode, ScreenSession, SensorSession};
 
 use super::{
     budget::{self, Budget, DB_BYTES, DB_LOW_WATERMARK, FREE_RESERVE, PauseReason, Room},
-    net,
+    net, revision,
     sandbox_schema::migrate_if_legacy,
     schema::{create_telemetry_schema, maybe_compact_auto_vacuum},
-    screen, summary,
+    screen,
+    summary::worker::{Delta, Worker},
 };
 
 #[derive(Hash, PartialEq, Eq)]
@@ -106,7 +107,7 @@ pub struct Writer {
     pub(super) net_deletes: std::cell::RefCell<HashMap<u32, Option<i64>>>,
     /// The counters last written.
     written: Option<Counters>,
-    summary: Option<summary::Worker>,
+    summary: Option<Worker>,
 }
 
 impl Writer {
@@ -158,7 +159,7 @@ impl Writer {
 
     /// Start after startup cleanup so an upgrade needs at most one rebuild.
     pub fn start_app_summary(&mut self) -> anyhow::Result<()> {
-        self.summary = Some(summary::Worker::start(&self.conn)?);
+        self.summary = Some(Worker::start(&self.conn)?);
         Ok(())
     }
 
@@ -682,7 +683,7 @@ impl Writer {
                 "DELETE FROM event WHERE path_id IN (SELECT value FROM json_each(?1))",
                 params![ids],
             )?;
-            summary::invalidate(&tx)?;
+            revision::invalidate(&tx)?;
             budget::delete_unused_paths(&tx)?;
         }
         tx.commit()?;
@@ -737,15 +738,15 @@ fn summary_delta(
     tx: &Transaction<'_>,
     pending: &HashMap<Key, Agg>,
     ids: &[i64],
-) -> rusqlite::Result<Option<summary::Delta>> {
+) -> rusqlite::Result<Option<Delta>> {
     if pending.is_empty() {
         return Ok(None);
     }
-    let Some(previous) = summary::revision(tx)? else {
+    let Some(previous) = revision::read(tx)? else {
         return Ok(None);
     };
-    summary::invalidate(tx)?;
-    summary::Delta::new(
+    revision::invalidate(tx)?;
+    Delta::new(
         tx,
         previous,
         pending

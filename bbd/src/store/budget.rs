@@ -423,7 +423,7 @@ fn prune_expired_step(conn: &Connection, cutoff: i64) -> anyhow::Result<(usize, 
         params![cutoff, EVICT_BATCH_ROWS],
     )?;
     if access_removed > 0 {
-        super::summary::invalidate(&tx)?;
+        super::revision::invalidate(&tx)?;
     }
     // On a single-pass small prune (or final step), clean orphaned paths inside
     // the same transaction so a rolled-back prune leaves paths intact too.
@@ -666,7 +666,7 @@ pub(super) fn evict_one_batch(conn: &Connection, now: i64) -> anyhow::Result<(us
     let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
     let removed = delete_oldest_batch(&tx, table, ceiling)?;
     if removed > 0 && table == TelemetryTable::Access {
-        super::summary::invalidate(&tx)?;
+        super::revision::invalidate(&tx)?;
     }
     tx.commit()?;
     Ok((removed, table == TelemetryTable::Access))

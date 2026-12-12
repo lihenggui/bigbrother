@@ -24,7 +24,7 @@ use std::{
 
 use rusqlite::{Connection, ErrorCode};
 
-use super::{CACHE_BYTES, REVISION, cache_path, discard, refresh, revision};
+use super::{CACHE_BYTES, cache_path, discard, refresh, revision};
 use crate::{
     record::Mode,
     store::budget::{FREE_RESERVE, has_free_space},
@@ -51,7 +51,7 @@ impl Delta {
         if rows.len() > MAX_DELTAS {
             return Ok(None);
         }
-        Ok(revision(db)?.map(|current| Self {
+        Ok(revision::read(db)?.map(|current| Self {
             previous,
             current,
             rows: rows.collect(),
@@ -77,7 +77,7 @@ impl Worker {
             .ok_or_else(|| anyhow::anyhow!("no telemetry file"))?;
         db.execute(
             "INSERT OR IGNORE INTO meta (key, value) VALUES (?1, random())",
-            [REVISION],
+            [revision::KEY],
         )?;
         let source = PathBuf::from(path);
         let (jobs, receiver) = mpsc::sync_channel::<Job>(1);

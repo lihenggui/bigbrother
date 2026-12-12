@@ -99,7 +99,7 @@ fn rebuilds_existing_records_then_increments_only_the_committed_changes() {
     f.writer.flush(&Counters::default(), 100).unwrap();
     assert!(f.reader.cached_apps(|_| Ok(true)).is_none());
     f.start();
-    assert!(!f.reader.meta().unwrap().contains_key(REVISION));
+    assert!(!f.reader.meta().unwrap().contains_key(revision::KEY));
     // A delta must not delete and reinsert every group.
     f.reject_rebuild();
     // The hourly conflict keeps the first package and category.
@@ -164,7 +164,7 @@ fn rebuilds_existing_records_then_increments_only_the_committed_changes() {
 fn rolled_back_flush_does_not_advance_the_cache_or_apply_a_retry_twice() {
     let mut f = Fixture::new("retry");
     f.start();
-    let before = revision(&f.writer.conn).unwrap();
+    let before = revision::read(&f.writer.conn).unwrap();
     f.writer
         .conn
         .execute_batch(
@@ -184,14 +184,14 @@ fn rolled_back_flush_does_not_advance_the_cache_or_apply_a_retry_twice() {
     );
     assert!(f.writer.flush(&Counters::default(), 110).is_err());
     f.writer.wait_for_summary();
-    assert_eq!(revision(&f.writer.conn).unwrap(), before);
+    assert_eq!(revision::read(&f.writer.conn).unwrap(), before);
     f.assert_current();
     f.writer
         .conn
         .execute_batch("DROP TRIGGER reject_event")
         .unwrap();
     f.flush(120);
-    assert_ne!(revision(&f.writer.conn).unwrap(), before);
+    assert_ne!(revision::read(&f.writer.conn).unwrap(), before);
     assert_eq!(report::apps(&f.reader, 0).unwrap()[0].ok, 1);
 }
 
@@ -261,9 +261,9 @@ fn a_missed_commit_and_a_replayed_delta_never_double_count() {
     let mut f = Fixture::new("gap");
     f.start();
     let mut second = Writer::open(&f.path).unwrap();
-    let previous = revision(&second.conn).unwrap().unwrap();
+    let previous = revision::read(&second.conn).unwrap().unwrap();
     put_photo(&mut second, 101);
-    let current = revision(&second.conn).unwrap().unwrap();
+    let current = revision::read(&second.conn).unwrap().unwrap();
     assert_ne!(previous, current);
     assert!(f.reader.cached_apps(|_| Ok(true)).is_none());
     assert_eq!(report::apps(&f.reader, 0).unwrap()[0].ok, 1);
@@ -307,7 +307,7 @@ fn fifo_invalidates_only_when_an_hourly_record_is_evicted() {
 fn a_full_cache_cannot_evict_or_pause_recording() {
     let mut f = Fixture::new("full");
     // Use a smaller limit to exercise the actual SQLite page cap.
-    f.writer.set_meta(REVISION, 1).unwrap();
+    f.writer.set_meta(revision::KEY, 1).unwrap();
     let limit = 32 * 1024;
     refresh(&f.path, None, limit).unwrap();
     for i in 0..3000 {
@@ -373,11 +373,11 @@ fn an_idle_flush_never_advances_the_revision_or_rewrites_the_cache() {
     let before = c
         .pragma_query_value(None, "data_version", |r| r.get::<_, i64>(0))
         .unwrap();
-    let token = revision(&f.writer.conn).unwrap();
+    let token = revision::read(&f.writer.conn).unwrap();
     f.writer.flush(&Counters::default(), 200).unwrap();
     f.writer.flush_for_query(&Counters::default(), 210).unwrap();
     f.writer.wait_for_summary();
-    assert_eq!(revision(&f.writer.conn).unwrap(), token);
+    assert_eq!(revision::read(&f.writer.conn).unwrap(), token);
     assert_eq!(
         c.pragma_query_value(None, "data_version", |r| r.get::<_, i64>(0))
             .unwrap(),

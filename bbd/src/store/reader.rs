@@ -231,7 +231,7 @@ impl Reader {
                AND key NOT IN (?1, ?2)",
         )?;
         let meta = stmt
-            .query_map([BOOT_ID_META, super::summary::REVISION], |r| {
+            .query_map([BOOT_ID_META, super::revision::KEY], |r| {
                 Ok((r.get(0)?, r.get(1)?))
             })?
             .collect::<Result<_, _>>()?;

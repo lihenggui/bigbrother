@@ -20,6 +20,7 @@
 
 mod budget;
 mod reader;
+mod revision;
 mod sandbox;
 mod sandbox_schema;
 mod schema;
