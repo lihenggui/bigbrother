@@ -166,6 +166,23 @@ When the app is updated, it compares the installed module with the one it
 carries, by version code and, for the same version, by the daemon's SHA-256,
 and replaces an older or different module in place (`module/sync.sh`).
 
+## All-time app summaries
+
+Global search and the all-time app list use a summary of each app's activity
+per path and category. The daemon keeps it in `bb.db.summary` alongside
+`bb.db`. It refers to paths by ID. Its 64 MiB limit is separate from the
+256 MiB budget for recordings. SQLite may need temporary journal space while
+updating it.
+
+After a flush commits, a background worker adds the new counts. The worker
+rebuilds the summary from the retained records after a deletion or a missed
+batch, since deleting a record can change which files an app successfully
+opened. The app report uses the summary only when its revision matches the
+recording snapshot. During a rebuild, or when the summary is full or
+unavailable, the report groups the original records directly. Time ranges
+always use the originals. If the summary reaches its cap or storage runs
+low, the worker discards it to make room for recordings.
+
 ## Time ranges in reports
 
 A report uses hourly totals for accesses wholly within the selected range.

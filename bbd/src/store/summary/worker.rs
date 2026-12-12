@@ -24,7 +24,7 @@ use std::{
 
 use rusqlite::{Connection, ErrorCode};
 
-use super::{CACHE_BYTES, REVISION, cache_path, refresh, revision};
+use super::{CACHE_BYTES, REVISION, cache_path, discard, refresh, revision};
 use crate::{
     record::Mode,
     store::budget::{FREE_RESERVE, has_free_space},
@@ -32,8 +32,7 @@ use crate::{
 
 // At most one queued and one active batch. A larger batch just asks the
 // worker to read the current database instead of copying all the keys.
-const MAX_DELTAS: usize = 8192;
-const QUERY_GRACE: Duration = Duration::from_millis(15);
+const MAX_DELTAS: usize = 16_384;
 const RETRY: Duration = Duration::from_secs(60);
 const RETRY_FULL: Duration = Duration::from_secs(6 * 3600);
 
@@ -61,10 +60,7 @@ impl Delta {
 }
 
 enum Job {
-    Refresh {
-        delta: Option<Delta>,
-        done: Option<mpsc::Sender<()>>,
-    },
+    Refresh(Option<Delta>),
     #[cfg(test)]
     Barrier(mpsc::Sender<()>),
 }
@@ -91,13 +87,10 @@ impl Worker {
                 let mut retry_at = Instant::now();
                 for job in receiver {
                     match job {
-                        Job::Refresh { delta, done } => {
+                        Job::Refresh(delta) => {
                             if Instant::now() >= retry_at {
-                                retry_at = update(&source, delta.as_ref());
-                            }
-                            if let Some(done) = done {
-                                // The query may already have fallen back to the source.
-                                let _ = done.send(());
+                                retry_at =
+                                    update(&source, delta.as_ref(), CACHE_BYTES, FREE_RESERVE);
                             }
                         }
                         #[cfg(test)]
@@ -106,26 +99,13 @@ impl Worker {
                 }
             })?;
         let worker = Self { jobs };
-        worker.submit(None, false);
+        worker.submit(None);
         Ok(worker)
     }
 
-    pub(in crate::store) fn submit(&self, delta: Option<Delta>, for_query: bool) {
-        // Give a small update a chance to finish before the querying CLI
-        // begins its read. Never wait for a rebuild or a busy queue.
-        let (done, wait) = if for_query && delta.is_some() {
-            let (tx, rx) = mpsc::channel();
-            (Some(tx), Some(rx))
-        } else {
-            (None, None)
-        };
-        match self.jobs.try_send(Job::Refresh { delta, done }) {
-            Ok(()) => {
-                if let Some(receiver) = wait {
-                    // A timeout or stopped worker just costs a direct query.
-                    let _ = receiver.recv_timeout(QUERY_GRACE);
-                }
-            }
+    pub(in crate::store) fn submit(&self, delta: Option<Delta>) {
+        match self.jobs.try_send(Job::Refresh(delta)) {
+            Ok(()) => {}
             // The queued job compares against the latest committed revision
             // when it starts, so a gap becomes a rebuild instead of a lost delta.
             Err(TrySendError::Full(_)) => {}
@@ -142,31 +122,38 @@ impl Worker {
     }
 }
 
-fn update(source: &Path, delta: Option<&Delta>) -> Instant {
-    // Allow for a rollback journal as large as the cache itself. Do not
-    // spend the recorder's free-space reserve on a derived database.
-    match has_free_space(source, FREE_RESERVE + 2 * CACHE_BYTES) {
+pub(super) fn update(source: &Path, delta: Option<&Delta>, budget: u64, reserve: u64) -> Instant {
+    // Allow for growth to the cap and a rollback journal as large as the
+    // cache itself. Count pages already allocated so that discarding the
+    // file cannot immediately make room to recreate it.
+    let allocated = cache_path(source)
+        .symlink_metadata()
+        .map_or(0, |m| m.len().min(budget));
+    match has_free_space(source, reserve + 2 * budget - allocated) {
         Ok(true) => {}
-        Ok(false) | Err(_) => return Instant::now() + RETRY,
+        Ok(false) => return release(source, RETRY),
+        // Without a free-space reading, leave both files alone.
+        Err(_) => return Instant::now() + RETRY,
     }
-    let Err(error) = refresh(source, delta, CACHE_BYTES) else {
+    let Err(error) = refresh(source, delta, budget) else {
         return Instant::now();
     };
-    // No polling: the next committed batch or maintenance pass after
-    // the cooldown retries. Do not log SQLite messages containing user data.
+    // No polling: a later batch retries. Do not log SQLite messages
+    // containing user data.
     let code = error
         .downcast_ref::<rusqlite::Error>()
         .and_then(|e| e.sqlite_error_code());
     eprintln!("bbd: app summary unavailable ({code:?}), using recorded rows");
     match code {
-        Some(ErrorCode::DiskFull) => Instant::now() + RETRY_FULL,
-        Some(ErrorCode::DatabaseCorrupt | ErrorCode::NotADatabase) => {
-            // This file holds only a disposable copy, never the original records.
-            if let Err(e) = std::fs::remove_file(cache_path(source)) {
-                eprintln!("bbd: cannot discard invalid app summary: {:?}", e.kind());
-            }
-            Instant::now() + RETRY
-        }
+        Some(ErrorCode::DiskFull) => release(source, RETRY_FULL),
+        Some(ErrorCode::DatabaseCorrupt | ErrorCode::NotADatabase) => release(source, RETRY),
         _ => Instant::now() + RETRY,
     }
+}
+
+fn release(source: &Path, delay: Duration) -> Instant {
+    if let Err(e) = discard(&cache_path(source)) {
+        eprintln!("bbd: cannot discard app summary: {:?}", e.kind());
+    }
+    Instant::now() + delay
 }

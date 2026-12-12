@@ -51,6 +51,16 @@ impl Fixture {
         self.assert_current();
     }
 
+    fn reject_rebuild(&self) {
+        let cache = Connection::open(cache_path(&self.path)).unwrap();
+        cache
+            .execute_batch(
+                "CREATE TRIGGER no_rebuild BEFORE DELETE ON summary
+                         BEGIN SELECT RAISE(ABORT, 'unexpected rebuild'); END;",
+            )
+            .unwrap();
+    }
+
     fn assert_current(&self) {
         assert_eq!(self.reader.cached_apps(|_| Ok(true)), Some(true));
         let cached = report::apps(&self.reader, 0).unwrap();
@@ -91,13 +101,7 @@ fn rebuilds_existing_records_then_increments_only_the_committed_changes() {
     f.start();
     assert!(!f.reader.meta().unwrap().contains_key(REVISION));
     // A delta must not delete and reinsert every group.
-    let cache = Connection::open(cache_path(&f.path)).unwrap();
-    cache
-        .execute_batch(
-            "CREATE TRIGGER no_rebuild BEFORE DELETE ON summary
-                         BEGIN SELECT RAISE(ABORT, 'unexpected rebuild'); END;",
-        )
-        .unwrap();
+    f.reject_rebuild();
     // The hourly conflict keeps the first package and category.
     f.writer.record(
         10100,
@@ -236,4 +240,246 @@ fn deletion_recomputes_the_maximum_and_the_last_successful_open() {
     f.writer.wait_for_summary();
     f.assert_current();
     assert_eq!(report::apps(&f.reader, 0).unwrap()[0].system, 0);
+}
+
+fn put_photo(w: &mut Writer, ts: i64) {
+    w.record(
+        10100,
+        "com.a",
+        Category::Storage,
+        PHOTO.into(),
+        MODE_READ,
+        true,
+        ts,
+        0,
+    );
+    w.flush(&Counters::default(), ts).unwrap();
+}
+
+#[test]
+fn a_missed_commit_and_a_replayed_delta_never_double_count() {
+    let mut f = Fixture::new("gap");
+    f.start();
+    let mut second = Writer::open(&f.path).unwrap();
+    let previous = revision(&second.conn).unwrap().unwrap();
+    put_photo(&mut second, 101);
+    let current = revision(&second.conn).unwrap().unwrap();
+    assert_ne!(previous, current);
+    assert!(f.reader.cached_apps(|_| Ok(true)).is_none());
+    assert_eq!(report::apps(&f.reader, 0).unwrap()[0].ok, 1);
+    let delta = Delta {
+        previous,
+        current,
+        rows: vec![(0, 10100, 1, MODE_READ, 1, 0)],
+    };
+    put_photo(&mut second, 102);
+    assert_eq!(
+        refresh(&f.path, Some(&delta), CACHE_BYTES).unwrap(),
+        Refresh::Rebuilt
+    );
+    assert_eq!(
+        refresh(&f.path, Some(&delta), CACHE_BYTES).unwrap(),
+        Refresh::Current
+    );
+    f.assert_current();
+    assert_eq!(report::apps(&f.reader, 0).unwrap()[0].ok, 2);
+}
+
+#[test]
+fn fifo_invalidates_only_when_an_hourly_record_is_evicted() {
+    let mut f = Fixture::new("fifo");
+    put_photo(&mut f.writer, 100);
+    f.start();
+    let evict = || crate::store::budget::evict_one_batch(&f.writer.conn, 10000).unwrap();
+    assert_eq!(evict(), (1, false));
+    f.assert_current();
+    assert_eq!(evict(), (1, true));
+    assert!(f.reader.cached_apps(|_| Ok(true)).is_none());
+    assert!(report::apps(&f.reader, 0).unwrap().is_empty());
+    assert_eq!(
+        refresh(&f.path, None, CACHE_BYTES).unwrap(),
+        Refresh::Rebuilt
+    );
+    f.assert_current();
+}
+
+#[test]
+fn a_full_cache_cannot_evict_or_pause_recording() {
+    let mut f = Fixture::new("full");
+    // Use a smaller limit to exercise the actual SQLite page cap.
+    f.writer.set_meta(REVISION, 1).unwrap();
+    let limit = 32 * 1024;
+    refresh(&f.path, None, limit).unwrap();
+    for i in 0..3000 {
+        f.writer.record(
+            10100,
+            "com.a",
+            Category::Storage,
+            format!("{PHOTO}{i}"),
+            MODE_READ,
+            true,
+            100,
+            0,
+        );
+    }
+    f.writer.flush(&Counters::default(), 100).unwrap();
+    let err = refresh(&f.path, None, limit).unwrap_err();
+    assert_eq!(
+        err.downcast_ref::<rusqlite::Error>()
+            .unwrap()
+            .sqlite_error_code(),
+        Some(rusqlite::ErrorCode::DiskFull)
+    );
+    assert!(fs::metadata(cache_path(&f.path)).unwrap().len() <= limit);
+    worker::update(&f.path, None, limit, 0);
+    assert!(!cache_path(&f.path).exists());
+    assert!(f.reader.cached_apps(|_| Ok(true)).is_none());
+    assert_eq!(report::apps(&f.reader, 0).unwrap()[0].storage, 3000);
+    put_photo(&mut f.writer, 120);
+    assert_eq!(report::apps(&f.reader, 0).unwrap()[0].storage, 3001);
+    assert_ne!(f.writer.meta("storage_paused").unwrap(), Some(1));
+    assert_eq!(
+        refresh(&f.path, None, CACHE_BYTES).unwrap(),
+        Refresh::Rebuilt
+    );
+    f.assert_current();
+}
+
+#[test]
+fn readers_pin_the_path_dictionary_across_a_concurrent_commit() {
+    let mut f = Fixture::new("snapshot");
+    put_photo(&mut f.writer, 100);
+    f.start();
+    let mut next = Writer::open(&f.path).unwrap();
+    let count = f.reader.cached_apps(|rows| {
+        put_photo(&mut next, 101);
+        let old: i64 =
+            f.reader
+                .connection()
+                .query_row("SELECT sum(ok) FROM access", [], |row| row.get(0))?;
+        let cached: i64 = rows.next()?.unwrap().get(5)?;
+        Ok((old, cached))
+    });
+    assert_eq!(count, Some((1, 1)));
+    assert_eq!(report::apps(&f.reader, 0).unwrap()[0].ok, 2);
+}
+
+#[test]
+fn an_idle_flush_never_advances_the_revision_or_rewrites_the_cache() {
+    let mut f = Fixture::new("idle");
+    put_photo(&mut f.writer, 100);
+    f.start();
+    let c = Connection::open(cache_path(&f.path)).unwrap();
+    let before = c
+        .pragma_query_value(None, "data_version", |r| r.get::<_, i64>(0))
+        .unwrap();
+    let token = revision(&f.writer.conn).unwrap();
+    f.writer.flush(&Counters::default(), 200).unwrap();
+    f.writer.flush_for_query(&Counters::default(), 210).unwrap();
+    f.writer.wait_for_summary();
+    assert_eq!(revision(&f.writer.conn).unwrap(), token);
+    assert_eq!(
+        c.pragma_query_value(None, "data_version", |r| r.get::<_, i64>(0))
+            .unwrap(),
+        before
+    );
+}
+
+#[test]
+fn a_missing_or_damaged_summary_does_not_hide_the_originals() {
+    let mut f = Fixture::new("corrupt");
+    put_photo(&mut f.writer, 100);
+    f.start();
+    let path = cache_path(&f.path);
+    fs::write(&path, b"not a database").unwrap();
+    assert!(f.reader.cached_apps(|_| Ok(true)).is_none());
+    assert_eq!(report::apps(&f.reader, 0).unwrap()[0].ok, 1);
+    put_photo(&mut f.writer, 101);
+    f.writer.wait_for_summary();
+    assert_eq!(report::apps(&f.reader, 0).unwrap()[0].ok, 2);
+    assert_eq!(f.reader.stats().unwrap().rows, 1);
+}
+
+#[test]
+fn incompatible_or_incomplete_cache_files_are_replaced() {
+    let mut f = Fixture::new("format");
+    put_photo(&mut f.writer, 100);
+    f.start();
+    let path = cache_path(&f.path);
+    for damage in [
+        "PRAGMA user_version=123",
+        "PRAGMA user_version=0",
+        "DROP TABLE summary",
+        "DROP TABLE meta",
+    ] {
+        Connection::open(&path)
+            .unwrap()
+            .execute_batch(damage)
+            .unwrap();
+        assert!(f.reader.cached_apps(|_| Ok(true)).is_none());
+        assert_eq!(
+            refresh(&f.path, None, CACHE_BYTES).unwrap(),
+            Refresh::Rebuilt
+        );
+        f.assert_current();
+    }
+    fs::OpenOptions::new()
+        .write(true)
+        .open(&path)
+        .unwrap()
+        .set_len(128 * 1024)
+        .unwrap();
+    assert_eq!(refresh(&f.path, None, 64 * 1024).unwrap(), Refresh::Rebuilt);
+    assert!(path.metadata().unwrap().len() <= 64 * 1024);
+    f.assert_current();
+}
+
+#[test]
+fn low_space_releases_only_the_summary_and_its_journals() {
+    let mut f = Fixture::new("space");
+    put_photo(&mut f.writer, 100);
+    f.start();
+    let path = cache_path(&f.path);
+    let sidecars = ["-journal", "-wal", "-shm"].map(|suffix| {
+        path.with_file_name(format!(
+            "{}{}",
+            path.file_name().unwrap().to_str().unwrap(),
+            suffix
+        ))
+    });
+    for file in &sidecars {
+        fs::write(file, b"obsolete").unwrap();
+    }
+    worker::update(&f.path, None, CACHE_BYTES, u64::MAX - 2 * CACHE_BYTES);
+    assert!(!path.exists());
+    assert!(sidecars.iter().all(|file| !file.exists()));
+    assert_eq!(report::apps(&f.reader, 0).unwrap()[0].ok, 1);
+    put_photo(&mut f.writer, 101);
+    f.writer.wait_for_summary();
+    f.assert_current();
+}
+
+#[test]
+fn a_burst_of_ten_thousand_probes_stays_incremental() {
+    let mut f = Fixture::new("burst");
+    put_photo(&mut f.writer, 10);
+    f.start();
+    f.reject_rebuild();
+    for i in 0..10_000 {
+        f.writer.record(
+            10100,
+            "com.a",
+            Category::Storage,
+            format!("{PHOTO}{i}"),
+            MODE_PROBE,
+            true,
+            100,
+            0,
+        );
+    }
+    f.writer.flush_for_query(&Counters::default(), 100).unwrap();
+    f.writer.wait_for_summary();
+    f.assert_current();
+    let app = &report::apps(&f.reader, 0).unwrap()[0];
+    assert_eq!((app.storage, app.files_read, app.ok), (10_001, 1, 10_001));
 }

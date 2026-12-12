@@ -17,6 +17,7 @@
 //! inside a pair of snapshots with the same random access revision.
 
 use std::{
+    fs, io,
     path::{Path, PathBuf},
     time::Duration,
 };
@@ -94,7 +95,7 @@ impl Reader {
             return Ok(None);
         };
         let path = cache_path(Path::new(source));
-        if !path.is_file() || !self.connection().is_autocommit() {
+        if !self.connection().is_autocommit() || path.symlink_metadata()?.len() > CACHE_BYTES {
             return Ok(None);
         }
         // Pin the path dictionary before checking the cache. A path ID may
@@ -107,20 +108,28 @@ impl Reader {
             path,
             OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NOFOLLOW,
         )?;
-        cache.busy_timeout(Duration::ZERO)?;
-        let tx = cache.transaction()?;
-        if tx.pragma_query_value(None, "user_version", |r| r.get::<_, i32>(0))? != FORMAT
-            || revision(&tx)? != Some(version)
-        {
-            return Ok(None);
+        // Only the all-time reader waits briefly for a just-committed
+        // batch. The recorder keeps draining the kernel buffer.
+        cache.busy_timeout(Duration::from_millis(5))?;
+        for delay in [0, 2, 4, 8] {
+            if delay > 0 {
+                std::thread::sleep(Duration::from_millis(delay));
+            }
+            let tx = cache.transaction()?;
+            if tx.pragma_query_value(None, "user_version", |r| r.get::<_, i32>(0))? != FORMAT {
+                return Ok(None);
+            }
+            if revision(&tx)? == Some(version) {
+                let mut stmt = tx.prepare(READ)?;
+                return Ok(Some(read(&mut stmt.query([])?)?));
+            }
         }
-        let mut stmt = tx.prepare(
-            "SELECT uid, pkg, cat, path_id, opened, ok, fail, last_ts
-               FROM summary ORDER BY path_id, uid, cat",
-        )?;
-        Ok(Some(read(&mut stmt.query([])?)?))
+        Ok(None)
     }
 }
+
+const READ: &str = "SELECT uid, pkg, cat, path_id, opened, ok, fail, last_ts
+                      FROM summary ORDER BY path_id, uid, cat";
 
 const SCHEMA: &str = "
     CREATE TABLE meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL) WITHOUT ROWID;
@@ -207,32 +216,13 @@ fn refresh(source: &Path, delta: Option<&Delta>, budget: u64) -> anyhow::Result<
 
 fn open_cache(source: &Path, budget: u64) -> anyhow::Result<Connection> {
     let path = cache_path(source);
-    let mut db = Connection::open_with_flags(
-        &path,
-        OpenFlags::default() | OpenFlags::SQLITE_OPEN_NOFOLLOW,
-    )?;
-    db.busy_timeout(Duration::from_millis(300))?;
-    let size: u32 = db.pragma_query_value(None, "page_size", |r| r.get(0))?;
-    // SQLite clamps max_page_count upwards for an existing oversized file.
-    let pages: u32 = db.pragma_update_and_check(
-        None,
-        "max_page_count",
-        u32::try_from(budget / u64::from(size))?,
-        |r| r.get(0),
-    )?;
-    anyhow::ensure!(
-        u64::from(pages) * u64::from(size) <= budget,
-        "oversized app summary"
-    );
-    let format: i32 = db.pragma_query_value(None, "user_version", |r| r.get(0))?;
-    if format == 0 {
-        let tx = db.transaction()?;
-        tx.execute_batch(SCHEMA)?;
-        tx.pragma_update(None, "user_version", FORMAT)?;
-        tx.commit()?;
-    } else {
-        anyhow::ensure!(format == FORMAT, "unknown app summary format");
-    }
+    let db = match open_file(&path, budget)? {
+        Some(db) => db,
+        None => {
+            discard(&path)?;
+            open_file(&path, budget)?.ok_or_else(|| anyhow::anyhow!("invalid new app summary"))?
+        }
+    };
 
     // Opening the source read-only also prevents ATTACH from creating an
     // empty telemetry file if the module was removed during a refresh.
@@ -248,4 +238,71 @@ fn open_cache(source: &Path, budget: u64) -> anyhow::Result<Connection> {
         [format!("file:{escaped}?mode=ro")],
     )?;
     Ok(db)
+}
+
+/// Return None only for a disposable file we cannot reuse. A lock or
+/// transient I/O error must not cause another connection's file to be lost.
+fn open_file(path: &Path, budget: u64) -> anyhow::Result<Option<Connection>> {
+    if let Ok(m) = path.symlink_metadata()
+        && m.is_file()
+        && m.len() > budget
+    {
+        return Ok(None);
+    }
+    let mut db =
+        Connection::open_with_flags(path, OpenFlags::default() | OpenFlags::SQLITE_OPEN_NOFOLLOW)?;
+    db.busy_timeout(Duration::from_millis(300))?;
+    let size: u32 = db.pragma_query_value(None, "page_size", |r| r.get(0))?;
+    // SQLite clamps max_page_count upwards for an existing oversized file.
+    let pages: u32 = db.pragma_update_and_check(
+        None,
+        "max_page_count",
+        u32::try_from(budget / u64::from(size))?,
+        |r| r.get(0),
+    )?;
+    if u64::from(pages) * u64::from(size) > budget {
+        return Ok(None);
+    }
+    match db.pragma_query_value(None, "user_version", |r| r.get::<_, i32>(0))? {
+        0 => {
+            let tx = db.transaction()?;
+            if tx.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_schema)", [], |r| {
+                r.get(0)
+            })? {
+                return Ok(None);
+            }
+            tx.execute_batch(SCHEMA)?;
+            tx.pragma_update(None, "user_version", FORMAT)?;
+            tx.commit()?;
+        }
+        FORMAT => {
+            // SQLITE_ERROR preparing these fixed statements means a
+            // missing table or column, even if the version still matches.
+            for sql in [READ, "SELECT key, value FROM meta"] {
+                if let Err(e) = db.prepare(sql) {
+                    if e.sqlite_error_code() == Some(rusqlite::ErrorCode::Unknown) {
+                        return Ok(None);
+                    }
+                    return Err(e.into());
+                }
+            }
+        }
+        _ => return Ok(None),
+    }
+    Ok(Some(db))
+}
+
+/// Remove journals before the database so a crash cannot leave a hot
+/// journal next to a newly created cache. Only the summary worker writes.
+fn discard(path: &Path) -> io::Result<()> {
+    for suffix in ["-journal", "-wal", "-shm", ""] {
+        let mut file = path.as_os_str().to_owned();
+        file.push(suffix);
+        match fs::remove_file(file) {
+            Ok(()) => {}
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(())
 }

@@ -377,10 +377,15 @@ impl Writer {
         if let Room::Paused(reason) =
             budget::ensure_room(&self.conn, &self.path, self.budget(), now, for_query)?
         {
+            if reason == PauseReason::LowStorage
+                && let Some(worker) = &self.summary
+            {
+                worker.submit(None);
+            }
             self.persist_pause_reason(Some(reason));
             return Ok(self.discard_batch_for_space());
         }
-        let result = self.write_batch(counters, now, for_query);
+        let result = self.write_batch(counters, now);
         let result = match result {
             Err(err) if !for_query && is_sqlite_full(&err) => {
                 // One bounded reclaim-and-retry on periodic flushes; query
@@ -398,7 +403,7 @@ impl Writer {
                     {
                         self.full_retries += 1;
                     }
-                    self.write_batch(counters, now, for_query)
+                    self.write_batch(counters, now)
                 } else {
                     Err(err)
                 }
@@ -491,12 +496,7 @@ impl Writer {
         had_rows
     }
 
-    fn write_batch(
-        &mut self,
-        counters: &Counters,
-        now: i64,
-        for_query: bool,
-    ) -> anyhow::Result<()> {
+    fn write_batch(&mut self, counters: &Counters, now: i64) -> anyhow::Result<()> {
         let mut paths = vec![""; self.paths.len()];
         for (path, &id) in &self.paths {
             paths[id] = path;
@@ -557,7 +557,7 @@ impl Writer {
         if !self.pending.is_empty()
             && let Some(worker) = &self.summary
         {
-            worker.submit(delta, for_query);
+            worker.submit(delta);
         }
         self.net_deletes.get_mut().clear();
         self.clear_batch();
@@ -617,7 +617,7 @@ impl Writer {
         if removed > 0
             && let Some(worker) = &self.summary
         {
-            worker.submit(None, false);
+            worker.submit(None);
         }
     }
 
