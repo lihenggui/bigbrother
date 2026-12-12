@@ -1,0 +1,120 @@
+// Copyright (C) 2026 Mercury Li
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License version 3 as
+// published by the Free Software Foundation.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+//! Compare configured items with current enforcement.
+
+use std::collections::BTreeMap;
+
+use super::{InPlace, Item, KEPT, Mode, Part, Settings};
+
+impl Settings {
+    /// The parts of each item that is on that are not in place for an app
+    /// with these settings: an item is in effect only with all its parts.
+    /// `held` says whether the helper holds the app to an op or permission,
+    /// and, for a permission an item withholds, whether the system does not
+    /// grant it to the app.
+    pub fn unmet(&self, parts: &InPlace, held: impl Fn(&str) -> bool) -> BTreeMap<Item, Vec<Part>> {
+        let mut unmet = BTreeMap::new();
+        for item in Item::ALL {
+            if self.mode(item) == Mode::Off {
+                continue;
+            }
+            let mut missing = Vec::new();
+            // The network's mount is the one over the resolver's socket.
+            if (matches!(item, Item::Storage | Item::CpuInfo) && !parts.mounts)
+                || (item == Item::Network && !parts.network_dns)
+            {
+                missing.push(Part::Mounts);
+            }
+            if self.held_for(item).into_iter().any(|name| !held(name)) {
+                missing.push(Part::AppOps);
+            }
+            if item == Item::Storage && !parts.uri_grants_hook {
+                missing.push(Part::UriGrantsHook);
+            }
+            if item == Item::DeviceIds && !parts.android_id_hook {
+                missing.push(Part::AndroidIdHook);
+            }
+            if item == Item::DeviceIds && !parts.ad_id_hook {
+                missing.push(Part::AdIdHook);
+            }
+            // The phone gives the identifiers and the number by other grants
+            // than those the item withholds, which only the hooks refuse.
+            if item == Item::DeviceIds {
+                if !parts.permissions_hook {
+                    missing.push(Part::PermissionsHook);
+                }
+                if !parts.legacy_access_hook {
+                    missing.push(Part::LegacyAccessHook);
+                }
+            }
+            push_missing_withheld(parts, item, &held, &mut missing);
+            // A native service told the app holds one before keeps the
+            // answer until it restarts.
+            if KEPT
+                .iter()
+                .zip(parts.kept)
+                .any(|(name, kept)| kept && item.withheld().contains(name))
+            {
+                missing.push(Part::AnswerKept);
+            }
+            if item == Item::InstalledApps && !parts.app_list_hook {
+                missing.push(Part::AppListHook);
+            }
+            if item == Item::Network && !parts.packet_filter {
+                missing.push(Part::PacketFilter);
+            }
+            if item == Item::NetworkRecord {
+                if !parts.recording {
+                    missing.push(Part::Recording);
+                } else if !parts.dns_names {
+                    missing.push(Part::DnsNames);
+                }
+            }
+            if !missing.is_empty() {
+                unmet.insert(item, missing);
+            }
+        }
+        unmet
+    }
+}
+
+/// Only the hook keeps a withheld permission from an app the system grants it;
+/// most apps are granted none of them. Until the helper reads the grants back,
+/// that is pending with the app ops.
+fn push_missing_withheld(
+    parts: &InPlace,
+    item: Item,
+    held: &impl Fn(&str) -> bool,
+    missing: &mut Vec<Part>,
+) {
+    let mut any_not_withheld = false;
+    for &name in item.withheld() {
+        let needed = parts.missing_for_withheld(item, name);
+        if needed.is_empty() {
+            continue;
+        }
+        any_not_withheld = true;
+        if parts.readback && !held(name) {
+            for part in needed {
+                if !missing.contains(&part) {
+                    missing.push(part);
+                }
+            }
+        }
+    }
+    if any_not_withheld && !parts.readback && !missing.contains(&Part::AppOps) {
+        missing.push(Part::AppOps);
+    }
+}
