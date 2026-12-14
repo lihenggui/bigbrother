@@ -26,7 +26,7 @@
     <string name="jail_empty_device_title">裝置與應用程式</string>
     <string name="jail_empty_device">使用虛擬 Android ID，只會顯示系統應用程式</string>
     <string name="jail_hook_missing_title">裝置識別碼和應用程式清單未隱藏</string>
-    <string name="jail_hook_missing">在 LSPosed 中為 Big Brother 啟用「系統框架」（香港介面稱「系統架構」），然後重新啟動裝置。</string>
+    <string name="jail_hook_missing">在 LSPosed 或 Vector 中為 Big Brother 啟用「系統框架」（香港介面稱「系統架構」），然後重新啟動裝置。</string>
     <string name="jail_gate_missing_title">無法隔離儲存空間和處理器資訊</string>
     <string name="jail_gate_missing">應用程式啟動時無法啟用隔離。</string>
     <string name="jail_appops_missing_title">無法隔離聯絡人、位置、相機等</string>
@@ -74,7 +74,7 @@
     <string name="jail_choices_hidden">已收合</string>
     <string name="jail_show_choices">顯示選項</string>
     <string name="jail_hide_choices">隱藏選項</string>
-    <string name="jail_not_in_effect_hook">未生效：在 LSPosed 啟用「系統框架」（香港介面稱「系統架構」）並重新啟動裝置</string>
+    <string name="jail_not_in_effect_hook">未生效：在 LSPosed 或 Vector 啟用「系統框架」（香港介面稱「系統架構」）並重新啟動裝置</string>
     <string name="jail_hook_unavailable">無法套用「系統框架」限制</string>
     <string name="jail_hook_incompatible">目前 Android 版本不支援此限制</string>
     <string name="jail_hook_degraded">限制已停止生效。請重新啟動裝置。</string>

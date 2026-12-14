@@ -40,8 +40,8 @@
     <string name="module_in_manager">已作为模块安装在 root 管理器中</string>
     <string name="module_in_manager_summary">如需移除记录功能，请在 root 管理器中移除模块并重启，所有记录将被删除。</string>
     <string name="module_in_manager_pending">下次重启后生效</string>
-    <string name="lsposed_title">LSPosed 模块</string>
-    <string name="lsposed_summary">在 LSPosed 中启用 Big Brother 后，才能记录对媒体库、通讯录、短信和日历的访问。</string>
+    <string name="lsposed_title">LSPosed 或 Vector 模块</string>
+    <string name="lsposed_summary">在 LSPosed 或 Vector 中启用 Big Brother 后，才能记录对媒体库、通讯录、短信和日历的访问。</string>
     <string name="setting_system_apps">显示系统应用</string>
     <string name="setting_system_apps_summary">包括无法归属到应用的隔离进程。读取数据属于系统组件的正常行为。</string>
     <string name="theme">主题</string>

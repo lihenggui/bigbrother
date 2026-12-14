@@ -6,4 +6,4 @@ Erişim kayıtlarını uygulamaya veya saate göre inceleyin. Uygulamaya, dosya 
 
 Big Brother için root, Android 12 veya daha yeni bir sürüm ve BTF desteği olan GKI 2.0 çekirdeği (5.10 veya daha yeni) gerekir. arm64 ve x86_64 cihazlarda çalışır. x86_64 üzerinde yalnızca 64 bit uygulamaların erişimini kaydeder.
 
-İsteğe bağlı LSPosed kancası (Xposed API 101 veya daha yeni) içerik sağlayıcıları üzerinden gerçekleşen erişimi kaydeder. Kişiler veya kısa mesajlar gibi sorgularda hangi veri koleksiyonunun sorgulandığını kaydeder. “Hapishane”, Android ID’yi, reklam kimliklerini, yüklü uygulamaların görünürlüğünü ve sistemin dosya seçicisi üzerinden verilen dosya erişim izinlerini yönetmek için “Sistem Çerçevesi” kapsamını kullanır.
+İsteğe bağlı LSPosed veya Vector kancası (Xposed API 101 veya daha yeni) içerik sağlayıcıları üzerinden gerçekleşen erişimi kaydeder. Kişiler veya kısa mesajlar gibi sorgularda hangi veri koleksiyonunun sorgulandığını kaydeder. “Hapishane”, Android ID’yi, reklam kimliklerini, yüklü uygulamaların görünürlüğünü ve sistemin dosya seçicisi üzerinden verilen dosya erişim izinlerini yönetmek için “Sistem Çerçevesi” kapsamını kullanır.

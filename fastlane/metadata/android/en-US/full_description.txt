@@ -6,4 +6,4 @@ Jail controls what isolated apps can access. Set rules for all isolated apps or 
 
 Big Brother requires root, Android 12 or later, and a GKI 2.0 kernel (5.10 or newer) with BTF. It runs on arm64 and x86_64 devices. On x86_64, it records only 64-bit apps.
 
-The optional LSPosed hook (Xposed API 101 or newer) records access through content providers. For queries such as contacts or text messages, it records the collection queried. Jail uses the System Framework scope to manage Android ID, advertising IDs, installed app visibility and file grants from the system file picker.
+The optional LSPosed or Vector hook (Xposed API 101 or newer) records access through content providers. For queries such as contacts or text messages, it records the collection queried. Jail uses the System Framework scope to manage Android ID, advertising IDs, installed app visibility and file grants from the system file picker.

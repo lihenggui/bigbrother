@@ -6,4 +6,4 @@ A «Prisão» controla o que os apps isolados podem acessar. Defina regras para 
 
 O Big Brother requer root, Android 12 ou posterior e um kernel GKI 2.0 (5.10 ou mais recente) com BTF. Funciona em dispositivos arm64 e x86_64. No x86_64, registra apenas os acessos de apps de 64 bits.
 
-O hook opcional do LSPosed (Xposed API 101 ou mais recente) registra acessos por meio de provedores de conteúdo. Em consultas a contatos ou mensagens de texto, por exemplo, ele registra qual coleção de dados foi consultada. A «Prisão» usa o escopo «Framework do Sistema» para gerenciar o Android ID, os IDs de publicidade, a visibilidade dos apps instalados e as permissões de acesso a arquivos concedidas pelo seletor de arquivos do sistema.
+O hook opcional do LSPosed ou Vector (Xposed API 101 ou mais recente) registra acessos por meio de provedores de conteúdo. Em consultas a contatos ou mensagens de texto, por exemplo, ele registra qual coleção de dados foi consultada. A «Prisão» usa o escopo «Framework do Sistema» para gerenciar o Android ID, os IDs de publicidade, a visibilidade dos apps instalados e as permissões de acesso a arquivos concedidas pelo seletor de arquivos do sistema.

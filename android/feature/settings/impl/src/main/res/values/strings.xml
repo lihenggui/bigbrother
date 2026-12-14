@@ -53,9 +53,9 @@
     <string name="module_in_manager_summary">To remove recording, remove the module there and restart. This deletes the records.</string>
     <!-- Security: The root manager’s change is still pending until reboot. -->
     <string name="module_in_manager_pending">Takes effect after the next restart</string>
-    <string name="lsposed_title">LSPosed module</string>
-    <!-- Security: These content-provider queries require the LSPosed module to be enabled. -->
-    <string name="lsposed_summary">Enable Big Brother in LSPosed to record access to the media library, contacts, messages and the calendar.</string>
+    <string name="lsposed_title">LSPosed or Vector module</string>
+    <!-- Security: These content-provider queries require the LSPosed or Vector module to be enabled. -->
+    <string name="lsposed_summary">Enable Big Brother in LSPosed or Vector to record access to the media library, contacts, messages and the calendar.</string>
     <string name="setting_system_apps">Show system apps</string>
     <string name="setting_system_apps_summary">Includes isolated processes not traced to an app. Reading data is part of how system components work.</string>
     <string name="theme">Theme</string>

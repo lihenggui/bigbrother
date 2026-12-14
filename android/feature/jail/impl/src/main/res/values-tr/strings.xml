@@ -26,7 +26,7 @@
     <string name="jail_empty_device_title">Cihaz ve uygulamalar</string>
     <string name="jail_empty_device">Sanal Android ID. Yalnızca sistem uygulamaları görünür</string>
     <string name="jail_hook_missing_title">Cihaz tanımlayıcıları ve uygulama listesi gizlenmiyor</string>
-    <string name="jail_hook_missing">LSPosed’da Big Brother için “Sistem Çerçevesi” kapsamını etkinleştirip cihazı yeniden başlatın.</string>
+    <string name="jail_hook_missing">LSPosed veya Vector’da Big Brother için “Sistem Çerçevesi” kapsamını etkinleştirip cihazı yeniden başlatın.</string>
     <string name="jail_gate_missing_title">Depolama alanı ve işlemci bilgileri yalıtılamıyor</string>
     <string name="jail_gate_missing">Uygulamalar başlatıldığında yalıtım kullanılamaz.</string>
     <string name="jail_appops_missing_title">Kişiler, konum, kamera ve diğer öğeler yalıtılmıyor</string>
@@ -79,7 +79,7 @@
     <string name="jail_choices_hidden">Daraltıldı</string>
     <string name="jail_show_choices">Seçenekleri göster</string>
     <string name="jail_hide_choices">Seçimleri gizle</string>
-    <string name="jail_not_in_effect_hook">Etkin değil: LSPosed’da “Sistem Çerçevesi” kapsamını etkinleştirin ve cihazı yeniden başlatın</string>
+    <string name="jail_not_in_effect_hook">Etkin değil: LSPosed veya Vector’da “Sistem Çerçevesi” kapsamını etkinleştirin ve cihazı yeniden başlatın</string>
     <string name="jail_hook_unavailable">“Sistem Çerçevesi” kısıtlamaları kullanılamıyor</string>
     <string name="jail_hook_incompatible">Bu Android sürümünde desteklenmiyor</string>
     <string name="jail_hook_degraded">Kısıtlamalar çalışmayı durdurdu. Cihazı yeniden başlatın.</string>

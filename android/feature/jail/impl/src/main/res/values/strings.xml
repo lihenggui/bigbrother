@@ -36,8 +36,8 @@
     <string name="jail_empty_device">A virtual Android ID; only system apps are visible</string>
     <!-- Security: Device identity and app visibility protections are unavailable. -->
     <string name="jail_hook_missing_title">Device identifiers and the app list are not hidden</string>
-    <!-- Security: Recovery steps for the missing LSPosed System Framework scope. -->
-    <string name="jail_hook_missing">Enable the System Framework scope for Big Brother in LSPosed, then restart the device.</string>
+    <!-- Security: Recovery steps for the missing LSPosed or Vector System Framework scope. -->
+    <string name="jail_hook_missing">Enable the System Framework scope for Big Brother in LSPosed or Vector, then restart the device.</string>
     <!-- Security: Storage and processor restrictions are unavailable. -->
     <string name="jail_gate_missing_title">Storage and processor information cannot be isolated</string>
     <!-- Security: Startup isolation cannot be applied. -->
@@ -119,7 +119,7 @@
     <string name="jail_show_choices">Show choices</string>
     <string name="jail_hide_choices">Hide choices</string>
     <!-- Security: A setting is enabled, but the required framework hook is unavailable. -->
-    <string name="jail_not_in_effect_hook">Not in effect: enable System Framework in LSPosed and restart</string>
+    <string name="jail_not_in_effect_hook">Not in effect: enable System Framework in LSPosed or Vector and restart</string>
     <!-- Security: Isolation that depends on the System Framework hook cannot run. -->
     <string name="jail_hook_unavailable">System Framework restrictions unavailable</string>
     <!-- Security: The framework restrictions cannot run on this Android version. -->

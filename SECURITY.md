@@ -2,8 +2,8 @@
 
 Big Brother runs with root privileges, loads eBPF programs into the kernel, and
 can optionally hook Android content providers and `system_server` through
-LSPosed. The app itself has no network permission, and apps outside Jail are
-not modified.
+LSPosed or Vector. The app itself has no network permission, and apps outside
+Jail are not modified.
 
 ## Supported versions
 
@@ -38,8 +38,8 @@ not modified.
   `/sys/kernel/btf/vmlinux`. Events pass through a kernel ring buffer to `bbd`
   and are stored in `/data/adb/big_brother/bb.db` (separate from Jail policy
   and recovery records in `/data/adb/big_brother/sandbox.db`).
-- **Content provider hook (optional)**: When enabled in LSPosed, the hook
-  intercepts `ContentProvider.Transport` inside preinstalled provider
+- **Content provider hook (optional)**: When enabled in LSPosed or Vector, the
+  hook intercepts `ContentProvider.Transport` inside preinstalled provider
   processes (media, external storage, download, contacts, telephony, and
   calendar) and attributes calls using Binder's calling UID. Observed apps
   themselves are not hooked.
@@ -65,8 +65,9 @@ not modified.
   `/dev/socket/dnsproxyd` inside the app's mount namespace; domain blocking or
   connection recording mounts the daemon's DNS relay socket there instead.
 - **System Framework hook (optional)**: When the **System Framework** scope is
-  enabled in LSPosed, the hook intercepts `ANDROID_ID` lookups, installed-app
-  visibility checks, advertising ID and vendor OAID checks, privileged
+  enabled in LSPosed or Vector, the hook intercepts `ANDROID_ID` lookups,
+  installed-app visibility checks, advertising ID and vendor OAID checks,
+  privileged
   permission checks for isolated apps, and persisted system file-picker URI
   grants inside `system_server`.
 
@@ -146,8 +147,9 @@ See [docs/how-it-works.md](docs/how-it-works.md) and
   delegates to root, Shizuku, another app, or a system service (such as the
   download manager or an external browser) are not attributed to the calling
   app or blocked by its Jail network rules.
-- **Recording gaps**: Content provider queries require LSPosed. Existence
-  checks, inotify watches, and opens that fail during path lookup match on the
+- **Recording gaps**: Content provider queries require LSPosed or Vector.
+  Existence checks, inotify watches, and opens that fail during path lookup
+  match on the
   path string supplied by the app and can be evaded with unusual path spelling
   (successful opens resolve kernel dentries and cannot). Files opened before
   recording started, `SensorDirectChannel` reads, and Binder calls made during
@@ -155,7 +157,7 @@ See [docs/how-it-works.md](docs/how-it-works.md) and
 - **Jail boundaries**:
   - `ANDROID_ID`, advertising IDs, installed app visibility, privileged
     permissions, and restricting persisted system file-picker grants require
-    the LSPosed **System Framework** scope.
+    the LSPosed or Vector **System Framework** scope.
   - Isolated apps are denied the privileged permissions listed in
     [docs/sandbox.md](docs/sandbox.md) with the Jail item each bypasses.
     Access a system service grants without a permission remains: carrier
@@ -182,7 +184,7 @@ Security reports cover these components:
 - Root daemon (`bbd/`)
 - Root module scripts (`module/`)
 - Android root helpers (`android/helper/`)
-- LSPosed `system_server` and content provider hooks (`android/hook/`)
+- LSPosed or Vector `system_server` and content provider hooks (`android/hook/`)
 - Android app (`android/app/` and feature/core modules under `android/`)
 
 In-scope issues include privilege escalation, arbitrary code execution, command

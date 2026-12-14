@@ -26,7 +26,7 @@
     <string name="jail_empty_device_title">Dispositivo e apps</string>
     <string name="jail_empty_device">Um Android ID virtual. Apenas os apps do sistema ficam visíveis</string>
     <string name="jail_hook_missing_title">Os identificadores de dispositivos e a lista de apps não ficam ocultos</string>
-    <string name="jail_hook_missing">No LSPosed, ative o escopo «Framework do Sistema» para o Big Brother e reinicie o dispositivo.</string>
+    <string name="jail_hook_missing">No LSPosed ou Vector, ative o escopo «Framework do Sistema» para o Big Brother e reinicie o dispositivo.</string>
     <string name="jail_gate_missing_title">As informações de armazenamento e processador não podem ser isoladas</string>
     <string name="jail_gate_missing">O isolamento não está disponível quando os apps são iniciados.</string>
     <string name="jail_appops_missing_title">Contatos, localização, câmera e muito mais não estão isolados</string>
@@ -84,7 +84,7 @@
     <string name="jail_choices_hidden">Recolhido</string>
     <string name="jail_show_choices">Mostrar opções</string>
     <string name="jail_hide_choices">Ocultar opções</string>
-    <string name="jail_not_in_effect_hook">Sem efeito: ative «Framework do Sistema» no LSPosed e reinicie o dispositivo</string>
+    <string name="jail_not_in_effect_hook">Sem efeito: ative «Framework do Sistema» no LSPosed ou Vector e reinicie o dispositivo</string>
     <string name="jail_hook_unavailable">Restrições do escopo «Framework do Sistema» indisponíveis</string>
     <string name="jail_hook_incompatible">Não compatível com esta versão do Android</string>
     <string name="jail_hook_degraded">As restrições pararam de funcionar. Reinicie o dispositivo.</string>

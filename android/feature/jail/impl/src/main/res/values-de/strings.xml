@@ -26,7 +26,7 @@
     <string name="jail_empty_device_title">Gerät und Apps</string>
     <string name="jail_empty_device">Virtuelle Android ID. Nur System-Apps sind sichtbar</string>
     <string name="jail_hook_missing_title">Gerätekennungen und die App-Liste werden nicht ausgeblendet</string>
-    <string name="jail_hook_missing">Aktivieren Sie in LSPosed den Geltungsbereich „System-Framework“ für Big Brother und starten Sie das Gerät neu.</string>
+    <string name="jail_hook_missing">Aktivieren Sie in LSPosed oder Vector den Geltungsbereich „System-Framework“ für Big Brother und starten Sie das Gerät neu.</string>
     <string name="jail_gate_missing_title">Speicher- und Prozessorinformationen können nicht isoliert werden</string>
     <string name="jail_gate_missing">Die Isolierung ist beim Starten von Apps nicht verfügbar.</string>
     <string name="jail_appops_missing_title">Kontakte, Standort, Kamera und mehr sind nicht isoliert</string>
@@ -79,7 +79,7 @@
     <string name="jail_choices_hidden">Eingeklappt</string>
     <string name="jail_show_choices">Auswahlmöglichkeiten anzeigen</string>
     <string name="jail_hide_choices">Auswahlmöglichkeiten ausblenden</string>
-    <string name="jail_not_in_effect_hook">Nicht aktiv: „System-Framework“ in LSPosed aktivieren und Gerät neu starten</string>
+    <string name="jail_not_in_effect_hook">Nicht aktiv: „System-Framework“ in LSPosed oder Vector aktivieren und Gerät neu starten</string>
     <string name="jail_hook_unavailable">Beschränkungen für „System-Framework“ nicht verfügbar</string>
     <string name="jail_hook_incompatible">Wird von dieser Android-Version nicht unterstützt</string>
     <string name="jail_hook_degraded">Die Beschränkungen funktionieren nicht mehr. Starten Sie das Gerät neu.</string>

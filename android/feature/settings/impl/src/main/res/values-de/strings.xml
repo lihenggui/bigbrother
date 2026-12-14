@@ -40,8 +40,8 @@
     <string name="module_in_manager">Im root-Manager als Modul installiert</string>
     <string name="module_in_manager_summary">Um die Aufzeichnung zu entfernen, entfernen Sie das Modul dort und starten Sie neu. Dadurch werden die Datensätze gelöscht.</string>
     <string name="module_in_manager_pending">Wird nach dem nächsten Neustart wirksam</string>
-    <string name="lsposed_title">LSPosed-Modul</string>
-    <string name="lsposed_summary">Aktivieren Sie Big Brother in LSPosed, um den Zugriff auf die Medienbibliothek, Kontakte, Nachrichten und den Kalender aufzuzeichnen.</string>
+    <string name="lsposed_title">LSPosed- oder Vector-Modul</string>
+    <string name="lsposed_summary">Aktivieren Sie Big Brother in LSPosed oder Vector, um den Zugriff auf die Medienbibliothek, Kontakte, Nachrichten und den Kalender aufzuzeichnen.</string>
     <string name="setting_system_apps">System-Apps anzeigen</string>
     <string name="setting_system_apps_summary">Auch nicht zugeordnete isolierte Prozesse. Der Zugriff auf Daten gehört zum Betrieb von Systemkomponenten.</string>
     <string name="theme">Thema</string>

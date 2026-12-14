@@ -26,7 +26,7 @@
     <string name="jail_empty_device_title">Appareil et applications</string>
     <string name="jail_empty_device">Android ID virtuel. Seules les applications système sont visibles</string>
     <string name="jail_hook_missing_title">Les identifiants des appareils et la liste des applications ne sont pas masqués</string>
-    <string name="jail_hook_missing">Dans LSPosed, activez la portée « Cadre du sous-système » pour Big Brother, puis redémarrez l’appareil.</string>
+    <string name="jail_hook_missing">Dans LSPosed ou Vector, activez la portée « Cadre du sous-système » pour Big Brother, puis redémarrez l’appareil.</string>
     <string name="jail_gate_missing_title">Les informations sur le stockage et le processeur ne peuvent pas être isolées</string>
     <string name="jail_gate_missing">L\'isolement n\'est pas disponible au démarrage des applications.</string>
     <string name="jail_appops_missing_title">Les contacts, l\'emplacement, la caméra et plus ne sont pas isolés</string>
@@ -84,7 +84,7 @@
     <string name="jail_choices_hidden">Réduit</string>
     <string name="jail_show_choices">Afficher les choix</string>
     <string name="jail_hide_choices">Masquer les choix</string>
-    <string name="jail_not_in_effect_hook">Sans effet : activez « Cadre du sous-système » dans LSPosed et redémarrez</string>
+    <string name="jail_not_in_effect_hook">Sans effet : activez « Cadre du sous-système » dans LSPosed ou Vector et redémarrez</string>
     <string name="jail_hook_unavailable">Restrictions de « Cadre du sous-système » indisponibles</string>
     <string name="jail_hook_incompatible">Non pris en charge sur cette version Android</string>
     <string name="jail_hook_degraded">Les restrictions ne fonctionnent plus. Redémarrez l’appareil.</string>

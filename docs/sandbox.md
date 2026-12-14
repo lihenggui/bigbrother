@@ -49,14 +49,14 @@ any way.
 
 | | What the app gets | How | Needs |
 | --- | --- | --- | --- |
-| Shared storage | A directory of its own in place of `/storage/emulated/<user>`, empty at first, which it can write to. Its own `Android/data`, `obb` and `media` directories stay. Other volumes (SD cards) are empty. A file chosen for it in the system's file picker is open to it for that use only. | Mounts made in the app's mount namespace as it starts; a hook in system_server for the files picked through the system | root; LSPosed for picked files |
+| Shared storage | A directory of its own in place of `/storage/emulated/<user>`, empty at first, which it can write to. Its own `Android/data`, `obb` and `media` directories stay. Other volumes (SD cards) are empty. A file chosen for it in the system's file picker is open to it for that use only. | Mounts made in the app's mount namespace as it starts; a hook in system_server for the files picked through the system | root; LSPosed or Vector for picked files |
 | Kernel information | `/proc/cpuinfo` without what names the chip | The same mounts | root |
 | Personal data | Nothing: contacts, calendar, messages, call log, accounts, location, clipboard, camera, microphone, body sensors, media, usage statistics, nearby devices | App ops set to "ignored" for the app's uid; for an approximate location, the precise location permission revoked | root |
 | Other apps' notifications, the screen | Nothing: its notification listeners and accessibility services lose the access the user gave them, which comes back when it leaves | The access taken as a permission is, and given back | root |
-| Identity | A stable ANDROID_ID per app, an advertising ID of zeros and a filtered list of installed apps with optional exceptions | Hooks in system_server | LSPosed |
+| Identity | A stable ANDROID_ID per app, an advertising ID of zeros and a filtered list of installed apps with optional exceptions | Hooks in system_server | LSPosed or Vector |
 | Network | No connection: what the app sends is refused at once, but for what it sends to the device itself, and the names it looks up are not asked for. Off unless turned on | A rule in the kernel's packet filter, which looks the socket's uid up in a list; a mount over the socket of the system's resolver in the app's processes | root |
 
-The mounts, the app ops and the packet filter work without LSPosed. `bbd sandbox status` says which parts
+The mounts, the app ops and the packet filter work without LSPosed or Vector. `bbd sandbox status` says which parts
 are in place on the device. `bbd sandbox list` names, for each app, the
 items that are on but not in effect and the part each lacks: the mounts,
 the app ops (read back after they are set, and whenever the system changes
@@ -567,7 +567,7 @@ the app; `bbd sandbox list` then names the mounts as missing for
 ### The hook
 
 `Settings.Secure.ANDROID_ID` and the list of installed apps are answered
-inside system_server. The app's LSPosed module hooks the settings
+inside system_server. The app's LSPosed or Vector module hooks the settings
 provider's entry points (`ContentProvider.Transport.call` and `query`) and
 the package manager's visibility check (`shouldFilterApplication`), and
 answers by the calling uid, which Binder reports and an app cannot forge.
@@ -769,7 +769,7 @@ loaded revision and reports the health of each part in
 `/data/system/big_brother_sandbox.status`.
 
 Jail reports when the hook has not loaded. Enable Big Brother's `system`
-scope in LSPosed and restart the device in that case. A loaded hook reports
+scope in LSPosed or Vector and restart the device in that case. A loaded hook reports
 unsupported framework signatures and runtime failures separately.
 
 A fault in system_server restarts the device, so every hook falls back to

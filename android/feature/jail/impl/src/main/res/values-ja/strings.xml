@@ -26,7 +26,7 @@
     <string name="jail_empty_device_title">デバイスとアプリ</string>
     <string name="jail_empty_device">仮想Android IDを使用し、システムアプリだけが表示されます</string>
     <string name="jail_hook_missing_title">デバイス識別子とアプリ一覧は非表示になっていません</string>
-    <string name="jail_hook_missing">LSPosedでBig Brotherの「システムフレームワーク」スコープを有効にしてから、デバイスを再起動してください。</string>
+    <string name="jail_hook_missing">LSPosedまたはVectorでBig Brotherの「システムフレームワーク」スコープを有効にしてから、デバイスを再起動してください。</string>
     <string name="jail_gate_missing_title">ストレージとプロセッサ情報を隔離できません</string>
     <string name="jail_gate_missing">アプリの起動時に隔離を適用できません。</string>
     <string name="jail_appops_missing_title">連絡先、位置情報、カメラなどは隔離されていません</string>
@@ -74,7 +74,7 @@
     <string name="jail_choices_hidden">折りたたみ済み</string>
     <string name="jail_show_choices">選択肢を表示</string>
     <string name="jail_hide_choices">選択肢を非表示</string>
-    <string name="jail_not_in_effect_hook">未適用：LSPosedで「システムフレームワーク」を有効にし、デバイスを再起動してください</string>
+    <string name="jail_not_in_effect_hook">未適用：LSPosedまたはVectorで「システムフレームワーク」を有効にし、デバイスを再起動してください</string>
     <string name="jail_hook_unavailable">「システムフレームワーク」の制限は利用できません</string>
     <string name="jail_hook_incompatible">このAndroidバージョンではサポートされていません</string>
     <string name="jail_hook_degraded">制限が機能しなくなりました。デバイスを再起動してください。</string>

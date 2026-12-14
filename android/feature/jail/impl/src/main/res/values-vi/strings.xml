@@ -26,7 +26,7 @@
     <string name="jail_empty_device_title">Thiết bị và ứng dụng</string>
     <string name="jail_empty_device">Android ID ảo. Chỉ thấy các ứng dụng hệ thống</string>
     <string name="jail_hook_missing_title">Mã nhận dạng thiết bị và danh sách ứng dụng không bị ẩn</string>
-    <string name="jail_hook_missing">Bật phạm vi “Framework Hệ thống” cho Big Brother trong LSPosed rồi khởi động lại thiết bị.</string>
+    <string name="jail_hook_missing">Bật phạm vi “Framework Hệ thống” cho Big Brother trong LSPosed hoặc Vector rồi khởi động lại thiết bị.</string>
     <string name="jail_gate_missing_title">Thông tin bộ nhớ và bộ xử lý không thể bị cách ly</string>
     <string name="jail_gate_missing">Tính năng cách ly không khả dụng khi ứng dụng khởi động.</string>
     <string name="jail_appops_missing_title">Danh bạ, vị trí, máy ảnh và nhiều thứ khác không bị cách ly</string>
@@ -74,7 +74,7 @@
     <string name="jail_choices_hidden">Đã thu gọn</string>
     <string name="jail_show_choices">Hiển thị lựa chọn</string>
     <string name="jail_hide_choices">Ẩn lựa chọn</string>
-    <string name="jail_not_in_effect_hook">Không có hiệu lực: bật “Framework Hệ thống” trong LSPosed rồi khởi động lại</string>
+    <string name="jail_not_in_effect_hook">Không có hiệu lực: bật “Framework Hệ thống” trong LSPosed hoặc Vector rồi khởi động lại</string>
     <string name="jail_hook_unavailable">Không dùng được các hạn chế của “Framework Hệ thống”</string>
     <string name="jail_hook_incompatible">Không được hỗ trợ trên phiên bản Android này</string>
     <string name="jail_hook_degraded">Các hạn chế đã ngừng hoạt động. Hãy khởi động lại thiết bị.</string>

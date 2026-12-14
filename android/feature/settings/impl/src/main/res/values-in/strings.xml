@@ -40,8 +40,8 @@
     <string name="module_in_manager">Diinstal sebagai modul di pengelola root</string>
     <string name="module_in_manager_summary">Untuk menghapus komponen perekaman, hapus modul di pengelola root lalu mulai ulang perangkat. Catatan akan dihapus.</string>
     <string name="module_in_manager_pending">Berlaku setelah perangkat dimulai ulang</string>
-    <string name="lsposed_title">Modul LSPosed</string>
-    <string name="lsposed_summary">Aktifkan Big Brother di LSPosed untuk merekam akses ke perpustakaan media, kontak, pesan, dan kalender.</string>
+    <string name="lsposed_title">Modul LSPosed atau Vector</string>
+    <string name="lsposed_summary">Aktifkan Big Brother di LSPosed atau Vector untuk merekam akses ke perpustakaan media, kontak, pesan, dan kalender.</string>
     <string name="setting_system_apps">Tampilkan aplikasi sistem</string>
     <string name="setting_system_apps_summary">Termasuk proses terisolasi yang tidak dilacak ke aplikasi. Membaca data adalah bagian dari cara kerja komponen sistem.</string>
     <string name="theme">Tema</string>

@@ -6,4 +6,4 @@ Lihat catatan akses berdasarkan aplikasi atau jam. Cari berdasarkan aplikasi, na
 
 Big Brother memerlukan root, Android 12 atau yang lebih baru, serta kernel GKI 2.0 (5.10 atau yang lebih baru) dengan BTF. Big Brother berjalan di perangkat arm64 dan x86_64. Di x86_64, hanya akses dari aplikasi 64-bit yang dicatat.
 
-Hook LSPosed opsional (Xposed API 101 atau yang lebih baru) mencatat akses melalui penyedia konten. Untuk kueri seperti kontak atau pesan teks, yang dicatat adalah kumpulan data yang diminta. “Penjara” menggunakan cakupan “Kerangka kerja sistem” untuk mengelola Android ID, ID iklan, visibilitas aplikasi terinstal, dan izin akses file yang diberikan melalui pemilih file sistem.
+Hook LSPosed atau Vector opsional (Xposed API 101 atau yang lebih baru) mencatat akses melalui penyedia konten. Untuk kueri seperti kontak atau pesan teks, yang dicatat adalah kumpulan data yang diminta. “Penjara” menggunakan cakupan “Kerangka kerja sistem” untuk mengelola Android ID, ID iklan, visibilitas aplikasi terinstal, dan izin akses file yang diberikan melalui pemilih file sistem.

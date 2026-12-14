@@ -15,7 +15,7 @@
 -->
 <resources>
     <string name="app_name" translatable="false">Big Brother</string>
-    <!-- Security: LSPosed module description. Recording and Jail controls are separate capabilities. -->
+    <!-- Security: LSPosed or Vector module description. Recording and Jail controls are separate capabilities. -->
     <string name="module_description">Records app file access and personal data queries through Android content providers. Adds Jail (app isolation) controls for Android ID, advertising IDs, app visibility, and file grants.</string>
     <!-- Navigation: what was accessed, by whom, and when. -->
     <!-- Navigation tab for the device-wide summary and recording setup. -->

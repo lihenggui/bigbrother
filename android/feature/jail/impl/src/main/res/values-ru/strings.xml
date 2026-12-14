@@ -26,7 +26,7 @@
     <string name="jail_empty_device_title">Устройство и приложения</string>
     <string name="jail_empty_device">Виртуальный Android ID. Видны только системные приложения</string>
     <string name="jail_hook_missing_title">Идентификаторы устройств и список приложений не скрыты</string>
-    <string name="jail_hook_missing">В LSPosed включите для Big Brother область «Системный фреймворк», затем перезагрузите устройство.</string>
+    <string name="jail_hook_missing">В LSPosed или Vector включите для Big Brother область «Системный фреймворк», затем перезагрузите устройство.</string>
     <string name="jail_gate_missing_title">Информация о хранилище и процессоре не может быть изолирована</string>
     <string name="jail_gate_missing">Изоляция недоступна при запуске приложений.</string>
     <string name="jail_appops_missing_title">Контакты, местоположение, камера и многое другое не изолированы</string>
@@ -89,7 +89,7 @@
     <string name="jail_choices_hidden">Свёрнуто</string>
     <string name="jail_show_choices">Показать варианты</string>
     <string name="jail_hide_choices">Скрыть варианты</string>
-    <string name="jail_not_in_effect_hook">Не действует: включите «Системный фреймворк» в LSPosed и перезагрузите устройство</string>
+    <string name="jail_not_in_effect_hook">Не действует: включите «Системный фреймворк» в LSPosed или Vector и перезагрузите устройство</string>
     <string name="jail_hook_unavailable">Ограничения для области «Системный фреймворк» недоступны</string>
     <string name="jail_hook_incompatible">Не поддерживается в этой версии Android</string>
     <string name="jail_hook_degraded">Ограничения перестали действовать. Перезагрузите устройство.</string>

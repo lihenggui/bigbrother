@@ -10,7 +10,7 @@ kernel   kprobe on selinux_file_open             the file actually opened
            | ring buffer
 daemon   bbd: classify, aggregate, store in SQLite
            ^ spool file
-hook     LSPosed, inside the provider processes  who queried or opened what
+hook     LSPosed or Vector, inside providers     who queried or opened what
            |
 app      reads the daemon's JSON output as root
 ```
@@ -120,9 +120,9 @@ app      reads the daemon's JSON output as root
   pauses only when device free space drops below 64 MiB or the budget cannot be
   reclaimed (such as a pinned WAL), and sandbox recovery writes always keep a
   separate allowance.
-- The LSPosed hook intercepts `ContentProvider.Transport` in the provider
-  processes and takes the caller's uid from Binder. The observed apps are not
-  hooked.
+- The LSPosed or Vector hook intercepts `ContentProvider.Transport` in the
+  provider processes and takes the caller's uid from Binder. The observed apps
+  are not hooked.
 - The module has no `system/` overlay, no SELinux rules and no
   `post-fs-data` script. If a boot does not complete while the daemon is
   running, the module disables itself on the next boot; if a hooked provider
@@ -143,7 +143,7 @@ boundaries are summarized in [SECURITY.md](../SECURITY.md).
 | `bb-common/` | Types shared between the eBPF programs and the daemon |
 | `bbd/` | Daemon and query CLI |
 | `module/` | Module scripts, packaged into the APK |
-| `android/` | App, root helpers (`helper/`), LSPosed hook (`hook/`), and the canary test app |
+| `android/` | App, root helpers (`helper/`), LSPosed or Vector hook (`hook/`), and the canary test app |
 | `scripts/` | Build and test scripts |
 
 The daemon runs as `bbd run` under `module/supervise.sh`, which restarts it

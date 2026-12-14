@@ -6,4 +6,4 @@ Das „Gefängnis“ steuert, worauf isolierte Apps zugreifen können. Legen Sie
 
 Big Brother benötigt root, Android 12 oder neuer und einen GKI-2.0-Kernel (5.10 oder neuer) mit BTF. Es läuft auf arm64- und x86_64-Geräten. Auf x86_64 zeichnet es nur Zugriffe von 64-Bit-Apps auf.
 
-Der optionale LSPosed-Hook (Xposed API 101 oder neuer) zeichnet Zugriffe über Inhaltsanbieter auf. Bei Abfragen etwa von Kontakten oder SMS wird festgehalten, welche Datensammlung abgefragt wurde. Das „Gefängnis“ nutzt den Geltungsbereich „System-Framework“, um Android ID, Werbe-IDs, die Sichtbarkeit installierter Apps und Dateifreigaben über die Dateiauswahl des Systems zu verwalten.
+Der optionale LSPosed- oder Vector-Hook (Xposed API 101 oder neuer) zeichnet Zugriffe über Inhaltsanbieter auf. Bei Abfragen etwa von Kontakten oder SMS wird festgehalten, welche Datensammlung abgefragt wurde. Das „Gefängnis“ nutzt den Geltungsbereich „System-Framework“, um Android ID, Werbe-IDs, die Sichtbarkeit installierter Apps und Dateifreigaben über die Dateiauswahl des Systems zu verwalten.

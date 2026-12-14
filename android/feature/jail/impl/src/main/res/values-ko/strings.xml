@@ -26,7 +26,7 @@
     <string name="jail_empty_device_title">기기 및 앱</string>
     <string name="jail_empty_device">가상 Android ID를 사용하며 시스템 앱만 표시됨</string>
     <string name="jail_hook_missing_title">기기 식별자와 앱 목록은 숨겨지지 않습니다</string>
-    <string name="jail_hook_missing">LSPosed에서 Big Brother의 ‘시스템 프레임워크’ 범위를 활성화한 후 기기를 다시 시작하세요.</string>
+    <string name="jail_hook_missing">LSPosed 또는 Vector에서 Big Brother의 ‘시스템 프레임워크’ 범위를 활성화한 후 기기를 다시 시작하세요.</string>
     <string name="jail_gate_missing_title">저장공간 및 프로세서 정보는 격리될 수 없습니다</string>
     <string name="jail_gate_missing">앱이 시작되면 격리를 사용할 수 없습니다.</string>
     <string name="jail_appops_missing_title">연락처, 위치, 카메라 등이 격리되지 않습니다</string>
@@ -74,7 +74,7 @@
     <string name="jail_choices_hidden">접힘</string>
     <string name="jail_show_choices">선택 항목 표시</string>
     <string name="jail_hide_choices">선택 사항 숨기기</string>
-    <string name="jail_not_in_effect_hook">적용되지 않음: LSPosed에서 ‘시스템 프레임워크’를 활성화한 후 기기를 다시 시작하세요</string>
+    <string name="jail_not_in_effect_hook">적용되지 않음: LSPosed 또는 Vector에서 ‘시스템 프레임워크’를 활성화한 후 기기를 다시 시작하세요</string>
     <string name="jail_hook_unavailable">‘시스템 프레임워크’ 제한을 사용할 수 없음</string>
     <string name="jail_hook_incompatible">이 Android 버전에서는 지원되지 않습니다</string>
     <string name="jail_hook_degraded">제한이 작동하지 않습니다. 기기를 다시 시작하세요.</string>

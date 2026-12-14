@@ -40,8 +40,8 @@
     <string name="module_in_manager">Установлено как модуль в менеджере root</string>
     <string name="module_in_manager_summary">Чтобы убрать запись, удалите там модуль и перезагрузите. Это удаляет записи.</string>
     <string name="module_in_manager_pending">Вступает в силу после следующего перезапуска</string>
-    <string name="lsposed_title">Модуль LSPosed</string>
-    <string name="lsposed_summary">Включите Big Brother в LSPosed, чтобы записывать доступ к медиатеке, контактам, сообщениям и календарю.</string>
+    <string name="lsposed_title">Модуль LSPosed или Vector</string>
+    <string name="lsposed_summary">Включите Big Brother в LSPosed или Vector, чтобы записывать доступ к медиатеке, контактам, сообщениям и календарю.</string>
     <string name="setting_system_apps">Показать системные приложения</string>
     <string name="setting_system_apps_summary">Включая изолированные процессы, не привязанные к приложению. Чтение данных является частью работы компонентов системы.</string>
     <string name="theme">Тема</string>

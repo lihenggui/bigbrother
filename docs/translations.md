@@ -43,7 +43,7 @@ cycles.
 
 ## Keep unchanged
 
-- Keep Big Brother, root, Magisk, KernelSU, APatch, LSPosed and eBPF as written.
+- Keep Big Brother, root, Magisk, KernelSU, APatch, LSPosed, Vector and eBPF as written.
 - Keep Android permission constants such as `android.permission.CAMERA`
   verbatim. For names shown to users, use the wording in Android Settings
   for the language, including permission names and settings such as

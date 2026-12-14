@@ -112,7 +112,7 @@ status="$(as_root "$BBD sandbox status --json" | tr -d '\r')" || {
     exit 2
 }
 [[ "$status" == *'"permissions":true'* ]] || {
-    echo "error: the permission hook is not in place; enable Big Brother's system scope in LSPosed and restart" >&2
+    echo "error: the permission hook is not in place; enable Big Brother's system scope in LSPosed or Vector and restart" >&2
     exit 2
 }
 

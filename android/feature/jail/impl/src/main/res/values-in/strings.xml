@@ -26,7 +26,7 @@
     <string name="jail_empty_device_title">Perangkat dan aplikasi</string>
     <string name="jail_empty_device">Android ID virtual. Hanya aplikasi sistem yang terlihat</string>
     <string name="jail_hook_missing_title">Pengidentifikasi perangkat dan daftar aplikasi tidak disembunyikan</string>
-    <string name="jail_hook_missing">Aktifkan cakupan “Kerangka kerja sistem” untuk Big Brother di LSPosed, lalu mulai ulang perangkat.</string>
+    <string name="jail_hook_missing">Aktifkan cakupan “Kerangka kerja sistem” untuk Big Brother di LSPosed atau Vector, lalu mulai ulang perangkat.</string>
     <string name="jail_gate_missing_title">Informasi penyimpanan dan prosesor tidak dapat diisolasi</string>
     <string name="jail_gate_missing">Isolasi tidak tersedia saat aplikasi dimulai.</string>
     <string name="jail_appops_missing_title">Kontak, lokasi, kamera, dan lainnya tidak terisolasi</string>
@@ -74,7 +74,7 @@
     <string name="jail_choices_hidden">Diciutkan</string>
     <string name="jail_show_choices">Tampilkan pilihan</string>
     <string name="jail_hide_choices">Sembunyikan pilihan</string>
-    <string name="jail_not_in_effect_hook">Tidak berlaku: aktifkan “Kerangka kerja sistem” di LSPosed, lalu mulai ulang perangkat</string>
+    <string name="jail_not_in_effect_hook">Tidak berlaku: aktifkan “Kerangka kerja sistem” di LSPosed atau Vector, lalu mulai ulang perangkat</string>
     <string name="jail_hook_unavailable">Pembatasan untuk “Kerangka kerja sistem” tidak tersedia</string>
     <string name="jail_hook_incompatible">Tidak didukung pada versi Android ini</string>
     <string name="jail_hook_degraded">Pembatasan berhenti berfungsi. Mulai ulang perangkat.</string>

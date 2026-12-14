@@ -40,8 +40,8 @@
     <string name="module_in_manager">root yöneticisinde modül olarak yüklü</string>
     <string name="module_in_manager_summary">Kaydı kaldırmak için root yöneticisinden modülü kaldırıp cihazı yeniden başlatın. Kayıtlar silinir.</string>
     <string name="module_in_manager_pending">Bir sonraki yeniden başlatmanın ardından etkili olur</string>
-    <string name="lsposed_title">LSPosed modülü</string>
-    <string name="lsposed_summary">Medya kitaplığına, kişilere, mesajlara ve takvime erişimi kaydetmek için LSPosed\'da Big Brother\'ı etkinleştirin.</string>
+    <string name="lsposed_title">LSPosed veya Vector modülü</string>
+    <string name="lsposed_summary">Medya kitaplığına, kişilere, mesajlara ve takvime erişimi kaydetmek için LSPosed veya Vector\'da Big Brother\'ı etkinleştirin.</string>
     <string name="setting_system_apps">Sistem uygulamalarını göster</string>
     <string name="setting_system_apps_summary">Bir uygulamaya kadar izlenmeyen izole işlemleri de kapsar. Verilerin okunması, sistem bileşenlerinin çalışma şeklinin bir parçasıdır.</string>
     <string name="theme">Tema</string>

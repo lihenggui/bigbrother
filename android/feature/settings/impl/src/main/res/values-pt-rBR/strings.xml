@@ -40,8 +40,8 @@
     <string name="module_in_manager">Instalado como módulo no gerenciador root</string>
     <string name="module_in_manager_summary">Para remover o registro, remova o módulo e reinicie. Isso exclui os registros.</string>
     <string name="module_in_manager_pending">Entra em vigor após a próxima reinicialização</string>
-    <string name="lsposed_title">Módulo do LSPosed</string>
-    <string name="lsposed_summary">Habilite o Big Brother no LSPosed para registrar o acesso à biblioteca de mídia, contatos, mensagens e calendário.</string>
+    <string name="lsposed_title">Módulo do LSPosed ou Vector</string>
+    <string name="lsposed_summary">Habilite o Big Brother no LSPosed ou Vector para registrar o acesso à biblioteca de mídia, contatos, mensagens e calendário.</string>
     <string name="setting_system_apps">Mostrar apps do sistema</string>
     <string name="setting_system_apps_summary">Inclui processos isolados não rastreados em um app. A leitura de dados faz parte do funcionamento dos componentes do sistema.</string>
     <string name="theme">Tema</string>
