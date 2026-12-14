@@ -87,11 +87,15 @@ class JailGlobalMutations @Inject constructor(
         mode: SandboxMode,
         onError: (LoadFailure) -> Unit,
         onSettled: () -> Unit,
+        onApplied: () -> Unit = {},
     ) {
         val shouldDrain = synchronized(queueLock) {
             pendingMutations.addLast(
                 GlobalMutation.Action(
-                    block = { sandboxRepository.setGlobal(mapOf(item to mode)) },
+                    block = {
+                        sandboxRepository.setGlobal(mapOf(item to mode))
+                        onApplied()
+                    },
                     onError = onError,
                     onSettled = onSettled,
                 ),

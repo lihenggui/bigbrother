@@ -98,6 +98,10 @@ fun JailSettingsScreen(
         onRefresh = viewModel::refresh,
         onSetOn = viewModel::setOn,
         onChoose = viewModel::choose,
+        visibleApps = visibleAppsControls(
+            mode = state.global?.get(SandboxItem.INSTALLED_APPS) ?: SandboxMode.ON,
+            onSave = viewModel::saveVisibleApps,
+        ),
         onSetAutoIsolate = viewModel::setAutoIsolate,
         onSelectPreset = viewModel::applyPreset,
         onReleaseAll = viewModel::releaseAll,
@@ -120,6 +124,7 @@ internal fun JailSettingsScreen(
     onReleaseAll: () -> Unit,
     onErrorDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    visibleApps: VisibleAppsControls = VisibleAppsControls(),
     onSelectPreset: (GlobalPreset) -> Unit = {},
     onOpenReleasedStorage: () -> Unit = {},
 ) {
@@ -167,6 +172,7 @@ internal fun JailSettingsScreen(
                         onExpand = { expanded = it },
                         onSetOn = onSetOn,
                         onChoose = onChoose,
+                        visibleApps = visibleApps,
                         onSetAutoIsolate = onSetAutoIsolate,
                         onSelectPreset = onSelectPreset,
                         onOpenReleasedStorage = onOpenReleasedStorage,
@@ -197,6 +203,7 @@ private fun JailSettingsList(
     onExpand: (SandboxItem?) -> Unit,
     onSetOn: (SandboxItem, Boolean) -> Unit,
     onChoose: (SandboxItem, SandboxMode) -> Unit,
+    visibleApps: VisibleAppsControls,
     onSetAutoIsolate: (Boolean) -> Unit,
     onSelectPreset: (GlobalPreset) -> Unit,
     onOpenReleasedStorage: () -> Unit,
@@ -215,7 +222,7 @@ private fun JailSettingsList(
         ),
         verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
     ) {
-        globalItemsSection(state, global, expanded, onExpand, onSetOn, onChoose, onSetAutoIsolate, onSelectPreset)
+        globalItemsSection(state, global, expanded, onExpand, onSetOn, onChoose, visibleApps, onSetAutoIsolate, onSelectPreset)
         val holdNeeded = SandboxItem.entries.any { it != SandboxItem.NETWORK_RECORD && (global[it] ?: it.default).isOn }
         statusSection(state, holdNeeded, onOpenReleasedStorage, onConfirmRelease)
     }
@@ -228,6 +235,7 @@ private fun LazyListScope.globalItemsSection(
     onExpand: (SandboxItem?) -> Unit,
     onSetOn: (SandboxItem, Boolean) -> Unit,
     onChoose: (SandboxItem, SandboxMode) -> Unit,
+    visibleApps: VisibleAppsControls,
     onSetAutoIsolate: (Boolean) -> Unit,
     onSelectPreset: (GlobalPreset) -> Unit,
 ) {
@@ -250,7 +258,7 @@ private fun LazyListScope.globalItemsSection(
                 PendingPreset.Custom -> null
             },
             applying = state.applyingPreset,
-            onSelect = onSelectPreset,
+            onSelect = confirmPresetChange(global[SandboxItem.INSTALLED_APPS], onSelectPreset),
             modifier = Modifier.animatedRow(this, MaterialTheme.motionScheme).padding(bottom = 16.dp),
         )
     }
@@ -263,6 +271,7 @@ private fun LazyListScope.globalItemsSection(
                 ItemRow(
                     item = item,
                     mode = mode,
+                    visibleApps = visibleApps,
                     resetTo = null,
                     unmet = state.status?.unmet(item, mode).orEmpty(),
                     hookHealth = state.status?.hookHealth.orEmpty(),

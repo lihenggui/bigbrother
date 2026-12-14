@@ -81,6 +81,7 @@ import li.mercury.bigbrother.core.ui.OpenChevron
 import li.mercury.bigbrother.core.ui.Pop
 import li.mercury.bigbrother.core.ui.SectionHeader
 import li.mercury.bigbrother.core.ui.animatedRow
+import li.mercury.bigbrother.core.ui.appLabelArgument
 import li.mercury.bigbrother.core.ui.appLabelStyle
 import li.mercury.bigbrother.core.ui.appNameWithUser
 import li.mercury.bigbrother.core.ui.categoriesSummary
@@ -123,6 +124,14 @@ fun JailAppScreen(
         onDismissReleasePrompt = viewModel::dismissReleasePrompt,
         onSetOn = viewModel::setOn,
         onChoose = viewModel::choose,
+        visibleApps = visibleAppsControls(
+            caller = appLabelArgument(state.name, state.packageName),
+            callerUid = state.app?.uid,
+            resetTo = state.resetTo(SandboxItem.INSTALLED_APPS),
+            mode = state.app?.modeOf(SandboxItem.INSTALLED_APPS),
+            inherited = !state.isCustom(SandboxItem.INSTALLED_APPS),
+            onSave = viewModel::saveVisibleApps,
+        ),
         onReset = viewModel::reset,
         onErrorDismiss = viewModel::dismissError,
         onSetRecording = viewModel::setRecording,
@@ -148,6 +157,7 @@ internal fun JailAppScreen(
     onSetRecording: (Boolean) -> Unit,
     onOpenNetwork: (uid: Int, packageName: String) -> Unit,
     modifier: Modifier = Modifier,
+    visibleApps: VisibleAppsControls = VisibleAppsControls(),
     onConfirmReleaseOnly: () -> Unit = onRelease,
     onExportAndRelease: () -> Unit = onRelease,
     onDismissReleasePrompt: () -> Unit = {},
@@ -188,6 +198,7 @@ internal fun JailAppScreen(
             onReset = onReset,
             onSetOn = onSetOn,
             onChoose = onChoose,
+            visibleApps = visibleApps,
             onSetRecording = onSetRecording,
         )
     }
@@ -212,6 +223,7 @@ private fun JailAppBody(
     onReset: () -> Unit,
     onSetOn: (SandboxItem, Boolean) -> Unit,
     onChoose: (SandboxItem, SandboxMode?) -> Unit,
+    visibleApps: VisibleAppsControls,
     onSetRecording: (Boolean) -> Unit,
 ) {
     FadeThrough(state, kind = { it.kind() }) { shown ->
@@ -242,6 +254,7 @@ private fun JailAppBody(
                     onReset = onReset,
                     onSetOn = onSetOn,
                     onChoose = onChoose,
+                    visibleApps = visibleApps,
                     onSetRecording = onSetRecording,
                 )
             }
@@ -287,6 +300,7 @@ private fun JailAppItems(
     onReset: () -> Unit,
     onSetOn: (SandboxItem, Boolean) -> Unit,
     onChoose: (SandboxItem, SandboxMode?) -> Unit,
+    visibleApps: VisibleAppsControls,
     onSetRecording: (Boolean) -> Unit,
 ) {
     val activeRecent = rememberActiveRecent(state.recentActivity, app)
@@ -306,7 +320,7 @@ private fun JailAppItems(
         item(key = "records", contentType = "link") {
             RecordsRow(state.records, { onOpenRecords(app.uid, app.packageName) }, Modifier.animatedRow(this, MaterialTheme.motionScheme).padding(top = 8.dp))
         }
-        jailAppItemSection(state, app, activeRecent, expanded, showAll, onExpand, onToggleShowAll, onSetOn, onChoose, onReset)
+        jailAppItemSection(state, app, activeRecent, expanded, showAll, onExpand, onToggleShowAll, onSetOn, onChoose, visibleApps, onReset)
         val storageInstallId = (state.storage as? AppStorageSummaryState.Ready)?.installId?.takeIf { it.isNotBlank() }
         storageSection(
             app = app,
@@ -367,20 +381,27 @@ private fun LazyListScope.jailAppItemSection(
     onToggleShowAll: () -> Unit,
     onSetOn: (SandboxItem, Boolean) -> Unit,
     onChoose: (SandboxItem, SandboxMode?) -> Unit,
+    visibleApps: VisibleAppsControls,
     onReset: () -> Unit,
 ) {
     val concerned = concernedItems(state.requested, activeRecent.items.keys, app.unmet)
     val others = ITEM_ORDER - concerned.toSet()
     item(key = "items", contentType = "section") {
-        ItemsHeader(state.hasCustomItems, onReset, Modifier.animatedRow(this, MaterialTheme.motionScheme))
+        val target = if (app.settings[SandboxItem.INSTALLED_APPS] is SandboxMode.Allow) {
+            globalVisibilitySummary(state.globalMode(SandboxItem.INSTALLED_APPS), visibleApps)
+        } else {
+            null
+        }
+        val reset = confirmVisibleAppsLoss(target != null, target, onReset)
+        ItemsHeader(state.hasCustomItems, reset, Modifier.animatedRow(this, MaterialTheme.motionScheme))
     }
     item(key = "summary", contentType = "note") { Note(stringResource(R.string.jail_items_summary), Modifier.animatedRow(this, MaterialTheme.motionScheme)) }
-    jailItemRows(concerned, state, app, activeRecent, expanded, onExpand, onSetOn, onChoose)
+    jailItemRows(concerned, state, app, activeRecent, expanded, onExpand, onSetOn, onChoose, visibleApps)
     if (others.isNotEmpty()) {
         item(key = "more", contentType = "show-all") {
             ShowAllToggle(showAll, others.size, onToggleShowAll, Modifier.animatedRow(this, MaterialTheme.motionScheme))
         }
-        if (showAll) jailItemRows(others, state, app, activeRecent, expanded, onExpand, onSetOn, onChoose)
+        if (showAll) jailItemRows(others, state, app, activeRecent, expanded, onExpand, onSetOn, onChoose, visibleApps)
     }
     // Under the items it is about: blocking the network does not restart the app.
     item(key = "restart", contentType = "note") { Note(stringResource(R.string.jail_restart_note), Modifier.animatedRow(this, MaterialTheme.motionScheme).padding(top = 8.dp)) }
@@ -395,12 +416,14 @@ private fun LazyListScope.jailItemRows(
     onExpand: (SandboxItem?) -> Unit,
     onSetOn: (SandboxItem, Boolean) -> Unit,
     onChoose: (SandboxItem, SandboxMode?) -> Unit,
+    visibleApps: VisibleAppsControls,
 ) {
     items.forEachIndexed { index, item ->
         item(key = item.id, contentType = "jail-item") {
             ItemRow(
                 item = item,
                 mode = app.modeOf(item),
+                visibleApps = visibleApps,
                 decision = app.clipboardDecision.takeIf { item == SandboxItem.CLIPBOARD },
                 canAsk = app.userId == 0 && app.hookHealth[SandboxPart.CLIPBOARD_HOOK] == SandboxHookState.WORKING,
                 resetTo = state.resetTo(item),
@@ -418,45 +441,6 @@ private fun LazyListScope.jailItemRows(
                 modifier = Modifier.animatedRow(this, MaterialTheme.motionScheme),
             )
         }
-    }
-}
-
-/**
- * The isolation heading, with the way back to the global settings beside it
- * while an item has a setting of its own, or under it where both do not fit:
- * the heading keeps its own width.
- */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun ItemsHeader(showReset: Boolean, onReset: () -> Unit, modifier: Modifier = Modifier) {
-    FlowRow(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        itemVerticalAlignment = Alignment.CenterVertically,
-    ) {
-        SectionHeader(stringResource(R.string.jail_section_items), Modifier.width(IntrinsicSize.Max))
-        Pop(showReset) {
-            TextButton(onClick = onReset) {
-                Text(stringResource(R.string.jail_reset))
-            }
-        }
-    }
-}
-
-@Composable
-private fun ShowAllToggle(showAll: Boolean, count: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    TextButton(onClick = onClick, modifier = modifier.fillMaxWidth()) {
-        FadeThrough(showAll, kind = { it }) { shown ->
-            Text(
-                if (shown) {
-                    stringResource(R.string.jail_fewer_items)
-                } else {
-                    pluralStringResource(R.plurals.jail_more_items, count, count)
-                },
-            )
-        }
-        Spacer(Modifier.size(6.dp))
-        ExpandChevron(showAll)
     }
 }
 

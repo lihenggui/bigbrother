@@ -99,6 +99,32 @@ class JailSettingsViewModelTest {
     }
 
     @Test
+    fun givenFailedVisibilitySave_whenRetrying_thenReportsToPickerAndWritesOnlyTheSelection() = runTest {
+        val viewModel = viewModel()
+        val selection = SandboxMode.Allow(setOf("com.example.notes"))
+        val results = mutableListOf<LoadFailure?>()
+        sandboxRepository.failure = RecordsException.NoRoot()
+        viewModel.saveVisibleApps(selection) { results += it }
+        assertNull(viewModel.uiState.value.error)
+        sandboxRepository.failure = null
+        viewModel.saveVisibleApps(selection) { results += it }
+        assertEquals(listOf<LoadFailure?>(LoadFailure.NoRoot, null), results)
+        assertEquals(listOf(mapOf<SandboxItem, SandboxMode>(SandboxItem.INSTALLED_APPS to selection)), sandboxRepository.setGlobalCalls)
+    }
+
+    @Test
+    fun givenGlobalVisibleApps_whenAnUnrelatedItemChanges_thenTheSelectionIsKeptUntilPresetReset() = runTest {
+        val viewModel = viewModel()
+        val item = SandboxItem.INSTALLED_APPS
+        val selection = SandboxMode.Allow(setOf("com.example.notes"))
+        viewModel.choose(item, selection)
+        viewModel.setOn(SandboxItem.CAMERA, false)
+        assertEquals(selection, viewModel.uiState.value.global?.get(item))
+        viewModel.applyPreset(GlobalPreset.STRICT)
+        assertEquals(SandboxMode.ON, viewModel.uiState.value.global?.get(item))
+    }
+
+    @Test
     fun givenItemOn_whenTurnedOffAndChosenAgain_thenGlobalModeFollows() = runTest {
         val viewModel = viewModel()
 

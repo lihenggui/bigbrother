@@ -285,14 +285,41 @@ class JailScreenScreenshotTests {
     }
 
     @Test
+    fun givenCustomVisibleApps_whenExpanded_thenShowsPreviewAndGlobalReset() {
+        capturePhone("JailVisibleAppsCustom") {
+            val chat = DemoApp.CHAT
+            val notes = DemoApp.NOTES
+            val controls = VisibleAppsControls(
+                caller = DemoApp.WEATHER.appInfo(demoLocale()).label,
+                preview = listOf(chat, notes).associate { it.packageName to it.appInfo(demoLocale()) },
+            )
+            JailApp(expanded = SandboxItem.INSTALLED_APPS, visibleApps = controls) {
+                val item = SandboxItem.INSTALLED_APPS
+                it.copy(global = mapOf(item to SandboxMode.Allow(setOf(notes.packageName)))).withSettings(mapOf(item to SandboxMode.Allow(setOf(chat.packageName))))
+            }
+        }
+    }
+
+    @Test
+    fun givenVisibleAppExceptions_whenEditing_thenSelectionIsShownOnPhoneAndTablet() {
+        for (device in listOf(DefaultTestDevices.PHONE, DefaultTestDevices.TABLET)) {
+            val compact = device == DefaultTestDevices.PHONE
+            composeTestRule.captureForDevice(if (compact) "phone" else "tablet", device.spec, "JailVisibleApps") {
+                val apps = installedApps().filterNot { it.info.isSystem }
+                AddApps(AppPickerState(apps = apps, selected = setOf(apps.first().packageName), visibility = VisibilityEditor(caller = "Weather", inherited = true)), compact)
+            }
+        }
+    }
+
+    @Test
     fun givenInstalledApps_whenAdding_thenListedByNameWithChoiceCounted() {
         composeTestRule.captureForDevice("phone", DefaultTestDevices.PHONE.spec, "JailAddApps") {
             val locale = demoLocale()
             val apps = listOf(DemoApp.CHAT, DemoApp.PUZZLE, DemoApp.NEWS, DemoApp.KEYBOARD, DemoApp.NOTES, DemoApp.PHOTO_EDITOR, DemoApp.STEP_COUNTER)
                 .map { InstalledApp(it.packageName, it.uid, it.appInfo(locale)) }
                 .sortedByName { it.info.label }
-            AddAppsSheet(
-                state = AddAppsUiState(apps = apps, selected = setOf(DemoApp.PUZZLE.packageName, DemoApp.NEWS.packageName)),
+            AppPickerSheet(
+                state = AppPickerState(apps = apps, selected = setOf(DemoApp.PUZZLE.packageName, DemoApp.NEWS.packageName)),
                 query = rememberTextFieldState(),
                 compact = true,
                 onToggle = {},
@@ -305,7 +332,7 @@ class JailScreenScreenshotTests {
 
     @Test
     fun givenInstalledAppsReadFailure_whenPickerShown_thenShowsRetry() {
-        capturePhone("JailAddAppsFailure") { AddApps(AddAppsUiState(failure = LoadFailure.Operation.INSTALLED_APPS_UNAVAILABLE)) }
+        capturePhone("JailAddAppsFailure") { AddApps(AppPickerState(failure = LoadFailure.Operation.INSTALLED_APPS_UNAVAILABLE)) }
     }
 
     @Test
@@ -441,18 +468,18 @@ class JailScreenScreenshotTests {
 
     @Test
     fun givenInstalledAppsNotYetRead_whenAdding_thenShowsLoadingIndicator() {
-        capturePhone("JailAddAppsLoading") { AddApps(AddAppsUiState()) }
+        capturePhone("JailAddAppsLoading") { AddApps(AppPickerState()) }
     }
 
     @Test
     fun givenNoAppMatches_whenAdding_thenSaysSo() {
-        capturePhone("JailAddAppsEmpty") { AddApps(AddAppsUiState(apps = emptyList())) }
+        capturePhone("JailAddAppsEmpty") { AddApps(AppPickerState(apps = emptyList())) }
     }
 
     @Test
     fun givenNothingChosen_whenAddingOnTablet_thenShownAsCardWithConfirmDisabled() {
         composeTestRule.captureForDevice("tablet", DefaultTestDevices.TABLET.spec, "JailAddApps") {
-            AddApps(AddAppsUiState(apps = installedApps()), compact = false)
+            AddApps(AppPickerState(apps = installedApps()), compact = false)
         }
     }
 
@@ -508,8 +535,8 @@ class JailScreenScreenshotTests {
         composeTestRule.setContent {
             BigBrotherTheme {
                 if (shown.value) {
-                    AddAppsDialog(
-                        state = AddAppsUiState(apps = emptyList()),
+                    AppPickerDialog(
+                        state = AppPickerState(apps = emptyList()),
                         query = rememberTextFieldState(),
                         onToggle = {},
                         onDismiss = { shown.value = false },
@@ -544,8 +571,8 @@ class JailScreenScreenshotTests {
     }
 
     @Composable
-    private fun AddApps(state: AddAppsUiState, compact: Boolean = true) {
-        AddAppsSheet(state = state, query = rememberTextFieldState(), compact = compact, onToggle = {}, onDismiss = {}, onConfirm = {}, onRetry = {})
+    private fun AddApps(state: AppPickerState, compact: Boolean = true) {
+        AppPickerSheet(state = state, query = rememberTextFieldState(), compact = compact, onToggle = {}, onDismiss = {}, onConfirm = {}, onRetry = {})
     }
 
     /** Three apps put in the sandbox over the last days, one with settings of its own. */
@@ -592,6 +619,7 @@ class JailScreenScreenshotTests {
         unmet: Map<SandboxItem, Set<SandboxPart>> = emptyMap(),
         hookHealth: Map<SandboxPart, SandboxHookState> = emptyMap(),
         expanded: SandboxItem? = SandboxItem.LOCATION,
+        visibleApps: VisibleAppsControls = VisibleAppsControls(),
         state: (JailAppUiState) -> JailAppUiState = { it },
     ) {
         val app = DemoApp.WEATHER
@@ -620,6 +648,7 @@ class JailScreenScreenshotTests {
             onSetRecording = {},
             onOpenNetwork = { _, _ -> },
             initiallyExpanded = expanded,
+            visibleApps = visibleApps,
         )
     }
 

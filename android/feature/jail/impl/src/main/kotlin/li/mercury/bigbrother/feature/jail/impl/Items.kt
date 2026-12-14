@@ -135,12 +135,24 @@ private val SandboxItem.onDetail: Int
 @Composable
 internal fun modeLabel(item: SandboxItem, mode: SandboxMode): String = when (mode) {
     is SandboxMode.Allow -> stringResource(R.string.jail_visible_count, mode.packages.size)
+
     SandboxMode.ON -> stringResource(item.onLabel)
+
     SandboxMode.COARSE -> stringResource(R.string.jail_mode_coarse)
+
     SandboxMode.FOREGROUND -> stringResource(R.string.jail_mode_foreground)
+
     SandboxMode.ASK -> stringResource(R.string.jail_mode_ask)
+
     SandboxMode.SELECTED_PHOTOS -> stringResource(UiR.string.jail_mode_selected_photos)
-    SandboxMode.OFF -> stringResource(if (item == SandboxItem.NETWORK) R.string.jail_network_allowed_detail else R.string.jail_mode_off)
+
+    SandboxMode.OFF -> stringResource(
+        when (item) {
+            SandboxItem.NETWORK -> R.string.jail_network_allowed_detail
+            SandboxItem.INSTALLED_APPS -> R.string.jail_visible_off
+            else -> R.string.jail_mode_off
+        },
+    )
 }
 
 /**

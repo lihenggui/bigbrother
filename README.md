@@ -238,9 +238,10 @@ device identifiers. Unselected apps are unaffected.
   virtual `ANDROID_ID` (kept across isolation cycles so the app still looks
   like the same device to its server), zeroes out Google Play services
   advertising ID, Android AdServices ID, and vendor OAIDs, and hides
-  other non-system apps by default. The [installed apps setting](docs/sandbox.md#installed-apps)
-  lets you keep specific apps visible through the CLI when Android already
-  permits access. Preinstalled apps are also denied the privileged
+  other non-system apps by default. If an isolated app needs to find a
+  companion app, select it under [Installed apps](docs/sandbox.md#installed-apps)
+  in **Global settings** or on the isolated app's page. Android's own
+  visibility rules still apply. Preinstalled apps are also denied the privileged
   permissions that would read phone identifiers, the device's MAC addresses,
   every app's network usage or every account, dump the system services, read
   the system logs, or record the screen, other apps' sound or calls, past

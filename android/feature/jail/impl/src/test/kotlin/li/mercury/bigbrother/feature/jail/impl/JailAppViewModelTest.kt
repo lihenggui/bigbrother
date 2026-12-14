@@ -150,6 +150,53 @@ class JailAppViewModelTest {
     }
 
     @Test
+    fun givenSameSelectionAsGlobal_whenGlobalListWidens_thenExplicitSelectionStaysPinnedUntilReset() = runTest {
+        val item = SandboxItem.INSTALLED_APPS
+        val own = SandboxMode.Allow(setOf("com.example.one"))
+        sandboxRepository.setGlobal(mapOf(item to own))
+        val viewModel = viewModel()
+        viewModel.choose(item, own)
+        sandboxRepository.setGlobal(mapOf(item to SandboxMode.OFF))
+        assertEquals(own, viewModel.app().modeOf(item))
+        viewModel.reset()
+        assertEquals(SandboxMode.OFF, viewModel.app().modeOf(item))
+    }
+
+    @Test
+    fun givenFailedVisibilitySave_whenRetrying_thenReportsToPickerAndWritesOnlyTheSelection() = runTest {
+        val viewModel = viewModel()
+        val selection = SandboxMode.Allow(setOf("com.example.notes"))
+        val results = mutableListOf<LoadFailure?>()
+        sandboxRepository.failure = RecordsException.NoRoot()
+        viewModel.saveVisibleApps(selection) { results += it }
+        assertNull(viewModel.uiState.value.error)
+        sandboxRepository.failure = null
+        viewModel.saveVisibleApps(selection) { results += it }
+        assertEquals(listOf<LoadFailure?>(LoadFailure.NoRoot, null), results)
+        assertEquals(listOf(mapOf<SandboxItem, SandboxMode?>(SandboxItem.INSTALLED_APPS to selection)), sandboxRepository.setItemsCalls)
+    }
+
+    @Test
+    fun givenGlobalVisibleApps_whenOverriddenAndReset_thenOnlyTheChosenSetApplies() = runTest {
+        val item = SandboxItem.INSTALLED_APPS
+        val global = SandboxMode.Allow(setOf("com.example.one"))
+        val own = SandboxMode.Allow(setOf("com.example.two"))
+        sandboxRepository.setGlobal(mapOf(item to global))
+        val viewModel = viewModel()
+        assertEquals(global, viewModel.app().modeOf(item))
+        viewModel.choose(item, own)
+        assertEquals(own, viewModel.app().modeOf(item))
+        assertEquals(global, viewModel.uiState.value.resetTo(item))
+        viewModel.choose(item, SandboxMode.ON)
+        assertEquals(SandboxMode.ON, viewModel.app().modeOf(item))
+        assertTrue(viewModel.uiState.value.isCustom(item))
+        viewModel.choose(item, null)
+        assertEquals(global, viewModel.app().modeOf(item))
+        assertFalse(viewModel.uiState.value.isCustom(item))
+        assertEquals(3, sandboxRepository.setItemsCalls.size)
+    }
+
+    @Test
     fun givenItemOnGlobally_whenTurnedOff_thenAppHasItsOwnOff() = runTest {
         val viewModel = viewModel()
 

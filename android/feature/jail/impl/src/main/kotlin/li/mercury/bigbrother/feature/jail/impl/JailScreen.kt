@@ -78,6 +78,7 @@ import li.mercury.bigbrother.core.model.InstalledApp
 import li.mercury.bigbrother.core.model.LoadFailure
 import li.mercury.bigbrother.core.model.SandboxHookState
 import li.mercury.bigbrother.core.model.SandboxItem
+import li.mercury.bigbrother.core.model.SandboxMode
 import li.mercury.bigbrother.core.model.SandboxStatus
 import li.mercury.bigbrother.core.ui.ContentKind
 import li.mercury.bigbrother.core.ui.FadeThrough
@@ -243,25 +244,9 @@ private fun JailList(
         verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
     ) {
         sandboxWarnings(state.status)
-        if (apps.isEmpty()) {
-            item(key = "empty", contentType = "empty") { EmptyJail(onAdd, Modifier.animatedRow(this, MaterialTheme.motionScheme)) }
-        } else {
-            if (newlyIsolated.isNotEmpty()) {
-                item(key = "newly_isolated", contentType = "section") {
-                    SectionHeader(stringResource(R.string.jail_section_newly_isolated), Modifier.animatedRow(this, MaterialTheme.motionScheme), trailing = newlyIsolated.size.toString())
-                }
-                isolatedAppRows(newlyIsolated, beside, selectedUid, nowMillis, showAutoAge = true, onOpenApp = onOpenApp)
-            }
-            if (otherIsolated.isNotEmpty()) {
-                item(key = "isolated", contentType = "section") {
-                    SectionHeader(stringResource(R.string.jail_section_isolated), Modifier.animatedRow(this, MaterialTheme.motionScheme), trailing = otherIsolated.size.toString())
-                }
-                isolatedAppRows(otherIsolated, beside, selectedUid, nowMillis, showAutoAge = false, onOpenApp = onOpenApp)
-            }
-        }
         item(key = "settings", contentType = "section") { SectionHeader(stringResource(R.string.jail_section_settings), Modifier.animatedRow(this, MaterialTheme.motionScheme)) }
         item(key = "global", contentType = "link") {
-            val globalSummary = itemsSummary(effectiveGlobal)
+            val globalSummary = withVisibleCount(itemsSummary(effectiveGlobal), effectiveGlobal[SandboxItem.INSTALLED_APPS])
             val supporting = if (state.autoIsolate) {
                 listOf(globalSummary, stringResource(R.string.jail_summary_auto_isolate)).joinToString(stringResource(R.string.jail_summary_separator))
             } else {
@@ -278,7 +263,29 @@ private fun JailList(
                 selected = if (beside) settingsSelected else null,
             )
         }
+        if (apps.isEmpty()) {
+            item(key = "empty", contentType = "empty") { EmptyJail(onAdd, Modifier.animatedRow(this, MaterialTheme.motionScheme)) }
+        } else {
+            if (newlyIsolated.isNotEmpty()) {
+                item(key = "newly_isolated", contentType = "section") {
+                    SectionHeader(stringResource(R.string.jail_section_newly_isolated), Modifier.animatedRow(this, MaterialTheme.motionScheme), trailing = newlyIsolated.size.toString())
+                }
+                isolatedAppRows(newlyIsolated, beside, selectedUid, nowMillis, showAutoAge = true, onOpenApp = onOpenApp)
+            }
+            if (otherIsolated.isNotEmpty()) {
+                item(key = "isolated", contentType = "section") {
+                    SectionHeader(stringResource(R.string.jail_section_isolated), Modifier.animatedRow(this, MaterialTheme.motionScheme), trailing = otherIsolated.size.toString())
+                }
+                isolatedAppRows(otherIsolated, beside, selectedUid, nowMillis, showAutoAge = false, onOpenApp = onOpenApp)
+            }
+        }
     }
+}
+
+@Composable
+private fun withVisibleCount(summary: String, mode: SandboxMode?): String {
+    if (mode !is SandboxMode.Allow) return summary
+    return listOf(summary, stringResource(R.string.jail_visible_extra, mode.packages.size)).joinToString(stringResource(R.string.jail_summary_separator))
 }
 
 private fun androidx.compose.foundation.lazy.LazyListScope.isolatedAppRows(
@@ -290,7 +297,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.isolatedAppRows(
     onOpenApp: (IsolatedApp) -> Unit,
 ) {
     itemsIndexed(apps, key = { _, app -> app.app.uid }, contentType = { _, _ -> "isolated-app" }) { index, app ->
-        val summary = sandboxedAppSummary(app.app)
+        val summary = withVisibleCount(sandboxedAppSummary(app.app), app.app.modeOf(SandboxItem.INSTALLED_APPS).takeIf { app.app.unmet.isEmpty() })
         val supporting = if (showAutoAge && app.app.autoIsolatedAt != null) {
             listOf(
                 stringResource(R.string.jail_auto_isolated_age, relativeTime(app.app.autoIsolatedAt!!, nowMillis)),
@@ -463,37 +470,3 @@ private fun notChanged(apps: List<InstalledApp>, @StringRes one: Int, @PluralsRe
 }
 
 private fun InstalledApp.labelArgument(): String = appLabelArgument(info.label, packageName)
-
-/** Opens the list of apps to add, and puts those chosen in the sandbox. */
-@Composable
-internal fun AddAppsDialog(
-    onDismiss: () -> Unit,
-    onIsolate: (List<InstalledApp>) -> Unit,
-    viewModel: AddAppsViewModel = androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel(),
-) {
-    val state by viewModel.uiState.collectAsStateWithLifecycle()
-    // The field keeps its own text, and the list follows it. Given back the
-    // text with the list, worked out on another thread, it would lose what
-    // is typed in the meantime, and break input methods' composing text.
-    val query = rememberTextFieldState()
-    LaunchedEffect(query) {
-        snapshotFlow { query.text.toString() }.collect(viewModel::setQuery)
-    }
-    AddAppsDialog(
-        state = state,
-        query = query,
-        onToggle = viewModel::toggle,
-        onRetry = viewModel::retry,
-        onDismiss = {
-            viewModel.clear()
-            onDismiss()
-        },
-        onConfirm = {
-            val chosen = viewModel.chosen()
-            if (chosen.isNotEmpty()) {
-                viewModel.clear()
-                onIsolate(chosen)
-            }
-        },
-    )
-}

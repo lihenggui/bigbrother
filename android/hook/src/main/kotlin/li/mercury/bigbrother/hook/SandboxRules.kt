@@ -39,11 +39,10 @@ internal data class SandboxOwner(val packageName: String, val device: Long, val 
 internal data class ClipboardPolicy(val uid: Int, val owner: SandboxOwner?, val key: ClipboardKey?)
 
 /**
- * What the hook answers differently for a sandboxed uid: its own
- * [androidId], if [ownAndroidId]; no installed app but itself and the
- * system's and [visiblePackages], if [hidesApps]; if [isolatesStorage], no file grant but those
- * of the moment ([strengthOfTheMoment]); and that it does not hold the
- * [withheldPermissions], which the daemon names for its items.
+ * Hook settings for one uid. [ownAndroidId] selects its private [androidId].
+ * With [hidesApps] enabled, [visiblePackages] lists exceptions to the default
+ * filter. With [isolatesStorage] enabled, only temporary file grants apply
+ * ([strengthOfTheMoment]). The daemon supplies [withheldPermissions].
  */
 internal data class SandboxedUid(
     val androidId: String,
@@ -223,13 +222,11 @@ internal fun androidIdQuery(pathSegments: List<String>): AndroidIdQuery? = when 
 }
 
 /**
- * Whether a sandboxed app calling as [callingUid] must not see the package
- * with app id [targetAppId]. For other user apps, only [visiblePackages]
- * pass through to Android. System packages stay visible regardless of app id:
- * the WebView, the media and contacts providers, the file picker and Google
- * Play services are packages of the system image with app ids of their own,
- * and the same check decides whether an app may reach them at all. Packages
- * sharing the caller's uid stay visible too.
+ * Android checks visibility both when listing apps and when accessing a
+ * provider or service. Filtering system packages here could break WebView,
+ * the media and contacts providers, the file picker or Google Play services.
+ * Packages with the caller's app ID also pass through. For other user apps,
+ * Android decides visibility only if [visiblePackages] includes the package.
  */
 internal inline fun hideFromSandboxed(
     callingUid: Int,

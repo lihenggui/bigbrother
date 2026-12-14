@@ -228,16 +228,18 @@ class JailAppViewModel @AssistedInject constructor(
      */
     fun setOn(item: SandboxItem, on: Boolean) {
         val global = uiState.value.globalMode(item)
-        choose(item, if (on) global.takeIf { it.isOn } ?: SandboxMode.ON else SandboxMode.OFF)
+        val mode = if (on) global.takeIf { it.isOn } ?: SandboxMode.ON else SandboxMode.OFF
+        choose(item, mode.takeUnless { it == global })
     }
 
     /**
      * Sets [item] to [mode], or with null to follow the global settings.
-     * A mode the global settings already give it clears its own setting,
-     * so that it follows them again rather than keeping a copy.
+     * Saving a visibility list makes it independent of future global changes,
+     * even when the lists match. Other items follow the global setting when
+     * the chosen mode matches it.
      */
     fun choose(item: SandboxItem, mode: SandboxMode?) {
-        change(mapOf(item to mode?.takeIf { it != uiState.value.globalMode(item) }))
+        change(mapOf(item to mode?.takeIf { item == SandboxItem.INSTALLED_APPS || it != uiState.value.globalMode(item) }))
     }
 
     /**
@@ -531,13 +533,22 @@ class JailAppViewModel @AssistedInject constructor(
     /** The app, while it is in the sandbox: once it has left, nothing is changed. */
     private fun shownApp(): SandboxedApp? = uiState.value.takeUnless { it.left }?.app
 
-    private fun change(changes: Map<SandboxItem, SandboxMode?>) {
-        val app = shownApp() ?: return
+    fun saveVisibleApps(mode: SandboxMode, onResult: (LoadFailure?) -> Unit) {
+        change(mapOf(SandboxItem.INSTALLED_APPS to mode), onResult)
+    }
+
+    private fun change(changes: Map<SandboxItem, SandboxMode?>, onResult: ((LoadFailure?) -> Unit)? = null) {
+        val app = shownApp()
+        if (app == null) {
+            onResult?.invoke(LoadFailure.Operation.APP_MISSING)
+            return
+        }
         viewModelScope.launch {
             try {
                 sandboxRepository.setItems(app.packageName, app.userId, changes)
+                onResult?.invoke(null)
             } catch (e: RecordsException) {
-                load.update { it.copy(error = e.toLoadFailure()) }
+                if (onResult != null) onResult(e.toLoadFailure()) else load.update { it.copy(error = e.toLoadFailure()) }
             }
         }
     }

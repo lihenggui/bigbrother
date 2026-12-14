@@ -117,7 +117,7 @@ using the app" does:
 | `microphone` | Silence; the sound of other apps and of calls cannot be recorded | off, on, foreground |
 | `body_sensors` | No body sensor or activity data, nor, from Android 16, heart rate, skin temperature or oxygen saturation | off, on |
 | `device_ids` | An ANDROID_ID of its own; an advertising ID of zeros; no phone number, phone state or MAC addresses | off, on |
-| `installed_apps` | System apps, packages sharing its uid and optional exceptions. No usage statistics | off, on, `allow:pkg.one+pkg.two` |
+| `installed_apps` | System apps, packages with the same app ID and any selected apps. No usage statistics | off, on, `allow:pkg.one+pkg.two` |
 | `nearby_devices` | No Bluetooth or Wi-Fi devices nearby | off, on |
 | `notification_content` | No notification access: other apps' notifications cannot be read; its own still show | off, on |
 | `screen_content` | Its accessibility services off: what is on screen cannot be read or acted on; the screen is captured only with Android's consent | off, on |
@@ -149,10 +149,23 @@ $bbd sandbox set com.example.app network=on      # no network
 
 ### Installed apps
 
-With `installed_apps=on`, Jail keeps the system packages and packages
-sharing the caller's app ID visible. Use `allow:` with full package names
-separated by `+` to keep additional apps visible. Android still decides
-which of these packages the caller may see. Usage statistics stay blocked.
+By default, Jail hides other user-installed apps. It leaves system apps
+and packages that share the caller's app ID visible. If an isolated app
+needs to find a companion app, you can make an exception for that package.
+Android's visibility rules still apply, and Jail still blocks access to
+usage statistics.
+
+In **Jail**, open **Global settings** or select an isolated app. Expand
+**Installed apps**, choose which other apps to keep visible and tap **Save**.
+The global list applies to all isolated apps that follow this setting,
+including apps added to Jail later.
+
+Saving from an app's page gives it a separate list, even if the selection
+matches the global list. Clear the selection and save to block all exceptions
+for that app. Tap **Reset to global setting** to follow the global list again.
+
+The same settings are available through `bbd`. Use `allow:` followed by
+the exact package names separated by `+`.
 
 ```sh
 $bbd sandbox global installed_apps=allow:com.example.reader+com.example.picker
@@ -161,12 +174,13 @@ $bbd sandbox set com.example.app installed_apps=on       # no exceptions
 $bbd sandbox set com.example.app installed_apps=global   # follow the global list
 ```
 
-A per-app setting replaces the entire global setting for that uid.
-Names are case-sensitive. Reinstalling an allowed target with the same
-package name keeps it on the list. The names
-and separators together can take up to 16 KiB. Use `on` for an empty
-list of exceptions. Both global presets reset this item to `on`.
-Use `off` to leave package visibility and usage statistics to Android.
+All packages sharing a uid use the same list. Package names are
+case-sensitive and remain on the list across reinstalls. The names and
+`+` separators together can occupy up to 16 KiB.
+
+Use `on` for an empty list of exceptions. Both global presets set this
+item to `on`, which clears the global list. With `off`, Android alone
+controls package visibility and access to usage statistics.
 
 ### Applying changes
 
@@ -727,14 +741,15 @@ persist one again at any time.
 The daemon lists the uids with hook items or withheld permissions in
 `/data/system/big_brother_sandbox`. The `items` line names active
 `device_ids`, `installed_apps`, `storage` and `clipboard` (only for
-`ask`), or `none` for an empty list. A uid without
-one has `device_ids` and `installed_apps`. A `visible <uid> <pkg>+<pkg>`
-line lists optional exceptions for a uid with `installed_apps` enabled.
-The hook reads a target package name only when it would otherwise hide the
-target and the caller has exceptions. If the hook cannot read package names,
-the system-only filter stays active and `visible_apps_hook` reports the
-missing capability separately. Restart Android after updating the hook to
-load the new code.
+`ask`), or `none` for an empty list. If the line is missing, the hook
+assumes `device_ids` and `installed_apps` are active.
+
+A `visible <uid> <package>[+<package>]` line lists the exceptions for a
+uid with `installed_apps` enabled. The hook looks up a package name only
+when the caller has exceptions and Jail would otherwise hide the package.
+If the lookup fails, the default filter stays active. The
+`visible_apps_hook` status reports this failure separately. Restart Android
+after updating the hook to load the new code.
 
 A `withhold` line names the
 permissions its items withhold: those of the table above, and with

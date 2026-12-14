@@ -209,6 +209,7 @@ internal fun ItemRow(
     nowMillis: Long = LocalWallClock.current.millis(),
     canAsk: Boolean = false,
     decision: ClipboardDecision? = null,
+    visibleApps: VisibleAppsControls = VisibleAppsControls(),
 ) {
     val onModes = item.availableModes(mode, canAsk = canAsk).filter { it.isOn }
     val expandable = item.explained || resetTo != null
@@ -241,13 +242,16 @@ internal fun ItemRow(
                     onExpandedChange = onExpandedChange,
                 )
                 VerticalDivider(Modifier.fillMaxHeight().padding(vertical = 20.dp))
-                ItemSwitch(title, mode.isOn, onCheckedChange)
+                val clearsList = item == SandboxItem.INSTALLED_APPS && mode is SandboxMode.Allow && !visibleApps.inherited
+                val turnOff = confirmVisibleAppsLoss(clearsList, if (clearsList) modeLabel(item, SandboxMode.OFF) else null) { onCheckedChange(false) }
+                ItemSwitch(title, mode.isOn) { on -> if (on) onCheckedChange(true) else turnOff() }
             }
             Reveal(open) {
                 ItemChoices(
                     item = item,
                     mode = mode,
                     onModes = onModes,
+                    visibleApps = visibleApps,
                     resetTo = resetTo,
                     onChoose = onChoose,
                 )
@@ -352,68 +356,6 @@ private fun ItemSwitch(title: String, checked: Boolean, onCheckedChange: (Boolea
             .semantics { contentDescription = title },
         thumbContent = { SwitchStateIcon(checked) },
     )
-}
-
-/**
- * The ways an item can be on, one to be chosen when there is more than one
- * (none chosen while it is off), or what its one way does; and, with
- * [resetTo], the way back to the global settings' mode.
- */
-@Composable
-private fun ItemChoices(
-    item: SandboxItem,
-    mode: SandboxMode,
-    onModes: List<SandboxMode>,
-    resetTo: SandboxMode?,
-    onChoose: (SandboxMode?) -> Unit,
-) {
-    Column(Modifier.padding(start = 60.dp, end = 12.dp, bottom = 12.dp)) {
-        if (onModes.size > 1) {
-            // Choosing one turns an item that is off on in that mode, in a single change.
-            Column(Modifier.selectableGroup()) {
-                for (choice in onModes) {
-                    ModeChoice(
-                        title = modeLabel(item, choice),
-                        detail = modeDetail(item, choice),
-                        selected = mode == choice,
-                        onClick = { onChoose(choice) },
-                    )
-                }
-            }
-        } else if (item.explained) {
-            Text(
-                modeDetail(item, mode.takeIf { it.isOn } ?: SandboxMode.ON),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(vertical = 4.dp),
-            )
-        }
-        if (resetTo != null) {
-            TextButton(onClick = { onChoose(null) }) {
-                Icon(Icons.AutoMirrored.Outlined.Undo, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.size(8.dp))
-                Text(stringResource(R.string.jail_reset_item, resetLabel(item, resetTo)))
-            }
-        }
-    }
-}
-
-@Composable
-private fun ModeChoice(title: String, detail: String, selected: Boolean, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.medium)
-            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
-            .padding(horizontal = 4.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        RadioButton(selected = selected, onClick = null)
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleSmall)
-            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
 }
 
 /**

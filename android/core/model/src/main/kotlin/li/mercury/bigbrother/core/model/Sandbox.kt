@@ -308,7 +308,7 @@ sealed class SandboxMode(val id: String) {
         private const val MAX_VISIBLE_BYTES = 16 * 1024
         private val packageName = Regex("[A-Za-z][A-Za-z0-9_]*(?:[.][A-Za-z][A-Za-z0-9_]*)+")
 
-        private fun validSelection(names: Set<String>): Boolean = names.isNotEmpty() &&
+        fun validSelection(names: Set<String>): Boolean = names.isNotEmpty() &&
             names.sumOf { it.length + 1 } - 1 <= MAX_VISIBLE_BYTES &&
             names.all { it.length <= 255 && packageName.matches(it) }
 

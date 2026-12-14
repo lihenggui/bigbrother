@@ -46,14 +46,14 @@ internal class AppVisibilityTarget private constructor(
                 findGetter(type, "getPackageName", String::class.java)
                     ?: findGetter(type, "getName", String::class.java)
             }.getOrNull()
-            // A missing name accessor must leave the system-only filter in place.
+            // Keep the default filter active even when exceptions are unavailable.
             if (packageName == null) visibleApps.markIncompatible()
             return AppVisibilityTarget(appId, isSystem, packageName, visibleApps)
         }
 
         /**
-         * A getter of the declared target type: an interface on Android 13 and
-         * later, a class whose getters may be inherited before.
+         * Android 13 and later declare the target as an interface. On earlier
+         * releases, the getter may belong to a superclass of the target.
          */
         private fun findGetter(type: Class<*>, name: String, returns: Class<*>): Method? {
             try {

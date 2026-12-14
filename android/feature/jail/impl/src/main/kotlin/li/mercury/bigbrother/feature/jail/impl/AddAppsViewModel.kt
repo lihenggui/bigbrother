@@ -45,14 +45,6 @@ import li.mercury.bigbrother.core.model.SandboxedApp
 import li.mercury.bigbrother.core.model.isNonCoreUid
 import javax.inject.Inject
 
-data class AddAppsUiState(
-    /** The apps that can be put in the sandbox and match the search, by name; null until read. */
-    val apps: List<InstalledApp>? = null,
-    /** Chosen, by package name. */
-    val selected: Set<String> = emptySet(),
-    val failure: LoadFailure? = null,
-)
-
 /**
  * The apps the user can put in the sandbox: installed, not in it already,
  * not this app, and, unless the settings show them, not the system's. They
@@ -85,23 +77,19 @@ class AddAppsViewModel @Inject constructor(
         available = (choices as? InstalledChoices.Apps)?.let { it.apps to visibility }
     }
 
-    val uiState: StateFlow<AddAppsUiState> = combine(appChoices, sandboxRepository.apps, query, selected) { (choices, visibility), sandboxed, query, selected ->
+    val uiState: StateFlow<AppPickerState> = combine(appChoices, sandboxRepository.apps, query, selected) { (choices, visibility), sandboxed, query, selected ->
         val installed = when (choices) {
             is InstalledChoices.Apps -> choices.apps
-            is InstalledChoices.Failed -> return@combine AddAppsUiState(failure = choices.failure)
+            is InstalledChoices.Failed -> return@combine AppPickerState(failure = choices.failure)
         }
         withContext(defaultDispatcher) {
             // A restored draft must wait for the sandbox list so existing isolation is left alone.
             val eligible = sandboxed?.let { installed.eligibleApps(it, visibility) }
-            val apps = eligible
-                ?.filter { app ->
-                    query.isBlank() || app.info.label.contains(query, ignoreCase = true) || app.packageName.contains(query, ignoreCase = true)
-                }
-                ?.sortedByName { it.info.label }
+            val apps = eligible?.filter { it.matches(query) }?.sortedByName { it.info.label }
             val packages = selected.toSet()
-            AddAppsUiState(apps = apps, selected = eligible.orEmpty().mapNotNullTo(mutableSetOf()) { it.packageName.takeIf(packages::contains) })
+            AppPickerState(apps = apps, selected = eligible.orEmpty().mapNotNullTo(mutableSetOf()) { it.packageName.takeIf(packages::contains) })
         }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AddAppsUiState())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppPickerState())
 
     /**
      * Lists the apps that match [text]. The search field keeps the text

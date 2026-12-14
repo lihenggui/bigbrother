@@ -269,12 +269,39 @@
     <!-- Security: The app receives its own stable substitute for Android ID and loses access to the other listed identifiers. -->
     <string name="jail_item_device_ids_on_detail">A fixed virtual Android ID of its own; the advertising ID, phone number and phone state cannot be read.</string>
     <!-- Security: Visibility of other installed apps is restricted. -->
-    <string name="jail_item_installed_apps_on">System apps only</string>
+    <string name="jail_item_installed_apps_on">Only this app and system apps</string>
     <!-- Security: The list still includes the isolated app itself and system apps. -->
-    <string name="jail_item_installed_apps_on_detail">The installed app list holds only system apps and itself; usage statistics cannot be read.</string>
-    <string name="jail_visible_count">System apps + %1$d selected</string>
-    <string name="jail_visible_unavailable_hook">Selected apps remain hidden. Only system apps and the app itself pass the filter.</string>
-    <string name="jail_visible_detail">The list also includes selected apps that Android makes visible. Usage statistics stay blocked.</string>
+    <string name="jail_item_installed_apps_on_detail">Each isolated app can see only itself and system apps. Jail blocks access to usage statistics.</string>
+    <string name="jail_visible_count">This app and system apps + %1$d</string>
+    <string name="jail_visible_unavailable_hook">Exceptions are unavailable. Only this app and system apps remain visible.</string>
+    <string name="jail_visible_detail">Android still limits which apps are visible. Jail blocks access to usage statistics.</string>
+    <string name="jail_visible_off">Android decides</string>
+    <string name="jail_visible_off_detail">Turn on isolation to choose visible apps.</string>
+    <string name="jail_visible_extra">Additional apps selected · %1$d</string>
+    <string name="jail_visible_reset">Reset to global setting</string>
+    <string name="jail_visible_inherited">Follows global settings</string>
+    <string name="jail_visible_global">Apps using global settings can also see</string>
+    <string name="jail_visible_caller">%1$s can also see</string>
+    <string name="jail_visible_customize">Customize visible apps</string>
+    <string name="jail_visible_choose">Choose visible apps</string>
+    <string name="jail_visible_edit">Manage visible apps</string>
+    <string name="jail_visible_picker">Visible apps</string>
+    <string name="jail_visible_save">Save</string>
+    <string name="jail_visible_global_question">Which other apps can isolated apps see?</string>
+    <string name="jail_visible_question">Which other apps can %1$s see?</string>
+    <string name="jail_visible_global_hint">Apps with their own list keep it.</string>
+    <string name="jail_visible_pin">After you save, %1$s will use its own list.</string>
+    <string name="jail_visible_local_hint">Changes apply only to this app.</string>
+    <string name="jail_visible_search">Search by app name or package name</string>
+    <string name="jail_visible_all">All</string>
+    <string name="jail_visible_selected">Selected (%1$d)</string>
+    <string name="jail_visible_empty">No matching apps</string>
+    <string name="jail_visible_unavailable">Unavailable or hidden in this profile</string>
+    <string name="jail_visible_invalid">The list is invalid or too long. Remove some apps and try again.</string>
+    <string name="jail_visible_clear">With an empty list, each isolated app can see only itself and system apps.</string>
+    <string name="jail_visible_footer">Android still limits visibility. Jail remembers package names across reinstalls.</string>
+    <string name="jail_visible_discard">Discard changes?</string>
+    <string name="jail_visible_replace">Clear the current selection of visible apps?</string>
     <!-- Security: The app finds no nearby devices while this is on. -->
     <string name="jail_item_nearby_devices_on">None found</string>
     <!-- Security: Both Wi-Fi and Bluetooth discovery are affected. -->

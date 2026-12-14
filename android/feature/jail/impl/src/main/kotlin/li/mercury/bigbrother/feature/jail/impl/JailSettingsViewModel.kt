@@ -156,6 +156,16 @@ class JailSettingsViewModel @Inject constructor(
         )
     }
 
+    fun saveVisibleApps(mode: SandboxMode, onResult: (LoadFailure?) -> Unit) {
+        globalMutations.choose(
+            item = SandboxItem.INSTALLED_APPS,
+            mode = mode,
+            onError = onResult,
+            onSettled = ::refreshStatusAsync,
+            onApplied = { onResult(null) },
+        )
+    }
+
     fun setAutoIsolate(on: Boolean) {
         globalMutations.enqueue(onError = ::showError, onSettled = ::refreshStatusAsync) {
             sandboxRepository.setAutoIsolate(on)
