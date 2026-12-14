@@ -18,7 +18,7 @@ use super::*;
 use crate::{
     sandbox::{
         Effect, identity,
-        tests::{Fixture, Recorder},
+        tests::{Fixture, Recorder, reject_global_commit},
     },
     test_sync::{Rc, RefCell},
 };
@@ -454,18 +454,6 @@ fn sandbox_with_foreground_location(f: &mut Fixture) -> Sandbox {
     sandbox
 }
 
-fn reject_global_commit(f: &Fixture) -> rusqlite::Connection {
-    let fault =
-        rusqlite::Connection::open(crate::store::sandbox_path(&f.dir.join("bb.db"))).unwrap();
-    fault
-        .execute_batch(
-            "CREATE TRIGGER fail_global BEFORE INSERT ON sandbox_global
-         BEGIN SELECT RAISE(ABORT, 'injected global commit failure'); END;",
-        )
-        .unwrap();
-    fault
-}
-
 fn assert_foreground_location_unchanged(writer: &SandboxStore, before: &[Entry]) {
     assert_eq!(writer.sandbox_global().unwrap(), "location=foreground");
     assert_eq!(writer.sandbox_entries().unwrap(), before);
@@ -625,26 +613,112 @@ fn changing_visible_apps_updates_only_followers_and_rolls_back_the_list() {
 }
 
 #[test]
-fn contacts_are_selected_only_for_an_individual_installation() {
-    let mut f = Fixture::new("select-contacts");
-    let mut sandbox = f.sandbox_with(vec![]);
+fn contact_defaults_follow_global_changes_until_overridden_even_by_an_equal_list() {
+    let mut f = Fixture::new("contacts-inherit");
+    let mut sandbox = f.sandbox();
+    let first = Mode::parse("selected:1.0123456789abcdef0123456789abcdef").unwrap();
+    let second = Mode::parse("selected:").unwrap();
+    let contacts = |mode| BTreeMap::from([(Item::Contacts, mode)]);
+    let change = |mode| BTreeMap::from([(Item::Contacts, mode)]);
+    sandbox
+        .set_global(&f.writer, &mut f.packages, &contacts(first.clone()))
+        .unwrap();
     sandbox
         .enable(&f.writer, &mut f.packages, "com.app", 0, 1000)
         .unwrap();
-    let mode = Mode::parse("selected:").unwrap();
-    let global = BTreeMap::from([(Item::Contacts, mode.clone())]);
-    assert!(
-        sandbox
-            .set_global(&f.writer, &mut f.packages, &global)
-            .is_err()
-    );
-    let change = BTreeMap::from([(Item::Contacts, Some(mode.clone()))]);
-    let configured = sandbox
-        .configure(&f.writer, &mut f.packages, "com.app", 0, &change)
+    let app = f.writer.sandbox_entry(10100).unwrap().unwrap();
+    assert_eq!(sandbox.items(&app).mode(Item::Contacts), first);
+    assert_eq!(Settings::parse(&app.settings).get(Item::Contacts), None);
+    sandbox
+        .configure(
+            &f.writer,
+            &mut f.packages,
+            "com.app",
+            0,
+            &change(Some(first.clone())),
+        )
         .unwrap();
-    assert_eq!(configured.items.mode(Item::Contacts), mode);
-    let saved = f.writer.sandbox_entry(configured.uid).unwrap().unwrap();
-    assert_eq!(Settings::parse(&saved.settings).mode(Item::Contacts), mode);
+    sandbox
+        .set_global(&f.writer, &mut f.packages, &contacts(second.clone()))
+        .unwrap();
+
+    let mut sandbox = f.sandbox();
+    let app = f.writer.sandbox_entry(10100).unwrap().unwrap();
+    assert_eq!(sandbox.items(&app).mode(Item::Contacts), first);
+    assert_eq!(Settings::parse(&app.settings).mode(Item::Contacts), first);
+    assert_eq!(sandbox.global_items().items.mode(Item::Contacts), second);
+    let reset = sandbox
+        .configure(&f.writer, &mut f.packages, "com.app", 0, &change(None))
+        .unwrap();
+    assert_eq!(reset.items.mode(Item::Contacts), second);
+    assert_eq!(reset.settings.get(Item::Contacts), None);
+    sandbox
+        .set_global(&f.writer, &mut f.packages, &contacts(Mode::On))
+        .unwrap();
+    assert_eq!(
+        sandbox
+            .items(&f.writer.sandbox_entry(10100).unwrap().unwrap())
+            .mode(Item::Contacts),
+        Mode::On
+    );
+    assert_eq!(f.writer.sandbox_entry(10100).unwrap().unwrap().settings, "");
+}
+
+fn add_disabled_contacts_apps(f: &mut Fixture, mode: &str, count: u32) {
+    let mut saved = f.writer.sandbox_entry(10100).unwrap().unwrap();
+    saved.enabled = false;
+    saved.settings = mode.into();
+    let path = f.dir.join("packages.list");
+    let mut packages = std::fs::read_to_string(&path).unwrap();
+    for uid in 11000..11000 + count {
+        saved.uid = uid;
+        saved.package = format!("com.example.a{uid}");
+        packages.push_str(&format!("{} {uid} 0 /d x\n", saved.package));
+        f.writer.put_sandbox(&saved).unwrap();
+    }
+    std::fs::write(path, packages).unwrap();
+    assert!(f.packages.refresh());
+}
+
+#[test]
+fn shared_and_secondary_user_followers_do_not_consume_contact_slots() {
+    let mut f = Fixture::new("contacts-unsupported");
+    let mut sandbox = f.sandbox();
+    for (name, user) in [("com.app", 0), ("com.shared.one", 0), ("com.app", 10)] {
+        sandbox
+            .enable(&f.writer, &mut f.packages, name, user, 1000)
+            .unwrap();
+    }
+    add_disabled_contacts_apps(&mut f, "", 127);
+    let global = BTreeMap::from([(Item::Contacts, Mode::parse("selected:").unwrap())]);
+    sandbox
+        .set_global(&f.writer, &mut f.packages, &global)
+        .unwrap();
+    let explicit = BTreeMap::from([(Item::Contacts, Mode::parse("selected:"))]);
+    for (name, user) in [("com.shared.one", 0), ("com.app", 10)] {
+        assert!(
+            sandbox
+                .configure(&f.writer, &mut f.packages, name, user, &explicit)
+                .is_err()
+        );
+    }
+}
+
+#[test]
+fn an_oversized_global_contact_selection_leaves_existing_rules_alone() {
+    let mut f = Fixture::new("contacts-inherited-capacity");
+    let mut sandbox = f.sandbox();
+    sandbox
+        .enable(&f.writer, &mut f.packages, "com.app", 0, 1000)
+        .unwrap();
+    add_disabled_contacts_apps(&mut f, "", 128);
+    let global = BTreeMap::from([(Item::Contacts, Mode::parse("selected:").unwrap())]);
+    let error = sandbox
+        .set_global(&f.writer, &mut f.packages, &global)
+        .unwrap_err();
+    assert!(error.to_string().contains("too many apps"));
+    assert_eq!(sandbox.global_items().items.mode(Item::Contacts), Mode::On);
+    assert_eq!(f.writer.sandbox_global().unwrap(), "");
 }
 
 #[test]
@@ -654,14 +728,7 @@ fn selecting_one_app_too_many_preserves_the_existing_settings() {
     sandbox
         .enable(&f.writer, &mut f.packages, "com.app", 0, 1000)
         .unwrap();
-    let mut saved = f.writer.sandbox_entry(10100).unwrap().unwrap();
-    saved.enabled = false;
-    saved.settings = "contacts=selected:".into();
-    for uid in 11000..11128 {
-        saved.uid = uid;
-        saved.package = format!("com.example.a{uid}");
-        f.writer.put_sandbox(&saved).unwrap();
-    }
+    add_disabled_contacts_apps(&mut f, "contacts=selected:", 128);
     let changes = BTreeMap::from([(Item::Contacts, Mode::parse("selected:"))]);
     assert!(
         sandbox

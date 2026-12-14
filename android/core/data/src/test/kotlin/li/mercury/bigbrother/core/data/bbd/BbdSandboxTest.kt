@@ -35,6 +35,18 @@ import kotlin.test.assertNull
 @RunWith(RobolectricTestRunner::class)
 class BbdSandboxTest {
     @Test
+    fun givenGlobalContactSelection_whenWrittenAndRead_thenTheListStaysOutOfLabels() = runTest {
+        val id = "selected:1." + "a".repeat(32)
+        val shell = TestBbdRootShell("""{"items":{"contacts":"$id"},"auto":false}""")
+        val source = RootShellBbdDataSource(shell, Dispatchers.Unconfined)
+        val update = mapOf(SandboxItem.CONTACTS to requireNotNull(SandboxMode.SelectedContacts.parse(id)))
+        assertEquals(update, source.setSandboxGlobal(update)?.items)
+        assertEquals(update, source.getSandboxGlobal().items)
+        assertContains(shell.lines.first(), "global contacts='$id'")
+        assertEquals(listOf("bbd sandbox global", "bbd sandbox global"), shell.labels)
+    }
+
+    @Test
     fun givenSelectedContactRows_whenSettingAndReading_thenTheModeAndUnknownStatusRoundTrip() = runTest {
         val id = "selected:1." + "a".repeat(32)
         val list = JSONObject(bbdFixture("sandbox-apps"))

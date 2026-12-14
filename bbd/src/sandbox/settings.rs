@@ -26,7 +26,7 @@ use crate::{
 use super::{
     DISABLE_ALL_WAIT, Entry, Sandbox,
     answers::{Configured, GlobalItems},
-    effect::Change,
+    effect::{Change, GlobalUpdate},
     items::Settings,
     items_of,
 };
@@ -73,10 +73,9 @@ impl Sandbox {
         for (item, mode) in changes {
             if matches!(mode, Some(Mode::SelectedContacts(_))) {
                 anyhow::ensure!(
-                    user == 0 && current.len() == 1,
+                    super::contacts::eligible(uid, current),
                     "selecting contacts requires one app on the primary user"
                 );
-                super::contacts::require_capacity(writer, uid)?;
             }
             if *mode == Some(Mode::Ask) {
                 anyhow::ensure!(
@@ -93,6 +92,13 @@ impl Sandbox {
         let previous = entry.clone();
         entry.settings = own.to_text();
         let after = self.items(&entry);
+        if changes.contains_key(&Item::Contacts)
+            && matches!(after.mode(Item::Contacts), Mode::SelectedContacts(_))
+            && !matches!(before.mode(Item::Contacts), Mode::SelectedContacts(_))
+            && super::contacts::eligible(uid, current)
+        {
+            super::contacts::require_capacity(writer, packages, &self.global_read(), Some(uid))?;
+        }
         if !entry.enabled || before == after {
             writer.put_sandbox(&entry)?;
             if entry.enabled {
@@ -134,15 +140,16 @@ impl Sandbox {
         let old = self.global_read().clone();
         let mut new = old.clone();
         for (item, mode) in changes {
-            anyhow::ensure!(
-                !matches!(mode, Mode::SelectedContacts(_)),
-                "selecting contacts is per app only"
-            );
             anyhow::ensure!(*mode != Mode::Ask, "asking is per app only");
             new.set(*item, Some(mode.clone()))?;
         }
         if new == old {
             return Ok(self.global_items());
+        }
+        if matches!(new.mode(Item::Contacts), Mode::SelectedContacts(_))
+            && !matches!(old.mode(Item::Contacts), Mode::SelectedContacts(_))
+        {
+            super::contacts::require_capacity(writer, packages, &new, None)?;
         }
         let modes: Vec<_> = new
             .iter()
@@ -157,9 +164,7 @@ impl Sandbox {
         *write(&self.global) = new.clone();
 
         let mut changed = Vec::new();
-        for effect in &mut self.effects {
-            effect.begin_updates();
-        }
+        self.begin_global_updates(packages, &old, &new);
         let result = self
             .update_global_entries(writer, packages, uids, &old, &new, &mut changed)
             .and_then(|()| self.publish_global_updates())
@@ -168,7 +173,7 @@ impl Sandbox {
                 writer.commit_sandbox(&entries, Some(&pairs))
             });
         if let Err(error) = result {
-            self.reverse_global_updates(old, changed);
+            self.reverse_global_updates(packages, &new, old, changed);
             return Err(error.context("the global settings are as they were"));
         }
         for effect in &mut self.effects {
@@ -182,6 +187,18 @@ impl Sandbox {
         Ok(self.global_items())
     }
 
+    fn begin_global_updates(&mut self, packages: &Packages, before: &Settings, after: &Settings) {
+        let change = GlobalUpdate {
+            entries: &self.snapshot(),
+            packages,
+            before,
+            after,
+        };
+        for effect in &mut self.effects {
+            effect.begin_updates(&change);
+        }
+    }
+
     fn publish_global_updates(&mut self) -> anyhow::Result<()> {
         for effect in &mut self.effects {
             effect.publish_updates().with_context(|| effect.name())?;
@@ -189,13 +206,19 @@ impl Sandbox {
         Ok(())
     }
 
-    fn reverse_global_updates(&mut self, old: Settings, changed: Vec<AppliedUpdate>) {
-        *write(&self.global) = old;
+    fn reverse_global_updates(
+        &mut self,
+        packages: &Packages,
+        new: &Settings,
+        old: Settings,
+        changed: Vec<AppliedUpdate>,
+    ) {
+        *write(&self.global) = old.clone();
         for effect in &mut self.effects {
             // Discard entries staged by an app whose update failed partway.
             effect.end_updates();
-            effect.begin_updates();
         }
+        self.begin_global_updates(packages, new, &old);
         for AppliedUpdate {
             mut entry,
             sharing,

@@ -234,12 +234,13 @@ class JailAppViewModel @AssistedInject constructor(
 
     /**
      * Sets [item] to [mode], or with null to follow the global settings.
-     * Saving a visibility list makes it independent of future global changes,
+     * Saving a contact or app list makes it independent of later global changes,
      * even when the lists match. Other items follow the global setting when
      * the chosen mode matches it.
      */
     fun choose(item: SandboxItem, mode: SandboxMode?) {
-        change(mapOf(item to mode?.takeIf { item == SandboxItem.INSTALLED_APPS || it != uiState.value.globalMode(item) }))
+        val pinned = item == SandboxItem.INSTALLED_APPS || mode is SandboxMode.SelectedContacts
+        change(mapOf(item to mode?.takeIf { pinned || it != uiState.value.globalMode(item) }))
     }
 
     /**

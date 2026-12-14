@@ -16,6 +16,14 @@ use std::collections::{BTreeSet, HashMap};
 
 use super::{Entry, Status, items::Settings};
 
+/// Both directions of a batch use the same installation and package snapshot.
+pub struct GlobalUpdate<'a> {
+    pub entries: &'a super::Snapshot,
+    pub packages: &'a crate::packages::Packages,
+    pub before: &'a Settings,
+    pub after: &'a Settings,
+}
+
 /// One thing the sandbox does to an app (say, the storage it sees, or the
 /// app ops it is refused).
 ///
@@ -86,7 +94,7 @@ pub trait Effect: Send {
     ) -> anyhow::Result<()>;
 
     /// Allow effects with shared state to collect updates for a global change.
-    fn begin_updates(&mut self) {}
+    fn begin_updates(&mut self, _change: &GlobalUpdate) {}
 
     /// Publish the collected updates before the global change is committed.
     fn publish_updates(&mut self) -> anyhow::Result<()> {

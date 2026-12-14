@@ -150,6 +150,26 @@ class JailAppViewModelTest {
     }
 
     @Test
+    fun givenMatchingContactSelection_whenGlobalSelectionChanges_thenOnlyFollowersSeeIt() = runTest {
+        val item = SandboxItem.CONTACTS
+        val own = SandboxMode.SelectedContacts(emptySet())
+        val wider = requireNotNull(SandboxMode.SelectedContacts.parse("selected:1." + "a".repeat(32)))
+        sandboxRepository.setGlobal(mapOf(item to own))
+        val viewModel = viewModel()
+        viewModel.choose(item, own)
+        sandboxRepository.setGlobal(mapOf(item to wider))
+        assertEquals(own, viewModel.app().modeOf(item))
+        assertEquals(wider, viewModel.uiState.value.resetTo(item))
+        viewModel.choose(item, null)
+        assertEquals(wider, viewModel.app().modeOf(item))
+        viewModel.setOn(item, false)
+        viewModel.setOn(item, true)
+        assertEquals(wider, viewModel.app().modeOf(item))
+        assertFalse(viewModel.uiState.value.isCustom(item))
+        assertEquals(4, sandboxRepository.setItemsCalls.size)
+    }
+
+    @Test
     fun givenSameSelectionAsGlobal_whenGlobalListWidens_thenExplicitSelectionStaysPinnedUntilReset() = runTest {
         val item = SandboxItem.INSTALLED_APPS
         val own = SandboxMode.Allow(setOf("com.example.one"))

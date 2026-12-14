@@ -161,7 +161,7 @@ impl Effect for Restart {
         Ok(())
     }
 
-    fn begin_updates(&mut self) {
+    fn begin_updates(&mut self, _change: &super::effect::GlobalUpdate) {
         self.updates = Some(Vec::new());
     }
 

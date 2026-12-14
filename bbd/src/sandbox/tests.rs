@@ -62,6 +62,18 @@ impl Fixture {
     }
 }
 
+pub(super) fn reject_global_commit(f: &Fixture) -> rusqlite::Connection {
+    let fault =
+        rusqlite::Connection::open(crate::store::sandbox_path(&f.dir.join("bb.db"))).unwrap();
+    fault
+        .execute_batch(
+            "CREATE TRIGGER fail_global BEFORE INSERT ON sandbox_global
+         BEGIN SELECT RAISE(ABORT, 'injected global commit failure'); END;",
+        )
+        .unwrap();
+    fault
+}
+
 impl Drop for Fixture {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.dir);

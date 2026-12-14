@@ -150,19 +150,35 @@ $bbd sandbox set com.example.app network=on      # no network
 ### Selected contacts
 
 The ordinary `contacts=on` restriction still uses Android app ops. Setting
-`contacts=off` leaves contacts to Android. The per-app `contacts=selected:`
-mode starts with an empty, read-only view. It requires the LSPosed hook in
+`contacts=off` leaves contacts to Android. The `contacts=selected:` mode
+starts with an empty, read-only view. It requires the LSPosed hook in
 the system contacts provider. It does not grant a permission or override an
 Android denial. Only apps with a UID of their own on the primary user can
 use this mode. The selection currently has no picker in the app.
+
+Set the selection once with `bbd sandbox global` to share it with isolated
+apps that follow the contacts setting, including apps added later. Saving a
+selection for one app replaces the entire list for that app. It stays
+independent even if the two lists are identical when saved. Resetting that
+app to `contacts=global` removes its override. Neither preset shares contacts.
+Choosing either preset replaces the global list with the ordinary empty list
+and keeps individual overrides.
+
+```sh
+$bbd sandbox global "contacts=selected:$name+$phone"
+$bbd sandbox set com.example.app "contacts=selected:$phone"
+$bbd sandbox set com.example.app contacts=global
+```
 
 Each selected field is a ContactsContract.Data row. Add the row references
 after `selected:`, separated by `+`. `ContactGrant.forRow` produces a
 reference from the row ID, raw contact ID, contact ID, data version, MIME
 type and value. The saved reference contains the row ID and the first 128 bits
 of a SHA-256 digest. Treat these references as private. A change to any of
-those fields invalidates the reference. Selection is limited to 48 rows per
-app and 128 configured apps, including apps temporarily outside Jail.
+those fields invalidates the reference. Each list can contain up to 48
+rows. Up to 128 primary-user installations can use selections. Saving a
+global selection counts followers and individual selections, including
+apps temporarily outside Jail.
 
 Select names, phone numbers and email addresses individually. Without a
 matching name the view uses an approved detail for display. The hook

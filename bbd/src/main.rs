@@ -322,7 +322,8 @@ enum SandboxCommand {
         #[arg(long, default_value_t = 0)]
         user: u32,
     },
-    /// The global settings; with ITEM=MODE arguments, change them.
+    /// Read the global settings or set ITEM=MODE defaults, including
+    /// contacts=selected:ROW.DIGEST+ROW.DIGEST for apps without an override.
     Global {
         #[arg(value_parser = parse_global_setting)]
         settings: Vec<(Item, Mode)>,

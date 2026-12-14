@@ -82,7 +82,7 @@ pub enum Mode {
     /// Installed apps only. The exceptions are part of the mode so an override
     /// never inherits, or accidentally merges with, another list.
     Allow(VisibleApps),
-    /// A private list of pinned contacts data rows, for this installation only.
+    /// Pinned contact fields shared by followers or selected for one installation.
     SelectedContacts(ContactSelection),
 }
 

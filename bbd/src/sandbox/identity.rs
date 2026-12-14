@@ -382,7 +382,7 @@ impl Effect for Identity {
         self.write(entry.uid, listed(entry, after))
     }
 
-    fn begin_updates(&mut self) {
+    fn begin_updates(&mut self, _change: &super::effect::GlobalUpdate) {
         self.updates = Some(BTreeMap::new());
     }
 
