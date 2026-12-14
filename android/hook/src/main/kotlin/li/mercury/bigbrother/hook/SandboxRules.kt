@@ -41,7 +41,7 @@ internal data class ClipboardPolicy(val uid: Int, val owner: SandboxOwner?, val 
 /**
  * What the hook answers differently for a sandboxed uid: its own
  * [androidId], if [ownAndroidId]; no installed app but itself and the
- * system's, if [hidesApps]; if [isolatesStorage], no file grant but those
+ * system's and [visiblePackages], if [hidesApps]; if [isolatesStorage], no file grant but those
  * of the moment ([strengthOfTheMoment]); and that it does not hold the
  * [withheldPermissions], which the daemon names for its items.
  */
@@ -49,6 +49,7 @@ internal data class SandboxedUid(
     val androidId: String,
     val ownAndroidId: Boolean = true,
     val hidesApps: Boolean = true,
+    val visiblePackages: Set<String> = emptySet(),
     val isolatesStorage: Boolean = false,
     val clipboard: ClipboardPolicy? = null,
     val withheldPermissions: Set<String> = emptySet(),
@@ -60,7 +61,8 @@ internal data class SandboxedUid(
  * separated by white space, the id being 16 hexadecimal digits; a line
  * `items <uid> <item>[,<item>]` naming the hook's items that are on for the
  * uid (`device_ids`, `installed_apps`, `storage`, `clipboard`), `none` if there are
- * none; and a line `withhold <uid> <permission>[,<permission>]` naming the
+ * none. A `visible <uid> <package>[+<package>]` line lists the exceptions
+ * for installed apps. A line `withhold <uid> <permission>[,<permission>]` names the
  * permissions the uid is answered it does not hold, and [PROJECT_MEDIA_OP]
  * if it is answered it may not capture the screen without asking, `none`
  * if there are none. A uid without an `items` line has `device_ids` and
@@ -80,6 +82,9 @@ internal fun parseSandboxList(text: String): Map<Int, SandboxedUid> {
     val keys = mutableMapOf<Int, ClipboardKey>()
     val items = mutableMapOf<Int, Set<String>>()
     val withheld = mutableMapOf<Int, Set<String>>()
+    val visible = mutableMapOf<Int, Set<String>>()
+    // The same global selection can apply to hundreds of callers.
+    val selections = mutableMapOf<String, Set<String>>()
     for (line in text.lineSequence()) {
         val fields = line.trim().split(WHITE_SPACE)
         if (fields.size == 3 && fields[0] == "ask") {
@@ -88,6 +93,11 @@ internal fun parseSandboxList(text: String): Map<Int, SandboxedUid> {
         }
         if (fields.size == 5 && fields[0] == "owner") {
             fields[1].toIntOrNull()?.let { owners[it] = SandboxOwner.parse(fields) }
+            continue
+        }
+        if (fields.size == 3 && fields[0] == "visible") {
+            val uid = fields[1].toIntOrNull() ?: continue
+            visible[uid] = selections.getOrPut(fields[2]) { fields[2].split('+').toHashSet() }
             continue
         }
         val named = when {
@@ -112,6 +122,7 @@ internal fun parseSandboxList(text: String): Map<Int, SandboxedUid> {
             androidId,
             ownAndroidId = ownAndroidId,
             hidesApps = INSTALLED_APPS in named,
+            visiblePackages = if (INSTALLED_APPS in named) visible[uid].orEmpty() else emptySet(),
             isolatesStorage = STORAGE in named,
             clipboard = if ("clipboard" in named) ClipboardPolicy(uid, owners[uid], keys[uid]) else null,
             withheldPermissions = withheld[uid]?.minus(NONE)
@@ -213,14 +224,21 @@ internal fun androidIdQuery(pathSegments: List<String>): AndroidIdQuery? = when 
 
 /**
  * Whether a sandboxed app calling as [callingUid] must not see the package
- * with app id [targetAppId]. The apps the user installed, other than itself,
- * are hidden. What came with the system stays visible, whatever its app id:
+ * with app id [targetAppId]. For other user apps, only [visiblePackages]
+ * pass through to Android. System packages stay visible regardless of app id:
  * the WebView, the media and contacts providers, the file picker and Google
  * Play services are packages of the system image with app ids of their own,
  * and the same check decides whether an app may reach them at all. Packages
  * sharing the caller's uid stay visible too.
  */
-internal fun hideFromSandboxed(callingUid: Int, targetAppId: Int, targetIsSystem: Boolean): Boolean = !targetIsSystem && targetAppId >= FIRST_APPLICATION_UID && targetAppId != callingUid % PER_USER_RANGE
+internal inline fun hideFromSandboxed(
+    callingUid: Int,
+    targetAppId: Int,
+    targetIsSystem: Boolean,
+    visiblePackages: Set<String>,
+    packageName: () -> String?,
+): Boolean = !targetIsSystem && targetAppId >= FIRST_APPLICATION_UID && targetAppId != callingUid % PER_USER_RANGE &&
+    (visiblePackages.isEmpty() || packageName() !in visiblePackages)
 
 /**
  * The permission Google Play services checks before it gives an app that
@@ -340,6 +358,7 @@ internal fun isIdProvider(name: String): Boolean = name.substringAfterLast('@') 
 internal fun sandboxStatusText(
     androidId: HookState,
     appList: HookState,
+    visibleApps: HookState,
     uriGrants: HookState,
     clipboard: HookState,
     adId: HookState,
@@ -360,6 +379,7 @@ internal fun sandboxStatusText(
     }
     part("android_id", androidId)
     part("app_list", appList)
+    part("visible_apps", visibleApps)
     part("uri_grants", uriGrants)
     part("clipboard", clipboard)
     part("ad_id", adId)

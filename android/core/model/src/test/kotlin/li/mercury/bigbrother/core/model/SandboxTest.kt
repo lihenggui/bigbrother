@@ -61,10 +61,37 @@ class SandboxTest {
 
     @Test
     fun givenModeNamesFromTheDaemon_whenParsed_thenEachModeAndNothingElse() {
-        SandboxMode.entries.forEach { assertEquals(it, SandboxMode.fromId(it.id)) }
+        SandboxItem.entries.flatMap { it.modes }.distinct().forEach { assertEquals(it, SandboxMode.fromId(it.id)) }
         assertEquals(FOREGROUND, SandboxMode.fromId("foreground"))
         assertEquals(SELECTED_PHOTOS, SandboxMode.fromId("selected_photos"))
         assertNull(SandboxMode.fromId("deny"))
+    }
+
+    @Test
+    fun givenVisibleApps_whenParsed_thenNamesAreExactAndOrderDoesNotMatter() {
+        val mode = SandboxMode.fromId("allow:com.example.two+com.example.one+com.example.one")
+        assertEquals(SandboxMode.Allow(setOf("com.example.one", "com.example.two")), mode)
+        assertEquals("allow:com.example.one+com.example.two", mode?.id)
+        assertTrue(mode!!.isOn)
+        for (bad in listOf("", "a.b+", "a.b+*", "a.b,camera=off", "a.b\n", "a.'b", "a..b", "a.0", "a." + "x".repeat(254))) {
+            assertNull(SandboxMode.fromId("allow:$bad"))
+        }
+    }
+
+    @Test
+    fun givenMutablePackages_whenSelectionChanges_thenSavedModeKeepsItsOriginalNames() {
+        val names = mutableSetOf("com.example.one", "com.example.two")
+        val saved = SandboxMode.Allow(names)
+        names.clear()
+        assertEquals(setOf("com.example.one", "com.example.two"), saved.packages)
+        assertEquals(saved, SandboxMode.fromId(saved.id))
+    }
+
+    @Test
+    fun givenDuplicatePackages_whenParsed_thenSizeLimitAppliesBeforeDeduplication() {
+        val atLimit = "allow:" + "a.b+".repeat(4095) + "a.bc"
+        assertEquals(SandboxMode.Allow(setOf("a.b", "a.bc")), SandboxMode.fromId(atLimit))
+        assertNull(SandboxMode.fromId(atLimit + "d"))
     }
 
     @Test

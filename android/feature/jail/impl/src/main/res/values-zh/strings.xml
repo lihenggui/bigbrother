@@ -157,6 +157,9 @@
     <string name="jail_item_device_ids_on_detail">每个应用使用固定的虚拟 Android ID；广告 ID、电话号码和设备状态不可读取。</string>
     <string name="jail_item_installed_apps_on">仅系统应用</string>
     <string name="jail_item_installed_apps_on_detail">已安装应用列表仅包含系统应用及其自身；使用情况不可读取。</string>
+    <string name="jail_visible_count">系统应用和 %1$d 个指定应用</string>
+    <string name="jail_visible_unavailable_hook">白名单未生效，仍仅保留系统应用和应用自身。</string>
+    <string name="jail_visible_detail">列表还包含 Android 原本允许查看的白名单应用。仍禁止读取使用情况。</string>
     <string name="jail_item_nearby_devices_on">无设备</string>
     <string name="jail_item_nearby_devices_on_detail">蓝牙和 Wi‑Fi 扫描结果为空。</string>
     <string name="jail_item_notification_content_on">无法读取</string>

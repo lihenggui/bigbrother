@@ -173,6 +173,9 @@
     <string name="jail_item_device_ids_on_detail">La aplicación recibe un Android ID virtual propio y fijo. No puede leer el ID de publicidad, el número de teléfono ni el estado del teléfono.</string>
     <string name="jail_item_installed_apps_on">Solo aplicaciones del sistema</string>
     <string name="jail_item_installed_apps_on_detail">En la lista de aplicaciones instaladas solo aparecen las del sistema y la propia aplicación. No se pueden leer las estadísticas de uso.</string>
+    <string name="jail_visible_count">Aplicaciones del sistema + %1$d seleccionadas</string>
+    <string name="jail_visible_unavailable_hook">Las excepciones no están activas. Solo se ven las aplicaciones del sistema y la propia aplicación.</string>
+    <string name="jail_visible_detail">La lista también incluye las aplicaciones seleccionadas que Android permite ver. Las estadísticas de uso siguen bloqueadas.</string>
     <string name="jail_item_nearby_devices_on">No se encontró ninguno</string>
     <string name="jail_item_nearby_devices_on_detail">Los escaneos de Bluetooth y Wi-Fi no devuelven nada.</string>
     <string name="jail_item_notification_content_on">Sin acceso</string>

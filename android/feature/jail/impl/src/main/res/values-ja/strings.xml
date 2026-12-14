@@ -153,6 +153,9 @@
     <string name="jail_item_device_ids_on_detail">アプリ専用の固定された仮想Android IDが割り当てられます。広告ID、電話番号、電話の状態を読み取ることはできません。</string>
     <string name="jail_item_installed_apps_on">システムアプリのみ</string>
     <string name="jail_item_installed_apps_on_detail">インストール済みアプリの一覧には、システムアプリとそのアプリ自身だけが表示されます。使用状況の統計は読み取れません。</string>
+    <string name="jail_visible_count">システムアプリと選択した %1$d 件</string>
+    <string name="jail_visible_unavailable_hook">例外は無効です。システムアプリとそのアプリ自身だけが表示されます。</string>
+    <string name="jail_visible_detail">選択したアプリのうち、Android が表示を許可しているものも一覧に含まれます。使用状況の統計は引き続き読み取れません。</string>
     <string name="jail_item_nearby_devices_on">デバイスなし</string>
     <string name="jail_item_nearby_devices_on_detail">BluetoothとWi-Fiのスキャン結果は空になります。</string>
     <string name="jail_item_notification_content_on">アクセス不可</string>

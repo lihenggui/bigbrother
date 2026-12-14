@@ -348,7 +348,9 @@ impl Effect for CameraWitness {
         let global = crate::sync::read(&self.global);
         let visible = items_of(&snapshot[&entry.uid], &global).mode(Item::Camera);
         let requested = after.mode(Item::Camera);
-        self.seen.borrow_mut().push((entry.uid, visible, requested));
+        self.seen
+            .borrow_mut()
+            .push((entry.uid, visible, requested.clone()));
         entry.saved_ops = match requested {
             Mode::On => "android:camera=1".into(),
             _ => String::new(),
@@ -545,4 +547,79 @@ fn a_failed_global_commit_preserves_every_installs_undo_for_restart() {
             .count(),
         2
     );
+}
+
+#[test]
+fn changing_visible_apps_updates_only_followers_and_rolls_back_the_list() {
+    use std::sync::atomic::Ordering::Relaxed;
+    let mut f = Fixture::new("sandbox-visible-apps");
+    let mut sandbox = f.sandbox();
+    let identity = identity::Identity::new(&sandbox.snapshot(), &sandbox.global());
+    let writes = identity.writes();
+    sandbox.add_effect(Box::new(identity.at(&f.dir)));
+    for package in ["com.app", "com.shared.one"] {
+        sandbox
+            .enable(&f.writer, &mut f.packages, package, 0, 1000)
+            .unwrap();
+    }
+    let global = |name| BTreeMap::from([(Item::InstalledApps, Mode::parse(name).unwrap())]);
+    let app = |mode| BTreeMap::from([(Item::InstalledApps, mode)]);
+    let visible = || {
+        std::fs::read_to_string(f.dir.join("list"))
+            .unwrap()
+            .lines()
+            .filter(|line| line.starts_with("visible "))
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
+    let n = writes.load(Relaxed);
+    sandbox
+        .set_global(&f.writer, &mut f.packages, &global("allow:com.example.a"))
+        .unwrap();
+    assert_eq!(writes.load(Relaxed), n + 1);
+    assert_eq!(
+        visible(),
+        ["visible 10100 com.example.a", "visible 10200 com.example.a"]
+    );
+    sandbox
+        .configure(
+            &f.writer,
+            &mut f.packages,
+            "com.app",
+            0,
+            &app(Mode::parse("allow:com.example.b")),
+        )
+        .unwrap();
+    sandbox
+        .set_global(&f.writer, &mut f.packages, &global("allow:com.example.c"))
+        .unwrap();
+    assert_eq!(
+        visible(),
+        ["visible 10100 com.example.b", "visible 10200 com.example.c"]
+    );
+    assert_eq!(
+        f.writer.sandbox_global().unwrap(),
+        "installed_apps=allow:com.example.c"
+    );
+    assert_eq!(writes.load(Relaxed), n + 3);
+    sandbox
+        .set_global(&f.writer, &mut f.packages, &global("allow:com.example.c"))
+        .unwrap();
+    assert_eq!(writes.load(Relaxed), n + 3);
+    sandbox
+        .configure(&f.writer, &mut f.packages, "com.app", 0, &app(None))
+        .unwrap();
+    let previous = visible();
+    assert_eq!(
+        previous,
+        ["visible 10100 com.example.c", "visible 10200 com.example.c"]
+    );
+    let _fault = reject_global_commit(&f);
+    assert!(
+        sandbox
+            .set_global(&f.writer, &mut f.packages, &global("on"))
+            .is_err()
+    );
+    assert_eq!(writes.load(Relaxed), n + 6);
+    assert_eq!(visible(), previous);
 }

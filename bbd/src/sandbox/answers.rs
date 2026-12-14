@@ -242,6 +242,8 @@ pub struct HookStatus {
 pub struct HookHealth {
     pub android_id_hook: HookState,
     pub app_list_hook: HookState,
+    #[serde(default)]
+    pub visible_apps_hook: HookState,
     pub uri_grants_hook: HookState,
     #[serde(default)]
     pub clipboard_hook: HookState,

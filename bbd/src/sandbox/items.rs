@@ -35,7 +35,7 @@ use crate::sandbox_item::{Item, Mode};
 /// permissions it withholds ([`Item::withheld`]), in the order the sandbox
 /// list names them: the device identifiers (the app's own ANDROID_ID, and
 /// none of the services and providers that give identifiers), the
-/// installed apps (none but itself and the system's) and storage (no file
+/// installed apps (system, self and explicit exceptions) and storage (no file
 /// grant but those of the moment).
 pub const HOOKED: [Item; 4] = [
     Item::DeviceIds,
@@ -181,17 +181,14 @@ impl Item {
         Item::ALL.into_iter().find(|item| item.name() == name)
     }
 
-    /// Whether the item can be set to `mode`. Every item can be off or on;
-    /// only storage can keep user-selected photos readable; only location can
-    /// be made coarse; and only what Android itself grants while an app is in
-    /// use (location, the camera and the microphone) can be left to the app
-    /// in the foreground.
-    pub fn allows(self, mode: Mode) -> bool {
+    /// All items accept on and off. Each other mode applies only to its own items.
+    pub fn allows(self, mode: &Mode) -> bool {
         match mode {
             Mode::Off | Mode::On => true,
             Mode::Coarse => self == Item::Location,
             Mode::Foreground => matches!(self, Item::Location | Item::Camera | Item::Microphone),
             Mode::Ask => self == Item::Clipboard,
+            Mode::Allow(_) => self == Item::InstalledApps,
             Mode::SelectedPhotos => self == Item::Storage,
         }
     }
@@ -359,6 +356,7 @@ pub enum Part {
     AppOpsUnknown,
     AndroidIdHook,
     AppListHook,
+    VisibleAppsHook,
     UriGrantsHook,
     ClipboardHook,
     AdIdHook,
@@ -386,6 +384,7 @@ impl Part {
             Part::AppOpsUnknown => "app_ops_unknown",
             Part::AndroidIdHook => "android_id_hook",
             Part::AppListHook => "app_list_hook",
+            Part::VisibleAppsHook => "visible_apps_hook",
             Part::ClipboardHook => "clipboard_hook",
             Part::UriGrantsHook => "uri_grants_hook",
             Part::AdIdHook => "ad_id_hook",
@@ -410,6 +409,7 @@ pub struct InPlace {
     pub mounts: bool,
     pub android_id_hook: bool,
     pub app_list_hook: bool,
+    pub visible_apps_hook: bool,
     pub uri_grants_hook: bool,
     pub clipboard_hook: bool,
     pub ad_id_hook: bool,
@@ -499,14 +499,14 @@ impl Settings {
             };
             // Both global rows and per-app settings used a single switch through v0.6.3.
             if item.trim() == "clipboard_accounts" {
-                if let Some(mode @ (Mode::On | Mode::Off)) = parse_mode(mode.trim()) {
+                if let Some(mode @ (Mode::On | Mode::Off)) = Mode::parse(mode.trim()) {
                     for split in [Item::Accounts, Item::Clipboard] {
-                        settings.0.entry(split).or_insert(mode);
+                        settings.0.entry(split).or_insert_with(|| mode.clone());
                     }
                 }
                 continue;
             }
-            let (Some(item), Some(mode)) = (Item::from_name(item.trim()), parse_mode(mode.trim()))
+            let (Some(item), Some(mode)) = (Item::from_name(item.trim()), Mode::parse(mode.trim()))
             else {
                 continue;
             };
@@ -541,7 +541,7 @@ impl Settings {
     pub fn to_text(&self) -> String {
         self.0
             .iter()
-            .map(|(item, mode)| format!("{}={}", item.name(), mode_name(*mode)))
+            .map(|(item, mode)| format!("{}={mode}", item.name()))
             .chain(self.clipboard_key().map(|key| format!("ask_key={key}")))
             .collect::<Vec<_>>()
             .join(",")
@@ -553,10 +553,14 @@ impl Settings {
         match mode {
             Some(mode) => {
                 anyhow::ensure!(
-                    item.allows(mode),
+                    item.allows(&mode),
                     "{} cannot be {}",
                     item.name(),
-                    mode_name(mode)
+                    if matches!(mode, Mode::Allow(_)) {
+                        "allow".to_owned()
+                    } else {
+                        mode.to_string()
+                    }
                 );
                 self.0.insert(item, mode);
             }
@@ -572,7 +576,7 @@ impl Settings {
 
     /// The mode `item` has here, if it has one.
     pub fn get(&self, item: Item) -> Option<Mode> {
-        self.0.get(&item).copied()
+        self.0.get(&item).cloned()
     }
 
     /// What applies: these settings where they name an item, `global` where
@@ -681,7 +685,9 @@ impl Settings {
     /// The app ops `item` holds the app to in its mode here.
     fn op_targets_of(&self, item: Item) -> Vec<(&'static str, OpMode)> {
         match self.mode(item) {
-            Mode::On => item.ops().iter().map(|op| (*op, OpMode::Ignored)).collect(),
+            Mode::On | Mode::Allow(_) => {
+                item.ops().iter().map(|op| (*op, OpMode::Ignored)).collect()
+            }
             // Keep the same logical targets through a mode change so a
             // held switch is never captured as a new original. The helper
             // groups the targets by the framework's actual switch codes.
@@ -731,33 +737,9 @@ impl Settings {
             .collect()
     }
 
-    pub fn iter(&self) -> impl Iterator<Item = (Item, Mode)> + '_ {
-        self.0.iter().map(|(item, mode)| (*item, *mode))
+    pub fn iter(&self) -> impl Iterator<Item = (Item, &Mode)> {
+        self.0.iter().map(|(item, mode)| (*item, mode))
     }
-}
-
-pub fn mode_name(mode: Mode) -> &'static str {
-    match mode {
-        Mode::Off => "off",
-        Mode::On => "on",
-        Mode::Coarse => "coarse",
-        Mode::Foreground => "foreground",
-        Mode::SelectedPhotos => "selected_photos",
-        Mode::Ask => "ask",
-    }
-}
-
-pub fn parse_mode(name: &str) -> Option<Mode> {
-    [
-        Mode::Off,
-        Mode::On,
-        Mode::Coarse,
-        Mode::Foreground,
-        Mode::SelectedPhotos,
-        Mode::Ask,
-    ]
-    .into_iter()
-    .find(|mode| mode_name(*mode) == name)
 }
 
 #[cfg(test)]

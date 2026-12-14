@@ -153,6 +153,9 @@
     <string name="jail_item_device_ids_on_detail">應用程式會取得專用且固定的虛擬 Android ID，無法讀取廣告 ID、電話號碼或電話狀態。</string>
     <string name="jail_item_installed_apps_on">僅系統應用程式</string>
     <string name="jail_item_installed_apps_on_detail">已安裝的應用程式清單只會列出系統應用程式和該應用程式本身。無法讀取使用統計資料。</string>
+    <string name="jail_visible_count">系統應用程式和 %1$d 個指定的應用程式</string>
+    <string name="jail_visible_unavailable_hook">允許清單未生效。只有系統應用程式和該應用程式本身可見。</string>
+    <string name="jail_visible_detail">清單也會列出 Android 允許查看的指定應用程式。仍無法讀取使用統計資料。</string>
     <string name="jail_item_nearby_devices_on">無裝置</string>
     <string name="jail_item_nearby_devices_on_detail">藍牙和 Wi‑Fi 掃描結果為空。</string>
     <string name="jail_item_notification_content_on">無法讀取</string>

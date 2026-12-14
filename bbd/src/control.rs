@@ -53,9 +53,8 @@ pub const BULK_COMMAND_WAIT: Duration = Duration::from_secs(30);
 /// and for an answer to be taken.
 const REQUEST_WAIT: Duration = Duration::from_secs(2);
 
-/// The longest request line the daemon reads. Real ones are well under 200
-/// bytes.
-const MAX_REQUEST: usize = 4096;
+/// Leave room for the other items and the command envelope around a full list.
+const MAX_REQUEST: usize = crate::sandbox_item::VisibleApps::MAX_BYTES + 4096;
 
 fn socket_path(db: &Path) -> PathBuf {
     db.with_file_name("bbd.sock")

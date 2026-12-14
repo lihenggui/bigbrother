@@ -183,6 +183,9 @@
     <string name="jail_item_device_ids_on_detail">Приложение получает собственный постоянный виртуальный Android ID. Рекламный идентификатор, номер телефона и состояние телефона недоступны.</string>
     <string name="jail_item_installed_apps_on">Только системные приложения</string>
     <string name="jail_item_installed_apps_on_detail">В списке установленных приложений видны только системные приложения и само это приложение. Статистика использования недоступна.</string>
+    <string name="jail_visible_count">Системные приложения и ещё %1$d из списка</string>
+    <string name="jail_visible_unavailable_hook">Исключения не действуют. Видны только системные приложения и само приложение.</string>
+    <string name="jail_visible_detail">В списке также видны выбранные приложения, которые разрешает показывать Android. Статистика использования по-прежнему недоступна.</string>
     <string name="jail_item_nearby_devices_on">Ничего не найдено</string>
     <string name="jail_item_nearby_devices_on_detail">Сканирование Bluetooth и Wi-Fi ничего не возвращает.</string>
     <string name="jail_item_notification_content_on">Нет доступа</string>

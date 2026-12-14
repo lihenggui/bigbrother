@@ -72,6 +72,50 @@ class SandboxHookTest {
         assertTrue(original.isClosed)
     }
 
+    class TestTarget(val packageName: String, val broken: Boolean = false) {
+        val appId: Int get() = if (broken) error("target no longer available") else 10_150
+        val isSystem: Boolean get() = false
+    }
+
+    @Test
+    fun givenVisibleAppExceptions_whenIntercepting_thenAndroidStillDecidesAndReloadRevokesAccess() {
+        val file = temporary.newFile()
+        val list = SandboxList(file, { error("unreadable") }, { _, _ -> })
+        val entry = "10205 0000000000000001\n"
+        file.writeText(entry + "visible 10205 com.example.one\n")
+        list.reload()
+        val base = SandboxHook.Health {}
+        val access = requireNotNull(AppVisibilityTarget.resolve(TestTarget::class.java, SandboxHook.Health {}))
+        val hooker = SandboxHook.AppListHooker(base, list, FilterArguments(0, 1), access)
+        val allowed = TestHookChain(listOf(10_205, TestTarget("com.example.one"))) { false }
+        val denied = TestHookChain(listOf(10_205, TestTarget("com.example.one"))) { true }
+        val other = TestHookChain(listOf(10_205, TestTarget("com.example.other"))) { false }
+        assertEquals(false, hooker.intercept(allowed))
+        assertEquals(true, hooker.intercept(denied))
+        assertEquals(true, hooker.intercept(other))
+        assertEquals(1, denied.originalCalls)
+        assertEquals(0, other.originalCalls)
+
+        file.writeText(entry)
+        list.reload()
+        assertEquals(true, hooker.intercept(allowed))
+        assertEquals(1, allowed.originalCalls)
+        assertTrue(base.active)
+    }
+
+    @Test
+    fun givenBrokenBaseGetter_whenIntercepting_thenAndroidDecidesAndBaseHealthDegrades() {
+        val file = temporary.newFile().apply { writeText("10205 0000000000000001\n") }
+        val list = SandboxList(file, { error("unreadable") }, { _, _ -> }).apply { reload() }
+        val base = SandboxHook.Health {}
+        val access = requireNotNull(AppVisibilityTarget.resolve(TestTarget::class.java, SandboxHook.Health {}))
+        val hooker = SandboxHook.AppListHooker(base, list, FilterArguments(0, 1), access)
+        val chain = TestHookChain(listOf(10_205, TestTarget("com.example.one", broken = true))) { false }
+        assertEquals(false, hooker.intercept(chain))
+        assertEquals(1, chain.originalCalls)
+        assertEquals(HookState.DEGRADED, base.state)
+    }
+
     @Test
     fun givenAThrowingReplacementAndDiagnostic_whenIntercepting_thenOriginalRunsAndTheHookStopsReplacing() {
         var replacements = 0

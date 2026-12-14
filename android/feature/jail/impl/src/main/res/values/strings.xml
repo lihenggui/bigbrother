@@ -272,6 +272,9 @@
     <string name="jail_item_installed_apps_on">System apps only</string>
     <!-- Security: The list still includes the isolated app itself and system apps. -->
     <string name="jail_item_installed_apps_on_detail">The installed app list holds only system apps and itself; usage statistics cannot be read.</string>
+    <string name="jail_visible_count">System apps + %1$d selected</string>
+    <string name="jail_visible_unavailable_hook">Selected apps remain hidden. Only system apps and the app itself pass the filter.</string>
+    <string name="jail_visible_detail">The list also includes selected apps that Android makes visible. Usage statistics stay blocked.</string>
     <!-- Security: The app finds no nearby devices while this is on. -->
     <string name="jail_item_nearby_devices_on">None found</string>
     <!-- Security: Both Wi-Fi and Bluetooth discovery are affected. -->

@@ -60,7 +60,12 @@ use super::{
     items::{KEPT, Settings},
     items_of,
 };
-use crate::{dir::Dir, proc::boot_id, sandbox_item::Item, sync::read};
+use crate::{
+    dir::Dir,
+    proc::boot_id,
+    sandbox_item::{Item, Mode, VisibleApps},
+    sync::read,
+};
 
 /// Keep in sync with `SandboxHook.kt`.
 const LIST: &str = "/data/system/big_brother_sandbox";
@@ -90,6 +95,7 @@ struct Listed {
     install_id: String,
     android_id: String,
     clipboard_key: Option<String>,
+    visible: Option<VisibleApps>,
     /// The items the hook carries out for it, in the order of
     /// [`HOOKED`](super::items::HOOKED).
     items: Vec<Item>,
@@ -106,6 +112,10 @@ fn listed(entry: &Entry, items: &Settings) -> Option<Listed> {
         install_id: entry.install_id.clone(),
         android_id: entry.android_id.clone(),
         clipboard_key: items.clipboard_key().map(str::to_owned),
+        visible: match items.mode(Item::InstalledApps) {
+            Mode::Allow(apps) => Some(apps),
+            _ => None,
+        },
         items: hooked,
         withheld,
     })
@@ -324,6 +334,9 @@ fn list_text(apps: &BTreeMap<u32, Listed>) -> String {
         if let Some(key) = &listed.clipboard_key {
             text.push_str(&format!("ask {uid} {key}\n"));
         }
+        if let Some(apps) = &listed.visible {
+            text.push_str(&format!("visible {uid} {}\n", apps.names()));
+        }
         if listed.items != UNNAMED {
             let items: Vec<&str> = listed.items.iter().map(|item| item.name()).collect();
             let items = if items.is_empty() {
@@ -528,6 +541,7 @@ fn parse_status(text: &str, boot_id: &str, acknowledged: bool) -> HookStatus {
     let mut status: HookStatus = HookHealth {
         android_id_hook: state("android_id"),
         app_list_hook: state("app_list"),
+        visible_apps_hook: state("visible_apps"),
         uri_grants_hook: state("uri_grants"),
         clipboard_hook: state("clipboard"),
         ad_id_hook: state("ad_id"),
@@ -651,7 +665,7 @@ mod tests {
             own.set(item, Some(Mode::Off)).unwrap();
         }
         for (item, mode) in pairs {
-            own.set(*item, Some(*mode)).unwrap();
+            own.set(*item, Some(mode.clone())).unwrap();
         }
         own.over(&Settings::default())
     }
@@ -874,6 +888,17 @@ mod tests {
                             .iter()
                             .find_map(|s| s.strip_prefix("ask="))
                             .map(str::to_owned),
+                        visible: named
+                            .iter()
+                            .find_map(|part| part.strip_prefix("visible="))
+                            .map(|names| {
+                                let Mode::Allow(apps) =
+                                    Mode::parse(&format!("allow:{names}")).unwrap()
+                                else {
+                                    unreachable!()
+                                };
+                                apps
+                            }),
                         items: HOOKED
                             .into_iter()
                             .filter(|item| named.contains(&item.name()))
@@ -882,7 +907,10 @@ mod tests {
                         // app op a colon, an item neither.
                         withheld: named
                             .iter()
-                            .filter(|name| name.contains('.') || name.contains(':'))
+                            .filter(|name| {
+                                !name.starts_with("visible=")
+                                    && (name.contains('.') || name.contains(':'))
+                            })
                             .map(|name| {
                                 Item::ALL
                                     .into_iter()
@@ -926,6 +954,9 @@ mod tests {
             let mut status: HookStatus = HookHealth {
                 android_id_hook: expected("android_id"),
                 app_list_hook: expected("app_list"),
+                visible_apps_hook: case
+                    .get("visible_apps")
+                    .map_or(HookState::NotLoaded, |_| expected("visible_apps")),
                 uri_grants_hook: expected("uri_grants"),
                 clipboard_hook: expected("clipboard"),
                 ad_id_hook: expected("ad_id"),

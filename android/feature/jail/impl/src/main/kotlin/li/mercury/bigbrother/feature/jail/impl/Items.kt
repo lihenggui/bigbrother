@@ -133,16 +133,15 @@ private val SandboxItem.onDetail: Int
 
 /** What the app gets from [item] in [mode], in a few words. */
 @Composable
-internal fun modeLabel(item: SandboxItem, mode: SandboxMode): String = stringResource(
-    when (mode) {
-        SandboxMode.ON -> item.onLabel
-        SandboxMode.COARSE -> R.string.jail_mode_coarse
-        SandboxMode.FOREGROUND -> R.string.jail_mode_foreground
-        SandboxMode.ASK -> R.string.jail_mode_ask
-        SandboxMode.SELECTED_PHOTOS -> UiR.string.jail_mode_selected_photos
-        SandboxMode.OFF -> if (item == SandboxItem.NETWORK) R.string.jail_network_allowed_detail else R.string.jail_mode_off
-    },
-)
+internal fun modeLabel(item: SandboxItem, mode: SandboxMode): String = when (mode) {
+    is SandboxMode.Allow -> stringResource(R.string.jail_visible_count, mode.packages.size)
+    SandboxMode.ON -> stringResource(item.onLabel)
+    SandboxMode.COARSE -> stringResource(R.string.jail_mode_coarse)
+    SandboxMode.FOREGROUND -> stringResource(R.string.jail_mode_foreground)
+    SandboxMode.ASK -> stringResource(R.string.jail_mode_ask)
+    SandboxMode.SELECTED_PHOTOS -> stringResource(UiR.string.jail_mode_selected_photos)
+    SandboxMode.OFF -> stringResource(if (item == SandboxItem.NETWORK) R.string.jail_network_allowed_detail else R.string.jail_mode_off)
+}
 
 /**
  * Modes offered in the UI for this item on [sdkInt]. Android 14 introduced
@@ -195,6 +194,11 @@ internal fun unmetItemReason(item: SandboxItem, unmet: Set<SandboxPart>, hookHea
 /** A missing mount or packet filter changes what the whole item can do. */
 @StringRes
 internal fun notInEffect(item: SandboxItem, unmet: Set<SandboxPart>, hookHealth: Map<SandboxPart, SandboxHookState>): Int = when {
+    SandboxPart.VISIBLE_APPS_HOOK in unmet -> when (hookHealth[SandboxPart.VISIBLE_APPS_HOOK]) {
+        SandboxHookState.NOT_LOADED, null -> R.string.jail_not_in_effect_until_restart
+        else -> R.string.jail_visible_unavailable_hook
+    }
+
     SandboxPart.CLIPBOARD_HOOK in unmet -> R.string.jail_ask_unavailable
 
     SandboxPart.PACKET_FILTER in unmet -> R.string.jail_not_in_effect_packet_filter
@@ -280,6 +284,7 @@ internal fun resetLabel(item: SandboxItem, mode: SandboxMode): String = when {
 @Composable
 internal fun modeDetail(item: SandboxItem, mode: SandboxMode): String = stringResource(
     when (mode) {
+        is SandboxMode.Allow -> R.string.jail_visible_detail
         SandboxMode.ON -> item.onDetail
         SandboxMode.COARSE -> R.string.jail_mode_coarse_detail
         SandboxMode.FOREGROUND -> R.string.jail_mode_foreground_detail

@@ -61,7 +61,6 @@ use std::path::{Path, PathBuf};
 
 use clap::{Parser, Subcommand};
 use clock::now;
-use sandbox::items;
 use sandbox_item::{Item, Mode};
 use serde::Serialize;
 
@@ -313,7 +312,8 @@ enum SandboxCommand {
     Status,
     /// Set what the sandbox does to an app, item by item, as ITEM=MODE:
     /// MODE is off, on, (for location) coarse, (for location, camera and
-    /// microphone) foreground, or global to follow the global settings again.
+    /// microphone) foreground, (for installed_apps) allow:pkg.one+pkg.two,
+    /// or global to follow the global settings again.
     Set {
         package: String,
         #[arg(required = true, value_parser = parse_setting)]
@@ -438,7 +438,13 @@ fn parse_setting(text: &str) -> Result<(Item, Option<Mode>), String> {
     if mode == "global" {
         return Ok((item, None));
     }
-    let mode = items::parse_mode(mode).ok_or_else(|| format!("{mode}: no such mode"))?;
+    let mode = Mode::parse(mode).ok_or_else(|| {
+        if mode.starts_with("allow:") {
+            "invalid visible app list".to_owned()
+        } else {
+            format!("{mode}: no such mode")
+        }
+    })?;
     Ok((item, Some(mode)))
 }
 

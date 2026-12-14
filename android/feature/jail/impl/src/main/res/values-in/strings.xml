@@ -153,6 +153,9 @@
     <string name="jail_item_device_ids_on_detail">Aplikasi mendapat Android ID virtual tetap untuk dirinya sendiri. ID iklan, nomor telepon, dan status telepon tidak dapat dibaca.</string>
     <string name="jail_item_installed_apps_on">Hanya aplikasi sistem</string>
     <string name="jail_item_installed_apps_on_detail">Daftar aplikasi terinstal hanya menampilkan aplikasi sistem dan aplikasi itu sendiri. Statistik penggunaan tidak dapat dibaca.</string>
+    <string name="jail_visible_count">Aplikasi sistem + %1$d pilihan</string>
+    <string name="jail_visible_unavailable_hook">Pengecualian tidak aktif. Hanya aplikasi sistem dan aplikasi itu sendiri yang terlihat.</string>
+    <string name="jail_visible_detail">Daftar juga mencakup aplikasi pilihan yang diizinkan Android untuk dilihat. Statistik penggunaan tetap diblokir.</string>
     <string name="jail_item_nearby_devices_on">Tidak ada yang ditemukan</string>
     <string name="jail_item_nearby_devices_on_detail">Pemindaian Bluetooth dan Wi-Fi tidak menghasilkan apa pun.</string>
     <string name="jail_item_notification_content_on">Tidak ada akses</string>

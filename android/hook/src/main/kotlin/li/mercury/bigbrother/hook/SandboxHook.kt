@@ -48,7 +48,7 @@ import java.util.concurrent.atomic.AtomicReference
  *   in system_server. A sandboxed app gets the id the daemon chose for it.
  * - Which installed packages are visible, decided by the package manager's
  *   `shouldFilterApplication`. A sandboxed app sees the system's packages and
- *   its own, and no other installed app.
+ *   its own, plus exceptions that Android allows it to see.
  * - Which files the app was granted through the system, decided by
  *   `UriPermission.getStrength` as a provider asks whether the app holds a
  *   grant. The providers that open such files run outside the sandbox and
@@ -79,6 +79,7 @@ internal class SandboxHook(private val module: XposedInterface) {
     private val watcher = SandboxListWatcher(file.toPath(), list, worker, ::onListReloaded, ::onWatchLost)
     private val androidId = Health(::onDegraded)
     private val appList = Health(::onDegraded)
+    private val visibleApps = Health(::onDegraded)
     private val uriGrants = Health(::onDegraded)
     private val clipboard = Health(::onDegraded)
     private val consent = ClipboardConsent(android.os.SystemClock::elapsedRealtime)
@@ -218,10 +219,8 @@ internal class SandboxHook(private val module: XposedInterface) {
         val hooks = methods.map { method ->
             if (Modifier.isStatic(method.modifiers)) return false
             val arguments = locateFilterArguments(method.signature()) ?: return false
-            val target = method.parameterTypes[arguments.target]
-            val appId = findGetter(target, "getAppId", Int::class.javaPrimitiveType!!) ?: return false
-            val isSystem = findGetter(target, "isSystem", Boolean::class.javaPrimitiveType!!) ?: return false
-            method to AppListHooker(appList, list, arguments, appId, isSystem)
+            val access = AppVisibilityTarget.resolve(method.parameterTypes[arguments.target], visibleApps) ?: return false
+            method to AppListHooker(appList, list, arguments, access)
         }
         for ((method, hooker) in hooks) module.hook(method).intercept(hooker)
         return true
@@ -370,21 +369,6 @@ internal class SandboxHook(private val module: XposedInterface) {
         }
     }
 
-    /**
-     * A getter of the declared target type: an interface on Android 13 and
-     * later, a class whose getters may be inherited before.
-     */
-    private fun findGetter(type: Class<*>, name: String, returns: Class<*>): Method? {
-        try {
-            return type.getMethod(name).takeIf { it.returnType == returns }
-        } catch (_: NoSuchMethodException) {
-        }
-        return generateSequence(type) { it.superclass }
-            .flatMap { it.declaredMethods.asSequence() }
-            .firstOrNull { it.name == name && it.parameterCount == 0 && it.returnType == returns }
-            ?.apply { isAccessible = true }
-    }
-
     private fun onListError() {
         if (listErrorLogged.compareAndSet(false, true)) {
             log(Log.ERROR, "could not read the sandbox list")
@@ -403,6 +387,7 @@ internal class SandboxHook(private val module: XposedInterface) {
             val health = sandboxStatusText(
                 androidId.state.withListReady(ready),
                 appList.state.withListReady(ready),
+                (if (appList.active) visibleApps.state else appList.state).withListReady(ready),
                 uriGrants.state.withListReady(ready),
                 clipboard.state.withListReady(ready),
                 adId.state.withListReady(ready),
@@ -562,20 +547,18 @@ internal class SandboxHook(private val module: XposedInterface) {
      * Reports another installed app as filtered when a sandboxed app asks
      * about it. Named class, not a lambda: see `ProviderHook.RecordingHooker`.
      */
-    private class AppListHooker(
+    internal class AppListHooker(
         health: Health,
         private val list: SandboxList,
         private val arguments: FilterArguments,
-        private val appIdGetter: Method,
-        private val isSystemGetter: Method,
+        private val access: AppVisibilityTarget,
     ) : FailSafeHooker(health, "app list") {
         override fun replacement(chain: XposedInterface.Chain): Any? {
             val callingUid = chain.getArg(arguments.callingUid) as Int
-            if (!list.hidesAppsFrom(callingUid)) return null
+            val exceptions = list.visibleExceptions(callingUid) ?: return null
             val target = chain.getArg(arguments.target) ?: return null
-            val targetAppId = appIdGetter.invoke(target) as Int
-            val targetIsSystem = isSystemGetter.invoke(target) as Boolean
-            return if (hideFromSandboxed(callingUid, targetAppId, targetIsSystem)) true else null
+            // An exception only removes our restriction. Android still decides visibility.
+            return if (access.hidden(callingUid, target, exceptions)) true else null
         }
     }
 

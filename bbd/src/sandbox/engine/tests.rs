@@ -574,6 +574,7 @@ fn check_status_and_errors(ask: &mut impl FnMut(&str) -> serde_json::Value) {
                 "projection": false, "groups": false, "kept_answers": false,
                 "health": {
                     "android_id_hook": "not_loaded", "app_list_hook": "not_loaded",
+                    "visible_apps_hook": "not_loaded",
                     "clipboard_hook": "not_loaded", "uri_grants_hook": "not_loaded", "ad_id_hook": "not_loaded",
                     "permissions_hook": "not_loaded", "legacy_access_hook": "not_loaded",
                     "projection_hook": "not_loaded", "groups_hook": "not_loaded",

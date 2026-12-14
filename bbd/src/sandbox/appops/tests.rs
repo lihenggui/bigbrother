@@ -40,7 +40,7 @@ pub(super) fn only(on: &[(crate::sandbox_item::Item, crate::sandbox_item::Mode)]
         own.set(item, Some(Mode::Off)).unwrap();
     }
     for (item, mode) in on {
-        own.set(*item, Some(*mode)).unwrap();
+        own.set(*item, Some(mode.clone())).unwrap();
     }
     own.over(&Settings::default())
 }

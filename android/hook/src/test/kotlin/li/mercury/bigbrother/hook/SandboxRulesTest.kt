@@ -76,15 +76,47 @@ class SandboxRulesTest {
     }
 
     @Test
+    fun givenDifferentUserLists_whenTargetsShareAnAppId_thenOnlyExactNamesPassThrough() {
+        val entries = parseSandboxList(
+            """
+            10205 00000000000000aa
+            visible 10205 com.example.one+com.example.two
+            1010205 00000000000000bb
+            visible 1010205 com.example.three
+            """.trimIndent(),
+        )
+        fun hidden(uid: Int, name: String) = hideFromSandboxed(uid, 10_150, false, entries.getValue(uid).visiblePackages) { name }
+        assertFalse(hidden(10_205, "com.example.one"))
+        assertFalse(hidden(10_205, "com.example.two"))
+        assertTrue(hidden(10_205, "com.example.one.extra"))
+        assertTrue(hidden(10_205, "com.example.ONE"))
+        assertTrue(hidden(1_010_205, "com.example.one"))
+        assertFalse(hidden(1_010_205, "com.example.three"))
+    }
+
+    @Test
+    fun givenUnavailableTargetName_whenFiltering_thenTheExistingRestrictionStillApplies() {
+        assertTrue(hideFromSandboxed(10_205, 10_150, false, setOf("com.example.one")) { null })
+    }
+
+    @Test
+    fun givenSystemOrOwnPackageOrNoExceptions_whenFiltering_thenPackageNameIsNeverRead() {
+        val exceptions = setOf("com.example.one")
+        assertFalse(hideFromSandboxed(10_205, 10_150, true, exceptions) { error("system") })
+        assertFalse(hideFromSandboxed(10_205, 10_205, false, exceptions) { error("self") })
+        assertTrue(hideFromSandboxed(10_205, 10_150, false, emptySet()) { error("no exceptions") })
+    }
+
+    @Test
     fun givenSandboxedCaller_whenTargetIsAnotherApp_thenHidden() {
-        assertTrue(hideFromSandboxed(callingUid = 10_205, targetAppId = 10_150, targetIsSystem = false))
-        assertTrue(hideFromSandboxed(callingUid = 1_010_205, targetAppId = 10_150, targetIsSystem = false))
+        assertTrue(hideFromSandboxed(callingUid = 10_205, targetAppId = 10_150, targetIsSystem = false, emptySet()) { "com.example.other" })
+        assertTrue(hideFromSandboxed(callingUid = 1_010_205, targetAppId = 10_150, targetIsSystem = false, emptySet()) { "com.example.other" })
     }
 
     @Test
     fun givenSandboxedCaller_whenTargetCameWithTheSystem_thenVisibleWhateverItsAppId() {
         // The WebView, the media provider: system packages with app ids of their own.
-        assertFalse(hideFromSandboxed(callingUid = 10_205, targetAppId = 10_150, targetIsSystem = true))
+        assertFalse(hideFromSandboxed(callingUid = 10_205, targetAppId = 10_150, targetIsSystem = true, emptySet()) { "com.example.system" })
     }
 
     @Test
@@ -109,11 +141,11 @@ class SandboxRulesTest {
 
     @Test
     fun givenSandboxedCaller_whenTargetIsSystemOrItself_thenVisible() {
-        assertFalse(hideFromSandboxed(callingUid = 10_205, targetAppId = 1_000, targetIsSystem = true))
-        assertFalse(hideFromSandboxed(callingUid = 10_205, targetAppId = 9_999, targetIsSystem = false))
-        assertFalse(hideFromSandboxed(callingUid = 10_205, targetAppId = 10_205, targetIsSystem = false))
+        assertFalse(hideFromSandboxed(callingUid = 10_205, targetAppId = 1_000, targetIsSystem = true, emptySet()) { "com.example.system" })
+        assertFalse(hideFromSandboxed(callingUid = 10_205, targetAppId = 9_999, targetIsSystem = false, emptySet()) { "com.example.other" })
+        assertFalse(hideFromSandboxed(callingUid = 10_205, targetAppId = 10_205, targetIsSystem = false, emptySet()) { "com.example.other" })
         // Another user's instance of the same app shares the app id.
-        assertFalse(hideFromSandboxed(callingUid = 1_010_205, targetAppId = 10_205, targetIsSystem = false))
+        assertFalse(hideFromSandboxed(callingUid = 1_010_205, targetAppId = 10_205, targetIsSystem = false, emptySet()) { "com.example.other" })
     }
 
     @Test
@@ -158,7 +190,8 @@ class SandboxRulesTest {
                         null
                     },
                     // A permission has dots and an app op a colon, an item neither.
-                    withheldPermissions = parts.drop(2).filter { '.' in it || ':' in it }.toSet(),
+                    visiblePackages = parts.firstOrNull { it.startsWith("visible=") }?.substringAfter('=')?.split('+')?.toSet().orEmpty(),
+                    withheldPermissions = parts.drop(2).filter { !it.startsWith("visible=") && ('.' in it || ':' in it) }.toSet(),
                 )
             }
             assertEquals(apps, parseSandboxList(case.line), case.line)
@@ -175,6 +208,7 @@ class SandboxRulesTest {
             keys = setOf(
                 "android_id",
                 "app_list",
+                "visible_apps",
                 "uri_grants",
                 "clipboard",
                 "choice",
@@ -197,6 +231,7 @@ class SandboxRulesTest {
             val text = sandboxStatusText(
                 androidId = writtenState(case.line, "android_id"),
                 appList = writtenState(case.line, "app_list"),
+                visibleApps = writtenState(case.line, "visible_apps"),
                 uriGrants = writtenState(case.line, "uri_grants"),
                 clipboard = writtenState(case.line, "clipboard"),
                 adId = writtenState(case.line, "ad_id"),

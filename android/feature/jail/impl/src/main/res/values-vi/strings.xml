@@ -153,6 +153,9 @@
     <string name="jail_item_device_ids_on_detail">Ứng dụng nhận một Android ID ảo cố định riêng. Không đọc được mã nhận dạng quảng cáo, số điện thoại và trạng thái điện thoại.</string>
     <string name="jail_item_installed_apps_on">Chỉ ứng dụng hệ thống</string>
     <string name="jail_item_installed_apps_on_detail">Danh sách ứng dụng đã cài đặt chỉ hiển thị ứng dụng hệ thống và chính ứng dụng đó. Không thể đọc số liệu sử dụng.</string>
+    <string name="jail_visible_count">Ứng dụng hệ thống và %1$d ứng dụng đã chọn</string>
+    <string name="jail_visible_unavailable_hook">Ngoại lệ chưa có hiệu lực. Chỉ ứng dụng hệ thống và chính ứng dụng đó được hiển thị.</string>
+    <string name="jail_visible_detail">Danh sách cũng bao gồm các ứng dụng đã chọn mà Android cho phép xem. Số liệu sử dụng vẫn bị chặn.</string>
     <string name="jail_item_nearby_devices_on">Không tìm thấy</string>
     <string name="jail_item_nearby_devices_on_detail">Quét Bluetooth và Wi-Fi không trả lại kết quả gì.</string>
     <string name="jail_item_notification_content_on">Không có quyền truy cập</string>

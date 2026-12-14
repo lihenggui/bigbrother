@@ -45,6 +45,17 @@ class SandboxStatusTest {
     }
 
     @Test
+    fun givenOldHook_whenOnlyTheExceptionListIsUnsupported_thenSystemFilteringStillWorks() {
+        val status = appOpsNotHeld.copy(appOps = true)
+        val mode = SandboxMode.Allow(setOf("com.example.one"))
+        assertTrue(status.unmet(SandboxItem.INSTALLED_APPS).isEmpty())
+        assertEquals(setOf(SandboxPart.VISIBLE_APPS_HOOK), status.unmet(SandboxItem.INSTALLED_APPS, mode))
+        val updated = status.copy(hookHealth = mapOf(SandboxPart.VISIBLE_APPS_HOOK to SandboxHookState.WORKING))
+        assertTrue(updated.unmet(SandboxItem.INSTALLED_APPS, mode).isEmpty())
+        assertEquals(setOf(SandboxPart.APP_LIST_HOOK), status.copy(appListHook = false).unmet(SandboxItem.INSTALLED_APPS, mode))
+    }
+
+    @Test
     fun givenHookMissing_whenItemsChecked_thenOnlyTheHookPartsMissing() {
         val status = SandboxStatus(gate = true, appOps = true, androidIdHook = false, appListHook = true, uriGrantsHook = true, adIdHook = true, permissionsHook = true)
 

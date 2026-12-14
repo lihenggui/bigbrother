@@ -35,7 +35,7 @@ fn what_is_not_known_or_not_allowed_is_left_out() {
     assert_eq!(settings.to_text(), "location=coarse,camera=off");
     let mut settings = Settings::default();
     assert!(settings.set(Item::Camera, Some(Mode::Coarse)).is_err());
-    assert_eq!(parse_mode("deny"), None);
+    assert_eq!(Mode::parse("deny"), None);
     // Foreground is for what Android grants while an app is in use.
     for item in [Item::Location, Item::Camera, Item::Microphone] {
         settings.set(item, Some(Mode::Foreground)).unwrap();
@@ -111,6 +111,7 @@ fn an_item_is_in_effect_only_with_all_its_parts() {
         mounts: true,
         android_id_hook: true,
         app_list_hook: true,
+        visible_apps_hook: true,
         uri_grants_hook: true,
         clipboard_hook: true,
         ad_id_hook: true,
@@ -200,6 +201,7 @@ fn an_item_is_not_in_effect_while_a_native_service_keeps_an_answer_that_grants_i
         mounts: true,
         android_id_hook: true,
         app_list_hook: true,
+        visible_apps_hook: true,
         uri_grants_hook: true,
         clipboard_hook: true,
         ad_id_hook: true,
@@ -262,6 +264,7 @@ fn the_logs_are_kept_only_once_a_starting_process_is_left_without_their_group() 
         mounts: true,
         android_id_hook: true,
         app_list_hook: true,
+        visible_apps_hook: true,
         uri_grants_hook: true,
         clipboard_hook: true,
         ad_id_hook: true,
@@ -329,6 +332,7 @@ fn the_projection_hook_is_needed_only_for_an_app_allowed_to_skip_the_question() 
         mounts: true,
         android_id_hook: true,
         app_list_hook: true,
+        visible_apps_hook: true,
         uri_grants_hook: true,
         clipboard_hook: true,
         ad_id_hook: true,
@@ -376,6 +380,7 @@ fn the_permission_hook_is_needed_only_where_the_system_gives_what_an_item_withho
         mounts: true,
         android_id_hook: true,
         app_list_hook: true,
+        visible_apps_hook: true,
         uri_grants_hook: true,
         clipboard_hook: true,
         ad_id_hook: true,
@@ -499,6 +504,7 @@ fn the_notifications_and_the_screen_are_taken_as_permissions_are() {
         mounts: true,
         android_id_hook: true,
         app_list_hook: true,
+        visible_apps_hook: true,
         uri_grants_hook: true,
         clipboard_hook: true,
         ad_id_hook: true,
@@ -521,7 +527,7 @@ fn the_notifications_and_the_screen_are_taken_as_permissions_are() {
     assert_eq!(unmet[&Item::ScreenContent], [Part::AppOps]);
     // Neither has another mode.
     for item in [Item::NotificationContent, Item::ScreenContent] {
-        assert!(!item.allows(Mode::Coarse) && !item.allows(Mode::Foreground));
+        assert!(!item.allows(&Mode::Coarse) && !item.allows(&Mode::Foreground));
     }
 }
 
@@ -688,14 +694,14 @@ fn items_and_modes_have_stable_names() {
         let json = serde_json::to_string(&item).unwrap();
         assert_eq!(json, format!("\"{}\"", item.name()));
     }
-    assert_eq!(parse_mode("coarse"), Some(Mode::Coarse));
+    assert_eq!(Mode::parse("coarse"), Some(Mode::Coarse));
     assert_eq!(serde_json::to_string(&Mode::Coarse).unwrap(), "\"coarse\"");
-    assert_eq!(parse_mode("foreground"), Some(Mode::Foreground));
+    assert_eq!(Mode::parse("foreground"), Some(Mode::Foreground));
     assert_eq!(
         serde_json::to_string(&Mode::Foreground).unwrap(),
         "\"foreground\""
     );
-    assert_eq!(parse_mode("selected_photos"), Some(Mode::SelectedPhotos));
+    assert_eq!(Mode::parse("selected_photos"), Some(Mode::SelectedPhotos));
     assert_eq!(
         serde_json::to_string(&Mode::SelectedPhotos).unwrap(),
         "\"selected_photos\""
@@ -705,7 +711,7 @@ fn items_and_modes_have_stable_names() {
 #[test]
 fn selected_photos_is_storage_only_and_leaves_user_selected_op_unheld() {
     for item in Item::ALL {
-        assert_eq!(item.allows(Mode::SelectedPhotos), item == Item::Storage);
+        assert_eq!(item.allows(&Mode::SelectedPhotos), item == Item::Storage);
     }
     assert_eq!(
         Settings::parse("storage=selected_photos,camera=selected_photos").to_text(),
@@ -813,4 +819,75 @@ fn a_remembered_choice_belongs_to_one_period_of_asking() {
         Settings::parse("clipboard=ask,ask_key=bad").clipboard_key(),
         None
     );
+}
+
+#[test]
+fn visible_apps_are_an_atomic_installed_apps_mode() {
+    let mode = Mode::parse("allow:com.example.b+com.example.a+com.example.a").unwrap();
+    let text = "installed_apps=allow:com.example.a+com.example.b";
+    let global = Settings::parse(text);
+    assert_eq!(global.get(Item::InstalledApps), Some(mode.clone()));
+    assert_eq!(global.to_text(), text);
+    assert_eq!(
+        serde_json::to_string(&global).unwrap(),
+        r#"{"installed_apps":"allow:com.example.a+com.example.b"}"#
+    );
+    let mut own = Settings::default();
+    assert!(own.set(Item::Camera, Some(mode.clone())).is_err());
+    for setting in [
+        Mode::Off,
+        Mode::On,
+        Mode::parse("allow:com.example.c").unwrap(),
+    ] {
+        own.set(Item::InstalledApps, Some(setting.clone())).unwrap();
+        assert_eq!(own.over(&global).mode(Item::InstalledApps), setting);
+    }
+    own.set(Item::InstalledApps, None).unwrap();
+    let resolved = own.over(&global);
+    assert_eq!(resolved.mode(Item::InstalledApps), mode);
+    let default = Settings::default();
+    assert_eq!(resolved.op_targets(), default.op_targets());
+    assert_eq!(
+        resolved.withheld_permissions(),
+        default.withheld_permissions()
+    );
+    assert_eq!(resolved.hooked(), default.hooked());
+    let mut parts = InPlace {
+        app_list_hook: true,
+        ..Default::default()
+    };
+    let missing = |parts: &InPlace| {
+        resolved.unmet(parts, |_| true)[&Item::InstalledApps].contains(&Part::VisibleAppsHook)
+    };
+    assert!(missing(&parts));
+    assert!(
+        !default.unmet(&parts, |_| true)[&Item::InstalledApps].contains(&Part::VisibleAppsHook)
+    );
+    parts.visible_apps_hook = true;
+    assert!(!missing(&parts));
+}
+
+#[test]
+fn invalid_visible_apps_cannot_cross_the_control_or_hook_protocol() {
+    for value in [
+        "allow:",
+        "allow:+a.b",
+        "allow:a.b+",
+        "allow:a..b",
+        "allow:*.b",
+        "allow:a.b,camera=off",
+        "allow:a.b\nitems 10200 none",
+        "allow:a.b/c",
+        "allow:a.0",
+        "allow:single",
+    ] {
+        assert!(Mode::parse(value).is_none());
+        assert!(serde_json::from_value::<Mode>(serde_json::json!(value)).is_err());
+    }
+    assert!(Mode::parse(&format!("allow:a.{}", "b".repeat(255))).is_none());
+    let limit = format!("allow:{}a.bc", "a.b+".repeat(4095));
+    assert_eq!(Mode::parse(&limit).unwrap().to_string(), "allow:a.b+a.bc");
+    assert!(Mode::parse(&format!("{limit}d")).is_none());
+    let stored = Settings::parse("camera=off,installed_apps=allow:a.b+*,location=coarse");
+    assert_eq!(stored.to_text(), "location=coarse,camera=off");
 }

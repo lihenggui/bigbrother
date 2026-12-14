@@ -20,7 +20,7 @@ use super::Sandbox;
 use crate::{
     sandbox::{
         Status,
-        answers::{Listed, ListedApp},
+        answers::{HookState, Listed, ListedApp},
         items::{InPlace, Part, Settings},
         target::Target,
     },
@@ -50,32 +50,7 @@ impl Sandbox {
             .into_iter()
             .map(|entry| {
                 let held = status.held_ops.get(&entry.uid);
-                let in_place = InPlace {
-                    mounts: status.gate && status.gated_uids.contains(&entry.uid),
-                    android_id_hook: status.hook.android_id,
-                    app_list_hook: status.hook.app_list,
-                    clipboard_hook: crate::packages::user_of(entry.uid) == 0
-                        && status.hook.health.clipboard_hook
-                            == crate::sandbox::answers::HookState::Working,
-                    uri_grants_hook: status.hook.uri_grants,
-                    ad_id_hook: status.hook.ad_id,
-                    permissions_hook: status.hook.permissions,
-                    legacy_access_hook: status.hook.legacy_access,
-                    audio_answers: status.hook.audio_answers,
-                    projection_hook: status.hook.projection,
-                    groups_hook: status.hook.groups,
-                    kept_answers_hook: status.hook.kept_answers,
-                    kept: status
-                        .kept_answers
-                        .get(&entry.uid)
-                        .copied()
-                        .unwrap_or_default(),
-                    packet_filter: status.network_uids.contains(&entry.uid),
-                    network_dns: status.network_dns_uids.contains(&entry.uid),
-                    recording: status.recording_uids.contains(&entry.uid),
-                    dns_names: status.dns_uids.contains(&entry.uid),
-                    readback: held.is_some(),
-                };
+                let in_place = in_place(&status, entry.uid);
                 let settings = Settings::parse(&entry.settings);
                 let items = settings.over(&global);
                 let unmet = if entry.enabled {
@@ -120,6 +95,31 @@ impl Sandbox {
             apps,
             hook_health: status.hook.health,
         })
+    }
+}
+
+fn in_place(status: &Status, uid: u32) -> InPlace {
+    InPlace {
+        mounts: status.gate && status.gated_uids.contains(&uid),
+        android_id_hook: status.hook.android_id,
+        app_list_hook: status.hook.app_list,
+        visible_apps_hook: status.hook.health.visible_apps_hook == HookState::Working,
+        clipboard_hook: crate::packages::user_of(uid) == 0
+            && status.hook.health.clipboard_hook == HookState::Working,
+        uri_grants_hook: status.hook.uri_grants,
+        ad_id_hook: status.hook.ad_id,
+        permissions_hook: status.hook.permissions,
+        legacy_access_hook: status.hook.legacy_access,
+        audio_answers: status.hook.audio_answers,
+        projection_hook: status.hook.projection,
+        groups_hook: status.hook.groups,
+        kept_answers_hook: status.hook.kept_answers,
+        kept: status.kept_answers.get(&uid).copied().unwrap_or_default(),
+        packet_filter: status.network_uids.contains(&uid),
+        network_dns: status.network_dns_uids.contains(&uid),
+        recording: status.recording_uids.contains(&uid),
+        dns_names: status.dns_uids.contains(&uid),
+        readback: status.held_ops.contains_key(&uid),
     }
 }
 

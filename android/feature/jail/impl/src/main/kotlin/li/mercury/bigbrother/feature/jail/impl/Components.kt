@@ -382,7 +382,7 @@ private fun ItemChoices(
             }
         } else if (item.explained) {
             Text(
-                modeDetail(item, SandboxMode.ON),
+                modeDetail(item, mode.takeIf { it.isOn } ?: SandboxMode.ON),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(vertical = 4.dp),

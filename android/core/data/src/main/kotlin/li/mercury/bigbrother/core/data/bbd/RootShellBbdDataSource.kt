@@ -214,12 +214,16 @@ internal class RootShellBbdDataSource @Inject constructor(
     }
 
     override suspend fun setSandboxItems(packageName: String, userId: Int, changes: Map<SandboxItem, SandboxMode?>) {
-        val settings = changes.entries.joinToString(" ") { (item, mode) -> "${item.id}=${mode?.id ?: "global"}" }
-        sandboxChange("set ${packageName.shellQuoted()} $settings --user $userId")
+        sandboxChange("set ${packageName.shellQuoted()} ${changes.arguments()} --user $userId")
+    }
+
+    private fun Map<SandboxItem, SandboxMode?>.arguments() = entries.joinToString(" ") { (item, mode) ->
+        val value = if (mode is SandboxMode.Allow) mode.id.shellQuoted() else mode?.id ?: "global"
+        "${item.id}=$value"
     }
 
     override suspend fun setSandboxGlobal(changes: Map<SandboxItem, SandboxMode>): BbdSandboxGlobal? = withContext(ioDispatcher) {
-        val reply = sandbox("global " + changes.entries.joinToString(" ") { (item, mode) -> "${item.id}=${mode.id}" })
+        val reply = sandbox("global ${changes.arguments()}")
         try {
             JSONObject(reply).toBbdSandboxGlobal()
         } catch (_: JSONException) {

@@ -10,7 +10,7 @@
 # bad     the hook finds no sandboxed app in the file
 #
 # The meaning has one word per sandboxed uid:
-# app=<uid>/<android id>[/device_ids][/installed_apps][/storage][/clipboard][/ask=<key>]
+# app=<uid>/<android id>[/device_ids][/installed_apps][/storage][/clipboard][/ask=<key>][/visible=<packages>]
 # [/<permission>]..., naming the hook's items that are on for it and the
 # permissions it answers the uid it does not hold. A permission has dots,
 # an item none. A uid without a withhold line is from a daemon before the
@@ -18,6 +18,8 @@
 # then. An optional word audio=<mic>/<dump> checks the `# audio` header
 # line written by the daemon and parsed by the hook (`parseAudioHeader`).
 
+line	10100 00000000000000aa\nvisible 10100 com.example.one+com.example.two\nitems 10100 installed_apps\nwithhold 10100 none\n	app=10100/00000000000000aa/installed_apps/visible=com.example.one+com.example.two
+read	10100 00000000000000aa\nvisible 10100 com.example.one\nitems 10100 none\nwithhold 10100 none\n	app=10100/00000000000000aa
 line	10100 00000000000000aa\nwithhold 10100 none\n	app=10100/00000000000000aa/device_ids/installed_apps
 line	10100 00000000000000aa\nitems 10100 device_ids\nwithhold 10100 none\n	app=10100/00000000000000aa/device_ids
 line	10100 00000000000000aa\nitems 10100 installed_apps\nwithhold 10100 none\n	app=10100/00000000000000aa/installed_apps

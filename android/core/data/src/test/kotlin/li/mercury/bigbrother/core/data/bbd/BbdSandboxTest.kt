@@ -155,6 +155,21 @@ class BbdSandboxTest {
     }
 
     @Test
+    fun givenVisibleApps_whenSetGloballyAndPerApp_thenOneQuotedModeIsReadBackAndNamesStayOutOfLabels() = runTest {
+        val shell = TestBbdRootShell("""{"items":{"installed_apps":"allow:com.example.one+com.example.two","camera":"allow:com.example.one"},"auto":false}""")
+        val source = RootShellBbdDataSource(shell, Dispatchers.Unconfined)
+        val mode = SandboxMode.Allow(setOf("com.example.two", "com.example.one"))
+        val update = mapOf(SandboxItem.INSTALLED_APPS to mode)
+        assertEquals(update, source.setSandboxGlobal(update)?.items)
+        source.setSandboxItems("com.example.caller", 10, update)
+        assertEquals(
+            listOf("global installed_apps='${mode.id}'", "set 'com.example.caller' installed_apps='${mode.id}' --user 10"),
+            shell.lines.map { it.substringAfter(" sandbox ").substringBefore(" --json;") },
+        )
+        assertEquals(listOf("bbd sandbox global", "bbd sandbox set"), shell.labels)
+    }
+
+    @Test
     fun givenSandboxMutations_whenRun_thenKeepsSubcommandsAndFlags() = runTest {
         val shell = TestBbdRootShell("")
         val source = RootShellBbdDataSource(shell, Dispatchers.Unconfined)

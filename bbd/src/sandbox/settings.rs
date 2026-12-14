@@ -27,7 +27,7 @@ use super::{
     DISABLE_ALL_WAIT, Entry, Sandbox,
     answers::{Configured, GlobalItems},
     effect::Change,
-    items::{self, Settings},
+    items::Settings,
     items_of,
 };
 
@@ -77,7 +77,7 @@ impl Sandbox {
                     "asking requires one app on the primary user"
                 );
             }
-            own.set(*item, *mode)?;
+            own.set(*item, mode.clone())?;
             if *item == Item::Clipboard {
                 own.renew_clipboard_key()?;
             }
@@ -128,14 +128,18 @@ impl Sandbox {
         let mut new = old.clone();
         for (item, mode) in changes {
             anyhow::ensure!(*mode != Mode::Ask, "asking is per app only");
-            new.set(*item, Some(*mode))?;
+            new.set(*item, Some(mode.clone()))?;
         }
         if new == old {
             return Ok(self.global_items());
         }
-        let pairs: Vec<(&str, &str)> = new
+        let modes: Vec<_> = new
             .iter()
-            .map(|(item, mode)| (item.name(), items::mode_name(mode)))
+            .map(|(item, mode)| (item.name(), mode.to_string()))
+            .collect();
+        let pairs: Vec<_> = modes
+            .iter()
+            .map(|(name, mode)| (*name, mode.as_str()))
             .collect();
         let mut uids: Vec<u32> = self.snapshot_read().keys().copied().collect();
         uids.sort_unstable();

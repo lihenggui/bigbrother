@@ -53,7 +53,7 @@ class SandboxListTest {
     fun givenNoFile_whenReloaded_thenNobodySandboxed() {
         val list = list()
         list.reload()
-        assertFalse(list.hidesAppsFrom(10_205))
+        assertNull(list.visibleExceptions(10_205))
         assertTrue(list.snapshot.readable)
         assertEquals(0, errors)
     }
@@ -153,12 +153,12 @@ class SandboxListTest {
             val lookup = callers.submit<String?> { list.androidIdOf(10_205) }
             assertEquals("0123456789abcdef", lookup.get(2, SECONDS))
             assertTrue(list.withholdsAdIdFrom(10_205))
-            assertTrue(list.hidesAppsFrom(10_205))
+            assertEquals(emptySet(), list.visibleExceptions(10_205))
 
             release.countDown()
             assertEquals("def", loaded.poll(5, SECONDS))
             assertNull(list.androidIdOf(10_205))
-            assertTrue(list.hidesAppsFrom(10_206))
+            assertEquals(emptySet(), list.visibleExceptions(10_206))
         } finally {
             release.countDown()
             watchThread.interrupt()
@@ -194,7 +194,7 @@ class SandboxListTest {
             worker.submit {}.get(5, SECONDS)
             assertTrue(loaded.isEmpty())
             assertNull(list.androidIdOf(10_205))
-            assertTrue(list.hidesAppsFrom(10_206))
+            assertEquals(emptySet(), list.visibleExceptions(10_206))
         } finally {
             release.countDown()
             worker.shutdownNow()
@@ -244,7 +244,7 @@ class SandboxListTest {
             assertEquals("def", loaded.poll(5, SECONDS))
             assertTrue(monitor.current)
             assertEquals(2, attempts.get())
-            assertTrue(list.hidesAppsFrom(10_206))
+            assertEquals(emptySet(), list.visibleExceptions(10_206))
         } finally {
             firstWatch.close()
             watchThread.interrupt()
@@ -274,11 +274,11 @@ class SandboxListTest {
 
             assertTrue(file.delete())
             assertTrue(checking.await(5, SECONDS))
-            assertTrue(list.hidesAppsFrom(10_205))
+            assertEquals(emptySet(), list.visibleExceptions(10_205))
             release.countDown()
 
             assertEquals("none", loaded.poll(5, SECONDS))
-            assertFalse(list.hidesAppsFrom(10_205))
+            assertNull(list.visibleExceptions(10_205))
             assertTrue(list.snapshot.readable)
         } finally {
             release.countDown()
@@ -295,7 +295,7 @@ class SandboxListTest {
         list.reload()
         write("")
         list.reload()
-        assertTrue(list.hidesAppsFrom(10_205))
+        assertEquals(emptySet(), list.visibleExceptions(10_205))
         assertFalse(list.snapshot.readable)
         assertEquals(1, errors)
     }
@@ -308,7 +308,7 @@ class SandboxListTest {
         assertTrue(file.delete())
         assertTrue(file.mkdir())
         list.reload()
-        assertTrue(list.hidesAppsFrom(10_205))
+        assertEquals(emptySet(), list.visibleExceptions(10_205))
         assertFalse(list.snapshot.readable)
         assertEquals(1, errors)
     }

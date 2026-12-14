@@ -173,6 +173,9 @@
     <string name="jail_item_device_ids_on_detail">L’application reçoit son propre Android ID virtuel et stable. L’identifiant publicitaire, le numéro et l’état du téléphone ne peuvent pas être lus.</string>
     <string name="jail_item_installed_apps_on">Applications système uniquement</string>
     <string name="jail_item_installed_apps_on_detail">La liste des applications installées montre uniquement les applications système et l’application isolée elle-même. Les statistiques d’utilisation sont illisibles.</string>
+    <string name="jail_visible_count">Applications système + %1$d sélectionnées</string>
+    <string name="jail_visible_unavailable_hook">Les exceptions sont inactives. Seules les applications système et l’application elle-même sont visibles.</string>
+    <string name="jail_visible_detail">La liste inclut aussi les applications sélectionnées qu’Android autorise à voir. Les statistiques d’utilisation restent bloquées.</string>
     <string name="jail_item_nearby_devices_on">Aucun trouvé</string>
     <string name="jail_item_nearby_devices_on_detail">Les analyses Bluetooth et Wi-Fi ne renvoient rien.</string>
     <string name="jail_item_notification_content_on">Pas d\'accès</string>

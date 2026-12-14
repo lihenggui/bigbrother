@@ -22,7 +22,7 @@ use crate::{
 use super::{
     answers::{Configured, Disabled, DisabledAll, Enabled, GlobalItems, Listed, Status},
     appops, auto,
-    items::{self, Part, Settings},
+    items::{Part, Settings},
     items_of,
 };
 
@@ -155,8 +155,8 @@ fn print_list(out: &mut impl std::io::Write, listed: &Listed) -> std::io::Result
         let not_on: Vec<String> = app
             .items
             .iter()
-            .filter(|(item, mode)| *mode != item.default_mode())
-            .map(|(item, mode)| format!("{} {}", item.name(), items::mode_name(mode)))
+            .filter(|(item, mode)| **mode != item.default_mode())
+            .map(|(item, mode)| format!("{} {}", item.name(), mode))
             .collect();
         let not_on = if not_on.is_empty() {
             String::new()
@@ -202,13 +202,7 @@ fn print_items(
     note: impl Fn(Item) -> &'static str,
 ) -> std::io::Result<()> {
     for (item, mode) in items.iter() {
-        writeln!(
-            out,
-            "{:<20} {}{}",
-            item.name(),
-            items::mode_name(mode),
-            note(item)
-        )?;
+        writeln!(out, "{:<20} {}{}", item.name(), mode, note(item))?;
     }
     Ok(())
 }
@@ -289,7 +283,7 @@ mod tests {
             created: 1000,
             settings: settings.into(),
         };
-        let fine = items::PRECISE_LOCATION;
+        let fine = crate::sandbox::items::PRECISE_LOCATION;
         let off: String = Item::ALL
             .iter()
             .map(|item| format!("{}=off", item.name()))

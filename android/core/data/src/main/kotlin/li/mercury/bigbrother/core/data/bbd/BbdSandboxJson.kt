@@ -88,6 +88,7 @@ private fun JSONObject.toParts(): Map<SandboxItem, Set<SandboxPart>> = keys().as
 private fun JSONObject.toModes(): Map<SandboxItem, SandboxMode> = keys().asSequence().mapNotNull { key ->
     val item = SandboxItem.fromId(key) ?: return@mapNotNull null
     val mode = SandboxMode.fromId(optString(key)) ?: return@mapNotNull null
+    if (mode is SandboxMode.Allow && item != SandboxItem.INSTALLED_APPS) return@mapNotNull null
     item to mode
 }.toMap()
 

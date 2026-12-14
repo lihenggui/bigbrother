@@ -72,8 +72,12 @@ impl Settings {
             {
                 missing.push(Part::AnswerKept);
             }
-            if item == Item::InstalledApps && !parts.app_list_hook {
-                missing.push(Part::AppListHook);
+            if item == Item::InstalledApps {
+                if !parts.app_list_hook {
+                    missing.push(Part::AppListHook);
+                } else if matches!(self.mode(item), Mode::Allow(_)) && !parts.visible_apps_hook {
+                    missing.push(Part::VisibleAppsHook);
+                }
             }
             if item == Item::Network && !parts.packet_filter {
                 missing.push(Part::PacketFilter);
