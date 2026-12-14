@@ -7,6 +7,7 @@ summary: >-
 description: README.md
 license: GPL-3.0-only
 support: https://github.com/lihenggui/bigbrother/issues
+icon: assets/icon.png
 authors:
   - name: Mercury Li
     url: https://github.com/lihenggui
