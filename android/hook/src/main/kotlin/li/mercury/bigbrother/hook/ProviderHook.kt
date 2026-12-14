@@ -17,6 +17,7 @@
 package li.mercury.bigbrother.hook
 
 import android.annotation.SuppressLint
+import android.app.Application
 import android.content.res.AssetFileDescriptor
 import android.database.Cursor
 import android.net.Uri
@@ -80,7 +81,7 @@ class ProviderHook : XposedModule() {
                 return
             }
             val spool = EventSpool(directory)
-            val hooked = hookTransport(spool, param.applicationInfo.packageName == "com.android.providers.contacts")
+            val hooked = hookTransport(spool, hostsContacts(param.applicationInfo.packageName, Application.getProcessName()))
             log(Log.INFO, TAG, "hooked $hooked provider entry points")
         } catch (_: Throwable) {
             log(Log.ERROR, TAG, "could not install provider hooks")
@@ -201,6 +202,9 @@ class ProviderHook : XposedModule() {
         const val SPOOL_DIR = "big_brother"
     }
 }
+
+// Android can start the shared process for blocked numbers before the contacts package is ready.
+internal fun hostsContacts(packageName: String, processName: String?): Boolean = packageName == "com.android.providers.contacts" || processName == "android.process.acore"
 
 internal fun isProviderCaller(uid: Int, providerUid: Int): Boolean = uid != providerUid && uid % PER_USER_RANGE >= Process.FIRST_APPLICATION_UID
 

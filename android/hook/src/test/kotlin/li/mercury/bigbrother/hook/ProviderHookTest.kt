@@ -36,6 +36,14 @@ class ProviderHookTest {
     private val uri get() = Uri.parse("content://media/files")
 
     @Test
+    fun givenSharedContactsProcess_whenAnotherProviderIsReadyFirst_thenContactsAreStillCovered() {
+        assertTrue(hostsContacts("com.android.providers.blockednumber", "android.process.acore"))
+        assertTrue(hostsContacts("com.android.providers.contacts", "vendor.contacts"))
+        assertFalse(hostsContacts("com.android.providers.blockednumber", "vendor.blockednumber"))
+        assertFalse(hostsContacts("com.android.providers.media", "android.process.media"))
+    }
+
+    @Test
     fun givenStringsBeforeAndAfterTheUri_whenReadingMode_thenTheStringAfterTheUriWins() {
         assertEquals("rw", openMode(listOf("source", uri, null, "rw")))
         assertEquals("r", openMode(listOf("source", uri, null)))
