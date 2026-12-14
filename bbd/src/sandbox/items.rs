@@ -187,6 +187,7 @@ impl Item {
             Mode::Off | Mode::On => true,
             Mode::Coarse => self == Item::Location,
             Mode::Foreground => matches!(self, Item::Location | Item::Camera | Item::Microphone),
+            Mode::SelectedContacts(_) => self == Item::Contacts,
             Mode::Ask => self == Item::Clipboard,
             Mode::Allow(_) => self == Item::InstalledApps,
             Mode::SelectedPhotos => self == Item::Storage,
@@ -358,6 +359,8 @@ pub enum Part {
     AppListHook,
     VisibleAppsHook,
     UriGrantsHook,
+    ContactsHook,
+    ContactsUnknown,
     ClipboardHook,
     AdIdHook,
     PermissionsHook,
@@ -385,6 +388,8 @@ impl Part {
             Part::AndroidIdHook => "android_id_hook",
             Part::AppListHook => "app_list_hook",
             Part::VisibleAppsHook => "visible_apps_hook",
+            Part::ContactsHook => "contacts_hook",
+            Part::ContactsUnknown => "contacts_unknown",
             Part::ClipboardHook => "clipboard_hook",
             Part::UriGrantsHook => "uri_grants_hook",
             Part::AdIdHook => "ad_id_hook",
@@ -411,6 +416,7 @@ pub struct InPlace {
     pub app_list_hook: bool,
     pub visible_apps_hook: bool,
     pub uri_grants_hook: bool,
+    pub contacts_hook: bool,
     pub clipboard_hook: bool,
     pub ad_id_hook: bool,
     pub permissions_hook: bool,
@@ -556,7 +562,9 @@ impl Settings {
                     item.allows(&mode),
                     "{} cannot be {}",
                     item.name(),
-                    if matches!(mode, Mode::Allow(_)) {
+                    if matches!(mode, Mode::SelectedContacts(_)) {
+                        "selected".to_owned()
+                    } else if matches!(mode, Mode::Allow(_)) {
                         "allow".to_owned()
                     } else {
                         mode.to_string()
@@ -616,7 +624,12 @@ impl Settings {
     pub fn any_held_by_a_process(&self) -> bool {
         Item::ALL
             .into_iter()
-            .any(|item| item.held_by_a_process() && self.mode(item) != Mode::Off)
+            .any(|item| self.requires_restart(item))
+    }
+
+    pub(super) fn requires_restart(&self, item: Item) -> bool {
+        item.held_by_a_process()
+            && !matches!(self.mode(item), Mode::Off | Mode::SelectedContacts(_))
     }
 
     /// Whether the app is kept from the network.
@@ -703,7 +716,7 @@ impl Settings {
                 .filter(|op| *op != SELECTED_PHOTOS_OP)
                 .map(|op| (op, OpMode::Ignored))
                 .collect(),
-            Mode::Off | Mode::Coarse | Mode::Ask => Vec::new(),
+            Mode::Off | Mode::Coarse | Mode::Ask | Mode::SelectedContacts(_) => Vec::new(),
         }
     }
 

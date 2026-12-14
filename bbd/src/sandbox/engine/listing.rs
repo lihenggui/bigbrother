@@ -104,6 +104,7 @@ fn in_place(status: &Status, uid: u32) -> InPlace {
         android_id_hook: status.hook.android_id,
         app_list_hook: status.hook.app_list,
         visible_apps_hook: status.hook.health.visible_apps_hook == HookState::Working,
+        contacts_hook: status.contacts_uids.contains(&uid),
         clipboard_hook: crate::packages::user_of(uid) == 0
             && status.hook.health.clipboard_hook == HookState::Working,
         uri_grants_hook: status.hook.uri_grants,
@@ -124,6 +125,15 @@ fn in_place(status: &Status, uid: u32) -> InPlace {
 }
 
 fn annotate_unmet(status: &Status, uid: u32, unmet: &mut BTreeMap<Item, Vec<Part>>) {
+    if status.contacts_unknown
+        && let Some(parts) = unmet.get_mut(&Item::Contacts)
+    {
+        for part in parts {
+            if *part == Part::ContactsHook {
+                *part = Part::ContactsUnknown;
+            }
+        }
+    }
     if status.unknown_appops.contains(&uid) {
         for part in unmet.values_mut().flatten() {
             if *part == Part::AppOps {

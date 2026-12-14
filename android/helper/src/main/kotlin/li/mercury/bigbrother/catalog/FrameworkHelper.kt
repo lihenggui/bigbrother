@@ -47,6 +47,7 @@ object FrameworkHelper {
         val queries = HelperQueries(frames, BinderCatalog::read)
         val guard = AppOpsGuard(Framework, printLine = frames::guard, guardingChanged = Framework::guardingChanged)
         thread(name = "query-worker", isDaemon = true) { queries.run() }
+        thread(name = "contacts-worker", isDaemon = true) { while (true) queries.contacts.answerNext() }
         thread(name = "usage-events", isDaemon = true) { dirty.run() }
         thread(name = "guard-worker", isDaemon = true) { runGuard(queries, frames, guard, dirty) }
         Thread.currentThread().name = "input"
@@ -106,6 +107,7 @@ internal class HelperQueries(
     private class Query(val domain: String, val id: String, val body: String)
 
     private val query = ArrayBlockingQueue<Query>(64)
+    val contacts = ContactFrames(frames)
     val guard = ArrayBlockingQueue<String>(128)
 
     @Volatile
@@ -118,6 +120,7 @@ internal class HelperQueries(
             if (domain == "guard") frames.emit("guard overflow")
             return
         }
+        if (domain == "contacts") return contacts.route(body)
         if (domain == "guard") {
             if (body.isNotEmpty() && !guard.offer(body)) frames.emit("guard overflow")
             return

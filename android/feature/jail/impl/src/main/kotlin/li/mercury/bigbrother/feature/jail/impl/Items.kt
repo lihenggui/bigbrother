@@ -134,6 +134,8 @@ private val SandboxItem.onDetail: Int
 /** What the app gets from [item] in [mode], in a few words. */
 @Composable
 internal fun modeLabel(item: SandboxItem, mode: SandboxMode): String = when (mode) {
+    is SandboxMode.SelectedContacts -> stringResource(R.string.jail_custom)
+
     is SandboxMode.Allow -> stringResource(R.string.jail_visible_count, mode.packages.size)
 
     SandboxMode.ON -> stringResource(item.onLabel)
@@ -296,6 +298,7 @@ internal fun resetLabel(item: SandboxItem, mode: SandboxMode): String = when {
 @Composable
 internal fun modeDetail(item: SandboxItem, mode: SandboxMode): String = stringResource(
     when (mode) {
+        is SandboxMode.SelectedContacts -> R.string.jail_custom
         is SandboxMode.Allow -> R.string.jail_visible_detail
         SandboxMode.ON -> item.onDetail
         SandboxMode.COARSE -> R.string.jail_mode_coarse_detail

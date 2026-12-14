@@ -40,6 +40,9 @@ impl Settings {
             if self.held_for(item).into_iter().any(|name| !held(name)) {
                 missing.push(Part::AppOps);
             }
+            if matches!(self.mode(item), Mode::SelectedContacts(_)) && !parts.contacts_hook {
+                missing.push(Part::ContactsHook);
+            }
             if self.mode(item) == Mode::Ask && !parts.clipboard_hook {
                 missing.push(Part::ClipboardHook);
             }

@@ -178,6 +178,10 @@ pub struct Status {
     #[serde(skip)]
     pub kept_answers: BTreeMap<u32, [bool; 2]>,
     #[serde(skip)]
+    pub contacts_uids: BTreeSet<u32>,
+    #[serde(skip)]
+    pub contacts_unknown: bool,
+    #[serde(skip)]
     pub clipboard_choices: BTreeMap<u32, ClipboardChoice>,
     #[serde(skip)]
     pub mount_launch_refused: BTreeSet<u32>,

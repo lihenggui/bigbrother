@@ -52,7 +52,7 @@ use super::{
 };
 use crate::{
     proc::{self, Process, process_start, uid_of_pid},
-    sandbox_item::{Item, Mode},
+    sandbox_item::Item,
 };
 
 /// Ends an app's processes as it enters or leaves the sandbox. The last of
@@ -147,11 +147,9 @@ impl Effect for Restart {
         before: &Settings,
         after: &Settings,
     ) -> anyhow::Result<()> {
-        let turned_on = Item::ALL.into_iter().any(|item| {
-            item.held_by_a_process()
-                && before.mode(item) == Mode::Off
-                && after.mode(item) != Mode::Off
-        });
+        let turned_on = Item::ALL
+            .into_iter()
+            .any(|item| !before.requires_restart(item) && after.requires_restart(item));
         let mounts = after.mounts();
         if before.mounts() != mounts || turned_on {
             if let Some(updates) = &mut self.updates {

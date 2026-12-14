@@ -134,6 +134,12 @@ pub trait Effect: Send {
         Vec::new()
     }
 
+    fn contacts_renewal(&self) -> Option<std::time::Instant> {
+        None
+    }
+
+    fn renew_contacts(&mut self) {}
+
     fn next_network_expiry(
         &self,
         _at: std::time::Instant,

@@ -16,7 +16,7 @@ use std::{collections::BTreeMap, io::Write as _, path::Path};
 
 use crate::{
     control::{self, Request},
-    sandbox_item::Item,
+    sandbox_item::{Item, Mode},
 };
 
 use super::{
@@ -144,6 +144,13 @@ fn print_disabled(
     }
 }
 
+fn mode_label(mode: &Mode) -> String {
+    match mode {
+        Mode::SelectedContacts(_) => "selected".into(),
+        _ => mode.to_string(),
+    }
+}
+
 fn print_list(out: &mut impl std::io::Write, listed: &Listed) -> std::io::Result<()> {
     if listed.apps.is_empty() {
         return writeln!(out, "No apps in the sandbox.");
@@ -156,7 +163,7 @@ fn print_list(out: &mut impl std::io::Write, listed: &Listed) -> std::io::Result
             .items
             .iter()
             .filter(|(item, mode)| **mode != item.default_mode())
-            .map(|(item, mode)| format!("{} {}", item.name(), mode))
+            .map(|(item, mode)| format!("{} {}", item.name(), mode_label(mode)))
             .collect();
         let not_on = if not_on.is_empty() {
             String::new()
@@ -202,7 +209,13 @@ fn print_items(
     note: impl Fn(Item) -> &'static str,
 ) -> std::io::Result<()> {
     for (item, mode) in items.iter() {
-        writeln!(out, "{:<20} {}{}", item.name(), mode, note(item))?;
+        writeln!(
+            out,
+            "{:<20} {}{}",
+            item.name(),
+            mode_label(mode),
+            note(item)
+        )?;
     }
     Ok(())
 }

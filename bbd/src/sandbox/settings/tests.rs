@@ -623,3 +623,50 @@ fn changing_visible_apps_updates_only_followers_and_rolls_back_the_list() {
     assert_eq!(writes.load(Relaxed), n + 6);
     assert_eq!(visible(), previous);
 }
+
+#[test]
+fn contacts_are_selected_only_for_an_individual_installation() {
+    let mut f = Fixture::new("select-contacts");
+    let mut sandbox = f.sandbox_with(vec![]);
+    sandbox
+        .enable(&f.writer, &mut f.packages, "com.app", 0, 1000)
+        .unwrap();
+    let mode = Mode::parse("selected:").unwrap();
+    let global = BTreeMap::from([(Item::Contacts, mode.clone())]);
+    assert!(
+        sandbox
+            .set_global(&f.writer, &mut f.packages, &global)
+            .is_err()
+    );
+    let change = BTreeMap::from([(Item::Contacts, Some(mode.clone()))]);
+    let configured = sandbox
+        .configure(&f.writer, &mut f.packages, "com.app", 0, &change)
+        .unwrap();
+    assert_eq!(configured.items.mode(Item::Contacts), mode);
+    let saved = f.writer.sandbox_entry(configured.uid).unwrap().unwrap();
+    assert_eq!(Settings::parse(&saved.settings).mode(Item::Contacts), mode);
+}
+
+#[test]
+fn selecting_one_app_too_many_preserves_the_existing_settings() {
+    let mut f = Fixture::new("contacts-capacity");
+    let mut sandbox = f.sandbox_with(vec![]);
+    sandbox
+        .enable(&f.writer, &mut f.packages, "com.app", 0, 1000)
+        .unwrap();
+    let mut saved = f.writer.sandbox_entry(10100).unwrap().unwrap();
+    saved.enabled = false;
+    saved.settings = "contacts=selected:".into();
+    for uid in 11000..11128 {
+        saved.uid = uid;
+        saved.package = format!("com.example.a{uid}");
+        f.writer.put_sandbox(&saved).unwrap();
+    }
+    let changes = BTreeMap::from([(Item::Contacts, Mode::parse("selected:"))]);
+    assert!(
+        sandbox
+            .configure(&f.writer, &mut f.packages, "com.app", 0, &changes)
+            .is_err()
+    );
+    assert_eq!(f.writer.sandbox_entry(10100).unwrap().unwrap().settings, "");
+}

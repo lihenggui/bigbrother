@@ -197,6 +197,8 @@ enum class SandboxPart(val id: String) {
      */
     URI_GRANTS_HOOK("uri_grants_hook"),
     CLIPBOARD_HOOK("clipboard_hook"),
+    CONTACTS_HOOK("contacts_hook"),
+    CONTACTS_UNKNOWN("contacts_unknown"),
 
     /**
      * The LSPosed hook in system_server, keeping from the app the services
@@ -301,6 +303,28 @@ sealed class SandboxMode(val id: String) {
         override fun toString(): String = "Allow(${packages.size})"
     }
 
+    /** Per installation only. An empty selection shares no rows. */
+    class SelectedContacts(grants: Set<ContactGrant>) : SandboxMode("selected:" + grants.sortedBy { it.rowId }.joinToString("+") { it.token }) {
+        val rows = grants.associateBy { it.rowId }
+        init {
+            require(grants.size <= ContactGrant.MAX_ROWS && rows.size == grants.size)
+        }
+        override fun equals(other: Any?) = other is SelectedContacts && id == other.id
+        override fun hashCode() = id.hashCode()
+        override fun toString() = "SelectedContacts(${rows.size})"
+
+        companion object {
+            fun parse(id: String): SelectedContacts? {
+                if (!id.startsWith("selected:") || id.length > 9 + ContactGrant.MAX_ROWS * 53) return null
+                val body = id.removePrefix("selected:")
+                if (body.isEmpty()) return SelectedContacts(emptySet())
+                val grants = body.split('+').map { ContactGrant.parse(it) ?: return null }
+                if (grants.size > ContactGrant.MAX_ROWS || grants.distinctBy { it.rowId }.size != grants.size) return null
+                return SelectedContacts(grants.toSet())
+            }
+        }
+    }
+
     /** Whether the item keeps anything from the app. */
     val isOn: Boolean get() = this != OFF
 
@@ -319,7 +343,7 @@ sealed class SandboxMode(val id: String) {
             FOREGROUND.id -> FOREGROUND
             SELECTED_PHOTOS.id -> SELECTED_PHOTOS
             ASK.id -> ASK
-            else -> parseAllow(id)
+            else -> parseAllow(id) ?: SelectedContacts.parse(id)
         }
 
         private fun parseAllow(id: String): Allow? {
@@ -416,6 +440,7 @@ data class SandboxStatus(
 ) {
     /** The parts of [item] not in place on this device, for every app. */
     fun unmet(item: SandboxItem, mode: SandboxMode = item.default): Set<SandboxPart> {
+        if (mode is SandboxMode.SelectedContacts) return emptySet() // Reported per installation in the app list.
         val missing = item.parts.filterTo(mutableSetOf(), ::lacks)
         if (item == SandboxItem.INSTALLED_APPS && mode is SandboxMode.Allow && appListHook && lacks(SandboxPart.VISIBLE_APPS_HOOK)) {
             missing.add(SandboxPart.VISIBLE_APPS_HOOK)
@@ -436,7 +461,7 @@ data class SandboxStatus(
 
         SandboxPart.APP_OPS -> !appOps
 
-        SandboxPart.APP_OPS_UNKNOWN -> false
+        SandboxPart.APP_OPS_UNKNOWN, SandboxPart.CONTACTS_UNKNOWN, SandboxPart.CONTACTS_HOOK -> false
 
         SandboxPart.ANDROID_ID_HOOK -> !androidIdHook
 

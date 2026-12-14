@@ -105,14 +105,14 @@ fn recording_reports_when_dns_names_are_unavailable() {
     assert!(items.unmet(&names, |_| true).is_empty());
 }
 
-#[test]
-fn an_item_is_in_effect_only_with_all_its_parts() {
-    let all = InPlace {
+fn all_parts() -> InPlace {
+    InPlace {
         mounts: true,
         android_id_hook: true,
         app_list_hook: true,
         visible_apps_hook: true,
         uri_grants_hook: true,
+        contacts_hook: true,
         clipboard_hook: true,
         ad_id_hook: true,
         permissions_hook: true,
@@ -127,7 +127,12 @@ fn an_item_is_in_effect_only_with_all_its_parts() {
         recording: true,
         dns_names: true,
         readback: true,
-    };
+    }
+}
+
+#[test]
+fn an_item_is_in_effect_only_with_all_its_parts() {
+    let all = all_parts();
     let items = Settings::all_on();
     assert!(items.unmet(&all, |_| true).is_empty());
 
@@ -197,27 +202,7 @@ fn an_item_is_in_effect_only_with_all_its_parts() {
 
 #[test]
 fn an_item_is_not_in_effect_while_a_native_service_keeps_an_answer_that_grants_it() {
-    let parts = InPlace {
-        mounts: true,
-        android_id_hook: true,
-        app_list_hook: true,
-        visible_apps_hook: true,
-        uri_grants_hook: true,
-        clipboard_hook: true,
-        ad_id_hook: true,
-        permissions_hook: true,
-        legacy_access_hook: true,
-        audio_answers: true,
-        projection_hook: true,
-        groups_hook: true,
-        kept_answers_hook: true,
-        kept: [false; 2],
-        packet_filter: true,
-        network_dns: true,
-        recording: true,
-        dns_names: true,
-        readback: true,
-    };
+    let parts = all_parts();
     let items = Settings::all_on();
     assert!(items.unmet(&parts, |_| true).is_empty());
 
@@ -266,6 +251,7 @@ fn the_logs_are_kept_only_once_a_starting_process_is_left_without_their_group() 
         app_list_hook: true,
         visible_apps_hook: true,
         uri_grants_hook: true,
+        contacts_hook: true,
         clipboard_hook: true,
         ad_id_hook: true,
         permissions_hook: true,
@@ -334,6 +320,7 @@ fn the_projection_hook_is_needed_only_for_an_app_allowed_to_skip_the_question() 
         app_list_hook: true,
         visible_apps_hook: true,
         uri_grants_hook: true,
+        contacts_hook: true,
         clipboard_hook: true,
         ad_id_hook: true,
         permissions_hook: true,
@@ -382,6 +369,7 @@ fn the_permission_hook_is_needed_only_where_the_system_gives_what_an_item_withho
         app_list_hook: true,
         visible_apps_hook: true,
         uri_grants_hook: true,
+        contacts_hook: true,
         clipboard_hook: true,
         ad_id_hook: true,
         permissions_hook: false,
@@ -500,27 +488,7 @@ fn the_notifications_and_the_screen_are_taken_as_permissions_are() {
         [NOTIFICATION_ACCESS, SCREEN_ACCESS]
     );
     // In effect only while the helper keeps the access taken.
-    let all = InPlace {
-        mounts: true,
-        android_id_hook: true,
-        app_list_hook: true,
-        visible_apps_hook: true,
-        uri_grants_hook: true,
-        clipboard_hook: true,
-        ad_id_hook: true,
-        permissions_hook: true,
-        legacy_access_hook: true,
-        audio_answers: true,
-        projection_hook: true,
-        groups_hook: true,
-        kept_answers_hook: true,
-        kept: [false; 2],
-        packet_filter: true,
-        network_dns: true,
-        recording: true,
-        dns_names: true,
-        readback: true,
-    };
+    let all = all_parts();
     assert!(items.unmet(&all, |_| true).is_empty());
     let unmet = items.unmet(&all, |name| name != SCREEN_ACCESS);
     assert_eq!(unmet.len(), 1);
@@ -740,6 +708,7 @@ fn selected_photos_is_storage_only_and_leaves_user_selected_op_unheld() {
     let in_place = InPlace {
         mounts: true,
         uri_grants_hook: true,
+        contacts_hook: true,
         clipboard_hook: true,
         ..InPlace::default()
     };
@@ -890,4 +859,67 @@ fn invalid_visible_apps_cannot_cross_the_control_or_hook_protocol() {
     assert!(Mode::parse(&format!("{limit}d")).is_none());
     let stored = Settings::parse("camera=off,installed_apps=allow:a.b+*,location=coarse");
     assert_eq!(stored.to_text(), "location=coarse,camera=off");
+}
+
+#[test]
+fn selected_contacts_use_the_provider_and_release_both_app_ops() {
+    let mut own = Settings::default();
+    for item in Item::ALL {
+        own.set(item, Some(Mode::Off)).unwrap();
+    }
+    own.set(Item::Contacts, Some(Mode::On)).unwrap();
+    assert_eq!(own.op_targets().len(), 2);
+    let mode = Mode::parse("selected:1.0123456789abcdef0123456789abcdef").unwrap();
+    assert!(own.set(Item::Messages, Some(mode.clone())).is_err());
+    own.set(Item::Contacts, Some(mode)).unwrap();
+    assert_eq!(Settings::parse(&own.to_text()), own);
+    assert!(own.op_targets().is_empty());
+    assert!(!own.any_held_by_a_process());
+    let mut parts = InPlace::default();
+    assert_eq!(
+        own.unmet(&parts, |_| false)[&Item::Contacts],
+        [Part::ContactsHook]
+    );
+    parts.contacts_hook = true;
+    assert!(own.unmet(&parts, |_| false).is_empty());
+}
+
+#[test]
+fn contact_selections_are_canonical_and_bounded() {
+    let hash = "0123456789abcdef0123456789abcdef";
+    let mode = Mode::parse(&format!("selected:2.{hash}+1.{hash}")).unwrap();
+    assert_eq!(mode.to_string(), format!("selected:1.{hash}+2.{hash}"));
+    assert_eq!(Mode::parse("selected:").unwrap().to_string(), "selected:");
+    for bad in [
+        "1.abc",
+        "-1",
+        "",
+        "0",
+        "01",
+        "9223372036854775808",
+        "1.hello+2",
+    ] {
+        assert!(Mode::parse(&format!("selected:{bad}.{hash}")).is_none());
+    }
+    assert!(Mode::parse(&format!("selected:1.{hash}+1.{hash}")).is_none());
+    let oversized = (1..=49)
+        .map(|i| format!("{i}.{hash}"))
+        .collect::<Vec<_>>()
+        .join("+");
+    assert!(Mode::parse(&format!("selected:{oversized}")).is_none());
+}
+
+#[test]
+fn reads_the_contact_selection_protocol() {
+    for case in crate::protocol_cases::cases(
+        include_str!("../../../../testdata/protocol/contact-selection.txt"),
+        &["line", "bad"],
+        &["canonical"],
+    ) {
+        let actual = Mode::parse(&case.line).map(|mode| mode.to_string());
+        assert_eq!(
+            actual.as_deref(),
+            (case.kind == "line").then(|| case.get("canonical").unwrap_or(&case.line))
+        );
+    }
 }

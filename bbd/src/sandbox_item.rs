@@ -82,6 +82,8 @@ pub enum Mode {
     /// Installed apps only. The exceptions are part of the mode so an override
     /// never inherits, or accidentally merges with, another list.
     Allow(VisibleApps),
+    /// A private list of pinned contacts data rows, for this installation only.
+    SelectedContacts(ContactSelection),
 }
 
 /// A canonical, validated list shared by all followers of the global setting.
@@ -109,6 +111,46 @@ impl VisibleApps {
     }
 }
 
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ContactSelection(Arc<str>);
+
+impl std::fmt::Debug for ContactSelection {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ContactSelection")
+    }
+}
+
+impl ContactSelection {
+    // Even with 19-digit IDs the whole rule fits one atomic helper frame.
+    fn parse(text: &str) -> Option<Self> {
+        if text.is_empty() {
+            return Some(Self(text.into()));
+        }
+        if text.len() > 48 * 53 {
+            return None;
+        }
+        let mut rows = std::collections::BTreeMap::new();
+        for row in text.split('+') {
+            let (id, digest) = row.split_once('.')?;
+            let n = id.parse::<i64>().ok()?;
+            if n <= 0
+                || n.to_string() != id
+                || digest.len() != 32
+                || !digest
+                    .bytes()
+                    .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+                || rows.insert(n, row).is_some()
+                || rows.len() > 48
+            {
+                return None;
+            }
+        }
+        Some(Self(
+            rows.into_values().collect::<Vec<_>>().join("+").into(),
+        ))
+    }
+}
+
 fn valid_package(package: &str) -> bool {
     package.len() <= 255
         && package.contains('.')
@@ -128,6 +170,9 @@ impl Mode {
             "foreground" => Self::Foreground,
             "selected_photos" => Self::SelectedPhotos,
             "ask" => Self::Ask,
+            _ if value.starts_with("selected:") => {
+                Self::SelectedContacts(ContactSelection::parse(value.strip_prefix("selected:")?)?)
+            }
             _ => Self::Allow(VisibleApps::parse(value.strip_prefix("allow:")?)?),
         })
     }
@@ -142,6 +187,7 @@ impl std::fmt::Display for Mode {
             Self::Foreground => "foreground",
             Self::SelectedPhotos => "selected_photos",
             Self::Ask => "ask",
+            Self::SelectedContacts(rows) => return write!(f, "selected:{}", rows.0),
             Self::Allow(apps) => return write!(f, "allow:{}", apps.names()),
         })
     }

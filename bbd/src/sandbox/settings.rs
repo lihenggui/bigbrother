@@ -71,6 +71,13 @@ impl Sandbox {
         entry.package = owner;
         let mut own = Settings::parse(&entry.settings);
         for (item, mode) in changes {
+            if matches!(mode, Some(Mode::SelectedContacts(_))) {
+                anyhow::ensure!(
+                    user == 0 && current.len() == 1,
+                    "selecting contacts requires one app on the primary user"
+                );
+                super::contacts::require_capacity(writer, uid)?;
+            }
             if *mode == Some(Mode::Ask) {
                 anyhow::ensure!(
                     crate::packages::user_of(uid) == 0 && current.len() == 1,
@@ -127,6 +134,10 @@ impl Sandbox {
         let old = self.global_read().clone();
         let mut new = old.clone();
         for (item, mode) in changes {
+            anyhow::ensure!(
+                !matches!(mode, Mode::SelectedContacts(_)),
+                "selecting contacts is per app only"
+            );
             anyhow::ensure!(*mode != Mode::Ask, "asking is per app only");
             new.set(*item, Some(mode.clone()))?;
         }

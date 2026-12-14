@@ -64,6 +64,7 @@ pub(super) fn start(
     probes: &mut Probes,
     tracer: &mut Tracer,
     appops: AppOps,
+    bridge: crate::helper::Bridge,
 ) -> (
     Option<SandboxThread>,
     mpsc::Receiver<crate::store::net::Clear>,
@@ -74,6 +75,7 @@ pub(super) fn start(
     // Woken when the app ops helper finds a permission changed by the user,
     // which is kept in its entry at once (`Sandbox::keep_found`, below).
     let found = Arc::new(Notify::new());
+    let contacts_changed = bridge.contacts_changed();
     let helper_restarted = Arc::new(Notify::new());
     let names_stopped = Arc::new(Notify::new());
     let storage_ready = Arc::new(Notify::new());
@@ -88,6 +90,7 @@ pub(super) fn start(
             helper_restarted: &helper_restarted,
             names_stopped: names_stopped.clone(),
             appops,
+            bridge,
         })
     } else {
         release_orphaned_starts();
@@ -107,6 +110,7 @@ pub(super) fn start(
             new_starts,
             found,
             helper_restarted,
+            contacts_changed,
             names_stopped,
             storage_ready,
         })
@@ -126,6 +130,7 @@ struct SandboxStart<'a> {
     names_stopped: Arc<Notify>,
     storage_ready: Arc<Notify>,
     appops: AppOps,
+    bridge: crate::helper::Bridge,
 }
 
 /// Load the sandbox, attach its gate and put the apps that were sandboxed
@@ -165,6 +170,7 @@ fn start_sandbox(context: SandboxStart<'_>) -> Option<(LiveSandbox, SandboxStore
         names_stopped,
         storage_ready,
         appops,
+        bridge,
     } = context;
     let (store, mut sandbox) = open_loaded_sandbox(db)?;
     let relay = Serving::default();
@@ -209,6 +215,8 @@ fn start_sandbox(context: SandboxStart<'_>) -> Option<(LiveSandbox, SandboxStore
     // Libraries are told from apps by the package manager, through the
     // helper, which is started for that only when a new app is found.
     sandbox.tell_libraries_with(Box::new(appops.librarian()));
+    // Publish the view before restoring a previously held READ_CONTACTS op.
+    sandbox.add_effect(Box::new(sandbox::contacts::Contacts::new(bridge)));
     sandbox.add_effect(Box::new(appops));
     sandbox.add_effect(Box::new(sandbox::identity::Identity::new(
         &sandbox.snapshot(),
@@ -426,6 +434,7 @@ struct SandboxParts {
     /// user, which is kept in its entry at once (`Sandbox::keep_found`).
     found: Arc<Notify>,
     helper_restarted: Arc<Notify>,
+    contacts_changed: Arc<Notify>,
     names_stopped: Arc<Notify>,
     storage_ready: Arc<Notify>,
 }
@@ -481,6 +490,7 @@ async fn run_sandbox(
         mut new_starts,
         found,
         helper_restarted,
+        contacts_changed,
         names_stopped,
         storage_ready,
     } = parts;
@@ -510,6 +520,7 @@ async fn run_sandbox(
             _ = &mut stopped => break,
             _ = found.notified() => live.sandbox.keep_found(&store),
             _ = helper_restarted.notified() => live.sandbox.auto_helper_restarted(&store, &mut packages),
+            _ = contacts_changed.notified() => live.sandbox.refresh_contacts(),
             _ = names_stopped.notified() => stop_relay(&mut live, &db),
             _ = storage_ready.notified() => live.sandbox.storage_ready(&store, &mut packages),
             _ = sleep_until(due), if due.is_some() => {
@@ -556,6 +567,7 @@ fn maintenance_deadline(sandbox: &mut Sandbox, at: Instant, wall: i64) -> Option
         sandbox.auto_next_look(),
         sandbox.next_appops_recovery(),
         sandbox.next_found_save(),
+        sandbox.next_contacts_renewal(),
         sandbox.next_network_work(at, wall),
     ]
     .into_iter()
@@ -575,6 +587,7 @@ fn maintain(sandbox: &mut Sandbox, store: &SandboxStore, packages: &mut Packages
     if due(sandbox.auto_next_look()) {
         sandbox.isolate_new(store, packages);
     }
+    sandbox.renew_contacts(at);
     sandbox.run_network_work(Instant::now(), clock::now());
 }
 

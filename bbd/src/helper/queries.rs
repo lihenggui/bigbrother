@@ -77,7 +77,8 @@ pub(super) struct Queries {
     catalog: Option<Pending>,
     usage: Option<Pending>,
     configured: bool,
-    next_id: u64,
+    pub(super) next_id: u64,
+    pub(super) contacts: super::contacts::Slot,
     late_usage: Option<String>,
 }
 

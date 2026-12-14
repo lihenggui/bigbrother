@@ -107,7 +107,7 @@ using the app" does:
 | --- | --- | --- |
 | `storage` | Shared storage of its own; an empty media library; picked files for that use only | off, on, selected_photos |
 | `cpu_info` | `/proc/cpuinfo` without what names the chip | off, on |
-| `contacts` | No contacts | off, on |
+| `contacts` | No contacts by default, or read-only access to selected details | off, on, [selected](#selected-contacts) |
 | `messages` | No messages or call log | off, on |
 | `calendar` | No calendar | off, on |
 | `clipboard` | An empty clipboard | off, on, ask (per app) |
@@ -146,6 +146,49 @@ $bbd sandbox set com.example.app microphone=foreground
 $bbd sandbox set com.example.app camera=global   # follows the global settings again
 $bbd sandbox set com.example.app network=on      # no network
 ```
+
+### Selected contacts
+
+The ordinary `contacts=on` restriction still uses Android app ops. Setting
+`contacts=off` leaves contacts to Android. The per-app `contacts=selected:`
+mode starts with an empty, read-only view. It requires the LSPosed hook in
+the system contacts provider. It does not grant a permission or override an
+Android denial. Only apps with a UID of their own on the primary user can
+use this mode. The selection currently has no picker in the app.
+
+Each selected field is a ContactsContract.Data row. Add the row references
+after `selected:`, separated by `+`. `ContactGrant.forRow` produces a
+reference from the row ID, raw contact ID, contact ID, data version, MIME
+type and value. The saved reference contains the row ID and the first 128 bits
+of a SHA-256 digest. Treat these references as private. A change to any of
+those fields invalidates the reference. Selection is limited to 48 rows per
+app and 128 configured apps, including apps temporarily outside Jail.
+
+Select names, phone numbers and email addresses individually. Without a
+matching name the view uses an approved detail for display. The hook
+answers common list, detail, filter and lookup queries from the validated
+rows. It supports a subset of provider selections. Unsupported queries return
+no rows. Photos, files, notes and edits are unavailable in this view.
+
+**An app with Android contacts access can see the full address book when
+the hook is unavailable.** This includes startup and recovery. The existing
+provider crash guard skips hook installation after three starts within five
+minutes. The hook can return on a later provider start outside that window.
+While a selection is active, the helper holds a reference to the provider
+and watches for its death. The provider drops its selection on helper death
+or after 30 seconds of awake time without a renewal. The daemon renews every
+10 seconds while a selection is active and requests a refresh when the
+helper or provider restarts. Removing the last selection sends a clear
+immediately. A failed clear is retried until the lease expires.
+
+A new query sees the updated view. Previously
+returned data, including open cursors and app caches, cannot be withdrawn.
+
+`bbd sandbox list --json` checks the live provider for each selection.
+An unmet `contacts_hook` indicates a missing or inactive selection.
+`contacts_unknown` means the check could not be completed. This check covers
+provider policy delivery. It cannot certify other providers, vendor services
+or copies of contacts held elsewhere.
 
 ### Installed apps
 

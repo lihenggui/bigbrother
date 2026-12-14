@@ -42,7 +42,8 @@ internal class TestHookChain(
         return original()
     }
 
-    override fun proceed(args: Array<out Any?>): Any? = error("unexpected proceed with args")
+    var substituted: (Array<out Any?>) -> Any? = { error("unexpected proceed with args") }
+    override fun proceed(args: Array<out Any?>): Any? = substituted(args)
     override fun proceedWith(thisObject: Any): Any? = error("unexpected proceed with receiver")
     override fun proceedWith(thisObject: Any, args: Array<out Any?>): Any? = error("unexpected proceed with args and receiver")
 }

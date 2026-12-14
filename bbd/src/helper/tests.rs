@@ -354,3 +354,47 @@ fn command_fields(line: &str) -> (&str, &str, &str) {
         fields.next().unwrap(),
     )
 }
+
+#[test]
+fn contact_policies_are_published_as_one_snapshot_and_verified_by_a_separate_request() {
+    let bridge = Bridge::new();
+    let (read, input) = io::pipe().unwrap();
+    let pipe = Pipe::new(ChildStdin::from(std::os::fd::OwnedFd::from(input))).unwrap();
+    bridge
+        .0
+        .receive(&pipe, None, &thread::current(), "ready v1 catalog");
+    let sender = bridge.clone();
+    let client = thread::spawn(move || {
+        let rules = vec![format!("10100 com.example.app {TOKEN} selected:")];
+        assert!(
+            sender
+                .contact_scopes(&rules, true)
+                .unwrap()
+                .contains(&10100)
+        );
+        assert!(sender.contact_scopes(&rules, false).unwrap().is_empty());
+    });
+    let mut frames = BufReader::new(read).lines();
+    for (kind, result) in [("apply", "10100"), ("check", "-")] {
+        let row = frames.next().unwrap().unwrap();
+        let id = row.split_whitespace().nth(1).unwrap();
+        assert_eq!(
+            row,
+            format!("contacts {id} row 10100 com.example.app {TOKEN} selected:")
+        );
+        assert!(
+            frames
+                .next()
+                .unwrap()
+                .unwrap()
+                .starts_with(&format!("contacts {id} {kind} 1 "))
+        );
+        for reply in [
+            "contacts 999999 ok 10101",
+            &format!("contacts {id} ok {result}"),
+        ] {
+            bridge.0.receive(&pipe, None, &thread::current(), reply);
+        }
+    }
+    client.join().unwrap();
+}

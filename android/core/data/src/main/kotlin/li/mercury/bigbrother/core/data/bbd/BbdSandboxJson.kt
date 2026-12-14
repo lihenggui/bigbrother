@@ -89,6 +89,7 @@ private fun JSONObject.toModes(): Map<SandboxItem, SandboxMode> = keys().asSeque
     val item = SandboxItem.fromId(key) ?: return@mapNotNull null
     val mode = SandboxMode.fromId(optString(key)) ?: return@mapNotNull null
     if (mode is SandboxMode.Allow && item != SandboxItem.INSTALLED_APPS) return@mapNotNull null
+    if (mode is SandboxMode.SelectedContacts && item != SandboxItem.CONTACTS) return@mapNotNull null
     item to mode
 }.toMap()
 

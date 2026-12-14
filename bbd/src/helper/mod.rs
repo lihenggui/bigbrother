@@ -14,6 +14,7 @@
 
 //! Supervise one Android runtime and route the three framework protocols.
 
+mod contacts;
 mod process;
 mod queries;
 
@@ -57,6 +58,7 @@ struct Shared {
     ready: watch::Sender<Ready>,
     dirty: AtomicBool,
     stopping: AtomicBool,
+    contacts_changed: Arc<tokio::sync::Notify>,
 }
 
 #[derive(Clone)]
@@ -69,7 +71,12 @@ impl Bridge {
             ready: watch::Sender::new(Ready::default()),
             dirty: AtomicBool::new(false),
             stopping: AtomicBool::new(false),
+            contacts_changed: Arc::default(),
         }))
+    }
+
+    pub(crate) fn contacts_changed(&self) -> Arc<tokio::sync::Notify> {
+        self.0.contacts_changed.clone()
     }
 
     pub(crate) fn dirty(&self) -> bool {
@@ -278,16 +285,20 @@ impl Shared {
                 });
             }
             "ready v1 guard" if self.ready.borrow().usage => {
+                self.contacts_changed.notify_one();
                 if let Some(guard) = guard {
                     guard.connected(pipe.clone());
                 }
             }
+            "contacts lost" => self.contacts_changed.notify_one(),
             "usage event dirty" => self.dirty.store(true, Ordering::Release),
             _ => {
                 if let Some(line) = line.strip_prefix("guard ") {
                     if let Some(guard) = guard {
                         guard.receive(line);
                     }
+                } else if let Some(line) = line.strip_prefix("contacts ") {
+                    lock(&self.queries).contacts.receive(line);
                 } else if let Some(line) = line.strip_prefix("catalog ") {
                     lock(&self.queries).receive(queries::Domain::Catalog, line, &self.dirty);
                 } else if let Some(line) = line.strip_prefix("usage ") {

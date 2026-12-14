@@ -30,6 +30,7 @@ dependencies {
     // The Xposed API is provided by the framework at run time.
     compileOnly(libs.libxposed.api)
     implementation(libs.hiddenapibypass)
+    implementation(projects.core.model)
 
     testImplementation(libs.kotlin.test.junit)
     testImplementation(libs.libxposed.api)

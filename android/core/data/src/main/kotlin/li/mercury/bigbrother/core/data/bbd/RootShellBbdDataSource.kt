@@ -218,7 +218,7 @@ internal class RootShellBbdDataSource @Inject constructor(
     }
 
     private fun Map<SandboxItem, SandboxMode?>.arguments() = entries.joinToString(" ") { (item, mode) ->
-        val value = if (mode is SandboxMode.Allow) mode.id.shellQuoted() else mode?.id ?: "global"
+        val value = if (mode is SandboxMode.Allow || mode is SandboxMode.SelectedContacts) mode.id.shellQuoted() else mode?.id ?: "global"
         "${item.id}=$value"
     }
 

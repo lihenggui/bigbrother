@@ -62,7 +62,7 @@ internal interface BinderSettingsClient {
 }
 
 @SuppressLint("PrivateApi")
-private object FrameworkSettingsClient : BinderSettingsClient {
+internal object FrameworkSettingsClient : BinderSettingsClient {
     private val manager by lazy {
         checkNotNull(Class.forName("android.app.ActivityManager").getMethod("getService").invoke(null)) { "no activity service" }
     }
@@ -71,6 +71,8 @@ private object FrameworkSettingsClient : BinderSettingsClient {
         // SettingsService also attributes requests by UID 0 to "root".
         AttributionSource.Builder(Process.myUid()).setPackageName("root").build()
     }
+
+    fun binder(holder: Any) = (methods.provider.get(holder) as android.os.IInterface).asBinder()
 
     override fun newToken(): Any = Binder()
 
@@ -82,6 +84,8 @@ private object FrameworkSettingsClient : BinderSettingsClient {
         for ((name, value) in extras) {
             when (value) {
                 is Int -> bundle.putInt(name, value)
+                is IBinder -> bundle.putBinder(name, value)
+                is Long -> bundle.putLong(name, value)
                 is String -> bundle.putString(name, value)
                 else -> error("unsupported settings argument")
             }
