@@ -26,7 +26,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material3.AppBarWithSearch
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExpandedDockedSearchBar
@@ -36,7 +35,6 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.SearchBarState
 import androidx.compose.material3.SearchBarValue
@@ -66,6 +64,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.window.core.layout.WindowSizeClass
 import kotlinx.coroutines.launch
+import li.mercury.bigbrother.core.designsystem.component.BigBrotherSearchBar
 import li.mercury.bigbrother.core.model.AppSummary
 import li.mercury.bigbrother.core.model.TimeRange
 import li.mercury.bigbrother.core.ui.DataCategory
@@ -140,18 +139,10 @@ internal fun GlobalSearchBar(
             onExpand = { scope.launch { searchBarState.animateToExpanded() } },
         )
     }
-    // The bar takes the color of the screens below it; the field stands two
-    // tones off it, as Material asks.
-    val page = MaterialTheme.colorScheme.surfaceContainer
-    AppBarWithSearch(
+    BigBrotherSearchBar(
         state = searchBarState,
         inputField = inputField,
         modifier = modifier,
-        colors = SearchBarDefaults.appBarWithSearchColors(
-            searchBarColors = SearchBarDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
-            appBarContainerColor = page,
-            scrolledAppBarContainerColor = page,
-        ),
         actions = {
             val status = if (settingsBadge) stringResource(UiR.string.recording_stopped) else null
             IconButton(

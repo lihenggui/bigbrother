@@ -18,6 +18,7 @@ package li.mercury.bigbrother.feature.overview.impl
 
 import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -129,7 +130,9 @@ internal fun OverviewScreen(
                 when (shown.kind()) {
                     OverviewKind.ModuleSetup -> ModuleSetupMessage(shown.moduleSetup, shown.modulePendingReboot, onInstallModule)
 
-                    OverviewKind.ModuleUpdate -> ModuleUpdateCard(shown.moduleUpdate, onUpdateModule, onStartDaemon)
+                    OverviewKind.ModuleUpdate -> Box(Modifier.overviewInsets()) {
+                        ModuleUpdateCard(shown.moduleUpdate, onUpdateModule, onStartDaemon)
+                    }
 
                     OverviewKind.Failure -> LoadFailureMessage(checkNotNull(shown.failure), onRetry = onRefresh)
 
@@ -144,6 +147,9 @@ internal fun OverviewScreen(
         }
     }
 }
+
+// The search bar leaves 4 dp below its field. A notice or chip adds another 8 dp.
+private fun Modifier.overviewInsets() = padding(start = 16.dp, end = 16.dp, top = 4.dp)
 
 @Composable
 private fun Content(
@@ -164,12 +170,12 @@ private fun Content(
             maxWidth >= 600.dp -> 2
             else -> 1
         }
-        val margin = if (columns == 1) 16.dp else 24.dp
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(start = margin, end = margin, bottom = 24.dp + padding.calculateBottomPadding()),
+                .overviewInsets()
+                .padding(bottom = 24.dp + padding.calculateBottomPadding()),
         ) {
             RecorderStatusCards(state, onUpdateModule, onStartDaemon)
             ScopeReminder(state.scopeReminder, onOpenScopes, onDismiss)

@@ -72,7 +72,21 @@ class OverviewScreenScreenshotTests {
 
     @Test
     fun givenUnselectedScopes_whenShown_thenOfferSetupAboveRecords() {
-        composeTestRule.captureForDevice("phone", DefaultTestDevices.PHONE.spec, "OverviewScopeReminder") {
+        composeTestRule.captureMultiDevice("OverviewScopeReminder") {
+            Overview { it.copy(scopeReminder = sampleScopes()) }
+        }
+    }
+
+    @Test
+    fun givenRecordingStoppedAndMissingScopes_whenShown_thenSeparateTheTwoNotices() {
+        capturePhone("OverviewStoppedWithScopeReminder") {
+            Overview { it.copy(recording = false, scopeReminder = sampleScopes()) }
+        }
+    }
+
+    @Test
+    fun givenUnselectedScopes_whenFontScaleIsDoubled_thenKeepBothActionsVisible() {
+        composeTestRule.captureForDevice("phone_large_text", DefaultTestDevices.PHONE.spec, "OverviewScopeReminder", fontScale = 2f) {
             Overview { it.copy(scopeReminder = sampleScopes()) }
         }
     }

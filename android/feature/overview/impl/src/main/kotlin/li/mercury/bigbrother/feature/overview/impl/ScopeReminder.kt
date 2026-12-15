@@ -83,17 +83,17 @@ internal fun ScopeReminder(scopes: HookScopes?, onOpen: () -> Unit, onDismiss: (
             else -> Icons.AutoMirrored.Outlined.HelpOutline
         }
         Surface(
-            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
             shape = MaterialTheme.shapes.extraLarge,
             color = colors.surfaceContainerLowest,
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Row(
-                    Modifier.weight(1f).clickable(onClick = onOpen).padding(start = 14.dp, top = 14.dp, bottom = 14.dp),
+                    Modifier.weight(1f).clickable(onClick = onOpen).padding(start = 20.dp, top = 16.dp, bottom = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Surface(shape = CircleShape, color = colors.primaryContainer) {
-                        Icon(icon, contentDescription = null, modifier = Modifier.padding(10.dp))
+                        Icon(icon, contentDescription = null, modifier = Modifier.padding(8.dp))
                     }
                     Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                         Text(stringResource(R.string.scopes_reminder_title), style = MaterialTheme.typography.titleMedium)

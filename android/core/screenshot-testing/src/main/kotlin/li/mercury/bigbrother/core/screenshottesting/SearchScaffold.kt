@@ -25,7 +25,6 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material3.AppBarWithSearch
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -40,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import li.mercury.bigbrother.core.designsystem.component.BigBrotherSearchBar
 
 /** Reserves space for the shared search bar above the destination content. */
 @Composable
@@ -63,14 +63,8 @@ fun SearchScaffold(modifier: Modifier = Modifier, content: @Composable () -> Uni
 @Composable
 private fun ScreenshotSearchBar() {
     val state = rememberSearchBarState()
-    val colors = MaterialTheme.colorScheme
-    AppBarWithSearch(
+    BigBrotherSearchBar(
         state = state,
-        colors = SearchBarDefaults.appBarWithSearchColors(
-            searchBarColors = SearchBarDefaults.colors(containerColor = colors.surfaceContainerHighest),
-            appBarContainerColor = colors.surfaceContainer,
-            scrolledAppBarContainerColor = colors.surfaceContainer,
-        ),
         inputField = {
             SearchBarDefaults.InputField(
                 textFieldState = rememberTextFieldState(),
