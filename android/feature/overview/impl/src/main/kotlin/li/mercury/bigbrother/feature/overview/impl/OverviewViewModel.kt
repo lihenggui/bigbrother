@@ -40,6 +40,7 @@ import li.mercury.bigbrother.core.common.dispatchers.BigBrotherDispatchers.DEFAU
 import li.mercury.bigbrother.core.common.dispatchers.Dispatcher
 import li.mercury.bigbrother.core.data.RecordsException
 import li.mercury.bigbrother.core.data.repository.AccessRepository
+import li.mercury.bigbrother.core.data.repository.HookStatusRepository
 import li.mercury.bigbrother.core.data.repository.ModuleRepository
 import li.mercury.bigbrother.core.data.repository.ModuleUpdate
 import li.mercury.bigbrother.core.data.repository.ModuleUpdater
@@ -50,9 +51,11 @@ import li.mercury.bigbrother.core.domain.AppRecords
 import li.mercury.bigbrother.core.domain.GetAppRecordsUseCase
 import li.mercury.bigbrother.core.domain.GetAppVisibilityUseCase
 import li.mercury.bigbrother.core.model.AppInfo
+import li.mercury.bigbrother.core.model.HookScopes
 import li.mercury.bigbrother.core.model.LoadFailure
 import li.mercury.bigbrother.core.model.RecordingPause
 import li.mercury.bigbrother.core.model.TimeRange
+import li.mercury.bigbrother.core.ui.ScopeMonitor
 import li.mercury.bigbrother.core.ui.UserSettingsWriter
 import timber.log.Timber
 import javax.inject.Inject
@@ -87,6 +90,8 @@ data class OverviewUiState(
     val daemonStarting: Boolean = false,
     /** Why the last request to start the daemon failed, if it did. */
     val daemonStartError: LoadFailure? = null,
+    val showScopeReminder: Boolean = true,
+    val scopeReminder: HookScopes? = null,
     val message: UserSettingsWriter.Failure? = null,
 )
 
@@ -100,7 +105,9 @@ class OverviewViewModel @Inject constructor(
     private val getAppVisibility: GetAppVisibilityUseCase,
     private val userDataRepository: UserDataRepository,
     @Dispatcher(DEFAULT) private val defaultDispatcher: CoroutineDispatcher,
+    hookStatusRepository: HookStatusRepository,
 ) : ViewModel() {
+    private val monitor = ScopeMonitor(hookStatusRepository.scopes)
     private val settingsWriter = UserSettingsWriter(viewModelScope) { Timber.w(it) }
     private val refreshes = MutableStateFlow(0L)
     private val screenResumed = MutableStateFlow(false)
@@ -136,8 +143,14 @@ class OverviewViewModel @Inject constructor(
             }
             loaded.ui.copy(files = files, categories = categories, appInfo = records.appInfo)
         }
-        combine(content, moduleUpdater.state, settingsWriter.message) { state, update, message ->
-            state.copy(moduleUpdate = update, message = message)
+        val showReminder = userDataRepository.userData.map { it.showScopeReminder }.distinctUntilChanged()
+        combine(content, moduleUpdater.state, settingsWriter.message, monitor.scopes, showReminder) { state, update, message, scopes, show ->
+            state.copy(
+                moduleUpdate = update,
+                message = message,
+                showScopeReminder = show,
+                scopeReminder = scopes?.takeIf { show && it.connected && (it.missing > 0 || it.pending > 0 || it.unknown) },
+            )
         }.collect { send(it) }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), OverviewUiState())
 
@@ -145,14 +158,17 @@ class OverviewViewModel @Inject constructor(
     fun onScreenResumed() {
         if (completed?.refresh == refreshes.value && SystemClock.elapsedRealtime() - loadedAt >= STALE_AFTER_MS) refresh()
         screenResumed.value = true
+        monitor.refresh()
     }
 
     fun onScreenPaused() {
         screenResumed.value = false
+        monitor.pause()
     }
 
     fun refresh() {
         refreshes.update { it + 1 }
+        if (screenResumed.value) monitor.refresh()
     }
 
     private suspend fun loadOverview(request: OverviewRequest) {
@@ -258,6 +274,10 @@ class OverviewViewModel @Inject constructor(
 
     fun updateModule() {
         runRecorderAction { moduleUpdater.updateInPlace() }
+    }
+
+    fun setShowScopeReminder(show: Boolean) = settingsWriter.save(UserSettingsWriter.Setting.SHOW_SCOPE_REMINDER) {
+        userDataRepository.setShowScopeReminder(show)
     }
 
     fun setRange(range: TimeRange) = settingsWriter.save(UserSettingsWriter.Setting.TIME_RANGE) {

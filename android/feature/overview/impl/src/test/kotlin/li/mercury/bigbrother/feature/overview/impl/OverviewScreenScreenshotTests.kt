@@ -38,6 +38,7 @@ import li.mercury.bigbrother.core.screenshottesting.captureForDevice
 import li.mercury.bigbrother.core.screenshottesting.captureMultiDevice
 import li.mercury.bigbrother.core.screenshottesting.captureStoreScreenshot
 import li.mercury.bigbrother.core.screenshottesting.screenshotName
+import li.mercury.bigbrother.core.testing.data.sampleScopes
 import li.mercury.bigbrother.core.ui.readFiles
 import org.junit.Rule
 import org.junit.Test
@@ -67,6 +68,13 @@ class OverviewScreenScreenshotTests {
     @Config(qualifiers = "zh-rCN")
     fun givenDemoRecords_whenShownInChinese_thenMatchesStoreScreenshot() {
         composeTestRule.captureStoreScreenshot(StoreScreenshotType.PHONE, "1_overview") { Overview() }
+    }
+
+    @Test
+    fun givenUnselectedScopes_whenShown_thenOfferSetupAboveRecords() {
+        composeTestRule.captureForDevice("phone", DefaultTestDevices.PHONE.spec, "OverviewScopeReminder") {
+            Overview { it.copy(scopeReminder = sampleScopes()) }
+        }
     }
 
     @Test

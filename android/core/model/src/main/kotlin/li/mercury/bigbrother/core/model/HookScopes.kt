@@ -19,7 +19,31 @@ package li.mercury.bigbrother.core.model
 /** A framework can report a loaded module even when an individual hook failed. */
 enum class HookScope { UNKNOWN, EXCLUDED, SELECTED, LOADED }
 
-data class HookScopes(
-    val system: HookScope = HookScope.UNKNOWN,
-    val contacts: HookScope = HookScope.UNKNOWN,
+enum class HookTarget { SYSTEM, CONTACTS, MEDIA, STORAGE, DOWNLOADS, MESSAGES, CALENDAR }
+
+enum class HookManager(val label: String, val packageName: String) {
+    VECTOR("Vector", "org.matrix.vector.manager"),
+    LSPOSED("LSPosed", "org.lsposed.manager"),
+}
+
+data class ScopeEntry(
+    val target: HookTarget,
+    val packageName: String,
+    val scope: HookScope,
+    val needsRestart: Boolean = false,
 )
+
+data class HookScopes(
+    val entries: List<ScopeEntry> = emptyList(),
+    val manager: HookManager? = null,
+    val connected: Boolean = false,
+    val discoveryComplete: Boolean = true,
+) {
+    val system: HookScope get() = scopeOf(HookTarget.SYSTEM)
+    val contacts: HookScope get() = scopeOf(HookTarget.CONTACTS)
+    val missing: Int get() = entries.count { it.scope == HookScope.EXCLUDED }
+    val pending: Int get() = entries.count { it.needsRestart }
+    val unknown: Boolean get() = !discoveryComplete || entries.isEmpty() || entries.any { it.scope == HookScope.UNKNOWN }
+
+    private fun scopeOf(target: HookTarget) = entries.firstOrNull { it.target == target }?.scope ?: HookScope.UNKNOWN
+}

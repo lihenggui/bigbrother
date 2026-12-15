@@ -71,6 +71,7 @@ import li.mercury.bigbrother.core.ui.R as UiR
 fun OverviewScreen(
     onOpenCategory: (DataCategory) -> Unit,
     viewModel: OverviewViewModel,
+    onOpenScopes: () -> Unit,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     // The app counts as started once the overview shows records, or why it
@@ -83,6 +84,8 @@ fun OverviewScreen(
     }
     OverviewScreen(
         state = uiState,
+        onOpenScopes = onOpenScopes,
+        onShowScopeReminder = viewModel::setShowScopeReminder,
         onRange = viewModel::setRange,
         onRefresh = viewModel::refresh,
         onOpenCategory = onOpenCategory,
@@ -103,9 +106,12 @@ internal fun OverviewScreen(
     onInstallModule: () -> Unit,
     onUpdateModule: () -> Unit,
     onStartDaemon: () -> Unit,
+    onOpenScopes: () -> Unit = {},
+    onShowScopeReminder: (Boolean) -> Unit = {},
     onSettingsWriteResult: (UserSettingsWriter.Failure, Boolean) -> Unit = { _, _ -> },
 ) {
     val snackbar = rememberSettingsWriteSnackbar(state.message, onSettingsWriteResult)
+    val dismiss = rememberDismissScopeReminder(state, snackbar, onShowScopeReminder)
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
         snackbarHost = { SnackbarHost(snackbar) },
@@ -122,10 +128,17 @@ internal fun OverviewScreen(
                 val shownFiles = shown.files
                 when (shown.kind()) {
                     OverviewKind.ModuleSetup -> ModuleSetupMessage(shown.moduleSetup, shown.modulePendingReboot, onInstallModule)
+
                     OverviewKind.ModuleUpdate -> ModuleUpdateCard(shown.moduleUpdate, onUpdateModule, onStartDaemon)
+
                     OverviewKind.Failure -> LoadFailureMessage(checkNotNull(shown.failure), onRetry = onRefresh)
+
                     OverviewKind.Loading -> BigBrotherLoadingIndicator(Modifier.fillMaxSize())
-                    OverviewKind.Content -> Content(shown, checkNotNull(shownFiles), padding, onRange, onOpenCategory, onUpdateModule, onStartDaemon)
+
+                    OverviewKind.Content -> Content(
+                        shown, checkNotNull(shownFiles), padding, onRange, onOpenCategory, onUpdateModule,
+                        onStartDaemon, onOpenScopes, dismiss,
+                    )
                 }
             }
         }
@@ -141,6 +154,8 @@ private fun Content(
     onOpenCategory: (DataCategory) -> Unit,
     onUpdateModule: () -> Unit,
     onStartDaemon: () -> Unit,
+    onOpenScopes: () -> Unit,
+    onDismiss: () -> Unit,
 ) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // Wider windows use the room for columns rather than longer lines.
@@ -157,6 +172,7 @@ private fun Content(
                 .padding(start = margin, end = margin, bottom = 24.dp + padding.calculateBottomPadding()),
         ) {
             RecorderStatusCards(state, onUpdateModule, onStartDaemon)
+            ScopeReminder(state.scopeReminder, onOpenScopes, onDismiss)
             TimeRangeChip(
                 range = state.range,
                 onRange = onRange,

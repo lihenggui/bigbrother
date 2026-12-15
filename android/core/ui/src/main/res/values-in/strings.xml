@@ -243,4 +243,9 @@
     <string name="jail_mode_selected_photos">Foto dan video terpilih</string>
     <string name="jail_summary_no_network">Tidak ada jaringan</string>
     <string name="jail_summary_recording">Merekam koneksi</string>
+    <string name="scopes_missing">Cakupan belum dipilih · %1$d</string>
+    <string name="scopes_restart">Mulai ulang perangkat</string>
+    <string name="scopes_unknown">Cakupan modul tidak diketahui</string>
+    <string name="scopes_selected">Semua cakupan dipilih</string>
+    <string name="scopes_hide">Sembunyikan pengingat</string>
 </resources>

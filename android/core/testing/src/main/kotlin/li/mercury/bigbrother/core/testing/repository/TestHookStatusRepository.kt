@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.onStart
 import li.mercury.bigbrother.core.data.RecordsException
 import li.mercury.bigbrother.core.data.repository.HookStatusRepository
+import li.mercury.bigbrother.core.model.HookManager
 import li.mercury.bigbrother.core.model.HookScopes
 
 class TestHookStatusRepository : HookStatusRepository {
@@ -30,6 +31,9 @@ class TestHookStatusRepository : HookStatusRepository {
         private set
     var ready: Boolean? = null
     override val scopes = framework.onStart { reads++ }
+
+    var launcher: String? = null
+    override suspend fun launcherActivity(manager: HookManager): String? = launcher
 
     override suspend fun checkContacts(): Boolean {
         checks++

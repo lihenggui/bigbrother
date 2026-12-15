@@ -51,4 +51,7 @@
     <string name="install_failed_title">기록을 설정할 수 없습니다</string>
     <string name="setup_body">Big Brother는 root 권한으로 접근을 기록합니다. 설정할 때 기기를 다시 시작할 필요가 없습니다.</string>
     <string name="setup_pending_body">root 관리자에서 설치한 모듈은 기기를 다시 시작한 후 적용됩니다. 기기를 다시 시작하지 않고 지금 기록을 설정할 수도 있습니다.</string>
+    <string name="scopes_reminder_title">모듈 설정 확인</string>
+    <string name="scopes_hidden">알림을 숨겼습니다</string>
+    <string name="scopes_undo">실행 취소</string>
 </resources>

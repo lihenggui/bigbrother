@@ -72,4 +72,43 @@
     <!-- Operational diagnostics for a bug report. Access records are separate. -->
     <string name="export_logs_summary">The logs of the app and of recording, for a bug report</string>
     <string name="export_logs_collecting">Collecting logs…</string>
+    <string name="scopes_managers" translatable="false">Vector / LSPosed</string>
+    <string name="scopes_title">Module scope</string>
+    <string name="scopes_refresh">Refresh scope</string>
+    <string name="scopes_restore">Restore reminder</string>
+    <string name="scopes_instructions">Open Big Brother in %1$s, select the missing scopes and restart the device.</string>
+    <string name="scopes_recheck">After restarting, check the scope in %1$s.</string>
+    <string name="scopes_check">Check that Big Brother is enabled in %1$s, then refresh this page.</string>
+    <string name="scopes_done">%1$s lists all the supported components on this device as selected.</string>
+    <string name="scopes_note">Only components on this device are listed. Check Jail to see which restrictions are in effect.</string>
+    <string name="scopes_not_selected">Not selected</string>
+    <string name="scopes_waiting">Restart pending</string>
+    <string name="scopes_unconfirmed">Unknown</string>
+    <string name="scopes_checked">Selected</string>
+    <string name="scopes_copy">Copy scope ID</string>
+    <string name="scopes_close">Close</string>
+    <string name="scopes_help">Setup instructions</string>
+    <string name="scopes_manual">Open %1$s from its notification, shortcut or root manager. Enable Big Brother, select the listed components and restart the device.</string>
+    <string name="scopes_open">Open %1$s</string>
+    <string name="scope_system">System Framework</string>
+    <string name="scope_system_summary">Hide device IDs and installed apps</string>
+    <string name="scope_system_details">Jail can hide identifiers and non-system apps, manage file picker grants and ask before clipboard reads on supported devices.</string>
+    <string name="scope_contacts">Contacts Storage</string>
+    <string name="scope_contacts_summary">Share selected contacts and record contact and call log queries</string>
+    <string name="scope_contacts_details">Jail can share selected names, phone numbers and email addresses. Root alone can provide an empty contact list.</string>
+    <string name="scope_media">Media Storage</string>
+    <string name="scope_media_summary">Record files opened through the media library</string>
+    <string name="scope_media_details">Records which photos, videos and audio files apps open through Android’s media library.</string>
+    <string name="scope_storage">External Storage</string>
+    <string name="scope_storage_summary">Record files opened through the system file picker</string>
+    <string name="scope_storage_details">Records local files opened through Android’s document provider. The root module records direct file access.</string>
+    <string name="scope_downloads">Download Manager</string>
+    <string name="scope_downloads_summary">Record files opened through Download Manager</string>
+    <string name="scope_downloads_details">Records files that apps open through Android’s download service.</string>
+    <string name="scope_messages">Phone and Messaging Storage</string>
+    <string name="scope_messages_summary">Record SMS and MMS queries</string>
+    <string name="scope_messages_details">Records the type of message queried and the number of results. Message content is never recorded.</string>
+    <string name="scope_calendar">Calendar Storage</string>
+    <string name="scope_calendar_summary">Record calendar and event queries</string>
+    <string name="scope_calendar_details">Records queries for calendars, events and reminders without saving event details.</string>
 </resources>

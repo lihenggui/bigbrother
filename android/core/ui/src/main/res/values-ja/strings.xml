@@ -243,4 +243,9 @@
     <string name="jail_mode_selected_photos">選択した写真と動画のみ</string>
     <string name="jail_summary_no_network">ネットワークなし</string>
     <string name="jail_summary_recording">接続を記録中</string>
+    <string name="scopes_missing">未選択のスコープ · %1$d</string>
+    <string name="scopes_restart">端末を再起動してください</string>
+    <string name="scopes_unknown">スコープを確認できません</string>
+    <string name="scopes_selected">すべてのスコープを選択済み</string>
+    <string name="scopes_hide">通知を非表示</string>
 </resources>

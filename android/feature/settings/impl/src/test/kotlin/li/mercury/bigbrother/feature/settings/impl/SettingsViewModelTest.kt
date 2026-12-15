@@ -34,6 +34,7 @@ import li.mercury.bigbrother.core.model.UserData
 import li.mercury.bigbrother.core.testing.MainDispatcherRule
 import li.mercury.bigbrother.core.testing.repository.TestAccessRepository
 import li.mercury.bigbrother.core.testing.repository.TestDiagnosticsRepository
+import li.mercury.bigbrother.core.testing.repository.TestHookStatusRepository
 import li.mercury.bigbrother.core.testing.repository.TestModuleRepository
 import li.mercury.bigbrother.core.testing.repository.TestUserDataRepository
 import org.junit.Rule
@@ -62,6 +63,7 @@ class SettingsViewModelTest {
             module,
             TestUserDataRepository(),
             TestDiagnosticsRepository(),
+            hookStatusRepository = TestHookStatusRepository(),
         )
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
         viewModel.refresh()
@@ -91,6 +93,7 @@ class SettingsViewModelTest {
                 exports++
                 result.await()
             },
+            TestHookStatusRepository(),
         )
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
 
@@ -114,7 +117,7 @@ class SettingsViewModelTest {
     @Test
     fun givenThemeWriteFails_whenRetried_thenThemeUpdates() = runTest {
         val settings = TestUserDataRepository()
-        val viewModel = SettingsViewModel(TestAccessRepository(), TestModuleRepository(), settings, TestDiagnosticsRepository())
+        val viewModel = SettingsViewModel(TestAccessRepository(), TestModuleRepository(), settings, TestDiagnosticsRepository(), TestHookStatusRepository())
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
         settings.writeFailure = IOException("Storage unavailable")
 
@@ -139,6 +142,7 @@ class SettingsViewModelTest {
             moduleRepository = TestModuleRepository(),
             userDataRepository = settings,
             diagnosticsRepository = TestDiagnosticsRepository(),
+            hookStatusRepository = TestHookStatusRepository(),
         )
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
         settings.writeFailure = IOException("Storage unavailable")
@@ -280,5 +284,6 @@ class SettingsViewModelTest {
         moduleRepository = module,
         userDataRepository = TestUserDataRepository(),
         diagnosticsRepository = TestDiagnosticsRepository(),
+        hookStatusRepository = TestHookStatusRepository(),
     )
 }

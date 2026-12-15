@@ -40,6 +40,7 @@ class UserSettingsWriter(
     enum class Setting {
         TIME_RANGE,
         SHOW_SYSTEM_APPS,
+        SHOW_SCOPE_REMINDER,
         USE_DYNAMIC_COLOR,
         THEME_MODE,
     }

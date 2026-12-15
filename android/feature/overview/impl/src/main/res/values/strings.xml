@@ -79,4 +79,7 @@
     <string name="setup_body">Big Brother records with root access. Setting it up needs no restart.</string>
     <!-- Security: Distinguishes the module waiting for a reboot from direct setup. -->
     <string name="setup_pending_body">The module flashed in the root manager takes effect after the next restart. Recording can also be set up now, without a restart.</string>
+    <string name="scopes_reminder_title">Review module setup</string>
+    <string name="scopes_hidden">Reminder hidden</string>
+    <string name="scopes_undo">Undo</string>
 </resources>

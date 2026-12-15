@@ -251,4 +251,9 @@
     <string name="jail_mode_selected_photos">Ausgewählte Fotos und Videos</string>
     <string name="jail_summary_no_network">Kein Netzwerk</string>
     <string name="jail_summary_recording">Verbindungen werden aufgezeichnet</string>
+    <string name="scopes_missing">Nicht ausgewählte Bereiche · %1$d</string>
+    <string name="scopes_restart">Gerät neu starten</string>
+    <string name="scopes_unknown">Modulbereich unbekannt</string>
+    <string name="scopes_selected">Alle Bereiche ausgewählt</string>
+    <string name="scopes_hide">Hinweis ausblenden</string>
 </resources>

@@ -269,4 +269,9 @@
     <string name="jail_mode_selected_photos">Выбранные фото и видео</string>
     <string name="jail_summary_no_network">Нет сети</string>
     <string name="jail_summary_recording">Идёт запись соединений</string>
+    <string name="scopes_missing">Не выбрано областей · %1$d</string>
+    <string name="scopes_restart">Перезагрузите устройство</string>
+    <string name="scopes_unknown">Не удалось проверить область действия</string>
+    <string name="scopes_selected">Выбраны все области</string>
+    <string name="scopes_hide">Скрыть напоминание</string>
 </resources>

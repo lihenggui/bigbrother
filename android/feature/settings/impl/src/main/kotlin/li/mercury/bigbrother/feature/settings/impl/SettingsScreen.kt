@@ -80,20 +80,22 @@ import li.mercury.bigbrother.core.data.repository.ModuleInstallation
 import li.mercury.bigbrother.core.designsystem.component.SegmentedSwitchRow
 import li.mercury.bigbrother.core.model.ThemeMode
 import li.mercury.bigbrother.core.ui.FadeThrough
+import li.mercury.bigbrother.core.ui.OpenChevron
 import li.mercury.bigbrother.core.ui.SectionHeader
 import li.mercury.bigbrother.core.ui.UserSettingsWriter
 import li.mercury.bigbrother.core.ui.animatedRow
 import li.mercury.bigbrother.core.ui.animatedSegmentedShapes
 import li.mercury.bigbrother.core.ui.failureReason
 import li.mercury.bigbrother.core.ui.rememberSettingsWriteSnackbar
+import li.mercury.bigbrother.core.ui.scopeSummary
 import li.mercury.bigbrother.core.ui.R as UiR
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel) {
+fun SettingsScreen(onBack: () -> Unit, onOpenScopes: () -> Unit, viewModel: SettingsViewModel) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     LifecycleResumeEffect(Unit) {
         viewModel.refresh()
-        onPauseOrDispose {}
+        onPauseOrDispose { viewModel.pause() }
     }
     // This app's own version, from the package manager here rather than in
     // the stateless screen, which tests render without this app installed.
@@ -104,6 +106,7 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel) {
     SettingsScreen(
         state = uiState,
         appVersion = appVersion,
+        onOpenScopes = onOpenScopes,
         onBack = onBack,
         onShowSystemApps = viewModel::setShowSystemApps,
         onUseDynamicColor = viewModel::setUseDynamicColor,
@@ -153,6 +156,7 @@ internal fun SettingsScreen(
     onRemoveModule: () -> Unit,
     onSettingsWriteResult: (UserSettingsWriter.Failure, Boolean) -> Unit = { _, _ -> },
     initiallyConfirmingRemoval: Boolean = false,
+    onOpenScopes: () -> Unit = {},
 ) {
     val context = LocalContext.current
     ShareLogs(state.logExport as? LogExport.Ready, onDismissLogExport)
@@ -179,7 +183,7 @@ internal fun SettingsScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding(), bottom = 24.dp + padding.calculateBottomPadding()),
             verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
         ) {
-            recorderSection(state, unavailable, onRemoveModule = { confirmingRemoval = true })
+            recorderSection(state, unavailable, onOpenScopes, onRemoveModule = { confirmingRemoval = true })
             displaySection(state, onShowSystemApps, onUseDynamicColor) { choosingTheme = true }
             aboutSection(state.logExport, appVersion, onExportLogs) {
                 context.startActivity(Intent(Intent.ACTION_VIEW, SOURCE_URL.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -255,7 +259,7 @@ private fun SettingsTopBar(background: Color, scrollBehavior: TopAppBarScrollBeh
     )
 }
 
-private fun LazyListScope.recorderSection(state: SettingsUiState, unavailable: List<String>, onRemoveModule: () -> Unit) {
+private fun LazyListScope.recorderSection(state: SettingsUiState, unavailable: List<String>, onOpenScopes: () -> Unit, onRemoveModule: () -> Unit) {
     val status = state.status
     item(key = "recording", contentType = "section") { SectionHeader(stringResource(R.string.section_recording), Modifier.animatedRow(this, MaterialTheme.motionScheme)) }
     val lsposedIndex = 1 + if (unavailable.isNotEmpty()) 1 else 0
@@ -297,7 +301,9 @@ private fun LazyListScope.recorderSection(state: SettingsUiState, unavailable: L
         Row(
             icon = Icons.Outlined.Extension,
             title = stringResource(R.string.lsposed_title),
-            summary = stringResource(R.string.lsposed_summary),
+            summary = state.scopes?.takeIf { it.connected }?.let { scopeSummary(it) } ?: stringResource(R.string.lsposed_summary),
+            onClick = onOpenScopes,
+            trailing = { OpenChevron() },
             index = lsposedIndex,
             count = recordingRows,
             modifier = Modifier.animatedRow(this, MaterialTheme.motionScheme),
@@ -438,6 +444,7 @@ private fun Row(
     modifier: Modifier = Modifier,
     iconTint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     onClick: (() -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     // What the recorder reports arrives after the screen opens: the row
     // fades to it in place, and its corners follow rows joining the group.
@@ -449,6 +456,7 @@ private fun Row(
     if (onClick != null) {
         ListItem(
             onClick = onClick,
+            trailingContent = trailing,
             modifier = modifier,
             shapes = shapes,
             colors = ListItemDefaults.segmentedColors(),

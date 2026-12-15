@@ -30,6 +30,7 @@ dependencies {
     implementation(projects.core.domain)
     implementation(projects.feature.overview.api)
     implementation(projects.feature.appdetail.api)
+    implementation(projects.feature.settings.api)
 
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material3.adaptive)

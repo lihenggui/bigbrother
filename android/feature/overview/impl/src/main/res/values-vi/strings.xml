@@ -51,4 +51,7 @@
     <string name="install_failed_title">Không thiết lập được tính năng ghi nhật ký</string>
     <string name="setup_body">Big Brother cần quyền root để ghi nhật ký. Có thể thiết lập mà không cần khởi động lại.</string>
     <string name="setup_pending_body">Mô-đun đã cài đặt trong trình quản lý root sẽ có hiệu lực sau lần khởi động lại tiếp theo. Cũng có thể thiết lập tính năng ghi nhật ký ngay mà không cần khởi động lại.</string>
+    <string name="scopes_reminder_title">Kiểm tra cài đặt mô-đun</string>
+    <string name="scopes_hidden">Đã ẩn lời nhắc</string>
+    <string name="scopes_undo">Hoàn tác</string>
 </resources>

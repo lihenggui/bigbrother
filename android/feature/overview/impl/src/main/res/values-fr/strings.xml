@@ -62,4 +62,7 @@
     <string name="install_failed_title">L\'enregistrement n\'a pas pu être configuré</string>
     <string name="setup_body">Big Brother enregistre les accès avec les droits root. La configuration ne nécessite pas de redémarrage.</string>
     <string name="setup_pending_body">Le module installé via le gestionnaire root prend effet après le prochain redémarrage. Vous pouvez aussi configurer l’enregistrement maintenant, sans redémarrage.</string>
+    <string name="scopes_reminder_title">Vérifier le module</string>
+    <string name="scopes_hidden">Rappel masqué</string>
+    <string name="scopes_undo">Annuler</string>
 </resources>

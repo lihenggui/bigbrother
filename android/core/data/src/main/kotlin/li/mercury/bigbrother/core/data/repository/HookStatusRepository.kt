@@ -17,7 +17,6 @@
 package li.mercury.bigbrother.core.data.repository
 
 import android.content.Context
-import android.provider.ContactsContract
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.libxposed.service.HookedTarget
 import io.github.libxposed.service.XposedService
@@ -29,12 +28,15 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import li.mercury.bigbrother.core.common.dispatchers.BigBrotherDispatchers.IO
 import li.mercury.bigbrother.core.common.dispatchers.Dispatcher
 import li.mercury.bigbrother.core.data.RecordsException
 import li.mercury.bigbrother.core.data.root.ModulePaths
 import li.mercury.bigbrother.core.data.root.RootShell
-import li.mercury.bigbrother.core.model.HookScope
+import li.mercury.bigbrother.core.model.HookManager
 import li.mercury.bigbrother.core.model.HookScopes
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -42,6 +44,9 @@ import javax.inject.Singleton
 interface HookStatusRepository {
     /** Collect again on resume to pick up changes made in the framework manager. */
     val scopes: Flow<HookScopes>
+
+    /** Embedded managers may have no public launcher activity. */
+    suspend fun launcherActivity(manager: HookManager): String?
 
     /** True only if the provider answered the hook's read-only check. */
     suspend fun checkContacts(): Boolean
@@ -51,7 +56,7 @@ interface HookStatusRepository {
 internal class DefaultHookStatusRepository @Inject constructor(
     @ApplicationContext private val context: Context,
     private val shell: RootShell,
-    @Dispatcher(IO) dispatcher: CoroutineDispatcher,
+    @Dispatcher(IO) private val dispatcher: CoroutineDispatcher,
 ) : HookStatusRepository {
     private val services = MutableStateFlow(emptySet<XposedService>())
 
@@ -63,20 +68,34 @@ internal class DefaultHookStatusRepository @Inject constructor(
         })
     }
 
+    private val history = ScopeHistory()
+    private val lock = Mutex()
+
     override val scopes = services.map { connected ->
-        if (connected.isEmpty()) return@map HookScopes()
-        val provider = readOrNull { context.packageManager.resolveContentProvider(ContactsContract.AUTHORITY, 0) }
-        val snapshots = connected.map snapshot@{ service ->
-            val scope = readOrNull { service.scope } ?: return@snapshot HookScopes()
-            val loaded = provider != null && readOrNull {
-                service.apiVersion >= XposedService.API_102 && service.runningTargets.any {
-                    it.uid == provider.applicationInfo.uid && it.processName == provider.processName && it.state == HookedTarget.State.UP_TO_DATE
+        // Several screens can be visible together. Keep the order of observations and
+        // never infer a change from two reads that completed in the opposite order.
+        lock.withLock {
+            val snapshots = connected.map { it.readScope() }
+            var complete = true
+            val targets = scopeTargets { authority ->
+                try {
+                    val info = context.packageManager.resolveContentProvider(authority, 0)
+                    info?.let { Provider(it.packageName, it.applicationInfo.uid, it.processName) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: RuntimeException) {
+                    // Missing providers are normal. A failed lookup leaves coverage unknown.
+                    complete = false
+                    null
                 }
-            } == true
-            scopeSnapshot(scope, provider?.packageName, loaded)
+            }
+            history.snapshot(targets, snapshots, complete)
         }
-        HookScopes(snapshots.map { it.system }.combined(), snapshots.map { it.contacts }.combined())
     }.flowOn(dispatcher)
+
+    override suspend fun launcherActivity(manager: HookManager): String? = withContext(dispatcher) {
+        readOrNull { context.packageManager.getLaunchIntentForPackage(manager.packageName)?.component?.className }
+    }
 
     override suspend fun checkContacts(): Boolean {
         // A distinct entry point keeps an older helper from executing the contact picker.
@@ -92,21 +111,23 @@ internal class DefaultHookStatusRepository @Inject constructor(
     }
 }
 
-internal fun scopeSnapshot(scope: List<String>, provider: String?, loaded: Boolean): HookScopes = HookScopes(
-    system = if ("system" in scope) HookScope.SELECTED else HookScope.EXCLUDED,
-    contacts = when {
-        provider == null -> HookScope.UNKNOWN
-        provider !in scope -> HookScope.EXCLUDED
-        loaded -> HookScope.LOADED
-        else -> HookScope.SELECTED
-    },
-)
-
-private fun List<HookScope>.combined(): HookScope = when {
-    HookScope.LOADED in this -> HookScope.LOADED
-    HookScope.SELECTED in this -> HookScope.SELECTED
-    HookScope.UNKNOWN in this -> HookScope.UNKNOWN
-    else -> HookScope.EXCLUDED
+private fun XposedService.readScope(): FrameworkScope {
+    val manager = readOrNull { frameworkName }?.let { name ->
+        HookManager.entries.firstOrNull { it.label.equals(name, ignoreCase = true) }
+    }
+    val packages = readOrNull { scope.toSet() }
+    val running = readOrNull {
+        if (packages == null || apiVersion < XposedService.API_102) return@readOrNull emptyList()
+        runningTargets.map { target ->
+            val state = when (target.state) {
+                HookedTarget.State.UP_TO_DATE -> ModuleState.CURRENT
+                HookedTarget.State.STALE -> ModuleState.OUTDATED
+                else -> ModuleState.UNKNOWN
+            }
+            RunningModule(target.uid, target.processName, state)
+        }
+    }.orEmpty()
+    return FrameworkScope(manager, packages, running)
 }
 
 private inline fun <T> readOrNull(read: () -> T): T? = try {

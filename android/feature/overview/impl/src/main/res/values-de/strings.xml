@@ -56,4 +56,7 @@
     <string name="install_failed_title">Die Aufnahme konnte nicht eingerichtet werden</string>
     <string name="setup_body">Big Brother zeichnet Zugriffe mit root-Zugriff auf. Die Einrichtung erfordert keinen Neustart.</string>
     <string name="setup_pending_body">Das im root-Manager geflashte Modul wird nach dem nächsten Neustart wirksam. Die Aufzeichnung kann jetzt auch ohne Neustart eingerichtet werden.</string>
+    <string name="scopes_reminder_title">Moduleinstellungen prüfen</string>
+    <string name="scopes_hidden">Hinweis ausgeblendet</string>
+    <string name="scopes_undo">Rückgängig</string>
 </resources>

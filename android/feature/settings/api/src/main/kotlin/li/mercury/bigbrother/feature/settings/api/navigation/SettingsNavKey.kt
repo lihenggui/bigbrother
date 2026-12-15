@@ -22,3 +22,6 @@ import kotlinx.serialization.Serializable
 /** Recording status, display options and information about the app. */
 @Serializable
 data object SettingsNavKey : NavKey
+
+@Serializable
+data object ModuleScopesNavKey : NavKey

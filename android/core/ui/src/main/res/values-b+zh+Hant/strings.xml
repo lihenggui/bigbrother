@@ -243,4 +243,9 @@
     <string name="jail_mode_selected_photos">僅限選取的相片與影片</string>
     <string name="jail_summary_no_network">禁止連網</string>
     <string name="jail_summary_recording">正在記錄連線</string>
+    <string name="scopes_missing">還有 %1$d 項作用域未勾選</string>
+    <string name="scopes_restart">需要重新啟動裝置</string>
+    <string name="scopes_unknown">無法確認作用域</string>
+    <string name="scopes_selected">已勾選全部作用域</string>
+    <string name="scopes_hide">暫不提醒</string>
 </resources>

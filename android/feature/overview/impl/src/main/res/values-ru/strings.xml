@@ -67,4 +67,7 @@
     <string name="install_failed_title">Не удалось настроить запись</string>
     <string name="setup_body">Для записи Big Brother требуется доступ root. Настройка не требует перезагрузки.</string>
     <string name="setup_pending_body">Модуль, установленный в менеджере root, начнёт действовать после следующей перезагрузки. Запись можно настроить и сейчас, без перезагрузки.</string>
+    <string name="scopes_reminder_title">Проверить настройки модуля</string>
+    <string name="scopes_hidden">Напоминание скрыто</string>
+    <string name="scopes_undo">Отменить</string>
 </resources>

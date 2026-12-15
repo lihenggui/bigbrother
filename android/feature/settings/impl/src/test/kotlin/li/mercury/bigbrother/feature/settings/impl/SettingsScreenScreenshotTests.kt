@@ -37,6 +37,7 @@ import li.mercury.bigbrother.core.screenshottesting.assertSamplesCover
 import li.mercury.bigbrother.core.screenshottesting.captureForDevice
 import li.mercury.bigbrother.core.screenshottesting.captureMultiDevice
 import li.mercury.bigbrother.core.screenshottesting.screenshotName
+import li.mercury.bigbrother.core.testing.data.sampleScopes
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -51,6 +52,20 @@ import org.robolectric.annotation.LooperMode
 class SettingsScreenScreenshotTests {
     @get:Rule
     val composeTestRule = createAndroidComposeRule<ComponentActivity>()
+
+    @Test
+    fun givenMissingScopes_whenShownOnEachDevice_thenGroupBySelection() {
+        composeTestRule.captureMultiDevice("ModuleScopes") {
+            ModuleScopesScreen(ModuleScopesUiState(sampleScopes()), onBack = {}, onRefresh = {}, onShowReminder = {})
+        }
+    }
+
+    @Test
+    fun givenMissingScopes_whenShownWithLargeText_thenControlsAreReachable() {
+        composeTestRule.captureForDevice("phone_large_text", DefaultTestDevices.PHONE.spec, "ModuleScopes", fontScale = 2f) {
+            ModuleScopesScreen(ModuleScopesUiState(sampleScopes()), onBack = {}, onRefresh = {}, onShowReminder = {})
+        }
+    }
 
     @Test
     fun givenRecording_whenShownOnEachDevice_thenMatchesGolden() {

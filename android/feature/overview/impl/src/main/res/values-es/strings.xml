@@ -61,4 +61,7 @@
     <string name="install_failed_title">No se pudo configurar el registro</string>
     <string name="setup_body">Big Brother registra los accesos con permisos root. No hace falta reiniciar para configurar el registro.</string>
     <string name="setup_pending_body">El módulo instalado en el gestor root surtirá efecto tras el próximo reinicio. También puedes configurar el registro ahora, sin reiniciar.</string>
+    <string name="scopes_reminder_title">Revisar ajustes del módulo</string>
+    <string name="scopes_hidden">Aviso oculto</string>
+    <string name="scopes_undo">Deshacer</string>
 </resources>

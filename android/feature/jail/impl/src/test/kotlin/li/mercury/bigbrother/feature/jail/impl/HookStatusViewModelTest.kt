@@ -29,6 +29,7 @@ import li.mercury.bigbrother.core.model.SandboxItem
 import li.mercury.bigbrother.core.model.SandboxMode
 import li.mercury.bigbrother.core.model.SandboxPart
 import li.mercury.bigbrother.core.testing.MainDispatcherRule
+import li.mercury.bigbrother.core.testing.data.sampleScopes
 import li.mercury.bigbrother.core.testing.repository.TestHookStatusRepository
 import org.junit.Rule
 import kotlin.test.Test
@@ -54,7 +55,7 @@ class HookStatusViewModelTest {
 
     @Test
     fun givenNewScope_whenReturningFromManager_thenReadAgainAndCheckOnlyWhileNeeded() = runTest {
-        repo.framework.value = HookScopes(contacts = HookScope.EXCLUDED)
+        repo.framework.value = sampleScopes(contacts = HookScope.EXCLUDED)
         repo.ready = false
         val vm = monitor()
         assertEquals(1, repo.reads)
@@ -64,7 +65,7 @@ class HookStatusViewModelTest {
         assertEquals(R.string.jail_contacts_enable, vm.uiState.value.contactHint)
         vm.pause()
         runCurrent()
-        repo.framework.value = HookScopes(contacts = HookScope.SELECTED)
+        repo.framework.value = sampleScopes(contacts = HookScope.SELECTED)
         runCurrent()
         assertEquals(R.string.jail_contacts_enable, vm.uiState.value.contactHint)
         vm.refresh()
@@ -83,7 +84,7 @@ class HookStatusViewModelTest {
 
     @Test
     fun givenFailedRead_whenFrameworkReportsLoaded_thenKeepFilteringUnknown() = runTest {
-        repo.framework.value = HookScopes(contacts = HookScope.LOADED)
+        repo.framework.value = sampleScopes(contacts = HookScope.LOADED)
         val vm = monitor()
         vm.inspectContacts(true)
         runCurrent()
@@ -98,7 +99,7 @@ class HookStatusViewModelTest {
         vm.inspectContacts(true)
         runCurrent()
         assertEquals(R.string.jail_contacts_check_scope, vm.uiState.value.contactHint)
-        repo.framework.value = HookScopes(contacts = HookScope.LOADED)
+        repo.framework.value = sampleScopes(contacts = HookScope.LOADED)
         runCurrent()
         assertEquals(R.string.jail_contacts_inactive, vm.uiState.value.contactHint)
         repo.framework.value = HookScopes()
@@ -110,7 +111,7 @@ class HookStatusViewModelTest {
     @Test
     fun givenLiveProvider_whenScopeIsUnavailableOrChanged_thenShowNoSetupHint() {
         for (scope in HookScope.entries) {
-            val active = HookStatusUiState(HookScopes(contacts = scope), ContactCheck.READY)
+            val active = HookStatusUiState(sampleScopes(contacts = scope), ContactCheck.READY)
             assertNull(active.contactHint)
             assertEquals(emptySet(), ContactControls(status = active).globalUnmet(list))
         }

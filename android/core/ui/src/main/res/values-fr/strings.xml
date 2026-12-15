@@ -260,4 +260,9 @@
     <string name="jail_mode_selected_photos">Photos et vidéos sélectionnées</string>
     <string name="jail_summary_no_network">Pas de réseau</string>
     <string name="jail_summary_recording">Connexions en cours d’enregistrement</string>
+    <string name="scopes_missing">Portées non sélectionnées · %1$d</string>
+    <string name="scopes_restart">Redémarrez l’appareil</string>
+    <string name="scopes_unknown">Portée du module inconnue</string>
+    <string name="scopes_selected">Toutes les portées sont sélectionnées</string>
+    <string name="scopes_hide">Masquer le rappel</string>
 </resources>

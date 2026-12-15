@@ -51,4 +51,7 @@
     <string name="install_failed_title">無法啟用記錄</string>
     <string name="setup_body">Big Brother 必須有 root 權限才能記錄。設定記錄時無須重新啟動。</string>
     <string name="setup_pending_body">透過 root 管理工具安裝的模組會在下次重新啟動後生效。現在也可以設定記錄功能，無須重新啟動。</string>
+    <string name="scopes_reminder_title">檢查模組設定</string>
+    <string name="scopes_hidden">已隱藏總覽提醒</string>
+    <string name="scopes_undo">復原</string>
 </resources>

@@ -51,4 +51,7 @@
     <string name="install_failed_title">无法启用记录</string>
     <string name="setup_body">Big Brother 通过 root 权限进行记录，启用后立即生效，无需重启。</string>
     <string name="setup_pending_body">在 root 管理器中刷入的模块将在下次重启后生效，也可以现在启用记录，无需重启。</string>
+    <string name="scopes_reminder_title">检查模块设置</string>
+    <string name="scopes_hidden">已隐藏概览提醒</string>
+    <string name="scopes_undo">撤销</string>
 </resources>

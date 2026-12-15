@@ -30,14 +30,17 @@ import kotlinx.coroutines.launch
 import li.mercury.bigbrother.core.data.RecordsException
 import li.mercury.bigbrother.core.data.repository.AccessRepository
 import li.mercury.bigbrother.core.data.repository.DiagnosticsRepository
+import li.mercury.bigbrother.core.data.repository.HookStatusRepository
 import li.mercury.bigbrother.core.data.repository.ModuleInstallation
 import li.mercury.bigbrother.core.data.repository.ModuleRepository
 import li.mercury.bigbrother.core.data.repository.UserDataRepository
 import li.mercury.bigbrother.core.data.toLoadFailure
+import li.mercury.bigbrother.core.model.HookScopes
 import li.mercury.bigbrother.core.model.LoadFailure
 import li.mercury.bigbrother.core.model.RecorderStatus
 import li.mercury.bigbrother.core.model.ThemeMode
 import li.mercury.bigbrother.core.model.UserData
+import li.mercury.bigbrother.core.ui.ScopeMonitor
 import li.mercury.bigbrother.core.ui.UserSettingsWriter
 import timber.log.Timber
 import java.io.File
@@ -73,6 +76,7 @@ data class SettingsUiState(
     val moduleRemoval: ModuleRemoval = ModuleRemoval.Idle,
     val recorderStatusFailure: LoadFailure? = null,
     val logExport: LogExport = LogExport.Idle,
+    val scopes: HookScopes? = null,
     val message: UserSettingsWriter.Failure? = null,
 )
 
@@ -82,7 +86,9 @@ class SettingsViewModel @Inject constructor(
     private val moduleRepository: ModuleRepository,
     private val userDataRepository: UserDataRepository,
     private val diagnosticsRepository: DiagnosticsRepository,
+    hookStatusRepository: HookStatusRepository,
 ) : ViewModel() {
+    private val monitor = ScopeMonitor(hookStatusRepository.scopes)
     private val recordingDetails = MutableStateFlow(RecordingDetails())
     private val logExport = MutableStateFlow<LogExport>(LogExport.Idle)
     private val moduleRemoval = MutableStateFlow<ModuleRemoval>(ModuleRemoval.Idle)
@@ -106,12 +112,16 @@ class SettingsViewModel @Inject constructor(
             message = message,
         )
     }
+        .combine(monitor.scopes) { state, scopes -> state.copy(scopes = scopes) }
         .combine(moduleRemoval) { state, removal -> state.copy(moduleRemoval = removal) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsUiState())
 
     private var refreshJob: Job? = null
 
+    fun pause() = monitor.pause()
+
     fun refresh() {
+        monitor.refresh()
         if (moduleRemoval.value == ModuleRemoval.Removing) return
         refreshJob?.cancel()
         refreshJob = viewModelScope.launch { loadRecordingDetails() }

@@ -56,4 +56,7 @@
     <string name="install_failed_title">Kayıt ayarlanamadı</string>
     <string name="setup_body">Big Brother, erişimleri root yetkisiyle kaydeder. Kurulum için yeniden başlatmak gerekmez.</string>
     <string name="setup_pending_body">root yöneticisinden yüklenen modül, cihaz bir sonraki yeniden başlatıldığında etkinleşir. Kayıt, cihazı yeniden başlatmadan da kurulabilir.</string>
+    <string name="scopes_reminder_title">Modül ayarlarını kontrol edin</string>
+    <string name="scopes_hidden">Hatırlatma gizlendi</string>
+    <string name="scopes_undo">Geri al</string>
 </resources>

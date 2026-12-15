@@ -58,9 +58,10 @@ class DataStoreUserDataRepositoryTest {
         val repository = repository(file, CoroutineScope(backgroundScope.coroutineContext + firstStore))
         repository.setTimeRange(TimeRange.ALL)
         repository.setShowSystemApps(false)
+        repository.setShowScopeReminder(false)
         repository.setUseDynamicColor(false)
         repository.setThemeMode(ThemeMode.DARK)
-        val saved = UserData(timeRange = TimeRange.ALL, showSystemApps = false, useDynamicColor = false, themeMode = ThemeMode.DARK)
+        val saved = UserData(timeRange = TimeRange.ALL, showSystemApps = false, showScopeReminder = false, useDynamicColor = false, themeMode = ThemeMode.DARK)
         assertEquals(saved, repository.userData.first())
         firstStore.cancelAndJoin()
 

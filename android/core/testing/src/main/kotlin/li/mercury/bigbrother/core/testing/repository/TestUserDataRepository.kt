@@ -35,6 +35,8 @@ class TestUserDataRepository(initial: UserData = UserData()) : UserDataRepositor
 
     override suspend fun setShowSystemApps(show: Boolean) = edit { it.copy(showSystemApps = show) }
 
+    override suspend fun setShowScopeReminder(show: Boolean) = edit { it.copy(showScopeReminder = show) }
+
     override suspend fun setUseDynamicColor(use: Boolean) = edit { it.copy(useDynamicColor = use) }
 
     override suspend fun setThemeMode(mode: ThemeMode) = edit { it.copy(themeMode = mode) }

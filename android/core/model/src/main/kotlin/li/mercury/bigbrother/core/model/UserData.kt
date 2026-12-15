@@ -27,6 +27,7 @@ data class UserData(
      * routinely.
      */
     val showSystemApps: Boolean = true,
+    val showScopeReminder: Boolean = true,
     /** Whether colors follow the wallpaper rather than the app's own scheme. */
     val useDynamicColor: Boolean = true,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,

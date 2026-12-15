@@ -32,6 +32,8 @@ interface UserDataRepository {
 
     suspend fun setShowSystemApps(show: Boolean)
 
+    suspend fun setShowScopeReminder(show: Boolean)
+
     suspend fun setUseDynamicColor(use: Boolean)
 
     suspend fun setThemeMode(mode: ThemeMode)
@@ -45,6 +47,8 @@ internal class DataStoreUserDataRepository @Inject constructor(
     override suspend fun setTimeRange(range: TimeRange) = preferences.setTimeRange(range)
 
     override suspend fun setShowSystemApps(show: Boolean) = preferences.setShowSystemApps(show)
+
+    override suspend fun setShowScopeReminder(show: Boolean) = preferences.setShowScopeReminder(show)
 
     override suspend fun setUseDynamicColor(use: Boolean) = preferences.setUseDynamicColor(use)
 

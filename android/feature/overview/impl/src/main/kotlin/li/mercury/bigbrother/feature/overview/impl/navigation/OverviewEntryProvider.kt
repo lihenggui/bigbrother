@@ -33,6 +33,7 @@ import li.mercury.bigbrother.feature.overview.impl.CategoryScreen
 import li.mercury.bigbrother.feature.overview.impl.CategoryViewModel
 import li.mercury.bigbrother.feature.overview.impl.OverviewScreen
 import li.mercury.bigbrother.feature.overview.impl.OverviewViewModel
+import li.mercury.bigbrother.feature.settings.api.navigation.ModuleScopesNavKey
 
 /**
  * Registers the overview, which uses the whole window, and the page of one
@@ -42,6 +43,7 @@ import li.mercury.bigbrother.feature.overview.impl.OverviewViewModel
 fun EntryProviderScope<NavKey>.overviewEntries(navigator: Navigator) {
     entry<OverviewNavKey> {
         OverviewScreen(
+            onOpenScopes = { navigator.navigate(ModuleScopesNavKey) },
             onOpenCategory = { navigator.navigateToCategory(it.name) },
             viewModel = hiltViewModel<OverviewViewModel>(),
         )

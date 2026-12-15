@@ -259,4 +259,9 @@
     <string name="jail_mode_selected_photos">Fotos y videos seleccionados</string>
     <string name="jail_summary_no_network">Sin red</string>
     <string name="jail_summary_recording">Registrando conexiones</string>
+    <string name="scopes_missing">Ámbitos sin seleccionar · %1$d</string>
+    <string name="scopes_restart">Reinicia el dispositivo</string>
+    <string name="scopes_unknown">No se pudo comprobar el ámbito</string>
+    <string name="scopes_selected">Todos los ámbitos seleccionados</string>
+    <string name="scopes_hide">Ocultar aviso</string>
 </resources>

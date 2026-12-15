@@ -72,8 +72,10 @@ Development and device testing target Android 16 with kernel 6.6 and KernelSU.
    starts right away without a reboot, and **Settings** shows **Recording** once
    it is running.
 
-If you use LSPosed or Vector, enable Big Brother there, keep the suggested
-scopes, and reboot:
+If you use LSPosed or Vector, enable Big Brother in the manager, select
+the suggested components and restart the device. In Big Brother, open
+**Settings → LSPosed or Vector module** to check the selection or restore
+a dismissed Overview reminder.
 
 - The media, external storage, download, contacts, telephony, and calendar
   providers record content provider access.

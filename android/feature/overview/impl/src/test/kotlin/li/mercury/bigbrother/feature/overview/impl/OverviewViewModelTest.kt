@@ -37,13 +37,17 @@ import li.mercury.bigbrother.core.model.AppIconSource
 import li.mercury.bigbrother.core.model.AppInfo
 import li.mercury.bigbrother.core.model.AppSummary
 import li.mercury.bigbrother.core.model.Category
+import li.mercury.bigbrother.core.model.HookScope
+import li.mercury.bigbrother.core.model.HookScopes
 import li.mercury.bigbrother.core.model.LoadFailure
 import li.mercury.bigbrother.core.model.RecordingPause
 import li.mercury.bigbrother.core.model.TimeRange
 import li.mercury.bigbrother.core.model.UserData
 import li.mercury.bigbrother.core.testing.MainDispatcherRule
+import li.mercury.bigbrother.core.testing.data.sampleScopes
 import li.mercury.bigbrother.core.testing.repository.TestAccessRepository
 import li.mercury.bigbrother.core.testing.repository.TestAppInfoRepository
+import li.mercury.bigbrother.core.testing.repository.TestHookStatusRepository
 import li.mercury.bigbrother.core.testing.repository.TestModuleRepository
 import li.mercury.bigbrother.core.testing.repository.TestUserDataRepository
 import org.junit.Rule
@@ -73,6 +77,7 @@ class OverviewViewModelTest {
             "com.android.gallery" to AppInfo("Gallery", AppIconSource("com.android.gallery", 10200, 0), isSystem = true),
         ),
     )
+    private val hooks = TestHookStatusRepository()
     private val moduleRepository = TestModuleRepository()
     private val userDataRepository = TestUserDataRepository(UserData(showSystemApps = false))
 
@@ -80,6 +85,7 @@ class OverviewViewModelTest {
     private val recordingAutoStart = RecordingAutoStart(moduleRepository)
 
     private fun viewModel() = OverviewViewModel(
+        hookStatusRepository = hooks,
         accessRepository = accessRepository,
         moduleRepository = moduleRepository,
         moduleUpdater = ModuleUpdater(moduleRepository, accessRepository),
@@ -95,6 +101,63 @@ class OverviewViewModelTest {
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
         viewModel.onScreenResumed()
         return viewModel
+    }
+
+    @Test
+    fun givenMissingScopes_whenDismissedAndRestored_thenOnlyChangeReminderVisibility() = runTest {
+        hooks.framework.value = sampleScopes()
+        val model = collectedViewModel()
+        runCurrent()
+        assertEquals(3, model.uiState.value.scopeReminder?.missing)
+        model.setShowScopeReminder(false)
+        runCurrent()
+        assertEquals(null, model.uiState.value.scopeReminder)
+        model.setShowScopeReminder(true)
+        runCurrent()
+        assertEquals(3, model.uiState.value.scopeReminder?.missing)
+        assertEquals(0, hooks.checks)
+    }
+
+    @Test
+    fun givenReminderWriteFails_whenDismissed_thenKeepReminderUntilPreferenceSaved() = runTest {
+        hooks.framework.value = sampleScopes()
+        val model = collectedViewModel()
+        userDataRepository.writeFailure = IOException()
+        model.setShowScopeReminder(false)
+        runCurrent()
+        assertTrue(model.uiState.value.showScopeReminder)
+        assertNotNull(model.uiState.value.scopeReminder)
+        val failure = assertNotNull(model.uiState.value.message)
+        userDataRepository.writeFailure = null
+        model.onMessageShown(failure, retry = true)
+        runCurrent()
+        assertEquals(false, model.uiState.value.showScopeReminder)
+        assertEquals(null, model.uiState.value.scopeReminder)
+    }
+
+    @Test
+    fun givenRootOnlyOrCompleteScope_whenReturning_thenNoReminderAndNoContactCheck() = runTest {
+        val model = collectedViewModel()
+        runCurrent()
+        assertEquals(null, model.uiState.value.scopeReminder)
+        model.onScreenPaused()
+        runCurrent()
+        val initial = hooks.reads
+        val sample = sampleScopes()
+        hooks.framework.value = sample.copy(entries = sample.entries.map { it.copy(scope = HookScope.SELECTED) })
+        runCurrent()
+        assertEquals(initial, hooks.reads)
+        model.onScreenResumed()
+        runCurrent()
+        assertEquals(initial + 1, hooks.reads)
+        assertEquals(null, model.uiState.value.scopeReminder)
+        hooks.framework.value = HookScopes(connected = true, discoveryComplete = false)
+        runCurrent()
+        assertEquals(true, model.uiState.value.scopeReminder?.unknown)
+        hooks.framework.value = HookScopes()
+        runCurrent()
+        assertEquals(null, model.uiState.value.scopeReminder)
+        assertEquals(0, hooks.checks)
     }
 
     @Test

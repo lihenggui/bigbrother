@@ -322,4 +322,9 @@
     <string name="jail_summary_no_network">No network</string>
     <!-- Security: Compact app summary for connection recording being on. -->
     <string name="jail_summary_recording">Recording connections</string>
+    <string name="scopes_missing">Scopes not selected · %1$d</string>
+    <string name="scopes_restart">Restart the device</string>
+    <string name="scopes_unknown">Couldn’t check module scope</string>
+    <string name="scopes_selected">All scopes selected</string>
+    <string name="scopes_hide">Hide reminder</string>
 </resources>

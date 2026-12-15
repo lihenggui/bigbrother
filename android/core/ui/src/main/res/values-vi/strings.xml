@@ -243,4 +243,9 @@
     <string name="jail_mode_selected_photos">Ảnh và video đã chọn</string>
     <string name="jail_summary_no_network">Không có mạng</string>
     <string name="jail_summary_recording">Đang ghi nhật ký kết nối</string>
+    <string name="scopes_missing">Phạm vi chưa chọn · %1$d</string>
+    <string name="scopes_restart">Khởi động lại thiết bị</string>
+    <string name="scopes_unknown">Không thể kiểm tra phạm vi</string>
+    <string name="scopes_selected">Đã chọn tất cả phạm vi</string>
+    <string name="scopes_hide">Ẩn lời nhắc</string>
 </resources>

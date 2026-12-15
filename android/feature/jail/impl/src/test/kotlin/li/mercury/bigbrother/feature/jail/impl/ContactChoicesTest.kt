@@ -23,8 +23,8 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import li.mercury.bigbrother.core.model.HookScope
-import li.mercury.bigbrother.core.model.HookScopes
 import li.mercury.bigbrother.core.model.SandboxMode
+import li.mercury.bigbrother.core.testing.data.sampleScopes
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -70,7 +70,7 @@ class ContactChoicesTest {
     @Test
     fun givenMissingProvider_whenOpeningContacts_thenOnlyTheNewListIsUnavailable() {
         val writes = mutableListOf<SandboxMode?>()
-        val status = HookStatusUiState(HookScopes(contacts = HookScope.EXCLUDED), ContactCheck.MISSING)
+        val status = HookStatusUiState(sampleScopes(contacts = HookScope.EXCLUDED), ContactCheck.MISSING)
         compose.setContent { ContactChoices(SandboxMode.OFF, ContactControls(status = status)) { writes.add(it) } }
         compose.onNodeWithText("Selected contacts only").assertIsNotEnabled()
         compose.onNodeWithText("In Vector or LSPosed, enable Contacts Storage for Big Brother, then restart the device.").assertExists()
@@ -80,7 +80,7 @@ class ContactChoicesTest {
 
     @Test
     fun givenExistingList_whenProviderUnavailable_thenKeepPreviewAndEmptyListAvailable() {
-        val status = HookStatusUiState(HookScopes(contacts = HookScope.SELECTED), ContactCheck.MISSING)
+        val status = HookStatusUiState(sampleScopes(contacts = HookScope.SELECTED), ContactCheck.MISSING)
         val controls = ContactControls(status = status)
         compose.setContent { ContactChoices(selection, controls) {} }
         compose.onNodeWithText("Contacts Storage is selected. Restart the device to load the module.").assertExists()

@@ -51,4 +51,7 @@
     <string name="install_failed_title">Perekaman tidak dapat diatur</string>
     <string name="setup_body">Big Brother menggunakan akses root untuk merekam akses. Penyiapan tidak memerlukan mulai ulang.</string>
     <string name="setup_pending_body">Modul yang di-flash di pengelola root akan berlaku setelah perangkat dimulai ulang. Perekaman juga dapat diatur sekarang, tanpa memulai ulang.</string>
+    <string name="scopes_reminder_title">Periksa setelan modul</string>
+    <string name="scopes_hidden">Pengingat disembunyikan</string>
+    <string name="scopes_undo">Urungkan</string>
 </resources>
