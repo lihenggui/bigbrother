@@ -98,3 +98,16 @@ jobs:
             out/big_brother-"$TAG"-mapping.txt \
             out/big_brother-"$TAG"-SHA256SUMS.txt \
             --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --title "$TAG"
+
+  lsposed:
+    name: Sync LSPosed
+    needs: release
+    if: github.repository == 'lihenggui/bigbrother'
+    permissions:
+      contents: read
+      attestations: read
+    uses: ./.github/workflows/lsposed.yml
+    with:
+      tag: ${{ github.ref_name }}
+    secrets:
+      LSPOSED_RELEASE_TOKEN: ${{ secrets.LSPOSED_RELEASE_TOKEN }}

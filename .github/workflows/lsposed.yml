@@ -1,0 +1,121 @@
+name: Sync LSPosed
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+    secrets:
+      LSPOSED_RELEASE_TOKEN:
+        required: true
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing stable Big Brother release (for example v0.6.3)
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  attestations: read
+
+# A manual retry can overlap the automatic sync or a newer release.
+concurrency:
+  group: lsposed-releases
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: >-
+      github.repository == 'lihenggui/bigbrother' &&
+      (github.event_name == 'push' || github.ref == 'refs/heads/main')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    env:
+      TAG: ${{ inputs.tag }}
+    steps:
+      - name: Verify the published APK
+        id: apk
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Invalid release tag"; exit 1; }
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" > source.json
+          jq -e --arg tag "$TAG" '
+            .tag_name == $tag and .immutable and (.draft or .prerelease | not)
+          ' source.json >/dev/null || { echo "::error::Expected an immutable stable release"; exit 1; }
+
+          apk="big_brother-$TAG.apk"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$apk"
+          gh attestation verify "$apk" --repo "$GITHUB_REPOSITORY" \
+            --cert-identity "https://github.com/$GITHUB_REPOSITORY/.github/workflows/release.yml@refs/tags/$TAG"
+
+          # The APK embeds the exact module.prop used to version the app, even on a retry from main.
+          unzip -p "$apk" module.prop > embedded.properties
+          code="$(sed -n 's/^versionCode=//p' embedded.properties)"
+          if [[ ! "$code" =~ ^[1-9][0-9]*$ ]] || ! grep -Fxq "version=$TAG" embedded.properties; then
+            echo "::error::The module version does not match the requested release"
+            exit 1
+          fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          jq -r '.body // ""' source.json > notes.md
+          printf '\n[Upstream release](https://github.com/%s/releases/tag/%s)\n' "$GITHUB_REPOSITORY" "$TAG" >> notes.md
+
+      - name: Publish and verify the LSPosed release
+        env:
+          GH_TOKEN: ${{ secrets.LSPOSED_RELEASE_TOKEN }}
+          DEST: Xposed-Modules-Repo/li.mercury.bigbrother
+          CODE: ${{ steps.apk.outputs.code }}
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$1"; exit 1; }
+          [[ -n "$GH_TOKEN" ]] || fail "Set LSPOSED_RELEASE_TOKEN in the source repository"
+          gh api "repos/$DEST" | jq -e '.permissions.push' >/dev/null || fail "Missing write access to $DEST"
+
+          version="${TAG#v}"
+          tag="$CODE-$version"
+          apk="big_brother-$TAG.apk"
+          digest="sha256:$(sha256sum "$apk" | cut -d' ' -f1)"
+          gh api --paginate "repos/$DEST/releases?per_page=100" | jq -s 'add' > releases.json
+          jq --arg tag "$tag" '
+            [.[] | select(.tag_name == $tag)] |
+            if length > 1 then error("Multiple releases for this tag") else first end
+          ' releases.json > target.json
+
+          if [[ "$(jq -r '.draft' target.json)" != false ]]; then
+            # Do not make an old retry the newest version in the module catalog.
+            if jq -e --argjson code "$CODE" 'any(.[]; (.draft | not) and
+              ((.tag_name | split("-")[0] | tonumber?) >= $code))' releases.json >/dev/null; then
+              fail "A release with the same or a higher version code already exists"
+            fi
+            notes="$(cat notes.md)"
+            if jq -e '. == null' target.json >/dev/null; then
+              gh api --method POST "repos/$DEST/releases" -f tag_name="$tag" -f name="$version" \
+                -f body="$notes" -F draft=true > target.json
+            fi
+            # Resume only our own unfinished upload. Never replace an existing asset.
+            jq -e --arg name "$version" --arg notes "$notes" '
+              .name == $name and .body == $notes and (.prerelease | not)
+            ' target.json >/dev/null || fail "Conflicting draft for $tag"
+            id="$(jq -r '.id' target.json)"
+            if jq -e '.assets | length == 0' target.json >/dev/null; then
+              gh release upload "$tag" "$apk" --repo "$DEST"
+              gh api "repos/$DEST/releases/$id" > target.json
+            fi
+          fi
+
+          jq -e --arg apk "$apk" --arg digest "$digest" '
+            (.prerelease | not) and (.assets | length == 1) and
+            .assets[0].name == $apk and .assets[0].digest == $digest
+          ' target.json >/dev/null || fail "Unexpected APK for $tag"
+          if jq -e '.draft' target.json >/dev/null; then
+            gh api --method PATCH "repos/$DEST/releases/$id" -F draft=false -f make_latest=true --silent
+          fi
+          gh release download "$tag" --repo "$DEST" --pattern "$apk" --dir published
+          cmp "$apk" "published/$apk" || fail "Published APK differs from the source release"
+          echo "Verified $DEST@$tag ($digest)"

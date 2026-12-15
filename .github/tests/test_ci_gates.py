@@ -12,12 +12,14 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
+import hashlib
 import json
 import os
 from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+import zipfile
 
 try:
     import yaml
@@ -29,15 +31,16 @@ ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = {"ci": "CI result", "device": "Device result", "kernels": "Kernels result"}
 
 
-class CiGateTests(unittest.TestCase):
-    def read_workflow(self, name):
-        path = ROOT / ".github" / "workflows" / f"{name}.yml"
-        return yaml.load(path.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
+def read_workflow(name):
+    path = ROOT / ".github" / "workflows" / f"{name}.yml"
+    return yaml.load(path.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
 
+
+class CiGateTests(unittest.TestCase):
     def test_pull_requests_and_merge_groups_report_stable_results(self):
         for name, result_name in WORKFLOWS.items():
             with self.subTest(workflow=name):
-                workflow = self.read_workflow(name)
+                workflow = read_workflow(name)
                 for event in ("pull_request", "merge_group"):
                     self.assertIn(event, workflow["on"])
                     self.assertFalse(workflow["on"][event])
@@ -124,7 +127,7 @@ class CiGateTests(unittest.TestCase):
 
                 for workflow_name in WORKFLOWS:
                     with self.subTest(paths=paths, workflow=workflow_name):
-                        jobs = self.read_workflow(workflow_name)["jobs"]
+                        jobs = read_workflow(workflow_name)["jobs"]
                         self.assertIn("changes", jobs)
                         step = next(step for step in jobs["changes"]["steps"] if step.get("id") == "paths")
                         expected_match = workflow_name in selected
@@ -156,7 +159,7 @@ class CiGateTests(unittest.TestCase):
                                 self.assertEqual(parsed["expected_legs"], expected_legs)
 
     def test_device_result_checks_individual_matrix_conclusions(self):
-        jobs = self.read_workflow("device")["jobs"]
+        jobs = read_workflow("device")["jobs"]
         apis = jobs["check"]["strategy"]["matrix"]["api"]
         job_name = jobs["check"]["name"]
         steps = jobs["result"]["steps"]
@@ -230,6 +233,109 @@ sleep() { printf 'Retrying the jobs API\\n' >&2; }
         )
         self.assertEqual(result.returncode, 0 if succeeds else 1, result.stderr)
         self.assertEqual(result.stderr.splitlines(), ["Retrying the jobs API"] * (len(responses) - 1))
+
+
+class LsposedReleaseTests(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        self.root = Path(self.directory.name)
+        self.env = {
+            **os.environ, "TAG": "v0.6.3", "GH_TOKEN": "fixture",
+            "GITHUB_REPOSITORY": "lihenggui/bigbrother", "GITHUB_OUTPUT": str(self.root / "output"),
+        }
+        self.steps = read_workflow("lsposed")["jobs"]["sync"]["steps"]
+        apk = self.root / "big_brother-v0.6.3.apk"
+        with zipfile.ZipFile(apk, "w") as archive:
+            archive.writestr("module.prop", "version=v0.6.3\nversionCode=17\n")
+        self.asset = {"name": apk.name, "digest": "sha256:" + hashlib.sha256(apk.read_bytes()).hexdigest()}
+
+    def test_sync_follows_publication_and_only_its_upload_step_receives_the_token(self):
+        caller = read_workflow("release")["jobs"]["lsposed"]
+        self.assertEqual(caller["needs"], "release")
+        self.assertEqual(caller["secrets"], {"LSPOSED_RELEASE_TOKEN": "${{ secrets.LSPOSED_RELEASE_TOKEN }}"})
+        self.assertEqual(caller["uses"], "./.github/workflows/lsposed.yml")
+        self.assertEqual(caller["with"]["tag"], "${{ github.ref_name }}")
+        sync = read_workflow("lsposed")
+        self.assertEqual(set(sync["on"]), {"workflow_call", "workflow_dispatch"})
+        self.assertEqual(sync["permissions"], {"contents": "read", "attestations": "read"})
+        self.assertEqual(self.steps[0]["env"]["GH_TOKEN"], "${{ github.token }}")
+        self.assertEqual(self.steps[1]["env"]["GH_TOKEN"], "${{ secrets.LSPOSED_RELEASE_TOKEN }}")
+        self.assertEqual(self.steps[1]["env"]["DEST"], "Xposed-Modules-Repo/li.mercury.bigbrother")
+
+    def run_step(self, step, mock, **env):
+        return subprocess.run(
+            ["bash", "-euo", "pipefail", "-c", mock + self.steps[step]["run"]],
+            cwd=self.root, env={**self.env, **env}, capture_output=True, text=True,
+        )
+
+    def test_only_attested_stable_releases_supply_the_embedded_version_code(self):
+        mock = """
+gh() {
+    case "$1" in
+        api) echo "$SOURCE" ;;
+        release) [[ "$2" == download && "$3" == "$TAG" ]] ;;
+        attestation) [[ "$2" == verify && "$*" == *"release.yml@refs/tags/$TAG" && "$VERIFIED" == yes ]] ;;
+        *) return 1 ;;
+    esac
+}
+"""
+        for changes, verified, success in (
+            ({}, "yes", True), ({"prerelease": True}, "yes", False), ({"draft": True}, "yes", False),
+            ({"immutable": False}, "yes", False), ({"tag_name": "v0.6.4"}, "yes", False), ({}, "no", False),
+        ):
+            with self.subTest(changes=changes, verified=verified):
+                source = {"tag_name": "v0.6.3", "immutable": True, "body": "Changes", **changes}
+                result = self.run_step(0, mock, TAG=source["tag_name"], SOURCE=json.dumps(source), VERIFIED=verified)
+                self.assertEqual(result.returncode == 0, success, result.stderr)
+        self.assertEqual((self.root / "output").read_text(), "code=17\n")
+        self.assertIn("Changes", (self.root / "notes.md").read_text())
+
+    def test_sync_resumes_drafts_without_overwriting_releases_or_rolling_back(self):
+        mock = """
+gh() {
+    case "$*" in
+        "api repos/$DEST") echo '{"permissions":{"push":true}}' ;;
+        "api --paginate repos/$DEST/releases?per_page=100") echo "$RELEASES" ;;
+        "api --method POST repos/$DEST/releases -f tag_name=17-0.6.3 -f name=0.6.3 -f body=notes -F draft=true")
+            echo create >> writes
+            echo "$DRAFT" ;;
+        "release upload 17-0.6.3 $apk --repo $DEST") echo upload >> writes ;;
+        "api repos/$DEST/releases/42") echo "$UPLOADED" ;;
+        "api --method PATCH repos/$DEST/releases/42 -F draft=false -f make_latest=true --silent")
+            echo publish >> writes ;;
+        "release download 17-0.6.3 --repo $DEST --pattern $apk --dir published")
+            mkdir -p published
+            cp "$apk" "published/$apk" ;;
+        *) echo "Unexpected gh command: $*" >&2; exit 1 ;;
+    esac
+}
+"""
+        (self.root / "notes.md").write_text("notes\n")
+        draft = {"id": 42, "tag_name": "17-0.6.3", "name": "0.6.3", "body": "notes", "draft": True, "assets": []}
+        uploaded = {**draft, "assets": [self.asset]}
+        published = {**uploaded, "draft": False}
+        for releases, writes, success in (
+            ([], ["create", "upload", "publish"], True),
+            ([draft], ["upload", "publish"], True),
+            ([uploaded], ["publish"], True),
+            ([published], [], True),
+            ([{**published, "tag_name": "18-0.6.4"}], [], False),
+            ([{**published, "tag_name": "17-0.6.2"}], [], False),
+            ([{**published, "tag_name": "16-0.6.2"}], ["create", "upload", "publish"], True),
+            ([{**draft, "body": "unrelated"}], [], False),
+            ([{**published, "assets": [{**self.asset, "digest": "different"}]}], [], False),
+            ([{**uploaded, "assets": [{**self.asset, "digest": "different"}]}], [], False),
+        ):
+            with self.subTest(releases=releases):
+                log = self.root / "writes"
+                log.write_text("")
+                result = self.run_step(
+                    1, mock, DEST=self.steps[1]["env"]["DEST"], CODE="17",
+                    RELEASES=json.dumps(releases), DRAFT=json.dumps(draft), UPLOADED=json.dumps(uploaded),
+                )
+                self.assertEqual(log.read_text().splitlines(), writes, result.stderr)
+                self.assertEqual(result.returncode == 0, success, result.stderr)
 
 
 if __name__ == "__main__":

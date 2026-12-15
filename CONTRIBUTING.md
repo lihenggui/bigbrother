@@ -258,3 +258,15 @@ CI, push a tag that matches `version`.
 publishes them with the R8 mapping and a SHA-256 checksum file. It needs the
 repository secrets `SIGNING_KEYSTORE_BASE64`, `SIGNING_STORE_PASSWORD`,
 `SIGNING_KEY_ALIAS` and `SIGNING_KEY_PASSWORD`.
+
+After publication, the **Sync LSPosed** job copies the APK and release notes
+to [the module repository](https://github.com/Xposed-Modules-Repo/li.mercury.bigbrother).
+Set the source repository's `LSPOSED_RELEASE_TOKEN` secret to a dedicated token
+with permission to publish releases there. Only the publishing step uses it.
+The job verifies the build attestation for the tag, reads the version code
+from the APK's `module.prop` and checks the uploaded APK before and after
+publication. For example, `v0.6.3` maps to `17-0.6.3`.
+
+If the sync fails, run **Sync LSPosed** from `main` with the original tag.
+It can resume a matching draft or verify an existing release without building
+or signing again. Investigate a conflicting version or checksum before retrying.
