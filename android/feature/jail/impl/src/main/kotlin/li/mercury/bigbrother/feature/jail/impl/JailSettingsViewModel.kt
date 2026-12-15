@@ -156,9 +156,9 @@ class JailSettingsViewModel @Inject constructor(
         )
     }
 
-    fun saveVisibleApps(mode: SandboxMode, onResult: (LoadFailure?) -> Unit) {
+    fun saveSelection(item: SandboxItem, mode: SandboxMode, onResult: (LoadFailure?) -> Unit) {
         globalMutations.choose(
-            item = SandboxItem.INSTALLED_APPS,
+            item = item,
             mode = mode,
             onError = onResult,
             onSettled = ::refreshStatusAsync,

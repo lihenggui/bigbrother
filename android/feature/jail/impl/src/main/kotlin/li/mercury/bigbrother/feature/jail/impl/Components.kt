@@ -210,6 +210,7 @@ internal fun ItemRow(
     canAsk: Boolean = false,
     decision: ClipboardDecision? = null,
     visibleApps: VisibleAppsControls = VisibleAppsControls(),
+    contacts: ContactControls = ContactControls(),
 ) {
     val onModes = item.availableModes(mode, canAsk = canAsk).filter { it.isOn }
     val expandable = item.explained || resetTo != null
@@ -243,7 +244,8 @@ internal fun ItemRow(
                 )
                 VerticalDivider(Modifier.fillMaxHeight().padding(vertical = 20.dp))
                 val clearsList = item == SandboxItem.INSTALLED_APPS && mode is SandboxMode.Allow && !visibleApps.inherited
-                val turnOff = confirmVisibleAppsLoss(clearsList, if (clearsList) modeLabel(item, SandboxMode.OFF) else null) { onCheckedChange(false) }
+                val clearsContacts = mode is SandboxMode.SelectedContacts && !contacts.inherited
+                val turnOff = confirmSelectionLoss(clearsList, clearsContacts, modeLabel(item, SandboxMode.OFF)) { onCheckedChange(false) }
                 ItemSwitch(title, mode.isOn) { on -> if (on) onCheckedChange(true) else turnOff() }
             }
             Reveal(open) {
@@ -252,6 +254,7 @@ internal fun ItemRow(
                     mode = mode,
                     onModes = onModes,
                     visibleApps = visibleApps,
+                    contacts = contacts,
                     resetTo = resetTo,
                     onChoose = onChoose,
                 )

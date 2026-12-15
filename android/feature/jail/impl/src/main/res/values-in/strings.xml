@@ -136,6 +136,46 @@
     <string name="jail_item_cpu_info_on_detail">Jumlah inti dan set instruksi tetap ada; model chip dan pengidentifikasi lainnya dihapus.</string>
     <string name="jail_item_contacts_on">Daftar kosong</string>
     <string name="jail_item_contacts_on_detail">Izin tampak diberikan, tetapi kueri kontak tidak mengembalikan data.</string>
+    <string name="jail_contacts_selected">Hanya kontak yang dipilih</string>
+    <string name="jail_contacts_detail">Hanya izinkan membaca nama, nomor telepon, dan alamat email yang dipilih.</string>
+    <string name="jail_contacts_inactive">Filter kontak tidak aktif. Izin Android berlaku.</string>
+    <string name="jail_contacts_unknown">Filter kontak tidak dapat diverifikasi.</string>
+    <string name="jail_contacts_primary">Hanya pengguna utama yang dapat memilih kontak untuk aplikasinya.</string>
+    <string name="jail_contacts_manage_global">Kelola daftar global</string>
+    <string name="jail_contacts_customize">Sesuaikan untuk aplikasi ini</string>
+    <string name="jail_contacts_manage">Kelola kontak</string>
+    <string name="jail_contacts_preview">Pratinjau</string>
+    <string name="jail_contacts_edit">Edit</string>
+    <string name="jail_contacts_replace">Hapus pilihan kontak?</string>
+    <string name="jail_contacts_preset">Aplikasi yang mengikuti setelan global akan melihat daftar kosong. Daftar masing-masing aplikasi tidak berubah.</string>
+    <string name="jail_contacts_title">Pilih kontak</string>
+    <string name="jail_contacts_global">Berlaku untuk semua aplikasi terisolasi yang mengikuti setelan global, termasuk yang ditambahkan nanti.</string>
+    <string name="jail_contacts_pin">Setelah disimpan, %1$s akan memakai daftar sendiri.</string>
+    <string name="jail_contacts_local">Hanya untuk %1$s</string>
+    <string name="jail_contacts_search">Cari nama, nomor, atau email</string>
+    <string name="jail_contacts_clear">Hapus pilihan</string>
+    <string name="jail_contacts_clear_question">Batalkan pilihan semua kolom?</string>
+    <string name="jail_contacts_remove">Hapus kolom yang tidak tersedia</string>
+    <string name="jail_contacts_empty">Tidak ada kontak yang cocok</string>
+    <string name="jail_contacts_limit">%1$d dari %2$d kolom</string>
+    <string name="jail_contacts_progress">%1$d dari %2$d dipilih</string>
+    <string name="jail_contacts_expand">Tampilkan detail kontak</string>
+    <string name="jail_contacts_collapse">Sembunyikan detail kontak</string>
+    <string name="jail_contacts_name">Nama</string>
+    <string name="jail_contacts_phone">Nomor telepon</string>
+    <string name="jail_contacts_email">Alamat email</string>
+    <string name="jail_contacts_none">Belum ada detail kontak yang dipilih.</string>
+    <string name="jail_contacts_preview_detail">Detail yang dipilih hanya dapat dibaca. Aplikasi tetap memerlukan izin Kontak Android.</string>
+    <plurals name="jail_contacts_summary">
+        <item quantity="other">%1$d kolom dipilih · Hanya baca</item>
+    </plurals>
+    <plurals name="jail_contacts_count">
+        <item quantity="other">%1$d kontak dipilih</item>
+    </plurals>
+    <plurals name="jail_contacts_missing">
+        <item quantity="other">%1$d kolom yang diubah atau dihapus tidak akan dibagikan.</item>
+    </plurals>
+    <string name="jail_replace_both">Hapus pilihan kontak dan aplikasi yang terlihat?</string>
     <string name="jail_item_messages_on">Daftar kosong</string>
     <string name="jail_item_messages_on_detail">Izin tampak diberikan, tetapi kueri pesan dan log panggilan tidak mengembalikan data.</string>
     <string name="jail_item_calendar_on">Kalender kosong</string>

@@ -136,6 +136,46 @@
     <string name="jail_item_cpu_info_on_detail">保留核心數量和指令集，移除晶片型號及其他識別碼。</string>
     <string name="jail_item_contacts_on">空清單</string>
     <string name="jail_item_contacts_on_detail">權限顯示為已授予，但聯絡人查詢傳回空結果。</string>
+    <string name="jail_contacts_selected">僅限所選聯絡人</string>
+    <string name="jail_contacts_detail">只能讀取所選的姓名、電話號碼和電子郵件地址。</string>
+    <string name="jail_contacts_inactive">聯絡人篩選未生效，存取範圍由 Android 權限決定。</string>
+    <string name="jail_contacts_unknown">無法確認聯絡人篩選是否生效。</string>
+    <string name="jail_contacts_primary">只有主要使用者能為自己安裝的應用程式選取聯絡人。</string>
+    <string name="jail_contacts_manage_global">管理全域清單</string>
+    <string name="jail_contacts_customize">個別設定</string>
+    <string name="jail_contacts_manage">管理聯絡人</string>
+    <string name="jail_contacts_preview">預覽</string>
+    <string name="jail_contacts_edit">編輯</string>
+    <string name="jail_contacts_replace">清除已選聯絡人？</string>
+    <string name="jail_contacts_preset">採用全域設定的應用程式將看到空清單，個別設定的清單不變。</string>
+    <string name="jail_contacts_title">選取聯絡人</string>
+    <string name="jail_contacts_global">適用於採用全域設定的所有隔離應用程式，包括日後加入的應用程式。</string>
+    <string name="jail_contacts_pin">儲存後，%1$s 將使用獨立清單。</string>
+    <string name="jail_contacts_local">僅適用於 %1$s</string>
+    <string name="jail_contacts_search">搜尋姓名、號碼或電子郵件</string>
+    <string name="jail_contacts_clear">清除選取項目</string>
+    <string name="jail_contacts_clear_question">清除所有已選資料？</string>
+    <string name="jail_contacts_remove">移除失效項目</string>
+    <string name="jail_contacts_empty">沒有相符的聯絡人</string>
+    <string name="jail_contacts_limit">%1$d / %2$d 項資料</string>
+    <string name="jail_contacts_progress">已選 %1$d / %2$d 項</string>
+    <string name="jail_contacts_expand">顯示聯絡人詳細資料</string>
+    <string name="jail_contacts_collapse">收合聯絡人詳細資料</string>
+    <string name="jail_contacts_name">姓名</string>
+    <string name="jail_contacts_phone">電話號碼</string>
+    <string name="jail_contacts_email">電子郵件地址</string>
+    <string name="jail_contacts_none">未選取任何聯絡人資料。</string>
+    <string name="jail_contacts_preview_detail">所選資料僅供讀取。應用程式仍須取得 Android 的聯絡人權限。</string>
+    <plurals name="jail_contacts_summary">
+        <item quantity="other">已選 %1$d 項資料 · 唯讀</item>
+    </plurals>
+    <plurals name="jail_contacts_count">
+        <item quantity="other">已選 %1$d 人</item>
+    </plurals>
+    <plurals name="jail_contacts_missing">
+        <item quantity="other">%1$d 項資料已變更或刪除，不會分享。</item>
+    </plurals>
+    <string name="jail_replace_both">清除已選聯絡人和可見的應用程式？</string>
     <string name="jail_item_messages_on">空清單</string>
     <string name="jail_item_messages_on_detail">權限顯示為已授予，但簡訊和通話記錄查詢傳回空結果。</string>
     <string name="jail_item_calendar_on">空日曆</string>

@@ -41,6 +41,7 @@ import androidx.compose.material.icons.outlined.Sms
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.delay
 import li.mercury.bigbrother.core.model.ClipboardDecision
@@ -134,7 +135,7 @@ private val SandboxItem.onDetail: Int
 /** What the app gets from [item] in [mode], in a few words. */
 @Composable
 internal fun modeLabel(item: SandboxItem, mode: SandboxMode): String = when (mode) {
-    is SandboxMode.SelectedContacts -> stringResource(R.string.jail_custom)
+    is SandboxMode.SelectedContacts -> pluralStringResource(R.plurals.jail_contacts_summary, mode.rows.size, mode.rows.size)
 
     is SandboxMode.Allow -> stringResource(R.string.jail_visible_count, mode.packages.size)
 
@@ -212,6 +213,10 @@ internal fun notInEffect(item: SandboxItem, unmet: Set<SandboxPart>, hookHealth:
         SandboxHookState.NOT_LOADED, null -> R.string.jail_not_in_effect_until_restart
         else -> R.string.jail_visible_unavailable_hook
     }
+
+    SandboxPart.CONTACTS_HOOK in unmet -> R.string.jail_contacts_inactive
+
+    SandboxPart.CONTACTS_UNKNOWN in unmet -> R.string.jail_contacts_unknown
 
     SandboxPart.CLIPBOARD_HOOK in unmet -> R.string.jail_ask_unavailable
 
@@ -298,7 +303,7 @@ internal fun resetLabel(item: SandboxItem, mode: SandboxMode): String = when {
 @Composable
 internal fun modeDetail(item: SandboxItem, mode: SandboxMode): String = stringResource(
     when (mode) {
-        is SandboxMode.SelectedContacts -> R.string.jail_custom
+        is SandboxMode.SelectedContacts -> R.string.jail_contacts_detail
         is SandboxMode.Allow -> R.string.jail_visible_detail
         SandboxMode.ON -> item.onDetail
         SandboxMode.COARSE -> R.string.jail_mode_coarse_detail

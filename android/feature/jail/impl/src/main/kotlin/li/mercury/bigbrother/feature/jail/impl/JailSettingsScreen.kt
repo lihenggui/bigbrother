@@ -100,7 +100,11 @@ fun JailSettingsScreen(
         onChoose = viewModel::choose,
         visibleApps = visibleAppsControls(
             mode = state.global?.get(SandboxItem.INSTALLED_APPS) ?: SandboxMode.ON,
-            onSave = viewModel::saveVisibleApps,
+            onSave = { mode, result -> viewModel.saveSelection(SandboxItem.INSTALLED_APPS, mode, result) },
+        ),
+        contacts = contactControls(
+            mode = state.global?.get(SandboxItem.CONTACTS) ?: SandboxMode.ON,
+            onSave = { mode, result -> viewModel.saveSelection(SandboxItem.CONTACTS, mode, result) },
         ),
         onSetAutoIsolate = viewModel::setAutoIsolate,
         onSelectPreset = viewModel::applyPreset,
@@ -125,18 +129,13 @@ internal fun JailSettingsScreen(
     onErrorDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     visibleApps: VisibleAppsControls = VisibleAppsControls(),
+    contacts: ContactControls = ContactControls(),
     onSelectPreset: (GlobalPreset) -> Unit = {},
     onOpenReleasedStorage: () -> Unit = {},
 ) {
     val snackbar = remember { SnackbarHostState() }
     ErrorEffect(state.error, snackbar, onErrorDismiss)
-    val left = state.notReleased
-    val notReleased = pluralStringResource(R.plurals.jail_release_all_left, left, left)
-    LaunchedEffect(left) {
-        if (left == 0) return@LaunchedEffect
-        snackbar.showSnackbar(notReleased)
-        onErrorDismiss()
-    }
+    ReleaseResult(state.notReleased, snackbar, onErrorDismiss)
     var confirming by rememberSaveable { mutableStateOf(false) }
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val background = MaterialTheme.colorScheme.surfaceContainer
@@ -173,6 +172,7 @@ internal fun JailSettingsScreen(
                         onSetOn = onSetOn,
                         onChoose = onChoose,
                         visibleApps = visibleApps,
+                        contacts = contacts,
                         onSetAutoIsolate = onSetAutoIsolate,
                         onSelectPreset = onSelectPreset,
                         onOpenReleasedStorage = onOpenReleasedStorage,
@@ -195,6 +195,16 @@ internal fun JailSettingsScreen(
 }
 
 @Composable
+private fun ReleaseResult(left: Int, snackbar: SnackbarHostState, onDismiss: () -> Unit) {
+    val message = pluralStringResource(R.plurals.jail_release_all_left, left, left)
+    LaunchedEffect(left) {
+        if (left == 0) return@LaunchedEffect
+        snackbar.showSnackbar(message)
+        onDismiss()
+    }
+}
+
+@Composable
 private fun JailSettingsList(
     state: JailSettingsUiState,
     global: Map<SandboxItem, SandboxMode>,
@@ -204,6 +214,7 @@ private fun JailSettingsList(
     onSetOn: (SandboxItem, Boolean) -> Unit,
     onChoose: (SandboxItem, SandboxMode) -> Unit,
     visibleApps: VisibleAppsControls,
+    contacts: ContactControls,
     onSetAutoIsolate: (Boolean) -> Unit,
     onSelectPreset: (GlobalPreset) -> Unit,
     onOpenReleasedStorage: () -> Unit,
@@ -222,7 +233,7 @@ private fun JailSettingsList(
         ),
         verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
     ) {
-        globalItemsSection(state, global, expanded, onExpand, onSetOn, onChoose, visibleApps, onSetAutoIsolate, onSelectPreset)
+        globalItemsSection(state, global, expanded, onExpand, onSetOn, onChoose, visibleApps, contacts, onSetAutoIsolate, onSelectPreset)
         val holdNeeded = SandboxItem.entries.any { it != SandboxItem.NETWORK_RECORD && (global[it] ?: it.default).isOn }
         statusSection(state, holdNeeded, onOpenReleasedStorage, onConfirmRelease)
     }
@@ -236,6 +247,7 @@ private fun LazyListScope.globalItemsSection(
     onSetOn: (SandboxItem, Boolean) -> Unit,
     onChoose: (SandboxItem, SandboxMode) -> Unit,
     visibleApps: VisibleAppsControls,
+    contacts: ContactControls,
     onSetAutoIsolate: (Boolean) -> Unit,
     onSelectPreset: (GlobalPreset) -> Unit,
 ) {
@@ -258,7 +270,7 @@ private fun LazyListScope.globalItemsSection(
                 PendingPreset.Custom -> null
             },
             applying = state.applyingPreset,
-            onSelect = confirmPresetChange(global[SandboxItem.INSTALLED_APPS], onSelectPreset),
+            onSelect = confirmPresetChange(global, onSelectPreset),
             modifier = Modifier.animatedRow(this, MaterialTheme.motionScheme).padding(bottom = 16.dp),
         )
     }
@@ -272,6 +284,7 @@ private fun LazyListScope.globalItemsSection(
                     item = item,
                     mode = mode,
                     visibleApps = visibleApps,
+                    contacts = contacts,
                     resetTo = null,
                     unmet = state.status?.unmet(item, mode).orEmpty(),
                     hookHealth = state.status?.hookHealth.orEmpty(),

@@ -5,3 +5,7 @@
 -keep class li.mercury.bigbrother.catalog.FrameworkHelper {
     public static void main(java.lang.String[]);
 }
+
+-keep class li.mercury.bigbrother.catalog.ContactPicker {
+    public static void main(java.lang.String[]);
+}

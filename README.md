@@ -45,7 +45,7 @@ content providers and adds Jail controls that run inside System Framework.
 | Shared storage files | Direct file opens, directory listings, existence checks, inotify watches, and denied opens | Adds files opened through MediaStore, the Storage Access Framework, and the download provider |
 | Device probes, services, sensors, and permissions | `/proc`, `/sys`, `/dev` reads, system service binder calls, sensor sessions and rates, screen captures, virtual displays and accessibility activity, AppOps permission use, command probes, local connections, netlink, and process memory probes | Same |
 | Personal data queries | Recorded as permission use via AppOps | Also records which collection was queried (contacts, call log, messages, calendar), never individual items |
-| Jail: storage, data, and network | Isolated storage (and Android 14+ selected photos), masked `/proc/cpuinfo`, empty contacts/messages/calendar/clipboard/accounts, foreground or coarse location/camera/microphone, notification and accessibility isolation, full network block, connection recording, and per-destination blocks | Same, plus restricts persisted system file-picker grants to the current use |
+| Jail: storage, data, and network | Isolated storage (and Android 14+ selected photos), masked `/proc/cpuinfo`, empty contacts/messages/calendar/clipboard/accounts, foreground or coarse location/camera/microphone, notification and accessibility isolation, full network block, connection recording, and per-destination blocks | Adds read-only access to selected contact details and limits system file-picker grants to the current use |
 | Jail: identity and app visibility | Phone-state app ops only | Adds per-app virtual `ANDROID_ID`, zeroed advertising IDs and vendor OAIDs, and hides non-system installed apps |
 
 ## Requirements
@@ -230,8 +230,13 @@ device identifiers. Unselected apps are unaffected.
   60 minutes, or until revoked. Remembered answers cover new plain text too.
   Tap **Ask each time** again to reset. If the hook fails, Android decides
   access. Accounts have their own setting.
+- **Contacts** returns an empty list by default. Choose [Selected contacts
+  only](docs/sandbox.md#selected-contacts) to share individual names, phone
+  numbers or email addresses. Set a global list or customize it for one app.
+  This requires the contacts provider hook and Android's Contacts
+  permission for the app.
 - **Personal data, sensors, and special access**: Returns empty results for
-  contacts, messages and call log, calendar, clipboard and accounts, body
+  messages and call log, calendar, clipboard and accounts, body
   sensors, and nearby devices. Location also supports **Approximate location**
   (coarse) and **Only while in use** (foreground); camera and microphone
   support **Only while in use**. Notification listeners and accessibility

@@ -156,7 +156,7 @@ class JailAppViewModelTest {
         val wider = requireNotNull(SandboxMode.SelectedContacts.parse("selected:1." + "a".repeat(32)))
         sandboxRepository.setGlobal(mapOf(item to own))
         val viewModel = viewModel()
-        viewModel.choose(item, own)
+        viewModel.saveSelection(item, own) { assertNull(it) }
         sandboxRepository.setGlobal(mapOf(item to wider))
         assertEquals(own, viewModel.app().modeOf(item))
         assertEquals(wider, viewModel.uiState.value.resetTo(item))
@@ -167,6 +167,20 @@ class JailAppViewModelTest {
         assertEquals(wider, viewModel.app().modeOf(item))
         assertFalse(viewModel.uiState.value.isCustom(item))
         assertEquals(4, sandboxRepository.setItemsCalls.size)
+    }
+
+    @Test
+    fun givenEmptyGlobalList_whenClearingAnAppSelection_thenLaterGlobalChangesStayPrivate() = runTest {
+        val item = SandboxItem.CONTACTS
+        val mode = requireNotNull(SandboxMode.SelectedContacts.parse("selected:1." + "a".repeat(32)))
+        val viewModel = viewModel()
+        viewModel.saveSelection(item, mode) { assertNull(it) }
+        viewModel.choose(item, SandboxMode.ON)
+        sandboxRepository.setGlobal(mapOf(item to mode))
+        assertEquals(SandboxMode.ON, viewModel.app().modeOf(item))
+        assertEquals(2, sandboxRepository.setItemsCalls.size)
+        viewModel.choose(item, null)
+        assertEquals(mode, viewModel.app().modeOf(item))
     }
 
     @Test
@@ -188,10 +202,10 @@ class JailAppViewModelTest {
         val selection = SandboxMode.Allow(setOf("com.example.notes"))
         val results = mutableListOf<LoadFailure?>()
         sandboxRepository.failure = RecordsException.NoRoot()
-        viewModel.saveVisibleApps(selection) { results += it }
+        viewModel.saveSelection(SandboxItem.INSTALLED_APPS, selection) { results += it }
         assertNull(viewModel.uiState.value.error)
         sandboxRepository.failure = null
-        viewModel.saveVisibleApps(selection) { results += it }
+        viewModel.saveSelection(SandboxItem.INSTALLED_APPS, selection) { results += it }
         assertEquals(listOf<LoadFailure?>(LoadFailure.NoRoot, null), results)
         assertEquals(listOf(mapOf<SandboxItem, SandboxMode?>(SandboxItem.INSTALLED_APPS to selection)), sandboxRepository.setItemsCalls)
     }
@@ -493,7 +507,19 @@ class JailAppViewModelTest {
     @Test
     fun givenAudioserverNotYetGivenTheHooksAnswers_whenItTakesThem_thenUpdatesWithoutReopeningThePage() = runTest {
         val taken = sandboxed(UID, PACKAGE, enabled = true).copy(hookHealth = mapOf(SandboxPart.PERMISSIONS_HOOK to SandboxHookState.WORKING))
-        val pending = taken.copy(unmet = mapOf(SandboxItem.MICROPHONE to setOf(SandboxPart.AUDIO_ANSWERS)))
+        verifyRecovery(taken, SandboxItem.MICROPHONE, SandboxPart.AUDIO_ANSWERS)
+    }
+
+    @Test
+    fun givenInactiveOrUnknownContactSelection_whenProviderRecovers_thenRefreshStops() = runTest {
+        val taken = sandboxed(UID, PACKAGE, enabled = true)
+        verifyRecovery(taken, SandboxItem.CONTACTS, SandboxPart.CONTACTS_HOOK)
+        verifyRecovery(taken, SandboxItem.CONTACTS, SandboxPart.CONTACTS_UNKNOWN)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun TestScope.verifyRecovery(taken: SandboxedApp, item: SandboxItem, part: SandboxPart) {
+        val pending = taken.copy(unmet = mapOf(item to setOf(part)))
         val observedApps = MutableStateFlow<List<SandboxedApp>?>(listOf(pending))
         var refreshes = 0
         val repository = object : SandboxRepository by sandboxRepository {
@@ -510,7 +536,7 @@ class JailAppViewModelTest {
         advanceTimeBy(30_000)
         runCurrent()
 
-        assertNull(model.app().unmet[SandboxItem.MICROPHONE])
+        assertNull(model.app().unmet[item])
         advanceTimeBy(60_000)
         assertEquals(2, refreshes)
         watch.cancel()

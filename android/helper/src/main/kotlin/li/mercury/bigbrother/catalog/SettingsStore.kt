@@ -18,6 +18,8 @@ package li.mercury.bigbrother.catalog
 
 import android.annotation.SuppressLint
 import android.content.AttributionSource
+import android.database.Cursor
+import android.net.Uri
 import android.os.Binder
 import android.os.Bundle
 import android.os.IBinder
@@ -73,6 +75,18 @@ internal object FrameworkSettingsClient : BinderSettingsClient {
     }
 
     fun binder(holder: Any) = (methods.provider.get(holder) as android.os.IInterface).asBinder()
+
+    fun query(holder: Any, uri: Uri, columns: Array<String>, args: Bundle): Cursor {
+        val method = Class.forName("android.content.IContentProvider").getMethod(
+            "query",
+            AttributionSource::class.java,
+            Uri::class.java,
+            Array<String>::class.java,
+            Bundle::class.java,
+            Class.forName("android.os.ICancellationSignal"),
+        )
+        return method.call(checkNotNull(methods.provider.get(holder)), attribution, uri, columns, args, null) as Cursor
+    }
 
     override fun newToken(): Any = Binder()
 

@@ -136,6 +136,46 @@
     <string name="jail_item_cpu_info_on_detail">コア数と命令セットはそのままです。チップモデルやその他の識別子は除かれます。</string>
     <string name="jail_item_contacts_on">空のリスト</string>
     <string name="jail_item_contacts_on_detail">権限は許可済みと表示されますが、連絡先の問い合わせ結果は空になります。</string>
+    <string name="jail_contacts_selected">選択した連絡先のみ</string>
+    <string name="jail_contacts_detail">選択した名前、電話番号、メールアドレスの読み取りのみを許可します。</string>
+    <string name="jail_contacts_inactive">連絡先の制限は無効です。Android の権限が適用されます。</string>
+    <string name="jail_contacts_unknown">連絡先の制限が有効か確認できませんでした。</string>
+    <string name="jail_contacts_primary">連絡先を選択できるのはメインユーザーのみで、対象はそのユーザーのアプリに限られます。</string>
+    <string name="jail_contacts_manage_global">共通リストを管理</string>
+    <string name="jail_contacts_customize">このアプリ用に設定</string>
+    <string name="jail_contacts_manage">連絡先を管理</string>
+    <string name="jail_contacts_preview">プレビュー</string>
+    <string name="jail_contacts_edit">編集</string>
+    <string name="jail_contacts_replace">連絡先の選択を解除しますか？</string>
+    <string name="jail_contacts_preset">共通設定を使うアプリには空のリストが表示されます。個別のリストは変わりません。</string>
+    <string name="jail_contacts_title">連絡先を選択</string>
+    <string name="jail_contacts_global">共通設定を使うすべての隔離アプリに適用されます。今後追加するアプリも対象です。</string>
+    <string name="jail_contacts_pin">保存すると %1$s は個別のリストを使います。</string>
+    <string name="jail_contacts_local">%1$s のみ</string>
+    <string name="jail_contacts_search">名前、電話番号、メールで検索</string>
+    <string name="jail_contacts_clear">選択を解除</string>
+    <string name="jail_contacts_clear_question">すべての項目の選択を解除しますか？</string>
+    <string name="jail_contacts_remove">無効な項目を削除</string>
+    <string name="jail_contacts_empty">一致する連絡先はありません</string>
+    <string name="jail_contacts_limit">%2$d 項目中 %1$d 項目</string>
+    <string name="jail_contacts_progress">%2$d 項目中 %1$d 項目を選択</string>
+    <string name="jail_contacts_expand">連絡先の詳細を表示</string>
+    <string name="jail_contacts_collapse">連絡先の詳細を隠す</string>
+    <string name="jail_contacts_name">名前</string>
+    <string name="jail_contacts_phone">電話番号</string>
+    <string name="jail_contacts_email">メールアドレス</string>
+    <string name="jail_contacts_none">連絡先の情報が選択されていません。</string>
+    <string name="jail_contacts_preview_detail">選択した情報は読み取り専用です。アプリには Android の連絡先の権限が必要です。</string>
+    <plurals name="jail_contacts_summary">
+        <item quantity="other">%1$d 項目を選択 · 読み取り専用</item>
+    </plurals>
+    <plurals name="jail_contacts_count">
+        <item quantity="other">%1$d 件の連絡先を選択</item>
+    </plurals>
+    <plurals name="jail_contacts_missing">
+        <item quantity="other">変更または削除された %1$d 項目は共有されません。</item>
+    </plurals>
+    <string name="jail_replace_both">連絡先と表示するアプリの選択を解除しますか？</string>
     <string name="jail_item_messages_on">空のリスト</string>
     <string name="jail_item_messages_on_detail">権限は許可済みと表示されますが、メッセージと通話履歴の問い合わせ結果は空になります。</string>
     <string name="jail_item_calendar_on">空のカレンダー</string>

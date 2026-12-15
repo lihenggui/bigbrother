@@ -229,7 +229,7 @@ internal fun AppPickerSheet(
  * light icons, unreadable there.
  */
 @Composable
-private fun SystemBarsOver(background: Color) {
+internal fun SystemBarsOver(background: Color) {
     val window = (LocalView.current.parent as? DialogWindowProvider)?.window
     val light = background.luminance() > 0.5f
     SideEffect {
@@ -253,8 +253,8 @@ private fun ColumnScope.AppPickerContent(
     AppPickerHeader(state, onDismiss, onConfirm)
     val editor = state.visibility
     if (!short && editor != null) VisibilityPrompt(editor)
-    AppPickerSearch(query, state.forVisibility)
-    if (editor != null) VisibilityFilters(editor.selectedOnly, state.selected.size, onSelectedOnly)
+    PickerSearch(query, stringResource(if (state.forVisibility) R.string.jail_visible_search else R.string.jail_add_search))
+    if (editor != null) PickerFilters(editor.selectedOnly, state.selected.size, onSelectedOnly)
     AppPickerBody(state, onToggle, onRetry)
     if (editor == null || !short || state.invalidSelection || editor.error != null) {
         HorizontalDivider()
@@ -314,7 +314,7 @@ private fun VisibilityPrompt(editor: VisibilityEditor) {
 }
 
 @Composable
-private fun VisibilityFilters(selectedOnly: Boolean, count: Int, onSelectedOnly: (Boolean) -> Unit) {
+internal fun PickerFilters(selectedOnly: Boolean, count: Int, onSelectedOnly: (Boolean) -> Unit) {
     Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (only in listOf(false, true)) {
             val active = selectedOnly == only
@@ -339,8 +339,7 @@ private fun VisibilityFilters(selectedOnly: Boolean, count: Int, onSelectedOnly:
 }
 
 @Composable
-private fun AppPickerSearch(query: TextFieldState, forVisibility: Boolean) {
-    val search = stringResource(if (forVisibility) R.string.jail_visible_search else R.string.jail_add_search)
+internal fun PickerSearch(query: TextFieldState, search: String) {
     TextField(
         state = query,
         textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Content),

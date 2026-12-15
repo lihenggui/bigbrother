@@ -136,6 +136,46 @@
     <string name="jail_item_cpu_info_on_detail">Số lượng lõi và tập lệnh vẫn giữ nguyên; mô hình chip và các mã nhận dạng khác sẽ bị xóa.</string>
     <string name="jail_item_contacts_on">Danh sách trống</string>
     <string name="jail_item_contacts_on_detail">Quyền hiển thị là đã cấp, nhưng truy vấn danh bạ không trả về dữ liệu.</string>
+    <string name="jail_contacts_selected">Chỉ liên hệ đã chọn</string>
+    <string name="jail_contacts_detail">Chỉ cho phép đọc tên, số điện thoại và địa chỉ email đã chọn.</string>
+    <string name="jail_contacts_inactive">Bộ lọc danh bạ không hoạt động. Quyền của Android sẽ được áp dụng.</string>
+    <string name="jail_contacts_unknown">Không thể xác minh bộ lọc danh bạ.</string>
+    <string name="jail_contacts_primary">Chỉ người dùng chính mới có thể chọn liên hệ cho ứng dụng của mình.</string>
+    <string name="jail_contacts_manage_global">Quản lý danh sách chung</string>
+    <string name="jail_contacts_customize">Tùy chỉnh cho ứng dụng này</string>
+    <string name="jail_contacts_manage">Quản lý liên hệ</string>
+    <string name="jail_contacts_preview">Xem trước</string>
+    <string name="jail_contacts_edit">Chỉnh sửa</string>
+    <string name="jail_contacts_replace">Bỏ chọn các liên hệ?</string>
+    <string name="jail_contacts_preset">Ứng dụng dùng chế độ cài đặt chung sẽ thấy danh sách trống. Danh sách riêng vẫn được giữ lại.</string>
+    <string name="jail_contacts_title">Chọn liên hệ</string>
+    <string name="jail_contacts_global">Áp dụng cho mọi ứng dụng cách ly dùng chế độ cài đặt chung, kể cả những ứng dụng thêm sau này.</string>
+    <string name="jail_contacts_pin">Sau khi lưu, %1$s sẽ dùng danh sách riêng.</string>
+    <string name="jail_contacts_local">Chỉ áp dụng cho %1$s</string>
+    <string name="jail_contacts_search">Tìm tên, số điện thoại hoặc email</string>
+    <string name="jail_contacts_clear">Bỏ chọn</string>
+    <string name="jail_contacts_clear_question">Bỏ chọn tất cả các trường?</string>
+    <string name="jail_contacts_remove">Xóa các trường không còn dùng được</string>
+    <string name="jail_contacts_empty">Không có liên hệ phù hợp</string>
+    <string name="jail_contacts_limit">%1$d / %2$d trường</string>
+    <string name="jail_contacts_progress">Đã chọn %1$d / %2$d</string>
+    <string name="jail_contacts_expand">Hiện thông tin liên hệ</string>
+    <string name="jail_contacts_collapse">Ẩn thông tin liên hệ</string>
+    <string name="jail_contacts_name">Tên</string>
+    <string name="jail_contacts_phone">Số điện thoại</string>
+    <string name="jail_contacts_email">Địa chỉ email</string>
+    <string name="jail_contacts_none">Chưa chọn thông tin liên hệ nào.</string>
+    <string name="jail_contacts_preview_detail">Thông tin đã chọn chỉ có thể đọc. Ứng dụng vẫn cần quyền truy cập danh bạ của Android.</string>
+    <plurals name="jail_contacts_summary">
+        <item quantity="other">Đã chọn %1$d trường · Chỉ đọc</item>
+    </plurals>
+    <plurals name="jail_contacts_count">
+        <item quantity="other">Đã chọn %1$d liên hệ</item>
+    </plurals>
+    <plurals name="jail_contacts_missing">
+        <item quantity="other">%1$d trường đã thay đổi hoặc bị xóa nên sẽ không được chia sẻ.</item>
+    </plurals>
+    <string name="jail_replace_both">Bỏ chọn liên hệ và ứng dụng hiển thị?</string>
     <string name="jail_item_messages_on">Danh sách trống</string>
     <string name="jail_item_messages_on_detail">Quyền hiển thị là đã cấp, nhưng truy vấn tin nhắn và nhật ký cuộc gọi không trả về dữ liệu.</string>
     <string name="jail_item_calendar_on">lịch trống</string>

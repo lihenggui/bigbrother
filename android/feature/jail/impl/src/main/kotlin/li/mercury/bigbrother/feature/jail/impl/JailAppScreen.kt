@@ -130,7 +130,14 @@ fun JailAppScreen(
             resetTo = state.resetTo(SandboxItem.INSTALLED_APPS),
             mode = state.app?.modeOf(SandboxItem.INSTALLED_APPS),
             inherited = !state.isCustom(SandboxItem.INSTALLED_APPS),
-            onSave = viewModel::saveVisibleApps,
+            onSave = { mode, result -> viewModel.saveSelection(SandboxItem.INSTALLED_APPS, mode, result) },
+        ),
+        contacts = contactControls(
+            mode = state.app?.modeOf(SandboxItem.CONTACTS) ?: SandboxMode.ON,
+            caller = appLabelArgument(state.name, state.packageName),
+            primary = state.app?.userId == 0,
+            inherited = !state.isCustom(SandboxItem.CONTACTS),
+            onSave = { mode, result -> viewModel.saveSelection(SandboxItem.CONTACTS, mode, result) },
         ),
         onReset = viewModel::reset,
         onErrorDismiss = viewModel::dismissError,
@@ -158,6 +165,7 @@ internal fun JailAppScreen(
     onOpenNetwork: (uid: Int, packageName: String) -> Unit,
     modifier: Modifier = Modifier,
     visibleApps: VisibleAppsControls = VisibleAppsControls(),
+    contacts: ContactControls = ContactControls(),
     onConfirmReleaseOnly: () -> Unit = onRelease,
     onExportAndRelease: () -> Unit = onRelease,
     onDismissReleasePrompt: () -> Unit = {},
@@ -199,6 +207,7 @@ internal fun JailAppScreen(
             onSetOn = onSetOn,
             onChoose = onChoose,
             visibleApps = visibleApps,
+            contacts = contacts,
             onSetRecording = onSetRecording,
         )
     }
@@ -224,6 +233,7 @@ private fun JailAppBody(
     onSetOn: (SandboxItem, Boolean) -> Unit,
     onChoose: (SandboxItem, SandboxMode?) -> Unit,
     visibleApps: VisibleAppsControls,
+    contacts: ContactControls,
     onSetRecording: (Boolean) -> Unit,
 ) {
     FadeThrough(state, kind = { it.kind() }) { shown ->
@@ -255,6 +265,7 @@ private fun JailAppBody(
                     onSetOn = onSetOn,
                     onChoose = onChoose,
                     visibleApps = visibleApps,
+                    contacts = contacts,
                     onSetRecording = onSetRecording,
                 )
             }
@@ -301,6 +312,7 @@ private fun JailAppItems(
     onSetOn: (SandboxItem, Boolean) -> Unit,
     onChoose: (SandboxItem, SandboxMode?) -> Unit,
     visibleApps: VisibleAppsControls,
+    contacts: ContactControls,
     onSetRecording: (Boolean) -> Unit,
 ) {
     val activeRecent = rememberActiveRecent(state.recentActivity, app)
@@ -320,7 +332,7 @@ private fun JailAppItems(
         item(key = "records", contentType = "link") {
             RecordsRow(state.records, { onOpenRecords(app.uid, app.packageName) }, Modifier.animatedRow(this, MaterialTheme.motionScheme).padding(top = 8.dp))
         }
-        jailAppItemSection(state, app, activeRecent, expanded, showAll, onExpand, onToggleShowAll, onSetOn, onChoose, visibleApps, onReset)
+        jailAppItemSection(state, app, activeRecent, expanded, showAll, onExpand, onToggleShowAll, onSetOn, onChoose, visibleApps, contacts, onReset)
         val storageInstallId = (state.storage as? AppStorageSummaryState.Ready)?.installId?.takeIf { it.isNotBlank() }
         storageSection(
             app = app,
@@ -382,6 +394,7 @@ private fun LazyListScope.jailAppItemSection(
     onSetOn: (SandboxItem, Boolean) -> Unit,
     onChoose: (SandboxItem, SandboxMode?) -> Unit,
     visibleApps: VisibleAppsControls,
+    contacts: ContactControls,
     onReset: () -> Unit,
 ) {
     val concerned = concernedItems(state.requested, activeRecent.items.keys, app.unmet)
@@ -392,16 +405,23 @@ private fun LazyListScope.jailAppItemSection(
         } else {
             null
         }
-        val reset = confirmVisibleAppsLoss(target != null, target, onReset)
+        val clearsContacts = app.settings[SandboxItem.CONTACTS] is SandboxMode.SelectedContacts
+        val detail = if (clearsContacts) {
+            val contactTarget = stringResource(R.string.jail_reset_item, resetLabel(SandboxItem.CONTACTS, state.globalMode(SandboxItem.CONTACTS)))
+            listOfNotNull(target, contactTarget).joinToString("\n")
+        } else {
+            target
+        }
+        val reset = confirmSelectionLoss(target != null, clearsContacts, detail, onReset)
         ItemsHeader(state.hasCustomItems, reset, Modifier.animatedRow(this, MaterialTheme.motionScheme))
     }
     item(key = "summary", contentType = "note") { Note(stringResource(R.string.jail_items_summary), Modifier.animatedRow(this, MaterialTheme.motionScheme)) }
-    jailItemRows(concerned, state, app, activeRecent, expanded, onExpand, onSetOn, onChoose, visibleApps)
+    jailItemRows(concerned, state, app, activeRecent, expanded, onExpand, onSetOn, onChoose, visibleApps, contacts)
     if (others.isNotEmpty()) {
         item(key = "more", contentType = "show-all") {
             ShowAllToggle(showAll, others.size, onToggleShowAll, Modifier.animatedRow(this, MaterialTheme.motionScheme))
         }
-        if (showAll) jailItemRows(others, state, app, activeRecent, expanded, onExpand, onSetOn, onChoose, visibleApps)
+        if (showAll) jailItemRows(others, state, app, activeRecent, expanded, onExpand, onSetOn, onChoose, visibleApps, contacts)
     }
     // Under the items it is about: blocking the network does not restart the app.
     item(key = "restart", contentType = "note") { Note(stringResource(R.string.jail_restart_note), Modifier.animatedRow(this, MaterialTheme.motionScheme).padding(top = 8.dp)) }
@@ -417,6 +437,7 @@ private fun LazyListScope.jailItemRows(
     onSetOn: (SandboxItem, Boolean) -> Unit,
     onChoose: (SandboxItem, SandboxMode?) -> Unit,
     visibleApps: VisibleAppsControls,
+    contacts: ContactControls,
 ) {
     items.forEachIndexed { index, item ->
         item(key = item.id, contentType = "jail-item") {
@@ -424,6 +445,7 @@ private fun LazyListScope.jailItemRows(
                 item = item,
                 mode = app.modeOf(item),
                 visibleApps = visibleApps,
+                contacts = contacts,
                 decision = app.clipboardDecision.takeIf { item == SandboxItem.CLIPBOARD },
                 canAsk = app.userId == 0 && app.hookHealth[SandboxPart.CLIPBOARD_HOOK] == SandboxHookState.WORKING,
                 resetTo = state.resetTo(item),

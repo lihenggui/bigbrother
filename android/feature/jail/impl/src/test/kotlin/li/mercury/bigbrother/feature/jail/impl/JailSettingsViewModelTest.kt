@@ -104,12 +104,23 @@ class JailSettingsViewModelTest {
         val selection = SandboxMode.Allow(setOf("com.example.notes"))
         val results = mutableListOf<LoadFailure?>()
         sandboxRepository.failure = RecordsException.NoRoot()
-        viewModel.saveVisibleApps(selection) { results += it }
+        viewModel.saveSelection(SandboxItem.INSTALLED_APPS, selection) { results += it }
         assertNull(viewModel.uiState.value.error)
         sandboxRepository.failure = null
-        viewModel.saveVisibleApps(selection) { results += it }
+        viewModel.saveSelection(SandboxItem.INSTALLED_APPS, selection) { results += it }
         assertEquals(listOf<LoadFailure?>(LoadFailure.NoRoot, null), results)
         assertEquals(listOf(mapOf<SandboxItem, SandboxMode>(SandboxItem.INSTALLED_APPS to selection)), sandboxRepository.setGlobalCalls)
+    }
+
+    @Test
+    fun givenGlobalContactSelection_whenSaved_thenOnlyContactsChangeUntilPresetReset() = runTest {
+        val viewModel = viewModel()
+        val mode = requireNotNull(SandboxMode.SelectedContacts.parse("selected:1." + "a".repeat(32)))
+        viewModel.saveSelection(SandboxItem.CONTACTS, mode) { assertNull(it) }
+        assertEquals(listOf(mapOf<SandboxItem, SandboxMode>(SandboxItem.CONTACTS to mode)), sandboxRepository.setGlobalCalls)
+        assertEquals(mode, viewModel.uiState.value.global?.get(SandboxItem.CONTACTS))
+        viewModel.applyPreset(GlobalPreset.BALANCED)
+        assertEquals(SandboxMode.ON, viewModel.uiState.value.global?.get(SandboxItem.CONTACTS))
     }
 
     @Test

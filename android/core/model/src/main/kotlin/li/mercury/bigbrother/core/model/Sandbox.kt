@@ -303,7 +303,7 @@ sealed class SandboxMode(val id: String) {
         override fun toString(): String = "Allow(${packages.size})"
     }
 
-    /** Per installation only. An empty selection shares no rows. */
+    /** An empty selection shares no rows. */
     class SelectedContacts(grants: Set<ContactGrant>) : SandboxMode("selected:" + grants.sortedBy { it.rowId }.joinToString("+") { it.token }) {
         val rows = grants.associateBy { it.rowId }
         init {

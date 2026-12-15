@@ -96,7 +96,7 @@ internal fun visibleAppsControls(
             onConfirm = { viewModel.save(onSave) },
         )
         if (editor.confirmDiscard) {
-            VisibleAppsConfirmation(discard = true, onDismiss = viewModel::keepEditing, onConfirm = viewModel::close)
+            SelectionConfirmation(title = stringResource(R.string.jail_visible_discard), onDismiss = viewModel::keepEditing, onConfirm = viewModel::close)
         }
     }
     return VisibleAppsControls(caller, inherited, preview) {
@@ -162,11 +162,19 @@ internal fun globalVisibilitySummary(mode: SandboxMode, controls: VisibleAppsCon
 }
 
 @Composable
-internal fun confirmVisibleAppsLoss(enabled: Boolean, detail: String? = null, onConfirm: () -> Unit): () -> Unit {
-    if (!enabled) return onConfirm
+private fun lossTitle(apps: Boolean, contacts: Boolean): String? = when {
+    apps && contacts -> stringResource(R.string.jail_replace_both)
+    contacts -> stringResource(R.string.jail_contacts_replace)
+    apps -> stringResource(R.string.jail_visible_replace)
+    else -> null
+}
+
+@Composable
+internal fun confirmSelectionLoss(apps: Boolean, contacts: Boolean, detail: String?, onConfirm: () -> Unit): () -> Unit {
+    val title = lossTitle(apps, contacts) ?: return onConfirm
     var confirming by rememberSaveable { mutableStateOf(false) }
     if (confirming) {
-        VisibleAppsConfirmation(discard = false, detail = detail, onDismiss = { confirming = false }) {
+        SelectionConfirmation(title, detail = detail, onDismiss = { confirming = false }) {
             confirming = false
             onConfirm()
         }
@@ -175,11 +183,17 @@ internal fun confirmVisibleAppsLoss(enabled: Boolean, detail: String? = null, on
 }
 
 @Composable
-internal fun confirmPresetChange(mode: SandboxMode?, onSelect: (GlobalPreset) -> Unit): (GlobalPreset) -> Unit {
-    if (mode !is SandboxMode.Allow) return onSelect
+internal fun confirmPresetChange(global: Map<SandboxItem, SandboxMode>, onSelect: (GlobalPreset) -> Unit): (GlobalPreset) -> Unit {
+    val apps = global[SandboxItem.INSTALLED_APPS] is SandboxMode.Allow
+    val contacts = global[SandboxItem.CONTACTS] is SandboxMode.SelectedContacts
+    val title = lossTitle(apps, contacts) ?: return onSelect
     var pending by rememberSaveable { mutableStateOf<GlobalPreset?>(null) }
     pending?.let { preset ->
-        VisibleAppsConfirmation(discard = false, detail = stringResource(R.string.jail_item_installed_apps_on_detail), onDismiss = { pending = null }) {
+        val detail = listOfNotNull(
+            stringResource(R.string.jail_item_installed_apps_on_detail).takeIf { apps },
+            stringResource(R.string.jail_contacts_preset).takeIf { contacts },
+        ).joinToString("\n")
+        SelectionConfirmation(title, detail = detail, onDismiss = { pending = null }) {
             pending = null
             onSelect(preset)
         }
@@ -188,15 +202,11 @@ internal fun confirmPresetChange(mode: SandboxMode?, onSelect: (GlobalPreset) ->
 }
 
 @Composable
-private fun VisibleAppsConfirmation(discard: Boolean, onDismiss: () -> Unit, detail: String? = null, onConfirm: () -> Unit) {
+internal fun SelectionConfirmation(title: String, onDismiss: () -> Unit, detail: String? = null, onConfirm: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(if (discard) R.string.jail_visible_discard else R.string.jail_visible_replace)) },
-        text = if (detail != null) {
-            { Text(detail) }
-        } else {
-            null
-        },
+        title = { Text(title) },
+        text = detail?.let { { Text(it) } },
         confirmButton = { TextButton(onClick = onConfirm) { Text(stringResource(android.R.string.ok)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.jail_cancel)) } },
     )

@@ -233,7 +233,50 @@
     <!-- Security: The app receives an empty contact list. -->
     <string name="jail_item_contacts_on">Empty list</string>
     <!-- Security: An apparently granted permission still returns no contacts. -->
-    <string name="jail_item_contacts_on_detail">Shown as granted; contact queries return nothing.</string>
+    <string name="jail_item_contacts_on_detail">Contact queries return an empty list.</string>
+    <string name="jail_contacts_selected">Selected contacts only</string>
+    <string name="jail_contacts_detail">Apps can only read the names, phone numbers and email addresses you select.</string>
+    <string name="jail_contacts_inactive">Contact filtering is off. Android permissions apply.</string>
+    <string name="jail_contacts_unknown">Couldn’t verify contact filtering.</string>
+    <string name="jail_contacts_primary">Contact selection is available only for the primary user and their apps.</string>
+    <string name="jail_contacts_manage_global">Manage global list</string>
+    <string name="jail_contacts_customize">Customize for this app</string>
+    <string name="jail_contacts_manage">Manage contacts</string>
+    <string name="jail_contacts_preview">Preview</string>
+    <string name="jail_contacts_edit">Edit</string>
+    <string name="jail_contacts_replace">Clear the contact selection?</string>
+    <string name="jail_contacts_preset">Apps that follow the global setting will see an empty contact list. Other apps keep their own lists.</string>
+    <string name="jail_contacts_title">Choose contacts</string>
+    <string name="jail_contacts_global">For isolated apps using the global list, including future additions.</string>
+    <string name="jail_contacts_pin">Save a separate list for %1$s.</string>
+    <string name="jail_contacts_local">Only for %1$s</string>
+    <string name="jail_contacts_search">Search names, numbers or email</string>
+    <string name="jail_contacts_clear">Clear</string>
+    <string name="jail_contacts_clear_question">Clear all selected fields?</string>
+    <string name="jail_contacts_remove">Remove unavailable fields</string>
+    <string name="jail_contacts_empty">No matching contacts</string>
+    <string name="jail_contacts_limit">Fields (%1$d/%2$d)</string>
+    <string name="jail_contacts_progress">Selected (%1$d/%2$d)</string>
+    <string name="jail_contacts_expand">Show contact details</string>
+    <string name="jail_contacts_collapse">Hide contact details</string>
+    <string name="jail_contacts_name">Name</string>
+    <string name="jail_contacts_phone">Phone number</string>
+    <string name="jail_contacts_email">Email address</string>
+    <string name="jail_contacts_none">No contact details selected.</string>
+    <string name="jail_contacts_preview_detail">Selected details are read-only. Apps still need Android’s Contacts permission.</string>
+    <plurals name="jail_contacts_summary">
+        <item quantity="one">%1$d field selected · Read only</item>
+        <item quantity="other">%1$d fields selected · Read only</item>
+    </plurals>
+    <plurals name="jail_contacts_count">
+        <item quantity="one">%1$d contact selected</item>
+        <item quantity="other">%1$d contacts selected</item>
+    </plurals>
+    <plurals name="jail_contacts_missing">
+        <item quantity="one">%1$d field changed or was deleted. It won’t be shared.</item>
+        <item quantity="other">%1$d fields changed or were deleted. They won’t be shared.</item>
+    </plurals>
+    <string name="jail_replace_both">Clear the contact and visible app selections?</string>
     <!-- Security: The app receives an empty list of messages and call entries. -->
     <string name="jail_item_messages_on">Empty list</string>
     <!-- Security: An apparently granted permission still returns no messages or call entries. -->

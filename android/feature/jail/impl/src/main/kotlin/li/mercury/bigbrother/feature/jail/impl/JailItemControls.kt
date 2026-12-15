@@ -103,6 +103,7 @@ internal fun ItemChoices(
     mode: SandboxMode,
     onModes: List<SandboxMode>,
     visibleApps: VisibleAppsControls,
+    contacts: ContactControls,
     resetTo: SandboxMode?,
     onChoose: (SandboxMode?) -> Unit,
 ) {
@@ -113,6 +114,8 @@ internal fun ItemChoices(
             } else {
                 Text(stringResource(R.string.jail_visible_off_detail), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+        } else if (item == SandboxItem.CONTACTS) {
+            ContactChoices(mode, contacts, onChoose)
         } else if (onModes.size > 1) {
             // Selecting a mode also enables the item in the same write.
             Column(Modifier.selectableGroup()) {
@@ -135,7 +138,7 @@ internal fun ItemChoices(
         }
         if (resetTo != null) {
             val target = if (item == SandboxItem.INSTALLED_APPS) globalVisibilitySummary(resetTo, visibleApps) else null
-            TextButton(onClick = confirmVisibleAppsLoss(mode is SandboxMode.Allow, target) { onChoose(null) }) {
+            TextButton(onClick = confirmSelectionLoss(mode is SandboxMode.Allow, mode is SandboxMode.SelectedContacts, target) { onChoose(null) }) {
                 Icon(Icons.AutoMirrored.Outlined.Undo, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.size(8.dp))
                 if (item == SandboxItem.INSTALLED_APPS) {
@@ -155,7 +158,7 @@ internal fun ItemChoices(
 }
 
 @Composable
-private fun ModeChoice(title: String, detail: String, selected: Boolean, onClick: () -> Unit) {
+internal fun ModeChoice(title: String, detail: String, selected: Boolean, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
