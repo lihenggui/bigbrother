@@ -140,6 +140,9 @@
     <string name="jail_contacts_detail">Hanya izinkan membaca nama, nomor telepon, dan alamat email yang dipilih.</string>
     <string name="jail_contacts_inactive">Filter kontak tidak aktif. Izin Android berlaku.</string>
     <string name="jail_contacts_unknown">Filter kontak tidak dapat diverifikasi.</string>
+    <string name="jail_contacts_enable">Di Vector atau LSPosed, aktifkan Penyimpanan Kontak untuk Big Brother, lalu mulai ulang perangkat.</string>
+    <string name="jail_contacts_restart">Penyimpanan Kontak sudah dipilih. Mulai ulang perangkat untuk memuat modul.</string>
+    <string name="jail_contacts_check_scope">Periksa apakah Penyimpanan Kontak dipilih untuk Big Brother di Vector atau LSPosed.</string>
     <string name="jail_contacts_primary">Hanya pengguna utama yang dapat memilih kontak untuk aplikasinya.</string>
     <string name="jail_contacts_manage_global">Kelola daftar global</string>
     <string name="jail_contacts_customize">Sesuaikan untuk aplikasi ini</string>

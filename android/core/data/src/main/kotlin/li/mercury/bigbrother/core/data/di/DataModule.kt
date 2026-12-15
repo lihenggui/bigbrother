@@ -26,9 +26,11 @@ import li.mercury.bigbrother.core.data.repository.AccessRepository
 import li.mercury.bigbrother.core.data.repository.AppInfoRepository
 import li.mercury.bigbrother.core.data.repository.ContactRepository
 import li.mercury.bigbrother.core.data.repository.DataStoreUserDataRepository
+import li.mercury.bigbrother.core.data.repository.DefaultHookStatusRepository
 import li.mercury.bigbrother.core.data.repository.DiagnosticsRepository
 import li.mercury.bigbrother.core.data.repository.FileAccessRepository
 import li.mercury.bigbrother.core.data.repository.FirstLaunchRepository
+import li.mercury.bigbrother.core.data.repository.HookStatusRepository
 import li.mercury.bigbrother.core.data.repository.InstalledAppRepository
 import li.mercury.bigbrother.core.data.repository.LocalFirstLaunchRepository
 import li.mercury.bigbrother.core.data.repository.MediaFileScanner
@@ -52,6 +54,9 @@ import li.mercury.bigbrother.core.data.repository.ZipDiagnosticsRepository
 @Module
 @InstallIn(SingletonComponent::class)
 internal abstract class DataModule {
+    @Binds
+    abstract fun bindsHookStatusRepository(repository: DefaultHookStatusRepository): HookStatusRepository
+
     @Binds
     abstract fun bindsContactRepository(repository: RootContactRepository): ContactRepository
 

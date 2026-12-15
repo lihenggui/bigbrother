@@ -63,10 +63,8 @@ import li.mercury.bigbrother.core.designsystem.component.BigBrotherLoadingIndica
 import li.mercury.bigbrother.core.designsystem.component.ShapedIcon
 import li.mercury.bigbrother.core.designsystem.icon.CageIcons
 import li.mercury.bigbrother.core.model.AppSummary
-import li.mercury.bigbrother.core.model.SandboxHookState
 import li.mercury.bigbrother.core.model.SandboxItem
 import li.mercury.bigbrother.core.model.SandboxMode
-import li.mercury.bigbrother.core.model.SandboxPart
 import li.mercury.bigbrother.core.model.SandboxedApp
 import li.mercury.bigbrother.core.ui.AppPageTopBar
 import li.mercury.bigbrother.core.ui.ContentKind
@@ -106,6 +104,7 @@ fun JailAppScreen(
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val hooks = hookControls(viewModel::refresh)
     LifecycleResumeEffect(viewModel) {
         viewModel.refresh()
         val watch = viewModel.watchAppOps()
@@ -113,10 +112,10 @@ fun JailAppScreen(
     }
     LeavingContent(state.left, onLeave)
     JailAppScreen(
-        state = state,
+        state = state.copy(systemScope = hooks.status.scopes.system),
         showBack = !LocalShowsDetailBesideList.current,
         onBack = onBack,
-        onRefresh = viewModel::refresh,
+        onRefresh = hooks.onRefresh,
         onOpenRecords = onOpenRecords,
         onRelease = viewModel::requestRelease,
         onConfirmReleaseOnly = viewModel::release,
@@ -133,6 +132,7 @@ fun JailAppScreen(
             onSave = { mode, result -> viewModel.saveSelection(SandboxItem.INSTALLED_APPS, mode, result) },
         ),
         contacts = contactControls(
+            hooks = hooks,
             mode = state.app?.modeOf(SandboxItem.CONTACTS) ?: SandboxMode.ON,
             caller = appLabelArgument(state.name, state.packageName),
             primary = state.app?.userId == 0,
@@ -248,6 +248,7 @@ private fun JailAppBody(
 
             else -> {
                 var expanded by rememberSaveable { mutableStateOf(initiallyExpanded) }
+                ObserveContacts(contacts, expanded)
                 var showAll by rememberSaveable { mutableStateOf(false) }
                 JailAppItems(
                     state = shown,
@@ -447,9 +448,10 @@ private fun LazyListScope.jailItemRows(
                 visibleApps = visibleApps,
                 contacts = contacts,
                 decision = app.clipboardDecision.takeIf { item == SandboxItem.CLIPBOARD },
-                canAsk = app.userId == 0 && app.hookHealth[SandboxPart.CLIPBOARD_HOOK] == SandboxHookState.WORKING,
+                canAsk = app.canAskForClipboard(),
                 resetTo = state.resetTo(item),
                 unmet = app.unmet[item].orEmpty(),
+                systemScope = state.systemScope,
                 hookHealth = app.hookHealth,
                 appOpsChecking = app.appOpsChecking,
                 recentAccessAt = activeRecent.items[item],

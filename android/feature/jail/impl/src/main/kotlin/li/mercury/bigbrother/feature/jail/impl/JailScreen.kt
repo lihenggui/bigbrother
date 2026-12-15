@@ -74,6 +74,7 @@ import li.mercury.bigbrother.core.designsystem.component.BigBrotherLoadingIndica
 import li.mercury.bigbrother.core.designsystem.component.BigBrotherPullToRefreshBox
 import li.mercury.bigbrother.core.designsystem.component.ShapedIcon
 import li.mercury.bigbrother.core.designsystem.icon.CageIcons
+import li.mercury.bigbrother.core.model.HookScope
 import li.mercury.bigbrother.core.model.InstalledApp
 import li.mercury.bigbrother.core.model.LoadFailure
 import li.mercury.bigbrother.core.model.SandboxHookState
@@ -111,16 +112,17 @@ fun JailScreen(
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val hooks = hookControls(viewModel::refresh)
     LifecycleResumeEffect(Unit) {
         viewModel.refresh()
         onPauseOrDispose {}
     }
     var adding by rememberSaveable { mutableStateOf(false) }
     JailScreen(
-        state = state,
+        state = state.copy(systemScope = hooks.status.scopes.system),
         selectedUid = selectedUid,
         settingsSelected = settingsSelected,
-        onRefresh = viewModel::refresh,
+        onRefresh = hooks.onRefresh,
         onOpenApp = onOpenApp,
         onOpenSettings = onOpenSettings,
         onAdd = { adding = true },
@@ -243,7 +245,7 @@ private fun JailList(
         ),
         verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
     ) {
-        sandboxWarnings(state.status)
+        sandboxWarnings(state.status, state.systemScope)
         item(key = "settings", contentType = "section") { SectionHeader(stringResource(R.string.jail_section_settings), Modifier.animatedRow(this, MaterialTheme.motionScheme)) }
         item(key = "global", contentType = "link") {
             val globalSummary = withVisibleCount(itemsSummary(effectiveGlobal), effectiveGlobal[SandboxItem.INSTALLED_APPS])
@@ -321,14 +323,14 @@ private fun androidx.compose.foundation.lazy.LazyListScope.isolatedAppRows(
 }
 
 /** What is not in effect on this device, said before anything else. */
-private fun androidx.compose.foundation.lazy.LazyListScope.sandboxWarnings(status: SandboxStatus?) {
+private fun androidx.compose.foundation.lazy.LazyListScope.sandboxWarnings(status: SandboxStatus?, systemScope: HookScope) {
     if (status == null) return
     val unmet = status.unmetHooks()
     if (unmet.isNotEmpty()) {
         val failure = hookFailure(unmet, status.hookHealth)
         val (title, body) = when (failure) {
             SandboxHookState.NOT_LOADED -> {
-                if (anyHookLoaded(status.hookHealth)) {
+                if (needsSystemRestart(systemScope, status.hookHealth)) {
                     R.string.jail_hook_unavailable to R.string.jail_not_in_effect_until_restart
                 } else {
                     R.string.jail_hook_missing_title to R.string.jail_hook_missing

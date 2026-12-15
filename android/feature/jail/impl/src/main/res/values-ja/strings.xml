@@ -140,6 +140,9 @@
     <string name="jail_contacts_detail">選択した名前、電話番号、メールアドレスの読み取りのみを許可します。</string>
     <string name="jail_contacts_inactive">連絡先の制限は無効です。Android の権限が適用されます。</string>
     <string name="jail_contacts_unknown">連絡先の制限が有効か確認できませんでした。</string>
+    <string name="jail_contacts_enable">Vector または LSPosed で Big Brother の「連絡先ストレージ」を有効にして、端末を再起動してください。</string>
+    <string name="jail_contacts_restart">「連絡先ストレージ」は選択済みです。端末を再起動してモジュールを読み込んでください。</string>
+    <string name="jail_contacts_check_scope">Vector または LSPosed で Big Brother の「連絡先ストレージ」が選択されているか確認してください。</string>
     <string name="jail_contacts_primary">連絡先を選択できるのはメインユーザーのみで、対象はそのユーザーのアプリに限られます。</string>
     <string name="jail_contacts_manage_global">共通リストを管理</string>
     <string name="jail_contacts_customize">このアプリ用に設定</string>

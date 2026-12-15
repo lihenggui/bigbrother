@@ -233,8 +233,8 @@ device identifiers. Unselected apps are unaffected.
 - **Contacts** returns an empty list by default. Choose [Selected contacts
   only](docs/sandbox.md#selected-contacts) to share individual names, phone
   numbers or email addresses. Set a global list or customize it for one app.
-  This requires the contacts provider hook and Android's Contacts
-  permission for the app.
+  Select **Contacts Storage** for Big Brother in LSPosed or Vector and
+  restart the device. The app still needs Android’s Contacts permission.
 - **Personal data, sensors, and special access**: Returns empty results for
   messages and call log, calendar, clipboard and accounts, body
   sensors, and nearby devices. Location also supports **Approximate location**

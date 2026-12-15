@@ -102,6 +102,7 @@ internal fun ItemChoices(
     item: SandboxItem,
     mode: SandboxMode,
     onModes: List<SandboxMode>,
+    askHint: Int?,
     visibleApps: VisibleAppsControls,
     contacts: ContactControls,
     resetTo: SandboxMode?,
@@ -122,7 +123,8 @@ internal fun ItemChoices(
                 for (choice in onModes) {
                     ModeChoice(
                         title = modeLabel(item, choice),
-                        detail = modeDetail(item, choice),
+                        detail = if (choice == SandboxMode.ASK && askHint != null) stringResource(askHint) else modeDetail(item, choice),
+                        enabled = choice != SandboxMode.ASK || askHint == null,
                         selected = mode == choice,
                         onClick = { onChoose(choice) },
                     )
@@ -158,16 +160,16 @@ internal fun ItemChoices(
 }
 
 @Composable
-internal fun ModeChoice(title: String, detail: String, selected: Boolean, onClick: () -> Unit) {
+internal fun ModeChoice(title: String, detail: String, selected: Boolean, onClick: () -> Unit, enabled: Boolean = true) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.medium)
-            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick, enabled = enabled)
             .padding(horizontal = 4.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        RadioButton(selected = selected, onClick = null)
+        RadioButton(selected = selected, onClick = null, enabled = enabled)
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleSmall)
             Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

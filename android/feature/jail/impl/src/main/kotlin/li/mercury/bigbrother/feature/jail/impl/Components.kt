@@ -84,6 +84,7 @@ import li.mercury.bigbrother.core.designsystem.component.segmentShape
 import li.mercury.bigbrother.core.designsystem.icon.CageIcons
 import li.mercury.bigbrother.core.model.AppInfo
 import li.mercury.bigbrother.core.model.ClipboardDecision
+import li.mercury.bigbrother.core.model.HookScope
 import li.mercury.bigbrother.core.model.SandboxHookState
 import li.mercury.bigbrother.core.model.SandboxItem
 import li.mercury.bigbrother.core.model.SandboxMode
@@ -205,14 +206,15 @@ internal fun ItemRow(
     modifier: Modifier = Modifier,
     appOpsChecking: Boolean = false,
     hookHealth: Map<SandboxPart, SandboxHookState> = emptyMap(),
+    systemScope: HookScope = HookScope.UNKNOWN,
     recentAccessAt: Long? = null,
     nowMillis: Long = LocalWallClock.current.millis(),
-    canAsk: Boolean = false,
+    canAsk: Boolean? = null,
     decision: ClipboardDecision? = null,
     visibleApps: VisibleAppsControls = VisibleAppsControls(),
     contacts: ContactControls = ContactControls(),
 ) {
-    val onModes = item.availableModes(mode, canAsk = canAsk).filter { it.isOn }
+    val onModes = item.availableModes(mode, canAsk = canAsk != null).filter { it.isOn }
     val expandable = item.explained || resetTo != null
     val open = expanded && expandable
     val spatial = MaterialTheme.motionScheme.fastSpatialSpec<Dp>()
@@ -237,7 +239,9 @@ internal fun ItemRow(
                     unmet = unmet,
                     expanded = expanded.takeIf { expandable },
                     appOpsChecking = appOpsChecking,
+                    contactHint = contacts.globalHint(mode),
                     hookHealth = hookHealth,
+                    systemScope = systemScope,
                     recentAccessAt = recentAccessAt,
                     nowMillis = nowMillis,
                     onExpandedChange = onExpandedChange,
@@ -253,6 +257,11 @@ internal fun ItemRow(
                     item = item,
                     mode = mode,
                     onModes = onModes,
+                    askHint = if (item == SandboxItem.CLIPBOARD && canAsk == false && isModeSupported(SandboxMode.ASK)) {
+                        askHint(systemScope, hookHealth)
+                    } else {
+                        null
+                    },
                     visibleApps = visibleApps,
                     contacts = contacts,
                     resetTo = resetTo,
@@ -281,7 +290,9 @@ private fun RowScope.ItemRowHeader(
     unmet: Set<SandboxPart>,
     expanded: Boolean?,
     appOpsChecking: Boolean,
+    contactHint: Int?,
     hookHealth: Map<SandboxPart, SandboxHookState>,
+    systemScope: HookScope,
     recentAccessAt: Long?,
     nowMillis: Long,
     onExpandedChange: (Boolean) -> Unit,
@@ -314,9 +325,10 @@ private fun RowScope.ItemRowHeader(
                 unsupportedMode && mode == SandboxMode.ASK -> stringResource(R.string.jail_ask_unavailable)
                 unsupportedMode -> stringResource(R.string.jail_mode_selected_photos_unsupported)
                 inEffect && mode == SandboxMode.ASK && decision != null -> clipboardStatus(decision)
+                contactHint != null && (inEffect || SandboxPart.CONTACTS_HOOK in unmet) && expanded != true -> stringResource(contactHint)
                 inEffect -> modeLabel(item, mode)
                 checking -> stringResource(li.mercury.bigbrother.core.ui.R.string.jail_checking_app_ops)
-                else -> unmetItemReason(item, unmet, hookHealth)
+                else -> unmetItemReason(item, unmet, hookHealth, systemScope)
             }
             val color = if ((inEffect && !unsupportedMode) || checking) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
             // The tag leads the status line, so that it never pushes the title onto another line.

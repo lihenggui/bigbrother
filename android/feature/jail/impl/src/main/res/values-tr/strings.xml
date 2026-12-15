@@ -150,6 +150,9 @@
     <string name="jail_contacts_detail">Yalnızca seçilen adların, telefon numaralarının ve e-posta adreslerinin okunmasına izin verin.</string>
     <string name="jail_contacts_inactive">Kişi filtresi etkin değil. Android izinleri geçerli.</string>
     <string name="jail_contacts_unknown">Kişi filtresi doğrulanamadı.</string>
+    <string name="jail_contacts_enable">Vector veya LSPosed’da Big Brother için Kişi Deposu’nu etkinleştirin ve cihazı yeniden başlatın.</string>
+    <string name="jail_contacts_restart">Kişi Deposu seçili. Modülü yüklemek için cihazı yeniden başlatın.</string>
+    <string name="jail_contacts_check_scope">Vector veya LSPosed’da Big Brother için Kişi Deposu’nun seçili olup olmadığını kontrol edin.</string>
     <string name="jail_contacts_primary">Yalnızca birincil kullanıcı kendi uygulamaları için kişi seçebilir.</string>
     <string name="jail_contacts_manage_global">Genel listeyi yönet</string>
     <string name="jail_contacts_customize">Bu uygulamaya özel ayarla</string>

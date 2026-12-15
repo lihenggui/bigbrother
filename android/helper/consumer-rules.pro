@@ -9,3 +9,6 @@
 -keep class li.mercury.bigbrother.catalog.ContactPicker {
     public static void main(java.lang.String[]);
 }
+-keep class li.mercury.bigbrother.catalog.ContactProbe {
+    public static void main(java.lang.String[]);
+}

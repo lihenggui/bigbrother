@@ -60,6 +60,7 @@ import li.mercury.bigbrother.core.designsystem.component.BigBrotherLoadingIndica
 import li.mercury.bigbrother.core.designsystem.component.SegmentedSwitchRow
 import li.mercury.bigbrother.core.designsystem.component.ShapedIcon
 import li.mercury.bigbrother.core.designsystem.icon.CageIcons
+import li.mercury.bigbrother.core.model.HookScope
 import li.mercury.bigbrother.core.model.SandboxHookState
 import li.mercury.bigbrother.core.model.SandboxItem
 import li.mercury.bigbrother.core.model.SandboxMode
@@ -87,15 +88,16 @@ fun JailSettingsScreen(
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val hooks = hookControls(viewModel::refresh)
     LifecycleResumeEffect(Unit) {
         viewModel.refresh()
         onPauseOrDispose {}
     }
     JailSettingsScreen(
-        state = state,
+        state = state.copy(systemScope = hooks.status.scopes.system),
         showBack = !LocalShowsDetailBesideList.current,
         onBack = onBack,
-        onRefresh = viewModel::refresh,
+        onRefresh = hooks.onRefresh,
         onSetOn = viewModel::setOn,
         onChoose = viewModel::choose,
         visibleApps = visibleAppsControls(
@@ -103,6 +105,7 @@ fun JailSettingsScreen(
             onSave = { mode, result -> viewModel.saveSelection(SandboxItem.INSTALLED_APPS, mode, result) },
         ),
         contacts = contactControls(
+            hooks = hooks,
             mode = state.global?.get(SandboxItem.CONTACTS) ?: SandboxMode.ON,
             onSave = { mode, result -> viewModel.saveSelection(SandboxItem.CONTACTS, mode, result) },
         ),
@@ -163,6 +166,7 @@ internal fun JailSettingsScreen(
 
                 else -> {
                     var expanded by rememberSaveable { mutableStateOf<SandboxItem?>(null) }
+                    ObserveContacts(contacts, expanded)
                     JailSettingsList(
                         state = shown,
                         global = global,
@@ -286,7 +290,8 @@ private fun LazyListScope.globalItemsSection(
                     visibleApps = visibleApps,
                     contacts = contacts,
                     resetTo = null,
-                    unmet = state.status?.unmet(item, mode).orEmpty(),
+                    unmet = state.status?.unmet(item, mode).orEmpty() + contacts.globalUnmet(mode),
+                    systemScope = state.systemScope,
                     hookHealth = state.status?.hookHealth.orEmpty(),
                     expanded = expanded == item,
                     onExpandedChange = { open -> onExpand(item.takeIf { open }) },
@@ -316,7 +321,7 @@ private fun LazyListScope.statusSection(
     val showReleasedStorage = state.releasedStorageApps > 0 || state.storageLocked || state.releasedStorageFailure != null
     val count = if (showReleasedStorage) 3 else 2
     item(key = "status_header", contentType = "section") { SectionHeader(stringResource(R.string.jail_section_status), Modifier.animatedRow(this, MaterialTheme.motionScheme)) }
-    item(key = "status", contentType = "status") { StatusRow(state.status, state.autoIsolate && holdNeeded, count, Modifier.animatedRow(this, MaterialTheme.motionScheme)) }
+    item(key = "status", contentType = "status") { StatusRow(state.status, state.systemScope, state.autoIsolate && holdNeeded, count, Modifier.animatedRow(this, MaterialTheme.motionScheme)) }
     if (showReleasedStorage) {
         item(key = "released_storage", contentType = "released-storage") {
             val separator = stringResource(R.string.jail_summary_separator)
@@ -377,7 +382,7 @@ private fun ReleaseAllDialog(isolated: Int, onDismiss: () -> Unit, onConfirm: ()
 /** Which parts of the sandbox work on this device; until known, neither good nor bad. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun StatusRow(status: SandboxStatus?, holdExpected: Boolean, count: Int, modifier: Modifier = Modifier) {
+private fun StatusRow(status: SandboxStatus?, systemScope: HookScope, holdExpected: Boolean, count: Int, modifier: Modifier = Modifier) {
     val problems = buildList {
         if (status != null && !status.gate) add(stringResource(R.string.jail_status_gate_missing))
         if (status != null) {
@@ -385,7 +390,7 @@ private fun StatusRow(status: SandboxStatus?, holdExpected: Boolean, count: Int,
             if (unmet.isNotEmpty()) {
                 val text = when (hookFailure(unmet, status.hookHealth)) {
                     SandboxHookState.NOT_LOADED -> {
-                        if (anyHookLoaded(status.hookHealth)) R.string.jail_not_in_effect_until_restart else R.string.jail_status_hook_missing
+                        if (needsSystemRestart(systemScope, status.hookHealth)) R.string.jail_not_in_effect_until_restart else R.string.jail_status_hook_missing
                     }
 
                     SandboxHookState.INCOMPATIBLE -> R.string.jail_hook_incompatible

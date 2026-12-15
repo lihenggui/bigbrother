@@ -150,7 +150,10 @@ $bbd sandbox set com.example.app network=on      # no network
 
 ### Selected contacts
 
-In **Jail › Global settings › Contacts**, choose **Selected contacts only**.
+In Vector or LSPosed, select **Contacts Storage** for Big Brother and
+restart the device. Open **Jail › Global settings › Contacts** and choose
+**Selected contacts only**. Big Brother checks that the contacts provider
+can filter requests before you start a list. The check reads no contacts.
 Expand a contact and select individual names, phone numbers or email
 addresses. **Preview** shows the selected fields. **Save** applies the list
 to all isolated apps that follow this setting, including apps added later.

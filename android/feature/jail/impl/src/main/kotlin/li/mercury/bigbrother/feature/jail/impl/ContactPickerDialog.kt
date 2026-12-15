@@ -101,6 +101,7 @@ internal fun ContactPickerDialog(
     onRemoveUnavailable: () -> Unit,
     onRetry: () -> Unit,
     onSave: () -> Unit,
+    saveHint: Int? = null,
 ) {
     val window = currentWindowAdaptiveInfoV2().windowSizeClass
     val landscape = window.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND) &&
@@ -155,7 +156,7 @@ internal fun ContactPickerDialog(
                                     ContactPreview(state, Modifier.weight(0.85f))
                                 }
                             }
-                            if (!searching) ContactFooter(state, short, onSave)
+                            if (!searching) ContactFooter(state, short, saveHint, onSave)
                         }
                     }
                 }
@@ -205,7 +206,7 @@ private fun ContactHeader(
 }
 
 @Composable
-private fun ContactFooter(state: ContactPickerUiState, short: Boolean, onSave: () -> Unit) {
+private fun ContactFooter(state: ContactPickerUiState, short: Boolean, saveHint: Int?, onSave: () -> Unit) {
     Column {
         HorizontalDivider()
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = if (short) 0.dp else 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -216,9 +217,10 @@ private fun ContactFooter(state: ContactPickerUiState, short: Boolean, onSave: (
                     stringResource(R.string.jail_contacts_limit, state.selected.size, ContactGrant.MAX_ROWS),
                     style = MaterialTheme.typography.bodySmall,
                 )
+                saveHint?.let { Text(stringResource(it), style = MaterialTheme.typography.bodySmall) }
                 state.saveError?.let { Text(failureReason(it), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             }
-            Button(onClick = onSave, enabled = state.canSave) { Text(stringResource(R.string.jail_visible_save)) }
+            Button(onClick = onSave, enabled = state.canSave && saveHint == null) { Text(stringResource(R.string.jail_visible_save)) }
         }
     }
 }

@@ -34,6 +34,7 @@ import li.mercury.bigbrother.core.data.repository.SandboxRepository
 import li.mercury.bigbrother.core.data.repository.SandboxStorageRepository
 import li.mercury.bigbrother.core.data.toLoadFailure
 import li.mercury.bigbrother.core.domain.GetAppVisibilityUseCase
+import li.mercury.bigbrother.core.model.HookScope
 import li.mercury.bigbrother.core.model.LoadFailure
 import li.mercury.bigbrother.core.model.SandboxAppStorage
 import li.mercury.bigbrother.core.model.SandboxItem
@@ -67,6 +68,7 @@ data class JailSettingsUiState(
     val applyingPreset: Boolean = false,
     /** Optimistic preset state shown on the preset card while mutations are in flight. */
     val pendingPreset: PendingPreset = PendingPreset.None,
+    val systemScope: HookScope = HookScope.UNKNOWN,
 )
 
 private data class ReleasedStorageItem(

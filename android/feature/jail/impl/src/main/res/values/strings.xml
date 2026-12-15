@@ -238,6 +238,9 @@
     <string name="jail_contacts_detail">Apps can only read the names, phone numbers and email addresses you select.</string>
     <string name="jail_contacts_inactive">Contact filtering is off. Android permissions apply.</string>
     <string name="jail_contacts_unknown">Couldn’t verify contact filtering.</string>
+    <string name="jail_contacts_enable">In Vector or LSPosed, enable Contacts Storage for Big Brother, then restart the device.</string>
+    <string name="jail_contacts_restart">Contacts Storage is selected. Restart the device to load the module.</string>
+    <string name="jail_contacts_check_scope">Check the Contacts Storage scope for Big Brother in Vector or LSPosed.</string>
     <string name="jail_contacts_primary">Contact selection is available only for the primary user and their apps.</string>
     <string name="jail_contacts_manage_global">Manage global list</string>
     <string name="jail_contacts_customize">Customize for this app</string>

@@ -36,6 +36,7 @@ import li.mercury.bigbrother.core.data.repository.AppInfoRepository
 import li.mercury.bigbrother.core.data.repository.SandboxRepository
 import li.mercury.bigbrother.core.data.toLoadFailure
 import li.mercury.bigbrother.core.model.AppInfo
+import li.mercury.bigbrother.core.model.HookScope
 import li.mercury.bigbrother.core.model.InstalledApp
 import li.mercury.bigbrother.core.model.LoadFailure
 import li.mercury.bigbrother.core.model.SandboxItem
@@ -77,6 +78,7 @@ data class JailUiState(
     val refreshing: Boolean = false,
     val failure: LoadFailure? = null,
     val message: JailMessage? = null,
+    val systemScope: HookScope = HookScope.UNKNOWN,
 )
 
 /**

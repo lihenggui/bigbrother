@@ -55,6 +55,7 @@ import li.mercury.bigbrother.core.data.repository.SandboxStorageRepository
 import li.mercury.bigbrother.core.data.toLoadFailure
 import li.mercury.bigbrother.core.model.AppInfo
 import li.mercury.bigbrother.core.model.AppSummary
+import li.mercury.bigbrother.core.model.HookScope
 import li.mercury.bigbrother.core.model.LoadFailure
 import li.mercury.bigbrother.core.model.SandboxItem
 import li.mercury.bigbrother.core.model.SandboxMode
@@ -106,6 +107,7 @@ data class JailAppUiState(
      * or uninstalled: the page leaves.
      */
     val left: Boolean = false,
+    val systemScope: HookScope = HookScope.UNKNOWN,
 ) {
     val name: String get() = info.labelOrPackageName(packageName)
 

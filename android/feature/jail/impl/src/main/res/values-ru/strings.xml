@@ -170,6 +170,9 @@
     <string name="jail_contacts_detail">Разрешить только чтение выбранных имён, номеров телефонов и адресов электронной почты.</string>
     <string name="jail_contacts_inactive">Фильтр контактов не действует. Доступ определяют разрешения Android.</string>
     <string name="jail_contacts_unknown">Не удалось проверить фильтр контактов.</string>
+    <string name="jail_contacts_enable">В Vector или LSPosed включите «Хранилище контактов» для Big Brother и перезагрузите устройство.</string>
+    <string name="jail_contacts_restart">«Хранилище контактов» выбрано. Перезагрузите устройство, чтобы загрузить модуль.</string>
+    <string name="jail_contacts_check_scope">Проверьте, выбрано ли «Хранилище контактов» для Big Brother в Vector или LSPosed.</string>
     <string name="jail_contacts_primary">Только основной пользователь может выбирать контакты для своих приложений.</string>
     <string name="jail_contacts_manage_global">Изменить общий список</string>
     <string name="jail_contacts_customize">Настроить для приложения</string>

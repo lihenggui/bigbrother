@@ -140,6 +140,9 @@
     <string name="jail_contacts_detail">Chỉ cho phép đọc tên, số điện thoại và địa chỉ email đã chọn.</string>
     <string name="jail_contacts_inactive">Bộ lọc danh bạ không hoạt động. Quyền của Android sẽ được áp dụng.</string>
     <string name="jail_contacts_unknown">Không thể xác minh bộ lọc danh bạ.</string>
+    <string name="jail_contacts_enable">Trong Vector hoặc LSPosed, bật Bộ nhớ danh bạ cho Big Brother rồi khởi động lại thiết bị.</string>
+    <string name="jail_contacts_restart">Đã chọn Bộ nhớ danh bạ. Hãy khởi động lại thiết bị để tải mô-đun.</string>
+    <string name="jail_contacts_check_scope">Kiểm tra xem bạn đã chọn Bộ nhớ danh bạ cho Big Brother trong Vector hoặc LSPosed chưa.</string>
     <string name="jail_contacts_primary">Chỉ người dùng chính mới có thể chọn liên hệ cho ứng dụng của mình.</string>
     <string name="jail_contacts_manage_global">Quản lý danh sách chung</string>
     <string name="jail_contacts_customize">Tùy chỉnh cho ứng dụng này</string>

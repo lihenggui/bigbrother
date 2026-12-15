@@ -40,6 +40,16 @@ class ContactPoliciesTest {
     private val owner = Any()
     private fun publish(text: String = rule) = policies.exchange("apply", text, now, owner) { alive }
 
+    @Test fun givenActiveRules_whenAnotherOwnerChecksAvailability_thenTheRulesAndExpiryStayIntact() {
+        assertEquals("10100", publish())
+        now += 1000
+        assertEquals("-", policies.exchange("check", "", now, Any()) { true })
+        assertNotNull(policies.active(10100))
+        assertEquals(1, changes)
+        now = 5000L + CONTACT_LEASE_MS
+        assertNull(policies.active(10100))
+    }
+
     @Test fun givenAnOwnerChange_whenALateDeathCallbackArrives_thenOnlyTheCurrentOwnerCanReleaseTheView() {
         publish()
         val replacement = Any()

@@ -32,6 +32,7 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.libsu.core)
+    implementation(libs.libxposed.service)
 
     testImplementation(projects.core.testing)
     testImplementation(libs.kotlin.test.junit)

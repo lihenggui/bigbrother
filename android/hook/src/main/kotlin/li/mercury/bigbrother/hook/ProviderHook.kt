@@ -204,7 +204,7 @@ class ProviderHook : XposedModule() {
 }
 
 // Android can start the shared process for blocked numbers before the contacts package is ready.
-internal fun hostsContacts(packageName: String, processName: String?): Boolean = packageName == "com.android.providers.contacts" || processName == "android.process.acore"
+internal fun hostsContacts(packageName: String, processName: String?): Boolean = packageName == "com.android.providers.contacts" || packageName == "com.samsung.android.providers.contacts" || processName == "android.process.acore"
 
 internal fun isProviderCaller(uid: Int, providerUid: Int): Boolean = uid != providerUid && uid % PER_USER_RANGE >= Process.FIRST_APPLICATION_UID
 

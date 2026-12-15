@@ -140,6 +140,9 @@
     <string name="jail_contacts_detail">应用只能读取勾选的姓名、电话号码和邮箱地址。</string>
     <string name="jail_contacts_inactive">通讯录筛选未生效，访问范围由 Android 权限决定。</string>
     <string name="jail_contacts_unknown">无法确认通讯录筛选是否生效。</string>
+    <string name="jail_contacts_enable">在 Vector 或 LSPosed 中为 Big Brother 勾选「联系人存储」，然后重启设备。</string>
+    <string name="jail_contacts_restart">已勾选「联系人存储」。请重启设备以加载模块。</string>
+    <string name="jail_contacts_check_scope">请在 Vector 或 LSPosed 中检查 Big Brother 的「联系人存储」作用域。</string>
     <string name="jail_contacts_primary">仅主用户可为自己的应用选择联系人。</string>
     <string name="jail_contacts_manage_global">管理全局名单</string>
     <string name="jail_contacts_customize">单独设置</string>

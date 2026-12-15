@@ -140,6 +140,9 @@
     <string name="jail_contacts_detail">只能讀取所選的姓名、電話號碼和電子郵件地址。</string>
     <string name="jail_contacts_inactive">聯絡人篩選未生效，存取範圍由 Android 權限決定。</string>
     <string name="jail_contacts_unknown">無法確認聯絡人篩選是否生效。</string>
+    <string name="jail_contacts_enable">在 Vector 或 LSPosed 中為 Big Brother 勾選「聯絡人儲存空間」，然後重新啟動裝置。</string>
+    <string name="jail_contacts_restart">已勾選「聯絡人儲存空間」。請重新啟動裝置以載入模組。</string>
+    <string name="jail_contacts_check_scope">請在 Vector 或 LSPosed 中檢查 Big Brother 的「聯絡人儲存空間」作用範圍。</string>
     <string name="jail_contacts_primary">只有主要使用者能為自己安裝的應用程式選取聯絡人。</string>
     <string name="jail_contacts_manage_global">管理全域清單</string>
     <string name="jail_contacts_customize">個別設定</string>

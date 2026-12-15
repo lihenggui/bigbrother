@@ -160,6 +160,9 @@
     <string name="jail_contacts_detail">Autoriser uniquement la lecture des noms, numéros et adresses e-mail sélectionnés.</string>
     <string name="jail_contacts_inactive">Le filtrage des contacts est inactif. Les autorisations Android s’appliquent.</string>
     <string name="jail_contacts_unknown">Impossible de vérifier le filtrage des contacts.</string>
+    <string name="jail_contacts_enable">Dans Vector ou LSPosed, activez « Stockage des contacts » pour Big Brother, puis redémarrez l’appareil.</string>
+    <string name="jail_contacts_restart">« Stockage des contacts » est sélectionné. Redémarrez l’appareil pour charger le module.</string>
+    <string name="jail_contacts_check_scope">Vérifiez si « Stockage des contacts » est sélectionné pour Big Brother dans Vector ou LSPosed.</string>
     <string name="jail_contacts_primary">Seul l’utilisateur principal peut sélectionner des contacts pour ses applications.</string>
     <string name="jail_contacts_manage_global">Gérer la liste globale</string>
     <string name="jail_contacts_customize">Personnaliser pour cette appli</string>

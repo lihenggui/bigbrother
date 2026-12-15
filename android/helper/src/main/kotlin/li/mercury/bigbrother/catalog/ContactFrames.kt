@@ -17,8 +17,10 @@
 package li.mercury.bigbrother.catalog
 
 import android.os.Binder
+import android.os.Process
 import android.os.SystemClock
 import java.util.concurrent.ArrayBlockingQueue
+import kotlin.system.exitProcess
 
 /** Assemble one atomic replacement on the input thread. Only the worker enters Binder. */
 internal class ContactFrames(
@@ -27,7 +29,7 @@ internal class ContactFrames(
     private val owns: (Int, Installation) -> Boolean = { uid, installation ->
         Framework.packagesOf(uid).singleOrNull() == installation.packageName && installation.matches(uid)
     },
-    private val exchange: (String, Long, String) -> String? = ContactProviderClient(frames)::exchange,
+    private val exchange: (String, Long, String) -> String? = ContactProviderClient { frames.emit("contacts lost") }::exchange,
 ) {
     private class Request(val id: Long, val action: String, val sent: Long, val rows: List<String>)
     private val queue = ArrayBlockingQueue<Request>(2)
@@ -97,11 +99,11 @@ internal class ContactFrames(
 }
 
 /** Retain an external reference only while the provider is enforcing a nonempty snapshot. */
-private class ContactProviderClient(private val frames: HelperFrames) {
+private class ContactProviderClient(onLost: () -> Unit) {
     private val authority = "com.android.contacts"
     private val lifetime by lazy { Binder() }
     private val client get() = FrameworkSettingsClient
-    private val death = android.os.IBinder.DeathRecipient { frames.emit("contacts lost") }
+    private val death = android.os.IBinder.DeathRecipient { onLost() }
     private var retained: Connection? = null
 
     private inner class Connection(val token: Any, val holder: Any) {
@@ -144,6 +146,25 @@ private class ContactProviderClient(private val frames: HelperFrames) {
         } finally {
             retained = connection.takeIf { keep }
             if (!keep) connection.close()
+        }
+    }
+}
+
+/** Check the provider without reading a contact or publishing a policy. */
+object ContactProbe {
+    @JvmStatic
+    fun main(args: Array<String>) {
+        try {
+            check(Process.myUid() == 0)
+            val client = ContactProviderClient { /* A one-shot check retains no connection. */ }
+            when (client.exchange("check", SystemClock.uptimeMillis(), "")) {
+                "-" -> println("ready")
+                null -> println("missing")
+                else -> exitProcess(1)
+            }
+        } catch (_: Throwable) {
+            // Provider errors can contain private data.
+            exitProcess(1)
         }
     }
 }

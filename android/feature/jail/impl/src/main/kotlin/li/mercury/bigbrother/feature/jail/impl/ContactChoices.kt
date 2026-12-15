@@ -26,6 +26,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -35,18 +36,49 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import li.mercury.bigbrother.core.model.ContactGrant
 import li.mercury.bigbrother.core.model.LoadFailure
+import li.mercury.bigbrother.core.model.SandboxItem
 import li.mercury.bigbrother.core.model.SandboxMode
+import li.mercury.bigbrother.core.model.SandboxPart
 
 internal class ContactControls(
     val global: Boolean = true,
     val inherited: Boolean = false,
     val available: Boolean = true,
+    val status: HookStatusUiState = HookStatusUiState(contacts = ContactCheck.READY),
+    val checkWhenCollapsed: Boolean = false,
+    val onInspect: (Boolean) -> Unit = {},
     val onOpen: (Boolean) -> Unit = {},
-)
+) {
+    fun globalUnmet(mode: SandboxMode): Set<SandboxPart> {
+        if (!available || mode !is SandboxMode.SelectedContacts) return emptySet()
+        return when (status.contacts) {
+            ContactCheck.READY, ContactCheck.CHECKING -> emptySet()
+            ContactCheck.MISSING -> setOf(SandboxPart.CONTACTS_HOOK)
+            ContactCheck.UNKNOWN -> setOf(SandboxPart.CONTACTS_UNKNOWN)
+        }
+    }
+
+    fun globalHint(mode: SandboxMode): Int? = if (global && available && mode is SandboxMode.SelectedContacts) status.contactHint else null
+}
+
+// A lazy row leaves composition as it scrolls off screen. Keep the check tied to the expanded setting.
+@Composable
+internal fun ObserveContacts(controls: ContactControls, expanded: SandboxItem?) {
+    val needed = controls.available && (controls.checkWhenCollapsed || expanded == SandboxItem.CONTACTS)
+    DisposableEffect(needed, controls.onInspect) {
+        controls.onInspect(needed)
+        onDispose { controls.onInspect(false) }
+    }
+}
+
+// Users can always narrow an existing list, including when the provider cannot be reached.
+internal fun addsContacts(mode: SandboxMode, selected: Set<ContactGrant>): Boolean = selected.any { (mode as? SandboxMode.SelectedContacts)?.rows?.get(it.rowId) != it }
 
 @Composable
 internal fun contactControls(
+    hooks: HookControls,
     mode: SandboxMode,
     onSave: (SandboxMode, (LoadFailure?) -> Unit) -> Unit,
     caller: String? = null,
@@ -74,6 +106,7 @@ internal fun contactControls(
             onClear = viewModel::clear,
             onRemoveUnavailable = viewModel::removeUnavailable,
             onRetry = viewModel::retry,
+            saveHint = hooks.status.contactHint.takeIf { addsContacts(mode, state.selected) },
             onSave = { viewModel.save(onSave) },
         )
         state.confirmation?.let {
@@ -81,7 +114,15 @@ internal fun contactControls(
             SelectionConfirmation(stringResource(title), viewModel::dismissConfirmation, onConfirm = viewModel::confirm)
         }
     }
-    return ContactControls(caller == null, inherited, available) { preview -> viewModel.open(mode, inherited, preview) }
+    return ContactControls(
+        global = caller == null,
+        inherited = inherited,
+        available = available,
+        status = hooks.status,
+        checkWhenCollapsed = state.open || (caller == null && mode is SandboxMode.SelectedContacts),
+        onInspect = hooks.onInspect,
+        onOpen = { preview -> viewModel.open(mode, inherited, preview) },
+    )
 }
 
 @Composable
@@ -95,7 +136,8 @@ internal fun ContactChoices(mode: SandboxMode, controls: ContactControls, onChoo
             if (controls.available) {
                 ModeChoice(
                     title = stringResource(R.string.jail_contacts_selected),
-                    detail = stringResource(R.string.jail_contacts_detail),
+                    detail = stringResource(controls.status.contactHint ?: R.string.jail_contacts_detail),
+                    enabled = selected || controls.status.contacts == ContactCheck.READY,
                     selected = selected,
                     onClick = { controls.onOpen(false) },
                 )
