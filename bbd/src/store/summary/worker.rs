@@ -157,7 +157,7 @@ pub(super) fn update(source: &Path, delta: Option<&Delta>, budget: u64, reserve:
         Some(ErrorCode::DiskFull) => release(source, RETRY_FULL),
         Some(ErrorCode::SystemIoFailure)
             if matches!(sqlite,
-                Some(rusqlite::Error::SqliteFailure(e, _)) if e.extended_code == rusqlite::ffi::SQLITE_IOERR_SHORT_READ
+                Some(rusqlite::Error::SqliteFailure(e, _)) if e.extended_code.get() == rusqlite::ffi::SQLITE_IOERR_SHORT_READ
             ) =>
         {
             release(source, RETRY)
