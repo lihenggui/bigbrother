@@ -59,14 +59,19 @@ type NetDestination = (String, String, u16);
 struct EventClock {
     /// Unix time at boot, in nanoseconds.
     boot_unix_ns: i64,
+    /// Current wall-clock time in unix seconds.
+    now_secs: i64,
 }
 
 impl EventClock {
     /// Taken anew for each batch of events, so that the wall clock being set
     /// carries over.
     fn now() -> Self {
+        let realtime_ns = clock_ns(libc::CLOCK_REALTIME);
+        let boot_ns = clock_ns(libc::CLOCK_BOOTTIME);
         Self {
-            boot_unix_ns: clock_ns(libc::CLOCK_REALTIME) - clock_ns(libc::CLOCK_BOOTTIME),
+            boot_unix_ns: realtime_ns - boot_ns,
+            now_secs: realtime_ns.div_euclid(1_000_000_000),
         }
     }
 
@@ -142,8 +147,9 @@ pub(super) struct Tracer {
     /// recorded of its apps.
     pub(super) net: Option<sandbox::destinations::View>,
     pub(super) refused_lookups: Option<sandbox::names::RefusedLookups>,
-    /// The destinations each app has rows of in the hour (see `net_key`).
-    net_listed: (i64, HashMap<u32, HashSet<NetDestination>>),
+    /// The destinations each app has rows of in the current and previous hour (see `net_key`).
+    net_listed: HashMap<(i64, u32), HashSet<NetDestination>>,
+    net_listed_max_hour: i64,
     /// Commands being looked for along `PATH`.
     searches: commands::Searches,
     /// The service methods being watched; `None` until they are known.
@@ -188,7 +194,8 @@ impl Tracer {
             scans: net::Scans::default(),
             net: None,
             refused_lookups: None,
-            net_listed: (0, HashMap::new()),
+            net_listed: HashMap::new(),
+            net_listed_max_hour: i64::MIN,
             searches: commands::Searches::default(),
             catalog: None,
             sensors,
@@ -236,6 +243,7 @@ impl Tracer {
     /// Yield to control requests even when the kernel keeps producing.
     pub(super) fn drain_batch(&mut self, ring: &mut RingBuf<MapData>) -> bool {
         let clock = EventClock::now();
+        self.sync_net_clock(clock.now_secs.div_euclid(3600));
         for _ in 0..1024 {
             let Some(item) = ring.next() else { return true };
             self.on_event(&item, &clock);
@@ -249,6 +257,7 @@ impl Tracer {
             bytes,
             &EventClock {
                 boot_unix_ns: boot_unix * 1_000_000_000,
+                now_secs: boot_unix,
             },
         );
     }
@@ -260,6 +269,7 @@ impl Tracer {
     pub(super) fn drain_pending(&mut self, ring: &mut RingBuf<MapData>) {
         let through = clock_ns(libc::CLOCK_BOOTTIME) as u64;
         let clock = EventClock::now();
+        self.sync_net_clock(clock.now_secs.div_euclid(3600));
         while let Some(item) = ring.next() {
             self.on_event(&item, &clock);
             if read_event::<EventHeader>(&item).is_some_and(|header| header.boot_ns() > through) {

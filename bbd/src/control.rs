@@ -29,7 +29,7 @@
 use std::{
     collections::BTreeMap,
     fs,
-    io::{self, BufRead as _, Read as _, Write as _},
+    io::{self, Read as _, Write as _},
     os::unix::{fs::PermissionsExt as _, net::UnixStream as SyncUnixStream},
     path::{Path, PathBuf},
     time::{Duration, Instant},
@@ -132,6 +132,15 @@ async fn read_byte(stream: &UnixStream) -> io::Result<()> {
             read => return read.map(drop),
         }
     }
+}
+
+/// Accept root and the daemon's own UID for unprivileged tests.
+pub fn peer_authorized(stream: &UnixStream) -> bool {
+    let Ok(cred) = stream.peer_cred() else {
+        return false;
+    };
+    let uid = cred.uid();
+    uid == 0 || uid == unsafe { libc::geteuid() }
 }
 
 /// Listen for flush requests for `db`.
@@ -333,6 +342,9 @@ pub fn unlisten_commands(db: &Path) {
 /// on. `None` for a client that sends nothing usable in time: it is
 /// answered only if it sent a line, malformed or not.
 pub async fn read_request(stream: UnixStream) -> Option<(UnixStream, String)> {
+    if !peer_authorized(&stream) {
+        return None;
+    }
     match tokio::time::timeout(REQUEST_WAIT, read_line(&stream)).await {
         Ok(Ok(line)) => Some((stream, line)),
         Ok(Err(e)) if e.kind() == io::ErrorKind::InvalidData => {
@@ -404,35 +416,104 @@ fn unreachable_daemon(running: bool) -> &'static str {
     }
 }
 
+fn remaining_timeout(deadline: Instant) -> anyhow::Result<Duration> {
+    let remaining = deadline.saturating_duration_since(Instant::now());
+    if remaining.is_zero() {
+        anyhow::bail!("the daemon did not answer in time");
+    }
+    Ok(remaining)
+}
+
+fn write_all_before(
+    stream: &mut SyncUnixStream,
+    mut bytes: &[u8],
+    deadline: Instant,
+) -> anyhow::Result<()> {
+    while !bytes.is_empty() {
+        stream.set_write_timeout(Some(remaining_timeout(deadline)?))?;
+        match stream.write(bytes) {
+            Ok(0) => anyhow::bail!("the daemon closed the connection"),
+            Ok(n) => bytes = &bytes[n..],
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+                ) =>
+            {
+                anyhow::bail!("the daemon did not answer in time");
+            }
+            Err(e) => {
+                return Err(anyhow::Error::new(e).context("sending the command to the daemon"));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn read_line_before(stream: &mut SyncUnixStream, deadline: Instant) -> anyhow::Result<String> {
+    let mut bytes = Vec::new();
+    let mut buf = [0u8; 4096];
+    loop {
+        stream.set_read_timeout(Some(remaining_timeout(deadline)?))?;
+        match stream.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => {
+                if let Some(pos) = buf[..n].iter().position(|&b| b == b'\n') {
+                    bytes.extend_from_slice(&buf[..=pos]);
+                    break;
+                }
+                bytes.extend_from_slice(&buf[..n]);
+            }
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+                ) =>
+            {
+                anyhow::bail!("the daemon did not answer in time");
+            }
+            Err(e) => return Err(anyhow::Error::new(e).context("reading the daemon's answer")),
+        }
+    }
+    String::from_utf8(bytes).context("reading the daemon's answer")
+}
+
 /// Send `request` to the daemon recording into `db` and return its answer.
 /// An answer without `ok` true is an error carrying the daemon's message.
 pub fn command(db: &Path, request: &Request) -> anyhow::Result<serde_json::Value> {
+    command_with_wait(db, request, request.command_wait())
+}
+
+fn command_with_wait(
+    db: &Path,
+    request: &Request,
+    wait: Duration,
+) -> anyhow::Result<serde_json::Value> {
     let path = command_socket_path(db);
-    let mut stream = match SyncUnixStream::connect(&path) {
-        Ok(stream) => stream,
-        Err(e) if e.kind() == io::ErrorKind::PermissionDenied => {
-            anyhow::bail!("not allowed to reach the daemon; run as root")
+    let deadline = Instant::now() + wait;
+    let address = socket2::SockAddr::unix(&path)?;
+    let socket = socket2::Socket::new(socket2::Domain::UNIX, socket2::Type::STREAM, None)?;
+    // On Linux the send timeout also bounds connect against a full accept queue.
+    socket.set_write_timeout(Some(remaining_timeout(deadline)?))?;
+    if let Err(e) = socket.connect(&address) {
+        match e.kind() {
+            io::ErrorKind::PermissionDenied => {
+                anyhow::bail!("not allowed to reach the daemon; run as root")
+            }
+            io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut => {
+                anyhow::bail!("the daemon did not answer in time")
+            }
+            // No socket, or one left by a daemon that has gone.
+            _ => anyhow::bail!(unreachable_daemon(daemon_running(db))),
         }
-        // No socket, or one left by a daemon that has gone.
-        Err(_) => anyhow::bail!(unreachable_daemon(daemon_running(db))),
-    };
-    let wait = request.command_wait();
-    stream.set_read_timeout(Some(wait))?;
-    stream.set_write_timeout(Some(wait))?;
+    }
+    let mut stream = SyncUnixStream::from(socket);
     let mut line = serde_json::to_string(request)?;
     line.push('\n');
-    stream
-        .write_all(line.as_bytes())
-        .context("sending the command to the daemon")?;
-    let mut answer = String::new();
-    io::BufReader::new(stream)
-        .read_line(&mut answer)
-        .map_err(|e| match e.kind() {
-            io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut => {
-                anyhow::anyhow!("the daemon did not answer in time")
-            }
-            _ => anyhow::Error::new(e).context("reading the daemon's answer"),
-        })?;
+    write_all_before(&mut stream, line.as_bytes(), deadline)?;
+    let answer = read_line_before(&mut stream, deadline)?;
     anyhow::ensure!(!answer.is_empty(), "the daemon closed the connection");
     let answer: serde_json::Value = serde_json::from_str(&answer)
         .with_context(|| format!("malformed answer from the daemon: {}", answer.trim_end()))?;
@@ -450,6 +531,7 @@ pub fn command(db: &Path, request: &Request) -> anyhow::Result<serde_json::Value
 
 #[cfg(test)]
 mod tests {
+    use std::io::BufRead as _;
     use std::os::{fd::AsRawFd as _, unix::net::UnixListener as SyncListener};
     use std::time::Instant;
 
@@ -814,6 +896,41 @@ mod tests {
         assert!(!daemon_running(&db));
         fs::write(pid_file(&db), format!("{}\n", std::process::id())).unwrap();
         assert!(!daemon_running(&db));
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn command_enforces_a_single_total_deadline_across_partial_reads_and_zero_budget() {
+        let dir = test_dir("control-deadline");
+        let db = dir.join("bb.db");
+        let listener = SyncListener::bind(command_socket_path(&db)).unwrap();
+
+        // Exhausted budget fails with the timeout message instead of EINVAL.
+        let err = command_with_wait(&db, &Request::SandboxList, Duration::ZERO).unwrap_err();
+        assert!(err.to_string().contains("did not answer in time"), "{err}");
+
+        // A peer that trickles partial bytes cannot stretch the overall timeout.
+        let trickle = std::thread::spawn(move || {
+            let (mut peer, _) = listener.accept().unwrap();
+            let mut req = String::new();
+            let _ = io::BufReader::new(&peer).read_line(&mut req);
+            for _ in 0..8 {
+                std::thread::sleep(Duration::from_millis(45));
+                if peer.write_all(b"{\"ok\":").is_err() {
+                    break;
+                }
+            }
+        });
+        let started = Instant::now();
+        let err =
+            command_with_wait(&db, &Request::SandboxList, Duration::from_millis(160)).unwrap_err();
+        let elapsed = started.elapsed();
+        assert!(err.to_string().contains("did not answer in time"), "{err}");
+        assert!(
+            elapsed < Duration::from_millis(320),
+            "trickle stretched deadline: {elapsed:?}"
+        );
+        trickle.join().unwrap();
         fs::remove_dir_all(dir).unwrap();
     }
 }

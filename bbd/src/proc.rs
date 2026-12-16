@@ -151,15 +151,16 @@ impl Stat<'_> {
 }
 
 #[inline]
-pub fn parse_stat(stat: &str) -> Option<Stat<'_>> {
-    // The command name can itself contain spaces and closing parentheses.
-    let (_, fields) = stat.rsplit_once(')')?;
+pub fn parse_stat(stat: &[u8]) -> Option<Stat<'_>> {
+    // The command name can contain spaces, closing parentheses and non-UTF-8 bytes.
+    let end = stat.iter().rposition(|&b| b == b')')?;
+    let fields = std::str::from_utf8(&stat[end + 1..]).ok()?;
     Some(Stat { fields })
 }
 
 /// When the process `pid` started, or `None` if its start time is unavailable.
 pub fn process_start(pid: u32) -> Option<u64> {
-    let stat = fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    let stat = fs::read(format!("/proc/{pid}/stat")).ok()?;
     parse_stat(&stat)?.start_time()
 }
 
@@ -171,8 +172,8 @@ pub fn process_alive(pid: u32, start: u64) -> bool {
 /// The real uid that owns `pid`, or `None` if unavailable. The directory
 /// owner is root for non-dumpable processes, which most Android apps are.
 pub fn uid_of_pid(pid: u32) -> Option<u32> {
-    let status = fs::read_to_string(format!("/proc/{pid}/status")).ok()?;
-    real_uid(status.as_bytes())
+    let status = fs::read(format!("/proc/{pid}/status")).ok()?;
+    real_uid(&status)
 }
 
 #[inline]
@@ -234,36 +235,44 @@ mod tests {
 
     #[test]
     fn the_state_and_parent_are_read_past_any_process_name() {
-        let state_and_parent = |stat| parse_stat(stat)?.state_and_parent();
+        let state_and_parent = |stat: &[u8]| parse_stat(stat)?.state_and_parent();
         assert_eq!(
-            state_and_parent("4321 (main) T 612 612 0 0 -1 4194624"),
+            state_and_parent(b"4321 (main) T 612 612 0 0 -1 4194624"),
             Some(('T', 612))
         );
-        // A name is whatever the process set.
+        // A name is whatever the process set, including non-UTF-8 bytes.
         assert_eq!(
-            state_and_parent("4321 (a) R 1 (b c) S 99 0) R 612 612 0"),
+            state_and_parent(b"4321 (a) R 1 (b c) S 99 0) R 612 612 0"),
             Some(('R', 612))
         );
         assert_eq!(
-            state_and_parent("4321 (usap64) S 700 700"),
+            state_and_parent(b"4321 (\xff\xfe)) T 612 612 0"),
+            Some(('T', 612))
+        );
+        assert_eq!(
+            state_and_parent(b"4321 (usap64) S 700 700"),
             Some(('S', 700))
         );
-        assert_eq!(state_and_parent(""), None);
-        assert_eq!(state_and_parent("4321 (main"), None);
-        assert_eq!(state_and_parent("4321 (main) T"), None);
-        assert_eq!(state_and_parent("4321 (main) T x"), None);
+        assert_eq!(state_and_parent(b""), None);
+        assert_eq!(state_and_parent(b"4321 (main"), None);
+        assert_eq!(state_and_parent(b"4321 (main) T"), None);
+        assert_eq!(state_and_parent(b"4321 (main) T x"), None);
     }
 
     #[test]
     fn the_start_time_is_the_22nd_field_after_the_name() {
-        let start = |stat| parse_stat(stat)?.start_time();
+        let start = |stat: &[u8]| parse_stat(stat)?.start_time();
         let stat =
-            "4242 (my (odd) app) S 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 987654 20 21";
+            b"4242 (my (odd) app) S 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 987654 20 21";
         assert_eq!(start(stat), Some(987_654));
-        assert_eq!(start("4242 (short) S 1"), None);
+        assert_eq!(
+            start(b"4242 (\xff\xfe) S 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 555666 20 21"),
+            Some(555_666)
+        );
+        assert_eq!(start(b"4242 (short) S 1"), None);
         assert_eq!(
             start(
-                "4242 (my) S 2 (odd name)) T 9 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 123456"
+                b"4242 (my) S 2 (odd name)) T 9 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 123456"
             ),
             Some(123_456)
         );

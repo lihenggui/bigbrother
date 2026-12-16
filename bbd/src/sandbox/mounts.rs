@@ -263,6 +263,10 @@ impl Kernel {
             scratch: scratch.to_path_buf(),
         }
     }
+
+    pub fn scratch(&self) -> &Path {
+        &self.scratch
+    }
 }
 
 fn c(text: &str) -> io::Result<CString> {
@@ -398,13 +402,30 @@ impl Sys for Kernel {
             file.write_all(content.as_bytes())?;
             // Apps must be able to read the substitute under the daemon's private umask.
             file.set_permissions(fs::Permissions::from_mode(0o444))?;
+            Ok(())
+        });
+        let replaced = replaced.and_then(|()| {
+            // Make the scratch tmpfs read-only before binding files out of it.
             mount(
-                Some(&path.to_string_lossy()),
-                target,
                 None,
-                libc::MS_BIND,
+                &scratch,
                 None,
-            )
+                libc::MS_REMOUNT | libc::MS_RDONLY,
+                None,
+            )?;
+            files.iter().try_for_each(|(target, _)| {
+                let name = Path::new(target)
+                    .file_name()
+                    .ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?;
+                let path = self.scratch.join(name);
+                mount(
+                    Some(&path.to_string_lossy()),
+                    target,
+                    None,
+                    libc::MS_BIND,
+                    None,
+                )
+            })
         });
         // The files stay mounted where they were bound; the directory they
         // were made in is not left behind in the app's namespace.

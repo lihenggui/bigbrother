@@ -515,7 +515,7 @@ pub(super) fn recover(sandbox: Option<&Sandbox>) -> anyhow::Result<()> {
     let mut journal = Journal::try_from(Map::from_map_data(MapData::from_pin(PIN)?)?)?;
     for event in journal_events(&journal)? {
         if let Some(process) = open_process(&event)? {
-            let stat = fs::read_to_string(format!("/proc/{}/stat", event.pid));
+            let stat = fs::read(format!("/proc/{}/stat", event.pid));
             // No signal may be sent without observing the old stop.
             let stopped = stat
                 .as_deref()
@@ -602,7 +602,7 @@ mod tests {
     fn still_stopped(pid: u32) -> bool {
         let deadline = std::time::Instant::now() + Duration::from_secs(1);
         loop {
-            let stopped = fs::read_to_string(format!("/proc/{pid}/stat"))
+            let stopped = fs::read(format!("/proc/{pid}/stat"))
                 .ok()
                 .and_then(|stat| parse_stat(&stat)?.state_and_parent())
                 .is_some_and(|(state, _)| state == 'T');

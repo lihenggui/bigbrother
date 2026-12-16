@@ -136,28 +136,38 @@ pub(super) fn peer_uid(client: &UnixStream) -> io::Result<u32> {
 pub(super) fn connect_as(uid: u32) -> io::Result<UnixStream> {
     // Raw system calls: these change the calling thread only, where the
     // C library's would change every thread of the daemon.
-    let set = |euid: libc::uid_t| -> io::Result<()> {
+    fn set_euid(euid: libc::uid_t) -> io::Result<()> {
         let keep = libc::uid_t::MAX;
         if unsafe { libc::syscall(libc::SYS_setresuid, keep, euid, keep) } != 0 {
             return Err(io::Error::last_os_error());
         }
         Ok(())
-    };
+    }
+
+    struct RestoreRoot;
+    impl Drop for RestoreRoot {
+        fn drop(&mut self) {
+            // A reusable worker must leave every lookup with root's credentials,
+            // including on error or unwind.
+            if set_euid(0).is_err()
+                || unsafe {
+                    libc::syscall(libc::SYS_setgroups, 0usize, std::ptr::null::<libc::gid_t>())
+                } != 0
+            {
+                std::process::abort();
+            }
+        }
+    }
+
     // Without root's capabilities the socket is open to its group only.
     let groups = [INET_GID];
     if unsafe { libc::syscall(libc::SYS_setgroups, groups.len(), groups.as_ptr()) } != 0 {
         return Err(io::Error::last_os_error());
     }
-    let connected = set(uid).and_then(|()| connect_without_waiting(Path::new(NETD)));
-    // A reusable worker must leave every lookup with root's credentials,
-    // including when switching to the app or connecting failed.
-    if set(0).is_err()
-        || unsafe { libc::syscall(libc::SYS_setgroups, 0usize, std::ptr::null::<libc::gid_t>()) }
-            != 0
-    {
-        std::process::abort();
-    }
-    let stream = connected?;
+    let _restore = RestoreRoot;
+    set_euid(uid)?;
+    let stream = connect_without_waiting(Path::new(NETD))?;
+    drop(_restore);
     stream.set_nonblocking(false)?;
     Ok(stream)
 }

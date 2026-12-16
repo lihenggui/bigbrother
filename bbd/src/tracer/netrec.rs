@@ -14,8 +14,6 @@
 
 //! Record network attempts, traffic, and refused name lookups.
 
-use std::collections::HashMap;
-
 use bb_common::{ConnectEvent, EventHeader, TrafficEvent, read_event};
 
 use super::Tracer;
@@ -109,6 +107,17 @@ impl Tracer {
         );
     }
 
+    /// Rebase the active destination-cap window when the device wall clock
+    /// steps backwards past it, so sustained traffic after a clock correction
+    /// keeps recording destination details.
+    pub(super) fn sync_net_clock(&mut self, wall_hour: i64) {
+        if wall_hour < self.net_listed_max_hour.saturating_sub(1) {
+            self.net_listed
+                .retain(|&(h, _), _| h == wall_hour || h == wall_hour.saturating_sub(1));
+            self.net_listed_max_hour = wall_hour;
+        }
+    }
+
     /// What a row of the network records is about. An app has so many
     /// destinations of its own in an hour; what it connects to past them
     /// is counted together, of no destination: an app that goes through
@@ -123,10 +132,23 @@ impl Tracer {
         port: u16,
     ) -> NetKey {
         let hour = ts.div_euclid(3600);
-        if self.net_listed.0 != hour {
-            self.net_listed = (hour, HashMap::new());
+        // Retain the previous hour for events arriving across an hour boundary.
+        if hour > self.net_listed_max_hour {
+            self.net_listed_max_hour = hour;
+            self.net_listed
+                .retain(|&(h, _), _| h >= hour.saturating_sub(1));
+        } else if hour < self.net_listed_max_hour.saturating_sub(1) {
+            // Aggregate events older than the retained window so they neither
+            // grow the map nor reset the active hours' destination caps.
+            return NetKey {
+                uid,
+                hour,
+                host: String::new(),
+                addr: String::new(),
+                port: 0,
+            };
         }
-        let listed = self.net_listed.1.entry(uid).or_default();
+        let listed = self.net_listed.entry((hour, uid)).or_default();
         let destination = (host, addr, port);
         if listed.len() >= NET_DESTINATIONS_PER_HOUR && !listed.contains(&destination) {
             return NetKey {
@@ -163,6 +185,7 @@ impl Tracer {
             return;
         };
         let ts = now();
+        self.sync_net_clock(ts.div_euclid(3600));
         for (uid, host) in refused.batch() {
             let key = self.net_key(uid, ts, host, String::new(), 0);
             self.writer.net_record(

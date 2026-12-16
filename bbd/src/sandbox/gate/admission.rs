@@ -303,13 +303,25 @@ impl Keeper {
             Resolver::Names if !self.shared.relay.alive() => Cover::Null,
             resolver => resolver.cover(),
         };
-        if recording || required != Cover::None {
+        let checks_resolver = recording || required != Cover::None;
+        let checks_cpu_info = !recording && gated.mounts.cpu_info;
+        if checks_resolver || checks_cpu_info {
             let mountinfo = fs::read_to_string(format!("/proc/{}/mountinfo", event.pid))
                 .context("reading its mounts")?;
-            anyhow::ensure!(
-                resolver::spreads(&mountinfo) == Some(false),
-                "its mounts are shared with others"
-            );
+            if checks_resolver {
+                anyhow::ensure!(
+                    resolver::spreads(&mountinfo) == Some(false),
+                    "its mounts are shared with others"
+                );
+            }
+            if checks_cpu_info {
+                let scratch = self.kernel.scratch().to_string_lossy();
+                anyhow::ensure!(
+                    resolver::path_spreads(&mountinfo, mounts::CPUINFO) == Some(false)
+                        && resolver::path_spreads(&mountinfo, &scratch) == Some(false),
+                    "its mounts are shared with others"
+                );
+            }
         }
         enter(theirs).context("entering its namespace")?;
         let mounted = if recording {
@@ -404,7 +416,7 @@ pub(super) fn open_process(event: &GateEvent) -> anyhow::Result<Option<Process>>
             Err(e) => return Err(e).context("opening the held process"),
         },
     };
-    let stat = match fs::read_to_string(format!("/proc/{}/stat", event.pid)) {
+    let stat = match fs::read(format!("/proc/{}/stat", event.pid)) {
         Ok(stat) => stat,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(e).context("reading the held process generation"),
@@ -425,7 +437,7 @@ pub(super) fn start_ticks(low: u32, high: u32) -> u64 {
 }
 
 pub(super) fn check_started_by_zygote(pid: i32) -> anyhow::Result<Option<i32>> {
-    let stat = fs::read_to_string(format!("/proc/{pid}/stat")).context("reading its state")?;
+    let stat = fs::read(format!("/proc/{pid}/stat")).context("reading its state")?;
     let (_, parent) = parse_stat(&stat)
         .and_then(|stat| stat.state_and_parent())
         .context("reading its state")?;
@@ -434,8 +446,8 @@ pub(super) fn check_started_by_zygote(pid: i32) -> anyhow::Result<Option<i32>> {
     // started it has to be known for that, though.
     let started_by =
         fs::read_link(format!("/proc/{parent}/exe")).context("reading what started it")?;
-    let parent_status = fs::read_to_string(format!("/proc/{parent}/status"))?;
-    Ok((is_zygote(&started_by) && real_uid(parent_status.as_bytes()) == Some(0)).then_some(parent))
+    let parent_status = fs::read(format!("/proc/{parent}/status"))?;
+    Ok((is_zygote(&started_by) && real_uid(&parent_status) == Some(0)).then_some(parent))
 }
 
 fn check_namespace(theirs: &File, zygote: &File, home: &File) -> anyhow::Result<()> {
@@ -454,9 +466,9 @@ fn check_namespace(theirs: &File, zygote: &File, home: &File) -> anyhow::Result<
 }
 
 fn check_credentials(process: &Process, pid: i32, uid: u32) -> anyhow::Result<()> {
-    let status = fs::read_to_string(format!("/proc/{pid}/status"))?;
+    let status = fs::read(format!("/proc/{pid}/status"))?;
     anyhow::ensure!(
-        real_uid(status.as_bytes()) == Some(uid),
+        real_uid(&status) == Some(uid),
         "unexpected process credentials"
     );
     process.signal(0)?;
@@ -504,7 +516,7 @@ pub(super) fn wait_for_stop(pid: i32, timeout: Duration) -> anyhow::Result<()> {
     let mut waits = 0u32;
     loop {
         // A disappearing proc entry is handled as an exited process.
-        let state = fs::read_to_string(format!("/proc/{pid}/stat"))
+        let state = fs::read(format!("/proc/{pid}/stat"))
             .ok()
             .and_then(|stat| parse_stat(&stat)?.state_and_parent())
             .map(|(state, _)| state);
@@ -666,7 +678,7 @@ pub(super) mod tests {
             .unwrap();
 
         let stopped = || {
-            fs::read_to_string(format!("/proc/{}/stat", child.id()))
+            fs::read(format!("/proc/{}/stat", child.id()))
                 .ok()
                 .and_then(|stat| parse_stat(&stat)?.state_and_parent())
                 .is_some_and(|(state, _)| state == 'T')
@@ -765,7 +777,7 @@ pub(super) mod tests {
         assert!(lock(&told).is_empty());
         assert_eq!(lock(&shared.stats).unknown, 0);
         let state = |pid: u32| {
-            fs::read_to_string(format!("/proc/{pid}/stat"))
+            fs::read(format!("/proc/{pid}/stat"))
                 .ok()
                 .and_then(|stat| parse_stat(&stat)?.state_and_parent())
                 .map(|(state, _)| state)

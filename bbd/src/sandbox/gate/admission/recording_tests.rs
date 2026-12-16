@@ -83,7 +83,7 @@ fn held_start(shared: &Shared) -> (Child, Work, Done) {
 }
 
 fn resumed(mut child: Child) -> bool {
-    let running = fs::read_to_string(format!("/proc/{}/stat", child.id()))
+    let running = fs::read(format!("/proc/{}/stat", child.id()))
         .ok()
         .and_then(|stat| parse_stat(&stat)?.state_and_parent())
         .is_some_and(|(state, _)| !matches!(state, 'T' | 'Z' | 'X'));

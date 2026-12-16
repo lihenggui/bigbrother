@@ -195,10 +195,17 @@ impl Change {
 /// (the last listed of those deepest in its path) is shared. `None` if the
 /// socket is in no mount listed.
 pub fn spreads(mountinfo: &str) -> Option<bool> {
+    path_spreads(mountinfo, SOCKET)
+}
+
+/// Whether the mount holding `target` in `mountinfo` propagates mounts to
+/// peer namespaces (`shared:`).
+pub fn path_spreads(mountinfo: &str, target: &str) -> Option<bool> {
     let mut holder: Option<(usize, bool)> = None;
     for (point, mut optional) in mountinfo.lines().filter_map(mount_point) {
         let within = point == "/"
-            || SOCKET
+            || point == target
+            || target
                 .strip_prefix(point)
                 .is_some_and(|rest| rest.starts_with('/'));
         if within && holder.is_none_or(|(depth, _)| point.len() >= depth) {

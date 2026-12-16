@@ -272,18 +272,19 @@ impl Identity {
             .write(true)
             .create_new(true)
             .custom_flags(libc::O_NOFOLLOW)
-            .mode(0o644)
+            .mode(0o600)
             .open(&temporary)
             .and_then(|mut file| {
                 writeln!(file, "# {revision}")?;
                 writeln!(file, "{}", audio_header(apps))?;
                 file.write_all(owners.as_bytes())?;
                 file.write_all(list_text(apps).as_bytes())?;
-                file.set_permissions(fs::Permissions::from_mode(0o644))?;
-                // system_server is not root: the list must be its own to
-                // read. Not fatal where it is not allowed (a test, not as
-                // root).
-                let _ = std::os::unix::fs::fchown(&file, Some(SYSTEM_UID), Some(SYSTEM_UID));
+                file.set_permissions(fs::Permissions::from_mode(0o600))?;
+                // system_server is not root, so a 0600 list must belong to it.
+                // Unprivileged host tests run as their own uid and skip fchown.
+                if unsafe { libc::geteuid() } == 0 {
+                    std::os::unix::fs::fchown(&file, Some(SYSTEM_UID), Some(SYSTEM_UID))?;
+                }
                 Ok(())
             })
             .and_then(|()| fs::rename(&temporary, &self.list))
@@ -637,7 +638,7 @@ mod tests {
             )
         );
         let mode = fs::metadata(dir.join("list")).unwrap().permissions().mode();
-        assert_eq!(mode & 0o777, 0o644);
+        assert_eq!(mode & 0o777, 0o600);
 
         identity.disable(&mut second, &[], &all).unwrap();
         assert_eq!(

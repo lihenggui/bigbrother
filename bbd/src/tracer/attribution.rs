@@ -86,11 +86,11 @@ impl Tracer {
 /// to. A pid may already belong to another process, so it must still run as
 /// `uid`.
 fn isolated_owner(packages: &Packages, uid: u32, pid: u32) -> Option<u32> {
-    let status = fs::read_to_string(format!("/proc/{pid}/status")).ok()?;
-    if real_uid(status.as_bytes()) != Some(uid) {
+    let status = fs::read(format!("/proc/{pid}/status")).ok()?;
+    if real_uid(&status) != Some(uid) {
         return None;
     }
-    let parent = parent_pid(status.as_bytes()).and_then(uid_of_pid);
+    let parent = parent_pid(&status).and_then(uid_of_pid);
     if let Some(parent) = parent
         && user_of(parent) == user_of(uid)
         && (FIRST_APPLICATION_UID..FIRST_ISOLATED_APP_ID).contains(&app_id_of(parent))

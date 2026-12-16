@@ -17,7 +17,11 @@
 
 use std::{
     path::{Path, PathBuf},
-    sync::mpsc::{self, SyncSender, TrySendError},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+        mpsc::{self, SyncSender, TrySendError},
+    },
     thread,
     time::{Duration, Instant},
 };
@@ -67,7 +71,10 @@ enum Job {
 }
 
 pub(in crate::store) struct Worker {
-    jobs: SyncSender<Job>,
+    jobs: Option<SyncSender<Job>>,
+    shutdown: Arc<AtomicBool>,
+    #[cfg(test)]
+    handle: Option<thread::JoinHandle<()>>,
 }
 
 impl Worker {
@@ -82,11 +89,16 @@ impl Worker {
         )?;
         let source = PathBuf::from(path);
         let (jobs, receiver) = mpsc::sync_channel::<Job>(1);
-        thread::Builder::new()
+        let shutdown = Arc::new(AtomicBool::new(false));
+        let stop = shutdown.clone();
+        let handle = thread::Builder::new()
             .name("app-summary".into())
             .spawn(move || {
                 let mut retry_at = Instant::now();
                 for job in receiver {
+                    if stop.load(Ordering::Acquire) {
+                        break;
+                    }
                     match job {
                         Job::Refresh(delta) => {
                             if Instant::now() >= retry_at {
@@ -100,7 +112,14 @@ impl Worker {
                     }
                 }
             })?;
-        let worker = Self { jobs };
+        #[cfg(not(test))]
+        drop(handle);
+        let worker = Self {
+            jobs: Some(jobs),
+            shutdown,
+            #[cfg(test)]
+            handle: Some(handle),
+        };
         worker.submit(None);
         Ok(worker)
     }
@@ -114,7 +133,8 @@ impl Worker {
     }
 
     fn submit_job(&self, job: Job) {
-        match self.jobs.try_send(job) {
+        let Some(jobs) = &self.jobs else { return };
+        match jobs.try_send(job) {
             Ok(()) => {}
             // The queued job compares against the latest committed revision
             // when it starts, so a gap becomes a rebuild instead of a lost delta.
@@ -127,8 +147,21 @@ impl Worker {
     #[cfg(test)]
     pub(in crate::store) fn synchronize(&self) {
         let (tx, rx) = mpsc::channel();
-        self.jobs.send(Job::Barrier(tx)).unwrap();
+        self.jobs.as_ref().unwrap().send(Job::Barrier(tx)).unwrap();
         rx.recv_timeout(Duration::from_secs(20)).unwrap();
+    }
+}
+
+impl Drop for Worker {
+    fn drop(&mut self) {
+        // Cancel queued cache work so daemon shutdown is not delayed past
+        // module-stop's timeout; tests join for deterministic cleanup.
+        self.shutdown.store(true, Ordering::Release);
+        drop(self.jobs.take());
+        #[cfg(test)]
+        if let Some(handle) = self.handle.take() {
+            let _ = handle.join();
+        }
     }
 }
 

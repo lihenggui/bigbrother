@@ -40,7 +40,7 @@ use std::{
         unix::fs::MetadataExt as _,
     },
     path::PathBuf,
-    process::Command,
+    process::{Child, ChildStdout, Command, Stdio},
     thread::JoinHandle,
     time::{Duration, Instant},
 };
@@ -214,20 +214,7 @@ impl Spool {
                 .is_none_or(|t| t.elapsed() >= Duration::from_secs(30))
         {
             self.retry = Some(Instant::now());
-            self.lookup = Some(std::thread::spawn(|| {
-                let Ok(result) = Command::new("/system/bin/cmd")
-                    .args([
-                        "package", "list", "packages", "-s", "-u", "-U", "--user", "0",
-                    ])
-                    .output()
-                else {
-                    return Vec::new();
-                };
-                if !result.status.success() {
-                    return Vec::new();
-                }
-                system_hosts(&String::from_utf8_lossy(&result.stdout))
-            }));
+            self.lookup = Some(std::thread::spawn(query_system_hosts));
         }
         self.read_hosts()
     }
@@ -273,6 +260,105 @@ impl Spool {
             }
         }
         events
+    }
+}
+
+const LOOKUP_TIMEOUT: Duration = Duration::from_secs(10);
+const MAX_LOOKUP_BYTES: usize = 4 * 1024 * 1024;
+
+fn query_system_hosts() -> Vec<Host> {
+    let Ok(mut child) = Command::new("/system/bin/cmd")
+        .args([
+            "package", "list", "packages", "-s", "-u", "-U", "--user", "0",
+        ])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+    else {
+        return Vec::new();
+    };
+    let Some(stdout) = child.stdout.take() else {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Vec::new();
+    };
+    let Some(output) = read_with_timeout(&mut child, stdout, LOOKUP_TIMEOUT, MAX_LOOKUP_BYTES)
+    else {
+        return Vec::new();
+    };
+    system_hosts(&String::from_utf8_lossy(&output))
+}
+
+fn read_with_timeout(
+    child: &mut Child,
+    mut stdout: ChildStdout,
+    timeout: Duration,
+    max_bytes: usize,
+) -> Option<Vec<u8>> {
+    let deadline = Instant::now() + timeout;
+    let mut output = Vec::new();
+    let mut buf = [0u8; 4096];
+    let mut pfd = libc::pollfd {
+        fd: stdout.as_raw_fd(),
+        events: libc::POLLIN,
+        revents: 0,
+    };
+    loop {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            let _ = child.kill();
+            let _ = child.wait();
+            return None;
+        }
+        let wait_ms = remaining.as_millis().min(i32::MAX as u128) as i32;
+        let rc = unsafe { libc::poll(&mut pfd, 1, wait_ms) };
+        if rc < 0 {
+            if std::io::Error::last_os_error().raw_os_error() == Some(libc::EINTR) {
+                continue;
+            }
+            let _ = child.kill();
+            let _ = child.wait();
+            return None;
+        }
+        if rc == 0 {
+            let _ = child.kill();
+            let _ = child.wait();
+            return None;
+        }
+        match stdout.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => {
+                if output.len().saturating_add(n) > max_bytes {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return None;
+                }
+                output.extend_from_slice(&buf[..n]);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(_) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
+        }
+    }
+    drop(stdout);
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => return status.success().then_some(output),
+            Ok(None) if Instant::now() >= deadline => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
+            Ok(None) => std::thread::sleep(Duration::from_millis(10)),
+            Err(_) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
+        }
     }
 }
 
@@ -339,14 +425,16 @@ fn collect_dir(dir: &Dir, uid: u32, storage: bool, events: &mut Vec<ProviderEven
         }) && events.len() < MAX_EVENTS
             && let Ok(file) = File::open(format!("/proc/self/fd/{}", pinned.as_raw_fd()))
         {
-            let mut data = String::new();
-            if file.take(MAX_FILE + 1).read_to_string(&mut data).is_ok()
+            let mut data = Vec::new();
+            if file.take(MAX_FILE + 1).read_to_end(&mut data).is_ok()
                 && data.len() as u64 <= MAX_FILE
             {
                 events.extend(
-                    data.lines()
-                        .filter(|l| l.len() <= MAX_LINE)
-                        .filter_map(|l| parse_line(l, storage))
+                    data.split(|&b| b == b'\n')
+                        .map(|line| line.strip_suffix(b"\r").unwrap_or(line))
+                        .filter(|line| line.len() <= MAX_LINE)
+                        .filter_map(|line| std::str::from_utf8(line).ok())
+                        .filter_map(|line| parse_line(line, storage))
                         .take(MAX_EVENTS - events.len()),
                 );
             }
@@ -495,6 +583,27 @@ mod tests {
             .map(|e| (e.uid, e.storage_provider))
             .collect();
         assert_eq!(marked, [(10003, false)]);
+        // A single non-UTF-8 line in a spool file does not discard valid lines.
+        let mut mixed = Vec::new();
+        mixed.extend_from_slice(b"1\t1700000000\t10004\tq\t\t1\tcontent://media/\xff\t\n");
+        mixed.extend_from_slice(line(10005).as_bytes());
+        fs::write(dir.join(SPOOL_FILE), mixed).unwrap();
+        collect();
+        assert_eq!(uids(collect()), [10005]);
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn stalled_host_lookup_times_out_and_reaps_the_child() {
+        let mut child = Command::new("sleep")
+            .arg("30")
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let stdout = child.stdout.take().unwrap();
+        let started = Instant::now();
+        assert!(read_with_timeout(&mut child, stdout, Duration::from_millis(50), 1024).is_none());
+        assert!(started.elapsed() < Duration::from_secs(2));
+        assert!(child.try_wait().unwrap().is_some());
     }
 }

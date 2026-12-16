@@ -413,7 +413,11 @@ impl Reader {
              ORDER BY hour, host, addr, port",
         )?;
         let rows = stmt.query_map(
-            params![uid, since.div_euclid(3600), (until + 3599).div_euclid(3600)],
+            params![
+                uid,
+                since.div_euclid(3600),
+                until.saturating_add(3599).div_euclid(3600)
+            ],
             |r| {
                 Ok(NetRow {
                     hour: r.get(0)?,

@@ -19,9 +19,9 @@ use std::{
 };
 
 use bb_common::{
-    ABI_NATIVE, AF_INET, BINDER_ARGS_CAP, BinderEvent, ConnectEvent, EXEC_ARG_CAP, EXEC_ARGS,
-    EXEC_PATH_CAP, EventData, ExecEvent, FileEvent, OP_OPEN, OP_PROBE, PATH_CAP, PROC_SUPER_MAGIC,
-    PROCESS_READ, PathEvent, ProcessEvent, ResultEvent, TrafficEvent,
+    AF_INET, BINDER_ARGS_CAP, BinderEvent, ConnectEvent, EXEC_ARG_CAP, EXEC_ARGS, EXEC_PATH_CAP,
+    EventData, ExecEvent, FileEvent, OP_OPEN, OP_PROBE, PATH_CAP, PROC_SUPER_MAGIC, PROCESS_READ,
+    PathEvent, ProcessEvent, ResultEvent, TrafficEvent,
 };
 
 use super::{netrec::NET_DESTINATIONS_PER_HOUR, *};
@@ -39,6 +39,7 @@ const APP_UID: u32 = 10100;
 const FIXTURE_TS: i64 = 5;
 const EVENT_CLOCK: EventClock = EventClock {
     boot_unix_ns: FIXTURE_TS * 1_000_000_000,
+    now_secs: FIXTURE_TS,
 };
 
 struct Fixture {
@@ -114,7 +115,6 @@ fn complete_path_events_are_recorded_and_other_bytes_are_ignored() {
         ret: 3,
         dfd: libc::AT_FDCWD,
         flags: libc::O_RDONLY as u32,
-        abi: ABI_NATIVE,
         path_len: path.len() as u32,
         path: [0; PATH_CAP],
     };
@@ -151,7 +151,6 @@ fn path_event(op: u32, path: &str) -> PathEvent {
         ret: 0,
         dfd: libc::AT_FDCWD,
         flags: libc::O_RDONLY as u32,
-        abi: ABI_NATIVE,
         path_len: path.len() as u32 + 1,
         path: [0; PATH_CAP],
     };
@@ -717,6 +716,7 @@ fn labels_describe_recorded_modes() {
 fn events_are_dated_by_when_the_kernel_saw_them() {
     let clock = EventClock {
         boot_unix_ns: 1_700_000_000 * 1_000_000_000,
+        now_secs: 1_700_000_000,
     };
     assert_eq!(clock.unix_secs(5_999_999_999), 1_700_000_005);
     assert_eq!(clock.unix_secs(0), 1_700_000_000);
@@ -775,4 +775,53 @@ fn consecutive_probe_bursts_are_written_before_the_next_timer() {
     let row = &report::apps(&reader, 0).unwrap()[0];
     assert_eq!((row.storage, row.fail, row.ok), (20_000, 20_000, 0));
     assert_eq!(reader.meta().unwrap()["events_dropped"], 0);
+}
+
+#[test]
+fn hour_boundary_interleaving_does_not_reset_the_network_destination_cap() {
+    use super::netrec::NET_DESTINATIONS_PER_HOUR;
+
+    let mut fixture = Fixture::new("net-cap-boundary");
+    let tracer = &mut fixture.tracer;
+    let h0 = 3600 * 100 + 3599;
+    let h1 = 3600 * 101;
+    for i in 0..NET_DESTINATIONS_PER_HOUR {
+        let key = tracer.net_key(APP_UID, h0, format!("h{i}.example"), String::new(), 443);
+        assert!(!key.host.is_empty());
+    }
+    // An event in the next hour must leave the previous hour's cap intact.
+    let k1 = tracer.net_key(APP_UID, h1, "next.example".into(), String::new(), 443);
+    assert_eq!(k1.host, "next.example");
+    let overflow = tracer.net_key(APP_UID, h0, "overflow.example".into(), String::new(), 443);
+    assert!(overflow.host.is_empty());
+    assert_eq!(overflow.port, 0);
+
+    // Fill h1 as well, then process an older out-of-window event (hour 99) and
+    // verify both that the map stays bounded and h1's cap is preserved.
+    for i in 1..NET_DESTINATIONS_PER_HOUR {
+        let key = tracer.net_key(APP_UID, h1, format!("n{i}.example"), String::new(), 443);
+        assert!(!key.host.is_empty());
+    }
+    for hour in [99_i64, 96, 94, 92] {
+        let old = tracer.net_key(
+            APP_UID,
+            hour * 3600,
+            format!("b{hour}.example"),
+            String::new(),
+            443,
+        );
+        assert!(old.host.is_empty());
+        assert_eq!(old.port, 0);
+        assert!(tracer.net_listed.len() <= 2);
+    }
+    let h1_overflow = tracer.net_key(APP_UID, h1, "after-old.example".into(), String::new(), 443);
+    assert!(h1_overflow.host.is_empty());
+    assert_eq!(h1_overflow.port, 0);
+
+    // A genuine backward wall-clock correction rebases the window so new
+    // traffic keeps its destination details while the map stays bounded.
+    tracer.sync_net_clock(90);
+    let corrected = tracer.net_key(APP_UID, 90 * 3600, "ntp.example".into(), String::new(), 443);
+    assert_eq!(corrected.host, "ntp.example");
+    assert!(tracer.net_listed.len() <= 2);
 }

@@ -417,7 +417,7 @@ async fn sleep_until(at: Option<std::time::Instant>) {
 async fn next_request(listener: Option<&UnixListener>) -> Option<UnixStream> {
     match listener {
         Some(listener) => match listener.accept().await {
-            Ok((stream, _)) => Some(stream),
+            Ok((stream, _)) => control::peer_authorized(&stream).then_some(stream),
             Err(_) => {
                 // An error that stays (no descriptors left) would otherwise
                 // be met again at once, and again.
