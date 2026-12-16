@@ -17,9 +17,17 @@
 use std::{
     ffi::{CStr, CString},
     fs, io,
-    os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd},
+    os::fd::{AsFd, AsRawFd, BorrowedFd, OwnedFd, RawFd},
     path::Path,
     sync::Once,
+};
+
+use rustix::{
+    fs::{
+        AtFlags, CWD, FileType, Gid, Mode, OFlags, RawDir, RenameFlags, SeekFrom, Stat, Uid,
+        fchmod, fchown, fstat, fsync, mkdirat, openat, renameat_with, seek, statat, unlinkat,
+    },
+    io::{Errno, fcntl_dupfd_cloexec},
 };
 
 /// One entry inside an open [`Dir`], classified without following symlinks.
@@ -51,17 +59,12 @@ impl Dir {
     pub fn open(path: &Path) -> io::Result<Self> {
         let path = CString::new(path.as_os_str().as_encoded_bytes())
             .map_err(|_| io::Error::from(io::ErrorKind::InvalidInput))?;
-        Self::open_in(libc::AT_FDCWD, &path)
+        Self::open_in(CWD, &path)
     }
 
-    fn open_in(parent: RawFd, name: &CString) -> io::Result<Self> {
-        let flags = libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC;
-        let fd = unsafe { libc::openat(parent, name.as_ptr(), flags) };
-        if fd < 0 {
-            return Err(io::Error::last_os_error());
-        }
-        // SAFETY: just opened, and owned by nothing else.
-        Ok(Self(unsafe { OwnedFd::from_raw_fd(fd) }))
+    fn open_in(parent: impl AsFd, name: &CStr) -> io::Result<Self> {
+        let flags = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
+        Ok(Self(openat(parent, name, flags, Mode::empty())?))
     }
 
     /// The directory `name` in this one, created if it is not there, and
@@ -69,28 +72,23 @@ impl Dir {
     /// is an error.
     pub fn make(&self, name: &str) -> io::Result<(Self, bool)> {
         let name = component(name)?;
-        let created = match unsafe { libc::mkdirat(self.0.as_raw_fd(), name.as_ptr(), 0o700) } {
-            0 => true,
-            _ => {
-                let e = io::Error::last_os_error();
-                if e.kind() != io::ErrorKind::AlreadyExists {
-                    return Err(e);
-                }
-                false
-            }
+        let created = match mkdirat(&self.0, &name, Mode::RWXU) {
+            Ok(()) => true,
+            Err(Errno::EXIST) => false,
+            Err(e) => return Err(e.into()),
         };
-        Ok((Self::open_in(self.0.as_raw_fd(), &name)?, created))
+        Ok((Self::open_in(&self.0, &name)?, created))
     }
 
     /// The directory `name` in this one, which must be there. Anything else
     /// by that name (a symbolic link, a file) is an error.
     pub fn open_child(&self, name: &str) -> io::Result<Self> {
-        Self::open_in(self.0.as_raw_fd(), &component(name)?)
+        Self::open_in(&self.0, &component(name)?)
     }
 
     /// Open child directory by raw `CString` name without following symlinks.
     pub fn open_child_cstr(&self, name: &CString) -> io::Result<Self> {
-        Self::open_in(self.0.as_raw_fd(), name)
+        Self::open_in(&self.0, name)
     }
 
     /// The directory's owner and its permission bits.
@@ -99,31 +97,19 @@ impl Dir {
         Ok((stat.st_uid, stat.st_mode & 0o7777))
     }
 
-    pub fn stat(&self) -> io::Result<libc::stat> {
-        let mut stat = std::mem::MaybeUninit::<libc::stat>::uninit();
-        if unsafe { libc::fstat(self.0.as_raw_fd(), stat.as_mut_ptr()) } != 0 {
-            return Err(io::Error::last_os_error());
-        }
-        // SAFETY: filled in by the successful call.
-        Ok(unsafe { stat.assume_init() })
+    pub fn stat(&self) -> io::Result<Stat> {
+        Ok(fstat(&self.0)?)
     }
 
     /// Duplicate this directory descriptor with `O_CLOEXEC`.
     pub fn try_clone(&self) -> io::Result<Self> {
-        let dup_fd = unsafe { libc::fcntl(self.0.as_raw_fd(), libc::F_DUPFD_CLOEXEC, 0) };
-        if dup_fd < 0 {
-            return Err(io::Error::last_os_error());
-        }
-        // SAFETY: `dup_fd` is a fresh open directory fd owned exclusively here.
-        Ok(Self(unsafe { OwnedFd::from_raw_fd(dup_fd) }))
+        Ok(Self(fcntl_dupfd_cloexec(&self.0, 0)?))
     }
 
     /// Give the directory to `uid` and `gid`, with `mode`.
     pub fn own(&self, uid: u32, gid: u32, mode: libc::mode_t) -> io::Result<()> {
-        let fd = self.0.as_raw_fd();
-        if unsafe { libc::fchown(fd, uid, gid) } != 0 || unsafe { libc::fchmod(fd, mode) } != 0 {
-            return Err(io::Error::last_os_error());
-        }
+        fchown(&self.0, Some(Uid::from_raw(uid)), Some(Gid::from_raw(gid)))?;
+        fchmod(&self.0, Mode::from_raw_mode(mode))?;
         Ok(())
     }
 
@@ -145,10 +131,7 @@ impl Dir {
 
     /// Flush directory metadata and newly created entries to durable storage.
     pub fn sync_all(&self) -> io::Result<()> {
-        if unsafe { libc::fsync(self.0.as_raw_fd()) } != 0 {
-            return Err(io::Error::last_os_error());
-        }
-        Ok(())
+        Ok(fsync(&self.0)?)
     }
 
     /// Atomically rename `from` in this directory to `to` in `dst` without
@@ -156,22 +139,13 @@ impl Dir {
     pub fn rename_noreplace_into(&self, from: &str, dst: &Dir, to: &str) -> io::Result<()> {
         let cfrom = component(from)?;
         let cto = component(to)?;
-        // `RENAME_NOREPLACE` (Linux 3.15+) fails with `EEXIST` if `to` exists.
-        const RENAME_NOREPLACE: libc::c_uint = 1;
-        let rc = unsafe {
-            libc::syscall(
-                libc::SYS_renameat2,
-                self.0.as_raw_fd(),
-                cfrom.as_ptr(),
-                dst.0.as_raw_fd(),
-                cto.as_ptr(),
-                RENAME_NOREPLACE,
-            )
-        };
-        if rc != 0 {
-            return Err(io::Error::last_os_error());
-        }
-        Ok(())
+        Ok(renameat_with(
+            &self.0,
+            &cfrom,
+            &dst.0,
+            &cto,
+            RenameFlags::NOREPLACE,
+        )?)
     }
 
     /// Query Linux fscrypt policy and key status on this directory to tell
@@ -182,30 +156,17 @@ impl Dir {
     }
 
     /// Stat child `name` without following symbolic links.
-    pub fn stat_child(&self, name: &str) -> io::Result<libc::stat> {
+    pub fn stat_child(&self, name: &str) -> io::Result<Stat> {
         let cname = component(name)?;
         self.stat_cstr(&cname)
     }
 
-    fn stat_cstr(&self, name: &CStr) -> io::Result<libc::stat> {
-        let mut stat = std::mem::MaybeUninit::<libc::stat>::uninit();
-        if unsafe {
-            libc::fstatat(
-                self.0.as_raw_fd(),
-                name.as_ptr(),
-                stat.as_mut_ptr(),
-                libc::AT_SYMLINK_NOFOLLOW,
-            )
-        } != 0
-        {
-            return Err(io::Error::last_os_error());
-        }
-        // SAFETY: filled in by the successful call.
-        Ok(unsafe { stat.assume_init() })
+    fn stat_cstr(&self, name: &CStr) -> io::Result<Stat> {
+        Ok(statat(&self.0, name, AtFlags::SYMLINK_NOFOLLOW)?)
     }
 
-    /// List entries of this directory, skipping `.`, `..`, and non-UTF-8 names,
-    /// classifying each with `fstatat(..., AT_SYMLINK_NOFOLLOW)`.
+    /// List entries of this directory, skipping `.` and `..`, and classify each
+    /// without following symlinks.
     #[cfg(test)]
     pub fn read_entries(&self) -> io::Result<Vec<Entry>> {
         Ok(self.read_entries_bounded(usize::MAX)?.0)
@@ -214,52 +175,53 @@ impl Dir {
     /// List at most `limit` entries of this directory without following symlinks.
     /// Returns `(entries, truncated)` where `truncated` is true if more entries remain.
     pub fn read_entries_bounded(&self, limit: usize) -> io::Result<(Vec<Entry>, bool)> {
-        let dup_fd = unsafe { libc::fcntl(self.0.as_raw_fd(), libc::F_DUPFD_CLOEXEC, 0) };
-        if dup_fd < 0 {
-            return Err(io::Error::last_os_error());
-        }
-        // SAFETY: `dup_fd` is a fresh open directory fd owned exclusively by `dirp`.
-        let dirp = unsafe { libc::fdopendir(dup_fd) };
-        if dirp.is_null() {
-            let err = io::Error::last_os_error();
-            // SAFETY: `fdopendir` failed, so `dup_fd` must be closed manually.
-            unsafe { libc::close(dup_fd) };
-            return Err(err);
-        }
-        struct DirGuard(*mut libc::DIR);
-        impl Drop for DirGuard {
-            fn drop(&mut self) {
-                // SAFETY: `self.0` was returned by `fdopendir` and is closed once.
-                unsafe { libc::closedir(self.0) };
-            }
-        }
-        let guard = DirGuard(dirp);
-        // SAFETY: `guard.0` is a valid open `DIR*`.
-        unsafe { libc::rewinddir(guard.0) };
-
+        let dup = fcntl_dupfd_cloexec(&self.0, 0)?;
+        seek(&dup, SeekFrom::Start(0))?;
         let mut out = Vec::new();
         let mut truncated = false;
-        while let Some(cname) = next_entry_name(guard.0)? {
-            let bytes = cname.to_bytes();
-            if bytes == b"." || bytes == b".." {
-                continue;
+        let mut buf = Vec::new();
+        buf.try_reserve_exact(8192).map_err(|_| Errno::NOMEM)?;
+        'read: loop {
+            'resize: {
+                let mut iter = RawDir::new(&dup, buf.spare_capacity_mut());
+                while let Some(entry) = iter.next() {
+                    let entry = match entry {
+                        Err(Errno::INTR) => continue,
+                        // Match libc readdir: an unlinked directory ends cleanly.
+                        Err(Errno::NOENT) => break 'read,
+                        Err(Errno::INVAL) => break 'resize,
+                        other => other?,
+                    };
+                    let bytes = entry.file_name().to_bytes();
+                    if bytes == b"." || bytes == b".." {
+                        continue;
+                    }
+                    if out.len() >= limit {
+                        truncated = true;
+                        break 'read;
+                    }
+                    let cname = entry.file_name().to_owned();
+                    let name = std::str::from_utf8(bytes).ok().map(ToOwned::to_owned);
+                    let stat = match self.stat_cstr(&cname) {
+                        Ok(stat) => stat,
+                        // Entry vanished concurrently while listing.
+                        Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
+                        Err(e) => return Err(e),
+                    };
+                    out.push(Entry {
+                        cname,
+                        name,
+                        kind: entry_kind(&stat),
+                    });
+                }
+                break 'read;
             }
-            if out.len() >= limit {
-                truncated = true;
-                break;
+            let next_cap = buf.capacity().checked_mul(2).ok_or(Errno::NOMEM)?;
+            if next_cap > 1024 * 1024 {
+                return Err(io::Error::from(Errno::INVAL));
             }
-            let name = std::str::from_utf8(bytes).ok().map(ToOwned::to_owned);
-            let stat = match self.stat_cstr(&cname) {
-                Ok(stat) => stat,
-                // Entry vanished concurrently while listing.
-                Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
-                Err(e) => return Err(e),
-            };
-            out.push(Entry {
-                cname,
-                name,
-                kind: entry_kind(&stat),
-            });
+            buf.try_reserve_exact(next_cap - buf.len())
+                .map_err(|_| Errno::NOMEM)?;
         }
         out.sort_by(|a, b| a.cname.as_bytes().cmp(b.cname.as_bytes()));
         Ok((out, truncated))
@@ -269,20 +231,10 @@ impl Dir {
     /// blocking on FIFOs.
     pub fn open_file_read(&self, name: &str) -> io::Result<fs::File> {
         let cname = component(name)?;
-        let flags = libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_CLOEXEC;
-        let fd = unsafe { libc::openat(self.0.as_raw_fd(), cname.as_ptr(), flags) };
-        if fd < 0 {
-            return Err(io::Error::last_os_error());
-        }
-        // SAFETY: `fd` is newly opened and owned exclusively here.
-        let file = unsafe { fs::File::from_raw_fd(fd) };
-        let mut stat = std::mem::MaybeUninit::<libc::stat>::uninit();
-        if unsafe { libc::fstat(file.as_raw_fd(), stat.as_mut_ptr()) } != 0 {
-            return Err(io::Error::last_os_error());
-        }
-        // SAFETY: filled in by the successful call.
-        let stat = unsafe { stat.assume_init() };
-        if stat.st_mode & libc::S_IFMT != libc::S_IFREG {
+        let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC;
+        let file = fs::File::from(openat(&self.0, &cname, flags, Mode::empty())?);
+        let stat = fstat(&file)?;
+        if FileType::from_raw_mode(stat.st_mode) != FileType::RegularFile {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
                 "not a regular file",
@@ -296,20 +248,13 @@ impl Dir {
     pub fn create_file_excl(&self, name: &str, mode: libc::mode_t) -> io::Result<fs::File> {
         let cname = component(name)?;
         let flags =
-            libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL | libc::O_NOFOLLOW | libc::O_CLOEXEC;
-        let fd = unsafe {
-            libc::openat(
-                self.0.as_raw_fd(),
-                cname.as_ptr(),
-                flags,
-                mode as libc::c_uint,
-            )
-        };
-        if fd < 0 {
-            return Err(io::Error::last_os_error());
-        }
-        // SAFETY: `fd` is newly opened and owned exclusively here.
-        Ok(unsafe { fs::File::from_raw_fd(fd) })
+            OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC;
+        Ok(fs::File::from(openat(
+            &self.0,
+            &cname,
+            flags,
+            Mode::from_raw_mode(mode),
+        )?))
     }
 
     /// Unlink a non-directory entry (regular file or symlink) without following it.
@@ -319,10 +264,7 @@ impl Dir {
 
     /// Unlink a non-directory entry by raw `CString` name without following it.
     pub fn unlink_cstr(&self, name: &CStr) -> io::Result<()> {
-        if unsafe { libc::unlinkat(self.0.as_raw_fd(), name.as_ptr(), 0) } != 0 {
-            return Err(io::Error::last_os_error());
-        }
-        Ok(())
+        Ok(unlinkat(&self.0, name, AtFlags::empty())?)
     }
 
     /// Remove an empty child directory.
@@ -332,19 +274,14 @@ impl Dir {
 
     /// Remove an empty child directory by raw `CString` name.
     pub fn rmdir_child_cstr(&self, name: &CStr) -> io::Result<()> {
-        if unsafe { libc::unlinkat(self.0.as_raw_fd(), name.as_ptr(), libc::AT_REMOVEDIR) } != 0 {
-            return Err(io::Error::last_os_error());
-        }
-        Ok(())
+        Ok(unlinkat(&self.0, name, AtFlags::REMOVEDIR)?)
     }
 }
 
 /// Set owner, group and mode on an already-open file descriptor.
 pub fn own_file(file: &fs::File, uid: u32, gid: u32, mode: libc::mode_t) -> io::Result<()> {
-    let fd = file.as_raw_fd();
-    if unsafe { libc::fchown(fd, uid, gid) } != 0 || unsafe { libc::fchmod(fd, mode) } != 0 {
-        return Err(io::Error::last_os_error());
-    }
+    fchown(file, Some(Uid::from_raw(uid)), Some(Gid::from_raw(gid)))?;
+    fchmod(file, Mode::from_raw_mode(mode))?;
     Ok(())
 }
 
@@ -455,45 +392,20 @@ fn fscrypt_dir_locked(fd: RawFd) -> io::Result<bool> {
     ))
 }
 
-fn next_entry_name(dirp: *mut libc::DIR) -> io::Result<Option<CString>> {
-    set_errno(0);
-    // SAFETY: `dirp` is a valid open `DIR*` guarded by the caller.
-    let ent = unsafe { libc::readdir(dirp) };
-    if ent.is_null() {
-        let err = io::Error::last_os_error();
-        if err.raw_os_error() != Some(0) {
-            return Err(err);
-        }
-        return Ok(None);
-    }
-    // SAFETY: `ent` is non-null and `d_name` is NUL-terminated.
-    Ok(Some(
-        unsafe { CStr::from_ptr((*ent).d_name.as_ptr()) }.to_owned(),
-    ))
-}
-
-fn entry_kind(stat: &libc::stat) -> EntryKind {
-    match stat.st_mode & libc::S_IFMT {
-        libc::S_IFREG => EntryKind::File {
+fn entry_kind(stat: &Stat) -> EntryKind {
+    match FileType::from_raw_mode(stat.st_mode) {
+        FileType::RegularFile => EntryKind::File {
             size: u64::try_from(stat.st_size).unwrap_or(0),
             modified_ts: stat.st_mtime,
         },
-        libc::S_IFDIR => EntryKind::Dir,
+        FileType::Directory => EntryKind::Dir,
         _ => EntryKind::Other,
     }
 }
 
-fn set_errno(val: libc::c_int) {
-    // SAFETY: thread-local errno pointer is always valid on Linux/Android.
-    unsafe {
-        #[cfg(target_os = "android")]
-        {
-            *libc::__errno() = val;
-        }
-        #[cfg(not(target_os = "android"))]
-        {
-            *libc::__errno_location() = val;
-        }
+impl AsFd for Dir {
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        self.0.as_fd()
     }
 }
 
@@ -626,6 +538,17 @@ mod tests {
         top.rmdir_child("sub").unwrap();
         assert!(!inner.join("sub").exists());
 
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn reading_an_unlinked_directory_returns_empty() {
+        let dir = test_dir("dirs-unlinked");
+        let sub = dir.join("gone");
+        fs::create_dir(&sub).unwrap();
+        let open = Dir::open(&sub).unwrap();
+        fs::remove_dir(&sub).unwrap();
+        assert_eq!(open.read_entries().unwrap(), Vec::new());
         fs::remove_dir_all(dir).unwrap();
     }
 }

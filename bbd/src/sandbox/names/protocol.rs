@@ -16,7 +16,17 @@
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
+use base64::{
+    Engine as _, alphabet,
+    engine::{DecodePaddingMode, GeneralPurpose, GeneralPurposeConfig},
+};
+
 use super::super::target;
+
+const BASE64: GeneralPurpose = GeneralPurpose::new(
+    &alphabet::STANDARD,
+    GeneralPurposeConfig::new().with_decode_padding_mode(DecodePaddingMode::Indifferent),
+);
 
 /// What a request asks netd for.
 #[derive(Debug, PartialEq, Eq)]
@@ -95,30 +105,19 @@ impl Asked {
 
 /// Decode standard base64, with or without padding.
 fn base64(text: &str) -> Option<Vec<u8>> {
-    let mut out = Vec::with_capacity(text.len() * 3 / 4);
-    let (mut bits, mut have) = (0u32, 0u32);
-    for byte in text.bytes() {
-        let value = match byte {
-            b'A'..=b'Z' => byte - b'A',
-            b'a'..=b'z' => byte - b'a' + 26,
-            b'0'..=b'9' => byte - b'0' + 52,
-            b'+' => 62,
-            b'/' => 63,
-            b'=' => break,
-            _ => return None,
-        };
-        bits = (bits << 6) | u32::from(value);
-        have += 6;
-        if have >= 8 {
-            have -= 8;
-            out.push((bits >> have) as u8);
-        }
-    }
-    Some(out)
+    BASE64.decode(text).ok()
 }
 
-/// The name a DNS query asks about: its first question.
+/// The name a single-question DNS query asks about.
 fn question(query: &[u8]) -> Option<String> {
+    if query.len() < 12 {
+        return None;
+    }
+    // Require a single-question query (QR=0, QDCOUNT=1) so a multi-question
+    // packet cannot smuggle a second blocked name past the first.
+    if query[2] & 0x80 != 0 || u16::from_be_bytes([query[4], query[5]]) != 1 {
+        return None;
+    }
     // The header, then the name as labels, each with its length before it.
     let mut at = 12;
     let mut name = String::new();
@@ -138,6 +137,8 @@ fn question(query: &[u8]) -> Option<String> {
         name.push_str(std::str::from_utf8(label).ok()?);
         at += 1 + len;
     }
+    // QTYPE and QCLASS follow the terminating zero label.
+    query.get(at + 1..at + 5)?;
     target::name(&name)
 }
 
@@ -267,14 +268,25 @@ mod tests {
         }
         assert_eq!(base64("aGVsbG8="), Some(b"hello".to_vec()));
         assert_eq!(base64("aGVsbG8"), Some(b"hello".to_vec()));
+        for malformed in ["aGVsbG8=extra", "=aGVsbG8", "a", "aGVsbG9="] {
+            assert_eq!(base64(malformed), None, "{malformed}");
+        }
+        // Multi-question, response, or truncated question trailers are rejected.
+        let mut two_questions = query;
+        two_questions[5] = 2;
+        assert_eq!(question(&two_questions), None);
+        let mut response = query;
+        response[2] |= 0x80;
+        assert_eq!(question(&response), None);
+        assert_eq!(question(&query[..query.len() - 1]), None);
         // A question that points elsewhere, or runs off the end.
         assert_eq!(question(&[0; 12]), None);
         assert_eq!(
-            question(&[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xc0, 12]),
+            question(&[0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0xc0, 12]),
             None
         );
         assert_eq!(
-            question(&[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, b'a']),
+            question(&[0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 5, b'a']),
             None
         );
     }

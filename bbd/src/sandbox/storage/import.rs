@@ -17,11 +17,12 @@
 use std::{
     fs::File,
     io::{self, Read, Write},
-    os::fd::{AsRawFd, FromRawFd},
+    os::fd::AsRawFd,
     path::Path,
 };
 
 use anyhow::{Context as _, ensure};
+use rustix::fs::{AtFlags, CWD, FlockOperation, Mode, OFlags, flock, linkat, openat};
 use serde::Deserialize;
 
 use super::{Dir, SandboxEntry, SandboxReader, default_media, dirs, open_unlocked, user_of};
@@ -153,34 +154,20 @@ pub(super) fn copy(
 }
 
 pub(super) fn temporary(parent: &Dir) -> io::Result<File> {
-    let flags = libc::O_TMPFILE | libc::O_WRONLY | libc::O_CLOEXEC;
-    // SAFETY: the descriptor and C string are live for the call, and the mode is provided.
-    let fd = unsafe { libc::openat(parent.as_raw_fd(), c".".as_ptr(), flags, 0o600u32) };
-    if fd < 0 {
-        return Err(io::Error::last_os_error());
-    }
-    // SAFETY: openat returned a fresh descriptor.
-    Ok(unsafe { File::from_raw_fd(fd) })
+    let flags = OFlags::TMPFILE | OFlags::WRONLY | OFlags::CLOEXEC;
+    Ok(File::from(openat(
+        parent,
+        c".",
+        flags,
+        Mode::RUSR | Mode::WUSR,
+    )?))
 }
 
 pub(super) fn publish(file: &File, dir: &Dir, name: &str) -> io::Result<()> {
     let target = component(name)?;
     // Only the source follows a link. This process owns the live descriptor.
-    let source = std::ffi::CString::new(format!("/proc/self/fd/{}", file.as_raw_fd()))?;
-    // SAFETY: both descriptors and strings are live. linkat atomically refuses any existing name.
-    let result = unsafe {
-        libc::linkat(
-            libc::AT_FDCWD,
-            source.as_ptr(),
-            dir.as_raw_fd(),
-            target.as_ptr(),
-            libc::AT_SYMLINK_FOLLOW,
-        )
-    };
-    if result != 0 {
-        return Err(io::Error::last_os_error());
-    }
-    Ok(())
+    let source = format!("/proc/self/fd/{}", file.as_raw_fd());
+    Ok(linkat(CWD, source, dir, &target, AtFlags::SYMLINK_FOLLOW)?)
 }
 
 fn same(before: &Dir, after: &Dir) -> anyhow::Result<()> {
@@ -210,10 +197,8 @@ pub fn import_command(db: &Path) -> anyhow::Result<()> {
     file.sync_all()?;
     // Serialize case-insensitive conflict detection between publishers, without
     // holding the policy database while scanning a potentially large directory.
-    // SAFETY: dir stays open until publication, closing it releases the lock.
-    if unsafe { libc::flock(dir.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
-        return Err(io::Error::last_os_error().into());
-    }
+    // The lock is held until `dir` is dropped at the end of publication.
+    flock(&dir, FlockOperation::NonBlockingLockExclusive)?;
     let (entries, truncated) = dir.read_entries_bounded(super::scan::MAX_VISITED)?;
     ensure!(!truncated, "too many files");
     let name = target.name.to_lowercase();

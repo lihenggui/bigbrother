@@ -16,15 +16,16 @@
 
 use std::{
     collections::BTreeSet,
-    ffi::CString,
     io,
-    os::{
-        fd::{AsRawFd, FromRawFd, OwnedFd},
-        unix::ffi::OsStrExt as _,
-    },
+    mem::MaybeUninit,
+    os::{fd::OwnedFd, unix::ffi::OsStrExt as _},
     path::{Path, PathBuf},
 };
 
+use rustix::{
+    fs::inotify::{self, CreateFlags, ReadFlags, WatchFlags},
+    io::Errno,
+};
 use tokio::io::{Interest, unix::AsyncFd};
 
 /// The directory of Android's package list, which is replaced by a new file
@@ -39,13 +40,17 @@ const EVENTS_SIZE: usize = 4096;
 
 /// What is watched in the package list's directory: renamed into it, which
 /// is how Android writes the list, and written in place, which it may do.
-const LIST_MASK: u32 = libc::IN_MOVED_TO | libc::IN_CLOSE_WRITE;
+const LIST_MASK: WatchFlags = WatchFlags::MOVED_TO.union(WatchFlags::CLOSE_WRITE);
 /// What is watched in the directory of all users' data: a user added.
-const USERS_MASK: u32 = libc::IN_CREATE | libc::IN_MOVED_TO | libc::IN_ONLYDIR;
+const USERS_MASK: WatchFlags = WatchFlags::CREATE
+    .union(WatchFlags::MOVED_TO)
+    .union(WatchFlags::ONLYDIR);
 /// What is watched in a user's data directory: an app's directory made.
 /// Only that it is there counts, so a change of what is in it or of its
 /// attributes, which an app can make, does not wake the daemon.
-const USER_MASK: u32 = libc::IN_CREATE | libc::IN_MOVED_TO | libc::IN_ONLYDIR;
+const USER_MASK: WatchFlags = WatchFlags::CREATE
+    .union(WatchFlags::MOVED_TO)
+    .union(WatchFlags::ONLYDIR);
 
 /// Watches for apps being installed, while newly installed apps are put in
 /// the sandbox.
@@ -125,18 +130,28 @@ impl Watch {
         let Some(inotify) = &mut self.inotify else {
             return std::future::pending().await;
         };
-        let mut buffer = [0; EVENTS_SIZE];
+        let mut buffer = [MaybeUninit::uninit(); EVENTS_SIZE];
         loop {
             let mut events = Vec::new();
             {
                 let mut ready = inotify.fd.readable().await?;
+                let mut reader = inotify::Reader::new(inotify.fd.get_ref(), &mut buffer);
                 loop {
-                    match ready.try_io(|fd| read(fd.get_ref(), &mut buffer)) {
-                        Ok(Ok(n)) => events.extend(parse_events(&buffer[..n])),
-                        Ok(Err(e)) if e.kind() == io::ErrorKind::Interrupted => {}
-                        Ok(Err(e)) => return Err(e),
-                        // Nothing more to read.
-                        Err(_) => break,
+                    match reader.next() {
+                        Ok(event) => events.push(Event {
+                            wd: event.wd(),
+                            mask: event.events(),
+                            name: event
+                                .file_name()
+                                .map(|n| n.to_bytes().to_vec())
+                                .unwrap_or_default(),
+                        }),
+                        Err(Errno::INTR) => continue,
+                        Err(Errno::AGAIN) => {
+                            ready.clear_ready();
+                            break;
+                        }
+                        Err(e) => return Err(io::Error::from(e)),
                     }
                 }
             }
@@ -159,15 +174,14 @@ impl Watch {
 
 impl Inotify {
     fn new(list_dir: &Path, users_dir: Option<&Path>) -> io::Result<Self> {
-        let fd = unsafe { libc::inotify_init1(libc::IN_NONBLOCK | libc::IN_CLOEXEC) };
-        if fd < 0 {
-            return Err(io::Error::last_os_error());
-        }
-        // SAFETY: just opened, and owned by nothing else.
-        let fd = unsafe { OwnedFd::from_raw_fd(fd) };
-        let list = add_watch(&fd, list_dir, LIST_MASK)?;
+        let fd = inotify::init(CreateFlags::NONBLOCK | CreateFlags::CLOEXEC)?;
+        let list = inotify::add_watch(&fd, list_dir, LIST_MASK)?;
         let users = users_dir
-            .map(|dir| add_watch(&fd, dir, USERS_MASK).map(|wd| (wd, dir.to_owned())))
+            .map(|dir| {
+                inotify::add_watch(&fd, dir, USERS_MASK)
+                    .map(|wd| (wd, dir.to_owned()))
+                    .map_err(io::Error::from)
+            })
             .transpose()?;
         // SAFETY: the OwnedFd owns its fd, which stays open and unchanged
         // for as long as the AsyncFd owns the OwnedFd.
@@ -206,7 +220,7 @@ impl Inotify {
         }
         let Some((_, path)) = &self.users else { return };
         let dir = path.join(std::ffi::OsStr::from_bytes(name));
-        match add_watch(self.fd.get_ref(), &dir, USER_MASK) {
+        match inotify::add_watch(self.fd.get_ref(), &dir, USER_MASK) {
             Ok(wd) => {
                 self.user_dirs.insert(wd);
             }
@@ -222,13 +236,13 @@ impl Inotify {
     fn note(&mut self, events: &[Event]) -> Change {
         let mut changed = Change::default();
         for event in events {
-            if event.mask & libc::IN_Q_OVERFLOW != 0 {
+            if event.mask.contains(ReadFlags::QUEUE_OVERFLOW) {
                 // Any of what was lost may have been an install, or a new
                 // user.
                 self.watch_users();
                 changed.packages = true;
                 changed.profiles |= self.users.is_some();
-            } else if event.mask & libc::IN_IGNORED != 0 {
+            } else if event.mask.contains(ReadFlags::IGNORED) {
                 // A user removed: the kernel dropped the watch.
                 self.user_dirs.remove(&event.wd);
             } else if event.wd == self.list {
@@ -245,49 +259,14 @@ impl Inotify {
     }
 }
 
-fn add_watch(fd: &OwnedFd, dir: &Path, mask: u32) -> io::Result<i32> {
-    let dir = CString::new(dir.as_os_str().as_bytes())?;
-    let wd = unsafe { libc::inotify_add_watch(fd.as_raw_fd(), dir.as_ptr(), mask) };
-    if wd < 0 {
-        return Err(io::Error::last_os_error());
-    }
-    Ok(wd)
-}
-
-fn read(fd: &OwnedFd, into: &mut [u8]) -> io::Result<usize> {
-    let n = unsafe { libc::read(fd.as_raw_fd(), into.as_mut_ptr().cast(), into.len()) };
-    usize::try_from(n).map_err(|_| io::Error::last_os_error())
-}
-
 /// An event read from the watch.
 #[derive(Debug, PartialEq, Eq)]
 struct Event {
     wd: i32,
-    mask: u32,
+    mask: ReadFlags,
     /// The entry of the watched directory it is about; empty for the
     /// directory itself.
     name: Vec<u8>,
-}
-
-/// The events in `bytes`, as read from an inotify descriptor.
-fn parse_events(bytes: &[u8]) -> Vec<Event> {
-    let header = size_of::<libc::inotify_event>();
-    let mut events = Vec::new();
-    let mut rest = bytes;
-    while rest.len() >= header {
-        // SAFETY: a header's bytes, read unaligned; any bytes are one.
-        let event = unsafe { rest.as_ptr().cast::<libc::inotify_event>().read_unaligned() };
-        let end = rest.len().min(header + event.len as usize);
-        // The name is padded with NULs.
-        let name = rest[header..end].split(|&b| b == 0).next().unwrap_or(&[]);
-        events.push(Event {
-            wd: event.wd,
-            mask: event.mask,
-            name: name.to_vec(),
-        });
-        rest = &rest[end..];
-    }
-    events
 }
 
 #[cfg(test)]
@@ -297,62 +276,42 @@ mod tests {
     use super::super::tests::{Fixture, NEW, sandboxed};
     use super::*;
 
-    /// An event as the kernel writes it.
-    fn event(wd: i32, mask: u32, name: &str) -> Vec<u8> {
-        // Names are padded to a multiple of the header's alignment.
-        let len = if name.is_empty() {
-            0
-        } else {
-            (name.len() + 1).next_multiple_of(4)
-        };
-        let header = libc::inotify_event {
-            wd,
-            mask,
-            cookie: 0,
-            len: len as u32,
-        };
-        let mut bytes = unsafe {
-            std::slice::from_raw_parts(
-                (&raw const header).cast::<u8>(),
-                size_of::<libc::inotify_event>(),
-            )
-        }
-        .to_vec();
-        bytes.extend(name.bytes());
-        bytes.resize(bytes.len() + len - name.len(), 0);
-        bytes
-    }
+    #[tokio::test]
+    async fn note_handles_overflow_ignored_and_watch_dispatch() {
+        let f = Fixture::new("auto-watch-note");
+        let (system, users) = layout(&f);
+        let mut watch = Inotify::new(&system, Some(&users)).unwrap();
+        let list_wd = watch.list;
+        let user0_wd = *watch.user_dirs.iter().next().unwrap();
 
-    #[test]
-    fn events_are_read_with_their_names() {
-        let bytes = [
-            event(1, libc::IN_MOVED_TO, "packages.list"),
-            event(3, libc::IN_ATTRIB, ""),
-            event(3, libc::IN_CREATE | libc::IN_ISDIR, "com.example.new"),
-        ]
-        .concat();
-        assert_eq!(
-            parse_events(&bytes),
-            [
-                Event {
-                    wd: 1,
-                    mask: libc::IN_MOVED_TO,
-                    name: b"packages.list".to_vec()
-                },
-                Event {
-                    wd: 3,
-                    mask: libc::IN_ATTRIB,
-                    name: vec![]
-                },
-                Event {
-                    wd: 3,
-                    mask: libc::IN_CREATE | libc::IN_ISDIR,
-                    name: b"com.example.new".to_vec()
-                },
-            ]
-        );
-        assert!(parse_events(&[]).is_empty());
-        assert!(parse_events(&[0; 5]).is_empty());
+        let ignored = watch.note(&[Event {
+            wd: user0_wd,
+            mask: ReadFlags::IGNORED,
+            name: Vec::new(),
+        }]);
+        assert!(!ignored.packages && !ignored.profiles);
+        assert!(!watch.user_dirs.contains(&user0_wd));
+
+        let other_file = watch.note(&[Event {
+            wd: list_wd,
+            mask: ReadFlags::MOVED_TO,
+            name: b"other.list".to_vec(),
+        }]);
+        assert!(!other_file.packages);
+
+        let list_hit = watch.note(&[Event {
+            wd: list_wd,
+            mask: ReadFlags::MOVED_TO,
+            name: PACKAGE_LIST.to_vec(),
+        }]);
+        assert!(list_hit.packages);
+
+        let overflow = watch.note(&[Event {
+            wd: -1,
+            mask: ReadFlags::QUEUE_OVERFLOW,
+            name: Vec::new(),
+        }]);
+        assert!(overflow.packages && overflow.profiles);
     }
 
     /// A package list's directory and a users' data directory with user 0,

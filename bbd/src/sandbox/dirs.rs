@@ -24,9 +24,13 @@ use std::{
     collections::BTreeMap,
     fs,
     io::{self, Read as _},
-    os::fd::{AsRawFd, FromRawFd, OwnedFd},
     path::{Path, PathBuf},
     sync::Mutex,
+};
+
+use rustix::{
+    fs::{AtFlags, FileType, Mode, OFlags, XattrFlags, fgetxattr, fsetxattr, openat, statat},
+    io::Errno,
 };
 
 use crate::{
@@ -86,39 +90,16 @@ impl Dir {
         let Ok(name) = component(MARK) else {
             return false;
         };
-        let mut stat = std::mem::MaybeUninit::<libc::stat>::uninit();
-        let found = unsafe {
-            libc::fstatat(
-                self.as_raw_fd(),
-                name.as_ptr(),
-                stat.as_mut_ptr(),
-                libc::AT_SYMLINK_NOFOLLOW,
-            )
-        } == 0;
-        // SAFETY: filled in by the successful call.
-        found && {
-            let stat = unsafe { stat.assume_init() };
-            stat.st_mode & libc::S_IFMT == libc::S_IFREG && stat.st_uid == keeper
-        }
+        statat(self, &name, AtFlags::SYMLINK_NOFOLLOW).is_ok_and(|stat| {
+            FileType::from_raw_mode(stat.st_mode) == FileType::RegularFile && stat.st_uid == keeper
+        })
     }
 
     /// Put [`MARK`] in this directory.
     fn mark(&self) -> io::Result<()> {
         let name = component(MARK)?;
-        let flags = libc::O_WRONLY | libc::O_CREAT | libc::O_NOFOLLOW | libc::O_CLOEXEC;
-        let fd = unsafe {
-            libc::openat(
-                self.as_raw_fd(),
-                name.as_ptr(),
-                flags,
-                0o600 as libc::c_uint,
-            )
-        };
-        if fd < 0 {
-            return Err(io::Error::last_os_error());
-        }
-        // SAFETY: just opened, and owned by nothing else; closed on drop.
-        drop(unsafe { OwnedFd::from_raw_fd(fd) });
+        let flags = OFlags::WRONLY | OFlags::CREATE | OFlags::NOFOLLOW | OFlags::CLOEXEC;
+        drop(openat(self, &name, flags, Mode::RUSR | Mode::WUSR)?);
         Ok(())
     }
 }
@@ -180,37 +161,23 @@ fn pin_install_with(
     if dir.owner_and_mode()?.0 != uid {
         return Err(io::Error::from_raw_os_error(libc::ESTALE));
     }
-    let fd = dir.as_raw_fd();
     let key = c"trusted.big_brother.install";
     let mut bytes = [0u8; 16];
-    let read = |buf: &mut [u8; 16]| unsafe {
-        libc::fgetxattr(fd, key.as_ptr(), buf.as_mut_ptr().cast(), buf.len())
-    };
-    let mut n = read(&mut bytes);
-    if n < 0
-        && io::Error::last_os_error().raw_os_error() == Some(libc::ENODATA)
-        && let Some(new) = create()?
-    {
-        if unsafe {
-            libc::fsetxattr(
-                fd,
-                key.as_ptr(),
-                new.as_ptr().cast(),
-                new.len(),
-                libc::XATTR_CREATE,
-            )
-        } < 0
-        {
-            let e = io::Error::last_os_error();
-            if e.raw_os_error() != Some(libc::EEXIST) {
-                return Err(e);
+    let n = match fgetxattr(&dir, key, &mut bytes[..]) {
+        Ok(n) => n,
+        Err(Errno::NODATA) => {
+            if let Some(new) = create()? {
+                match fsetxattr(&dir, key, &new, XattrFlags::CREATE) {
+                    Ok(()) | Err(Errno::EXIST) => {}
+                    Err(e) => return Err(e.into()),
+                }
+                fgetxattr(&dir, key, &mut bytes[..])?
+            } else {
+                return Err(Errno::NODATA.into());
             }
         }
-        n = read(&mut bytes);
-    }
-    if n < 0 {
-        return Err(io::Error::last_os_error());
-    }
+        Err(e) => return Err(e.into()),
+    };
     if n != 16 {
         return Err(io::ErrorKind::InvalidData.into());
     }
@@ -490,7 +457,10 @@ mod tests {
     }
 
     fn ids() -> (u32, u32) {
-        unsafe { (libc::getuid(), libc::getgid()) }
+        (
+            rustix::process::getuid().as_raw(),
+            rustix::process::getgid().as_raw(),
+        )
     }
 
     #[test]
