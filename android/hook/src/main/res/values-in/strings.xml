@@ -17,9 +17,9 @@
     <string name="clipboard_request">Bagikan papan klip dengan %1$s?</string>
     <string name="clipboard_deny">Tolak</string>
     <string name="clipboard_allow">Izinkan</string>
-    <string name="clipboard_once">Hanya kali ini</string>
+    <string name="clipboard_once">Sekali</string>
     <string name="clipboard_minutes">%1$d mnt</string>
-    <string name="clipboard_always">Jangan tanya lagi</string>
-    <string name="clipboard_countdown">Tolak dalam %1$d dtk</string>
-    <string name="clipboard_notice">Terapkan untuk pembacaan teks biasa oleh aplikasi ini</string>
+    <string name="clipboard_hour">1 jam</string>
+    <string name="clipboard_always">Selalu</string>
+    <string name="clipboard_countdown">Tolak (%1$d dtk)</string>
 </resources>

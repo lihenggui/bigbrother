@@ -17,14 +17,20 @@
 package li.mercury.bigbrother.feature.jail.impl
 
 import android.os.Build
+import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -34,12 +40,15 @@ import li.mercury.bigbrother.core.data.repository.SandboxRepository
 import li.mercury.bigbrother.core.data.repository.SandboxStorageRepository
 import li.mercury.bigbrother.core.data.toLoadFailure
 import li.mercury.bigbrother.core.domain.GetAppVisibilityUseCase
+import li.mercury.bigbrother.core.model.AppInfo
 import li.mercury.bigbrother.core.model.HookScope
 import li.mercury.bigbrother.core.model.LoadFailure
 import li.mercury.bigbrother.core.model.SandboxAppStorage
 import li.mercury.bigbrother.core.model.SandboxItem
 import li.mercury.bigbrother.core.model.SandboxMode
 import li.mercury.bigbrother.core.model.SandboxStatus
+import li.mercury.bigbrother.core.model.labelOrPackageName
+import li.mercury.bigbrother.core.model.userIdOf
 import li.mercury.bigbrother.core.ui.GlobalPreset
 import javax.inject.Inject
 
@@ -68,6 +77,7 @@ data class JailSettingsUiState(
     val applyingPreset: Boolean = false,
     /** Optimistic preset state shown on the preset card while mutations are in flight. */
     val pendingPreset: PendingPreset = PendingPreset.None,
+    val rememberedClipboard: List<RememberedClipboardApp> = emptyList(),
     val systemScope: HookScope = HookScope.UNKNOWN,
 )
 
@@ -100,6 +110,20 @@ class JailSettingsViewModel @Inject constructor(
         }
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val clipboardAppInfos = sandboxRepository.apps
+        .map { apps ->
+            apps.orEmpty()
+                .filter { it.enabled && it.clipboardDecision != null }
+                .map { it.packageName }
+                .distinct()
+                .sorted()
+        }
+        .distinctUntilChanged()
+        .mapLatest { packages ->
+            if (packages.isEmpty()) emptyMap() else appInfoRepository.getAppInfo(packages)
+        }
+
     private val repoState = combine(
         sandboxRepository.apps,
         sandboxRepository.global,
@@ -121,8 +145,27 @@ class JailSettingsViewModel @Inject constructor(
         repoState,
         releasedStorage,
         getAppVisibility(),
-    ) { base, storage, visibility ->
+        sandboxRepository.apps,
+        clipboardAppInfos,
+    ) { base, storage, visibility, apps, appInfos ->
         val visible = storage.apps.filter { visibility.isShown(it.storage.packageName, it.isSystem) }
+        val nowElapsed = SystemClock.elapsedRealtime()
+        val remembered = apps.orEmpty()
+            .mapNotNull { app ->
+                val decision = app.clipboardDecision
+                    ?.takeIf { app.enabled && app.modeOf(SandboxItem.CLIPBOARD) == SandboxMode.ASK && it.isActiveAt(nowElapsed) }
+                    ?: return@mapNotNull null
+                val info = appInfos[app.packageName]
+                RememberedClipboardApp(
+                    uid = app.uid,
+                    packageName = app.packageName,
+                    label = info.labelOrPackageName(app.packageName),
+                    info = info,
+                    decision = decision,
+                    customMode = app.settings[SandboxItem.CLIPBOARD],
+                )
+            }
+            .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER, RememberedClipboardApp::label).thenBy(RememberedClipboardApp::uid))
         base.copy(
             releasedStorageApps = visible.size,
             releasedStorageFiles = visible.sumOf { it.storage.fileCount },
@@ -130,17 +173,74 @@ class JailSettingsViewModel @Inject constructor(
             releasedStorageTruncated = visible.any { it.storage.truncated },
             storageLocked = storage.locked,
             releasedStorageFailure = storage.failure,
+            rememberedClipboard = remembered,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), JailSettingsUiState())
 
     fun refresh() {
         viewModelScope.launch {
             try {
-                if (sandboxRepository.global.value == null) sandboxRepository.refresh()
-                refreshStatus()
-                refreshReleasedStorage()
+                sandboxRepository.refresh()
+                coroutineScope {
+                    launch { refreshStatus() }
+                    launch { refreshReleasedStorage() }
+                }
             } catch (e: RecordsException) {
-                load.update { it.copy(failure = e.toLoadFailure()) }
+                val failure = e.toLoadFailure()
+                if (sandboxRepository.global.value == null) {
+                    load.update { it.copy(failure = failure) }
+                } else {
+                    showError(failure)
+                }
+            }
+        }
+    }
+
+    fun clearClipboardChoice(app: RememberedClipboardApp) {
+        val targetUid = app.uid
+        globalMutations.enqueue(onError = ::showError, onSettled = ::refreshStatusAsync) {
+            // Re-read live repository state at execution time so queued edits are never overwritten.
+            val live = sandboxRepository.apps.value.orEmpty()
+                .firstOrNull { it.uid == targetUid && it.enabled && it.modeOf(SandboxItem.CLIPBOARD) == SandboxMode.ASK }
+                ?: return@enqueue
+            sandboxRepository.setItems(
+                live.packageName,
+                userIdOf(live.uid),
+                mapOf(SandboxItem.CLIPBOARD to live.settings[SandboxItem.CLIPBOARD]),
+            )
+        }
+    }
+
+    fun clearAllClipboardChoices() {
+        globalMutations.enqueue(onError = ::showError, onSettled = ::refreshStatusAsync) {
+            val nowElapsed = SystemClock.elapsedRealtime()
+            val liveTargets = sandboxRepository.apps.value.orEmpty().filter { app ->
+                app.enabled &&
+                    app.modeOf(SandboxItem.CLIPBOARD) == SandboxMode.ASK &&
+                    app.clipboardDecision?.isActiveAt(nowElapsed) == true
+            }
+            if (liveTargets.isEmpty()) return@enqueue
+            var firstFailure: RecordsException? = null
+            for (app in liveTargets) {
+                try {
+                    sandboxRepository.setItems(
+                        app.packageName,
+                        userIdOf(app.uid),
+                        mapOf(SandboxItem.CLIPBOARD to app.settings[SandboxItem.CLIPBOARD]),
+                        refresh = false,
+                    )
+                } catch (e: RecordsException) {
+                    if (firstFailure == null) firstFailure = e
+                }
+            }
+            try {
+                sandboxRepository.refresh()
+            } catch (e: RecordsException) {
+                if (firstFailure == null) firstFailure = e
+            }
+            if (firstFailure != null) {
+                refreshStatusAsync()
+                throw firstFailure
             }
         }
     }

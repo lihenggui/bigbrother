@@ -17,9 +17,9 @@
     <string name="clipboard_request">允許 %1$s 讀取剪貼簿？</string>
     <string name="clipboard_deny">拒絕</string>
     <string name="clipboard_allow">允許</string>
-    <string name="clipboard_once">僅限這次</string>
+    <string name="clipboard_once">僅本次</string>
     <string name="clipboard_minutes">%1$d 分鐘</string>
-    <string name="clipboard_always">不再提醒</string>
-    <string name="clipboard_countdown">%1$d 秒後拒絕</string>
-    <string name="clipboard_notice">此選擇適用於該應用程式讀取剪貼簿純文字</string>
+    <string name="clipboard_hour">1 小時</string>
+    <string name="clipboard_always">永遠</string>
+    <string name="clipboard_countdown">拒絕 (%1$d秒)</string>
 </resources>

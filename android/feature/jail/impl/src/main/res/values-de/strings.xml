@@ -479,4 +479,11 @@
     <string name="jail_clipboard_timed_deny">Vorübergehend abgelehnt</string>
     <string name="jail_clipboard_always_allow">Immer erlauben</string>
     <string name="jail_clipboard_always_deny">Immer ablehnen</string>
+    <string name="jail_clipboard_saved_title">Gespeicherte Entscheidungen</string>
+    <string name="jail_clipboard_clear_all">Alle löschen</string>
+    <string name="jail_clipboard_clear_choice">Gespeicherte Auswahl löschen</string>
+    <plurals name="jail_clipboard_saved_count">
+        <item quantity="one">%1$d gespeichert</item>
+        <item quantity="other">%1$d gespeichert</item>
+    </plurals>
 </resources>

@@ -248,6 +248,12 @@ class JailAppViewModel @AssistedInject constructor(
         change(mapOf(item to mode?.takeIf { pinned || it != uiState.value.globalMode(item) }))
     }
 
+    /** Clears this app's remembered clipboard prompt choice without changing custom vs global inheritance. */
+    fun clearClipboardChoice() {
+        val app = shownApp() ?: return
+        change(mapOf(SandboxItem.CLIPBOARD to app.settings[SandboxItem.CLIPBOARD]))
+    }
+
     /**
      * Has every isolation item and the network follow the global settings
      * again. Recording and destination rules have no global setting.

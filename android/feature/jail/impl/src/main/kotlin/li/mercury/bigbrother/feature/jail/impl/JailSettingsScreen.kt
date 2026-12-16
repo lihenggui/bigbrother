@@ -64,6 +64,7 @@ import li.mercury.bigbrother.core.model.HookScope
 import li.mercury.bigbrother.core.model.SandboxHookState
 import li.mercury.bigbrother.core.model.SandboxItem
 import li.mercury.bigbrother.core.model.SandboxMode
+import li.mercury.bigbrother.core.model.SandboxPart
 import li.mercury.bigbrother.core.model.SandboxStatus
 import li.mercury.bigbrother.core.ui.ContentKind
 import li.mercury.bigbrother.core.ui.FadeThrough
@@ -114,6 +115,8 @@ fun JailSettingsScreen(
         onReleaseAll = viewModel::releaseAll,
         onErrorDismiss = viewModel::dismissError,
         onOpenReleasedStorage = onOpenReleasedStorage,
+        onClearClipboardChoice = viewModel::clearClipboardChoice,
+        onClearAllClipboardChoices = viewModel::clearAllClipboardChoices,
         modifier = modifier,
     )
 }
@@ -135,6 +138,8 @@ internal fun JailSettingsScreen(
     contacts: ContactControls = ContactControls(),
     onSelectPreset: (GlobalPreset) -> Unit = {},
     onOpenReleasedStorage: () -> Unit = {},
+    onClearClipboardChoice: (RememberedClipboardApp) -> Unit = {},
+    onClearAllClipboardChoices: () -> Unit = {},
 ) {
     val snackbar = remember { SnackbarHostState() }
     ErrorEffect(state.error, snackbar, onErrorDismiss)
@@ -157,34 +162,24 @@ internal fun JailSettingsScreen(
             )
         },
     ) { padding ->
-        FadeThrough(state, kind = { ContentKind.of(it.failure, it.global) }) { shown ->
-            val global = shown.global
-            when {
-                shown.failure != null -> LoadFailureMessage(shown.failure, onRetry = onRefresh, modifier = Modifier.padding(padding))
-
-                global == null -> BigBrotherLoadingIndicator(Modifier.fillMaxSize().padding(padding))
-
-                else -> {
-                    var expanded by rememberSaveable { mutableStateOf<SandboxItem?>(null) }
-                    ObserveContacts(contacts, expanded)
-                    JailSettingsList(
-                        state = shown,
-                        global = global,
-                        padding = padding,
-                        expanded = expanded,
-                        onExpand = { expanded = it },
-                        onSetOn = onSetOn,
-                        onChoose = onChoose,
-                        visibleApps = visibleApps,
-                        contacts = contacts,
-                        onSetAutoIsolate = onSetAutoIsolate,
-                        onSelectPreset = onSelectPreset,
-                        onOpenReleasedStorage = onOpenReleasedStorage,
-                        onConfirmRelease = { confirming = true },
-                    )
-                }
-            }
-        }
+        JailSettingsBody(
+            state = state,
+            padding = padding,
+            onRefresh = onRefresh,
+            onSetOn = onSetOn,
+            onChoose = onChoose,
+            clipboard = ClipboardControls(
+                remembered = state.rememberedClipboard,
+                onClearApp = onClearClipboardChoice,
+                onClearAll = onClearAllClipboardChoices,
+            ),
+            visibleApps = visibleApps,
+            contacts = contacts,
+            onSetAutoIsolate = onSetAutoIsolate,
+            onSelectPreset = onSelectPreset,
+            onOpenReleasedStorage = onOpenReleasedStorage,
+            onConfirmRelease = { confirming = true },
+        )
     }
     if (confirming) {
         ReleaseAllDialog(
@@ -195,6 +190,52 @@ internal fun JailSettingsScreen(
                 onReleaseAll()
             },
         )
+    }
+}
+
+@Composable
+private fun JailSettingsBody(
+    state: JailSettingsUiState,
+    padding: PaddingValues,
+    onRefresh: () -> Unit,
+    onSetOn: (SandboxItem, Boolean) -> Unit,
+    onChoose: (SandboxItem, SandboxMode) -> Unit,
+    clipboard: ClipboardControls,
+    visibleApps: VisibleAppsControls,
+    contacts: ContactControls,
+    onSetAutoIsolate: (Boolean) -> Unit,
+    onSelectPreset: (GlobalPreset) -> Unit,
+    onOpenReleasedStorage: () -> Unit,
+    onConfirmRelease: () -> Unit,
+) {
+    FadeThrough(state, kind = { ContentKind.of(it.failure, it.global) }) { shown ->
+        val global = shown.global
+        when {
+            shown.failure != null -> LoadFailureMessage(shown.failure, onRetry = onRefresh, modifier = Modifier.padding(padding))
+
+            global == null -> BigBrotherLoadingIndicator(Modifier.fillMaxSize().padding(padding))
+
+            else -> {
+                var expanded by rememberSaveable { mutableStateOf<SandboxItem?>(null) }
+                ObserveContacts(contacts, expanded)
+                JailSettingsList(
+                    state = shown,
+                    global = global,
+                    padding = padding,
+                    expanded = expanded,
+                    onExpand = { expanded = it },
+                    onSetOn = onSetOn,
+                    onChoose = onChoose,
+                    clipboard = clipboard.copy(remembered = shown.rememberedClipboard),
+                    visibleApps = visibleApps,
+                    contacts = contacts,
+                    onSetAutoIsolate = onSetAutoIsolate,
+                    onSelectPreset = onSelectPreset,
+                    onOpenReleasedStorage = onOpenReleasedStorage,
+                    onConfirmRelease = onConfirmRelease,
+                )
+            }
+        }
     }
 }
 
@@ -217,6 +258,7 @@ private fun JailSettingsList(
     onExpand: (SandboxItem?) -> Unit,
     onSetOn: (SandboxItem, Boolean) -> Unit,
     onChoose: (SandboxItem, SandboxMode) -> Unit,
+    clipboard: ClipboardControls,
     visibleApps: VisibleAppsControls,
     contacts: ContactControls,
     onSetAutoIsolate: (Boolean) -> Unit,
@@ -237,7 +279,7 @@ private fun JailSettingsList(
         ),
         verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
     ) {
-        globalItemsSection(state, global, expanded, onExpand, onSetOn, onChoose, visibleApps, contacts, onSetAutoIsolate, onSelectPreset)
+        globalItemsSection(state, global, expanded, onExpand, onSetOn, onChoose, clipboard, visibleApps, contacts, onSetAutoIsolate, onSelectPreset)
         val holdNeeded = SandboxItem.entries.any { it != SandboxItem.NETWORK_RECORD && (global[it] ?: it.default).isOn }
         statusSection(state, holdNeeded, onOpenReleasedStorage, onConfirmRelease)
     }
@@ -250,6 +292,7 @@ private fun LazyListScope.globalItemsSection(
     onExpand: (SandboxItem?) -> Unit,
     onSetOn: (SandboxItem, Boolean) -> Unit,
     onChoose: (SandboxItem, SandboxMode) -> Unit,
+    clipboard: ClipboardControls,
     visibleApps: VisibleAppsControls,
     contacts: ContactControls,
     onSetAutoIsolate: (Boolean) -> Unit,
@@ -284,9 +327,15 @@ private fun LazyListScope.globalItemsSection(
         group.items.forEachIndexed { index, item ->
             item(key = item.id, contentType = "jail-item") {
                 val mode = global[item] ?: SandboxMode.ON
+                val canAsk = state.status?.let { status ->
+                    (status.hookHealth[SandboxPart.CLIPBOARD_HOOK] == SandboxHookState.WORKING)
+                        .takeIf { item == SandboxItem.CLIPBOARD }
+                }
                 ItemRow(
                     item = item,
                     mode = mode,
+                    canAsk = canAsk,
+                    clipboard = if (item == SandboxItem.CLIPBOARD) clipboard else ClipboardControls(),
                     visibleApps = visibleApps,
                     contacts = contacts,
                     resetTo = null,
@@ -296,7 +345,11 @@ private fun LazyListScope.globalItemsSection(
                     expanded = expanded == item,
                     onExpandedChange = { open -> onExpand(item.takeIf { open }) },
                     onCheckedChange = { on -> onSetOn(item, on) },
-                    onChoose = { chosen -> if (chosen != null) onChoose(item, chosen) },
+                    onChoose = { chosen ->
+                        if (chosen != null && (item != SandboxItem.CLIPBOARD || chosen != mode)) {
+                            onChoose(item, chosen)
+                        }
+                    },
                     index = index,
                     count = group.items.size,
                     modifier = Modifier.animatedRow(this, MaterialTheme.motionScheme),

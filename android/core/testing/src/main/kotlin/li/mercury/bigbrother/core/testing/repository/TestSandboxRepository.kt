@@ -155,7 +155,12 @@ class TestSandboxRepository(
         return kept.size
     }
 
-    override suspend fun setItems(packageName: String, userId: Int, changes: Map<SandboxItem, SandboxMode?>): SandboxedApp? {
+    override suspend fun setItems(
+        packageName: String,
+        userId: Int,
+        changes: Map<SandboxItem, SandboxMode?>,
+        refresh: Boolean,
+    ): SandboxedApp? {
         check()
         setItemsCalls += changes
         stored.replaceAll { app ->

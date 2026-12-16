@@ -106,7 +106,13 @@ struct Listed {
 /// What the list says of `entry`, to which `items` apply; `None` if the
 /// hook has nothing to do for it.
 fn listed(entry: &Entry, items: &Settings) -> Option<Listed> {
-    let (hooked, withheld) = (items.hooked(), items.withheld_permissions());
+    let mut hooked = items.hooked();
+    // Ineligible apps (secondary users or shared UIDs) have no ask key; leave
+    // them out of the clipboard hook so Android rules apply as reported.
+    if items.clipboard_key().is_none() {
+        hooked.retain(|&item| item != Item::Clipboard);
+    }
+    let withheld = items.withheld_permissions();
     (!hooked.is_empty() || !withheld.is_empty()).then(|| Listed {
         package: entry.package.clone(),
         install_id: entry.install_id.clone(),

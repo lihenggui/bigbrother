@@ -18,8 +18,8 @@
     <string name="clipboard_deny">拒否</string>
     <string name="clipboard_allow">許可</string>
     <string name="clipboard_once">今回のみ</string>
-    <string name="clipboard_minutes">%1$d 分間</string>
-    <string name="clipboard_always">今後は確認しない</string>
-    <string name="clipboard_countdown">%1$d 秒後に拒否</string>
-    <string name="clipboard_notice">このアプリによるプレーンテキストの読み取りに適用</string>
+    <string name="clipboard_minutes">%1$d 分</string>
+    <string name="clipboard_hour">1 時間</string>
+    <string name="clipboard_always">常時</string>
+    <string name="clipboard_countdown">拒否 (%1$d秒)</string>
 </resources>

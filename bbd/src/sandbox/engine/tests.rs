@@ -349,7 +349,7 @@ fn gate_coverage_only_counts_for_registered_uids() {
             .enable(&f.writer, &mut f.packages, name, 0, 1000)
             .unwrap();
     }
-    let list = sandbox.list(&f.writer).unwrap();
+    let list = sandbox.list(&f.writer, &f.packages).unwrap();
     for app in list.apps {
         let missing = app
             .unmet

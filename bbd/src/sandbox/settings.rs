@@ -69,25 +69,8 @@ impl Sandbox {
             "the installation has changed"
         );
         entry.package = owner;
-        let mut own = Settings::parse(&entry.settings);
-        for (item, mode) in changes {
-            if matches!(mode, Some(Mode::SelectedContacts(_))) {
-                anyhow::ensure!(
-                    super::contacts::eligible(uid, current),
-                    "selecting contacts requires one app on the primary user"
-                );
-            }
-            if *mode == Some(Mode::Ask) {
-                anyhow::ensure!(
-                    crate::packages::user_of(uid) == 0 && current.len() == 1,
-                    "asking requires one app on the primary user"
-                );
-            }
-            own.set(*item, mode.clone())?;
-            if *item == Item::Clipboard {
-                own.renew_clipboard_key()?;
-            }
-        }
+        let global = self.global_read().clone();
+        let own = apply_configure_changes(&entry.settings, uid, current, &global, changes)?;
         let before = self.items(&entry);
         let previous = entry.clone();
         entry.settings = own.to_text();
@@ -140,10 +123,10 @@ impl Sandbox {
         let old = self.global_read().clone();
         let mut new = old.clone();
         for (item, mode) in changes {
-            anyhow::ensure!(*mode != Mode::Ask, "asking is per app only");
             new.set(*item, Some(mode.clone()))?;
         }
-        if new == old {
+        let renew_clipboard = changes.get(&Item::Clipboard) == Some(&Mode::Ask);
+        if new == old && !renew_clipboard {
             return Ok(self.global_items());
         }
         if matches!(new.mode(Item::Contacts), Mode::SelectedContacts(_))
@@ -166,7 +149,15 @@ impl Sandbox {
         let mut changed = Vec::new();
         self.begin_global_updates(packages, &old, &new);
         let result = self
-            .update_global_entries(writer, packages, uids, &old, &new, &mut changed)
+            .update_global_entries(
+                writer,
+                packages,
+                uids,
+                &old,
+                &new,
+                renew_clipboard,
+                &mut changed,
+            )
             .and_then(|()| self.publish_global_updates())
             .and_then(|()| {
                 let entries: Vec<_> = changed.iter().map(|update| &update.entry).collect();
@@ -239,6 +230,7 @@ impl Sandbox {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn update_global_entries(
         &mut self,
         writer: &SandboxStore,
@@ -246,6 +238,7 @@ impl Sandbox {
         uids: Vec<u32>,
         old: &Settings,
         new: &Settings,
+        renew_clipboard: bool,
         changed: &mut Vec<AppliedUpdate>,
     ) -> anyhow::Result<()> {
         // Each app may wait for the app ops helper, on the loop that also
@@ -256,13 +249,15 @@ impl Sandbox {
             let Some(mut entry) = self.snapshot_read().get(&uid).cloned() else {
                 continue;
             };
-            let (before, after) = (items_of(&entry, old), items_of(&entry, new));
+            let before = items_of(&entry, old);
+            let sharing = packages.for_uid(uid).to_vec();
+            sync_inherited_clipboard_key(&mut entry, &sharing, new, renew_clipboard)?;
+            let after = items_of(&entry, new);
             if before == after {
                 continue;
             }
             anyhow::ensure!(std::time::Instant::now() <= until, "taking too long");
 
-            let sharing = packages.for_uid(uid).to_vec();
             self.stage_and_apply(
                 writer,
                 &mut entry,
@@ -280,6 +275,63 @@ impl Sandbox {
         }
         Ok(())
     }
+}
+
+fn apply_configure_changes(
+    current_settings: &str,
+    uid: u32,
+    packages: &[String],
+    global: &Settings,
+    changes: &BTreeMap<Item, Option<Mode>>,
+) -> anyhow::Result<Settings> {
+    let mut own = Settings::parse(current_settings);
+    for (item, mode) in changes {
+        if matches!(mode, Some(Mode::SelectedContacts(_))) {
+            anyhow::ensure!(
+                super::contacts::eligible(uid, packages),
+                "selecting contacts requires one app on the primary user"
+            );
+        }
+        if *mode == Some(Mode::Ask) {
+            anyhow::ensure!(
+                super::contacts::eligible(uid, packages),
+                "asking requires one app on the primary user"
+            );
+        }
+        own.set(*item, mode.clone())?;
+        if *item == Item::Clipboard {
+            if own.over(global).mode(Item::Clipboard) == Mode::Ask
+                && super::contacts::eligible(uid, packages)
+            {
+                own.renew_clipboard_key()?;
+            } else {
+                own.clear_clipboard_key();
+            }
+        }
+    }
+    Ok(own)
+}
+
+pub(super) fn sync_inherited_clipboard_key(
+    entry: &mut Entry,
+    sharing: &[String],
+    global: &Settings,
+    renew: bool,
+) -> anyhow::Result<()> {
+    let mut own = Settings::parse(&entry.settings);
+    if own.get(Item::Clipboard).is_some() {
+        return Ok(());
+    }
+    if global.mode(Item::Clipboard) == Mode::Ask && super::contacts::eligible(entry.uid, sharing) {
+        if renew || own.clipboard_key().is_none() {
+            own.renew_clipboard_key()?;
+            entry.settings = own.to_text();
+        }
+    } else if own.clipboard_key().is_some() {
+        own.clear_clipboard_key();
+        entry.settings = own.to_text();
+    }
+    Ok(())
 }
 
 #[cfg(test)]

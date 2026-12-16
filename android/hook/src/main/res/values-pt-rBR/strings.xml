@@ -17,9 +17,9 @@
     <string name="clipboard_request">Compartilhar a área de transferência com %1$s?</string>
     <string name="clipboard_deny">Negar</string>
     <string name="clipboard_allow">Permitir</string>
-    <string name="clipboard_once">Só desta vez</string>
+    <string name="clipboard_once">1 vez</string>
     <string name="clipboard_minutes">%1$d min</string>
-    <string name="clipboard_always">Não perguntar novamente</string>
-    <string name="clipboard_countdown">Negar em %1$d s</string>
-    <string name="clipboard_notice">Aplicar às leituras de texto simples deste app</string>
+    <string name="clipboard_hour">1 h</string>
+    <string name="clipboard_always">Sempre</string>
+    <string name="clipboard_countdown">Negar (%1$ds)</string>
 </resources>

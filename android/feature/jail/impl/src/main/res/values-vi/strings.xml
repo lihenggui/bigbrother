@@ -444,4 +444,10 @@
     <string name="jail_clipboard_timed_deny">Tạm từ chối</string>
     <string name="jail_clipboard_always_allow">Luôn cho phép</string>
     <string name="jail_clipboard_always_deny">Luôn từ chối</string>
+    <string name="jail_clipboard_saved_title">Lựa chọn đã lưu</string>
+    <string name="jail_clipboard_clear_all">Xóa tất cả</string>
+    <string name="jail_clipboard_clear_choice">Xóa lựa chọn đã lưu</string>
+    <plurals name="jail_clipboard_saved_count">
+        <item quantity="other">Đã lưu %1$d</item>
+    </plurals>
 </resources>

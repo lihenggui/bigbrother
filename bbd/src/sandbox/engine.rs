@@ -283,8 +283,12 @@ impl Sandbox {
 
         let mut entry = build_entry(package, uid, now, before.as_ref(), owner, install_id)?;
         let mut own = Settings::parse(&entry.settings);
-        if own.get(Item::Clipboard) == Some(Mode::Ask) {
+        let effective_clipboard = own.over(&self.global_read()).mode(Item::Clipboard);
+        if effective_clipboard == Mode::Ask && super::contacts::eligible(uid, &sharing) {
             own.renew_clipboard_key()?;
+            entry.settings = own.to_text();
+        } else if own.clipboard_key().is_some() {
+            own.clear_clipboard_key();
             entry.settings = own.to_text();
         }
         let items = self.items(&entry);

@@ -444,4 +444,10 @@
     <string name="jail_clipboard_timed_deny">일시 거부</string>
     <string name="jail_clipboard_always_allow">항상 허용</string>
     <string name="jail_clipboard_always_deny">항상 거부</string>
+    <string name="jail_clipboard_saved_title">저장된 선택</string>
+    <string name="jail_clipboard_clear_all">모두 지우기</string>
+    <string name="jail_clipboard_clear_choice">저장된 선택 지우기</string>
+    <plurals name="jail_clipboard_saved_count">
+        <item quantity="other">%1$d개 저장됨</item>
+    </plurals>
 </resources>

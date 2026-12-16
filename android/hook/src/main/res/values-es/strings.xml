@@ -17,9 +17,9 @@
     <string name="clipboard_request">¿Compartir el portapapeles con %1$s?</string>
     <string name="clipboard_deny">Denegar</string>
     <string name="clipboard_allow">Permitir</string>
-    <string name="clipboard_once">Solo esta vez</string>
+    <string name="clipboard_once">1 vez</string>
     <string name="clipboard_minutes">%1$d min</string>
-    <string name="clipboard_always">No volver a preguntar</string>
-    <string name="clipboard_countdown">Denegar en %1$d s</string>
-    <string name="clipboard_notice">Aplicar a las lecturas de texto sin formato de esta app</string>
+    <string name="clipboard_hour">1 h</string>
+    <string name="clipboard_always">Siempre</string>
+    <string name="clipboard_countdown">Denegar (%1$ds)</string>
 </resources>

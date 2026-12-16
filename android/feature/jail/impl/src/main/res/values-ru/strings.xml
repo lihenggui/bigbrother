@@ -550,4 +550,13 @@
     <string name="jail_clipboard_timed_deny">Временно запрещено</string>
     <string name="jail_clipboard_always_allow">Всегда разрешать</string>
     <string name="jail_clipboard_always_deny">Всегда запрещать</string>
+    <string name="jail_clipboard_saved_title">Сохранённые решения</string>
+    <string name="jail_clipboard_clear_all">Сбросить все</string>
+    <string name="jail_clipboard_clear_choice">Сбросить сохранённое решение</string>
+    <plurals name="jail_clipboard_saved_count">
+        <item quantity="one">%1$d сохранено</item>
+        <item quantity="few">%1$d сохранено</item>
+        <item quantity="many">%1$d сохранено</item>
+        <item quantity="other">%1$d сохранено</item>
+    </plurals>
 </resources>

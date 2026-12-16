@@ -17,9 +17,9 @@
     <string name="clipboard_request">Chia sẻ bảng nhớ tạm với %1$s?</string>
     <string name="clipboard_deny">Từ chối</string>
     <string name="clipboard_allow">Cho phép</string>
-    <string name="clipboard_once">Chỉ lần này</string>
+    <string name="clipboard_once">1 lần</string>
     <string name="clipboard_minutes">%1$d phút</string>
-    <string name="clipboard_always">Không hỏi lại</string>
-    <string name="clipboard_countdown">Từ chối sau %1$d giây</string>
-    <string name="clipboard_notice">Áp dụng cho các lần đọc văn bản thuần của ứng dụng này</string>
+    <string name="clipboard_hour">1 giờ</string>
+    <string name="clipboard_always">Luôn luôn</string>
+    <string name="clipboard_countdown">Từ chối (%1$ds)</string>
 </resources>

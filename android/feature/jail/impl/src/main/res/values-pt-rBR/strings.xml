@@ -515,4 +515,12 @@
     <string name="jail_clipboard_timed_deny">Negado temporariamente</string>
     <string name="jail_clipboard_always_allow">Sempre permitir</string>
     <string name="jail_clipboard_always_deny">Sempre negar</string>
+    <string name="jail_clipboard_saved_title">Escolhas salvas</string>
+    <string name="jail_clipboard_clear_all">Limpar tudo</string>
+    <string name="jail_clipboard_clear_choice">Limpar escolha salva</string>
+    <plurals name="jail_clipboard_saved_count">
+        <item quantity="one">%1$d salva</item>
+        <item quantity="many">%1$d salvas</item>
+        <item quantity="other">%1$d salvas</item>
+    </plurals>
 </resources>

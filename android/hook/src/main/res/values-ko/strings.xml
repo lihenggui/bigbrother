@@ -19,7 +19,7 @@
     <string name="clipboard_allow">허용</string>
     <string name="clipboard_once">이번만</string>
     <string name="clipboard_minutes">%1$d분</string>
-    <string name="clipboard_always">다시 묻지 않음</string>
-    <string name="clipboard_countdown">%1$d초 후 거부</string>
-    <string name="clipboard_notice">이 앱의 일반 텍스트 읽기에 적용</string>
+    <string name="clipboard_hour">1시간</string>
+    <string name="clipboard_always">항상</string>
+    <string name="clipboard_countdown">거부 (%1$d초)</string>
 </resources>

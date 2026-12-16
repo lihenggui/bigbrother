@@ -19,7 +19,7 @@
     <string name="clipboard_allow">允许</string>
     <string name="clipboard_once">仅本次</string>
     <string name="clipboard_minutes">%1$d 分钟</string>
-    <string name="clipboard_always">不再提醒</string>
-    <string name="clipboard_countdown">%1$d 秒后拒绝</string>
-    <string name="clipboard_notice">此选择适用于该应用读取剪贴板纯文本</string>
+    <string name="clipboard_hour">1 小时</string>
+    <string name="clipboard_always">始终</string>
+    <string name="clipboard_countdown">拒绝 (%1$d秒)</string>
 </resources>

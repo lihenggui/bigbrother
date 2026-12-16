@@ -277,11 +277,20 @@ internal fun needsSystemRestart(scope: HookScope, health: Map<SandboxPart, Sandb
     HookScope.UNKNOWN -> health.any { (part, state) -> part in HOOK_PARTS && state != SandboxHookState.NOT_LOADED }
 }
 
-/** Only a primary user's per-app page offers clipboard prompts. */
-internal fun SandboxedApp.canAskForClipboard(): Boolean? = if (userId == 0) hookHealth[SandboxPart.CLIPBOARD_HOOK] == SandboxHookState.WORKING else null
+/**
+ * Whether this app's page can choose clipboard prompts: working hook on the primary user,
+ * false to show why it is unavailable (including secondary-user apps inheriting global Ask),
+ * or null to omit Ask altogether for secondary-user apps not in Ask mode.
+ */
+internal fun SandboxedApp.canAskForClipboard(): Boolean? = when {
+    userId == 0 -> hookHealth[SandboxPart.CLIPBOARD_HOOK] == SandboxHookState.WORKING
+    modeOf(SandboxItem.CLIPBOARD) == SandboxMode.ASK -> false
+    else -> null
+}
 
 @StringRes
 internal fun askHint(scope: HookScope, health: Map<SandboxPart, SandboxHookState>): Int = when (health[SandboxPart.CLIPBOARD_HOOK]) {
+    SandboxHookState.WORKING -> R.string.jail_ask_unavailable
     SandboxHookState.NOT_LOADED -> if (needsSystemRestart(scope, health)) R.string.jail_not_in_effect_until_restart else R.string.jail_hook_missing
     SandboxHookState.INCOMPATIBLE -> R.string.jail_hook_incompatible
     SandboxHookState.DEGRADED -> R.string.jail_hook_degraded

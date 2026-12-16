@@ -515,4 +515,12 @@
     <string name="jail_clipboard_timed_deny">Refusé temporairement</string>
     <string name="jail_clipboard_always_allow">Toujours autoriser</string>
     <string name="jail_clipboard_always_deny">Toujours refuser</string>
+    <string name="jail_clipboard_saved_title">Choix enregistrés</string>
+    <string name="jail_clipboard_clear_all">Tout effacer</string>
+    <string name="jail_clipboard_clear_choice">Effacer le choix enregistré</string>
+    <plurals name="jail_clipboard_saved_count">
+        <item quantity="one">%1$d enregistré</item>
+        <item quantity="many">%1$d enregistrés</item>
+        <item quantity="other">%1$d enregistrés</item>
+    </plurals>
 </resources>

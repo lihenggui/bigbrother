@@ -17,9 +17,9 @@
     <string name="clipboard_request">Share clipboard with %1$s?</string>
     <string name="clipboard_deny">Deny</string>
     <string name="clipboard_allow">Allow</string>
-    <string name="clipboard_once">Only this time</string>
+    <string name="clipboard_once">Once</string>
     <string name="clipboard_minutes">%1$d min</string>
-    <string name="clipboard_always">Don’t ask again</string>
-    <string name="clipboard_countdown">Deny in %1$d s</string>
-    <string name="clipboard_notice">Apply this choice to this app’s plain-text reads</string>
+    <string name="clipboard_hour">1 hr</string>
+    <string name="clipboard_always">Always</string>
+    <string name="clipboard_countdown">Deny (%1$ds)</string>
 </resources>

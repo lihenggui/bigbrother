@@ -30,6 +30,7 @@ import li.mercury.bigbrother.core.data.repository.SandboxRepository
 import li.mercury.bigbrother.core.domain.GetAppVisibilityUseCase
 import li.mercury.bigbrother.core.model.AppIconSource
 import li.mercury.bigbrother.core.model.AppInfo
+import li.mercury.bigbrother.core.model.ClipboardDecision
 import li.mercury.bigbrother.core.model.LoadFailure
 import li.mercury.bigbrother.core.model.SandboxFile
 import li.mercury.bigbrother.core.model.SandboxFileKind
@@ -525,5 +526,52 @@ class JailSettingsViewModelTest {
 
         assertEquals(0, viewModel.uiState.value.releasedStorageApps)
         assertEquals(LoadFailure.Operation.DATABASE_BUSY, viewModel.uiState.value.releasedStorageFailure)
+    }
+
+    @Test
+    fun givenRememberedClipboardChoices_whenClearingSingleOrAll_thenPreservesCustomAndGlobalInheritance() = runTest {
+        val repo = TestSandboxRepository(
+            apps = listOf(
+                sandboxed(10156, "com.example.notes", enabled = true).copy(
+                    settings = emptyMap(),
+                    items = mapOf(SandboxItem.CLIPBOARD to SandboxMode.ASK),
+                    clipboardDecision = ClipboardDecision(allowed = true, untilElapsedMillis = 0L),
+                ),
+                sandboxed(10187, "com.example.weather", enabled = true).copy(
+                    settings = mapOf(SandboxItem.CLIPBOARD to SandboxMode.ASK),
+                    items = mapOf(SandboxItem.CLIPBOARD to SandboxMode.ASK),
+                    clipboardDecision = ClipboardDecision(allowed = false, untilElapsedMillis = 60_000L),
+                ),
+                sandboxed(10204, "com.example.shopping", enabled = false).copy(
+                    items = mapOf(SandboxItem.CLIPBOARD to SandboxMode.ASK),
+                    clipboardDecision = ClipboardDecision(allowed = true, untilElapsedMillis = 0L),
+                ),
+            ),
+            global = SandboxItem.entries.associateWith { it.default } + (SandboxItem.CLIPBOARD to SandboxMode.ASK),
+        )
+        appInfoRepository.apps += "com.example.notes" to AppInfo("Notes", AppIconSource("com.example.notes", 10156, 0L), isSystem = false)
+        appInfoRepository.apps += "com.example.weather" to AppInfo("Weather", AppIconSource("com.example.weather", 10187, 0L), isSystem = false)
+
+        val viewModel = viewModel(repo)
+        val remembered = viewModel.uiState.value.rememberedClipboard
+        assertEquals(listOf("Notes", "Weather"), remembered.map { it.label })
+        assertNull(remembered[0].customMode)
+        assertEquals(SandboxMode.ASK, remembered[1].customMode)
+
+        viewModel.clearClipboardChoice(remembered[0])
+        assertEquals(
+            listOf(mapOf<SandboxItem, SandboxMode?>(SandboxItem.CLIPBOARD to null)),
+            repo.setItemsCalls,
+        )
+
+        repo.setItemsCalls.clear()
+        viewModel.clearAllClipboardChoices()
+        assertEquals(
+            listOf(
+                mapOf<SandboxItem, SandboxMode?>(SandboxItem.CLIPBOARD to null),
+                mapOf<SandboxItem, SandboxMode?>(SandboxItem.CLIPBOARD to SandboxMode.ASK),
+            ),
+            repo.setItemsCalls,
+        )
     }
 }

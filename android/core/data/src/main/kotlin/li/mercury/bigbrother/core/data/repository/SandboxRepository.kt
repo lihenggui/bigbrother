@@ -88,7 +88,12 @@ interface SandboxRepository {
      * Sets the modes, with null meaning the global setting. Returns the app from
      * a fresh read when available.
      */
-    suspend fun setItems(packageName: String, userId: Int, changes: Map<SandboxItem, SandboxMode?>): SandboxedApp?
+    suspend fun setItems(
+        packageName: String,
+        userId: Int,
+        changes: Map<SandboxItem, SandboxMode?>,
+        refresh: Boolean = true,
+    ): SandboxedApp?
 
     suspend fun setGlobal(changes: Map<SandboxItem, SandboxMode>)
 
@@ -158,9 +163,15 @@ internal class RootSandboxRepository @Inject constructor(
         return answer.failedCount
     }
 
-    override suspend fun setItems(packageName: String, userId: Int, changes: Map<SandboxItem, SandboxMode?>): SandboxedApp? {
+    override suspend fun setItems(
+        packageName: String,
+        userId: Int,
+        changes: Map<SandboxItem, SandboxMode?>,
+        refresh: Boolean,
+    ): SandboxedApp? {
         if (changes.isEmpty()) return null
         bbd.setSandboxItems(packageName, userId, changes)
+        if (!refresh) return null
         return refreshAfter("set") {
             withContext(defaultDispatcher) {
                 readLock.withLock {

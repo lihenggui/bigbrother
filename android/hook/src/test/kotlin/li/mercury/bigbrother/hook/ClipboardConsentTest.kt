@@ -123,10 +123,10 @@ class ClipboardConsentTest {
     @Test
     fun givenTimedDenial_whenExpired_thenAskAgainWithoutExtendingTheDenial() {
         val r = shown()
-        gate.answer(r, false, Remember.ONE)
+        gate.answer(r, false, Remember.FIVE)
         assertFalse(gate.await(r))
         assertTrue(gate.release(r))
-        now += 59_999
+        now += 299_999
         assertEquals(false, gate.decision(key)?.allowed)
         now++
         assertNull(gate.decision(key))
@@ -321,9 +321,9 @@ class ClipboardConsentTest {
     @Test
     fun givenTemporaryDenial_whenAnOlderDiskApprovalLoadsAfterExpiry_thenAskAgain() {
         val r = shown()
-        gate.answer(r, false, Remember.ONE)
+        gate.answer(r, false, Remember.FIVE)
         assertTrue(gate.release(r))
-        now += 60_000
+        now += 300_000
         gate.replace(snapshot(policy), mapOf(key to ClipboardChoice(true, 0L)))
         assertNull(gate.decision(key))
         assertTrue(gate.live(shown()))
@@ -352,5 +352,17 @@ class ClipboardConsentTest {
         assertNull(previewText(StringBuilder("styled")))
         assertNull(previewText("x".repeat(513)))
         assertEquals("中文\nhello", previewText("中文\nhello"))
+    }
+
+    @Test
+    fun givenAppLabel_whenSanitized_thenRemoveFormatControlCharsAndFallbackWhenBlank() {
+        assertEquals("Shop App", sanitizeAppLabel("  Shop\n\u202eApp\t ", "com.example.shop"))
+        assertEquals("com.example.shop", sanitizeAppLabel("\u202e\n\t ", "com.example.shop"))
+        assertEquals("com.example.shop", sanitizeAppLabel(null, "com.example.shop"))
+        assertEquals(64, sanitizeAppLabel("a".repeat(100), "com.example.shop").length)
+        // Must not split a UTF-16 surrogate pair at the 64-char boundary.
+        val withEmojiAtBoundary = "a".repeat(63) + "\uD83D\uDE00"
+        val truncated = sanitizeAppLabel(withEmojiAtBoundary, "com.example.shop")
+        assertEquals("a".repeat(63), truncated)
     }
 }

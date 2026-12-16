@@ -24,19 +24,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Undo
 import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -45,7 +41,6 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDefaults
 import androidx.compose.material3.SnackbarHost
@@ -66,8 +61,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -98,6 +93,7 @@ import li.mercury.bigbrother.core.ui.isModeSupported
 import li.mercury.bigbrother.core.ui.rawTextSemantics
 import li.mercury.bigbrother.core.ui.relativeTime
 import li.mercury.bigbrother.core.ui.title
+import li.mercury.bigbrother.core.ui.R as UiR
 
 /**
  * A row that opens something, in a segmented group. [selected] is whether it is what
@@ -211,18 +207,22 @@ internal fun ItemRow(
     nowMillis: Long = LocalWallClock.current.millis(),
     canAsk: Boolean? = null,
     decision: ClipboardDecision? = null,
+    clipboard: ClipboardControls = ClipboardControls(),
     visibleApps: VisibleAppsControls = VisibleAppsControls(),
     contacts: ContactControls = ContactControls(),
 ) {
+    val activeRemembered = rememberActiveClipboardDecisions(clipboard.remembered)
+    val liveDecision = rememberLiveClipboardDecision(decision)
+    val liveClipboard = if (activeRemembered === clipboard.remembered) clipboard else clipboard.copy(remembered = activeRemembered)
     val onModes = item.availableModes(mode, canAsk = canAsk != null).filter { it.isOn }
     val expandable = item.explained || resetTo != null
     val open = expanded && expandable
     val spatial = MaterialTheme.motionScheme.fastSpatialSpec<Dp>()
     val top by animateDpAsState(segmentCornerSize(outer = open || index == 0), spatial, label = "top")
     val bottom by animateDpAsState(segmentCornerSize(outer = open || index == count - 1), spatial, label = "bottom")
-    // The gap around an opened row grows with its choices.
     val gap = animateDpAsState(if (open) 6.dp else 0.dp, MaterialTheme.motionScheme.defaultSpatialSpec(), label = "gap")
     val title = stringResource(item.title)
+    val askUnavailableHint = askHint(systemScope, hookHealth).takeIf { item == SandboxItem.CLIPBOARD && canAsk == false }
     Surface(
         modifier = modifier.verticalGap(gap),
         shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom),
@@ -231,20 +231,10 @@ internal fun ItemRow(
         Column {
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
                 ItemRowHeader(
-                    item = item,
-                    title = title,
-                    mode = mode,
-                    tagged = resetTo != null,
-                    decision = decision,
-                    unmet = unmet,
-                    expanded = expanded.takeIf { expandable },
-                    appOpsChecking = appOpsChecking,
-                    contactHint = contacts.globalHint(mode),
-                    hookHealth = hookHealth,
-                    systemScope = systemScope,
-                    recentAccessAt = recentAccessAt,
-                    nowMillis = nowMillis,
-                    onExpandedChange = onExpandedChange,
+                    item, title, mode, resetTo != null, liveDecision,
+                    savedClipboardCount = activeRemembered.size.takeIf { item == SandboxItem.CLIPBOARD } ?: 0,
+                    unmet, expanded.takeIf { expandable }, appOpsChecking, contacts.globalHint(mode),
+                    hookHealth, systemScope, recentAccessAt, nowMillis, onExpandedChange,
                 )
                 VerticalDivider(Modifier.fillMaxHeight().padding(vertical = 20.dp))
                 val clearsList = item == SandboxItem.INSTALLED_APPS && mode is SandboxMode.Allow && !visibleApps.inherited
@@ -253,20 +243,7 @@ internal fun ItemRow(
                 ItemSwitch(title, mode.isOn) { on -> if (on) onCheckedChange(true) else turnOff() }
             }
             Reveal(open) {
-                ItemChoices(
-                    item = item,
-                    mode = mode,
-                    onModes = onModes,
-                    askHint = if (item == SandboxItem.CLIPBOARD && canAsk == false) {
-                        askHint(systemScope, hookHealth)
-                    } else {
-                        null
-                    },
-                    visibleApps = visibleApps,
-                    contacts = contacts,
-                    resetTo = resetTo,
-                    onChoose = onChoose,
-                )
+                ItemChoices(item, mode, onModes, askUnavailableHint, liveDecision, liveClipboard, visibleApps, contacts, resetTo, onChoose)
             }
         }
     }
@@ -287,6 +264,7 @@ private fun RowScope.ItemRowHeader(
     mode: SandboxMode,
     tagged: Boolean,
     decision: ClipboardDecision?,
+    savedClipboardCount: Int,
     unmet: Set<SandboxPart>,
     expanded: Boolean?,
     appOpsChecking: Boolean,
@@ -323,10 +301,23 @@ private fun RowScope.ItemRowHeader(
             val unsupportedMode = inEffect && !isModeSupported(mode)
             val status = when {
                 unsupportedMode -> stringResource(R.string.jail_mode_selected_photos_unsupported)
+
                 inEffect && mode == SandboxMode.ASK && decision != null -> clipboardStatus(decision)
+
                 contactHint != null && (inEffect || SandboxPart.CONTACTS_HOOK in unmet) && expanded != true -> stringResource(contactHint)
-                inEffect -> modeLabel(item, mode)
+
+                inEffect -> {
+                    val base = modeLabel(item, mode)
+                    if (savedClipboardCount > 0) {
+                        val saved = pluralStringResource(R.plurals.jail_clipboard_saved_count, savedClipboardCount, savedClipboardCount)
+                        listOf(base, saved).joinToString(stringResource(UiR.string.dot_separator))
+                    } else {
+                        base
+                    }
+                }
+
                 checking -> stringResource(li.mercury.bigbrother.core.ui.R.string.jail_checking_app_ops)
+
                 else -> unmetItemReason(item, unmet, hookHealth, systemScope)
             }
             val color = if ((inEffect && !unsupportedMode) || checking) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error

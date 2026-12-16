@@ -158,8 +158,21 @@ impl Sandbox {
             };
             match self.existing_owner(&entry, current, &recorded) {
                 Ok(Some(owner)) => {
+                    let mut entry_changed = false;
                     if entry.package != owner {
                         entry.package = owner;
+                        entry_changed = true;
+                    }
+                    let before_settings = entry.settings.clone();
+                    let global = self.global_read().clone();
+                    if let Err(e) = super::settings::sync_inherited_clipboard_key(
+                        &mut entry, current, &global, false,
+                    ) {
+                        self.log_reconcile_error(uid, &e);
+                    } else if entry.settings != before_settings {
+                        entry_changed = true;
+                    }
+                    if entry_changed {
                         if let Err(e) = writer.put_sandbox(&entry) {
                             self.log_reconcile_error(uid, &e);
                             continue;

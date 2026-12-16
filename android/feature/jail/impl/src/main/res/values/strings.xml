@@ -669,4 +669,11 @@
     <string name="jail_clipboard_timed_deny">Denied temporarily</string>
     <string name="jail_clipboard_always_allow">Always allow</string>
     <string name="jail_clipboard_always_deny">Always deny</string>
+    <string name="jail_clipboard_saved_title">Saved choices</string>
+    <string name="jail_clipboard_clear_all">Clear all</string>
+    <string name="jail_clipboard_clear_choice">Clear saved choice</string>
+    <plurals name="jail_clipboard_saved_count">
+        <item quantity="one">%1$d saved</item>
+        <item quantity="other">%1$d saved</item>
+    </plurals>
 </resources>

@@ -17,9 +17,9 @@
     <string name="clipboard_request">Pano %1$s ile paylaşılsın mı?</string>
     <string name="clipboard_deny">Reddet</string>
     <string name="clipboard_allow">İzin ver</string>
-    <string name="clipboard_once">Yalnızca bu sefer</string>
+    <string name="clipboard_once">1 kez</string>
     <string name="clipboard_minutes">%1$d dk</string>
-    <string name="clipboard_always">Tekrar sorma</string>
-    <string name="clipboard_countdown">%1$d sn sonra reddet</string>
-    <string name="clipboard_notice">Bu uygulamanın düz metin okumalarına uygula</string>
+    <string name="clipboard_hour">1 sa</string>
+    <string name="clipboard_always">Her zaman</string>
+    <string name="clipboard_countdown">Reddet (%1$d sn)</string>
 </resources>

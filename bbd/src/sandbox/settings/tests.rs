@@ -737,3 +737,97 @@ fn selecting_one_app_too_many_preserves_the_existing_settings() {
     );
     assert_eq!(f.writer.sandbox_entry(10100).unwrap().unwrap().settings, "");
 }
+
+#[test]
+fn global_clipboard_ask_mints_rotates_and_clears_per_app_keys_without_marking_custom() {
+    let mut f = Fixture::new("clipboard-global-ask");
+    let mut sandbox = f.sandbox();
+    let identity = identity::Identity::new(&sandbox.snapshot(), &sandbox.global());
+    sandbox.add_effect(Box::new(identity.at(&f.dir)));
+    for (name, user) in [("com.app", 0), ("com.shared.one", 0), ("com.app", 10)] {
+        sandbox
+            .enable(&f.writer, &mut f.packages, name, user, 1000)
+            .unwrap();
+    }
+    let ask_lines = || {
+        std::fs::read_to_string(f.dir.join("list"))
+            .unwrap()
+            .lines()
+            .filter(|line| line.starts_with("ask "))
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
+
+    // Enabling global Ask mints a key only for eligible followers, without setting a custom mode.
+    let global_ask = BTreeMap::from([(Item::Clipboard, Mode::Ask)]);
+    sandbox
+        .set_global(&f.writer, &mut f.packages, &global_ask)
+        .unwrap();
+    let app_entry = f.writer.sandbox_entry(10100).unwrap().unwrap();
+    let own = Settings::parse(&app_entry.settings);
+    assert_eq!(own.get(Item::Clipboard), None);
+    let first_key = own.clipboard_key().unwrap().to_owned();
+    assert_eq!(ask_lines(), [format!("ask 10100 {first_key}")]);
+    assert_eq!(
+        Settings::parse(&f.writer.sandbox_entry(10200).unwrap().unwrap().settings).clipboard_key(),
+        None
+    );
+    assert_eq!(
+        Settings::parse(&f.writer.sandbox_entry(1_010_100).unwrap().unwrap().settings)
+            .clipboard_key(),
+        None
+    );
+
+    // Clearing one inheriting app's choice rotates its key without marking it custom.
+    let reset = BTreeMap::from([(Item::Clipboard, None)]);
+    sandbox
+        .configure(&f.writer, &mut f.packages, "com.app", 0, &reset)
+        .unwrap();
+    let second_key = Settings::parse(&f.writer.sandbox_entry(10100).unwrap().unwrap().settings)
+        .clipboard_key()
+        .unwrap()
+        .to_owned();
+    assert_ne!(second_key, first_key);
+    assert_eq!(
+        Settings::parse(&f.writer.sandbox_entry(10100).unwrap().unwrap().settings)
+            .get(Item::Clipboard),
+        None
+    );
+    assert_eq!(ask_lines(), [format!("ask 10100 {second_key}")]);
+
+    // Re-selecting global Ask rotates the key again.
+    sandbox
+        .set_global(&f.writer, &mut f.packages, &global_ask)
+        .unwrap();
+    let third_key = Settings::parse(&f.writer.sandbox_entry(10100).unwrap().unwrap().settings)
+        .clipboard_key()
+        .unwrap()
+        .to_owned();
+    assert_ne!(third_key, second_key);
+    assert_eq!(ask_lines(), [format!("ask 10100 {third_key}")]);
+
+    // Re-entering Jail while global Ask is active mints a fresh key.
+    sandbox
+        .disable(&f.writer, &mut f.packages, "com.app", 0)
+        .unwrap();
+    sandbox
+        .enable(&f.writer, &mut f.packages, "com.app", 0, 2000)
+        .unwrap();
+    let fourth_key = Settings::parse(&f.writer.sandbox_entry(10100).unwrap().unwrap().settings)
+        .clipboard_key()
+        .unwrap()
+        .to_owned();
+    assert_ne!(fourth_key, third_key);
+    assert_eq!(ask_lines(), [format!("ask 10100 {fourth_key}")]);
+
+    // Switching global back to On clears inherited keys.
+    sandbox
+        .set_global(
+            &f.writer,
+            &mut f.packages,
+            &BTreeMap::from([(Item::Clipboard, Mode::On)]),
+        )
+        .unwrap();
+    assert_eq!(f.writer.sandbox_entry(10100).unwrap().unwrap().settings, "");
+    assert!(ask_lines().is_empty());
+}

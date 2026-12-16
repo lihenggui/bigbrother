@@ -17,9 +17,9 @@
     <string name="clipboard_request">Zwischenablage mit %1$s teilen?</string>
     <string name="clipboard_deny">Ablehnen</string>
     <string name="clipboard_allow">Zulassen</string>
-    <string name="clipboard_once">Nur dieses Mal</string>
+    <string name="clipboard_once">Einmal</string>
     <string name="clipboard_minutes">%1$d Min.</string>
-    <string name="clipboard_always">Nicht mehr fragen</string>
-    <string name="clipboard_countdown">In %1$d s ablehnen</string>
-    <string name="clipboard_notice">Auswahl für Klartextzugriffe dieser App</string>
+    <string name="clipboard_hour">1 Std.</string>
+    <string name="clipboard_always">Immer</string>
+    <string name="clipboard_countdown">Ablehnen (%1$ds)</string>
 </resources>

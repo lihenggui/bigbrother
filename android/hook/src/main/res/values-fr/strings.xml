@@ -17,9 +17,9 @@
     <string name="clipboard_request">Partager le presse-papiers avec %1$s ?</string>
     <string name="clipboard_deny">Refuser</string>
     <string name="clipboard_allow">Autoriser</string>
-    <string name="clipboard_once">Cette fois seulement</string>
+    <string name="clipboard_once">1 fois</string>
     <string name="clipboard_minutes">%1$d min</string>
-    <string name="clipboard_always">Ne plus demander</string>
-    <string name="clipboard_countdown">Refus dans %1$d s</string>
-    <string name="clipboard_notice">Appliquer aux lectures de texte brut de cette application</string>
+    <string name="clipboard_hour">1 h</string>
+    <string name="clipboard_always">Toujours</string>
+    <string name="clipboard_countdown">Refuser (%1$ds)</string>
 </resources>

@@ -519,7 +519,7 @@ impl Settings {
             // As documented above, a later build may have allowed this mode.
             let _ = settings.set(item, Some(mode));
         }
-        if settings.get(Item::Clipboard) == Some(Mode::Ask) {
+        if !matches!(settings.get(Item::Clipboard), Some(mode) if mode != Mode::Ask) {
             settings.1 = text
                 .split(',')
                 .find_map(|part| part.strip_prefix("ask_key="))
@@ -532,11 +532,15 @@ impl Settings {
     /// A choice must not outlive a return to Jail or a fresh selection of Ask,
     /// even when the hook missed the intermediate policy while offline.
     pub(super) fn renew_clipboard_key(&mut self) -> anyhow::Result<()> {
-        if self.get(Item::Clipboard) == Some(Mode::Ask) {
+        if !matches!(self.get(Item::Clipboard), Some(mode) if mode != Mode::Ask) {
             let bytes = super::dirs::random_bytes::<16>()?;
             self.1 = Some(format!("{:032x}", u128::from_ne_bytes(bytes)));
         }
         Ok(())
+    }
+
+    pub(super) fn clear_clipboard_key(&mut self) {
+        self.1 = None;
     }
 
     pub(super) fn clipboard_key(&self) -> Option<&str> {
@@ -590,19 +594,20 @@ impl Settings {
     /// What applies: these settings where they name an item, `global` where
     /// they do not, and the item's own default where neither names it.
     pub fn over(&self, global: &Settings) -> Settings {
-        Self(
-            Item::ALL
-                .into_iter()
-                .map(|item| {
-                    let mode = self
-                        .get(item)
-                        .or(global.get(item))
-                        .unwrap_or(item.default_mode());
-                    (item, mode)
-                })
-                .collect(),
-            self.1.clone(),
-        )
+        let map: BTreeMap<Item, Mode> = Item::ALL
+            .into_iter()
+            .map(|item| {
+                let mode = self
+                    .get(item)
+                    .or(global.get(item))
+                    .unwrap_or(item.default_mode());
+                (item, mode)
+            })
+            .collect();
+        let clipboard_key = (map.get(&Item::Clipboard) == Some(&Mode::Ask))
+            .then(|| self.1.clone())
+            .flatten();
+        Self(map, clipboard_key)
     }
 
     /// The mode of `item` in settings that apply ([`Self::over`]).

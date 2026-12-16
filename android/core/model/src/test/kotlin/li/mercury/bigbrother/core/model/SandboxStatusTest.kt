@@ -92,5 +92,14 @@ class SandboxStatusTest {
         }
     }
 
+    @Test
+    fun givenClipboardAsk_whenClipboardHookMissingOrWorking_thenChecksOnlyClipboardHook() {
+        val status = appOpsNotHeld.copy(hookHealth = mapOf(SandboxPart.CLIPBOARD_HOOK to SandboxHookState.NOT_LOADED))
+        assertEquals(setOf(SandboxPart.CLIPBOARD_HOOK), status.unmet(SandboxItem.CLIPBOARD, SandboxMode.ASK))
+
+        val working = status.copy(hookHealth = mapOf(SandboxPart.CLIPBOARD_HOOK to SandboxHookState.WORKING))
+        assertEquals(emptySet(), working.unmet(SandboxItem.CLIPBOARD, SandboxMode.ASK))
+    }
+
     private fun app(enabled: Boolean, items: Map<SandboxItem, SandboxMode>) = SandboxedApp(10156, "com.example.notes", enabled, created = 0, settings = emptyMap(), items = items)
 }

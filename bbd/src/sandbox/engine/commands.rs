@@ -82,7 +82,7 @@ impl Sandbox {
                 .disable_matching(writer, packages, &package, user, uid, install_id.as_deref())
                 .map(control::success),
             Request::SandboxDisableAll => Ok(control::success(self.disable_all(writer))),
-            Request::SandboxList => self.list(writer).map(control::success),
+            Request::SandboxList => self.list(writer, packages).map(control::success),
             Request::SandboxStatus => Ok(control::success(self.status())),
             Request::SandboxSet {
                 package,

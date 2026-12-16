@@ -31,6 +31,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Undo
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
@@ -43,16 +44,23 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.unit.dp
+import li.mercury.bigbrother.core.designsystem.component.ShapedIcon
+import li.mercury.bigbrother.core.designsystem.icon.CageIcons
+import li.mercury.bigbrother.core.model.AppSummary
+import li.mercury.bigbrother.core.model.ClipboardDecision
 import li.mercury.bigbrother.core.model.SandboxItem
 import li.mercury.bigbrother.core.model.SandboxMode
 import li.mercury.bigbrother.core.ui.ExpandChevron
 import li.mercury.bigbrother.core.ui.FadeThrough
+import li.mercury.bigbrother.core.ui.OpenChevron
 import li.mercury.bigbrother.core.ui.Pop
 import li.mercury.bigbrother.core.ui.SectionHeader
+import li.mercury.bigbrother.core.ui.categoriesSummary
+import li.mercury.bigbrother.core.ui.dataCategories
+import li.mercury.bigbrother.core.ui.label
 import li.mercury.bigbrother.core.ui.title
+import li.mercury.bigbrother.core.ui.R as UiR
 
 /**
  * Keep the isolation heading on one line. When space is tight, the reset
@@ -103,6 +111,8 @@ internal fun ItemChoices(
     mode: SandboxMode,
     onModes: List<SandboxMode>,
     askHint: Int?,
+    decision: ClipboardDecision?,
+    clipboard: ClipboardControls,
     visibleApps: VisibleAppsControls,
     contacts: ContactControls,
     resetTo: SandboxMode?,
@@ -137,6 +147,9 @@ internal fun ItemChoices(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(vertical = 4.dp),
             )
+        }
+        if (item == SandboxItem.CLIPBOARD) {
+            ClipboardSavedChoices(controls = clipboard, singleDecision = decision)
         }
         if (resetTo != null) {
             val target = if (item == SandboxItem.INSTALLED_APPS) globalVisibilitySummary(resetTo, visibleApps) else null
@@ -175,4 +188,35 @@ internal fun ModeChoice(title: String, detail: String, selected: Boolean, onClic
             Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
+}
+
+/** The way to what the app accessed, with the kinds of data it accessed in the range that opens. */
+@Composable
+internal fun RecordsRow(records: AppSummary?, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    LinkRow(
+        // The window is named: App detail may have been showing another.
+        title = listOf(stringResource(R.string.jail_records), stringResource(RECORDS_RANGE.label)).joinToString(stringResource(UiR.string.dot_separator)),
+        supporting = records?.dataCategories()?.let { categoriesSummary(it).firstOrNull() },
+        onClick = onClick,
+        index = 0,
+        count = 1,
+        leading = { ShapedIcon(Icons.Outlined.History) },
+        modifier = modifier,
+        trailing = { OpenChevron() },
+    )
+}
+
+/** Takes the app out of the sandbox; its isolated storage keeps what it saved. */
+@Composable
+internal fun ReleaseRow(onClick: () -> Unit, enabled: Boolean, modifier: Modifier = Modifier) {
+    LinkRow(
+        title = stringResource(R.string.jail_release),
+        supporting = stringResource(R.string.jail_release_all_summary),
+        onClick = onClick,
+        index = 0,
+        count = 1,
+        leading = { ShapedIcon(CageIcons.Open) },
+        modifier = modifier,
+        enabled = enabled,
+    )
 }

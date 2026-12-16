@@ -18,10 +18,7 @@ package li.mercury.bigbrother.hook
 
 internal enum class Remember(val minutes: Int) {
     ONCE(0),
-    ONE(1),
     FIVE(5),
-    TEN(10),
-    THIRTY(30),
     HOUR(60),
     ALWAYS(-1),
     ;
@@ -54,3 +51,32 @@ internal fun previewText(value: CharSequence?): String? {
     // Reject invisible directional overrides and control sequences rather than render misleading text.
     return value.takeUnless { it.any { c -> c.category == CharCategory.FORMAT || (c.isISOControl() && c !in "\n\r\t") } }
 }
+
+/** Strips bidi overrides, control characters and newlines from an app label shown in the prompt. */
+internal fun sanitizeAppLabel(label: CharSequence?, fallback: String): String {
+    val raw = label?.toString().orEmpty()
+    val cleaned = buildString(minOf(raw.length, MAX_LABEL_LENGTH)) {
+        var lastWasSpace = false
+        var i = 0
+        while (i < raw.length && length < MAX_LABEL_LENGTH) {
+            val codePoint = Character.codePointAt(raw, i)
+            val charCount = Character.charCount(codePoint)
+            i += charCount
+            if (Character.getType(codePoint) == Character.FORMAT.toInt()) continue
+            val isSpace = Character.isISOControl(codePoint) || Character.isWhitespace(codePoint)
+            if (isSpace) {
+                if (!lastWasSpace && isNotEmpty()) {
+                    append(' ')
+                    lastWasSpace = true
+                }
+            } else {
+                if (length + charCount > MAX_LABEL_LENGTH) break
+                appendCodePoint(codePoint)
+                lastWasSpace = false
+            }
+        }
+    }.trim()
+    return cleaned.ifEmpty { fallback }
+}
+
+private const val MAX_LABEL_LENGTH = 64

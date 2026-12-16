@@ -940,6 +940,29 @@ class JailAppViewModelTest {
         appScope.cancel()
     }
 
+    @Test
+    fun givenRememberedClipboardChoice_whenCleared_thenPreservesInheritanceMode() = runTest {
+        sandboxRepository.setGlobal(mapOf(SandboxItem.CLIPBOARD to SandboxMode.ASK))
+        val viewModel = viewModel()
+
+        viewModel.clearClipboardChoice()
+        assertEquals(
+            listOf(mapOf<SandboxItem, SandboxMode?>(SandboxItem.CLIPBOARD to null)),
+            sandboxRepository.setItemsCalls,
+        )
+
+        sandboxRepository.setItemsCalls.clear()
+        sandboxRepository.setGlobal(mapOf(SandboxItem.CLIPBOARD to SandboxMode.ON))
+        viewModel.choose(SandboxItem.CLIPBOARD, SandboxMode.ASK)
+        sandboxRepository.setItemsCalls.clear()
+
+        viewModel.clearClipboardChoice()
+        assertEquals(
+            listOf(mapOf<SandboxItem, SandboxMode?>(SandboxItem.CLIPBOARD to SandboxMode.ASK)),
+            sandboxRepository.setItemsCalls,
+        )
+    }
+
     private companion object {
         const val UID = 10156
         const val PACKAGE = "com.example.notes"

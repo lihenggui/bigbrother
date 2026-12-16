@@ -479,4 +479,11 @@
     <string name="jail_clipboard_timed_deny">Geçici olarak reddedildi</string>
     <string name="jail_clipboard_always_allow">Her zaman izin ver</string>
     <string name="jail_clipboard_always_deny">Her zaman reddet</string>
+    <string name="jail_clipboard_saved_title">Kayıtlı seçimler</string>
+    <string name="jail_clipboard_clear_all">Tümünü temizle</string>
+    <string name="jail_clipboard_clear_choice">Kayıtlı seçimi temizle</string>
+    <plurals name="jail_clipboard_saved_count">
+        <item quantity="one">%1$d kayıtlı</item>
+        <item quantity="other">%1$d kayıtlı</item>
+    </plurals>
 </resources>

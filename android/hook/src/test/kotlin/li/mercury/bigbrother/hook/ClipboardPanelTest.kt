@@ -16,11 +16,13 @@
 
 package li.mercury.bigbrother.hook
 
+import android.content.res.Configuration
 import android.view.ContextThemeWrapper
+import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
-import android.widget.RadioButton
+import android.widget.FrameLayout
 import android.widget.TextView
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -28,45 +30,63 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [37], qualifiers = "en")
 class ClipboardPanelTest {
-    private val copy = ClipboardLabels("com.example.reader", "Plain text", "Allow", "Deny") { it.name }
-    private val context = ContextThemeWrapper(RuntimeEnvironment.getApplication(), android.R.style.Theme_Material_Light_Dialog_Alert)
+    private val copy = ClipboardLabels(
+        appName = "Reader",
+        title = "Share clipboard with Reader?",
+        allow = "Allow",
+        deny = "Deny",
+        duration = { it.name },
+    )
+    private val context = ContextThemeWrapper(
+        RuntimeEnvironment.getApplication(),
+        android.R.style.Theme_DeviceDefault_Light_Dialog_NoActionBar,
+    )
 
     @Test
-    fun givenShortText_whenPanelOpens_thenShowTheExactTextBeforeAnyInteractionAndDefaultToOnce() {
+    fun givenShortText_whenPanelOpens_thenAnchorAtBottomAndDefaultToOnce() {
         val preview = "First line\n第二行 100%\twith spaces"
         val answers = mutableListOf<Pair<Boolean, Remember>>()
-        val view = ClipboardPanel(context, copy, preview, true) { allowed, choice ->
+        val panel = ClipboardPanel(context, copy, preview, canRemember = true) { allowed, choice ->
             answers.add(allowed to choice)
-        }.view
+        }
+        val view = panel.view
+        val cardParams = view.getChildAt(0).layoutParams as FrameLayout.LayoutParams
+        assertEquals(Gravity.BOTTOM, cardParams.gravity and Gravity.VERTICAL_GRAVITY_MASK)
+
         val labels = view.labels()
         assertEquals(View.VISIBLE, labels.single { it.text.toString() == preview }.visibility)
-        val options = labels.filterIsInstance<RadioButton>()
+        val options = durationViews(labels)
         assertEquals(Remember.entries.size, options.size)
-        assertEquals(copy.duration(Remember.ONCE), options.single { it.isChecked }.text)
+        assertEquals(copy.duration(Remember.ONCE), options.single { it.isSelected }.text)
         assertTrue(answers.isEmpty())
+
         labels.single { it.text == copy.allow }.performClick()
         assertEquals(listOf(true to Remember.ONCE), answers)
     }
 
     @Test
-    fun givenAnyDuration_whenSelected_thenOnlyTheFinalButtonAnswers() {
+    fun givenAnyDuration_whenSelected_thenOnlyFinalButtonAnswersWithCountdown() {
         for (duration in Remember.entries) {
             val answers = mutableListOf<Pair<Boolean, Remember>>()
-            val view = ClipboardPanel(context, copy, "demo", true) { allowed, choice ->
+            val panel = ClipboardPanel(context, copy, "demo", canRemember = true) { allowed, choice ->
                 answers.add(allowed to choice)
-            }.view
-            val labels = view.labels()
-            val options = labels.filterIsInstance<RadioButton>()
+            }
+            val labels = panel.view.labels()
+            val options = durationViews(labels)
             val answer = options.single { it.text == copy.duration(duration) }
             answer.performClick()
             assertTrue(answers.isEmpty())
-            assertEquals(answer, options.single { it.isChecked })
-            labels.single { it.text == copy.deny }.performClick()
+            assertEquals(answer, options.single { it.isSelected })
+
+            panel.setCountdown("Deny (9s)")
+            labels.single { it.text == "Deny (9s)" }.performClick()
             assertEquals(listOf(false to duration), answers)
         }
     }
@@ -74,7 +94,7 @@ class ClipboardPanelTest {
     @Test
     fun givenRememberSelected_whenSystemTakesAnEdgeGesture_thenDismissWithoutRemembering() {
         val answers = mutableListOf<Pair<Boolean, Remember>>()
-        val panel = ClipboardPanel(context, copy, "demo", true) { allowed, choice ->
+        val panel = ClipboardPanel(context, copy, "demo", canRemember = true) { allowed, choice ->
             answers.add(allowed to choice)
         }.view
         panel.measure(View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1440, View.MeasureSpec.EXACTLY))
@@ -86,6 +106,25 @@ class ClipboardPanelTest {
             event.recycle()
         }
         assertEquals(listOf(false to Remember.ONCE), answers)
+    }
+
+    @Test
+    fun givenDarkConfiguration_whenResolvingPalette_thenUseDarkTokensDistinctFromLight() {
+        val light = ClipboardPalette.resolve(context)
+        val darkConfig = Configuration(context.resources.configuration).apply {
+            uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or Configuration.UI_MODE_NIGHT_YES
+        }
+        val darkContext = context.createConfigurationContext(darkConfig)
+        val dark = ClipboardPalette.resolve(darkContext)
+        assertFalse(light.isDark)
+        assertTrue(dark.isDark)
+        assertNotEquals(light.surface, dark.surface)
+        assertNotEquals(light.onSurface, dark.onSurface)
+    }
+
+    private fun durationViews(labels: List<TextView>): List<TextView> {
+        val expected = Remember.entries.mapTo(mutableSetOf()) { copy.duration(it) }
+        return labels.filter { it.text.toString() in expected }
     }
 
     private fun View.labels(): List<TextView> = when (this) {

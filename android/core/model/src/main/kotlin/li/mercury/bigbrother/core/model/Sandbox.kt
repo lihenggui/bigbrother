@@ -392,7 +392,10 @@ data class SandboxedApp(
     fun modeOf(item: SandboxItem): SandboxMode = items[item] ?: item.default
 
     /** In the sandbox with an item on that takes app ops. */
-    val needsAppOps: Boolean get() = enabled && SandboxItem.entries.any { SandboxPart.APP_OPS in it.parts && modeOf(it).isOn }
+    val needsAppOps: Boolean
+        get() = enabled && SandboxItem.entries.any {
+            SandboxPart.APP_OPS in it.parts && modeOf(it).isOn && !(it == SandboxItem.CLIPBOARD && modeOf(it) == SandboxMode.ASK)
+        }
 }
 
 /** Which parts of the sandbox work on this device. */
@@ -444,6 +447,11 @@ data class SandboxStatus(
         val missing = item.parts.filterTo(mutableSetOf(), ::lacks)
         if (item == SandboxItem.INSTALLED_APPS && mode is SandboxMode.Allow && appListHook && lacks(SandboxPart.VISIBLE_APPS_HOOK)) {
             missing.add(SandboxPart.VISIBLE_APPS_HOOK)
+        }
+        if (item == SandboxItem.CLIPBOARD && mode == SandboxMode.ASK) {
+            // Ask intercepts reads in the hook instead of holding the clipboard app op.
+            missing.remove(SandboxPart.APP_OPS)
+            if (lacks(SandboxPart.CLIPBOARD_HOOK)) missing.add(SandboxPart.CLIPBOARD_HOOK)
         }
         return missing
     }

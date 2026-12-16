@@ -22,14 +22,17 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.Drawable
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.SystemClock
 import android.view.Window
 import android.view.WindowManager
-import android.widget.TextView
 import li.mercury.bigbrother.hook.ClipboardConsent.Request
 
 /** Own the window exclusively on a separate looper. A blocked reader may be its app's UI thread. */
@@ -42,6 +45,7 @@ internal class ClipboardPrompt(private val gate: ClipboardConsent, private val m
     private var consecutiveErrors = 0
     private var owner: Request? = null
     private var dialog: Dialog? = null
+    private var activePanel: ClipboardPanel? = null
     private var unregister: (() -> Unit)? = null
 
     @SuppressLint("NewApi")
@@ -92,12 +96,50 @@ internal class ClipboardPrompt(private val gate: ClipboardConsent, private val m
         }
     }
 
+    private data class AppIdentity(val label: String, val icon: Drawable?)
+
+    private fun resolveAppIdentity(ui: Context, packageName: String): AppIdentity {
+        val pm = ui.packageManager
+        val appInfo = runCatching { pm.getApplicationInfo(packageName, 0) }.getOrNull()
+        val label = appInfo?.let { info ->
+            runCatching { pm.getApplicationLabel(info) }.getOrNull()
+        }
+        val icon = appInfo?.let { info ->
+            rasterizeIcon(ui, info)
+        }
+        return AppIdentity(sanitizeAppLabel(label, packageName), icon)
+    }
+
+    /** Rasterizes an untrusted APK icon to a bounded bitmap so draw-time failures stay inside runCatching. */
+    private fun rasterizeIcon(ui: Context, info: android.content.pm.ApplicationInfo): Drawable? = runCatching {
+        val raw = ui.packageManager.getApplicationIcon(info)
+        val size = (ICON_RASTER_DP * ui.resources.displayMetrics.density + 0.5f).toInt().coerceIn(32, 192)
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        raw.setBounds(0, 0, size, size)
+        raw.draw(canvas)
+        BitmapDrawable(ui.resources, bitmap)
+    }.getOrNull()
+
     @SuppressLint("NewApi", "MissingPermission")
     private fun show(r: Request, ui: Context, recipient: String, preview: String, foreground: () -> Boolean) {
         val strings = ui.createPackageContext(module, 0)
-        val question = Dialog(ui, android.R.style.Theme_Material_Light_Dialog_Alert)
+        val dark = ClipboardPalette.isDarkTheme(ui)
+        val theme = if (dark) {
+            android.R.style.Theme_DeviceDefault_Dialog_NoActionBar
+        } else {
+            android.R.style.Theme_DeviceDefault_Light_Dialog_NoActionBar
+        }
+        val question = Dialog(ui, theme)
         question.requestWindowFeature(Window.FEATURE_NO_TITLE)
-        val panel = ClipboardPanel(question.context, ClipboardLabels(strings, recipient), preview, r.policy.key != null) { allow, duration ->
+        val identity = resolveAppIdentity(ui, recipient)
+        val panel = ClipboardPanel(
+            context = question.context,
+            labels = ClipboardLabels(strings, identity.label),
+            preview = preview,
+            canRemember = r.policy.key != null,
+            appIcon = identity.icon,
+        ) { allow, duration ->
             protect(r) {
                 if (owner === r && gate.live(r) && foreground()) {
                     gate.answer(r, allow, duration)
@@ -112,6 +154,7 @@ internal class ClipboardPrompt(private val gate: ClipboardConsent, private val m
         owner?.let(::close)
         owner = r
         dialog = question
+        activePanel = panel
         question.setOnCancelListener { gate.cancel(r) }
         question.setOnDismissListener {
             if (owner === r) {
@@ -120,26 +163,41 @@ internal class ClipboardPrompt(private val gate: ClipboardConsent, private val m
             }
         }
         question.setCanceledOnTouchOutside(false)
-        checkNotNull(question.window).apply {
-            setType(WindowManager.LayoutParams.TYPE_SYSTEM_DIALOG)
-            // An app waiting on its main thread cannot acknowledge a focus-loss event.
-            // Cover the display so touches still never fall through to the waiting reader.
-            addFlags(WindowManager.LayoutParams.FLAG_SECURE or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
-            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-            setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT)
-            setDimAmount(0.48f)
-            setHideOverlayWindows(true)
-            setTitle("BigBrother clipboard")
-        }
+        configureWindow(checkNotNull(question.window), dark)
         listen(r, ui)
         if (!gate.live(r)) return close(r)
         question.show()
         if (!gate.shown(r)) return close(r)
+        panel.animateIn()
         consecutiveErrors = 0
-        countdown(r, strings, panel.timer, foreground)
+        countdown(r, strings, panel, foreground)
     }
 
-    private fun countdown(r: Request, strings: Context, timer: TextView, foreground: () -> Boolean) {
+    @SuppressLint("NewApi", "MissingPermission")
+    private fun configureWindow(window: Window, dark: Boolean) {
+        window.apply {
+            setType(WindowManager.LayoutParams.TYPE_SYSTEM_DIALOG)
+            // An app waiting on its main thread cannot acknowledge a focus-loss event.
+            // Cover the display so touches still never fall through to the waiting reader.
+            addFlags(
+                WindowManager.LayoutParams.FLAG_SECURE or
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_DIM_BEHIND,
+            )
+            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT)
+            setDimAmount(if (dark) DARK_SCRIM_DIM else LIGHT_SCRIM_DIM)
+            setHideOverlayWindows(true)
+            setTitle("BigBrother clipboard")
+            @Suppress("DEPRECATION")
+            setDecorFitsSystemWindows(false)
+            attributes = attributes.apply {
+                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
+    }
+
+    private fun countdown(r: Request, strings: Context, panel: ClipboardPanel, foreground: () -> Boolean) {
         if (owner !== r) return
         val remaining = gate.remaining(r)
         if (remaining <= 0L || !gate.live(r) || !foreground()) {
@@ -147,8 +205,8 @@ internal class ClipboardPrompt(private val gate: ClipboardConsent, private val m
             return close(r)
         }
         val label = strings.getString(R.string.clipboard_countdown, (remaining + 999L) / 1000L)
-        if (timer.text != label) timer.text = label
-        handler.postDelayed({ protect(r) { countdown(r, strings, timer, foreground) } }, r, minOf(250L, remaining))
+        panel.setCountdown(label)
+        handler.postDelayed({ protect(r) { countdown(r, strings, panel, foreground) } }, r, minOf(250L, remaining))
     }
 
     private fun close(r: Request) {
@@ -156,11 +214,20 @@ internal class ClipboardPrompt(private val gate: ClipboardConsent, private val m
         owner = null
         val stop = unregister
         unregister = null
+        val panel = activePanel
+        activePanel = null
         val previous = dialog
         dialog = null
+        runCatching { panel?.cancelAnimations() }
         runCatching { handler.removeCallbacksAndMessages(r) }.onFailure { failed() }
         // The system may have already removed the receiver or detached the window.
         runCatching { stop?.invoke() }.onFailure { gate.cancel(r) }
         runCatching { previous?.dismiss() }.onFailure { gate.cancel(r) }
+    }
+
+    private companion object {
+        const val LIGHT_SCRIM_DIM = 0.26f
+        const val DARK_SCRIM_DIM = 0.40f
+        const val ICON_RASTER_DP = 36
     }
 }

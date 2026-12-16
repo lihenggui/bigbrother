@@ -444,4 +444,10 @@
     <string name="jail_clipboard_timed_deny">Ditolak sementara</string>
     <string name="jail_clipboard_always_allow">Selalu izinkan</string>
     <string name="jail_clipboard_always_deny">Selalu tolak</string>
+    <string name="jail_clipboard_saved_title">Pilihan tersimpan</string>
+    <string name="jail_clipboard_clear_all">Hapus semua</string>
+    <string name="jail_clipboard_clear_choice">Hapus pilihan tersimpan</string>
+    <plurals name="jail_clipboard_saved_count">
+        <item quantity="other">%1$d tersimpan</item>
+    </plurals>
 </resources>

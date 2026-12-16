@@ -40,7 +40,11 @@ impl Sandbox {
     }
 
     /// Every entry, enabled or not.
-    pub(super) fn list(&self, writer: &SandboxStore) -> anyhow::Result<Listed> {
+    pub(super) fn list(
+        &self,
+        writer: &SandboxStore,
+        packages: &crate::packages::Packages,
+    ) -> anyhow::Result<Listed> {
         let global = self.global_read();
         let status = self.status();
         let (rules, recording) = (writer.net_rule_counts()?, writer.net_recording()?);
@@ -50,7 +54,7 @@ impl Sandbox {
             .into_iter()
             .map(|entry| {
                 let held = status.held_ops.get(&entry.uid);
-                let in_place = in_place(&status, entry.uid);
+                let in_place = in_place(&status, entry.uid, packages);
                 let settings = Settings::parse(&entry.settings);
                 let items = settings.over(&global);
                 let unmet = if entry.enabled {
@@ -62,7 +66,10 @@ impl Sandbox {
                     BTreeMap::new()
                 };
                 ListedApp {
-                    clipboard_choice: status.clipboard_choices.get(&entry.uid).copied(),
+                    clipboard_choice: (entry.enabled
+                        && items.mode(Item::Clipboard) == crate::sandbox_item::Mode::Ask)
+                        .then(|| status.clipboard_choices.get(&entry.uid).copied())
+                        .flatten(),
                     unmet,
                     appops_checking: entry.enabled && status.checking_appops.contains(&entry.uid),
                     items,
@@ -98,14 +105,18 @@ impl Sandbox {
     }
 }
 
-fn in_place(status: &Status, uid: u32) -> InPlace {
+fn in_place(status: &Status, uid: u32, packages: &crate::packages::Packages) -> InPlace {
+    let eligible_clipboard = super::super::contacts::eligible(
+        uid,
+        packages.packages_of(crate::packages::app_id_of(uid)),
+    );
     InPlace {
         mounts: status.gate && status.gated_uids.contains(&uid),
         android_id_hook: status.hook.android_id,
         app_list_hook: status.hook.app_list,
         visible_apps_hook: status.hook.health.visible_apps_hook == HookState::Working,
         contacts_hook: status.contacts_uids.contains(&uid),
-        clipboard_hook: crate::packages::user_of(uid) == 0
+        clipboard_hook: eligible_clipboard
             && status.hook.health.clipboard_hook == HookState::Working,
         uri_grants_hook: status.hook.uri_grants,
         ad_id_hook: status.hook.ad_id,

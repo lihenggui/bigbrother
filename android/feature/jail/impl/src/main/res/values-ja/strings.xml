@@ -444,4 +444,10 @@
     <string name="jail_clipboard_timed_deny">一時的に拒否</string>
     <string name="jail_clipboard_always_allow">常に許可</string>
     <string name="jail_clipboard_always_deny">常に拒否</string>
+    <string name="jail_clipboard_saved_title">保存済みの選択</string>
+    <string name="jail_clipboard_clear_all">すべてクリア</string>
+    <string name="jail_clipboard_clear_choice">保存済みの選択をクリア</string>
+    <plurals name="jail_clipboard_saved_count">
+        <item quantity="other">%1$d 件保存済み</item>
+    </plurals>
 </resources>

@@ -17,9 +17,9 @@
     <string name="clipboard_request">Открыть %1$s доступ к буферу обмена?</string>
     <string name="clipboard_deny">Запретить</string>
     <string name="clipboard_allow">Разрешить</string>
-    <string name="clipboard_once">Только сейчас</string>
+    <string name="clipboard_once">1 раз</string>
     <string name="clipboard_minutes">%1$d мин</string>
-    <string name="clipboard_always">Больше не спрашивать</string>
-    <string name="clipboard_countdown">Отказ через %1$d с</string>
-    <string name="clipboard_notice">Для чтения обычного текста этим приложением</string>
+    <string name="clipboard_hour">1 ч</string>
+    <string name="clipboard_always">Всегда</string>
+    <string name="clipboard_countdown">Запретить (%1$dс)</string>
 </resources>

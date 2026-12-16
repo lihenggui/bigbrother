@@ -17,30 +17,19 @@
 package li.mercury.bigbrother.feature.jail.impl
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.History
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -53,44 +42,32 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import li.mercury.bigbrother.core.designsystem.component.BigBrotherLoadingIndicator
-import li.mercury.bigbrother.core.designsystem.component.ShapedIcon
-import li.mercury.bigbrother.core.designsystem.icon.CageIcons
-import li.mercury.bigbrother.core.model.AppSummary
 import li.mercury.bigbrother.core.model.SandboxItem
 import li.mercury.bigbrother.core.model.SandboxMode
 import li.mercury.bigbrother.core.model.SandboxedApp
 import li.mercury.bigbrother.core.ui.AppPageTopBar
 import li.mercury.bigbrother.core.ui.ContentKind
-import li.mercury.bigbrother.core.ui.ExpandChevron
 import li.mercury.bigbrother.core.ui.FadeThrough
 import li.mercury.bigbrother.core.ui.ITEM_ORDER
 import li.mercury.bigbrother.core.ui.LoadFailureMessage
 import li.mercury.bigbrother.core.ui.LocalShowsDetailBesideList
 import li.mercury.bigbrother.core.ui.LocalWallClock
 import li.mercury.bigbrother.core.ui.Note
-import li.mercury.bigbrother.core.ui.OpenChevron
-import li.mercury.bigbrother.core.ui.Pop
-import li.mercury.bigbrother.core.ui.SectionHeader
 import li.mercury.bigbrother.core.ui.animatedRow
 import li.mercury.bigbrother.core.ui.appLabelArgument
 import li.mercury.bigbrother.core.ui.appLabelStyle
 import li.mercury.bigbrother.core.ui.appNameWithUser
-import li.mercury.bigbrother.core.ui.categoriesSummary
-import li.mercury.bigbrother.core.ui.dataCategories
-import li.mercury.bigbrother.core.ui.label
 import li.mercury.bigbrother.feature.jail.impl.network.NetworkSectionActions
 import li.mercury.bigbrother.feature.jail.impl.network.networkSection
 import li.mercury.bigbrother.feature.jail.impl.storage.AppStorageSummaryState
 import li.mercury.bigbrother.feature.jail.impl.storage.JailAppReleaseDialog
 import li.mercury.bigbrother.feature.jail.impl.storage.storageSection
-import li.mercury.bigbrother.core.ui.R as UiR
 
 /** What the sandbox keeps from one app in the jail, item by item. */
 @Composable
@@ -123,6 +100,7 @@ fun JailAppScreen(
         onDismissReleasePrompt = viewModel::dismissReleasePrompt,
         onSetOn = viewModel::setOn,
         onChoose = viewModel::choose,
+        onClearClipboardChoice = viewModel::clearClipboardChoice,
         visibleApps = visibleAppsControls(
             caller = appLabelArgument(state.name, state.packageName),
             callerUid = state.app?.uid,
@@ -170,6 +148,7 @@ internal fun JailAppScreen(
     onExportAndRelease: () -> Unit = onRelease,
     onDismissReleasePrompt: () -> Unit = {},
     onOpenStorage: (uid: Int, packageName: String, installId: String?) -> Unit = { _, _, _ -> },
+    onClearClipboardChoice: () -> Unit = {},
     initiallyExpanded: SandboxItem? = null,
 ) {
     val snackbar = remember { SnackbarHostState() }
@@ -206,6 +185,7 @@ internal fun JailAppScreen(
             onReset = onReset,
             onSetOn = onSetOn,
             onChoose = onChoose,
+            onClearClipboardChoice = onClearClipboardChoice,
             visibleApps = visibleApps,
             contacts = contacts,
             onSetRecording = onSetRecording,
@@ -232,6 +212,7 @@ private fun JailAppBody(
     onReset: () -> Unit,
     onSetOn: (SandboxItem, Boolean) -> Unit,
     onChoose: (SandboxItem, SandboxMode?) -> Unit,
+    onClearClipboardChoice: () -> Unit,
     visibleApps: VisibleAppsControls,
     contacts: ContactControls,
     onSetRecording: (Boolean) -> Unit,
@@ -265,6 +246,7 @@ private fun JailAppBody(
                     onReset = onReset,
                     onSetOn = onSetOn,
                     onChoose = onChoose,
+                    onClearClipboardChoice = onClearClipboardChoice,
                     visibleApps = visibleApps,
                     contacts = contacts,
                     onSetRecording = onSetRecording,
@@ -312,6 +294,7 @@ private fun JailAppItems(
     onReset: () -> Unit,
     onSetOn: (SandboxItem, Boolean) -> Unit,
     onChoose: (SandboxItem, SandboxMode?) -> Unit,
+    onClearClipboardChoice: () -> Unit,
     visibleApps: VisibleAppsControls,
     contacts: ContactControls,
     onSetRecording: (Boolean) -> Unit,
@@ -333,7 +316,7 @@ private fun JailAppItems(
         item(key = "records", contentType = "link") {
             RecordsRow(state.records, { onOpenRecords(app.uid, app.packageName) }, Modifier.animatedRow(this, MaterialTheme.motionScheme).padding(top = 8.dp))
         }
-        jailAppItemSection(state, app, activeRecent, expanded, showAll, onExpand, onToggleShowAll, onSetOn, onChoose, visibleApps, contacts, onReset)
+        jailAppItemSection(state, app, activeRecent, expanded, showAll, onExpand, onToggleShowAll, onSetOn, onChoose, onClearClipboardChoice, visibleApps, contacts, onReset)
         val storageInstallId = (state.storage as? AppStorageSummaryState.Ready)?.installId?.takeIf { it.isNotBlank() }
         storageSection(
             app = app,
@@ -394,6 +377,7 @@ private fun LazyListScope.jailAppItemSection(
     onToggleShowAll: () -> Unit,
     onSetOn: (SandboxItem, Boolean) -> Unit,
     onChoose: (SandboxItem, SandboxMode?) -> Unit,
+    onClearClipboardChoice: () -> Unit,
     visibleApps: VisibleAppsControls,
     contacts: ContactControls,
     onReset: () -> Unit,
@@ -417,12 +401,12 @@ private fun LazyListScope.jailAppItemSection(
         ItemsHeader(state.hasCustomItems, reset, Modifier.animatedRow(this, MaterialTheme.motionScheme))
     }
     item(key = "summary", contentType = "note") { Note(stringResource(R.string.jail_items_summary), Modifier.animatedRow(this, MaterialTheme.motionScheme)) }
-    jailItemRows(concerned, state, app, activeRecent, expanded, onExpand, onSetOn, onChoose, visibleApps, contacts)
+    jailItemRows(concerned, state, app, activeRecent, expanded, onExpand, onSetOn, onChoose, onClearClipboardChoice, visibleApps, contacts)
     if (others.isNotEmpty()) {
         item(key = "more", contentType = "show-all") {
             ShowAllToggle(showAll, others.size, onToggleShowAll, Modifier.animatedRow(this, MaterialTheme.motionScheme))
         }
-        if (showAll) jailItemRows(others, state, app, activeRecent, expanded, onExpand, onSetOn, onChoose, visibleApps, contacts)
+        if (showAll) jailItemRows(others, state, app, activeRecent, expanded, onExpand, onSetOn, onChoose, onClearClipboardChoice, visibleApps, contacts)
     }
     // Under the items it is about: blocking the network does not restart the app.
     item(key = "restart", contentType = "note") { Note(stringResource(R.string.jail_restart_note), Modifier.animatedRow(this, MaterialTheme.motionScheme).padding(top = 8.dp)) }
@@ -437,6 +421,7 @@ private fun LazyListScope.jailItemRows(
     onExpand: (SandboxItem?) -> Unit,
     onSetOn: (SandboxItem, Boolean) -> Unit,
     onChoose: (SandboxItem, SandboxMode?) -> Unit,
+    onClearClipboardChoice: () -> Unit,
     visibleApps: VisibleAppsControls,
     contacts: ContactControls,
 ) {
@@ -445,6 +430,7 @@ private fun LazyListScope.jailItemRows(
             ItemRow(
                 item = item,
                 mode = app.modeOf(item),
+                clipboard = ClipboardControls(onClearSingle = onClearClipboardChoice.takeIf { item == SandboxItem.CLIPBOARD }),
                 visibleApps = visibleApps,
                 contacts = contacts,
                 decision = app.clipboardDecision.takeIf { item == SandboxItem.CLIPBOARD },
@@ -466,35 +452,4 @@ private fun LazyListScope.jailItemRows(
             )
         }
     }
-}
-
-/** The way to what the app accessed, with the kinds of data it accessed in the range that opens. */
-@Composable
-private fun RecordsRow(records: AppSummary?, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    LinkRow(
-        // The window is named: App detail may have been showing another.
-        title = listOf(stringResource(R.string.jail_records), stringResource(RECORDS_RANGE.label)).joinToString(stringResource(UiR.string.dot_separator)),
-        supporting = records?.dataCategories()?.let { categoriesSummary(it).firstOrNull() },
-        onClick = onClick,
-        index = 0,
-        count = 1,
-        leading = { ShapedIcon(Icons.Outlined.History) },
-        modifier = modifier,
-        trailing = { OpenChevron() },
-    )
-}
-
-/** Takes the app out of the sandbox; its isolated storage keeps what it saved. */
-@Composable
-private fun ReleaseRow(onClick: () -> Unit, enabled: Boolean, modifier: Modifier = Modifier) {
-    LinkRow(
-        title = stringResource(R.string.jail_release),
-        supporting = stringResource(R.string.jail_release_all_summary),
-        onClick = onClick,
-        index = 0,
-        count = 1,
-        leading = { ShapedIcon(CageIcons.Open) },
-        modifier = modifier,
-        enabled = enabled,
-    )
 }

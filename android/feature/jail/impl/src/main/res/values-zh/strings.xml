@@ -444,4 +444,10 @@
     <string name="jail_clipboard_timed_deny">临时拒绝</string>
     <string name="jail_clipboard_always_allow">始终允许</string>
     <string name="jail_clipboard_always_deny">始终拒绝</string>
+    <string name="jail_clipboard_saved_title">已记住的选择</string>
+    <string name="jail_clipboard_clear_all">全部清除</string>
+    <string name="jail_clipboard_clear_choice">清除已记住的选择</string>
+    <plurals name="jail_clipboard_saved_count">
+        <item quantity="other">已记住 %1$d 项</item>
+    </plurals>
 </resources>
