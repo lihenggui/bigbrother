@@ -16,9 +16,11 @@
 
 package li.mercury.bigbrother.core.data.repository
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import li.mercury.bigbrother.core.data.RecordsException
 import li.mercury.bigbrother.core.data.bbd.BbdDataSource
 import li.mercury.bigbrother.core.data.bbd.asExternalModel
@@ -117,7 +119,7 @@ internal class RootSandboxStorageRepository @Inject constructor(
             return bbd.importSandboxFile(uid, packageName, installId, document) { picker.get().open(document) }
         } finally {
             // Cancellation after the final frame can race with a successful publication.
-            _revision.value++
+            _revision.update { it + 1 }
         }
     }
 
@@ -136,12 +138,18 @@ internal class RootSandboxStorageRepository @Inject constructor(
         move: Boolean,
         installId: String?,
     ): SandboxExportResult {
-        val result = bbd.exportSandboxFiles(uid, packageName, paths, move, installId).asExternalModel()
-        if (result.exported > 0) {
-            mediaScanner.scanExportRoots(userIdOf(uid))
+        val result = try {
+            bbd.exportSandboxFiles(uid, packageName, paths, move, installId).asExternalModel()
+        } catch (cancelled: CancellationException) {
+            // A submitted root command cannot be aborted and may still change isolated storage.
+            _revision.update { it + 1 }
+            throw cancelled
         }
         if (result.removed > 0 || result.exported > 0) {
-            _revision.value++
+            _revision.update { it + 1 }
+        }
+        if (result.exported > 0) {
+            mediaScanner.scanExportRoots(userIdOf(uid))
         }
         return result
     }
@@ -152,9 +160,15 @@ internal class RootSandboxStorageRepository @Inject constructor(
         paths: List<String>?,
         installId: String?,
     ): SandboxClearResult {
-        val result = bbd.clearSandboxFiles(uid, packageName, paths, installId).asExternalModel()
+        val result = try {
+            bbd.clearSandboxFiles(uid, packageName, paths, installId).asExternalModel()
+        } catch (cancelled: CancellationException) {
+            // A submitted root command cannot be aborted and may still delete files.
+            _revision.update { it + 1 }
+            throw cancelled
+        }
         if (result.deleted > 0) {
-            _revision.value++
+            _revision.update { it + 1 }
         }
         return result
     }

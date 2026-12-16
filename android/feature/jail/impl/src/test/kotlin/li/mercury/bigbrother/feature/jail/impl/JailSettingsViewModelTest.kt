@@ -20,12 +20,18 @@ import android.os.Build
 import androidx.lifecycle.ViewModelStore
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import li.mercury.bigbrother.core.data.RecordsException
+import li.mercury.bigbrother.core.data.repository.AppInfoRepository
 import li.mercury.bigbrother.core.data.repository.SandboxRepository
 import li.mercury.bigbrother.core.domain.GetAppVisibilityUseCase
 import li.mercury.bigbrother.core.model.AppIconSource
@@ -37,6 +43,7 @@ import li.mercury.bigbrother.core.model.SandboxFileKind
 import li.mercury.bigbrother.core.model.SandboxItem
 import li.mercury.bigbrother.core.model.SandboxMode
 import li.mercury.bigbrother.core.model.SandboxPart
+import li.mercury.bigbrother.core.model.SandboxStatus
 import li.mercury.bigbrother.core.model.SandboxStorageSummary
 import li.mercury.bigbrother.core.model.UserData
 import li.mercury.bigbrother.core.testing.MainDispatcherRule
@@ -578,5 +585,174 @@ class JailSettingsViewModelTest {
             ),
             repo.setItemsCalls,
         )
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun givenRefreshBeforeSubscriptionAndAfterTimeout_whenSubscribed_thenLoadsReleasedStorageSummary() = runTest {
+        storageRepository.setAppFiles(
+            uid = 10181,
+            packageName = "com.example.early",
+            enabled = false,
+            files = listOf(SandboxFile("Download/a.txt", 128, 1_763_390_000L, SandboxFileKind.DOCUMENT)),
+        )
+        var summaryCalls = 0
+        storageRepository.onGetSummary = { summaryCalls++ }
+        val viewModel = JailSettingsViewModel(
+            sandboxRepository,
+            storageRepository,
+            appInfoRepository,
+            GetAppVisibilityUseCase(userDataRepository, ownPackage = "li.mercury.bigbrother"),
+            mutations(),
+        )
+        viewModel.refresh()
+        assertEquals(0, summaryCalls)
+        val firstJob = launch(StandardTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+        advanceUntilIdle()
+        assertEquals(1, summaryCalls)
+        assertEquals(1, viewModel.uiState.value.releasedStorageApps)
+
+        firstJob.cancel()
+        advanceTimeBy(6_000)
+        runCurrent()
+        storageRepository.clearFiles(10181, "com.example.early", paths = null)
+        sandboxRepository.refreshFailure = RecordsException.CommandFailed()
+        assertEquals(1, summaryCalls)
+        val secondJob = launch(StandardTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+        runCurrent()
+        assertEquals(1, summaryCalls)
+        viewModel.refresh()
+        advanceUntilIdle()
+        assertEquals(2, summaryCalls)
+        assertEquals(0, viewModel.uiState.value.releasedStorageApps)
+        secondJob.cancel()
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun givenSlowRefreshStatusAndLaterMutationStatus_whenCompletingOutOfOrder_thenNewerStatusWins() = runTest {
+        val firstStatusGate = CompletableDeferred<SandboxStatus>()
+        val newerStatus = SandboxStatus(
+            gate = true,
+            appOps = true,
+            androidIdHook = true,
+            appListHook = true,
+            uriGrantsHook = true,
+            adIdHook = true,
+            permissionsHook = true,
+        )
+        val staleStatus = newerStatus.copy(appOps = false)
+        var statusCall = 0
+        val base = TestSandboxRepository(apps = listOf(sandboxed(10156, "com.example.notes", enabled = true)))
+        val repo = object : SandboxRepository by base {
+            override suspend fun getStatus(): SandboxStatus = when (++statusCall) {
+                1 -> firstStatusGate.await()
+                else -> newerStatus
+            }
+        }
+        val backgroundMutations = JailGlobalMutations(
+            repo,
+            CoroutineScope(SupervisorJob(backgroundScope.coroutineContext[kotlinx.coroutines.Job]) + StandardTestDispatcher(testScheduler)),
+        )
+        val viewModel = JailSettingsViewModel(
+            repo,
+            storageRepository,
+            appInfoRepository,
+            GetAppVisibilityUseCase(userDataRepository, ownPackage = "li.mercury.bigbrother"),
+            backgroundMutations,
+        )
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+
+        viewModel.refresh()
+        viewModel.setOn(SandboxItem.CAMERA, on = false)
+        runCurrent()
+        assertEquals(newerStatus, viewModel.uiState.value.status)
+
+        // Complete the older read after the mutation has refreshed the status.
+        firstStatusGate.complete(staleStatus)
+        advanceUntilIdle()
+        assertEquals(newerStatus, viewModel.uiState.value.status)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun givenSubscribedBeforeRefresh_whenRefreshed_thenLoadsReleasedStorageOnce() = runTest {
+        val summaryGate = CompletableDeferred<Unit>()
+        var summaryCalls = 0
+        storageRepository.onGetSummary = {
+            summaryCalls++
+            summaryGate.await()
+        }
+        storageRepository.setAppFiles(
+            uid = 10181,
+            packageName = "com.example.once",
+            enabled = false,
+            files = listOf(SandboxFile("Download/a.txt", 128, 1_763_390_000L, SandboxFileKind.DOCUMENT)),
+        )
+        val viewModel = JailSettingsViewModel(
+            sandboxRepository,
+            storageRepository,
+            appInfoRepository,
+            GetAppVisibilityUseCase(userDataRepository, ownPackage = "li.mercury.bigbrother"),
+            mutations(),
+        )
+        val job = launch(StandardTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+        runCurrent()
+        assertEquals(0, summaryCalls)
+
+        viewModel.refresh()
+        runCurrent()
+        assertEquals(1, summaryCalls)
+
+        summaryGate.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(1, summaryCalls)
+        assertEquals(1, viewModel.uiState.value.releasedStorageApps)
+        job.cancel()
+    }
+
+    @Test
+    fun givenAppInfoFailureForClipboardAndStorage_whenRefreshedAgain_thenKeepsStateAliveAndRecovers() = runTest {
+        val repo = TestSandboxRepository(
+            apps = listOf(
+                sandboxed(10156, "com.example.notes", enabled = true).copy(
+                    settings = mapOf(SandboxItem.CLIPBOARD to SandboxMode.ASK),
+                    items = mapOf(SandboxItem.CLIPBOARD to SandboxMode.ASK),
+                    clipboardDecision = ClipboardDecision(allowed = true, untilElapsedMillis = 0L),
+                ),
+            ),
+        )
+        storageRepository.setAppFiles(
+            uid = 10181,
+            packageName = "com.example.released",
+            enabled = false,
+            files = listOf(SandboxFile("Download/a.txt", 128, 1_763_390_000L, SandboxFileKind.DOCUMENT)),
+        )
+        appInfoRepository.apps += "com.example.notes" to AppInfo("Notes", AppIconSource("com.example.notes", 10156, 0L), isSystem = false)
+        var failInfo = true
+        val flakyInfo = object : AppInfoRepository by appInfoRepository {
+            override suspend fun getAppInfo(packageNames: Collection<String>): Map<String, AppInfo> {
+                if (failInfo) throw RecordsException.CommandFailed(LoadFailure.Operation.INSTALLED_APPS_UNAVAILABLE)
+                return appInfoRepository.getAppInfo(packageNames)
+            }
+        }
+        val viewModel = JailSettingsViewModel(
+            repo,
+            storageRepository,
+            flakyInfo,
+            GetAppVisibilityUseCase(userDataRepository, ownPackage = "li.mercury.bigbrother"),
+            mutations(repo),
+        )
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+
+        viewModel.refresh()
+        assertEquals(listOf("com.example.notes"), viewModel.uiState.value.rememberedClipboard.map { it.label })
+        assertEquals(LoadFailure.Operation.INSTALLED_APPS_UNAVAILABLE, viewModel.uiState.value.releasedStorageFailure)
+
+        failInfo = false
+        viewModel.refresh()
+        assertEquals(listOf("Notes"), viewModel.uiState.value.rememberedClipboard.map { it.label })
+        assertNull(viewModel.uiState.value.releasedStorageFailure)
+        assertEquals(1, viewModel.uiState.value.releasedStorageApps)
     }
 }

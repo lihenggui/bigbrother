@@ -68,15 +68,6 @@ internal class PackageManagerInstalledAppRepository @Inject constructor(
         }
     }
 
-    private inline fun <T> readPackageManager(read: () -> T): T = try {
-        read()
-    } catch (cancelled: CancellationException) {
-        throw cancelled
-    } catch (_: RuntimeException) {
-        // PackageManager rethrows Binder failures as runtime exceptions.
-        throw RecordsException.CommandFailed(LoadFailure.Operation.INSTALLED_APPS_UNAVAILABLE)
-    }
-
     // The app declares QUERY_ALL_PACKAGES, which this library module's lint does not see.
     @SuppressLint("QueryPermissionsNeeded")
     private fun readInstalledApps(): List<InstalledApp> = packageManager.getInstalledPackages(0).mapNotNull { packageInfo ->
@@ -89,11 +80,22 @@ internal class PackageManagerInstalledAppRepository @Inject constructor(
     }
 
     override suspend fun getRequestedPermissions(packageName: String): Set<String>? = withContext(ioDispatcher) {
-        try {
-            val info = packageManager.getPackageInfo(packageName, PackageManager.GET_PERMISSIONS or PackageManager.GET_SERVICES)
-            info.requestedPermissions.orEmpty().toSet() + info.services.orEmpty().mapNotNull { it.permission }
-        } catch (_: PackageManager.NameNotFoundException) {
-            null
+        readPackageManager {
+            try {
+                val info = packageManager.getPackageInfo(packageName, PackageManager.GET_PERMISSIONS or PackageManager.GET_SERVICES)
+                info.requestedPermissions.orEmpty().toSet() + info.services.orEmpty().mapNotNull { it.permission }
+            } catch (_: PackageManager.NameNotFoundException) {
+                null
+            }
         }
     }
+}
+
+internal inline fun <T> readPackageManager(read: () -> T): T = try {
+    read()
+} catch (cancelled: CancellationException) {
+    throw cancelled
+} catch (_: RuntimeException) {
+    // PackageManager rethrows Binder failures as runtime exceptions.
+    throw RecordsException.CommandFailed(LoadFailure.Operation.INSTALLED_APPS_UNAVAILABLE)
 }

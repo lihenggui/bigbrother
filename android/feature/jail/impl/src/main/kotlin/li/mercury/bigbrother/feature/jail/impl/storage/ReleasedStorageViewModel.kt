@@ -20,14 +20,16 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 import li.mercury.bigbrother.core.common.di.CurrentUserId
 import li.mercury.bigbrother.core.data.RecordsException
 import li.mercury.bigbrother.core.data.repository.AppInfoRepository
@@ -66,12 +68,23 @@ class ReleasedStorageViewModel @Inject constructor(
     getAppVisibility: GetAppVisibilityUseCase,
     @CurrentUserId private val currentUserId: Int,
 ) : ViewModel() {
-    private val loaded = MutableStateFlow(ReleasedStorageUiState())
+    private val refreshTicks = MutableStateFlow(0L)
+    private var lastLoadedTick = 0L
+    private var lastLoadedState = ReleasedStorageUiState()
 
-    init {
-        viewModelScope.launch {
-            storageRepository.revision.drop(1).collect { refresh() }
-        }
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val loaded = flow {
+        emit(lastLoadedState)
+        val initialRevision = storageRepository.revision.value
+        combine(refreshTicks, storageRepository.revision) { tick, rev -> tick to rev }
+            .filter { (tick, rev) -> tick != lastLoadedTick || rev != initialRevision }
+            .mapLatest { (tick, _) ->
+                loadReleasedStorage().also { state ->
+                    lastLoadedState = state
+                    lastLoadedTick = tick
+                }
+            }
+            .collect { emit(it) }
     }
 
     val uiState: StateFlow<ReleasedStorageUiState> = combine(loaded, getAppVisibility()) { state, visibility ->
@@ -85,34 +98,32 @@ class ReleasedStorageViewModel @Inject constructor(
     )
 
     fun refresh() {
-        viewModelScope.launch {
-            try {
-                val summary = storageRepository.getSummary()
-                val raw = summary.apps.filter { !it.enabled && it.hasContent }
-                val infos = appInfoRepository.getAppInfo(raw.map { it.packageName })
-                val released = raw
-                    .map { app ->
-                        val info = infos[app.packageName]
-                        val isSystem = info?.isSystem ?: appInfoRepository.isSystemPackage(app.packageName)
-                        ReleasedStorageApp(
-                            storage = app,
-                            info = info,
-                            otherUser = app.userId.takeIf { it != currentUserId },
-                            isSystem = isSystem,
-                        )
-                    }
-                    .sortedWith(compareByDescending<ReleasedStorageApp> { it.storage.totalBytes }.thenBy { it.name })
-                loaded.update {
-                    it.copy(
-                        apps = released,
-                        lockedUsers = summary.lockedUsers,
-                        loading = false,
-                        failure = null,
-                    )
-                }
-            } catch (e: RecordsException) {
-                loaded.update { it.copy(loading = false, failure = e.toLoadFailure()) }
+        refreshTicks.update { it + 1 }
+    }
+
+    private suspend fun loadReleasedStorage(): ReleasedStorageUiState = try {
+        val summary = storageRepository.getSummary()
+        val raw = summary.apps.filter { !it.enabled && it.hasContent }
+        val infos = appInfoRepository.getAppInfo(raw.map { it.packageName })
+        val released = raw
+            .map { app ->
+                val info = infos[app.packageName]
+                val isSystem = info?.isSystem ?: appInfoRepository.isSystemPackage(app.packageName)
+                ReleasedStorageApp(
+                    storage = app,
+                    info = info,
+                    otherUser = app.userId.takeIf { it != currentUserId },
+                    isSystem = isSystem,
+                )
             }
-        }
+            .sortedWith(compareByDescending<ReleasedStorageApp> { it.storage.totalBytes }.thenBy { it.name })
+        ReleasedStorageUiState(
+            apps = released,
+            lockedUsers = summary.lockedUsers,
+            loading = false,
+            failure = null,
+        )
+    } catch (e: RecordsException) {
+        ReleasedStorageUiState(loading = false, failure = e.toLoadFailure())
     }
 }

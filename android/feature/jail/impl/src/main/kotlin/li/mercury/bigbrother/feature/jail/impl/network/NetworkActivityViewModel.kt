@@ -79,11 +79,17 @@ class NetworkActivityViewModel @AssistedInject constructor(
 
     val uiState: StateFlow<NetworkActivityUiState> = channelFlow {
         launch {
-            if (!infoLoaded) {
-                val info = appInfoRepository.getAppInfo(packageName)
-                ensureActive()
-                load.update { it.copy(info = info) }
-                infoLoaded = true
+            refreshes.collectLatest {
+                if (!infoLoaded) {
+                    try {
+                        val info = appInfoRepository.getAppInfo(packageName)
+                        ensureActive()
+                        load.update { it.copy(info = info) }
+                        infoLoaded = true
+                    } catch (_: RecordsException) {
+                        // Leave packageName shown and retry on the next refresh.
+                    }
+                }
             }
         }
         launch {

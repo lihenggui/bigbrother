@@ -19,7 +19,10 @@ package li.mercury.bigbrother.core.data.repository
 import android.content.pm.ApplicationInfo
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
+import li.mercury.bigbrother.core.data.RecordsException
+import li.mercury.bigbrother.core.data.toLoadFailure
 import li.mercury.bigbrother.core.model.AppIconSource
+import li.mercury.bigbrother.core.model.LoadFailure
 import li.mercury.bigbrother.core.model.PackageDetails
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -30,6 +33,7 @@ import org.robolectric.shadows.ShadowSystemClock
 import java.time.Duration
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -113,6 +117,17 @@ class PackageManagerAppInfoRepositoryTest {
         val info = assertNotNull(repository.getAppInfo(NOTES))
         assertEquals("Notas", info.label)
         assertEquals(2_000L, info.iconSource.lastUpdateTime)
+    }
+
+    @Test
+    @Config(shadows = [PackageManagerInstalledAppRepositoryTest.FailingPackageManagerShadow::class])
+    fun givenPackageManagerBinderFailure_whenReadingAppInfo_thenMapsToUnavailableError() = runTest {
+        val repository = PackageManagerAppInfoRepository(app, StandardTestDispatcher(testScheduler))
+
+        val error = assertFailsWith<RecordsException.CommandFailed> {
+            repository.getAppInfo(listOf(NOTES))
+        }
+        assertEquals(LoadFailure.Operation.INSTALLED_APPS_UNAVAILABLE, error.toLoadFailure())
     }
 
     private companion object {

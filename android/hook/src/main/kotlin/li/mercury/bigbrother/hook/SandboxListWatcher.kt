@@ -23,6 +23,7 @@ import java.nio.file.StandardWatchEventKinds.ENTRY_DELETE
 import java.nio.file.StandardWatchEventKinds.OVERFLOW
 import java.nio.file.WatchService
 import java.util.concurrent.Executor
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** Keeps notification failures separate from the policy the Binder hooks serve. */
@@ -65,9 +66,11 @@ internal class SandboxListWatcher(
     fun watch(openWatch: () -> WatchService = { FileSystems.getDefault().newWatchService() }) {
         var delayMs = INITIAL_RETRY_MS
         while (!Thread.currentThread().isInterrupted) {
+            var registeredAt = 0L
             try {
                 openWatch().use { watch ->
                     file.parent.register(watch, ENTRY_CREATE, ENTRY_DELETE)
+                    registeredAt = System.nanoTime()
                     watching = watch
                     // Changes during the gap have no events, so read again after registering.
                     requestReload()
@@ -90,6 +93,9 @@ internal class SandboxListWatcher(
                 // A failed registration needs the same recovery as a lost watch.
             } finally {
                 watching = null
+                if (registeredAt != 0L && System.nanoTime() - registeredAt >= TimeUnit.MILLISECONDS.toNanos(MAX_RETRY_MS)) {
+                    delayMs = INITIAL_RETRY_MS
+                }
                 worker.execute(onWatchLost)
             }
 

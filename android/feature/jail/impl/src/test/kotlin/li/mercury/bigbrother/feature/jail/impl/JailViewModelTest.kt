@@ -20,6 +20,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import li.mercury.bigbrother.core.data.RecordsException
+import li.mercury.bigbrother.core.data.repository.AppInfoRepository
 import li.mercury.bigbrother.core.model.AppIconSource
 import li.mercury.bigbrother.core.model.AppInfo
 import li.mercury.bigbrother.core.model.InstalledApp
@@ -260,6 +261,26 @@ class JailViewModelTest {
 
         assertEquals(listOf("com.example.shopping", "com.example.keyboard"), sandboxRepository.released)
         assertEquals(JailMessage.NotReleased(threeApps.take(1), LoadFailure.Operation.DATABASE_BUSY), viewModel.uiState.value.message)
+    }
+
+    @Test
+    fun givenAppInfoFailure_whenRefreshedAgain_thenKeepsAppsAliveAndRecoversLabels() = runTest {
+        var failInfo = true
+        val flakyInfo = object : AppInfoRepository by appInfoRepository {
+            override suspend fun getAppInfo(packageNames: Collection<String>): Map<String, AppInfo> {
+                if (failInfo) throw RecordsException.CommandFailed(LoadFailure.Operation.INSTALLED_APPS_UNAVAILABLE)
+                return appInfoRepository.getAppInfo(packageNames)
+            }
+        }
+        val viewModel = JailViewModel(sandboxRepository, flakyInfo, currentUserId = 0)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+
+        viewModel.refresh()
+        assertEquals(listOf("com.example.notes", "com.example.weather"), viewModel.uiState.value.apps?.map { it.name })
+
+        failInfo = false
+        viewModel.refresh()
+        assertEquals(listOf("Arctic Weather", "Notes"), viewModel.uiState.value.apps?.map { it.name })
     }
 
     private val threeApps = listOf(

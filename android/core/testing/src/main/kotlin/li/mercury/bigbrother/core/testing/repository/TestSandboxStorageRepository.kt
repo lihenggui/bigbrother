@@ -19,6 +19,7 @@ package li.mercury.bigbrother.core.testing.repository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import li.mercury.bigbrother.core.data.RecordsException
 import li.mercury.bigbrother.core.data.repository.SandboxStorageRepository
 import li.mercury.bigbrother.core.model.ImportResult
@@ -160,7 +161,7 @@ class TestSandboxStorageRepository : SandboxStorageRepository {
             val remaining = current.files - selected.toSet()
             setAppFiles(current.uid, packageName, current.enabled, remaining, current.truncated, current.omitted, current.installId)
         }
-        if (selected.isNotEmpty()) _revision.value++
+        if (selected.isNotEmpty()) _revision.update { it + 1 }
         return SandboxExportResult(
             exported = selected.size,
             removed = if (move) selected.size else 0,
@@ -195,7 +196,7 @@ class TestSandboxStorageRepository : SandboxStorageRepository {
             if (paths == null) 0 else current.omitted,
             current.installId,
         )
-        if (selected.isNotEmpty()) _revision.value++
+        if (selected.isNotEmpty()) _revision.update { it + 1 }
         return SandboxClearResult(
             deleted = selected.size,
             freedBytes = selected.sumOf { it.size },

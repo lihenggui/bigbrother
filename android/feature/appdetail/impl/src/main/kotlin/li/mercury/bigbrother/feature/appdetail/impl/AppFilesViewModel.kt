@@ -16,6 +16,7 @@
 
 package li.mercury.bigbrother.feature.appdetail.impl
 
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -52,6 +53,7 @@ import li.mercury.bigbrother.core.model.LoadFailure
 import li.mercury.bigbrother.core.model.TimeRange
 
 /** The file whose access history is shown. */
+@Immutable
 data class FileDetails(
     val path: String,
     /** Null while loading. */
@@ -70,6 +72,7 @@ internal sealed interface FileAccessResult {
     data class Failed(val failure: LoadFailure) : FileAccessResult
 }
 
+@Immutable
 internal data class AppFilesUiState(
     val packageName: String,
     val range: TimeRange = TimeRange.DAY,
@@ -160,9 +163,13 @@ class AppFilesViewModel @AssistedInject constructor(
         val packageName = mutableUiState.value.packageName
         if (packageName.isNotEmpty()) {
             launch {
-                val info = appInfoRepository.getAppInfo(packageName)
-                ensureActive()
-                mutableUiState.update { it.copy(appInfo = info) }
+                try {
+                    val info = appInfoRepository.getAppInfo(packageName)
+                    ensureActive()
+                    mutableUiState.update { it.copy(appInfo = info) }
+                } catch (_: RecordsException) {
+                    // Keep the package name visible and retry on the next load.
+                }
             }
         }
         try {

@@ -94,37 +94,43 @@ internal class PackageManagerAppInfoRepository @Inject constructor(
         return info
     }
 
-    private fun load(packageName: String): AppInfo? = try {
-        val packageInfo = packageManager.getPackageInfo(packageName, 0)
-        val info = packageInfo.applicationInfo ?: return null
-        packageManager.toAppInfo(packageInfo, info)
-    } catch (_: PackageManager.NameNotFoundException) {
-        null
-    }
-
-    override suspend fun getPackageDetails(packageName: String): PackageDetails? = withContext(ioDispatcher) {
+    private fun load(packageName: String): AppInfo? = readPackageManager {
         try {
-            val info = packageManager.getPackageInfo(packageName, 0)
-            PackageDetails(
-                versionName = info.versionName,
-                versionCode = info.longVersionCode,
-                targetSdk = info.applicationInfo?.targetSdkVersion ?: 0,
-                minSdk = info.applicationInfo?.minSdkVersion ?: 0,
-                firstInstallTime = info.firstInstallTime,
-                lastUpdateTime = info.lastUpdateTime,
-            )
+            val packageInfo = packageManager.getPackageInfo(packageName, 0)
+            val info = packageInfo.applicationInfo ?: return@readPackageManager null
+            packageManager.toAppInfo(packageInfo, info)
         } catch (_: PackageManager.NameNotFoundException) {
             null
         }
     }
 
+    override suspend fun getPackageDetails(packageName: String): PackageDetails? = withContext(ioDispatcher) {
+        readPackageManager {
+            try {
+                val info = packageManager.getPackageInfo(packageName, 0)
+                PackageDetails(
+                    versionName = info.versionName,
+                    versionCode = info.longVersionCode,
+                    targetSdk = info.applicationInfo?.targetSdkVersion ?: 0,
+                    minSdk = info.applicationInfo?.minSdkVersion ?: 0,
+                    firstInstallTime = info.firstInstallTime,
+                    lastUpdateTime = info.lastUpdateTime,
+                )
+            } catch (_: PackageManager.NameNotFoundException) {
+                null
+            }
+        }
+    }
+
     override suspend fun isSystemPackage(packageName: String): Boolean = withContext(ioDispatcher) {
         cachedOrLoad(packageName, context.resources.configuration.locales)?.let { return@withContext it.isSystem }
-        try {
-            val info = packageManager.getApplicationInfo(packageName, PackageManager.MATCH_UNINSTALLED_PACKAGES)
-            info.flags and ApplicationInfo.FLAG_SYSTEM != 0
-        } catch (_: PackageManager.NameNotFoundException) {
-            false
+        readPackageManager {
+            try {
+                val info = packageManager.getApplicationInfo(packageName, PackageManager.MATCH_UNINSTALLED_PACKAGES)
+                info.flags and ApplicationInfo.FLAG_SYSTEM != 0
+            } catch (_: PackageManager.NameNotFoundException) {
+                false
+            }
         }
     }
 

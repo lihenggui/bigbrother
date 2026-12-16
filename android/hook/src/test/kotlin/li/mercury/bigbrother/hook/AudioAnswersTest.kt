@@ -16,6 +16,8 @@
 
 package li.mercury.bigbrother.hook
 
+import java.io.IOException
+import java.lang.reflect.InvocationTargetException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit.MILLISECONDS
@@ -91,6 +93,61 @@ class AudioAnswersTest {
         assertFalse(answers.current)
         assertTrue(asked.get() >= 4, "asked ${asked.get()} times")
         assertEquals(0, settled.get())
+    }
+
+    @Test
+    fun givenPermanentReflectionFailure_whenForgotten_thenDoesNotRetryIndefinitely() {
+        val answers = answers(retries = listOf(10, 20)) { throw NoSuchFieldException("mDest") }
+
+        answers.forget()
+        drain(80)
+
+        assertFalse(answers.current)
+        assertEquals(1, asked.get())
+        assertEquals(0, settled.get())
+    }
+
+    @Test
+    fun givenTransientReflectionAndTargetFailures_whenForgotten_thenRetriesUntilAudioserverSucceeds() {
+        val allowFinalAttempt = CountDownLatch(1)
+        val finalAttemptStarted = CountDownLatch(1)
+        val settledDone = CountDownLatch(1)
+        val attempts = AtomicInteger()
+        val answers = AudioAnswers(
+            onSettled = {
+                settled.incrementAndGet()
+                settledDone.countDown()
+            },
+            forgetNow = {
+                asked.incrementAndGet()
+                when (attempts.incrementAndGet()) {
+                    1 -> throw InvocationTargetException(IOException("wrapped transient"))
+
+                    2 -> throw IOException("unwrapped transient")
+
+                    else -> {
+                        finalAttemptStarted.countDown()
+                        assertTrue(allowFinalAttempt.await(5, SECONDS))
+                        true
+                    }
+                }
+            },
+            wait = 50,
+            retries = listOf(10),
+            executor = executor,
+        )
+
+        answers.forget()
+        assertTrue(finalAttemptStarted.await(5, SECONDS))
+        assertFalse(answers.current)
+        assertEquals(0, settled.get())
+
+        allowFinalAttempt.countDown()
+        assertTrue(settledDone.await(5, SECONDS))
+
+        assertTrue(answers.current)
+        assertEquals(3, asked.get())
+        assertEquals(1, settled.get())
     }
 
     @Test

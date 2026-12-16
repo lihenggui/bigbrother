@@ -28,6 +28,7 @@ import android.graphics.Color
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
+import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.SystemClock
@@ -48,7 +49,8 @@ internal class ClipboardPrompt(private val gate: ClipboardConsent, private val m
     private var activePanel: ClipboardPanel? = null
     private var unregister: (() -> Unit)? = null
 
-    @SuppressLint("NewApi")
+    // RECEIVER_NOT_EXPORTED was added in API 33.
+    @SuppressLint("UnspecifiedRegisterReceiverFlag")
     private fun listen(r: Request, ui: Context) {
         // A broadcast already queued for a closed window must not affect its replacement.
         val leave = object : BroadcastReceiver() {
@@ -60,7 +62,11 @@ internal class ClipboardPrompt(private val gate: ClipboardConsent, private val m
             }
         }
         val filter = IntentFilter(Intent.ACTION_CLOSE_SYSTEM_DIALOGS).apply { addAction(Intent.ACTION_SCREEN_OFF) }
-        ui.registerReceiver(leave, filter, null, handler, Context.RECEIVER_NOT_EXPORTED)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ui.registerReceiver(leave, filter, null, handler, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            ui.registerReceiver(leave, filter, null, handler)
+        }
         unregister = { ui.unregisterReceiver(leave) }
     }
 

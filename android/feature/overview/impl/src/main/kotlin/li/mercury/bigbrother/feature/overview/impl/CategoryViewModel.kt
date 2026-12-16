@@ -16,6 +16,7 @@
 
 package li.mercury.bigbrother.feature.overview.impl
 
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.assisted.Assisted
@@ -47,6 +48,7 @@ import li.mercury.bigbrother.core.ui.DataCategory
 import li.mercury.bigbrother.core.ui.dataCategories
 import li.mercury.bigbrother.core.ui.readFiles
 
+@Immutable
 data class CategoryUiState(
     val category: DataCategory,
     val range: TimeRange = TimeRange.DAY,

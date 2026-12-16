@@ -16,6 +16,7 @@
 
 package li.mercury.bigbrother.feature.settings.impl
 
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -32,6 +33,7 @@ import li.mercury.bigbrother.core.ui.UserSettingsWriter
 import timber.log.Timber
 import javax.inject.Inject
 
+@Immutable
 internal data class ModuleScopesUiState(
     val scopes: HookScopes? = null,
     val launcher: String? = null,

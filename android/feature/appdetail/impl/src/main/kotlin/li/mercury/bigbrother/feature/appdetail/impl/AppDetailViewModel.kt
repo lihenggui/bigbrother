@@ -415,13 +415,17 @@ class AppDetailViewModel @AssistedInject constructor(
     }
 
     private suspend fun loadPackageInfo() {
-        val info = appInfoRepository.getAppInfo(packageName)
-        // The package manager describes this user's copy, which may be a different app.
-        val details = if (info != null && userIdOf(uid) == currentUserId) appInfoRepository.getPackageDetails(packageName) else null
-        val canOpenJail = packageName != ownPackage && isNonCoreUid(uid) && info?.uid == uid
-        currentCoroutineContext().ensureActive()
-        mutableUiState.update {
-            it.copy(appInfo = info, packageDetails = details, canOpenJail = canOpenJail)
+        try {
+            val info = appInfoRepository.getAppInfo(packageName)
+            // The package manager describes this user's copy, which may be a different app.
+            val details = if (info != null && userIdOf(uid) == currentUserId) appInfoRepository.getPackageDetails(packageName) else null
+            val canOpenJail = packageName != ownPackage && isNonCoreUid(uid) && info?.uid == uid
+            currentCoroutineContext().ensureActive()
+            mutableUiState.update {
+                it.copy(appInfo = info, packageDetails = details, canOpenJail = canOpenJail)
+            }
+        } catch (_: RecordsException) {
+            // Keep the package name visible; the next refresh retries metadata.
         }
     }
 

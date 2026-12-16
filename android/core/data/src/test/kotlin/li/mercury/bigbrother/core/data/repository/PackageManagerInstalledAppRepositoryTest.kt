@@ -19,17 +19,25 @@ package li.mercury.bigbrother.core.data.repository
 import android.Manifest.permission.ACCESS_FINE_LOCATION
 import android.Manifest.permission.BIND_ACCESSIBILITY_SERVICE
 import android.content.pm.ApplicationInfo
+import android.content.pm.PackageInfo
 import android.content.pm.ServiceInfo
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
+import li.mercury.bigbrother.core.data.RecordsException
+import li.mercury.bigbrother.core.data.toLoadFailure
 import li.mercury.bigbrother.core.model.AppIconSource
+import li.mercury.bigbrother.core.model.LoadFailure
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.shadows.ShadowApplicationPackageManager
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -81,6 +89,23 @@ class PackageManagerInstalledAppRepositoryTest {
         )
         assertEquals(emptySet(), repository.getRequestedPermissions(MEDIA))
         assertNull(repository.getRequestedPermissions("com.example.missing"))
+    }
+
+    @Test
+    @Config(shadows = [FailingPackageManagerShadow::class])
+    fun givenPackageManagerBinderFailure_whenReadingPermissions_thenMapsToUnavailableError() = runTest {
+        val repository = PackageManagerInstalledAppRepository(app, StandardTestDispatcher(testScheduler))
+
+        val error = assertFailsWith<RecordsException.CommandFailed> {
+            repository.getRequestedPermissions(NOTES)
+        }
+        assertEquals(LoadFailure.Operation.INSTALLED_APPS_UNAVAILABLE, error.toLoadFailure())
+    }
+
+    @Implements(className = "android.app.ApplicationPackageManager")
+    class FailingPackageManagerShadow : ShadowApplicationPackageManager() {
+        @Implementation
+        override fun getPackageInfo(packageName: String, flags: Int): PackageInfo = throw RuntimeException("DeadSystemException")
     }
 
     private fun service(name: String, requiredPermission: String?) = ServiceInfo().apply {

@@ -18,17 +18,19 @@ package li.mercury.bigbrother.feature.jail.impl
 
 import android.os.Build
 import android.os.SystemClock
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
@@ -52,6 +54,7 @@ import li.mercury.bigbrother.core.model.userIdOf
 import li.mercury.bigbrother.core.ui.GlobalPreset
 import javax.inject.Inject
 
+@Immutable
 data class JailSettingsUiState(
     /** Every item's global mode; null until read. */
     val global: Map<SandboxItem, SandboxMode>? = null,
@@ -102,26 +105,51 @@ class JailSettingsViewModel @Inject constructor(
     private val globalMutations: JailGlobalMutations,
 ) : ViewModel() {
     private val load = MutableStateFlow(JailSettingsUiState())
-    private val releasedStorage = MutableStateFlow(ReleasedStorageSnapshot())
+    private val storageRefreshTicks = MutableStateFlow(0L)
+    private var lastLoadedStorageTick = 0L
+    private var lastLoadedStorage = ReleasedStorageSnapshot()
+    private var refreshJob: Job? = null
+    private var statusJob: Job? = null
 
-    init {
-        viewModelScope.launch {
-            storageRepository.revision.drop(1).collect { refreshReleasedStorage() }
-        }
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val releasedStorage = flow {
+        emit(lastLoadedStorage)
+        val initialRevision = storageRepository.revision.value
+        combine(storageRefreshTicks, storageRepository.revision) { tick, rev -> tick to rev }
+            .filter { (tick, rev) -> tick != lastLoadedStorageTick || rev != initialRevision }
+            .mapLatest { (tick, _) ->
+                loadReleasedStorage().also { snapshot ->
+                    lastLoadedStorage = snapshot
+                    lastLoadedStorageTick = tick
+                }
+            }
+            .collect { emit(it) }
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    private val clipboardAppInfos = sandboxRepository.apps
-        .map { apps ->
-            apps.orEmpty()
-                .filter { it.enabled && (it.clipboardDecision != null || it.clipboardWriteDecision != null) }
-                .map { it.packageName }
-                .distinct()
-                .sorted()
-        }
-        .distinctUntilChanged()
+    private val clipboardAppInfos = combine(
+        sandboxRepository.apps
+            .map { apps ->
+                apps.orEmpty()
+                    .filter { it.enabled && (it.clipboardDecision != null || it.clipboardWriteDecision != null) }
+                    .map { it.packageName }
+                    .distinct()
+                    .sorted()
+            }
+            .distinctUntilChanged(),
+        storageRefreshTicks,
+    ) { packages, _ -> packages }
         .mapLatest { packages ->
-            if (packages.isEmpty()) emptyMap() else appInfoRepository.getAppInfo(packages)
+            if (packages.isEmpty()) {
+                emptyMap()
+            } else {
+                try {
+                    appInfoRepository.getAppInfo(packages)
+                } catch (_: RecordsException) {
+                    // Fall back to package names so PackageManager failures do not cancel uiState.
+                    emptyMap()
+                }
+            }
         }
 
     private val repoState = combine(
@@ -181,13 +209,12 @@ class JailSettingsViewModel @Inject constructor(
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), JailSettingsUiState())
 
     fun refresh() {
-        viewModelScope.launch {
+        storageRefreshTicks.update { it + 1 }
+        refreshJob?.cancel()
+        refreshJob = viewModelScope.launch {
             try {
                 sandboxRepository.refresh()
-                coroutineScope {
-                    launch { refreshStatus() }
-                    launch { refreshReleasedStorage() }
-                }
+                launchStatus().join()
             } catch (e: RecordsException) {
                 val failure = e.toLoadFailure()
                 if (sandboxRepository.global.value == null) {
@@ -290,7 +317,7 @@ class JailSettingsViewModel @Inject constructor(
         globalMutations.enqueue(onError = ::showError, onSettled = ::refreshStatusAsync) {
             val left = sandboxRepository.releaseAll()
             load.update { it.copy(notReleased = left) }
-            refreshReleasedStorage()
+            storageRefreshTicks.update { it + 1 }
         }
     }
 
@@ -298,27 +325,25 @@ class JailSettingsViewModel @Inject constructor(
         load.update { it.copy(error = null, notReleased = 0) }
     }
 
-    private suspend fun refreshReleasedStorage() {
-        try {
-            val summary = storageRepository.getSummary()
-            val released = summary.apps.filter { !it.enabled && it.hasContent }
-            val infos = appInfoRepository.getAppInfo(released.map { it.packageName })
-            releasedStorage.value = ReleasedStorageSnapshot(
-                apps = released.map { app ->
-                    val isSystem = infos[app.packageName]?.isSystem ?: appInfoRepository.isSystemPackage(app.packageName)
-                    ReleasedStorageItem(app, isSystem)
-                },
-                locked = summary.lockedUsers.isNotEmpty(),
-                failure = null,
-            )
-        } catch (e: RecordsException) {
-            val failure = e.toLoadFailure()
-            if (e is RecordsException.ModuleOutdated) {
-                load.update { it.copy(error = failure) }
-            }
-            // Clear stale counts and surface the read failure on the released-storage row.
-            releasedStorage.value = ReleasedStorageSnapshot(failure = failure)
+    private suspend fun loadReleasedStorage(): ReleasedStorageSnapshot = try {
+        val summary = storageRepository.getSummary()
+        val released = summary.apps.filter { !it.enabled && it.hasContent }
+        val infos = appInfoRepository.getAppInfo(released.map { it.packageName })
+        ReleasedStorageSnapshot(
+            apps = released.map { app ->
+                val isSystem = infos[app.packageName]?.isSystem ?: appInfoRepository.isSystemPackage(app.packageName)
+                ReleasedStorageItem(app, isSystem)
+            },
+            locked = summary.lockedUsers.isNotEmpty(),
+            failure = null,
+        )
+    } catch (e: RecordsException) {
+        val failure = e.toLoadFailure()
+        if (e is RecordsException.ModuleOutdated) {
+            load.update { it.copy(error = failure) }
         }
+        // Clear stale counts and surface the read failure on the released-storage row.
+        ReleasedStorageSnapshot(failure = failure)
     }
 
     private fun showError(failure: LoadFailure) {
@@ -326,9 +351,13 @@ class JailSettingsViewModel @Inject constructor(
     }
 
     private fun refreshStatusAsync() {
-        // A change can start or stop the helper. The old status no
-        // longer describes the restrictions that the app list shows.
-        viewModelScope.launch { refreshStatus() }
+        // Confine statusJob updates to Main even when mutations settle on a background dispatcher.
+        viewModelScope.launch { launchStatus() }
+    }
+
+    private fun launchStatus(): Job {
+        statusJob?.cancel()
+        return viewModelScope.launch { refreshStatus() }.also { statusJob = it }
     }
 
     private suspend fun refreshStatus() {

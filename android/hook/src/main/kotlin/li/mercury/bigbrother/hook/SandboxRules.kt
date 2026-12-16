@@ -31,7 +31,11 @@ internal const val FIRST_APPLICATION_UID = 10_000
 /** The directory identity is verified before the list becomes readable. */
 internal data class SandboxOwner(val packageName: String, val device: Long, val inode: Long) {
     companion object {
-        fun parse(fields: List<String>): SandboxOwner = SandboxOwner(fields[2], fields[3].toLong(), fields[4].toLong())
+        fun parse(fields: List<String>): SandboxOwner? {
+            val device = fields[3].toLongOrNull() ?: return null
+            val inode = fields[4].toLongOrNull() ?: return null
+            return SandboxOwner(fields[2], device, inode)
+        }
     }
 }
 
@@ -91,7 +95,9 @@ internal fun parseSandboxList(text: String): Map<Int, SandboxedUid> {
             continue
         }
         if (fields.size == 5 && fields[0] == "owner") {
-            fields[1].toIntOrNull()?.let { owners[it] = SandboxOwner.parse(fields) }
+            val uid = fields[1].toIntOrNull()
+            val owner = if (uid != null) SandboxOwner.parse(fields) else null
+            if (uid != null && owner != null) owners[uid] = owner
             continue
         }
         if (fields.size == 3 && fields[0] == "visible") {

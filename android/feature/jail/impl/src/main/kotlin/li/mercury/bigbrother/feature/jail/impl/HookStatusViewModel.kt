@@ -17,6 +17,7 @@
 package li.mercury.bigbrother.feature.jail.impl
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -43,6 +44,7 @@ import javax.inject.Inject
 
 internal enum class ContactCheck { CHECKING, READY, MISSING, UNKNOWN }
 
+@Immutable
 internal data class HookStatusUiState(
     val scopes: HookScopes = HookScopes(),
     val contacts: ContactCheck = ContactCheck.CHECKING,

@@ -16,6 +16,7 @@
 
 package li.mercury.bigbrother.feature.appdetail.impl
 
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.assisted.Assisted
@@ -47,6 +48,7 @@ import li.mercury.bigbrother.core.model.ScreenSession
 import li.mercury.bigbrother.core.model.SensorSession
 import li.mercury.bigbrother.core.model.TimeRange
 
+@Immutable
 data class RecordUiState(
     val appInfo: AppInfo? = null,
     /** The records of the kind shown; null until loaded, or if there are none any more. */
@@ -121,9 +123,13 @@ class RecordViewModel @AssistedInject constructor(
         _uiState.update { it.copy(failure = null, historyFailure = null, sensorSessionsFailure = null, screenSessionsFailure = null) }
         if (packageName.isNotEmpty()) {
             launch {
-                val info = appInfoRepository.getAppInfo(packageName)
-                ensureActive()
-                _uiState.update { it.copy(appInfo = info) }
+                try {
+                    val info = appInfoRepository.getAppInfo(packageName)
+                    ensureActive()
+                    _uiState.update { it.copy(appInfo = info) }
+                } catch (_: RecordsException) {
+                    // Keep the package name visible and retry on the next load.
+                }
             }
         }
         try {

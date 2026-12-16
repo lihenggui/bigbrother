@@ -16,6 +16,7 @@
 
 package li.mercury.bigbrother.feature.jail.impl.network
 
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.assisted.Assisted
@@ -45,6 +46,7 @@ import li.mercury.bigbrother.core.model.TimeRange
 import li.mercury.bigbrother.core.model.userIdOf
 import li.mercury.bigbrother.core.model.withRule
 
+@Immutable
 data class DestinationUiState(
     /** The destination asked for; null if the daemon names it in a way this build does not know. */
     val target: NetworkTarget? = null,

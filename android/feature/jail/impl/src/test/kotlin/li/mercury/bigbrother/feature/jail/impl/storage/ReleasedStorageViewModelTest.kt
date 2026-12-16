@@ -16,11 +16,18 @@
 
 package li.mercury.bigbrother.feature.jail.impl.storage
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import li.mercury.bigbrother.core.data.RecordsException
+import li.mercury.bigbrother.core.data.repository.AppInfoRepository
 import li.mercury.bigbrother.core.domain.GetAppVisibilityUseCase
 import li.mercury.bigbrother.core.model.AppIconSource
 import li.mercury.bigbrother.core.model.AppInfo
@@ -165,5 +172,114 @@ class ReleasedStorageViewModelTest {
         storageRepository.clearFiles(10181, "com.example.cleared", paths = null)
 
         assertEquals(emptyList(), viewModel.uiState.value.apps)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun givenRefreshBeforeSubscriptionAndAfterTimeout_whenSubscribed_thenLoadsFreshReleasedStorage() = runTest {
+        storageRepository.setAppFiles(
+            uid = 10181,
+            packageName = "com.example.early",
+            enabled = false,
+            files = listOf(SandboxFile("Download/a.txt", 128, 1_763_390_000L, SandboxFileKind.DOCUMENT)),
+        )
+        var summaryCalls = 0
+        storageRepository.onGetSummary = { summaryCalls++ }
+        val viewModel = ReleasedStorageViewModel(
+            storageRepository = storageRepository,
+            appInfoRepository = appInfoRepository,
+            getAppVisibility = GetAppVisibilityUseCase(userDataRepository, ownPackage = "li.mercury.bigbrother"),
+            currentUserId = 0,
+        )
+        viewModel.refresh()
+        assertEquals(0, summaryCalls)
+        val firstJob = launch(StandardTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+        advanceUntilIdle()
+        assertEquals(1, summaryCalls)
+        assertFalse(viewModel.uiState.value.loading)
+        assertEquals(listOf("com.example.early"), viewModel.uiState.value.apps.map { it.storage.packageName })
+
+        firstJob.cancel()
+        advanceTimeBy(6_000)
+        runCurrent()
+        storageRepository.clearFiles(10181, "com.example.early", paths = null)
+        assertEquals(1, summaryCalls)
+        val secondJob = launch(StandardTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+        runCurrent()
+        assertEquals(1, summaryCalls)
+        viewModel.refresh()
+        advanceUntilIdle()
+        assertEquals(2, summaryCalls)
+        assertFalse(viewModel.uiState.value.loading)
+        assertEquals(emptyList(), viewModel.uiState.value.apps)
+        secondJob.cancel()
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun givenSubscribedBeforeRefresh_whenSummarySuspends_thenLoadsOnce() = runTest {
+        val summaryGate = CompletableDeferred<Unit>()
+        var summaryCalls = 0
+        storageRepository.onGetSummary = {
+            summaryCalls++
+            summaryGate.await()
+        }
+        storageRepository.setAppFiles(
+            uid = 10181,
+            packageName = "com.example.once",
+            enabled = false,
+            files = listOf(SandboxFile("Download/a.txt", 128, 1_763_390_000L, SandboxFileKind.DOCUMENT)),
+        )
+        val viewModel = ReleasedStorageViewModel(
+            storageRepository = storageRepository,
+            appInfoRepository = appInfoRepository,
+            getAppVisibility = GetAppVisibilityUseCase(userDataRepository, ownPackage = "li.mercury.bigbrother"),
+            currentUserId = 0,
+        )
+        val job = launch(StandardTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+        runCurrent()
+        assertEquals(0, summaryCalls)
+
+        viewModel.refresh()
+        runCurrent()
+        assertEquals(1, summaryCalls)
+
+        summaryGate.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(1, summaryCalls)
+        assertEquals(listOf("com.example.once"), viewModel.uiState.value.apps.map { it.storage.packageName })
+        job.cancel()
+    }
+
+    @Test
+    fun givenAppInfoFailure_whenRefreshedAgain_thenRecoversAndShowsReleasedStorage() = runTest {
+        storageRepository.setAppFiles(
+            uid = 10181,
+            packageName = "com.example.meta",
+            enabled = false,
+            files = listOf(SandboxFile("Download/a.txt", 128, 1_763_390_000L, SandboxFileKind.DOCUMENT)),
+        )
+        var failInfo = true
+        val flakyInfo = object : AppInfoRepository by appInfoRepository {
+            override suspend fun getAppInfo(packageNames: Collection<String>): Map<String, AppInfo> {
+                if (failInfo) throw RecordsException.CommandFailed(LoadFailure.Operation.INSTALLED_APPS_UNAVAILABLE)
+                return appInfoRepository.getAppInfo(packageNames)
+            }
+        }
+        val viewModel = ReleasedStorageViewModel(
+            storageRepository = storageRepository,
+            appInfoRepository = flakyInfo,
+            getAppVisibility = GetAppVisibilityUseCase(userDataRepository, ownPackage = "li.mercury.bigbrother"),
+            currentUserId = 0,
+        )
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+
+        viewModel.refresh()
+        assertEquals(LoadFailure.Operation.INSTALLED_APPS_UNAVAILABLE, viewModel.uiState.value.failure)
+
+        failInfo = false
+        viewModel.refresh()
+        assertNull(viewModel.uiState.value.failure)
+        assertEquals(listOf("com.example.meta"), viewModel.uiState.value.apps.map { it.storage.packageName })
     }
 }

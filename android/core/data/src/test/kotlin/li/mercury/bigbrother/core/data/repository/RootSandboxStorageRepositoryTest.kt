@@ -16,8 +16,10 @@
 
 package li.mercury.bigbrother.core.data.repository
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import li.mercury.bigbrother.core.data.RecordsException
+import li.mercury.bigbrother.core.data.bbd.BbdSandboxClearResult
 import li.mercury.bigbrother.core.data.bbd.BbdSandboxExportResult
 import li.mercury.bigbrother.core.data.bbd.TestBbdDataSource
 import li.mercury.bigbrother.core.data.bbd.TestBbdRootShell
@@ -25,6 +27,7 @@ import li.mercury.bigbrother.core.model.LoadFailure
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -113,5 +116,59 @@ class RootSandboxStorageRepositoryTest {
         val failingShell = TestBbdRootShell { throw RecordsException.CommandFailed() }
         // Must swallow best-effort scan failure without failing the export.
         RootMediaFileScanner(failingShell).scanExportRoots(userId = 0)
+    }
+
+    @Test
+    fun givenExportCancelledDuringMediaScan_whenExported_thenRevisionWasAlreadyIncremented() = runTest {
+        val scanner = object : MediaFileScanner {
+            override suspend fun scanExportRoots(userId: Int): Unit = throw CancellationException("caller cleared")
+        }
+        val bbd = object : TestBbdDataSource() {
+            override suspend fun exportSandboxFiles(
+                uid: Int,
+                packageName: String,
+                paths: List<String>?,
+                move: Boolean,
+                installId: String?,
+            ): BbdSandboxExportResult = BbdSandboxExportResult(
+                exported = 1,
+                removed = 1,
+                kept = 0,
+                skipped = 0,
+                totalBytes = 64,
+                truncated = false,
+                exportedPaths = listOf("/storage/emulated/0/Download/BigBrother/com.example.app/a.txt"),
+            )
+        }
+
+        val repo = RootSandboxStorageRepository(bbd, scanner) { error("Unexpected picker") }
+        assertFailsWith<CancellationException> {
+            repo.exportFiles(uid = 10123, packageName = "com.example.app", paths = null, move = true)
+        }
+        assertEquals(1L, repo.revision.value)
+    }
+
+    @Test
+    fun givenClearCancelledInFlight_whenCleared_thenRevisionStillIncrements() = runTest {
+        val bbd = object : TestBbdDataSource() {
+            override suspend fun clearSandboxFiles(
+                uid: Int,
+                packageName: String,
+                paths: List<String>?,
+                installId: String?,
+            ): BbdSandboxClearResult = throw CancellationException("caller cleared")
+        }
+
+        val repo = RootSandboxStorageRepository(
+            bbd,
+            object : MediaFileScanner {
+                override suspend fun scanExportRoots(userId: Int) = Unit
+            },
+        ) { error("Unexpected picker") }
+
+        assertFailsWith<CancellationException> {
+            repo.clearFiles(uid = 10123, packageName = "com.example.app", paths = null)
+        }
+        assertEquals(1L, repo.revision.value)
     }
 }

@@ -39,11 +39,9 @@ import java.util.concurrent.atomic.AtomicReference
  * Has audioserver take the answers the permission hook gives now
  * ([Audioserver.forget]), on a thread of its own.
  *
- * audioserver can be slow: the worker waits for it only [wait] ms before
- * it acknowledges a list, which the status then says audioserver has not
- * taken yet ([current]) until it has. One call runs at a time and one more
- * waits, for the last change; one that fails is tried again after each
- * of [retries], then after the last of them for as long as it fails.
+ * The worker waits up to [wait] ms for audioserver. If the update takes
+ * longer, [current] stays false until it succeeds. Only the latest change is
+ * retried after [retries].
  */
 internal class AudioAnswers(
     private val onSettled: () -> Unit,
@@ -104,6 +102,12 @@ internal class AudioAnswers(
         }
         val forgotten = try {
             forgetNow()
+        } catch (e: ReflectiveOperationException) {
+            // The invoked method may have failed temporarily.
+            if (e !is InvocationTargetException) return
+            false
+        } catch (_: LinkageError) {
+            return
         } catch (_: Throwable) {
             false
         }
@@ -189,12 +193,16 @@ internal class Audioserver(
                 usesProvider.set(true)
                 val type = providerInstance.javaClass
                 val destination = type.getDeclaredField("mDest").apply { isAccessible = true }
-                // The provider's own lock, which it also holds while it gives a
-                // starting audioserver its destination and everything.
-                val providerLock = type.getDeclaredField("mLock").apply { isAccessible = true }.get(providerInstance)!!
+                // AudioService holds this lock while connecting to audioserver.
+                val providerLock = checkNotNull(type.getDeclaredField("mLock").apply { isAccessible = true }.get(providerInstance))
+                val onChanged = type.getMethod("onPermissionStateChanged")
                 synchronized(providerLock) {
                     // Builds the uids from the answers of now and gives them to audioserver.
-                    type.getMethod("onPermissionStateChanged").invoke(providerInstance)
+                    try {
+                        onChanged.invoke(providerInstance)
+                    } catch (e: InvocationTargetException) {
+                        throw e.targetException ?: e
+                    }
                     // Without a destination it gave them nothing: audioserver is
                     // given all of them when it starts, but one still there was not.
                     return destination.get(providerInstance) != null || service("media.audio_policy")?.isBinderAlive != true

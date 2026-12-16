@@ -16,6 +16,7 @@
 
 package li.mercury.bigbrother.feature.jail.impl
 
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -43,12 +44,14 @@ import li.mercury.bigbrother.core.model.LoadFailure
 import li.mercury.bigbrother.core.model.SandboxMode
 import javax.inject.Inject
 
+@Immutable
 internal class PickerContact(val id: Long, val fields: List<ContactField>) {
     val title = fields.first().value
 }
 
 internal enum class ContactConfirmation { CLEAR, DISCARD }
 
+@Immutable
 internal class ContactPickerUiState(
     val open: Boolean = false,
     val query: String = "",

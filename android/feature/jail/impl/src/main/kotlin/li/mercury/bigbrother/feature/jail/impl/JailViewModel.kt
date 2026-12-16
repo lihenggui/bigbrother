@@ -113,12 +113,17 @@ class JailViewModel @Inject constructor(
     @CurrentUserId private val currentUserId: Int,
 ) : ViewModel() {
     private val load = MutableStateFlow(JailUiState())
+    private val infoRetries = MutableStateFlow(0L)
 
-    private val isolated = sandboxRepository.apps.map { apps ->
+    private val isolated = combine(sandboxRepository.apps, infoRetries) { apps, _ -> apps }.map { apps ->
         val enabled = apps?.filter { it.enabled } ?: return@map null
         // The package manager answers for this app's user. Another user's
         // copy of a package is the same app, so it gives the name and icon.
-        val infos = appInfoRepository.getAppInfo(enabled.map { it.packageName })
+        val infos = try {
+            appInfoRepository.getAppInfo(enabled.map { it.packageName })
+        } catch (_: RecordsException) {
+            emptyMap()
+        }
         enabled.map { IsolatedApp(it, infos[it.packageName], it.userId.takeIf { user -> user != currentUserId }) }.sortedByName { it.name }
     }
 
@@ -137,6 +142,7 @@ class JailViewModel @Inject constructor(
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), JailUiState())
 
     fun refresh() {
+        infoRetries.update { it + 1 }
         viewModelScope.launch {
             load.update { it.copy(refreshing = true) }
             try {

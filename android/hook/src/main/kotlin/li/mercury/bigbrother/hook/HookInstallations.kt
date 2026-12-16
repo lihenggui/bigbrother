@@ -36,7 +36,7 @@ internal class HookInstallations(private val bootId: File) {
                 val fields = line.split(' ')
                 check(fields.size == 5)
                 val uid = fields[1].toInt()
-                val (pkg, device, inode) = SandboxOwner.parse(fields)
+                val (pkg, device, inode) = checkNotNull(SandboxOwner.parse(fields))
                 check(uid in uids && uid !in next && pkg.matches(PACKAGE))
                 val path = "/data/user_de/${uid / PER_USER_RANGE}/$pkg"
                 val fd = Os.open(path, O_PATH or OsConstants.O_NOFOLLOW or OsConstants.O_CLOEXEC, 0)

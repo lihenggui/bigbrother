@@ -123,14 +123,18 @@ private class ContactProviderClient(onLost: () -> Unit) {
         retained?.let { connection ->
             if (connection.remote.isBinderAlive) return connection
             retained = null
-            connection.close()
+            runCatching { connection.close() }
         }
         val token = client.newToken()
         val holder = checkNotNull(client.acquire(authority, 0, token))
         try {
             return Connection(token, holder).also { it.remote.linkToDeath(death, 0) }
         } catch (error: Throwable) {
-            client.release(authority, 0, token)
+            try {
+                client.release(authority, 0, token)
+            } catch (suppressed: Throwable) {
+                error.addSuppressed(suppressed)
+            }
             throw error
         }
     }
@@ -138,14 +142,28 @@ private class ContactProviderClient(onLost: () -> Unit) {
     fun exchange(action: String, sent: Long, rules: String): String? {
         val connection = acquire()
         var keep = retained != null && !(action == "apply" && rules.isEmpty())
+        var primary: Throwable? = null
         try {
             val extras = mapOf("owner" to lifetime, "sent" to sent, "rules" to rules)
             val result = client.call(connection.holder, authority, "big_brother.contacts.v1", action, extras)
             if (action == "apply") keep = rules.isNotEmpty() && result != null && result != "error"
             return result
+        } catch (error: Throwable) {
+            primary = error
+            throw error
         } finally {
             retained = connection.takeIf { keep }
-            if (!keep) connection.close()
+            if (!keep) {
+                if (primary != null) {
+                    try {
+                        connection.close()
+                    } catch (suppressed: Throwable) {
+                        primary.addSuppressed(suppressed)
+                    }
+                } else {
+                    connection.close()
+                }
+            }
         }
     }
 }

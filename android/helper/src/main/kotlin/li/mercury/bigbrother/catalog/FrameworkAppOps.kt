@@ -23,6 +23,7 @@ import android.os.IBinder
 import li.mercury.bigbrother.catalog.AppOpsGuardProtocol.GUARDED_OPS
 import li.mercury.bigbrother.catalog.AppOpsGuardProtocol.MODE_ALLOWED
 import li.mercury.bigbrother.catalog.AppOpsGuardProtocol.MODE_FOREGROUND
+import java.lang.reflect.InvocationTargetException
 import java.util.concurrent.TimeUnit
 import kotlin.system.exitProcess
 
@@ -78,6 +79,12 @@ internal object Framework : AppOpsSystem {
     private val opEntry by lazy { Class.forName("android.app.AppOpsManager\$OpEntry") }
     private val entryOp by lazy { opEntry.getMethod("getOp") }
     private val entryMode by lazy { opEntry.getMethod("getMode") }
+    private val appOpsManagerClass by lazy { Class.forName("android.app.AppOpsManager") }
+    private val strOpToOp by lazy { appOpsManagerClass.getMethod("strOpToOp", STRING) }
+    private val opToSwitch by lazy { appOpsManagerClass.optionalMethod("opToSwitch", INT) }
+    private val opToDefault by lazy { appOpsManagerClass.optionalMethod("opToDefaultMode", INT) }
+    private val opToPermission by lazy { appOpsManagerClass.optionalMethod("opToPermission", INT) }
+    private val permissionToOpCode by lazy { appOpsManagerClass.optionalMethod("permissionToOpCode", STRING) }
 
     private val activityManagerClass by lazy { Class.forName("android.app.ActivityManager") }
     private val activityManager by lazy { activityManagerClass.getMethod("getService").invoke(null)!! }
@@ -144,7 +151,7 @@ internal object Framework : AppOpsSystem {
         val until = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(waitMs)
         var binder = getService.invoke(null, name) as IBinder?
         while (binder == null) {
-            if (System.nanoTime() >= until) return null
+            if (System.nanoTime() - until >= 0L) return null
             Thread.sleep(SERVICE_POLL_MS)
             binder = getService.invoke(null, name) as IBinder?
         }
@@ -245,7 +252,7 @@ internal object Framework : AppOpsSystem {
     }
 
     override fun setUidMode(code: Int, uid: Int, mode: Int) {
-        setUidModeMethod.invoke(service, code, uid, mode)
+        setUidModeMethod.call(service, code, uid, mode)
     }
 
     override fun canChangeAllFilesAccess(uid: Int): Boolean = runCatching {
@@ -264,27 +271,24 @@ internal object Framework : AppOpsSystem {
     override fun describe(e: Throwable): String = describeFailure(e)
 
     private fun resolve(names: List<String>): List<GuardedOp> {
-        val manager = Class.forName("android.app.AppOpsManager")
-        val toCode = manager.getMethod("strOpToOp", String::class.java)
-        val toSwitch = manager.optionalMethod("opToSwitch", Int::class.javaPrimitiveType!!)
-        val toDefault = manager.optionalMethod("opToDefaultMode", Int::class.javaPrimitiveType!!)
-        val toPermission = manager.optionalMethod("opToPermission", Int::class.javaPrimitiveType!!)
-        val permissionToCode = manager.optionalMethod("permissionToOpCode", String::class.java)
+        // A missing lookup method must fail recovery; unknown op names may be skipped.
+        val toCode = strOpToOp
         return names.mapNotNull { name ->
             // A name this Android version doesn't know is left out.
             val code = try {
                 toCode.invoke(null, name) as Int
-            } catch (_: Throwable) {
-                return@mapNotNull null
+            } catch (e: InvocationTargetException) {
+                if (e.targetException is IllegalArgumentException) return@mapNotNull null
+                throw e.targetException ?: e
             }
             // The service keeps uid modes under the op that switches a group
             // of ops together, and reports them under it.
-            val switchCode = toSwitch?.invokeOrNull(code) as Int? ?: code
+            val switchCode = opToSwitch?.invokeOrNull(code) as Int? ?: code
             // Several ops can name one permission: the system sets by its
             // grant only the op the permission maps back to.
-            val declaredBy = toPermission?.invokeOrNull(switchCode) as String?
-            val permission = declaredBy?.takeIf { permissionToCode?.invokeOrNull(it) == switchCode }
-            GuardedOp(name, code, switchCode, toDefault?.invokeOrNull(switchCode) as Int?, permission, declaredBy)
+            val declaredBy = opToPermission?.invokeOrNull(switchCode) as String?
+            val permission = declaredBy?.takeIf { permissionToOpCode?.invokeOrNull(it) == switchCode }
+            GuardedOp(name, code, switchCode, opToDefault?.invokeOrNull(switchCode) as Int?, permission, declaredBy)
         }
     }
 
