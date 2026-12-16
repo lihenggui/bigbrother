@@ -57,12 +57,41 @@ jobs:
           fi
           umask 077
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode >android/release.jks
-          {
-            echo "storeFile=release.jks"
-            echo "storePassword=$STORE_PASSWORD"
-            echo "keyAlias=$KEY_ALIAS"
-            echo "keyPassword=$KEY_PASSWORD"
-          } >android/keystore.properties
+          python3 - <<'PY' >android/keystore.properties
+          import os
+
+          def esc(s):
+              out = []
+              for i, ch in enumerate(s):
+                  code = ord(ch)
+                  if ch == "\\":
+                      out.append("\\\\")
+                  elif ch == "\t":
+                      out.append("\\t")
+                  elif ch == "\n":
+                      out.append("\\n")
+                  elif ch == "\r":
+                      out.append("\\r")
+                  elif ch == "\f":
+                      out.append("\\f")
+                  elif ch in ("=", ":", "#", "!"):
+                      out.append("\\" + ch)
+                  elif ch == " " and i == 0:
+                      out.append("\\ ")
+                  elif code < 0x20 or code > 0x7E:
+                      raw = ch.encode("utf-16-be")
+                      for j in range(0, len(raw), 2):
+                          unit = (raw[j] << 8) | raw[j + 1]
+                          out.append(f"\\u{unit:04x}")
+                  else:
+                      out.append(ch)
+              return "".join(out)
+
+          print("storeFile=release.jks")
+          print(f"storePassword={esc(os.environ['STORE_PASSWORD'])}")
+          print(f"keyAlias={esc(os.environ['KEY_ALIAS'])}")
+          print(f"keyPassword={esc(os.environ['KEY_PASSWORD'])}")
+          PY
 
       - uses: ./.github/actions/setup
 
@@ -72,6 +101,27 @@ jobs:
       - name: Remove the signing key
         if: always()
         run: rm -f android/release.jks android/keystore.properties
+
+      - name: Verify release dependencies and licenses
+        working-directory: android
+        run: ./gradlew :app:dependencyGuard :app:licenseeAndroidRelease :helper:licenseeAndroidRelease
+
+      - name: Verify published APK badging
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          aapt2="$(find "${ANDROID_HOME}/build-tools" -name aapt2 | sort -V | tail -n 1)"
+          if [ ! -x "$aapt2" ]; then
+            echo "::error::aapt2 not found under ${ANDROID_HOME}/build-tools"
+            exit 1
+          fi
+          # Skip line 1 (version metadata) and normalize resource-shrunk icon paths.
+          normalize() {
+            tail -n +2 | sed -E "s|res/[^']+|res/SHORTENED|g; s/^[[:space:]]+//; s/[[:space:]]+$//"
+          }
+          diff -u \
+            <(normalize <android/app/release-badging.txt) \
+            <("$aapt2" dump badging "out/big_brother-$TAG.apk" | normalize)
 
       - name: Generate release checksums
         env:

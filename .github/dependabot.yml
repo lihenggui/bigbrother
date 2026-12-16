@@ -11,6 +11,7 @@ updates:
   - package-ecosystem: github-actions
     directories:
       - /
+      - /.github/actions/gradle
       - /.github/actions/setup
     schedule:
       interval: weekly

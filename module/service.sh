@@ -17,12 +17,17 @@
 # Starts the daemon under its supervisor. Runs at late_start, and again after
 # a hot install, in which case a previous instance is stopped first.
 MODDIR=${0%/*}
+[ "$MODDIR" != "$0" ] || MODDIR=.
+MODDIR=$(CDPATH='' cd -- "$MODDIR" && pwd -P) || exit 1
 DATA=/data/adb/big_brother
 LOG=$DATA/bbd.log
 
 # Root managers and adb shells can supply different inherited umasks.
 umask 077
 mkdir -p "$DATA" && chmod 700 "$DATA" || exit 1
+# Serialize concurrent start/restart calls so two supervisors cannot race.
+exec 9>/data/adb/.big_brother_service.lock
+flock -x 0 <&9 || exit 1
 # Flashed in a root manager over the one the app had installed: this one
 # takes over. The other's daemon is stopped first, by the pid files the two
 # share, which stop.sh would discard as not this module's.
@@ -34,35 +39,46 @@ fi
 # shellcheck source=module/stop.sh disable=SC1091
 . "$MODDIR/stop.sh"
 
-# Boot guard. A marker is left while the system boots and removed once it has
-# finished. Finding it here means the previous boot started the daemon and
-# never finished, so the module disables itself rather than risk the same
-# again. Not applied when started after boot (a hot install).
+# Boot guard. A marker storing the kernel boot_id is written while the system
+# boots and removed once boot finishes. Finding a marker from an earlier boot
+# (or any marker when boot_id cannot be read) disables the module rather than
+# risk another failed boot. A matching boot_id marks a second start during the
+# same boot, and starts after boot (hot installs) skip the guard.
 BOOT_MARKER=$DATA/boot_pending
 [ ! -e "$MODDIR/disable" ] && [ ! -e "$MODDIR/remove" ] || exit 0
 if [ "$(getprop sys.boot_completed)" != 1 ]; then
+    boot_id=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null) || boot_id=
     if [ -f "$BOOT_MARKER" ]; then
-        echo "--- $(date '+%F %T') previous boot did not complete; module disabled" >>"$LOG"
-        touch "$MODDIR/disable" || exit 1
-        sh "$MODDIR/uninstall.sh" --restore-disabled
-        exit 0
+        marker_boot=$(cat "$BOOT_MARKER" 2>/dev/null) || marker_boot=
+        # Disable on a marker from an earlier boot, or conservatively if boot_id is unreadable.
+        if [ -z "$boot_id" ] || [ "$marker_boot" != "$boot_id" ]; then
+            if [ -z "$boot_id" ]; then
+                echo "--- $(date '+%F %T') cannot verify boot marker; module disabled" >>"$LOG"
+            else
+                echo "--- $(date '+%F %T') previous boot did not complete; module disabled" >>"$LOG"
+            fi
+            touch "$MODDIR/disable" || exit 1
+            sh "$MODDIR/uninstall.sh" --restore-disabled 9>&-
+            exit 0
+        fi
+    else
+        printf '%s\n' "$boot_id" >"$BOOT_MARKER"
+        # On the disk before the daemon starts, or a crash that ends this boot
+        # can take the marker with it.
+        "$MODDIR/bin/bbd" module-sync "$BOOT_MARKER" "$DATA" 2>>"$LOG"
+        # Waited for here rather than in a boot-completed.sh, which Magisk does
+        # not run. A boot that hangs takes this process down with it, and the
+        # marker stays.
+        (
+            while [ "$(getprop sys.boot_completed)" != 1 ]; do
+                sleep 2
+            done
+            rm -f "$BOOT_MARKER"
+            # A marker that came back after a power loss would disable the
+            # module at the next boot.
+            "$MODDIR/bin/bbd" module-sync "$DATA" 2>>"$LOG"
+        ) 9>&- </dev/null >/dev/null 2>&1 &
     fi
-    touch "$BOOT_MARKER"
-    # On the disk before the daemon starts, or a crash that ends this boot
-    # can take the marker with it.
-    "$MODDIR/bin/bbd" module-sync "$BOOT_MARKER" "$DATA" 2>>"$LOG"
-    # Waited for here rather than in a boot-completed.sh, which Magisk does
-    # not run. A boot that hangs takes this process down with it, and the
-    # marker stays.
-    (
-        while [ "$(getprop sys.boot_completed)" != 1 ]; do
-            sleep 2
-        done
-        rm -f "$BOOT_MARKER"
-        # A marker that came back after a power loss would disable the
-        # module at the next boot.
-        "$MODDIR/bin/bbd" module-sync "$DATA" 2>>"$LOG"
-    ) </dev/null >/dev/null 2>&1 &
 fi
 
 # Finish saved restores from an earlier removal before enabling fresh guards.
@@ -73,11 +89,11 @@ if [ -d "$1" ]; then
          sh "$MODDIR/service.sh"
      else
          echo "sandbox recovery still pending" >>"$LOG"
-     fi) </dev/null >/dev/null 2>&1 &
+     fi) 9>&- </dev/null >/dev/null 2>&1 &
     exit 0
 fi
 
-sh "$MODDIR/supervise.sh" </dev/null >/dev/null 2>&1 &
+sh "$MODDIR/supervise.sh" 9>&- </dev/null >/dev/null 2>&1 &
 # Written here rather than by the supervisor, so that a stop request arriving
 # right away already finds it.
 echo $! >"$DATA/supervisor.pid"

@@ -73,10 +73,37 @@ done
 [ ! -e "$MODDIR/disable" ] && [ ! -e "$MODDIR/remove" ] || exit 1
 # An update the root manager staged that is not newer than these files
 # would only bring them back at the next boot.
+read_version_code() {
+    [ -r "$1" ] || return 1
+    found=0
+    code=
+    while IFS= read -r line || [ -n "$line" ]; do
+        case "$line" in
+        versionCode=*)
+            found=$((found + 1))
+            [ "$found" -eq 1 ] || return 1
+            code=${line#versionCode=}
+            ;;
+        esac
+    done <"$1"
+    # Require one non-empty decimal value within the signed 32-bit range.
+    case "$code" in
+    ''|*[!0-9]*) return 1 ;;
+    esac
+    [ "${#code}" -le 10 ] || return 1
+    if [ "${#code}" -eq 10 ]; then
+        case "$code" in
+        0*|1*) ;;
+        20*|21[0-3]*|214[0-6]*|2147[0-3]*|21474[0-7]*|214748[0-2]*|2147483[0-5]*|21474836[0-3]*|214748364[0-7]) ;;
+        *) return 1 ;;
+        esac
+    fi
+    printf '%s\n' "$code"
+}
 if [ "$MODDIR" = "$MODULE" ] && [ -d "$UPDATE" ]; then
-    staged="$(sed -n 's/^versionCode=//p' "$UPDATE/module.prop" 2>/dev/null)"
-    current="$(sed -n 's/^versionCode=//p' "$MODDIR/module.prop")"
-    if [ "${staged:-0}" -le "${current:-0}" ]; then
+    if staged="$(read_version_code "$UPDATE/module.prop")" &&
+        current="$(read_version_code "$MODDIR/module.prop")" &&
+        [ "$staged" -le "$current" ]; then
         rm -rf "$UPDATE" "$MODDIR/update"
     fi
 fi

@@ -5,6 +5,9 @@ on:
   schedule:
     - cron: "43 4 * * 1"
 
+permissions:
+  contents: read
+
 concurrency:
   group: baseline-profiles
 
@@ -40,7 +43,11 @@ jobs:
         run: |
           sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           yes | "$sdkmanager" --licenses >/dev/null || true
-          "$sdkmanager" --install platform-tools emulator "$SYSTEM_IMAGE"
+          for attempt in 1 2 3; do
+            "$sdkmanager" --install platform-tools emulator "$SYSTEM_IMAGE" && break
+            if [ "$attempt" -eq 3 ]; then exit 1; fi
+            sleep 15
+          done
 
       - name: Build the module
         run: ./scripts/build.sh

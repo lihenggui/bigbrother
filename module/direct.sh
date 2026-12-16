@@ -41,22 +41,32 @@ set_perm() {
     chown "$2:$3" "$1" && chmod "$4" "$1"
 }
 set_perm_recursive() {
-    find "$1" -type d | while read -r dir; do set_perm "$dir" "$2" "$3" "$4"; done
-    find "$1" -type f | while read -r file; do set_perm "$file" "$2" "$3" "$5"; done
+    # POSIX pipelines hide find failures.
+    dirs=$(find "$1" -type d) || return 1
+    files=$(find "$1" -type f) || return 1
+    printf '%s\n' "$dirs" | while IFS= read -r dir; do
+        [ -z "$dir" ] || set_perm "$dir" "$2" "$3" "$4" || exit 1
+    done || return 1
+    printf '%s\n' "$files" | while IFS= read -r file; do
+        [ -z "$file" ] || set_perm "$file" "$2" "$3" "$5" || exit 1
+    done || return 1
 }
 
-write_launcher() {
-    mkdir -p "${LAUNCHER%/*}" || return 1
+write_launcher() (
+    umask 077
+    mkdir -p "${LAUNCHER%/*}" || exit 1
     # Written beside the module first: a manager runs whatever it finds in
     # service.d, a half-written file included.
-    cat >"$DIRECT/launcher" <<EOF || return 1
+    tmp="$DIRECT/launcher"
+    trap 'rm -f "$tmp"' 0
+    cat >"$tmp" <<EOF || exit 1
 #!/system/bin/sh
 # Starts Big Brother at boot where it is not a module. Written by direct.sh.
 [ -f $DIRECT/direct.sh ] && exec sh $DIRECT/direct.sh boot
 rm -f "\$0"
 EOF
-    chmod 700 "$DIRECT/launcher" && mv -f "$DIRECT/launcher" "$LAUNCHER"
-}
+    chmod 700 "$tmp" && mv -f "$tmp" "$LAUNCHER"
+)
 
 start() {
     # In a session of its own where there is a command for it: started from
@@ -78,6 +88,9 @@ install() {
     x86_64) ARCH=x64 ;;
     *) ARCH=$(getprop ro.product.cpu.abi) ;;
     esac
+    # Serialize with sync.sh and other direct installs.
+    exec 9>/data/adb/.big_brother_update.lock
+    flock -nx 0 <&9 || abort "! Another module update is already running"
     stage=$(umask 077 && mktemp -d /data/adb/.bb-direct.XXXXXX) || abort "! No space to install in"
     trap 'rm -rf "$stage"' 0
     MODPATH=$stage/module
@@ -92,13 +105,16 @@ install() {
     . "$stage/customize.sh"
     # Complete and checked: only now is an earlier one stopped and replaced.
     if [ -d "$DIRECT" ]; then
-        if ! "$MODPATH/bin/bbd" module-stop "$DIRECT" || ! rm -rf "$DIRECT"; then
+        "$MODPATH/bin/bbd" module-stop "$DIRECT" || abort "! Could not stop the installed module"
+        if ! "$MODPATH/bin/bbd" module-exchange "$MODPATH" "$DIRECT"; then
+            sh "$DIRECT/service.sh" 9>&- </dev/null >/dev/null 2>&1
             abort "! Could not replace the installed module"
         fi
+    else
+        mv "$MODPATH" "$DIRECT" || abort "! Could not install the module"
     fi
-    mv "$MODPATH" "$DIRECT" || abort "! Could not install the module"
     write_launcher || ui_print "! Could not register for boot; the daemon starts when the app is opened"
-    start
+    start 9>&-
 }
 
 # The package manager's list of installed packages, replaced as a whole when

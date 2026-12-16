@@ -50,9 +50,11 @@ ui_print "- Architecture $ARCH"
 
 kernel="$(uname -r)"
 major="${kernel%%.*}"
+major="${major%%[!0-9]*}"
 rest="${kernel#*.}"
 minor="${rest%%.*}"
-if [ "$major" -lt 5 ] || { [ "$major" -eq 5 ] && [ "$minor" -lt 10 ]; }; then
+minor="${minor%%[!0-9]*}"
+if [ -z "$major" ] || [ -z "$minor" ] || [ "$major" -lt 5 ] || { [ "$major" -eq 5 ] && [ "$minor" -lt 10 ]; }; then
     abort "! Kernel $kernel is too old; 5.10 or newer required"
 fi
 ui_print "- Kernel $kernel"
@@ -74,8 +76,8 @@ done
 if ! unzip -p "$ZIPFILE" helper.apk > "$MODPATH/helper.apk" || [ ! -s "$MODPATH/helper.apk" ]; then
     abort "! Failed to extract helper.apk"
 fi
-set_perm_recursive "$MODPATH" 0 0 0755 0644
-set_perm "$MODPATH/bin/bbd" 0 0 0755
+set_perm_recursive "$MODPATH" 0 0 0755 0644 || abort "! Failed to set module permissions"
+set_perm "$MODPATH/bin/bbd" 0 0 0755 || abort "! Failed to set daemon permissions"
 message=$("$MODPATH/bin/bbd" module-check-db 2>&1) || abort "! $message"
 # The new version can be disabled before its first boot, with saved
 # restrictions still in the database from the installed version.

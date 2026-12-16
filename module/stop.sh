@@ -16,4 +16,7 @@
 
 # Stops the supervisor and the daemon, giving the daemon time to flush its
 # buffered records. Sourced by service.sh and uninstall.sh.
-"${0%/*}/bin/bbd" module-stop "${0%/*}" || exit 1
+STOP_DIR=${MODDIR:-${0%/*}}
+[ "$STOP_DIR" != "$0" ] || STOP_DIR=.
+STOP_DIR=$(CDPATH='' cd -- "$STOP_DIR" && pwd -P) || exit 1
+"$STOP_DIR/bin/bbd" module-stop "$STOP_DIR" || exit 1

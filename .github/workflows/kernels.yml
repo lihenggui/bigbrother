@@ -19,6 +19,7 @@ on:
       - Cargo.lock
       - Cargo.toml
       - scripts/check-kernels.sh
+      - .github/actions/setup/**
       - .github/workflows/kernels.yml
       # A change to the guides alone cannot change what the kernels run.
       - "!**/*.md"
@@ -60,7 +61,8 @@ jobs:
           if [[ -n "$DIFF_RANGE" ]]; then
             changed=$(git diff --name-only --no-renames "$DIFF_RANGE" -- \
               ':(glob)bb-ebpf/**' ':(glob)bb-common/**' ':(glob)bbd/**' Cargo.lock Cargo.toml \
-              scripts/check-kernels.sh .github/workflows/kernels.yml ':(exclude,glob)**/*.md')
+              scripts/check-kernels.sh ':(glob).github/actions/setup/**' \
+              .github/workflows/kernels.yml ':(exclude,glob)**/*.md')
             if [[ -z "$changed" ]]; then
               run=false
             fi

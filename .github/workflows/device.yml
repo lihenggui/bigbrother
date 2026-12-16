@@ -81,7 +81,7 @@ jobs:
               ':(exclude)scripts/check-canary.sh' ':(exclude)scripts/check-sandbox.sh'
               ':(exclude)scripts/check-survival.sh' ':(exclude)scripts/check-survival-log.sh'
               ':(exclude)scripts/check-kernels.sh' ':(exclude)scripts/check-privileged.sh'
-              ':(exclude)scripts/check-module-recovery.sh' ':(exclude)scripts/check-runner-test.sh'
+              ':(exclude)scripts/check-module-recovery.sh'
               ':(exclude)scripts/check.sh'
             )
             changed=$(git diff --name-only --no-renames "$DIFF_RANGE" -- \

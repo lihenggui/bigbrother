@@ -75,7 +75,7 @@ for target in "${TARGETS[@]}"; do
 done
 
 # One cargo run builds every target, sharing the host-side work.
-cargo build --release --package bbd "${target_args[@]}" "$@"
+cargo build --locked --release --package bbd "${target_args[@]}" "$@"
 
 mkdir -p out
 # Gradle packages every out/bbd-*, so clear stale architecture builds first.

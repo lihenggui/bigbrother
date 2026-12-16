@@ -17,6 +17,8 @@
 # Keeps the daemon running: restarts it if it dies, and gives up if it keeps
 # dying right after starting (a crash loop would only drain the battery).
 MODDIR=${0%/*}
+[ "$MODDIR" != "$0" ] || MODDIR=.
+MODDIR=$(CDPATH='' cd -- "$MODDIR" && pwd -P) || exit 1
 DATA=/data/adb/big_brother
 LOG=$DATA/bbd.log
 
@@ -69,6 +71,12 @@ detach_covers() {
     cleanup_pending=
 }
 
+cleanup_own_pids() {
+    if [ "$(cat "$DATA/supervisor.pid" 2>/dev/null)" = "$$" ]; then
+        rm -f "$DATA/supervisor.pid" "$DATA/bbd.pid"
+    fi
+}
+
 # Asked to stop: take the daemon down too, and wait so that it can flush.
 stop() {
     if [ -n "$pid" ]; then
@@ -79,7 +87,7 @@ stop() {
     detach_covers
     rotate_log
     [ -n "$sleeping" ] && kill "$sleeping" 2>/dev/null
-    rm -f "$DATA/bbd.pid"
+    cleanup_own_pids
     exit 0
 }
 trap stop TERM INT
@@ -91,7 +99,7 @@ log "starting"
 # grants again. Keep any wait out of the root manager's boot script.
 if ! sh "$MODDIR/uninstall.sh" --prepare-start; then
     log "could not prepare sandbox recovery"
-    rm -f "$DATA/supervisor.pid"
+    cleanup_own_pids
     exit 1
 fi
 
@@ -142,4 +150,4 @@ while :; do
     fi
 done
 
-rm -f "$DATA/supervisor.pid" "$DATA/bbd.pid"
+cleanup_own_pids

@@ -86,16 +86,17 @@ gradle() (
 step 'Test CI gates' python3 .github/tests/test_ci_gates.py
 step 'Check shell syntax and lint' check_shell_syntax
 step 'Test the module scripts' ./scripts/check-module-recovery.sh
+step 'Test survival log parsing' ./scripts/check-survival-log.sh
 step 'Check license headers' check_license_headers
 if command -v cargo-deny >/dev/null; then
-    step 'Check Rust dependency licenses' cargo deny check licenses
+    step 'Check Rust dependency licenses' cargo deny --locked check licenses
 fi
 step 'Check formatting' cargo fmt --all --check
-step 'Lint' cargo clippy --all-targets -- -D warnings
+step 'Lint' cargo clippy --locked --all-targets -- -D warnings
 if ! "$fast"; then
     step 'Lint eBPF' check_ebpf
 fi
-step 'Test the daemon' cargo test
+step 'Test the daemon' cargo test --locked
 step "Check the app's formatting and license headers" gradle spotlessCheck :build-logic:convention:spotlessCheck
 
 if ! "$fast"; then

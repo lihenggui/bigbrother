@@ -332,11 +332,117 @@ sandbox_only_and_journal_only_uninstall_stages_recovery() (
     await test ! -e "${hook%/*}/big_brother_recover.sh"
 )
 
+legacy_timeout_and_relative_worker_path_still_recover() (
+    fixture legacy-timeout
+    printf '1\n' >"$state/boot"
+    # Simulate an older BusyBox timeout that rejects -k.
+    cat >"$state/bin/timeout" <<'SH'
+#!/bin/sh
+if [ "$1" = -k ]; then
+    exit 125
+fi
+shift
+exec "$@"
+SH
+    chmod +x "$state/bin/timeout"
+    sh "$mod/service.sh"
+    check="module to register hook before disable"
+    await test -f "$state/running"
+    await grep -q "daemon exited normally" "$data/bbd.log"
+    touch "$mod/disable"
+    # Run the service.d worker via a relative path (./name).
+    (cd "${hook%/*}" && sh "./${hook##*/}")
+    check="recovery to complete without timeout -k and with relative argv0"
+    await restored
+    wait_for_worker_exit
+)
+
+relative_service_start_keeps_direct_install_intact() (
+    fixture relative-direct "$scratch/relative-direct/data/adb/big_brother_direct"
+    printf '1\n' >"$state/boot"
+    mkdir -p "${launcher%/*}"
+    touch "$launcher"
+    (cd "$mod" && sh service.sh)
+    check="direct installation started via relative path to stay intact and run"
+    await test -f "$state/running"
+    await grep -q "daemon exited normally" "$data/bbd.log"
+    [[ -d "$mod" && -f "$launcher" ]]
+)
+
+watchdog_kills_hung_recovery_helper_ignoring_sigterm() (
+    fixture hung-helper
+    printf '1\n' >"$state/boot"
+    cat >"$state/bin/timeout" <<'SH'
+#!/bin/sh
+exit 125
+SH
+    cat >"$state/system/bin/app_process" <<'SH'
+#!/bin/sh
+trap '' TERM
+sleep 15
+SH
+    chmod +x "$state/bin/timeout" "$state/system/bin/app_process"
+    pending="$state/data/adb/big_brother_recovery/pending.hung"
+    mkdir -p "$pending"
+    touch "$pending/helper.apk"
+    printf 'bound com.example.hung aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa restore 10100 android:camera=4\n' >"$pending/uid.10100"
+    started=$SECONDS
+    if BB_RECOVERY_TIMEOUT=1 BB_RECOVERY_KILL=1 sh "$mod/uninstall.sh" --recover; then
+        return 1
+    fi
+    elapsed=$((SECONDS - started))
+    [[ "$elapsed" -lt 8 ]]
+    [[ -f "$pending/uid.10100" ]]
+    exec {lock_fd}>"$state/data/adb/.big_brother_recover.lock"
+    flock -nx "$lock_fd"
+    exec {lock_fd}>&-
+)
+
+same_boot_double_start_does_not_disable_module() (
+    fixture same-boot
+    sh "$mod/service.sh"
+    check="first start during boot to run"
+    await test -f "$state/running"
+    rm -f "$state/running"
+    sh "$mod/service.sh"
+    [[ ! -e "$mod/disable" ]]
+    check="second start during the same boot to run"
+    await test -f "$state/running"
+    printf '1\n' >"$state/boot"
+    check="boot marker to clear after boot completes"
+    await test ! -e "$data/boot_pending"
+    await grep -q "daemon exited normally" "$data/bbd.log"
+)
+
+sync_version_code_rejects_malformed_duplicates_and_overflow() (
+    work="$scratch/version-code"
+    mkdir -p "$work"
+    fn="$(sed -n '/^read_version_code()/,/^}/p' "$source_module/sync.sh")"
+    run_reader() {
+        printf '%s' "$1" >"$work/module.prop"
+        sh -c "$fn; read_version_code \"\$1\"" _ "$work/module.prop"
+    }
+    [[ "$(run_reader 'versionCode=39
+')" = "39" ]]
+    [[ "$(run_reader 'versionCode=2147483647')" = "2147483647" ]]
+    if run_reader 'versionCode=39
+versionCode=9
+' >/dev/null; then return 1; fi
+    if run_reader 'versionCode=39
+versionCode=
+' >/dev/null; then return 1; fi
+    if run_reader 'versionCode=2147483648
+' >/dev/null; then return 1; fi
+    if run_reader 'versionCode=123456789012345678901
+' >/dev/null; then return 1; fi
+)
+
 case "${1:-all}" in
 guard)
     boot_guard_restores_after_boot
     boot_marker_reaches_the_disk
     boot_marker_sync_failure_still_starts_the_daemon
+    same_boot_double_start_does_not_disable_module
     ;;
 toggle) manager_toggle_retries_and_reenables ;;
 direct)
@@ -349,12 +455,17 @@ all)
     boot_guard_restores_after_boot
     boot_marker_reaches_the_disk
     boot_marker_sync_failure_still_starts_the_daemon
+    same_boot_double_start_does_not_disable_module
     manager_toggle_retries_and_reenables
     direct_install_starts_at_boot_until_the_app_is_gone
     direct_install_restores_when_disabled
     module_takes_over_from_a_direct_install
     direct_install_yields_to_a_module_at_boot
     sandbox_only_and_journal_only_uninstall_stages_recovery
+    legacy_timeout_and_relative_worker_path_still_recover
+    relative_service_start_keeps_direct_install_intact
+    watchdog_kills_hung_recovery_helper_ignoring_sigterm
+    sync_version_code_rejects_malformed_duplicates_and_overflow
     ;;
 *) exit 2 ;;
 esac

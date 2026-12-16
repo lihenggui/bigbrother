@@ -85,6 +85,7 @@ class CiGateTests(unittest.TestCase):
             (("android/app/src/main/kotlin/Example.kt",), ("ci", "device"), False),
             (("android/core/model/build.gradle.kts",), ("ci",), False),
             ((".github/tests/test_ci_gates.py", "deny.toml"), ("ci",), False),
+            ((".github/actions/setup/action.yml",), ("ci", "device", "kernels"), True),
             ((".github/workflows/kernels.yml",), ("ci", "kernels"), False),
         )
         with tempfile.TemporaryDirectory() as directory:

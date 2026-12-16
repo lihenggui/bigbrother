@@ -21,8 +21,13 @@ RECOVERY=/data/adb/big_brother_recovery
 WORKER=/data/adb/service.d/big_brother_recover.sh
 DISABLE_WORKER=/data/adb/service.d/big_brother_restore_disabled.sh
 DISABLED=$RECOVERY/disabled
+SCRIPT_NAME=${0##*/}
+WORKER_NAME=${WORKER##*/}
+DISABLE_WORKER_NAME=${DISABLE_WORKER##*/}
 MODDIR=${0%/*}
-if [ "$0" = "$DISABLE_WORKER" ]; then
+[ "$MODDIR" != "$0" ] || MODDIR=.
+MODDIR=$(CDPATH='' cd -- "$MODDIR" && pwd -P) || exit 1
+if [ "$SCRIPT_NAME" = "$DISABLE_WORKER_NAME" ]; then
     # The module in the root manager, or else the one the app installed.
     MODDIR=/data/adb/modules/big_brother
     [ -e "$MODDIR/bin/bbd" ] || MODDIR=/data/adb/big_brother_direct
@@ -42,8 +47,14 @@ module_disabled() {
 wait_for_boot() {
     # Newer managers expose a property change wait. Older ones may only
     # provide getprop, including installations without a root manager.
+    # When sys.boot_completed is unset, resetprop -w with an empty value
+    # may return immediately instead of waiting.
     while boot=$(getprop sys.boot_completed) && [ "$boot" != 1 ]; do
-        resetprop -w sys.boot_completed "$boot" >/dev/null 2>&1 || sleep 5
+        if [ -n "$boot" ]; then
+            resetprop -w sys.boot_completed "$boot" >/dev/null 2>&1 || sleep 5
+        else
+            sleep 2
+        fi
     done
     [ "$boot" = 1 ]
 }
@@ -91,17 +102,60 @@ stage_restore() (
     sync
 )
 
+RECOVERY_TIMEOUT=${BB_RECOVERY_TIMEOUT:-30}
+RECOVERY_KILL=${BB_RECOVERY_KILL:-5}
+
+run_with_timeout() {
+    if [ "$TIMEOUT_MODE" = with_kill ]; then
+        timeout -k "$RECOVERY_KILL" "$RECOVERY_TIMEOUT" "$@" 7>&- 8>&- 9>&-
+        return $?
+    fi
+    # Preserve the request on fd 6 because background commands may get /dev/null as stdin.
+    exec 6<&0
+    "$@" <&6 6<&- 7>&- 8>&- 9>&- &
+    child=$!
+    (
+        trap 'kill "$sp" 2>/dev/null; exit 0' TERM
+        sleep "$RECOVERY_TIMEOUT" &
+        sp=$!
+        wait "$sp" || exit 0
+        kill -TERM "$child" 2>/dev/null
+        sleep "$RECOVERY_KILL" &
+        sp=$!
+        wait "$sp" || exit 0
+        kill -KILL "$child" 2>/dev/null
+    ) 6<&- 7>&- 8>&- 9>&- </dev/null >/dev/null 2>&1 &
+    dog=$!
+    exec 6<&-
+    wait "$child"
+    rc=$?
+    kill "$dog" 2>/dev/null
+    wait "$dog" 2>/dev/null
+    return "$rc"
+}
+
 recover_batch() (
     batch=$1
+    out=$(mktemp "$batch/reply.XXXXXX") || exit 1
+    trap 'rm -f "$out"' 0
+    # BusyBox and toybox differ on whether timeout accepts -k; probe first.
+    if timeout -k "$RECOVERY_KILL" "$RECOVERY_TIMEOUT" true 2>/dev/null; then
+        TIMEOUT_MODE=with_kill
+    else
+        TIMEOUT_MODE=watchdog
+    fi
     for request in "$batch"/uid.*; do
         [ -f "$request" ] || continue
         # Let an enable or uninstall proceed after at most the current
         # helper, even if many profiles are still unavailable.
         if [ "$batch" = "$DISABLED" ] && ! module_disabled; then exit 0; fi
         uid=${request##*.}
-        # A helper stuck in a system service must release the recovery lock.
-        reply=$(CLASSPATH="$batch/helper.apk" timeout -k 5 30 /system/bin/app_process /system/bin \
-            li.mercury.bigbrother.catalog.AppOpsGuard --recover "$batch/done.$uid" < "$request" 2>/dev/null) || continue
+        # Write the reply to a file so a surviving descendant cannot keep a
+        # command-substitution pipe open past the timeout.
+        : >"$out"
+        CLASSPATH="$batch/helper.apk" run_with_timeout /system/bin/app_process /system/bin \
+            li.mercury.bigbrother.catalog.AppOpsGuard --recover "$batch/done.$uid" < "$request" >"$out" 2>/dev/null || continue
+        IFS= read -r reply < "$out" || reply=
         case "$reply" in
         "restored $uid"|"retired $uid") rm -f "$request" ;;
         esac
@@ -134,7 +188,7 @@ start_disabled_worker() {
     (
         exec 7>/data/adb/.big_brother_disabled_worker.lock
         flock -nx 0 <&7 || exit 0
-        if [ "$0" != "$DISABLE_WORKER" ]; then
+        if [ "$SCRIPT_NAME" != "$DISABLE_WORKER_NAME" ]; then
             with_recovery_lock register_disable_worker ||
                 echo "could not register sandbox recovery" >>"$DATA/bbd.log"
         fi
@@ -181,11 +235,11 @@ case "${1:-}" in
     exit $?
     ;;
 esac
-if [ "$0" = "$DISABLE_WORKER" ]; then
+if [ "$SCRIPT_NAME" = "$DISABLE_WORKER_NAME" ]; then
     if module_disabled; then start_disabled_worker; fi
     exit 0
 fi
-if [ "$0" = "$WORKER" ]; then
+if [ "$SCRIPT_NAME" = "$WORKER_NAME" ]; then
     (wait_for_boot && with_recovery_lock recover_uninstall) </dev/null >/dev/null 2>&1 &
     exit 0
 fi

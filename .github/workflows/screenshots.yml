@@ -31,6 +31,7 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
+          persist-credentials: false
 
       - uses: ./.github/actions/gradle
 
@@ -58,14 +59,20 @@ jobs:
       - name: Push updated screenshots
         if: steps.screenshotsrecord.outcome == 'success'
         env:
+          GH_TOKEN: ${{ github.token }}
           TARGET_BRANCH: ${{ github.event.pull_request.head.ref || github.ref_name }}
         run: |
+          if [ "$TARGET_BRANCH" = main ]; then
+            echo "::error::refusing to push generated screenshots directly to main"
+            exit 1
+          fi
           base_commit=$(git rev-parse HEAD)
           git add -A -- ':(glob)android/**/src/test/screenshots/**' ':(glob)fastlane/metadata/android/**/images/**'
           if git diff --cached --quiet; then
             echo "No screenshot files changed."
             exit 0
           fi
+          gh auth setup-git --hostname github.com
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "Update app screenshots"
