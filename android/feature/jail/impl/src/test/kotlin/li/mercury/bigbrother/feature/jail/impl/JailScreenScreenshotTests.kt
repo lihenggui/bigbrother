@@ -25,8 +25,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import li.mercury.bigbrother.core.designsystem.theme.BigBrotherTheme
 import li.mercury.bigbrother.core.model.InstalledApp
 import li.mercury.bigbrother.core.model.LoadFailure
@@ -231,15 +234,40 @@ class JailScreenScreenshotTests {
     @Test
     fun givenItemWithOneWayToBeOn_whenOpened_thenExplainsWhatItDoes() {
         capturePhone("JailAppOneWayOpened") {
-            JailApp(expanded = SandboxItem.CLIPBOARD) { it.withSettings(emptyMap()) }
+            JailApp(expanded = SandboxItem.ACCOUNTS) { it.withSettings(emptyMap()) }
         }
     }
 
     @Test
     fun givenOwnOffForItemWithOneWayToBeOn_whenOpened_thenExplainsItAndOffersReset() {
         capturePhone("JailAppCustomOffReset") {
-            JailApp(expanded = SandboxItem.CLIPBOARD) { it.withSettings(mapOf(SandboxItem.CLIPBOARD to SandboxMode.OFF)) }
+            JailApp(expanded = SandboxItem.ACCOUNTS) { it.withSettings(mapOf(SandboxItem.ACCOUNTS to SandboxMode.OFF)) }
         }
+    }
+
+    @Test
+    fun givenWorkingClipboardHook_whenChoosingAsk_thenRequestsClipboardConsent() {
+        var chosen: Pair<SandboxItem, SandboxMode?>? = null
+        capturePhone("JailAppClipboard") {
+            JailApp(
+                expanded = SandboxItem.CLIPBOARD,
+                hookHealth = mapOf(SandboxPart.CLIPBOARD_HOOK to SandboxHookState.WORKING),
+                onChoose = { item, mode -> chosen = item to mode },
+            ) { it.withSettings(emptyMap()) }
+        }
+        composeTestRule.onNodeWithText("Ask each time").assertIsEnabled().performClick()
+        composeTestRule.runOnIdle { assertEquals(SandboxItem.CLIPBOARD to SandboxMode.ASK, chosen) }
+    }
+
+    @Test
+    fun givenClipboardOffWithoutHook_whenOpened_thenDisablesAskAndOffersReset() {
+        capturePhone("JailAppClipboardUnavailable") {
+            JailApp(
+                expanded = SandboxItem.CLIPBOARD,
+                hookHealth = mapOf(SandboxPart.CLIPBOARD_HOOK to SandboxHookState.NOT_LOADED),
+            ) { it.withSettings(mapOf(SandboxItem.CLIPBOARD to SandboxMode.OFF)) }
+        }
+        composeTestRule.onNodeWithText("Ask each time").assertIsNotEnabled()
     }
 
     @Test
@@ -620,6 +648,7 @@ class JailScreenScreenshotTests {
         hookHealth: Map<SandboxPart, SandboxHookState> = emptyMap(),
         expanded: SandboxItem? = SandboxItem.LOCATION,
         visibleApps: VisibleAppsControls = VisibleAppsControls(),
+        onChoose: (SandboxItem, SandboxMode?) -> Unit = { _, _ -> },
         state: (JailAppUiState) -> JailAppUiState = { it },
     ) {
         val app = DemoApp.WEATHER
@@ -642,7 +671,7 @@ class JailScreenScreenshotTests {
             onOpenRecords = { _, _ -> },
             onRelease = {},
             onSetOn = { _, _ -> },
-            onChoose = { _, _ -> },
+            onChoose = onChoose,
             onReset = {},
             onErrorDismiss = {},
             onSetRecording = {},

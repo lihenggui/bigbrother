@@ -131,7 +131,7 @@ internal class SandboxHook(private val module: XposedInterface) {
         attach("app list", appList) { hookAppList(classLoader) }
         attach("file grants", uriGrants) { hookUriGrants(classLoader) }
         attach("clipboard", clipboard) {
-            Build.VERSION.SDK_INT == 36 && ClipboardHook(clipboard, list, consent, ::onChoice) { watcher.current }.install(module, classLoader)
+            ClipboardHook(clipboard, list, consent, ::onChoice) { watcher.current }.install(module, classLoader)
         }
         attach("advertising ID", adId) { hookAdId(classLoader) }
         attach("permissions", permissions) { hookPermissions(classLoader) }

@@ -945,10 +945,12 @@ settings. Blocking still holds the clipboard AppOp. Asking restores its
 saved mode through the existing guard. An independent Android denial stays
 in force. No per-read change affects other calls or account permissions.
 
-On Android 16 (API 36), a single-package app on user 0 can use
-`bbd sandbox set com.example.app clipboard=ask`. The hook checks its
-verified list, caller, user, default device, lock screen, focus and native
-presence check. Supported content is one plain String of 1–512 UTF-16
+For an app with its own UID on user 0, run
+`bbd sandbox set com.example.app clipboard=ask`. The hook verifies the
+caller against its list, checks the user, screen lock and focus, and
+asks Android whether the caller can see a clip. On Android 14 and later,
+it also checks that both the requested and effective device are the
+default device. Supported content is one plain String of 1–512 UTF-16
 units with no sensitive marking, rich content, URI, intent or unknown
 extras. Presence probes return only a generic description. Nothing is
 written to the clipboard. Clipboard writers are unaffected.
@@ -966,7 +968,7 @@ apps take no waiting slot. The caller waits outside both the consent
 monitor and the system clipboard lock. A new primary clip, a change of
 the requesting installation or a reset of its Ask setting invalidates
 the question. Updating another app does not. The original read runs once
-on approval. Under the Android 16 ClipboardService lock the active-owner
+on approval. Under the ClipboardService lock the active-owner
 check binds the approval to the previewed clip and recipient before any
 URI grant. The app receives a fresh plain-text copy and can retain it.
 
@@ -998,9 +1000,16 @@ read has just completed. The live hook status includes
 `clipboard_choice=<uid> <allow|deny> <elapsed deadline in ms>`. Zero
 means until revoked. The app displays the active decision in Jail.
 
-The hook depends on private Android 16 methods. Incompatible, missing or
-failed hooks leave reads to Android and are reported in Jail. A transient
-window error denies that request. Repeated display failures degrade the hook.
+The hook checks the private ClipboardService methods before installation.
+Android 12 and 13 keep a clipboard per user. The hook passes the
+attribution tag through when present on Android 13. Android 14 and
+later also use a device ID. On Android 12 and 12L the hook watches writes in
+`setPrimaryClipInternalLocked`. From Android 13 it watches
+`setPrimaryClipInternalNoClassifyLocked` to include writes that skip
+classification. If the required methods are missing or incompatible,
+or the hook fails, Android handles reads and Jail reports the status.
+A transient window error denies that request. Repeated display failures
+degrade the hook.
 This is an optional control. Use the default block mode for a standing denial.
 
 ## Adding documents

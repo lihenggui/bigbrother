@@ -26,7 +26,7 @@ import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedInterface.Chain
 import li.mercury.bigbrother.hook.ClipboardConsent.Request
 
-/** Android 16 only. Resolve the whole contract before activating any interception. */
+/** Resolve the whole contract before activating any interception. */
 internal class ClipboardHook(
     private val health: SandboxHook.Health,
     private val list: SandboxList,
@@ -49,9 +49,9 @@ internal class ClipboardHook(
         module.hook(api.read).setExceptionMode(XposedInterface.ExceptionMode.PASSTHROUGH).intercept(Callback(::read))
         installBack(module) { module.hook(api.backNavigation()).intercept(Callback { back(it) }) }
         installBack(module) {
-            val gesture = api.backGesture()
-            // Android has already classified the navigation action. Never inspect the input event.
-            module.hook(api.gestureCallback()).intercept(Callback { back(it, gesture) })
+            // Only observe actions Android has already classified as Back.
+            val (method, gesture) = api.backKey()
+            module.hook(method).intercept(Callback { back(it, gesture) })
         }
         prompt = ClipboardPrompt(gate, module.moduleApplicationInfo.packageName) { fail() }
         return true
@@ -102,7 +102,7 @@ internal class ClipboardHook(
         val uid = recipient.uid
         val pkg = recipient.owner?.packageName ?: return false
         return uid in FIRST_APPLICATION_UID until PER_USER_RANGE &&
-            chain.getArg(0) == pkg && chain.getArg(2) == 0 && chain.getArg(3) == 0 &&
+            chain.getArg(0) == pkg && api.primaryRequest(chain) &&
             !checkNotNull(ui.getSystemService(KeyguardManager::class.java)).isKeyguardLocked &&
             ui.packageManager.getPackagesForUid(uid)?.singleOrNull() == pkg &&
             api.focused(uid) && api.defaultDevice(chain, uid) && policy(uid) == recipient
@@ -200,8 +200,7 @@ internal class ClipboardHook(
         val d = pending.get() ?: return chain.proceed()
         val recipient = d.request.policy
         val permit = try {
-            recipient.uid == Binder.getCallingUid() && recipient.uid == chain.getArg(0) &&
-                chain.getArg(1) == 0 && chain.getArg(2) == recipient.owner?.packageName &&
+            recipient.uid == Binder.getCallingUid() && api.matchesOwner(chain, recipient.uid, recipient.owner?.packageName) &&
                 policy(recipient.uid) == recipient && api.unchanged(chain, d.preview) && d.request.commit()
         } catch (_: Throwable) {
             fail()

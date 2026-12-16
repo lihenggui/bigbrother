@@ -79,12 +79,8 @@ val SandboxItem.title: Int
         SandboxItem.NETWORK_RECORD -> R.string.jail_network_record
     }
 
-/** Whether [mode] can take effect on [sdkInt]. */
-fun isModeSupported(mode: SandboxMode, sdkInt: Int = Build.VERSION.SDK_INT): Boolean = when (mode) {
-    SandboxMode.ASK -> sdkInt == 36
-    SandboxMode.SELECTED_PHOTOS -> sdkInt >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
-    else -> true
-}
+/** Clipboard consent depends on the installed hook. Only selected photos require a specific Android API. */
+fun isModeSupported(mode: SandboxMode, sdkInt: Int = Build.VERSION.SDK_INT): Boolean = mode != SandboxMode.SELECTED_PHOTOS || sdkInt >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
 
 /**
  * Built-in global isolation presets for items in [ITEM_ORDER].

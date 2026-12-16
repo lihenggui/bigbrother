@@ -22,6 +22,7 @@ import android.content.ClipDescription
 import android.content.Context
 import io.github.libxposed.api.XposedInterface.Chain
 import java.lang.reflect.Method
+import java.lang.reflect.Modifier
 
 internal class ClipboardPreview(val service: Any, val clip: ClipData, val text: String)
 
@@ -30,13 +31,36 @@ internal class ClipboardApi(private val loader: ClassLoader) {
     private val base = "com.android.server.clipboard.ClipboardService"
     private val service = loader.loadClass(base)
     private val impl = loader.loadClass("$base\$ClipboardImpl")
-    private val slot = loader.loadClass("$base\$Clipboard")
     private val intType = Integer.TYPE
-    private val outer = impl.declaredFields.single { it.type == service }.apply { isAccessible = true }
+    private val textType = String::class.java
+
+    val read = reader("getPrimaryClip", ClipData::class.java)
+
+    // Android 13 added the attribution tag in a quarterly update, before device IDs.
+    private val userIndex = when (read.parameterTypes.toList()) {
+        listOf(textType, intType) -> 1
+
+        listOf(textType, textType, intType),
+        listOf(textType, textType, intType, intType),
+        -> 2
+
+        else -> error("Unknown clipboard reader")
+    }
+    private val perDevice = read.parameterCount == 4
+    private val slot = loader.loadClass(if (perDevice) "$base\$Clipboard" else "$base\$PerUserClipboard")
+    private val outer = impl.declaredFields.single { it.type == service && !Modifier.isStatic(it.modifiers) }.apply { isAccessible = true }
     private val lock = service.getDeclaredField("mLock").apply { isAccessible = true }
     private val data = slot.getDeclaredField("primaryClip").apply { isAccessible = true }
-    private val find = service.getDeclaredMethod("getClipboardLocked", intType, intType).apply { isAccessible = true }
-    private val device = service.getDeclaredMethod("getIntendingDeviceId", intType, intType).apply { isAccessible = true }
+    private val find = if (perDevice) {
+        service.getDeclaredMethod("getClipboardLocked", intType, intType)
+    } else {
+        service.getDeclaredMethod("getClipboardLocked", intType)
+    }.apply { isAccessible = true }
+    private val device = if (perDevice) {
+        service.getDeclaredMethod("getIntendingDeviceId", intType, intType).apply { isAccessible = true }
+    } else {
+        null
+    }
     private val thread = loader.loadClass("android.app.ActivityThread")
     private val current = thread.getMethod("currentActivityThread")
     private val context = thread.getMethod("getSystemUiContext")
@@ -45,47 +69,78 @@ internal class ClipboardApi(private val loader: ClassLoader) {
     private val local = loader.loadClass("com.android.server.LocalServices").getMethod("getService", Class::class.java)
 
     private val userId = slot.getDeclaredField("userId").apply { isAccessible = true }
-    private val deviceId = slot.getDeclaredField("deviceId").apply { isAccessible = true }
-
-    val read = reader("getPrimaryClip", ClipData::class.java)
+    private val deviceId = if (perDevice) slot.getDeclaredField("deviceId").apply { isAccessible = true } else null
     private val has = reader("hasPrimaryClip", java.lang.Boolean.TYPE)
     val probes = listOf(has, reader("hasClipboardText", java.lang.Boolean.TYPE), reader("getPrimaryClipDescription", ClipDescription::class.java))
-    val write = service.getDeclaredMethod("setPrimaryClipInternalNoClassifyLocked", slot, ClipData::class.java, intType, String::class.java)
-    val owner = service.getDeclaredMethod("addActiveOwnerLocked", intType, intType, String::class.java)
-
-    init {
-        check(userId.type == intType && deviceId.type == intType)
-        check(find.returnType == slot && data.type == ClipData::class.java && device.returnType == intType)
-        check(write.returnType == Void.TYPE && owner.returnType == Void.TYPE)
+    val write = writer()
+    val owner: Method = if (perDevice) {
+        service.getDeclaredMethod("addActiveOwnerLocked", intType, intType, textType)
+    } else {
+        service.getDeclaredMethod("addActiveOwnerLocked", intType, textType)
     }
 
-    private fun reader(name: String, result: Class<*>): Method = impl.getDeclaredMethod(name, String::class.java, String::class.java, intType, intType).apply {
-        check(returnType == result)
+    init {
+        check(userId.type == intType && (!perDevice || (deviceId?.type == intType && device?.returnType == intType)))
+        check(find.returnType == slot && data.type == ClipData::class.java)
+        check(probes.all { it.parameterTypes.contentEquals(read.parameterTypes) })
+        check(write.returnType == Void.TYPE && owner.returnType == Void.TYPE)
+        check(listOfNotNull(find, device, write, owner).none { Modifier.isStatic(it.modifiers) })
+        check(listOfNotNull(lock, userId, deviceId, data).none { Modifier.isStatic(it.modifiers) })
+    }
+
+    private fun reader(name: String, result: Class<*>): Method = impl.declaredMethods.single { it.name == name }.apply {
+        check(returnType == result && !Modifier.isStatic(modifiers))
         isAccessible = true
     }
 
+    private fun writer(): Method {
+        // Android 12 writes directly in this overload. From 13 the outer method can be skipped.
+        val types = arrayOf(slot, ClipData::class.java, intType, textType)
+        return try {
+            service.getDeclaredMethod("setPrimaryClipInternalNoClassifyLocked", *types)
+        } catch (missing: NoSuchMethodException) {
+            if (perDevice) throw missing
+            service.getDeclaredMethod("setPrimaryClipInternalLocked", *types)
+        }
+    }
+
     // Back integrates with navigation only. Platform variations must not disable clipboard policy.
-    fun backNavigation(): Method = loader.loadClass("com.android.server.wm.ActivityTaskManagerService").getDeclaredMethod(
-        "startBackNavigation",
-        loader.loadClass("android.os.RemoteCallback"),
-        loader.loadClass("android.window.BackAnimationAdapter"),
-    )
+    fun backNavigation(): Method {
+        val manager = loader.loadClass("com.android.server.wm.ActivityTaskManagerService")
+        return manager.declaredMethods.single { method ->
+            method.name == "startBackNavigation" && method.parameterTypes.map { it.name } in listOf(
+                listOf("boolean"),
+                listOf("android.os.RemoteCallback", "android.window.BackAnimationAdapter"),
+            )
+        }
+    }
 
-    fun backGesture(): Int = loader.loadClass("android.hardware.input.KeyGestureEvent").getField("KEY_GESTURE_TYPE_BACK").getInt(null)
+    fun backKey(): Pair<Method, Int?> {
+        val policy = loader.loadClass("com.android.server.policy.PhoneWindowManager")
+        val gesture = try {
+            policy.getDeclaredMethod("notifyKeyGestureCompletedOnActionUp", android.view.KeyEvent::class.java, intType)
+        } catch (_: NoSuchMethodException) {
+            // Android 12–15 signal the completed Back key press directly.
+            return policy.getDeclaredMethod("backKeyPress").apply { check(returnType == java.lang.Boolean.TYPE) } to null
+        }
+        check(gesture.returnType == Void.TYPE)
+        return gesture to loader.loadClass("android.hardware.input.KeyGestureEvent").getField("KEY_GESTURE_TYPE_BACK").getInt(null)
+    }
 
-    fun gestureCallback(): Method = loader.loadClass("com.android.server.policy.PhoneWindowManager")
-        .getDeclaredMethod("notifyKeyGestureCompletedOnActionUp", android.view.KeyEvent::class.java, intType)
-        .apply { check(returnType == Void.TYPE) }
+    fun primary(clipboard: Any?): Boolean = userId.getInt(clipboard) == 0 && (deviceId == null || deviceId.getInt(clipboard) == 0)
 
-    fun primary(clipboard: Any?): Boolean = userId.getInt(clipboard) == 0 && deviceId.getInt(clipboard) == 0
+    fun primaryRequest(chain: Chain): Boolean = chain.getArg(userIndex) == 0 && (!perDevice || chain.getArg(3) == 0)
+
+    fun matchesOwner(chain: Chain, uid: Int, pkg: String?): Boolean = pkg != null && chain.getArg(0) == uid &&
+        if (perDevice) chain.getArg(1) == 0 && chain.getArg(2) == pkg else chain.getArg(1) == pkg
 
     fun ui(): Context = context.invoke(current.invoke(null)) as Context
 
     fun focused(uid: Int): Boolean = local.invoke(null, wm)?.let { focus.invoke(it, uid) } == true
 
-    fun defaultDevice(chain: Chain, uid: Int): Boolean = device.invoke(outer.get(chain.thisObject), 0, uid) == 0
+    fun defaultDevice(chain: Chain, uid: Int): Boolean = device == null || device.invoke(outer.get(chain.thisObject), 0, uid) == 0
 
-    fun present(chain: Chain): Boolean = has.invoke(chain.thisObject, chain.getArg(0), chain.getArg(1), 0, 0) == true
+    fun present(chain: Chain): Boolean = has.invoke(chain.thisObject, *chain.args.toTypedArray()) == true
 
     fun preview(chain: Chain): ClipboardPreview? {
         val instance = checkNotNull(outer.get(chain.thisObject))
@@ -100,7 +155,10 @@ internal class ClipboardApi(private val loader: ClassLoader) {
     fun unchanged(chain: Chain, preview: ClipboardPreview): Boolean = chain.thisObject === preview.service &&
         Thread.holdsLock(checkNotNull(lock.get(preview.service))) && currentClip(preview.service) === preview.clip && plainText(preview.clip) == preview.text
 
-    private fun currentClip(instance: Any): ClipData? = find.invoke(instance, 0, 0)?.let { data.get(it) as? ClipData }
+    private fun currentClip(instance: Any): ClipData? {
+        val clipboard = if (perDevice) find.invoke(instance, 0, 0) else find.invoke(instance, 0)
+        return clipboard?.takeIf(::primary)?.let { data.get(it) as? ClipData }
+    }
 }
 
 internal fun plainText(clip: ClipData): String? = try {

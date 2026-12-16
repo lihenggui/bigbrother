@@ -257,7 +257,7 @@ internal fun ItemRow(
                     item = item,
                     mode = mode,
                     onModes = onModes,
-                    askHint = if (item == SandboxItem.CLIPBOARD && canAsk == false && isModeSupported(SandboxMode.ASK)) {
+                    askHint = if (item == SandboxItem.CLIPBOARD && canAsk == false) {
                         askHint(systemScope, hookHealth)
                     } else {
                         null
@@ -322,7 +322,6 @@ private fun RowScope.ItemRowHeader(
             val checking = appOpsChecking && unmet == setOf(SandboxPart.APP_OPS) && mode.isOn
             val unsupportedMode = inEffect && !isModeSupported(mode)
             val status = when {
-                unsupportedMode && mode == SandboxMode.ASK -> stringResource(R.string.jail_ask_unavailable)
                 unsupportedMode -> stringResource(R.string.jail_mode_selected_photos_unsupported)
                 inEffect && mode == SandboxMode.ASK && decision != null -> clipboardStatus(decision)
                 contactHint != null && (inEffect || SandboxPart.CONTACTS_HOOK in unmet) && expanded != true -> stringResource(contactHint)

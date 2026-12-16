@@ -224,8 +224,8 @@ device identifiers. Unselected apps are unaffected.
   them. Released apps with leftover files remain accessible under **Jail ›
   Global settings › Released apps' storage**. In **Isolated storage**, tap **Add files** to
   give the app copies of selected documents. The app may keep or share them.
-- **Clipboard** is blocked by default. On Android 16 with the system hook active,
-  select **Ask each time** for a single-package app on the primary user.
+- **Clipboard** is blocked by default. With the clipboard hook active,
+  the primary user can select **Ask each time** for an app with its own UID.
   The dialog shows short plain text immediately. Allow continues the pending
   read. Deny or a 15-second timeout returns nothing. The app can become
   unresponsive while waiting. Apply an answer once, for 1, 5, 10, 30 or
