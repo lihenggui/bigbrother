@@ -32,8 +32,6 @@ import li.mercury.bigbrother.core.model.ScreenSessionKind
 import li.mercury.bigbrother.core.model.TimeRange
 import li.mercury.bigbrother.core.model.TimeWindow
 import li.mercury.bigbrother.core.model.TimelineGranularity
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
@@ -41,7 +39,6 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 
-@RunWith(RobolectricTestRunner::class)
 class BbdAccessTest {
     @Test
     fun givenFiles_whenRead_thenRunsAndDecodesOnIoDispatcher() = runTest {

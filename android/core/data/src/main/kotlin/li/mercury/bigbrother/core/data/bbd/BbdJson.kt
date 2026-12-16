@@ -16,15 +16,29 @@
 
 package li.mercury.bigbrother.core.data.bbd
 
-import org.json.JSONArray
-import org.json.JSONObject
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
-internal fun JSONArray?.objects(): List<JSONObject> = if (this == null) emptyList() else List(length()) { getJSONObject(it) }
+internal val bbdJson = Json {
+    ignoreUnknownKeys = true
+    explicitNulls = false
+    coerceInputValues = true
+}
 
-internal inline fun <T> JSONArray.mapObjects(transform: (JSONObject) -> T): List<T> = List(length()) { transform(getJSONObject(it)) }
+internal fun parseJsonObject(raw: String): JsonObject = bbdJson.parseToJsonElement(raw).requireObject()
 
-internal inline fun <T : Any> JSONArray.mapObjectsNotNull(transform: (JSONObject) -> T?): List<T> = (0 until length()).mapNotNull { transform(getJSONObject(it)) }
+internal fun parseJsonArray(raw: String): JsonArray = bbdJson.parseToJsonElement(raw).requireArray()
 
-internal fun JSONArray?.strings(): List<String> = if (this == null) emptyList() else List(length()) { getString(it) }
+internal fun JsonElement.requireObject(): JsonObject = this as? JsonObject ?: throw SerializationException("expected JSON object")
 
-internal fun JSONObject.optLongOrNull(name: String): Long? = if (isNull(name)) null else getLong(name)
+internal fun JsonElement.requireArray(): JsonArray = this as? JsonArray ?: throw SerializationException("expected JSON array")
+
+internal fun JsonObject.requireString(key: String): String {
+    val primitive = this[key] as? JsonPrimitive ?: throw SerializationException("missing $key")
+    if (!primitive.isString) throw SerializationException("expected string for $key")
+    return primitive.content
+}

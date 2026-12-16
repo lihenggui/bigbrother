@@ -19,6 +19,7 @@ package li.mercury.bigbrother.core.data.bbd
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.JsonObject
 import li.mercury.bigbrother.core.common.dispatchers.BigBrotherDispatchers.IO
 import li.mercury.bigbrother.core.common.dispatchers.Dispatcher
 import li.mercury.bigbrother.core.data.RecordsException
@@ -40,9 +41,6 @@ import li.mercury.bigbrother.core.model.SandboxMode
 import li.mercury.bigbrother.core.model.TimeRange
 import li.mercury.bigbrother.core.model.TimeWindow
 import li.mercury.bigbrother.core.model.userIdOf
-import org.json.JSONArray
-import org.json.JSONException
-import org.json.JSONObject
 import timber.log.Timber
 import java.time.Instant
 import java.time.ZoneId
@@ -53,7 +51,7 @@ internal class RootShellBbdDataSource @Inject constructor(
     @Dispatcher(IO) private val ioDispatcher: CoroutineDispatcher,
 ) : BbdDataSource {
     override suspend fun getApps(range: TimeRange): List<BbdAppSummary> = decode {
-        JSONArray(rootShell.bbd("apps", range.argument())).mapObjects(JSONObject::toBbdAppSummary)
+        parseBbdAppSummaries(rootShell.bbd("apps", range.argument()))
     }
 
     override suspend fun getAccesses(uid: Int, category: Category?, range: TimeRange, limit: Int, offset: Int): List<BbdAccess> = decode {
@@ -62,7 +60,7 @@ internal class RootShellBbdDataSource @Inject constructor(
             if (category != null) append(" --cat ${category.id}")
             append(range.argument())
         }
-        JSONArray(rootShell.bbd("files", args)).mapObjectsNotNull(JSONObject::toBbdAccess)
+        parseBbdAccesses(rootShell.bbd("files", args))
     }
 
     override suspend fun searchPaths(
@@ -82,10 +80,7 @@ internal class RootShellBbdDataSource @Inject constructor(
             append(" --limit $limit")
             append(range.argument())
         }
-        JSONArray(rootShell.bbd("files", args)).mapObjectsNotNull { row ->
-            val access = row.toBbdAccess() ?: return@mapObjectsNotNull null
-            BbdPathMatch(uid = row.getInt("uid"), packageName = row.getString("pkg"), access = access)
-        }
+        parseBbdPathMatches(rootShell.bbd("files", args))
     }
 
     override suspend fun getHistory(uid: Int, paths: List<String>, range: TimeRange, isolated: Boolean?): List<BbdAccessPeriod> = decode {
@@ -95,17 +90,17 @@ internal class RootShellBbdDataSource @Inject constructor(
             if (isolated != null) append(" --isolated $isolated")
             append(range.argument())
         }
-        JSONArray(rootShell.bbd("history", args)).mapObjects(JSONObject::toBbdAccessPeriod)
+        parseBbdAccessPeriods(rootShell.bbd("history", args))
     }
 
     override suspend fun getSensorSessions(uid: Int, range: TimeRange): List<BbdSensorSession> = decode {
         val args = " --uid $uid" + range.argument()
-        JSONArray(rootShell.bbd("sensors", args)).mapObjects(JSONObject::toBbdSensorSession)
+        parseBbdSensorSessions(rootShell.bbd("sensors", args))
     }
 
     override suspend fun getScreenSessions(uid: Int, range: TimeRange): List<BbdScreenSession> = decode {
         val args = " --uid $uid" + range.argument()
-        JSONArray(rootShell.bbd("screen", args)).mapObjectsNotNull(JSONObject::toBbdScreenSession)
+        parseBbdScreenSessions(rootShell.bbd("screen", args))
     }
 
     override suspend fun getTimeline(range: TimeRange, before: Long?, limit: Int): BbdTimelinePage = decode {
@@ -114,7 +109,7 @@ internal class RootShellBbdDataSource @Inject constructor(
             if (before != null) append(" --before $before")
             append(range.argument())
         }
-        JSONObject(rootShell.bbd("timeline", args)).toBbdTimelinePage()
+        parseBbdTimelinePage(rootShell.bbd("timeline", args))
     }
 
     override suspend fun getAppTimeline(
@@ -145,7 +140,7 @@ internal class RootShellBbdDataSource @Inject constructor(
     }
 
     override suspend fun getRecorderStatus(): BbdRecorderStatus = decode {
-        JSONObject(rootShell.bbd("stats", " --status-only")).toBbdRecorderStatus()
+        parseBbdRecorderStatus(rootShell.bbd("stats", " --status-only"))
     }
 
     override suspend fun getDiagnostics(): BbdDiagnostics = withContext(ioDispatcher) {
@@ -201,26 +196,23 @@ internal class RootShellBbdDataSource @Inject constructor(
     }
 
     override suspend fun clearNetwork(packageName: String, userId: Int): BbdNetworkClearResult = decode {
-        val answer = net("clear ${packageName.shellQuoted()} --user $userId")
-        BbdNetworkClearResult(deleted = answer.optInt("deleted"))
+        net("clear ${packageName.shellQuoted()} --user $userId").toBbdNetworkClearResult()
     }
 
     override suspend fun listSandboxApps(): List<BbdSandboxedApp> = decode {
-        val listed = JSONObject(sandbox("list"))
-        val hookHealth = listed.optJSONObject("hook_health").toHookHealth()
-        listed.getJSONArray("apps").mapObjects { it.toBbdSandboxedApp(hookHealth) }
+        parseBbdSandboxedApps(sandbox("list"))
     }
 
     override suspend fun getSandboxGlobal(): BbdSandboxGlobal = decode {
-        JSONObject(sandbox("global")).toBbdSandboxGlobal()
+        parseBbdSandboxGlobal(sandbox("global"))
     }
 
     override suspend fun getSandboxStatus(): BbdSandboxStatus = decode {
-        JSONObject(sandbox("status")).toBbdSandboxStatus()
+        parseBbdSandboxStatus(sandbox("status"))
     }
 
     override suspend fun getSandboxRecentActivity(packageName: String, userId: Int, hours: Int): Map<SandboxItem, Long> = decode {
-        JSONObject(sandbox("recent ${packageName.shellQuoted()} --user $userId --hours $hours")).toSandboxRecentActivity()
+        parseSandboxRecentActivity(sandbox("recent ${packageName.shellQuoted()} --user $userId --hours $hours"))
     }
 
     override suspend fun enableSandbox(packageName: String, userId: Int) = sandboxChange("enable ${packageName.shellQuoted()} --user $userId")
@@ -237,9 +229,8 @@ internal class RootShellBbdDataSource @Inject constructor(
     }
 
     override suspend fun disableAllSandboxes(): BbdSandboxReleaseResult = decode {
-        val answer = JSONObject(sandbox("disable --all"))
         // The daemon names apps it could not release in time.
-        BbdSandboxReleaseResult(failedCount = answer.getJSONArray("failed").length())
+        parseBbdSandboxReleaseResult(sandbox("disable --all"))
     }
 
     override suspend fun setSandboxItems(packageName: String, userId: Int, changes: Map<SandboxItem, SandboxMode?>) {
@@ -254,8 +245,8 @@ internal class RootShellBbdDataSource @Inject constructor(
     override suspend fun setSandboxGlobal(changes: Map<SandboxItem, SandboxMode>): BbdSandboxGlobal? = withContext(ioDispatcher) {
         val reply = sandbox("global ${changes.arguments()}")
         try {
-            JSONObject(reply).toBbdSandboxGlobal()
-        } catch (_: JSONException) {
+            parseBbdSandboxGlobal(reply)
+        } catch (_: SerializationException) {
             // The command succeeded; the repository will read the settings again.
             null
         }
@@ -264,8 +255,8 @@ internal class RootShellBbdDataSource @Inject constructor(
     override suspend fun setSandboxAuto(on: Boolean): Boolean? = withContext(ioDispatcher) {
         val reply = sandbox("auto " + if (on) "on" else "off")
         try {
-            JSONObject(reply).getBoolean("auto")
-        } catch (_: JSONException) {
+            parseBbdSandboxAuto(reply)
+        } catch (_: SerializationException) {
             // The command succeeded; the repository will read the settings again.
             null
         }
@@ -273,8 +264,7 @@ internal class RootShellBbdDataSource @Inject constructor(
 
     override suspend fun importSandboxFile(uid: Int, packageName: String, installId: String, document: PickedDocument, open: () -> java.io.InputStream): ImportResult = try {
         require(document.accepts(document.name) && installId.isNotBlank())
-        val header = JSONObject().put("uid", uid).put("package", packageName)
-            .put("install_id", installId).put("name", document.name).put("size", document.size).toString()
+        val header = bbdJson.encodeToString(SandboxImportHeader(uid, packageName, installId, document.name, document.size))
         val (bytes, response) = rootShell.importDocument(header.encodeToByteArray(), open)
         response.bbdFailure()?.let { throw it }
         when (response.output.trim()) {
@@ -293,9 +283,9 @@ internal class RootShellBbdDataSource @Inject constructor(
 
     override suspend fun getSandboxStorageSummary(userId: Int?): BbdSandboxStorageSummary = decode {
         val userArg = userId?.let { " --user $it" } ?: ""
-        JSONObject(
+        parseBbdSandboxStorageSummary(
             rootShell.bbd("sandbox", " storage summary$userArg", json = true, bulk = true),
-        ).toBbdSandboxStorageSummary()
+        )
     }
 
     override suspend fun listSandboxFiles(
@@ -305,14 +295,14 @@ internal class RootShellBbdDataSource @Inject constructor(
     ): BbdSandboxStorageListing = decode {
         val userId = userIdOf(uid)
         val installArg = installIdArg(installId)
-        JSONObject(
+        parseBbdSandboxStorageListing(
             rootShell.bbd(
                 "sandbox",
                 " storage list ${packageName.shellQuoted()} --user $userId --uid $uid$installArg",
                 json = true,
                 bulk = true,
             ),
-        ).toBbdSandboxStorageListing()
+        )
     }
 
     override suspend fun exportSandboxFiles(
@@ -326,7 +316,7 @@ internal class RootShellBbdDataSource @Inject constructor(
         val installArg = installIdArg(installId)
         val moveFlag = if (move) " --move" else ""
         if (paths == null) {
-            return@decode JSONObject(
+            return@decode parseBbdSandboxExportResult(
                 rootShell.bbd(
                     "sandbox",
                     " storage export ${packageName.shellQuoted()} --user $userId --uid $uid$installArg --all$moveFlag",
@@ -334,7 +324,7 @@ internal class RootShellBbdDataSource @Inject constructor(
                     timeoutMs = null,
                     bulk = true,
                 ),
-            ).toBbdSandboxExportResult()
+            )
         }
         if (paths.isEmpty()) {
             return@decode BbdSandboxExportResult(0, 0, 0, 0, 0, false, emptyList())
@@ -360,8 +350,8 @@ internal class RootShellBbdDataSource @Inject constructor(
         var completedBatches = 0
         for (chunk in chunkStoragePaths(paths)) {
             val part = try {
-                val payload = JSONArray(chunk).toString()
-                JSONObject(
+                val payload = bbdJson.encodeToString(chunk)
+                parseBbdSandboxExportResult(
                     rootShell.bbd(
                         "sandbox",
                         " storage export ${packageName.shellQuoted()} --user $userId --uid $uid$installArg --paths-json$moveFlag",
@@ -370,7 +360,7 @@ internal class RootShellBbdDataSource @Inject constructor(
                         timeoutMs = null,
                         bulk = true,
                     ),
-                ).toBbdSandboxExportResult()
+                )
             } catch (e: RecordsException) {
                 if (completedBatches == 0) throw e
                 return BbdSandboxExportResult(
@@ -417,7 +407,7 @@ internal class RootShellBbdDataSource @Inject constructor(
         val userId = userIdOf(uid)
         val installArg = installIdArg(installId)
         if (paths == null) {
-            return@decode JSONObject(
+            return@decode parseBbdSandboxClearResult(
                 rootShell.bbd(
                     "sandbox",
                     " storage clear ${packageName.shellQuoted()} --user $userId --uid $uid$installArg --all",
@@ -425,7 +415,7 @@ internal class RootShellBbdDataSource @Inject constructor(
                     timeoutMs = null,
                     bulk = true,
                 ),
-            ).toBbdSandboxClearResult()
+            )
         }
         if (paths.isEmpty()) {
             return@decode BbdSandboxClearResult(0, 0, false)
@@ -436,8 +426,8 @@ internal class RootShellBbdDataSource @Inject constructor(
         var completedBatches = 0
         for (chunk in chunkStoragePaths(paths)) {
             val part = try {
-                val payload = JSONArray(chunk).toString()
-                JSONObject(
+                val payload = bbdJson.encodeToString(chunk)
+                parseBbdSandboxClearResult(
                     rootShell.bbd(
                         "sandbox",
                         " storage clear ${packageName.shellQuoted()} --user $userId --uid $uid$installArg --paths-json",
@@ -446,7 +436,7 @@ internal class RootShellBbdDataSource @Inject constructor(
                         timeoutMs = null,
                         bulk = true,
                     ),
-                ).toBbdSandboxClearResult()
+                )
             } catch (e: RecordsException) {
                 if (completedBatches == 0) throw e
                 return@decode BbdSandboxClearResult(deleted, freedBytes, truncated, partialFailure = e.toLoadFailure())
@@ -472,20 +462,16 @@ internal class RootShellBbdDataSource @Inject constructor(
         withContext(ioDispatcher) { sandbox(args) }
     }
 
-    private suspend fun net(args: String): JSONObject {
-        val answer = JSONObject(rootShell.bbd("net", " $args", json = true))
+    private suspend fun net(args: String): JsonObject {
+        val answer = parseJsonObject(rootShell.bbd("net", " $args", json = true))
         // The daemon can refuse a command even when it exits successfully.
-        if (!answer.optBoolean("ok", true)) {
-            throw daemonCommandFailure(answer.optString("error"))
-        }
+        answer.netReplyError()?.let { throw daemonCommandFailure(it) }
         return answer
     }
 
     private suspend fun <T> decode(block: suspend () -> T): T = withContext(ioDispatcher) {
         try {
             block()
-        } catch (_: JSONException) {
-            throw RecordsException.BadResponse()
         } catch (_: SerializationException) {
             throw RecordsException.BadResponse()
         }
@@ -541,8 +527,7 @@ internal class RootShellBbdDataSource @Inject constructor(
         var current = mutableListOf<String>()
         var currentBytes = 2 // "[]"
         for (path in paths) {
-            // Match JSONArray's exact escaping (e.g. `\/`) plus the separating comma.
-            val itemBytes = JSONArray().put(path).toString().toByteArray(Charsets.UTF_8).size - 2 + if (current.isEmpty()) 0 else 1
+            val itemBytes = bbdJson.encodeToString(path).toByteArray(Charsets.UTF_8).size + if (current.isEmpty()) 0 else 1
             if (current.isNotEmpty() && (current.size >= STORAGE_PATH_BATCH_SIZE || currentBytes + itemBytes > STORAGE_BATCH_MAX_BYTES)) {
                 batches += current
                 current = mutableListOf()

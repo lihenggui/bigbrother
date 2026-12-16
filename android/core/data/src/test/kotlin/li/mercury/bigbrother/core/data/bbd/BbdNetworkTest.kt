@@ -31,8 +31,6 @@ import li.mercury.bigbrother.core.model.NetworkActivity
 import li.mercury.bigbrother.core.model.NetworkRule
 import li.mercury.bigbrother.core.model.NetworkTarget
 import li.mercury.bigbrother.core.model.PortActivity
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -44,8 +42,6 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-// Robolectric for org.json, which the answers are read with.
-@RunWith(RobolectricTestRunner::class)
 class BbdNetworkTest {
     @Test
     fun givenActivity_whenRead_thenDomainsAddressesAndRulesParsed() = runTest {

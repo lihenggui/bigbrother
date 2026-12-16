@@ -16,87 +16,197 @@
 
 package li.mercury.bigbrother.core.data.bbd
 
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.longOrNull
 import li.mercury.bigbrother.core.model.ClipboardDecision
 import li.mercury.bigbrother.core.model.SandboxHookState
 import li.mercury.bigbrother.core.model.SandboxItem
 import li.mercury.bigbrother.core.model.SandboxMode
 import li.mercury.bigbrother.core.model.SandboxPart
-import org.json.JSONObject
 
-internal fun JSONObject.toBbdSandboxGlobal(): BbdSandboxGlobal = BbdSandboxGlobal(
-    items = getJSONObject("items").toModes(),
-    auto = getBoolean("auto"),
+@Serializable
+private data class RawSandboxGlobal(
+    val items: JsonObject,
+    val auto: Boolean,
 )
 
-internal fun JSONObject.toBbdSandboxStatus(): BbdSandboxStatus {
-    val hook = getJSONObject("hook")
+@Serializable
+private data class RawSandboxAuto(
+    val auto: Boolean,
+)
+
+@Serializable
+private data class RawSandboxReleaseAll(
+    val failed: List<JsonElement>,
+)
+
+@Serializable
+private data class RawSandboxHookStatus(
+    @SerialName("android_id") val androidId: Boolean,
+    @SerialName("app_list") val appList: Boolean,
+    @SerialName("uri_grants") val uriGrants: Boolean,
+    @SerialName("ad_id") val adId: Boolean,
+    val permissions: Boolean,
+    @SerialName("legacy_access") val legacyAccess: Boolean = false,
+    val projection: Boolean = false,
+    val groups: Boolean = false,
+    @SerialName("kept_answers") val keptAnswers: Boolean = false,
+    val health: JsonObject = JsonObject(emptyMap()),
+)
+
+@Serializable
+private data class RawSandboxStatus(
+    val gate: Boolean,
+    @SerialName("appops") val appOps: Boolean,
+    val hook: RawSandboxHookStatus,
+    @SerialName("new_apps_pending") val newAppsPending: Int,
+    @SerialName("new_apps_failed") val newAppsFailed: Int = 0,
+    @SerialName("new_apps_held") val newAppsHeld: Boolean,
+    val network: Boolean,
+    @SerialName("net_record") val netRecord: Boolean,
+    @SerialName("dns_names") val dnsNames: Boolean,
+    val traffic: Boolean,
+)
+
+@Serializable
+private data class RawSandboxAppsList(
+    val apps: List<RawSandboxedApp>,
+    @SerialName("hook_health") val hookHealth: JsonObject = JsonObject(emptyMap()),
+)
+
+@Serializable
+private data class RawClipboardChoice(
+    val allowed: Boolean,
+    @SerialName("until_ms") val untilMs: Long,
+)
+
+@Serializable
+private data class RawSandboxedApp(
+    val uid: Int,
+    @SerialName("package") val packageName: String,
+    val enabled: Boolean,
+    val created: Long,
+    val settings: JsonObject,
+    val items: JsonObject,
+    val unmet: JsonObject = JsonObject(emptyMap()),
+    @SerialName("appops_checking") val appOpsChecking: Boolean = false,
+    @SerialName("network_rules") val networkRules: Int,
+    @SerialName("name_rules_not_in_effect") val nameRulesNotInEffect: Int = 0,
+    @SerialName("recording_since") val recordingSince: Long? = null,
+    @SerialName("install_id") val installId: String = "",
+    @SerialName("clipboard_choice") val clipboardChoice: RawClipboardChoice? = null,
+    @SerialName("auto_isolated_at") val autoIsolatedAt: Long? = null,
+)
+
+@Serializable
+private data class RawSandboxRecent(
+    val items: JsonObject,
+)
+
+@Serializable
+internal data class SandboxImportHeader(
+    val uid: Int,
+    @SerialName("package") val packageName: String,
+    @SerialName("install_id") val installId: String,
+    val name: String,
+    val size: Long? = null,
+)
+
+internal fun parseBbdSandboxGlobal(raw: String): BbdSandboxGlobal {
+    val decoded = bbdJson.decodeFromString<RawSandboxGlobal>(raw)
+    return BbdSandboxGlobal(items = decoded.items.toModes(), auto = decoded.auto)
+}
+
+internal fun parseBbdSandboxAuto(raw: String): Boolean = bbdJson.decodeFromString<RawSandboxAuto>(raw).auto
+
+internal fun parseBbdSandboxReleaseResult(raw: String): BbdSandboxReleaseResult = BbdSandboxReleaseResult(failedCount = bbdJson.decodeFromString<RawSandboxReleaseAll>(raw).failed.size)
+
+internal fun parseBbdSandboxStatus(raw: String): BbdSandboxStatus {
+    val decoded = bbdJson.decodeFromString<RawSandboxStatus>(raw)
+    val hook = decoded.hook
     return BbdSandboxStatus(
-        gate = getBoolean("gate"),
-        appOps = getBoolean("appops"),
-        androidIdHook = hook.getBoolean("android_id"),
-        appListHook = hook.getBoolean("app_list"),
-        uriGrantsHook = hook.getBoolean("uri_grants"),
-        adIdHook = hook.getBoolean("ad_id"),
-        permissionsHook = hook.getBoolean("permissions"),
-        legacyAccessHook = hook.optBoolean("legacy_access"),
-        projectionHook = hook.optBoolean("projection"),
-        groupsHook = hook.optBoolean("groups"),
-        keptAnswersHook = hook.optBoolean("kept_answers"),
-        newAppsPending = getInt("new_apps_pending"),
-        newAppsFailed = optInt("new_apps_failed"),
-        newAppsHeld = getBoolean("new_apps_held"),
-        network = getBoolean("network"),
-        netRecord = getBoolean("net_record"),
-        dnsNames = getBoolean("dns_names"),
-        traffic = getBoolean("traffic"),
-        hookHealth = hook.optJSONObject("health").toHookHealth(),
+        gate = decoded.gate,
+        appOps = decoded.appOps,
+        androidIdHook = hook.androidId,
+        appListHook = hook.appList,
+        uriGrantsHook = hook.uriGrants,
+        adIdHook = hook.adId,
+        permissionsHook = hook.permissions,
+        legacyAccessHook = hook.legacyAccess,
+        projectionHook = hook.projection,
+        groupsHook = hook.groups,
+        keptAnswersHook = hook.keptAnswers,
+        newAppsPending = decoded.newAppsPending,
+        newAppsFailed = decoded.newAppsFailed,
+        newAppsHeld = decoded.newAppsHeld,
+        network = decoded.network,
+        netRecord = decoded.netRecord,
+        dnsNames = decoded.dnsNames,
+        traffic = decoded.traffic,
+        hookHealth = hook.health.toHookHealth(),
     )
 }
 
-internal fun JSONObject.toBbdSandboxedApp(hookHealth: Map<SandboxPart, SandboxHookState>): BbdSandboxedApp = BbdSandboxedApp(
-    uid = getInt("uid"),
-    packageName = getString("package"),
-    enabled = getBoolean("enabled"),
-    created = getLong("created"),
-    settings = getJSONObject("settings").toModes(),
-    items = getJSONObject("items").toModes(),
-    unmet = optJSONObject("unmet")?.toParts().orEmpty(),
-    appOpsChecking = optBoolean("appops_checking"),
-    hookHealth = hookHealth,
-    networkRules = getInt("network_rules"),
-    nameRulesNotInEffect = optInt("name_rules_not_in_effect"),
-    recordingSince = if (isNull("recording_since")) null else getLong("recording_since"),
-    installId = optString("install_id"),
-    clipboardDecision = optJSONObject("clipboard_choice")?.let { ClipboardDecision(it.getBoolean("allowed"), it.getLong("until_ms")) },
-    autoIsolatedAt = if (isNull("auto_isolated_at")) null else getLong("auto_isolated_at"),
-)
+internal fun parseBbdSandboxedApps(raw: String): List<BbdSandboxedApp> {
+    val listed = bbdJson.decodeFromString<RawSandboxAppsList>(raw)
+    val hookHealth = listed.hookHealth.toHookHealth()
+    return listed.apps.map { app ->
+        BbdSandboxedApp(
+            uid = app.uid,
+            packageName = app.packageName,
+            enabled = app.enabled,
+            created = app.created,
+            settings = app.settings.toModes(),
+            items = app.items.toModes(),
+            unmet = app.unmet.toParts(),
+            appOpsChecking = app.appOpsChecking,
+            hookHealth = hookHealth,
+            networkRules = app.networkRules,
+            nameRulesNotInEffect = app.nameRulesNotInEffect,
+            recordingSince = app.recordingSince,
+            installId = app.installId,
+            clipboardDecision = app.clipboardChoice?.let { ClipboardDecision(it.allowed, it.untilMs) },
+            autoIsolatedAt = app.autoIsolatedAt,
+        )
+    }
+}
 
-internal fun JSONObject?.toHookHealth(): Map<SandboxPart, SandboxHookState> = this?.keys()?.asSequence()?.mapNotNull { key ->
+/** Latest access timestamps by sandbox item; unknown item ids are ignored. */
+internal fun parseSandboxRecentActivity(raw: String): Map<SandboxItem, Long> = bbdJson.decodeFromString<RawSandboxRecent>(raw).items.entries.mapNotNull { (key, value) ->
+    val item = SandboxItem.fromId(key) ?: return@mapNotNull null
+    val ts = (value as? JsonPrimitive)?.longOrNull ?: throw SerializationException("expected timestamp for $key")
+    item to ts
+}.toMap()
+
+private fun JsonObject.toHookHealth(): Map<SandboxPart, SandboxHookState> = entries.mapNotNull { (key, value) ->
     val part = SandboxPart.fromId(key) ?: return@mapNotNull null
-    val state = SandboxHookState.fromId(optString(key)) ?: return@mapNotNull null
+    val id = (value as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return@mapNotNull null
+    val state = SandboxHookState.fromId(id) ?: return@mapNotNull null
     part to state
-}?.toMap().orEmpty()
+}.toMap()
 
 /** Items and the parts of each not in place; what this build doesn't know is left out. */
-private fun JSONObject.toParts(): Map<SandboxItem, Set<SandboxPart>> = keys().asSequence().mapNotNull { key ->
+private fun JsonObject.toParts(): Map<SandboxItem, Set<SandboxPart>> = entries.mapNotNull { (key, value) ->
     val item = SandboxItem.fromId(key) ?: return@mapNotNull null
-    val names = getJSONArray(key)
-    item to List(names.length()) { names.getString(it) }.mapNotNullTo(mutableSetOf(), SandboxPart::fromId)
+    val names = value.requireArray()
+    item to names.mapNotNullTo(mutableSetOf()) { element ->
+        val primitive = element as? JsonPrimitive ?: throw SerializationException("expected string in unmet[$key]")
+        if (!primitive.isString) throw SerializationException("expected string in unmet[$key]")
+        SandboxPart.fromId(primitive.content)
+    }
 }.toMap()
 
 /** Items and modes by name; what this build doesn't know is left out. */
-private fun JSONObject.toModes(): Map<SandboxItem, SandboxMode> = keys().asSequence().mapNotNull { key ->
+private fun JsonObject.toModes(): Map<SandboxItem, SandboxMode> = entries.mapNotNull { (key, value) ->
     val item = SandboxItem.fromId(key) ?: return@mapNotNull null
-    val mode = SandboxMode.fromId(optString(key)) ?: return@mapNotNull null
+    val id = (value as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return@mapNotNull null
+    val mode = SandboxMode.fromId(id) ?: return@mapNotNull null
     if (mode is SandboxMode.Allow && item != SandboxItem.INSTALLED_APPS) return@mapNotNull null
     if (mode is SandboxMode.SelectedContacts && item != SandboxItem.CONTACTS) return@mapNotNull null
     item to mode
 }.toMap()
-
-/** Latest access timestamps by sandbox item; unknown item ids are ignored. */
-internal fun JSONObject.toSandboxRecentActivity(): Map<SandboxItem, Long> = getJSONObject("items").let { items ->
-    items.keys().asSequence().mapNotNull { key ->
-        val item = SandboxItem.fromId(key) ?: return@mapNotNull null
-        item to items.getLong(key)
-    }.toMap()
-}

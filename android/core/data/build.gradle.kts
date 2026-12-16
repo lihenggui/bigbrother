@@ -39,7 +39,7 @@ dependencies {
     testImplementation(projects.core.testing)
     testImplementation(libs.kotlin.test.junit)
     testImplementation(libs.kotlinx.coroutines.test)
-    // For org.json, which the daemon's answers are read with.
+    // For repository tests that exercise Android framework APIs (PackageManager, Context, File).
     testImplementation(libs.robolectric)
 }
 

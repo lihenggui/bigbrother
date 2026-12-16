@@ -16,74 +16,132 @@
 
 package li.mercury.bigbrother.core.data.bbd
 
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 import li.mercury.bigbrother.core.data.root.daemonCommandFailure
 import li.mercury.bigbrother.core.data.toLoadFailure
 import li.mercury.bigbrother.core.model.SandboxFileKind
-import org.json.JSONArray
-import org.json.JSONObject
 
-internal fun JSONObject.toBbdSandboxStorageSummary(): BbdSandboxStorageSummary {
-    val apps = getJSONArray("apps").mapObjects(JSONObject::toBbdSandboxAppStorage)
-    val locked = optJSONArray("locked_users").toIntSet()
-    return BbdSandboxStorageSummary(apps = apps, lockedUsers = locked)
+@Serializable
+private data class RawSandboxStorageSummary(
+    val apps: List<RawSandboxAppStorage>,
+    @SerialName("locked_users") val lockedUsers: Set<Int> = emptySet(),
+)
+
+@Serializable
+private data class RawSandboxAppStorage(
+    val uid: Int,
+    @SerialName("package") val packageName: String,
+    @SerialName("install_id") val installId: String = "",
+    val enabled: Boolean,
+    @SerialName("file_count") val fileCount: Int,
+    @SerialName("total_bytes") val totalBytes: Long,
+    val truncated: Boolean = false,
+    val omitted: Int = 0,
+)
+
+@Serializable
+private data class RawSandboxStorageListing(
+    @SerialName("can_import") val canImport: Boolean = false,
+    val uid: Int,
+    @SerialName("package") val packageName: String,
+    @SerialName("install_id") val installId: String = "",
+    val enabled: Boolean,
+    @SerialName("total_bytes") val totalBytes: Long,
+    val truncated: Boolean = false,
+    val omitted: Int = 0,
+    val files: List<RawSandboxFile>,
+)
+
+@Serializable
+private data class RawSandboxFile(
+    val path: String,
+    val size: Long,
+    @SerialName("modified_ts") val modifiedTs: Long,
+    val kind: String = "",
+)
+
+@Serializable
+private data class RawSandboxExportResult(
+    val exported: Int,
+    val removed: Int,
+    val kept: Int,
+    val skipped: Int,
+    @SerialName("total_bytes") val totalBytes: Long,
+    val truncated: Boolean = false,
+    @SerialName("exported_paths") val exportedPaths: List<String> = emptyList(),
+    @SerialName("partial_error") val partialError: String = "",
+)
+
+@Serializable
+private data class RawSandboxClearResult(
+    val deleted: Int,
+    @SerialName("freed_bytes") val freedBytes: Long,
+    val truncated: Boolean = false,
+    @SerialName("partial_error") val partialError: String = "",
+)
+
+internal fun parseBbdSandboxStorageSummary(raw: String): BbdSandboxStorageSummary {
+    val decoded = bbdJson.decodeFromString<RawSandboxStorageSummary>(raw)
+    return BbdSandboxStorageSummary(
+        apps = decoded.apps.map { app ->
+            BbdSandboxAppStorage(
+                uid = app.uid,
+                packageName = app.packageName,
+                installId = app.installId,
+                enabled = app.enabled,
+                fileCount = app.fileCount,
+                totalBytes = app.totalBytes,
+                truncated = app.truncated,
+                omitted = app.omitted,
+            )
+        },
+        lockedUsers = decoded.lockedUsers,
+    )
 }
 
-internal fun JSONObject.toBbdSandboxAppStorage(): BbdSandboxAppStorage = BbdSandboxAppStorage(
-    uid = getInt("uid"),
-    packageName = getString("package"),
-    installId = optString("install_id"),
-    enabled = getBoolean("enabled"),
-    fileCount = getInt("file_count"),
-    totalBytes = getLong("total_bytes"),
-    truncated = optBoolean("truncated"),
-    omitted = optInt("omitted"),
-)
-
-internal fun JSONObject.toBbdSandboxStorageListing(): BbdSandboxStorageListing = BbdSandboxStorageListing(
-    canImport = optBoolean("can_import"),
-    uid = getInt("uid"),
-    packageName = getString("package"),
-    installId = optString("install_id"),
-    enabled = getBoolean("enabled"),
-    totalBytes = getLong("total_bytes"),
-    truncated = optBoolean("truncated"),
-    omitted = optInt("omitted"),
-    files = getJSONArray("files").mapObjects(JSONObject::toBbdSandboxFile),
-)
-
-internal fun JSONObject.toBbdSandboxFile(): BbdSandboxFile = BbdSandboxFile(
-    path = getString("path"),
-    size = getLong("size"),
-    modifiedTs = getLong("modified_ts"),
-    kind = SandboxFileKind.fromId(optString("kind")),
-)
-
-internal fun JSONObject.toBbdSandboxExportResult(): BbdSandboxExportResult = BbdSandboxExportResult(
-    exported = getInt("exported"),
-    removed = getInt("removed"),
-    kept = getInt("kept"),
-    skipped = getInt("skipped"),
-    totalBytes = getLong("total_bytes"),
-    truncated = optBoolean("truncated"),
-    exportedPaths = optJSONArray("exported_paths").toStringList(),
-    partialFailure = optString("partial_error").takeIf { it.isNotBlank() }?.let { daemonCommandFailure(it).toLoadFailure() },
-)
-
-internal fun JSONObject.toBbdSandboxClearResult(): BbdSandboxClearResult = BbdSandboxClearResult(
-    deleted = getInt("deleted"),
-    freedBytes = getLong("freed_bytes"),
-    truncated = optBoolean("truncated"),
-    partialFailure = optString("partial_error").takeIf { it.isNotBlank() }?.let { daemonCommandFailure(it).toLoadFailure() },
-)
-
-private fun JSONArray?.toIntSet(): Set<Int> {
-    if (this == null) return emptySet()
-    return buildSet(length()) {
-        for (i in 0 until length()) add(getInt(i))
-    }
+internal fun parseBbdSandboxStorageListing(raw: String): BbdSandboxStorageListing {
+    val decoded = bbdJson.decodeFromString<RawSandboxStorageListing>(raw)
+    return BbdSandboxStorageListing(
+        canImport = decoded.canImport,
+        uid = decoded.uid,
+        packageName = decoded.packageName,
+        installId = decoded.installId,
+        enabled = decoded.enabled,
+        totalBytes = decoded.totalBytes,
+        truncated = decoded.truncated,
+        omitted = decoded.omitted,
+        files = decoded.files.map { file ->
+            BbdSandboxFile(
+                path = file.path,
+                size = file.size,
+                modifiedTs = file.modifiedTs,
+                kind = SandboxFileKind.fromId(file.kind),
+            )
+        },
+    )
 }
 
-private fun JSONArray?.toStringList(): List<String> {
-    if (this == null) return emptyList()
-    return List(length()) { getString(it) }
+internal fun parseBbdSandboxExportResult(raw: String): BbdSandboxExportResult {
+    val decoded = bbdJson.decodeFromString<RawSandboxExportResult>(raw)
+    return BbdSandboxExportResult(
+        exported = decoded.exported,
+        removed = decoded.removed,
+        kept = decoded.kept,
+        skipped = decoded.skipped,
+        totalBytes = decoded.totalBytes,
+        truncated = decoded.truncated,
+        exportedPaths = decoded.exportedPaths,
+        partialFailure = decoded.partialError.takeIf { it.isNotBlank() }?.let { daemonCommandFailure(it).toLoadFailure() },
+    )
+}
+
+internal fun parseBbdSandboxClearResult(raw: String): BbdSandboxClearResult {
+    val decoded = bbdJson.decodeFromString<RawSandboxClearResult>(raw)
+    return BbdSandboxClearResult(
+        deleted = decoded.deleted,
+        freedBytes = decoded.freedBytes,
+        truncated = decoded.truncated,
+        partialFailure = decoded.partialError.takeIf { it.isNotBlank() }?.let { daemonCommandFailure(it).toLoadFailure() },
+    )
 }

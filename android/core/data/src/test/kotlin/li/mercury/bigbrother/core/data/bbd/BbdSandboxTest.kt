@@ -18,21 +18,27 @@ package li.mercury.bigbrother.core.data.bbd
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
 import li.mercury.bigbrother.core.data.RecordsException
 import li.mercury.bigbrother.core.model.SandboxHookState
 import li.mercury.bigbrother.core.model.SandboxItem
 import li.mercury.bigbrother.core.model.SandboxMode
 import li.mercury.bigbrother.core.model.SandboxPart
-import org.json.JSONObject
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 
-@RunWith(RobolectricTestRunner::class)
 class BbdSandboxTest {
     @Test
     fun givenGlobalContactSelection_whenWrittenAndRead_thenTheListStaysOutOfLabels() = runTest {
@@ -49,10 +55,20 @@ class BbdSandboxTest {
     @Test
     fun givenSelectedContactRows_whenSettingAndReading_thenTheModeAndUnknownStatusRoundTrip() = runTest {
         val id = "selected:1." + "a".repeat(32)
-        val list = JSONObject(bbdFixture("sandbox-apps"))
-        val row = list.getJSONArray("apps").getJSONObject(0)
-        row.put("items", JSONObject().put("contacts", id).put("messages", id))
-        row.put("unmet", JSONObject("""{"contacts":["contacts_unknown"]}"""))
+        val base = parseJsonObject(bbdFixture("sandbox-apps"))
+        val apps = base.getValue("apps").jsonArray
+        val row = JsonObject(
+            apps[0].jsonObject + mapOf(
+                "items" to buildJsonObject {
+                    put("contacts", id)
+                    put("messages", id)
+                },
+                "unmet" to buildJsonObject {
+                    putJsonArray("contacts") { add("contacts_unknown") }
+                },
+            ),
+        )
+        val list = JsonObject(base + ("apps" to JsonArray(listOf(row) + apps.drop(1))))
         val shell = TestBbdRootShell(list.toString())
         val source = RootShellBbdDataSource(shell, Dispatchers.Unconfined)
         val app = source.listSandboxApps().single()
@@ -141,12 +157,14 @@ class BbdSandboxTest {
 
     @Test
     fun givenPerHookHealth_whenStatusAndListAreRead_thenPreservesEachState() = runTest {
-        val health = JSONObject(
+        val health = parseJsonObject(
             """{"android_id_hook":"working","app_list_hook":"incompatible","uri_grants_hook":"degraded","ad_id_hook":"not_loaded","permissions_hook":"working","legacy_access_hook":"incompatible","projection_hook":"not_loaded","groups_hook":"degraded","kept_answers_hook":"working"}""",
         )
-        val statusJson = JSONObject(bbdFixture("sandbox-status"))
-        statusJson.getJSONObject("hook").put("health", health)
-        val listJson = JSONObject(bbdFixture("sandbox-apps")).put("hook_health", health)
+        val statusBase = parseJsonObject(bbdFixture("sandbox-status"))
+        val statusJson = JsonObject(
+            statusBase + ("hook" to JsonObject(statusBase.getValue("hook").jsonObject + ("health" to health))),
+        )
+        val listJson = JsonObject(parseJsonObject(bbdFixture("sandbox-apps")) + ("hook_health" to health))
         val status = RootShellBbdDataSource(TestBbdRootShell(statusJson.toString()), Dispatchers.Unconfined).getSandboxStatus()
         val app = RootShellBbdDataSource(TestBbdRootShell(listJson.toString()), Dispatchers.Unconfined).listSandboxApps().single()
         val expected = mapOf(
@@ -176,8 +194,10 @@ class BbdSandboxTest {
 
     @Test
     fun givenSandboxListWithAutoIsolatedTimestamp_whenRead_thenParsesOptionalTimestamp() = runTest {
-        val listJson = JSONObject(bbdFixture("sandbox-apps"))
-        listJson.getJSONArray("apps").getJSONObject(0).put("auto_isolated_at", 1_700_005_000L)
+        val base = parseJsonObject(bbdFixture("sandbox-apps"))
+        val apps = base.getValue("apps").jsonArray
+        val row = JsonObject(apps[0].jsonObject + ("auto_isolated_at" to JsonPrimitive(1_700_005_000L)))
+        val listJson = JsonObject(base + ("apps" to JsonArray(listOf(row) + apps.drop(1))))
 
         val app = RootShellBbdDataSource(TestBbdRootShell(listJson.toString()), Dispatchers.Unconfined).listSandboxApps().single()
 
