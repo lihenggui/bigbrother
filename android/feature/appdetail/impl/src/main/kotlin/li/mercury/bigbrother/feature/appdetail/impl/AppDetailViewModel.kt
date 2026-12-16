@@ -25,6 +25,7 @@ import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -50,6 +51,7 @@ import li.mercury.bigbrother.core.common.dispatchers.Dispatcher
 import li.mercury.bigbrother.core.data.RecordsException
 import li.mercury.bigbrother.core.data.repository.AccessRepository
 import li.mercury.bigbrother.core.data.repository.AppInfoRepository
+import li.mercury.bigbrother.core.data.repository.FileAccessRepository
 import li.mercury.bigbrother.core.data.repository.InstalledAppRepository
 import li.mercury.bigbrother.core.data.repository.SandboxRepository
 import li.mercury.bigbrother.core.data.toLoadFailure
@@ -72,6 +74,7 @@ class AppDetailViewModel @AssistedInject constructor(
     private val appInfoRepository: AppInfoRepository,
     private val installedAppRepository: InstalledAppRepository,
     private val sandboxRepository: SandboxRepository,
+    private val fileAccessRepository: FileAccessRepository,
     @AppPackageName private val ownPackage: String,
     @CurrentUserId private val currentUserId: Int,
     @Dispatcher(DEFAULT) private val defaultDispatcher: CoroutineDispatcher,
@@ -118,6 +121,10 @@ class AppDetailViewModel @AssistedInject constructor(
 
     /** The last refresh the package facts were read for. */
     private var packageRead: Long? = null
+
+    private val fileAccessRequester = FileAccessRequester(fileAccessRepository, viewModelScope) { result ->
+        mutableUiState.update { it.copy(fileAccessResult = result) }
+    }
 
     /**
      * The jail's list as it was before this page read it, perhaps out of date.
@@ -388,6 +395,13 @@ class AppDetailViewModel @AssistedInject constructor(
 
     fun dismissJailAction() {
         if (mutableUiState.value.jailAction != JailAction.Isolating) showJailAction(null)
+    }
+
+    /** Obtain all-files access before opening a recorded file directly from the timeline. */
+    fun ensureFileAccess(path: String) = fileAccessRequester.ensureAccess(path)
+
+    internal fun onFileAccessHandled(result: FileAccessResult) {
+        mutableUiState.update { if (it.fileAccessResult === result) it.copy(fileAccessResult = null) else it }
     }
 
     private fun showJailAction(action: JailAction?) {

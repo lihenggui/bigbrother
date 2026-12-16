@@ -27,11 +27,12 @@ use super::{
     evidence::{KeyEvidence, KeyStats, evaluate_key},
     expand::{MAX_HOUR_EVENT_ROWS, MAX_HOUR_KEYS},
     hour_bounds, hour_start, is_clipped_hour,
+    rows::subject_cap,
 };
 use crate::{
     paths,
     record::{Category, FILE_OPEN, MODE_DIR, Mode, NOT_FILE_OPEN},
-    report::{SUBJECTS_LISTED, SubjectCount},
+    report::SubjectCount,
     rules,
 };
 
@@ -730,18 +731,18 @@ fn build_overflow_entry(
     } else {
         None
     };
+    let folders = folder.as_ref().map(|f| vec![f.clone()]);
+    let folder_count = folders.as_ref().map(Vec::len);
     let sample_path = (is_storage || row.cat == Category::Provider.as_str() || topic.is_none())
         .then(|| (!path.is_empty()).then_some(path.clone()))
         .flatten();
-    let subjects = topic
-        .is_some_and(|t| SUBJECTS_LISTED.contains(&t))
-        .then(|| {
-            vec![SubjectCount {
-                path: path.clone(),
-                ok: eff.ok,
-                fail: eff.fail,
-            }]
-        });
+    let subjects = subject_cap(&row.cat, topic).map(|_| {
+        vec![SubjectCount {
+            path: path.clone(),
+            ok: eff.ok,
+            fail: eff.fail,
+        }]
+    });
 
     Ok((
         AppTimelineRow {
@@ -759,6 +760,8 @@ fn build_overflow_entry(
             modes: row.mode,
             items: eff.items,
             folder,
+            folders,
+            folder_count,
             sample_path,
             subjects,
             subjects_truncated: false,

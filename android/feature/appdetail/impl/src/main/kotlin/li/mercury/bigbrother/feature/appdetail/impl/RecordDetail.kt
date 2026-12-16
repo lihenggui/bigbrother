@@ -16,26 +16,27 @@
 
 package li.mercury.bigbrother.feature.appdetail.impl
 
+import androidx.annotation.StringRes
 import li.mercury.bigbrother.core.ui.topicTitle
 
 /**
- * What one record says beyond its row's title, shown when the row is
- * expanded.
+ * What one record says beyond its row's title, shown in timeline previews and
+ * in the record details sheet.
  *
  * Records are stored under identifiers meant for the daemon, such as
- * `binder:android.content.pm.IPackageManager/getPackageInfo#com.example` or
- * `/proc/version`. The row's title already says what kind
- * of data it was ("Installed apps", "Kernel version"), so only what tells the
- * records of one row apart and means something to the user is kept: which
- * app was asked about (to count them), which command ran or property it
- * read, which address was contacted.
+ * `binder:android.content.pm.IPackageManager/getPackageInfo#!com.example` or
+ * `exec:getprop ro.product.model`. Only what distinguishes records within one
+ * topic and means something to the user is kept.
  */
 sealed interface RecordDetail {
     /** Another app the app asked the system about. */
-    data class App(val packageName: String) : RecordDetail
+    data class App(val packageName: String, val absent: Boolean = false) : RecordDetail
 
     /** A system property a command read, such as `ro.product.model`. */
     data class Property(val property: String) : RecordDetail
+
+    /** A specific human-readable item within a topic (e.g. IMEI, Nearby Wi-Fi scan, SMS inbox). */
+    data class Labeled(@StringRes val labelRes: Int) : RecordDetail
 
     data class Plain(val text: String) : RecordDetail
 }
@@ -44,8 +45,15 @@ sealed interface RecordDetail {
 internal fun recordDetail(subject: String): RecordDetail? = when {
     // Only calls about another app keep an argument, its package name.
     // A `!` before the name: the app was not installed when asked about.
-    subject.startsWith(BINDER) ->
-        subject.substringAfter('#', "").removePrefix("!").ifEmpty { null }?.let(RecordDetail::App)
+    subject.startsWith(BINDER) -> {
+        val raw = subject.substringAfter('#', "")
+        if (raw.isEmpty()) {
+            subjectSpecificLabel(subject)?.let(RecordDetail::Labeled)
+        } else {
+            val absent = raw.startsWith('!')
+            raw.removePrefix("!").ifEmpty { null }?.let { RecordDetail.App(it, absent = absent) }
+        }
+    }
 
     subject.startsWith(EXEC) -> subject.removePrefix(EXEC).let { command ->
         propertyRead(command)?.let(RecordDetail::Property) ?: RecordDetail.Plain(command)
@@ -53,9 +61,7 @@ internal fun recordDetail(subject: String): RecordDetail? = when {
 
     subject.startsWith(NET) -> RecordDetail.Plain(subject.removePrefix(NET))
 
-    // System file paths, content URIs, settings and permission records: the
-    // topic's title names what they hold.
-    else -> null
+    else -> subjectSpecificLabel(subject)?.let(RecordDetail::Labeled)
 }
 
 /**
@@ -74,7 +80,12 @@ private const val EXEC = "exec:"
 private const val NET = "net://"
 
 /**
- * What the record sheet lists of [group]'s records: commands run, properties
- * read, addresses contacted. Apps asked about are counted elsewhere.
+ * What the record sheet lists of [group]'s records: probed or queried apps,
+ * commands run, properties read, addresses contacted and specific items.
  */
-internal fun sheetDetails(group: TopicGroup): List<RecordDetail> = recordDetails(group.accesses.map { it.path }, titled = topicTitle(group.topic) != null).filter { it !is RecordDetail.App }
+internal fun sheetDetails(group: TopicGroup): List<RecordDetail> = recordDetails(
+    subjects = group.accesses
+        .sortedByDescending { it.allowed + it.denied }
+        .map { it.path },
+    titled = topicTitle(group.topic) != null,
+)

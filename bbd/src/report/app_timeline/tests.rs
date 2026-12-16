@@ -282,9 +282,7 @@ fn coalesces_at_exact_60s_gap_and_groups_root_files_safely() {
         summary,
         [
             (210, 210, Some(topic::CPU_MODEL), true, 1, 0),
-            (207, 208, Some("DCIM"), false, 2, 1),
-            (206, 206, Some("Download"), false, 1, 0),
-            (200, 205, None, false, 2, 2),
+            (200, 208, Some("DCIM"), false, 5, 3),
             (190, 190, Some(topic::CLIPBOARD), false, 1, 0),
             (10, 129, Some(topic::CLIPBOARD), false, 2, 0),
         ]
@@ -296,13 +294,34 @@ fn coalesces_at_exact_60s_gap_and_groups_root_files_safely() {
             .iter()
             .all(|e| e.granularity == Granularity::Burst)
     );
+    let storage = &page.entries[1];
     assert_eq!(
-        page.entries[1].sample_path.as_deref(),
+        storage.sample_path.as_deref(),
         Some("/storage/emulated/0/DCIM/1.jpg")
+    );
+    assert_eq!(storage.folders, Some(vec!["DCIM".into()]));
+    assert_eq!(storage.folder_count, Some(1));
+    // Opened files come strictly before looked-for paths in storage subjects.
+    let storage_paths: Vec<&str> = storage
+        .subjects
+        .as_deref()
+        .unwrap()
+        .iter()
+        .map(|s| s.path.as_str())
+        .collect();
+    assert_eq!(
+        storage_paths,
+        [
+            "/storage/emulated/0/DCIM/1.jpg",
+            "/storage/emulated/0/a.txt",
+            "/storage/emulated/0/b.txt",
+            "/storage/emulated/0/DCIM/2.jpg",
+            "/storage/emulated/0/Download",
+        ]
     );
     assert_eq!(page.entries[0].sample_path, None);
     assert_eq!(
-        page.entries[5].subjects,
+        page.entries[3].subjects,
         Some(vec![
             SubjectCount {
                 path: clip_read.into(),
@@ -427,21 +446,19 @@ fn preserves_all_observations_under_partial_eviction_multi_uid_late_arrivals_and
     assert_eq!(mac.hour_ts, Some(h + HOUR));
     assert_eq!((mac.ok, mac.fail), (1, 1));
 
-    let dcim = page
+    let storage = page
         .entries
         .iter()
-        .find(|e| e.folder.as_deref() == Some("DCIM"))
+        .find(|e| e.cat == Category::Storage.as_str())
         .unwrap();
-    assert_eq!(dcim.granularity, Granularity::Hour);
-    assert_eq!((dcim.paths, dcim.files_read, dcim.ok), (12, 12, 24));
-
-    let music = page
-        .entries
-        .iter()
-        .find(|e| e.folder.as_deref() == Some("Music"))
-        .unwrap();
-    assert_eq!(music.granularity, Granularity::Hour);
-    assert_eq!(music.ok, 2);
+    assert_eq!(storage.granularity, Granularity::Hour);
+    assert_eq!(
+        (storage.paths, storage.files_read, storage.ok),
+        (13, 13, 26)
+    );
+    assert_eq!(storage.folder.as_deref(), Some("DCIM"));
+    assert_eq!(storage.folders, Some(vec!["DCIM".into(), "Music".into()]));
+    assert_eq!(storage.folder_count, Some(2));
 
     let kernel = page
         .entries
@@ -1590,12 +1607,12 @@ fn post_until_write_does_not_push_ordinary_hour_past_event_expansion_threshold()
     // Exactly MAX_HOUR_EVENT_ROWS (16,384) in-range event rows: 8 keys * 2,048 seconds.
     let per_key = MAX_HOUR_EVENT_ROWS / 8;
     for k in 0..8 {
-        let path = format!("/storage/emulated/0/Folder{k}/f.bin");
+        let path = format!("/sys/custom/metric_{k}");
         for s in 0..per_key {
             w.record(
                 10100,
                 "com.example.a",
-                Category::Storage,
+                Category::System,
                 path.clone(),
                 MODE_READ,
                 true,
@@ -1620,8 +1637,8 @@ fn post_until_write_does_not_push_ordinary_hour_past_event_expansion_threshold()
     w.record(
         10100,
         "com.example.a",
-        Category::Storage,
-        "/storage/emulated/0/Folder0/f.bin".into(),
+        Category::System,
+        "/sys/custom/metric_0".into(),
         MODE_READ,
         true,
         until + 10,
@@ -1701,12 +1718,12 @@ fn doubly_clipped_unreportable_key_does_not_cross_event_cap_on_continuation() {
     // Exactly MAX_HOUR_EVENT_ROWS (16,384) in-range event rows: 8 keys * 2,048 seconds.
     let per_key = MAX_HOUR_EVENT_ROWS / 8;
     for k in 0..8 {
-        let path = format!("/storage/emulated/0/Folder{k}/ev.bin");
+        let path = format!("/sys/custom/ev_{k}");
         for s in 0..per_key {
             w.record(
                 10100,
                 "com.example.a",
-                Category::Storage,
+                Category::System,
                 path.clone(),
                 MODE_READ,
                 true,
@@ -1718,8 +1735,8 @@ fn doubly_clipped_unreportable_key_does_not_cross_event_cap_on_continuation() {
     w.record(
         10100,
         "com.example.a",
-        Category::Storage,
-        "/storage/emulated/0/Outside/x.bin".into(),
+        Category::System,
+        "/sys/custom/outside".into(),
         MODE_READ,
         true,
         h + 50,
@@ -1736,8 +1753,8 @@ fn doubly_clipped_unreportable_key_does_not_cross_event_cap_on_continuation() {
     w.record(
         10100,
         "com.example.a",
-        Category::Storage,
-        "/storage/emulated/0/Outside/x.bin".into(),
+        Category::System,
+        "/sys/custom/outside".into(),
         MODE_READ,
         true,
         until,
@@ -1874,8 +1891,8 @@ fn byte_budget_bounds_complete_utf8_json_with_escaping_activity_and_cursor() {
         w.record(
             10100,
             "com.example.a",
-            Category::Storage,
-            format!("/storage/emulated/0/Folder{i}/\"quoted\\文件_{i}\".txt"),
+            Category::System,
+            format!("/sys/custom/dir_{i}/\"quoted\\文件_{i}\".txt"),
             MODE_READ,
             true,
             h + (i as i64) * 100,
@@ -2208,4 +2225,143 @@ fn serialization_matches_shared_protocol_fixture() {
     ))
     .unwrap();
     assert_eq!(actual, expected);
+}
+
+#[test]
+fn coalesces_storage_bursts_across_folders_and_caps_preview_subjects() {
+    let tmp = TempDb::new("storage-coalesce");
+    let mut w = Writer::open(tmp.path()).unwrap();
+    let h = 100 * HOUR;
+    // 4 folders opened across 240s (< 300s storage merge gap) plus probed paths.
+    for (path, mode, ts) in [
+        ("/storage/emulated/0/DCIM/a.jpg", MODE_READ, h + 10),
+        ("/storage/emulated/0/DCIM/b.jpg", MODE_READ, h + 12),
+        ("/storage/emulated/0/DCIM/c.jpg", MODE_READ, h + 14),
+        ("/storage/emulated/0/Pictures/p1.png", MODE_READ, h + 100),
+        ("/storage/emulated/0/Pictures/p2.png", MODE_READ, h + 105),
+        ("/storage/emulated/0/Download/d1.pdf", MODE_READ, h + 200),
+        ("/storage/emulated/0/Documents/doc.txt", MODE_READ, h + 250),
+    ] {
+        w.record(
+            10100,
+            "com.example.a",
+            Category::Storage,
+            path.into(),
+            mode,
+            true,
+            ts,
+            0,
+        );
+    }
+    for i in 0..8 {
+        w.record(
+            10100,
+            "com.example.a",
+            Category::Storage,
+            format!("/storage/emulated/0/Android/p{i}.dat"),
+            MODE_PROBE,
+            true,
+            h + 260,
+            0,
+        );
+    }
+    // Separate burst more than 300s later.
+    w.record(
+        10100,
+        "com.example.a",
+        Category::Storage,
+        "/storage/emulated/0/Movies/v.mp4".into(),
+        MODE_READ,
+        true,
+        h + 600,
+        0,
+    );
+    w.flush(&Counters::default(), h + 700).unwrap();
+
+    let r = Reader::open(tmp.path()).unwrap();
+    let page = app_timeline(&r, query(10100, h, h + HOUR, 10)).unwrap();
+    assert_eq!(page.entries.len(), 2);
+
+    let newer = &page.entries[0];
+    assert_eq!(newer.folders, Some(vec!["Movies".into()]));
+    assert_eq!(newer.folder_count, Some(1));
+    assert!(!newer.subjects_truncated);
+
+    let older = &page.entries[1];
+    assert_eq!((older.paths, older.files_read), (15, 7));
+    assert_eq!(
+        older.folders,
+        Some(vec!["DCIM".into(), "Pictures".into(), "Documents".into()])
+    );
+    assert_eq!(older.folder_count, Some(4));
+    assert!(older.subjects_truncated);
+    let subs = older.subjects.as_deref().unwrap();
+    assert_eq!(subs.len(), super::rows::MAX_PREVIEW_SUBJECTS);
+    // First 7 subjects must be the 7 opened files, before probed Android paths.
+    assert!(subs[..7].iter().all(|s| !s.path.contains("/Android/")));
+    assert!(subs[7..].iter().all(|s| s.path.contains("/Android/")));
+}
+
+#[test]
+fn emits_frequency_ranked_preview_subjects_for_commands_and_app_probes() {
+    let tmp = TempDb::new("preview-topics");
+    let mut w = Writer::open(tmp.path()).unwrap();
+    let h = 100 * HOUR;
+    for _ in 0..4 {
+        w.record(
+            10100,
+            "com.example.a",
+            Category::Command,
+            "exec:env".into(),
+            crate::record::MODE_EXEC,
+            true,
+            h + 10,
+            0,
+        );
+    }
+    w.record(
+        10100,
+        "com.example.a",
+        Category::Command,
+        "exec:id".into(),
+        crate::record::MODE_EXEC,
+        true,
+        h + 11,
+        0,
+    );
+    for i in 0..14 {
+        w.record(
+            10100,
+            "com.example.a",
+            Category::Service,
+            format!(
+                "binder:android.content.pm.IPackageManager/getPackageInfo#!com.example.p{i:02}"
+            ),
+            MODE_CALL,
+            true,
+            h + 20,
+            0,
+        );
+    }
+    w.flush(&Counters::default(), h + 40).unwrap();
+
+    let r = Reader::open(tmp.path()).unwrap();
+    let page = app_timeline(&r, query(10100, h, h + HOUR, 10)).unwrap();
+    assert_eq!(page.entries.len(), 2);
+
+    let probes = &page.entries[0];
+    assert_eq!(probes.topic, Some(topic::APP_PROBE));
+    assert!(probes.subjects_truncated);
+    assert_eq!(
+        probes.subjects.as_deref().unwrap().len(),
+        super::rows::MAX_PREVIEW_SUBJECTS
+    );
+
+    let cmds = &page.entries[1];
+    assert_eq!(cmds.topic, Some(topic::SHELL_COMMAND));
+    assert!(!cmds.subjects_truncated);
+    let cmd_subs = cmds.subjects.as_deref().unwrap();
+    assert_eq!(cmd_subs[0].path, "exec:env");
+    assert_eq!(cmd_subs[0].ok, 4);
+    assert_eq!(cmd_subs[1].path, "exec:id");
 }

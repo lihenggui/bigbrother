@@ -81,6 +81,7 @@ import li.mercury.bigbrother.core.screenshottesting.captureMultiDevice
 import li.mercury.bigbrother.core.screenshottesting.captureStoreScreenshot
 import li.mercury.bigbrother.core.testing.repository.TestAccessRepository
 import li.mercury.bigbrother.core.testing.repository.TestAppInfoRepository
+import li.mercury.bigbrother.core.testing.repository.TestFileAccessRepository
 import li.mercury.bigbrother.core.testing.repository.TestInstalledAppRepository
 import li.mercury.bigbrother.core.testing.repository.TestSandboxRepository
 import li.mercury.bigbrother.core.testing.repository.TestUserDataRepository
@@ -362,9 +363,12 @@ class ListDetailScreenshotTests {
             openedRecord,
         )
 
-        // Scroll the detail pane's LazyColumn to the DCIM storage row and verify file navigation metadata.
-        composeTestRule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollToIndex)).onLast().performScrollToNode(hasText("DCIM"))
-        composeTestRule.onAllNodesWithText("DCIM").onFirst().performClick()
+        // Scroll the detail pane's LazyColumn to the DCIM storage burst, open its quick sheet, and navigate to all files.
+        composeTestRule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollToIndex)).onLast()
+            .performScrollToNode(hasText("Read files"))
+        composeTestRule.onAllNodesWithText("Read files").onFirst().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("All file records").assertIsDisplayed().performClick()
         kotlin.test.assertEquals(
             listOf(
                 "/storage/emulated/0/DCIM",
@@ -430,6 +434,7 @@ class ListDetailScreenshotTests {
                 appInfoRepository = appInfoRepository,
                 installedAppRepository = TestInstalledAppRepository(),
                 sandboxRepository = TestSandboxRepository(),
+                fileAccessRepository = TestFileAccessRepository(),
                 ownPackage = ApplicationProvider.getApplicationContext<Application>().packageName,
                 currentUserId = 0,
                 defaultDispatcher = Dispatchers.Unconfined,

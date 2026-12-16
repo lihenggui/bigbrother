@@ -287,9 +287,13 @@
     <string name="expanded">Expanded</string>
     <string name="collapsed">Collapsed</string>
 
-    <!-- View mode switch on the app detail page. -->
+    <!-- View mode switch and compact time range selector on the app detail page. -->
     <string name="app_detail_mode_timeline">Timeline</string>
     <string name="app_detail_mode_categories">By category</string>
+    <string name="range_short_hour">1h</string>
+    <string name="range_short_day">24h</string>
+    <string name="range_short_week">7d</string>
+    <string name="range_short_all">All</string>
 
     <!-- Per-app chronological timeline headings, summaries and activity chart. -->
     <string name="timeline_today">Today</string>
@@ -303,6 +307,11 @@
     <string name="timeline_chart_activity">Activity over time</string>
     <string name="timeline_chart_allowed">Allowed</string>
     <string name="timeline_chart_denied">Denied</string>
+    <!-- %1$s: formatted count of allowed or denied records in the selected chart period. -->
+    <string name="timeline_chart_allowed_count">%1$s allowed</string>
+    <string name="timeline_chart_denied_count">%1$s denied</string>
+    <string name="timeline_chart_previous_period">Previous period</string>
+    <string name="timeline_chart_next_period">Next period</string>
     <!-- %s: the selected hour or day label from the activity chart. -->
     <string name="timeline_chart_only">Only %s</string>
     <string name="timeline_chart_view_all">View all</string>
@@ -312,6 +321,38 @@
     <string name="timeline_chart_all_periods">All periods</string>
     <!-- %1$s: formatted allowed count. %2$s: formatted denied count. -->
     <string name="timeline_chart_period_counts">%1$s allowed, %2$s denied</string>
+    <!-- Action-oriented titles for shared-storage timeline rows and file burst sheet. -->
+    <string name="timeline_files_read_title">Read files</string>
+    <string name="timeline_files_opened_title">Opened files</string>
+    <string name="timeline_files_looked_title">Looked for files</string>
+    <string name="timeline_files_access_title">File access</string>
+    <string name="timeline_files_looked_section">Looked for</string>
+    <!-- Specific record detail labels shown in timeline previews and the record sheet. -->
+    <string name="detail_app_not_installed">Not installed</string>
+    <string name="detail_phone_imei">IMEI</string>
+    <string name="detail_phone_meid">MEID</string>
+    <string name="detail_phone_device_id">Device ID</string>
+    <string name="detail_phone_imsi">Subscriber ID (IMSI)</string>
+    <string name="detail_phone_sim_serial">SIM serial</string>
+    <string name="detail_phone_number">Phone number</string>
+    <string name="detail_wifi_scan">Nearby Wi-Fi scan</string>
+    <string name="detail_wifi_connection">Connected Wi-Fi</string>
+    <string name="detail_wifi_saved">Saved Wi-Fi networks</string>
+    <string name="detail_location_cell">Cell towers</string>
+    <string name="detail_location_gps">GPS</string>
+    <string name="detail_location_precise">Precise location</string>
+    <string name="detail_location_approximate">Approximate location</string>
+    <string name="detail_apps_all_list">Installed app list</string>
+    <string name="detail_apps_by_permission">Apps by permission</string>
+    <string name="detail_collection_sms_inbox">SMS inbox</string>
+    <string name="detail_collection_sms_sent">Sent messages</string>
+    <string name="detail_collection_sms_draft">Message drafts</string>
+    <string name="detail_collection_conversations">Message conversations</string>
+    <string name="detail_collection_sim_contacts">SIM contacts</string>
+    <string name="detail_collection_phone_numbers">Phone numbers</string>
+    <string name="detail_collection_profile">Owner profile</string>
+    <string name="detail_collection_calendar_events">Calendar events</string>
+    <string name="detail_collection_calendars">Calendars</string>
     <!-- %1$s: summary of allowed accesses. %2$s: formatted count of denied accesses in the same burst. -->
     <string name="timeline_partly_denied">%1$s (%2$s denied)</string>
     <!-- %1$s: localized action label such as "Modified" or "Probed". %2$s: formatted occurrence count. -->

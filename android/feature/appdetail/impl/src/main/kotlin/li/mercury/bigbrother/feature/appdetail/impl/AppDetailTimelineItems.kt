@@ -409,12 +409,24 @@ private fun alignUp(epochSeconds: Long, anchorMod: Long): Long {
 /** Where tapping a storage or media timeline row opens the file browser. */
 internal fun entryFileLocation(entry: AppTimelineEntry): String? = when (entry.category) {
     Category.PROVIDER -> Location.MEDIA
-
-    Category.STORAGE -> entry.folder?.let { folder ->
-        entry.samplePath?.let { path -> VOLUME_ROOT.find(path)?.value?.let { "$it/$folder" } }
-    }
-
+    Category.STORAGE -> singleCoveringStorageFolder(entry)
     else -> null
+}
+
+private fun singleCoveringStorageFolder(entry: AppTimelineEntry): String? {
+    if (entry.folderCount > 1 || entry.folders.size > 1 || entry.subjectsTruncated) return null
+    if (entry.subjects.isEmpty() && entry.filesRead > 0L && entry.paths > entry.filesRead) return null
+    val folder = entry.folders.singleOrNull() ?: entry.folder ?: return null
+    val knownPaths = buildList {
+        entry.subjects.forEach { add(it.path) }
+        entry.samplePath?.let(::add)
+    }
+    val volume = knownPaths.firstNotNullOfOrNull { VOLUME_ROOT.find(it)?.value } ?: return null
+    val folderRoot = "$volume/$folder"
+    val folderPrefix = "$folderRoot/"
+    // Only focus a specific folder when every recorded path in the burst lives inside it.
+    if (knownPaths.any { it != folderRoot && !it.startsWith(folderPrefix) }) return null
+    return folderRoot
 }
 
 /** Whether tapping a storage timeline row should open the file browser with all access visible. */
@@ -619,6 +631,22 @@ internal fun formatEntryTimestamp(
     val lastText = if (includeOffset) "$lastBase ${formatShortZoneOffset(lastZdt.offset)}" else lastBase
     return if (firstText == lastText) firstText else context.getString(R.string.session_span, firstText, lastText)
 }
+
+/** Single compact clock time for the timeline row's top-right slot so long spans never crowd the title. */
+internal fun formatEntryCompactTime(
+    context: Context,
+    entry: AppTimelineEntry,
+    zone: ZoneId,
+): String = formatClockTime(context, Instant.ofEpochSecond(entry.lastSeen), zone = zone)
+
+/** Whole minutes spanned by a multi-minute burst, or null for shorter bursts and hourly summaries. */
+internal fun entryBurstDurationMinutes(entry: AppTimelineEntry): Int? {
+    if (entry.granularity != li.mercury.bigbrother.core.model.TimelineGranularity.BURST) return null
+    val seconds = entry.lastSeen - entry.firstSeen
+    return if (seconds >= MIN_DISPLAY_BURST_SECONDS) (seconds / 60L).toInt() else null
+}
+
+private const val MIN_DISPLAY_BURST_SECONDS = 120L
 
 internal fun addSaturating(a: Long, b: Long): Long = if (Long.MAX_VALUE - a < b) Long.MAX_VALUE else a + b
 

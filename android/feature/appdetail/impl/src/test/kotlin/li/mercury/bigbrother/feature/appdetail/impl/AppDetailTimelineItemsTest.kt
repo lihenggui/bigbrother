@@ -245,6 +245,33 @@ class AppDetailTimelineItemsTest {
         assertEquals("/storage/emulated/0/DCIM", entryFileLocation(storage))
         assertNull(entryFileLocation(storageRoot))
         assertEquals(Location.MEDIA, entryFileLocation(provider))
+        // Mixed-folder burst (opened in DCIM, probed in Download) must open at root so nothing is hidden.
+        val mixedBurst = storage.copy(
+            paths = 2L,
+            filesRead = 1L,
+            allowed = 2L,
+            folders = listOf("DCIM"),
+            folderCount = 1,
+            subjects = listOf(
+                li.mercury.bigbrother.core.model.SubjectCount("/storage/emulated/0/DCIM/a.jpg", 1L, 0L),
+                li.mercury.bigbrother.core.model.SubjectCount("/storage/emulated/0/Download/b.txt", 1L, 0L),
+            ),
+        )
+        assertNull(entryFileLocation(mixedBurst))
+        val rootPlusFolder = storage.copy(
+            paths = 2L,
+            filesRead = 1L,
+            allowed = 2L,
+            folders = listOf("DCIM"),
+            folderCount = 1,
+            subjects = listOf(
+                li.mercury.bigbrother.core.model.SubjectCount("/storage/emulated/0/DCIM/a.jpg", 1L, 0L),
+                li.mercury.bigbrother.core.model.SubjectCount("/storage/emulated/0/notes.txt", 1L, 0L),
+            ),
+        )
+        assertNull(entryFileLocation(rootPlusFolder))
+        val truncatedBurst = storage.copy(subjectsTruncated = true)
+        assertNull(entryFileLocation(truncatedBurst))
         assertNull(entryRecordTarget(storage))
         assertNull(entryRecordTarget(provider))
         assertEquals(TimelineRecordTarget("clipboard", RecordSource.ISOLATED), entryRecordTarget(isolatedTopic))
@@ -461,4 +488,33 @@ class AppDetailTimelineItemsTest {
         folder = folder,
         samplePath = samplePath,
     )
+
+    @Test
+    fun givenMultiFolderStorageEntry_whenResolvingFileLocation_thenOpensRoot() {
+        val multiFolder = AppTimelineEntry(
+            id = "b:1",
+            granularity = TimelineGranularity.BURST,
+            hourStart = null,
+            firstSeen = 100L,
+            lastSeen = 280L,
+            category = Category.STORAGE,
+            topic = null,
+            paths = 4L,
+            filesRead = 4L,
+            allowed = 4L,
+            denied = 0L,
+            modes = 1,
+            items = null,
+            folder = "DCIM",
+            folders = listOf("DCIM", "Pictures"),
+            folderCount = 2,
+            samplePath = "/storage/emulated/0/DCIM/a.jpg",
+        )
+        assertEquals(null, entryFileLocation(multiFolder))
+        assertEquals(3, entryBurstDurationMinutes(multiFolder))
+
+        val singleFolder = multiFolder.copy(folders = listOf("DCIM"), folderCount = 1, lastSeen = 150L)
+        assertEquals("/storage/emulated/0/DCIM", entryFileLocation(singleFolder))
+        assertEquals(null, entryBurstDurationMinutes(singleFolder))
+    }
 }

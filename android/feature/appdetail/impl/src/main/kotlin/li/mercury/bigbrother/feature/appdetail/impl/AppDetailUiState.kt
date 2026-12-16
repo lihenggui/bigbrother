@@ -129,6 +129,8 @@ internal data class AppDetailUiState(
     /** Whether the app is in the jail; null while not known, or when it cannot be read. */
     val isolation: Isolation? = null,
     val jailAction: JailAction? = null,
+    /** Result of requesting file access to open a file directly from a timeline burst sheet. */
+    val fileAccessResult: FileAccessResult? = null,
 ) {
     /** The categorized records belong to another range than the one chosen, or none came yet. */
     val loadingRecords: Boolean get() = recordsRange != range

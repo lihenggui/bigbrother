@@ -19,8 +19,6 @@ package li.mercury.bigbrother.core.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -58,36 +56,23 @@ fun AppPageTopBar(
     scrollBehavior: TopAppBarScrollBehavior,
     modifier: Modifier = Modifier,
     titleStyle: @Composable TextStyle.() -> TextStyle = { this },
-    titleTrailing: (@Composable () -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
-    val showTitleTrailing = titleTrailing != null && scrollBehavior.state.collapsedFraction < COLLAPSED_TRAILING_THRESHOLD
     MediumFlexibleTopAppBar(
         modifier = modifier,
         title = {
             Row(
-                // MediumFlexibleTopAppBar pads the title row 8dp on the trailing edge; add 8dp to align with 16dp content cards.
-                modifier = if (showTitleTrailing) Modifier.fillMaxWidth().padding(end = 8.dp) else Modifier,
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Row(
-                    modifier = if (showTitleTrailing) Modifier.weight(1f) else Modifier,
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    icon()
-                    Text(
-                        title,
-                        modifier = Modifier.rawTextSemantics(title),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        style = LocalTextStyle.current.titleStyle(),
-                    )
-                }
-                if (showTitleTrailing) {
-                    titleTrailing()
-                }
+                icon()
+                Text(
+                    title,
+                    modifier = Modifier.rawTextSemantics(title),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    style = LocalTextStyle.current.titleStyle(),
+                )
             }
         },
         subtitle = {
@@ -108,5 +93,3 @@ fun AppPageTopBar(
         scrollBehavior = scrollBehavior,
     )
 }
-
-private const val COLLAPSED_TRAILING_THRESHOLD = 0.5f

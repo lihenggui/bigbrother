@@ -450,17 +450,23 @@ data class AppTimelineEntry(
     val modes: Int,
     /** Most entries a single provider query returned; null when not attributable. */
     val items: Long?,
-    /** For user files: the top-level directory, or null for files at the volume root. */
+    /** Primary top-level directory for user files, or null for files at the volume root. */
     val folder: String?,
+    /** Up to 3 top-level shared-storage folders for user files, most-touched first. */
+    val folders: List<String> = emptyList(),
+    /** Total distinct top-level shared-storage folders touched by this entry. */
+    val folderCount: Int = 0,
     /** Representative path for files, provider URIs and topicless records. */
     val samplePath: String?,
     /**
-     * Up to 64 sorted records of the entry, for the kinds whose records differ
-     * in what they say (the clipboard read or written, which sensor). Check
+     * Bounded records of the entry: up to 64 sorted entries for clipboard and
+     * sensors, or up to 12 preview items for detail-bearing topics and shared
+     * storage (where opened files precede looked-for paths, so the first
+     * `min(filesRead, subjects.size)` entries were opened). Check
      * [subjectsTruncated] before treating the list as exhaustive.
      */
     val subjects: List<SubjectCount> = emptyList(),
-    /** True when the daemon truncated [subjects] to the 64-entry cap. */
+    /** True when the daemon truncated [subjects] to its per-entry cap. */
     val subjectsTruncated: Boolean = false,
 ) {
     /** Done by one of the app's isolated processes rather than by the app itself. */

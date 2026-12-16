@@ -61,6 +61,8 @@ private data class RawTimelineEntry(
     val modes: Long,
     val items: Long? = null,
     val folder: String? = null,
+    val folders: List<String> = emptyList(),
+    @SerialName("folder_count") val folderCount: Int = 0,
     @SerialName("sample_path") val samplePath: String? = null,
     val subjects: List<RawSubjectCount> = emptyList(),
     @SerialName("subjects_truncated") val subjectsTruncated: Boolean = false,
@@ -199,11 +201,19 @@ private fun RawTimelineEntry.toValidatedEntry(since: Long, until: Long): BbdAppT
     validateEntryCounts(category, paths, filesRead, allowed, denied)
     if (modes !in 0L..MAX_MODE_BITS) throw SerializationException("invalid mode bitmask")
     if (items != null && items <= 0L) throw SerializationException("non-positive items")
+    val validatedFolders = validateEntryFolders(category, folders, folderCount)
     val validatedSubjects = subjects.map { sub ->
         if (sub.allowed < 0L || sub.denied < 0L) throw SerializationException("negative subject count")
         BbdSubjectCount(sub.path, sub.allowed, sub.denied)
     }
     validateEntrySubjects(validatedSubjects, subjectsTruncated, paths, allowed, denied)
+    val resolvedFolder = folder?.ifEmpty { null } ?: validatedFolders.firstOrNull()
+    val resolvedFolderCount = when {
+        folderCount > 0 -> folderCount
+        validatedFolders.isNotEmpty() -> validatedFolders.size
+        resolvedFolder != null -> 1
+        else -> 0
+    }
     return BbdAppTimelineEntry(
         id = entryId,
         granularity = gran,
@@ -218,7 +228,9 @@ private fun RawTimelineEntry.toValidatedEntry(since: Long, until: Long): BbdAppT
         denied = denied,
         modes = modes.toInt(),
         items = items,
-        folder = folder?.ifEmpty { null },
+        folder = resolvedFolder,
+        folders = validatedFolders.ifEmpty { listOfNotNull(resolvedFolder) },
+        folderCount = resolvedFolderCount,
         samplePath = samplePath?.ifEmpty { null },
         subjects = validatedSubjects,
         subjectsTruncated = subjectsTruncated,
@@ -270,6 +282,22 @@ private fun validateEntryCounts(
     }
 }
 
+private fun validateEntryFolders(
+    category: Category,
+    folders: List<String>,
+    folderCount: Int,
+): List<String> {
+    if (folderCount < 0) throw SerializationException("negative folder_count")
+    if (category != Category.STORAGE && (folders.isNotEmpty() || folderCount > 0)) {
+        throw SerializationException("non-storage entry has folders")
+    }
+    if (folders.any { it.isEmpty() }) throw SerializationException("empty folder name")
+    if (folders.isNotEmpty() && folderCount > 0 && folderCount < folders.size) {
+        throw SerializationException("folder_count smaller than folders list")
+    }
+    return folders
+}
+
 private fun validateEntrySubjects(
     subjects: List<BbdSubjectCount>,
     subjectsTruncated: Boolean,
@@ -279,7 +307,7 @@ private fun validateEntrySubjects(
 ) {
     if (subjects.size > MAX_SUBJECTS) throw SerializationException("subjects exceed cap")
     if (subjects.size.toLong() > paths) throw SerializationException("subjects exceed paths")
-    if (subjectsTruncated && (subjects.size != MAX_SUBJECTS || paths <= MAX_SUBJECTS.toLong())) {
+    if (subjectsTruncated && (subjects.isEmpty() || paths <= subjects.size.toLong())) {
         throw SerializationException("invalid subjects_truncated flag")
     }
     if (subjects.isEmpty()) return
@@ -297,7 +325,7 @@ private fun validateEntrySubjects(
         sumDenied += sub.denied
     }
     if (subjectsTruncated) {
-        val omitted = paths - MAX_SUBJECTS.toLong()
+        val omitted = paths - subjects.size.toLong()
         val remainingAllowed = allowed - sumAllowed
         val remainingDenied = denied - sumDenied
         if (remainingAllowed < omitted && omitted - remainingAllowed > remainingDenied) {

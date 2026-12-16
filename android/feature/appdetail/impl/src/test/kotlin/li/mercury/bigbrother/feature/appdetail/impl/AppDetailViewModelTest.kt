@@ -46,6 +46,7 @@ import li.mercury.bigbrother.core.model.TimelineGranularity
 import li.mercury.bigbrother.core.testing.MainDispatcherRule
 import li.mercury.bigbrother.core.testing.repository.TestAccessRepository
 import li.mercury.bigbrother.core.testing.repository.TestAppInfoRepository
+import li.mercury.bigbrother.core.testing.repository.TestFileAccessRepository
 import li.mercury.bigbrother.core.testing.repository.TestInstalledAppRepository
 import li.mercury.bigbrother.core.testing.repository.TestSandboxRepository
 import org.junit.Rule
@@ -960,6 +961,7 @@ class AppDetailViewModelTest {
                 appInfoRepository = TestAppInfoRepository(mapOf(PACKAGE to info)),
                 installedAppRepository = installed,
                 sandboxRepository = sandbox,
+                fileAccessRepository = TestFileAccessRepository(),
                 ownPackage = "li.mercury.bigbrother",
                 currentUserId = 0,
                 defaultDispatcher = manualWorker,
@@ -1092,6 +1094,7 @@ class AppDetailViewModelTest {
 
     private fun TestScope.viewModel(
         repository: TestSandboxRepository = sandbox,
+        fileAccessRepository: TestFileAccessRepository = TestFileAccessRepository(),
         uid: Int = APP_UID,
         savedStateHandle: SavedStateHandle = SavedStateHandle(),
         initialMode: AppDetailMode = AppDetailMode.TIMELINE,
@@ -1101,6 +1104,7 @@ class AppDetailViewModelTest {
             appInfoRepository = TestAppInfoRepository(mapOf(PACKAGE to info)),
             installedAppRepository = installed,
             sandboxRepository = repository,
+            fileAccessRepository = fileAccessRepository,
             ownPackage = "li.mercury.bigbrother",
             currentUserId = 0,
             defaultDispatcher = mainDispatcherRule.testDispatcher,
@@ -1113,6 +1117,32 @@ class AppDetailViewModelTest {
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { model.uiState.collect {} }
         runCurrent()
         return model
+    }
+
+    @Test
+    fun givenStorageFile_whenEnsureFileAccessSucceeds_thenResultGrantedAndCleared() = runTest {
+        val model = viewModel()
+
+        model.ensureFileAccess("/storage/emulated/0/DCIM/a.jpg")
+        runCurrent()
+
+        val result = model.uiState.value.fileAccessResult
+        assertEquals(FileAccessResult.Granted("/storage/emulated/0/DCIM/a.jpg"), result)
+        model.onFileAccessHandled(result!!)
+        assertEquals(null, model.uiState.value.fileAccessResult)
+    }
+
+    @Test
+    fun givenFileAccessFailure_whenEnsureFileAccess_thenResultFailed() = runTest {
+        val fileAccess = TestFileAccessRepository {
+            throw li.mercury.bigbrother.core.data.RecordsException.NoRoot()
+        }
+        val model = viewModel(fileAccessRepository = fileAccess)
+
+        model.ensureFileAccess("/storage/emulated/0/DCIM/a.jpg")
+        runCurrent()
+
+        assertEquals(FileAccessResult.Failed(LoadFailure.NoRoot), model.uiState.value.fileAccessResult)
     }
 
     private companion object {

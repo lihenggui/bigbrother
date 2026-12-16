@@ -196,6 +196,15 @@ class BbdAccessTest {
         assertNull(page.entries[0].hourStart)
         assertNull(page.entries[0].items)
         assertEquals("DCIM", page.entries[0].folder)
+        assertEquals(listOf("DCIM"), page.entries[0].folders)
+        assertEquals(1, page.entries[0].folderCount)
+        assertEquals(
+            listOf(
+                BbdSubjectCount("/storage/emulated/0/DCIM/a.jpg", 1L, 0L),
+                BbdSubjectCount("/storage/emulated/0/DCIM/b.jpg", 1L, 0L),
+            ),
+            page.entries[0].subjects,
+        )
         assertEquals(TimelineGranularity.HOUR, page.entries[1].granularity)
         assertEquals(3600L, page.entries[1].hourStart)
         assertEquals(true, page.entries[1].asExternalModel().fromIsolated)
@@ -334,6 +343,28 @@ class BbdAccessTest {
         val accepted = RootShellBbdDataSource(TestBbdRootShell(truncatedOneLeft), Dispatchers.Unconfined)
             .getAppTimeline(10234, TimeRange.DAY, cursor = null, limit = 10, includeActivity = false)
         assertEquals(true, accepted.entries.single().subjectsTruncated)
+        // Preview-capped subjects (12 listed for 20 paths) and multi-folder storage entries.
+        val previewSubjects = (0 until 12).joinToString(",") { i -> """{"path":"/storage/emulated/0/DCIM/f_$i.jpg","ok":1,"fail":0}""" }
+        val storagePreview = """{"since":0,"until":7250,"entries":[{"id":"b:1","granularity":"burst","first_ts":10,"last_ts":10,"cat":"storage","paths":20,"files_read":15,"ok":20,"fail":0,"modes":1,"folder":"DCIM","folders":["DCIM","Download","Pictures"],"folder_count":4,"subjects":[$previewSubjects],"subjects_truncated":true}]}"""
+        val previewEntry = RootShellBbdDataSource(TestBbdRootShell(storagePreview), Dispatchers.Unconfined)
+            .getAppTimeline(10234, TimeRange.DAY, cursor = null, limit = 10, includeActivity = false)
+            .entries.single()
+        assertEquals(listOf("DCIM", "Download", "Pictures"), previewEntry.folders)
+        assertEquals(4, previewEntry.folderCount)
+        assertEquals(12, previewEntry.subjects.size)
+        assertEquals(true, previewEntry.subjectsTruncated)
+        // Invalid folder metadata: non-storage folders, folder_count < folders.size, empty folder name.
+        val badFolderPayloads = listOf(
+            """{"since":0,"until":7250,"entries":[{"id":"b:1","granularity":"burst","first_ts":10,"last_ts":10,"cat":"service","topic":"clipboard","paths":1,"files_read":0,"ok":1,"fail":0,"modes":512,"folders":["DCIM"],"folder_count":1}]}""",
+            """{"since":0,"until":7250,"entries":[{"id":"b:1","granularity":"burst","first_ts":10,"last_ts":10,"cat":"storage","paths":2,"files_read":0,"ok":2,"fail":0,"modes":1,"folders":["DCIM","Download"],"folder_count":1}]}""",
+            """{"since":0,"until":7250,"entries":[{"id":"b:1","granularity":"burst","first_ts":10,"last_ts":10,"cat":"storage","paths":1,"files_read":0,"ok":1,"fail":0,"modes":1,"folders":[""],"folder_count":1}]}""",
+        )
+        for (payload in badFolderPayloads) {
+            assertFailsWith<RecordsException.BadResponse> {
+                RootShellBbdDataSource(TestBbdRootShell(payload), Dispatchers.Unconfined)
+                    .getAppTimeline(10234, TimeRange.DAY, cursor = null, limit = 10, includeActivity = false)
+            }
+        }
         // Entries exceeding requested limit (2 > 1).
         val overLimit = """{"since":0,"until":7250,"entries":[{"id":"b:2","granularity":"burst","first_ts":20,"last_ts":20,"cat":"storage","paths":1,"files_read":0,"ok":1,"fail":0,"modes":1},{"id":"b:1","granularity":"burst","first_ts":10,"last_ts":10,"cat":"storage","paths":1,"files_read":0,"ok":1,"fail":0,"modes":1}]}"""
         assertFailsWith<RecordsException.BadResponse> {

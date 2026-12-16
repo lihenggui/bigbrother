@@ -21,6 +21,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
+import android.widget.Toast
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -44,25 +45,26 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import li.mercury.bigbrother.core.model.AppTimelineEntry
 import li.mercury.bigbrother.core.model.TimeRange
 import li.mercury.bigbrother.core.model.TimeWindow
 import li.mercury.bigbrother.core.ui.AppIcon
 import li.mercury.bigbrother.core.ui.AppPageTopBar
 import li.mercury.bigbrother.core.ui.LocalShowsDetailBesideList
 import li.mercury.bigbrother.core.ui.LocalWallClock
+import li.mercury.bigbrother.core.ui.OpenFileResult
 import li.mercury.bigbrother.core.ui.Pop
-import li.mercury.bigbrother.core.ui.TimeRangeChip
 import li.mercury.bigbrother.core.ui.appDisplayName
 import li.mercury.bigbrother.core.ui.appLabelStyle
 import li.mercury.bigbrother.core.ui.appNameWithUser
+import li.mercury.bigbrother.core.ui.failureReason
+import li.mercury.bigbrother.core.ui.openFile
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -99,6 +101,7 @@ fun AppDetailScreen(
             openJail(action.packageName)
         }
     }
+    FileAccessResultEffect(uiState.fileAccessResult, viewModel::onFileAccessHandled)
     var selectedTimelineEntryId by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(openRecord) {
         if (openRecord == null) selectedTimelineEntryId = null
@@ -127,6 +130,7 @@ fun AppDetailScreen(
         onOpenFiles = { location, showAllAccess, targetPath, targetTimestamp, targetEndTimestamp ->
             onOpenFiles(location, uiState.range, showAllAccess, focused, targetPath, targetTimestamp, targetEndTimestamp)
         },
+        onOpenFile = viewModel::ensureFileAccess,
         onOpenRecord = { topic, source ->
             selectedTimelineEntryId = null
             onOpenRecord(topic, source, uiState.range, false, null, null, null)
@@ -160,20 +164,9 @@ internal fun AppDetailScreen(
     onMode: (AppDetailMode) -> Unit = {},
     onSelectTimelineWindow: (TimeWindow?) -> Unit = {},
     onLoadMoreTimeline: () -> Unit = {},
-    onOpenTimelineFiles: (
-        location: String?,
-        showAllAccess: Boolean,
-        targetPath: String?,
-        targetTimestamp: Long?,
-        targetEndTimestamp: Long?,
-    ) -> Unit = { location, _, _, _, _ -> onOpenFiles(location) },
-    onOpenTimelineRecord: (
-        entryId: String,
-        topic: String,
-        source: String,
-        targetTimestamp: Long,
-        targetEndTimestamp: Long,
-    ) -> Unit = { _, topic, source, _, _ -> onOpenRecord(topic, source) },
+    onOpenTimelineFiles: OpenTimelineFilesCallback = { location, _, _, _, _ -> onOpenFiles(location) },
+    onOpenFile: (String) -> Unit = {},
+    onOpenTimelineRecord: OpenTimelineRecordCallback = { _, topic, source, _, _ -> onOpenRecord(topic, source) },
     selectedTimelineEntryId: String? = null,
 ) {
     val (zone, today) = rememberSystemZoneAndDay()
@@ -191,6 +184,7 @@ internal fun AppDetailScreen(
         onSelectTimelineWindow = { window, _ -> onSelectTimelineWindow(window) },
         onLoadMoreTimeline = onLoadMoreTimeline,
         onOpenFiles = onOpenTimelineFiles,
+        onOpenFile = onOpenFile,
         onOpenRecord = onOpenRecord,
         onOpenTimelineRecord = onOpenTimelineRecord,
         onOpenJail = onOpenJail,
@@ -214,15 +208,10 @@ private fun AppDetailScreen(
     onRange: (TimeRange) -> Unit,
     onSelectTimelineWindow: (TimeWindow?, Long?) -> Unit,
     onLoadMoreTimeline: () -> Unit,
-    onOpenFiles: (
-        location: String?,
-        showAllAccess: Boolean,
-        targetPath: String?,
-        targetTimestamp: Long?,
-        targetEndTimestamp: Long?,
-    ) -> Unit,
+    onOpenFiles: OpenTimelineFilesCallback,
+    onOpenFile: (String) -> Unit,
     onOpenRecord: (topic: String, source: String) -> Unit,
-    onOpenTimelineRecord: (entryId: String, topic: String, source: String, targetTimestamp: Long, targetEndTimestamp: Long) -> Unit,
+    onOpenTimelineRecord: OpenTimelineRecordCallback,
     onOpenJail: (packageName: String) -> Unit,
     onRequestJail: () -> Unit,
     onConfirmIsolation: () -> Unit,
@@ -230,9 +219,28 @@ private fun AppDetailScreen(
 ) {
     val state = presentation.state
     val name = appDisplayName(state.app, state.appInfo)
-    val showRangeInTitle = LocalConfiguration.current.screenWidthDp >= TITLE_RANGE_MIN_WIDTH_DP &&
-        LocalDensity.current.fontScale < TITLE_RANGE_MAX_FONT_SCALE
+    var activeFileBurst by remember { mutableStateOf<AppTimelineEntry?>(null) }
     JailActionDialog(state.jailAction, name, state.app.packageName, onConfirmIsolation, onDismissJailAction)
+    activeFileBurst?.let { burst ->
+        TimelineFileBurstSheet(
+            entry = burst,
+            appName = name,
+            zone = presentation.zone,
+            today = today,
+            onOpenFile = onOpenFile,
+            onBrowseAll = {
+                activeFileBurst = null
+                onOpenFiles(
+                    entryFileLocation(burst),
+                    entryPrefersAllFiles(burst),
+                    burst.samplePath,
+                    burst.firstSeen,
+                    burst.lastSeen,
+                )
+            },
+            onDismiss = { activeFileBurst = null },
+        )
+    }
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     // Grouped list items are surface-colored and sit on a tonal background,
     // which is what separates the groups.
@@ -240,9 +248,7 @@ private fun AppDetailScreen(
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = background,
-        topBar = {
-            AppDetailTopBar(state, name, background, scrollBehavior, onBack, onRange.takeIf { showRangeInTitle })
-        },
+        topBar = { AppDetailTopBar(state, name, background, scrollBehavior, onBack) },
     ) { padding ->
         AppDetailList(
             presentation = presentation,
@@ -251,13 +257,13 @@ private fun AppDetailScreen(
             focusCategory = focusCategory,
             openRecord = openRecord,
             selectedTimelineEntryId = selectedTimelineEntryId,
-            showRangeInHeader = !showRangeInTitle,
             onRetry = onRetry,
             onMode = onMode,
             onRange = onRange,
             onSelectTimelineWindow = onSelectTimelineWindow,
             onLoadMoreTimeline = onLoadMoreTimeline,
             onOpenFiles = onOpenFiles,
+            onInspectFiles = { entry -> activeFileBurst = entry },
             onOpenRecord = onOpenRecord,
             onOpenTimelineRecord = onOpenTimelineRecord,
             onOpenJail = onOpenJail,
@@ -305,7 +311,6 @@ private fun AppDetailTopBar(
     background: Color,
     scrollBehavior: TopAppBarScrollBehavior,
     onBack: () -> Unit,
-    onRangeInTitle: ((TimeRange) -> Unit)?,
 ) {
     val context = LocalContext.current
     val app = state.app
@@ -319,9 +324,6 @@ private fun AppDetailTopBar(
         background = background,
         scrollBehavior = scrollBehavior,
         titleStyle = { appLabelStyle(name, app.packageName, state.otherUser) },
-        titleTrailing = onRangeInTitle?.let { onRange ->
-            { TimeRangeChip(state.range, onRange) }
-        },
         actions = {
             // It depends on what loads after the page opens.
             Pop(state.packageDetails != null) {
@@ -335,6 +337,3 @@ private fun AppDetailTopBar(
         },
     )
 }
-
-private const val TITLE_RANGE_MIN_WIDTH_DP = 360
-private const val TITLE_RANGE_MAX_FONT_SCALE = 1.3f

@@ -17,35 +17,20 @@
 package li.mercury.bigbrother.feature.appdetail.impl
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.GridView
-import androidx.compose.material.icons.outlined.Schedule
-import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.ToggleButton
-import androidx.compose.material3.ToggleButtonColors
-import androidx.compose.material3.ToggleButtonDefaults
-import androidx.compose.material3.ToggleButtonShapes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -53,18 +38,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import li.mercury.bigbrother.core.designsystem.component.BigBrotherLoadingIndicator
+import li.mercury.bigbrother.core.model.AppTimelineEntry
 import li.mercury.bigbrother.core.model.LoadFailure
 import li.mercury.bigbrother.core.model.TimeWindow
 import li.mercury.bigbrother.core.ui.LoadFailureMessage
@@ -75,121 +53,6 @@ import li.mercury.bigbrother.core.ui.failureTitle
 import java.time.LocalDate
 import java.time.ZoneId
 import li.mercury.bigbrother.core.ui.R as UiR
-
-/** Chooses between chronological timeline (default, leading) and categorized view. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-internal fun AppDetailModeToggle(
-    mode: AppDetailMode,
-    onMode: (AppDetailMode) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val buttonColors = ToggleButtonDefaults.colors(containerColor = MaterialTheme.colorScheme.surface)
-    val fontScale = LocalConfiguration.current.fontScale
-    BoxWithConstraints(modifier.fillMaxWidth()) {
-        // Stack full-width when narrow and large text combine so long translations never wrap mid-word.
-        val stackVertically = maxWidth < COMPACT_TOGGLE_WIDTH && fontScale >= LARGE_FONT_SCALE
-        val compact = !stackVertically && (maxWidth < COMPACT_TOGGLE_WIDTH || fontScale >= LARGE_FONT_SCALE)
-        val buttons: @Composable (Modifier, ToggleButtonShapes, ToggleButtonShapes) -> Unit =
-            { itemModifier, leadingShapes, trailingShapes ->
-                ModeToggleButton(
-                    selected = mode == AppDetailMode.TIMELINE,
-                    label = stringResource(R.string.app_detail_mode_timeline),
-                    icon = Icons.Outlined.Schedule,
-                    showIcon = !compact,
-                    compact = compact,
-                    shapes = leadingShapes,
-                    colors = buttonColors,
-                    onSelect = { onMode(AppDetailMode.TIMELINE) },
-                    modifier = itemModifier,
-                )
-                ModeToggleButton(
-                    selected = mode == AppDetailMode.CATEGORIES,
-                    label = stringResource(R.string.app_detail_mode_categories),
-                    icon = Icons.Outlined.GridView,
-                    showIcon = !compact,
-                    compact = compact,
-                    shapes = trailingShapes,
-                    colors = buttonColors,
-                    onSelect = { onMode(AppDetailMode.CATEGORIES) },
-                    modifier = itemModifier,
-                )
-            }
-        if (stackVertically) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .selectableGroup(),
-                verticalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
-            ) {
-                val topShapes = ToggleButtonShapes(
-                    shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 8.dp, bottomEnd = 8.dp),
-                    pressedShape = RoundedCornerShape(12.dp),
-                    checkedShape = CircleShape,
-                )
-                val bottomShapes = ToggleButtonShapes(
-                    shape = RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp, bottomStart = 20.dp, bottomEnd = 20.dp),
-                    pressedShape = RoundedCornerShape(12.dp),
-                    checkedShape = CircleShape,
-                )
-                buttons(Modifier.fillMaxWidth(), topShapes, bottomShapes)
-            }
-        } else {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
-            ) {
-                buttons(
-                    Modifier.weight(1f),
-                    ButtonGroupDefaults.connectedLeadingButtonShapes(),
-                    ButtonGroupDefaults.connectedTrailingButtonShapes(),
-                )
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun ModeToggleButton(
-    selected: Boolean,
-    label: String,
-    icon: ImageVector,
-    showIcon: Boolean,
-    compact: Boolean,
-    shapes: ToggleButtonShapes,
-    colors: ToggleButtonColors,
-    onSelect: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    ToggleButton(
-        checked = selected,
-        onCheckedChange = { if (it) onSelect() },
-        modifier = modifier.semantics {
-            role = Role.RadioButton
-            this.selected = selected
-        },
-        shapes = shapes,
-        colors = colors,
-    ) {
-        if (showIcon) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(ToggleButtonDefaults.IconSize))
-            Spacer(Modifier.width(ToggleButtonDefaults.IconSpacing))
-        }
-        Text(
-            label,
-            maxLines = if (compact) 2 else 1,
-            softWrap = compact,
-            textAlign = TextAlign.Center,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-private val COMPACT_TOGGLE_WIDTH = 340.dp
-private const val LARGE_FONT_SCALE = 1.3f
 
 @Composable
 internal fun TimelinePagingEffect(
@@ -229,14 +92,9 @@ internal fun LazyListScope.timelineContentRows(
     onRetry: () -> Unit,
     onSelectWindow: (TimeWindow?, Long?) -> Unit,
     onLoadMore: () -> Unit,
-    onOpenFiles: (
-        location: String?,
-        showAllAccess: Boolean,
-        targetPath: String?,
-        targetTimestamp: Long?,
-        targetEndTimestamp: Long?,
-    ) -> Unit,
-    onOpenTimelineRecord: (entryId: String, topic: String, source: String, targetTimestamp: Long, targetEndTimestamp: Long) -> Unit,
+    onOpenFiles: OpenTimelineFilesCallback,
+    onInspectFiles: (AppTimelineEntry) -> Unit,
+    onOpenTimelineRecord: OpenTimelineRecordCallback,
 ) {
     val timeline = state.timeline
     when {
@@ -265,7 +123,7 @@ internal fun LazyListScope.timelineContentRows(
                         onSelectWindow = onSelectWindow,
                         modifier = Modifier
                             .animatedRow(this, MaterialTheme.motionScheme)
-                            .padding(top = 6.dp, bottom = 4.dp),
+                            .padding(top = 12.dp),
                     )
                 }
             } else if (timeline.focusedWindow != null) {
@@ -290,6 +148,7 @@ internal fun LazyListScope.timelineContentRows(
                 onSelectWindow = onSelectWindow,
                 onLoadMore = onLoadMore,
                 onOpenFiles = onOpenFiles,
+                onInspectFiles = onInspectFiles,
                 onOpenTimelineRecord = onOpenTimelineRecord,
             )
         }
@@ -306,14 +165,9 @@ private fun LazyListScope.timelineBodyRows(
     onRetry: () -> Unit,
     onSelectWindow: (TimeWindow?, Long?) -> Unit,
     onLoadMore: () -> Unit,
-    onOpenFiles: (
-        location: String?,
-        showAllAccess: Boolean,
-        targetPath: String?,
-        targetTimestamp: Long?,
-        targetEndTimestamp: Long?,
-    ) -> Unit,
-    onOpenTimelineRecord: (entryId: String, topic: String, source: String, targetTimestamp: Long, targetEndTimestamp: Long) -> Unit,
+    onOpenFiles: OpenTimelineFilesCallback,
+    onInspectFiles: (AppTimelineEntry) -> Unit,
+    onOpenTimelineRecord: OpenTimelineRecordCallback,
 ) {
     val timeline = state.timeline
     when {
@@ -364,6 +218,7 @@ private fun LazyListScope.timelineBodyRows(
                     today = today,
                     selectedEntryId = selectedTimelineEntryId,
                     onOpenFiles = onOpenFiles,
+                    onInspectFiles = onInspectFiles,
                     onOpenRecord = onOpenTimelineRecord,
                     modifier = Modifier.animatedRow(this, MaterialTheme.motionScheme),
                 )

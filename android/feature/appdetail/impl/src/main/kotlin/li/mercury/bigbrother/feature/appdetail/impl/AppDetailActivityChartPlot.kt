@@ -18,6 +18,7 @@ package li.mercury.bigbrother.feature.appdetail.impl
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -31,10 +32,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -76,14 +80,15 @@ internal fun ChartBarCanvas(
     chooseDescription: String,
     currentLabel: String,
     onSelectWindow: (TimeWindow?) -> Unit,
-    onOpenMenu: () -> Unit,
+    onOpenPicker: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    val haptics = LocalHapticFeedback.current
     Canvas(
         Modifier
             .fillMaxWidth()
             .height(CHART_HEIGHT)
-            .chartSelection(bars, selectedWindow, onSelectWindow, chooseDescription, currentLabel, onOpenMenu),
+            .chartSelection(bars, selectedWindow, haptics, onSelectWindow, chooseDescription, currentLabel, onOpenPicker),
     ) {
         drawActivityBars(
             bars = bars,
@@ -102,26 +107,54 @@ internal fun ChartBarCanvas(
 private fun Modifier.chartSelection(
     bars: List<AppTimelineChartBar>,
     selected: TimeWindow?,
+    haptics: HapticFeedback,
     onSelect: (TimeWindow?) -> Unit,
     description: String,
     currentPeriod: String,
-    onOpenMenu: () -> Unit,
+    onOpenPicker: () -> Unit,
 ): Modifier {
     if (bars.isEmpty()) return this
-    return clickable(role = Role.Button, onClick = onOpenMenu)
+    return clickable(role = Role.Button, onClick = onOpenPicker)
         .semantics {
             contentDescription = description
             stateDescription = currentPeriod
         }
         .pointerInput(bars, selected) {
             detectTapGestures { offset ->
-                val geom = barGeometry(size.width.toFloat(), bars.size, density)
-                val step = geom.barWidth + geom.gap
-                val index = ((offset.x + geom.gap / 2f) / step).toInt().coerceIn(0, bars.lastIndex)
+                val index = barIndexAt(offset.x, size.width.toFloat(), bars.size, density)
                 val tapped = bars[index].window
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onSelect(tapped.takeIf { it != selected })
             }
         }
+        .pointerInput(bars) {
+            var lastDragged = -1
+            detectHorizontalDragGestures(
+                onDragStart = { offset ->
+                    val index = barIndexAt(offset.x, size.width.toFloat(), bars.size, density)
+                    lastDragged = index
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onSelect(bars[index].window)
+                },
+                onDragEnd = { lastDragged = -1 },
+                onDragCancel = { lastDragged = -1 },
+                onHorizontalDrag = { change, _ ->
+                    change.consume()
+                    val index = barIndexAt(change.position.x, size.width.toFloat(), bars.size, density)
+                    if (index != lastDragged) {
+                        lastDragged = index
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onSelect(bars[index].window)
+                    }
+                },
+            )
+        }
+}
+
+private fun barIndexAt(x: Float, width: Float, count: Int, density: Float): Int {
+    val geom = barGeometry(width, count, density)
+    val step = geom.barWidth + geom.gap
+    return ((x + geom.gap / 2f) / step).toInt().coerceIn(0, count - 1)
 }
 
 private fun DrawScope.drawActivityBars(

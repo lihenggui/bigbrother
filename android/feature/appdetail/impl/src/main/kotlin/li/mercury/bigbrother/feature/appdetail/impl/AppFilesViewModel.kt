@@ -121,7 +121,9 @@ class AppFilesViewModel @AssistedInject constructor(
     private val detailsPath = MutableStateFlow<String?>(null)
     private var completed: Long? = null
     private var builtFor: Pair<LoadedFiles, BrowserFilter>? = null
-    private var fileAccessJob: Job? = null
+    private val fileAccessRequester = FileAccessRequester(fileAccessRepository, viewModelScope) { result ->
+        mutableUiState.update { it.copy(fileAccessResult = result) }
+    }
 
     internal val uiState: StateFlow<AppFilesUiState> = channelFlow {
         launch {
@@ -312,21 +314,7 @@ class AppFilesViewModel @AssistedInject constructor(
     }
 
     /** Obtain access before the screen offers this file to another app. */
-    fun ensureFileAccess(path: String) {
-        if (!path.startsWith('/')) return
-        fileAccessJob?.cancel()
-        mutableUiState.update { it.copy(fileAccessResult = null) }
-        fileAccessJob = viewModelScope.launch {
-            val result = try {
-                fileAccessRepository.ensureAllFilesAccess()
-                FileAccessResult.Granted(path)
-            } catch (e: RecordsException) {
-                FileAccessResult.Failed(e.toLoadFailure())
-            }
-            ensureActive()
-            mutableUiState.update { it.copy(fileAccessResult = result) }
-        }
-    }
+    fun ensureFileAccess(path: String) = fileAccessRequester.ensureAccess(path)
 
     internal fun onFileAccessHandled(result: FileAccessResult) {
         mutableUiState.update { if (it.fileAccessResult === result) it.copy(fileAccessResult = null) else it }

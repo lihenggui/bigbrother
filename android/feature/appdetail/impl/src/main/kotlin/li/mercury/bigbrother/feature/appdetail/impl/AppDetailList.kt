@@ -17,11 +17,16 @@
 package li.mercury.bigbrother.feature.appdetail.impl
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
@@ -57,6 +62,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import li.mercury.bigbrother.core.designsystem.component.BigBrotherLoadingIndicator
 import li.mercury.bigbrother.core.model.Action
+import li.mercury.bigbrother.core.model.AppTimelineEntry
 import li.mercury.bigbrother.core.model.TimeRange
 import li.mercury.bigbrother.core.model.TimeWindow
 import li.mercury.bigbrother.core.ui.LoadFailureMessage
@@ -64,7 +70,6 @@ import li.mercury.bigbrother.core.ui.Message
 import li.mercury.bigbrother.core.ui.OpenChevron
 import li.mercury.bigbrother.core.ui.Reveal
 import li.mercury.bigbrother.core.ui.SectionHeader
-import li.mercury.bigbrother.core.ui.TimeRangeChip
 import li.mercury.bigbrother.core.ui.animatedRow
 import li.mercury.bigbrother.core.ui.collectionLabel
 import li.mercury.bigbrother.core.ui.isolateLtr
@@ -105,21 +110,15 @@ internal fun AppDetailList(
     focusCategory: String?,
     openRecord: String?,
     selectedTimelineEntryId: String?,
-    showRangeInHeader: Boolean,
     onRetry: () -> Unit,
     onMode: (AppDetailMode) -> Unit,
     onRange: (TimeRange) -> Unit,
     onSelectTimelineWindow: (TimeWindow?, Long?) -> Unit,
     onLoadMoreTimeline: () -> Unit,
-    onOpenFiles: (
-        location: String?,
-        showAllAccess: Boolean,
-        targetPath: String?,
-        targetTimestamp: Long?,
-        targetEndTimestamp: Long?,
-    ) -> Unit,
+    onOpenFiles: OpenTimelineFilesCallback,
+    onInspectFiles: (AppTimelineEntry) -> Unit,
     onOpenRecord: (topic: String, source: String) -> Unit,
-    onOpenTimelineRecord: (entryId: String, topic: String, source: String, targetTimestamp: Long, targetEndTimestamp: Long) -> Unit,
+    onOpenTimelineRecord: OpenTimelineRecordCallback,
     onOpenJail: (packageName: String) -> Unit,
     onIsolate: () -> Unit,
 ) {
@@ -143,7 +142,7 @@ internal fun AppDetailList(
     ) {
         // One item, so that what joins the header later never lands above the first visible row.
         item(key = HEADER_KEY, contentType = "header") {
-            AppDetailHeader(state, showRangeInHeader, onMode, onRange, onOpenJail, onIsolate, Modifier.animatedRow(this, motion))
+            AppDetailHeader(state, onMode, onRange, onOpenJail, onIsolate, Modifier.animatedRow(this, motion))
         }
         when (state.mode) {
             AppDetailMode.TIMELINE -> timelineContentRows(
@@ -158,6 +157,7 @@ internal fun AppDetailList(
                 onSelectWindow = onSelectTimelineWindow,
                 onLoadMore = onLoadMoreTimeline,
                 onOpenFiles = onOpenFiles,
+                onInspectFiles = onInspectFiles,
                 onOpenTimelineRecord = onOpenTimelineRecord,
             )
 
@@ -221,7 +221,6 @@ private fun LazyListScope.categoryContentRows(
 @Composable
 private fun AppDetailHeader(
     state: AppDetailUiState,
-    showRange: Boolean,
     onMode: (AppDetailMode) -> Unit,
     onRange: (TimeRange) -> Unit,
     onOpenJail: (packageName: String) -> Unit,
@@ -246,17 +245,32 @@ private fun AppDetailHeader(
                 )
             }
         }
-        AppDetailModeToggle(
-            mode = state.mode,
-            onMode = onMode,
-            modifier = Modifier.padding(top = if (isolation == null) 8.dp else 0.dp, bottom = if (showRange) 8.dp else 4.dp),
-        )
-        if (showRange) {
-            TimeRangeChip(state.range, onRange)
+        val controlsTop = if (isolation == null) 8.dp else 0.dp
+        BoxWithConstraints(
+            Modifier
+                .fillMaxWidth()
+                .padding(top = controlsTop),
+        ) {
+            if (maxWidth >= WIDE_CONTROLS_MIN_WIDTH) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    AppDetailModeToggle(state.mode, onMode, Modifier.weight(1f))
+                    AppDetailRangeSelector(state.range, onRange, Modifier.widthIn(max = 280.dp).weight(1f))
+                }
+            } else {
+                Column(Modifier.fillMaxWidth()) {
+                    AppDetailModeToggle(state.mode, onMode)
+                    Spacer(Modifier.height(8.dp))
+                    AppDetailRangeSelector(state.range, onRange)
+                }
+            }
         }
     }
 }
 
+private val WIDE_CONTROLS_MIN_WIDTH = 560.dp
 private const val HEADER_KEY = "header"
 
 /** The position in the list of [index] in [AppDetailRecords.items]: after the header, and the message of an empty range. */

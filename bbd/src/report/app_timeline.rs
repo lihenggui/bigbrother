@@ -116,17 +116,24 @@ pub struct AppTimelineRow {
     /// Most entries a single provider query returned, only when attributable.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub items: Option<i64>,
-    /// Top-level shared-storage directory for user files, when inside one.
+    /// Primary top-level shared-storage directory for user files, when inside one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub folder: Option<String>,
+    /// Up to 3 top-level shared-storage folders for user files, most-touched first.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub folders: Option<Vec<String>>,
+    /// Total distinct top-level shared-storage folders touched by this entry.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub folder_count: Option<usize>,
     /// Representative path for files, provider URIs and topicless records.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sample_path: Option<String>,
-    /// For `SUBJECTS_LISTED` topics (clipboard, sensors), up to 64 sorted paths
-    /// and counts.
+    /// Bounded list of subjects and counts: up to 64 for `SUBJECTS_LISTED`
+    /// topics (clipboard, sensors), or up to 12 preview items for detail-bearing
+    /// topics and shared-storage bursts (opened files sorted before looked-for paths).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub subjects: Option<Vec<SubjectCount>>,
-    /// True when `subjects` was truncated to the 64-item cap.
+    /// True when `subjects` was truncated to its per-entry cap.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub subjects_truncated: bool,
 }

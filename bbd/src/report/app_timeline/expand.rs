@@ -28,14 +28,15 @@ use super::{
         DisplayKey, DisplayScope, PathCache, RowBuilder, RowObs, compare_rows, fingerprint_entries,
     },
 };
-use crate::{
-    paths,
-    record::{Category, MODE_DIR, MODE_ISOLATED, Mode},
-};
+use crate::record::{Category, MODE_ISOLATED, Mode};
 
 /// Maximum gap (in seconds) between consecutive events of the same display
 /// group within an hour that coalesce into a single burst entry.
 pub(super) const EVENT_MERGE_GAP: i64 = 60;
+
+/// Longer merge gap for shared-storage activity so browsing or scanning files
+/// across folders stays grouped as one burst rather than splintering.
+pub(super) const STORAGE_MERGE_GAP: i64 = 300;
 
 /// Internal cap on expanded `(access LEFT JOIN in-range event)` rows for one
 /// hour before switching the hour to bounded keyset overflow mode.
@@ -259,10 +260,7 @@ fn build_hour_entries(
     let mut groups: HashMap<DisplayKey, Vec<ResolvedKey>> = HashMap::new();
     for item in resolved {
         let meta = paths.get(item.row.path_id)?;
-        let scope = if item.row.cat == Category::Storage.as_str() {
-            let is_dir = item.row.mode & MODE_DIR != 0;
-            DisplayScope::Folder(paths::storage_folder(&meta.path, is_dir).map(str::to_owned))
-        } else if meta.topic.is_some() {
+        let scope = if item.row.cat == Category::Storage.as_str() || meta.topic.is_some() {
             DisplayScope::None
         } else {
             DisplayScope::Path(item.row.path_id)
@@ -327,11 +325,11 @@ fn collect_burst_points(items: Vec<ResolvedKey>) -> (Vec<ObsPoint>, Vec<ItemsAtt
     (points, key_items)
 }
 
-fn split_burst_slices(points: &[ObsPoint]) -> Vec<(usize, usize)> {
+fn split_burst_slices(points: &[ObsPoint], max_gap: i64) -> Vec<(usize, usize)> {
     let mut slices = Vec::new();
     let mut start = 0usize;
     for i in 1..points.len() {
-        if points[i - 1].ts - points[i].ts > EVENT_MERGE_GAP {
+        if points[i - 1].ts - points[i].ts > max_gap {
             slices.push((start, i));
             start = i;
         }
@@ -350,7 +348,12 @@ fn emit_bursts(
     out: &mut Vec<AppTimelineRow>,
 ) -> rusqlite::Result<()> {
     let (points, key_items) = collect_burst_points(items);
-    let burst_slices = split_burst_slices(&points);
+    let max_gap = if key.cat == Category::Storage.as_str() {
+        STORAGE_MERGE_GAP
+    } else {
+        EVENT_MERGE_GAP
+    };
+    let burst_slices = split_burst_slices(&points, max_gap);
 
     let mut key_burst_hits = vec![0usize; key_items.len()];
     for &(lo, hi) in &burst_slices {

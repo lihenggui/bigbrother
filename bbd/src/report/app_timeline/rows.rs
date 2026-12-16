@@ -17,7 +17,7 @@
 
 use std::{
     borrow::Cow,
-    cmp::Ordering,
+    cmp::{Ordering, Reverse},
     collections::{BTreeMap, HashMap},
 };
 
@@ -25,16 +25,62 @@ use rusqlite::{Connection, OptionalExtension as _, Statement};
 
 use super::{AppTimelineRow, Granularity};
 use crate::{
-    record::{Category, FILE_OPEN, Mode, NOT_FILE_OPEN},
+    paths,
+    record::{Category, FILE_OPEN, MODE_DIR, Mode, NOT_FILE_OPEN},
     report::{SUBJECTS_LISTED, SubjectCount},
-    rules,
+    rules, topic,
 };
 
-/// Maximum subject entries carried on a single timeline row.
+/// Maximum subject entries carried on a single `SUBJECTS_LISTED` row.
 pub(super) const MAX_SUBJECTS: usize = 64;
+
+/// Maximum preview subjects carried for detail-bearing topics and storage bursts.
+pub(super) const MAX_PREVIEW_SUBJECTS: usize = 12;
+
+/// Maximum top-level folders named on a coalesced storage burst.
+const TOP_FOLDERS: usize = 3;
+
+/// Topics that carry bounded subject previews in `app_timeline` so the UI can
+/// show what commands ran, which apps were probed, which properties or device
+/// identifiers were requested, or which personal collection was queried.
+const PREVIEW_TOPICS: &[&str] = &[
+    topic::SHELL_COMMAND,
+    topic::ROOT_CHECK,
+    topic::APP_PROBE,
+    topic::INSTALLED_APPS,
+    topic::SYSTEM_PROPERTIES,
+    topic::SYSTEM_SETTINGS,
+    topic::PHONE_IDENTITY,
+    topic::WIFI_INFO,
+    topic::LOCATION,
+    topic::LOCAL_PORTS,
+    topic::LOCAL_NETWORK,
+    topic::DEVICE_DISCOVERY,
+    topic::CONTACTS,
+    topic::MESSAGES,
+    topic::CALENDAR,
+];
+
+/// Subject cap for `(cat, topic)`: 64 for `SUBJECTS_LISTED` (exhaustive for
+/// clipboard/sensors), 12 for detail-bearing topics and shared storage, or
+/// `None` when the row title already says everything.
+pub(super) fn subject_cap(cat: &str, topic_id: Option<&str>) -> Option<usize> {
+    if cat == Category::Storage.as_str() {
+        return Some(MAX_PREVIEW_SUBJECTS);
+    }
+    let t = topic_id?;
+    if SUBJECTS_LISTED.contains(&t) {
+        Some(MAX_SUBJECTS)
+    } else if PREVIEW_TOPICS.contains(&t) {
+        Some(MAX_PREVIEW_SUBJECTS)
+    } else {
+        None
+    }
+}
 
 const FLAG_TOUCHED: u8 = 1;
 const FLAG_OPENED: u8 = 2;
+const FLAG_DIR: u8 = 4;
 
 const FNV64_OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
 const FNV64_PRIME: u64 = 0x1000_0000_01b3;
@@ -44,7 +90,6 @@ const FNV128_PRIME: u128 = 0x0000_0000_0100_0000_0000_0000_0000_013b;
 #[derive(Hash, PartialEq, Eq, Clone)]
 pub(super) enum DisplayScope {
     None,
-    Folder(Option<String>),
     Path(i64),
 }
 
@@ -71,11 +116,6 @@ impl DisplayKey {
         }
         match &self.scope {
             DisplayScope::None => hash128_bytes(&mut h, &[0]),
-            DisplayScope::Folder(None) => hash128_bytes(&mut h, &[1]),
-            DisplayScope::Folder(Some(folder)) => {
-                hash128_bytes(&mut h, &[2]);
-                hash128_str(&mut h, folder);
-            }
             DisplayScope::Path(path_id) => {
                 hash128_bytes(&mut h, &[3]);
                 hash128_bytes(&mut h, &path_id.to_le_bytes());
@@ -143,6 +183,8 @@ pub(super) fn compare_rows(a: &AppTimelineRow, b: &AppTimelineRow) -> Ordering {
         .then_with(|| a.topic.cmp(&b.topic))
         .then_with(|| a.modes.cmp(&b.modes))
         .then_with(|| a.folder.cmp(&b.folder))
+        .then_with(|| a.folders.cmp(&b.folders))
+        .then_with(|| a.folder_count.cmp(&b.folder_count))
         .then_with(|| a.sample_path.cmp(&b.sample_path))
         .then_with(|| a.id.cmp(&b.id))
 }
@@ -222,6 +264,17 @@ pub(super) fn fingerprint_entries(entries: &[AppTimelineRow]) -> u64 {
         hash64_bytes(&mut h, &row.modes.to_le_bytes());
         hash64_opt_i64(&mut h, row.items);
         hash64_opt_str(&mut h, row.folder.as_deref());
+        match &row.folders {
+            None => hash64_bytes(&mut h, &[0]),
+            Some(list) => {
+                hash64_bytes(&mut h, &[1]);
+                hash64_bytes(&mut h, &(list.len() as u64).to_le_bytes());
+                for folder in list {
+                    hash64_str(&mut h, folder);
+                }
+            }
+        }
+        hash64_opt_i64(&mut h, row.folder_count.map(|c| c as i64));
         hash64_opt_str(&mut h, row.sample_path.as_deref());
         hash64_bytes(&mut h, &[u8::from(row.subjects_truncated)]);
         match &row.subjects {
@@ -288,6 +341,9 @@ impl<'a> RowBuilder<'a> {
             if is_open {
                 *entry |= FLAG_OPENED;
             }
+            if is_storage && obs.mode & MODE_DIR != 0 {
+                *entry |= FLAG_DIR;
+            }
         }
         let needs_sample =
             is_storage || self.key.cat == Category::Provider.as_str() || self.key.topic.is_none();
@@ -309,11 +365,7 @@ impl<'a> RowBuilder<'a> {
                 self.sample = Some((rank, obs.last_ts, obs.path_id));
             }
         }
-        if self
-            .key
-            .topic
-            .is_some_and(|topic| SUBJECTS_LISTED.contains(&topic))
-        {
+        if subject_cap(&self.key.cat, self.key.topic).is_some() {
             let counts = self.subjects.entry(obs.path_id).or_default();
             counts.0 = counts.0.saturating_add(obs.ok);
             counts.1 = counts.1.saturating_add(obs.fail);
@@ -334,6 +386,7 @@ impl<'a> RowBuilder<'a> {
         items: Option<i64>,
         paths: &mut PathCache<'_>,
     ) -> rusqlite::Result<AppTimelineRow> {
+        let is_storage = self.key.cat == Category::Storage.as_str();
         let (path_count, files_read) = if matches!(self.key.scope, DisplayScope::Path(_)) {
             (1, 0)
         } else {
@@ -344,9 +397,10 @@ impl<'a> RowBuilder<'a> {
                 .count() as i64;
             (self.path_flags.len() as i64, read)
         };
-        let folder = match &self.key.scope {
-            DisplayScope::Folder(folder) => folder.clone(),
-            _ => None,
+        let folder_summary = if is_storage {
+            rank_storage_folders(&self.path_flags, files_read > 0, paths)?
+        } else {
+            FolderSummary::default()
         };
         let sample_path = match self.sample {
             Some((_, _, path_id)) => {
@@ -355,26 +409,8 @@ impl<'a> RowBuilder<'a> {
             }
             None => None,
         };
-        let (subjects, subjects_truncated) = if self
-            .key
-            .topic
-            .is_some_and(|topic| SUBJECTS_LISTED.contains(&topic))
-        {
-            let mut list: Vec<SubjectCount> = Vec::with_capacity(self.subjects.len());
-            for (path_id, (ok, fail)) in self.subjects {
-                list.push(SubjectCount {
-                    path: paths.get(path_id)?.path.clone(),
-                    ok,
-                    fail,
-                });
-            }
-            list.sort_by(|a, b| a.path.cmp(&b.path));
-            let truncated = list.len() > MAX_SUBJECTS;
-            list.truncate(MAX_SUBJECTS);
-            (Some(list), truncated)
-        } else {
-            (None, false)
-        };
+        let (subjects, subjects_truncated) =
+            collect_subjects(self.key, self.subjects, &self.path_flags, paths)?;
         Ok(AppTimelineRow {
             id,
             granularity,
@@ -389,10 +425,111 @@ impl<'a> RowBuilder<'a> {
             fail: self.fail,
             modes: self.modes,
             items,
-            folder,
+            folder: folder_summary.folder,
+            folders: folder_summary.folders,
+            folder_count: folder_summary.folder_count,
             sample_path,
             subjects,
             subjects_truncated,
         })
     }
+}
+
+#[derive(Default)]
+struct FolderSummary {
+    folder: Option<String>,
+    folders: Option<Vec<String>>,
+    folder_count: Option<usize>,
+}
+
+/// Rank top-level shared-storage folders by distinct touched paths (preferring
+/// opened files when any were read, matching `AppRow::folders`).
+fn rank_storage_folders(
+    path_flags: &HashMap<i64, u8>,
+    prefer_opened: bool,
+    paths: &mut PathCache<'_>,
+) -> rusqlite::Result<FolderSummary> {
+    let mut counts: HashMap<String, usize> = HashMap::new();
+    for (&path_id, &flags) in path_flags {
+        if prefer_opened && flags & FLAG_OPENED == 0 {
+            continue;
+        }
+        let is_dir = flags & FLAG_DIR != 0;
+        let path = &paths.get(path_id)?.path;
+        if let Some(folder) = paths::storage_folder(path, is_dir) {
+            *counts.entry(folder.to_owned()).or_default() += 1;
+        }
+    }
+    if counts.is_empty() {
+        return Ok(FolderSummary::default());
+    }
+    let total = counts.len();
+    let mut ranked: Vec<(String, usize)> = counts.into_iter().collect();
+    ranked.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    ranked.truncate(TOP_FOLDERS);
+    let list: Vec<String> = ranked.into_iter().map(|(name, _)| name).collect();
+    let primary = list.first().cloned();
+    Ok(FolderSummary {
+        folder: primary,
+        folders: Some(list),
+        folder_count: Some(total),
+    })
+}
+
+/// Build the bounded `subjects` list for an entry.
+///
+/// For `SUBJECTS_LISTED` (clipboard, sensors): sorted alphabetically, capped at 64.
+/// For `Category::Storage`: opened files come strictly before looked-for paths
+/// so the first `min(files_read, subjects.len())` items are guaranteed opened.
+/// For other preview topics: highest-count items first, capped at 12.
+fn collect_subjects(
+    key: &DisplayKey,
+    raw: BTreeMap<i64, (i64, i64)>,
+    path_flags: &HashMap<i64, u8>,
+    paths: &mut PathCache<'_>,
+) -> rusqlite::Result<(Option<Vec<SubjectCount>>, bool)> {
+    let Some(cap) = subject_cap(&key.cat, key.topic) else {
+        return Ok((None, false));
+    };
+    let is_storage = key.cat == Category::Storage.as_str();
+    let is_listed = key
+        .topic
+        .is_some_and(|topic| SUBJECTS_LISTED.contains(&topic));
+    let mut items: Vec<(bool, SubjectCount)> = Vec::with_capacity(raw.len());
+    for (path_id, (ok, fail)) in raw {
+        let opened = is_storage
+            && path_flags
+                .get(&path_id)
+                .is_some_and(|&f| f & FLAG_OPENED != 0);
+        items.push((
+            opened,
+            SubjectCount {
+                path: paths.get(path_id)?.path.clone(),
+                ok,
+                fail,
+            },
+        ));
+    }
+    if is_listed {
+        items.sort_by(|a, b| a.1.path.cmp(&b.1.path));
+    } else if is_storage {
+        items.sort_by(|a, b| {
+            b.0.cmp(&a.0)
+                .then_with(|| {
+                    Reverse(a.1.ok.saturating_add(a.1.fail))
+                        .cmp(&Reverse(b.1.ok.saturating_add(b.1.fail)))
+                })
+                .then_with(|| a.1.path.cmp(&b.1.path))
+        });
+    } else {
+        items.sort_by(|a, b| {
+            Reverse(a.1.ok.saturating_add(a.1.fail))
+                .cmp(&Reverse(b.1.ok.saturating_add(b.1.fail)))
+                .then_with(|| a.1.path.cmp(&b.1.path))
+        });
+    }
+    let truncated = items.len() > cap;
+    items.truncate(cap);
+    let list: Vec<SubjectCount> = items.into_iter().map(|(_, sub)| sub).collect();
+    Ok((Some(list), truncated))
 }

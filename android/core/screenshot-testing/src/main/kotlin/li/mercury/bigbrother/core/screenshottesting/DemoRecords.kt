@@ -103,12 +103,10 @@ class DemoRecords(
         val until = now + 1L
         val mine = events.filter { it.uid == uid }
         val grouped = mine.groupBy { event ->
-            val folder = if (event.category == Category.STORAGE) topFolderOf(event.path) else null
             AppTimelineKey(
                 time = event.time,
                 category = event.category,
                 topic = event.topic,
-                folder = folder,
                 providerPath = if (event.category == Category.PROVIDER) event.path else null,
             )
         }
@@ -117,15 +115,29 @@ class DemoRecords(
             val allowed = batch.sumOf { it.allowed.toLong() }
             val denied = batch.sumOf { it.denied.toLong() }
             val maxItems = batch.maxOf { it.items }.toLong().takeIf { it > 0L }
-            val subjects = if (key.topic in LISTED_TOPICS) {
+            val allFolders = if (key.category == Category.STORAGE) topFolders(read.ifEmpty { batch }) else emptyList()
+            val folders = allFolders.take(3)
+            val cap = when {
+                key.topic in LISTED_TOPICS -> 64
+                key.category == Category.STORAGE || key.topic in PREVIEW_TOPICS -> 12
+                else -> 0
+            }
+            val allSubjects = if (cap > 0) {
+                val openedPaths = read.map { it.path }.toSet()
                 batch.groupBy { it.path }.map { (p, evs) ->
                     SubjectCount(p, evs.sumOf { it.allowed.toLong() }, evs.sumOf { it.denied.toLong() })
-                }
+                }.sortedWith(
+                    compareByDescending<SubjectCount> { key.category == Category.STORAGE && it.path in openedPaths }
+                        .thenByDescending { it.allowed + it.denied }
+                        .thenBy { it.path },
+                )
             } else {
                 emptyList()
             }
+            val subjects = allSubjects.take(cap)
+            val subjectsTruncated = allSubjects.size > cap
             AppTimelineEntry(
-                id = "b:$idx:${key.time}:${key.category.id}:${key.topic.orEmpty()}:${key.folder.orEmpty()}",
+                id = "b:$idx:${key.time}:${key.category.id}:${key.topic.orEmpty()}",
                 granularity = TimelineGranularity.BURST,
                 hourStart = null,
                 firstSeen = key.time,
@@ -138,10 +150,12 @@ class DemoRecords(
                 denied = denied,
                 modes = batch.fold(0) { m, ev -> m or ev.mode },
                 items = maxItems,
-                folder = key.folder,
+                folder = folders.firstOrNull(),
+                folders = folders,
+                folderCount = allFolders.size,
                 samplePath = (read.firstOrNull() ?: batch.first()).path,
                 subjects = subjects,
-                subjectsTruncated = false,
+                subjectsTruncated = subjectsTruncated,
             )
         }.sortedWith(compareByDescending<AppTimelineEntry> { it.lastSeen }.thenBy { it.id })
         val activity = mine.groupBy { hourOf(it.time) }
@@ -514,7 +528,6 @@ class DemoRecords(
         val time: Long,
         val category: Category,
         val topic: String?,
-        val folder: String?,
         val providerPath: String?,
     )
 
@@ -629,6 +642,22 @@ class DemoRecords(
 
         /** Topics whose timeline entries list their records. */
         val LISTED_TOPICS = setOf("clipboard", "sensors")
+        val PREVIEW_TOPICS = setOf(
+            "shell_command",
+            "root_check",
+            "app_probe",
+            "installed_apps",
+            "system_properties",
+            "phone_identity",
+            "wifi_info",
+            "location",
+            "local_ports",
+            "local_network",
+            "device_discovery",
+            "contacts",
+            "messages",
+            "calendar",
+        )
         const val INSTALLED_PACKAGES = "binder:android.content.pm.IPackageManager/getInstalledPackages"
         const val PACKAGE_INFO = "binder:android.content.pm.IPackageManager/getPackageInfo"
 

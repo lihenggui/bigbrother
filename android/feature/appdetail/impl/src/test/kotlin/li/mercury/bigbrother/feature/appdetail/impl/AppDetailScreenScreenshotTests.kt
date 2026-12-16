@@ -299,8 +299,8 @@ class AppDetailScreenScreenshotTests {
             deviceSpec = DefaultTestDevices.PHONE.spec,
             screenshotName = "AppDetailTimelineFocused",
             beforeCapture = {
-                composeTestRule.onNodeWithText("View all").assertIsDisplayed()
-                composeTestRule.onNodeWithText("View all").performSemanticsAction(SemanticsActions.OnClick)
+                composeTestRule.onNodeWithContentDescription("View all").assertIsDisplayed()
+                composeTestRule.onNodeWithContentDescription("View all").performSemanticsAction(SemanticsActions.OnClick)
                 assertEquals(true, cleared)
             },
         ) {
@@ -569,9 +569,11 @@ class AppDetailScreenScreenshotTests {
         composeTestRule.onNodeWithText("Queried 1 time").assertExists()
         composeTestRule.onNodeWithText("Modified 2×").assertExists()
         composeTestRule.onNodeWithText("Queried 2147483648 times · up to 1 entry").assertExists()
-        composeTestRule.onNodeWithText("Read 1 file · Denied 5 times · ${isolateLtr("a.jpg")}").assertExists()
+        composeTestRule.onNodeWithText("Read 1 file (5 denied) · ${isolateLtr("DCIM")}").assertExists()
+        composeTestRule.onNodeWithText(isolateLtr("a.jpg")).assertExists()
         composeTestRule.onNodeWithText("Denied 3 times").assertExists()
-        composeTestRule.onNodeWithText("Opened 1 file · ${isolateLtr("out.txt")}").assertExists()
+        composeTestRule.onNodeWithText("Opened 1 file · ${isolateLtr("Download")}").assertExists()
+        composeTestRule.onNodeWithText(isolateLtr("out.txt")).assertExists()
         composeTestRule.onNodeWithText("Read once (3 denied)").assertExists()
         assertEquals(2, composeTestRule.onAllNodes(hasText("Used 2 times")).fetchSemanticsNodes().size)
     }
@@ -603,22 +605,21 @@ class AppDetailScreenScreenshotTests {
         }
 
         // Physical left edge tap in RTL must still select the earliest (leftmost) bar.
-        composeTestRule.onAllNodesWithContentDescription("Choose a period")[1].performTouchInput {
+        composeTestRule.onNodeWithContentDescription("Choose a period").performTouchInput {
             click(Offset(x = width * 0.02f, y = height * 0.5f))
         }
         composeTestRule.waitForIdle()
         assertEquals(TimeWindow(start, start + 3_600L), focused)
 
-        // The period picker IconButton stays visible while focused so touch users can switch directly to another period.
-        composeTestRule.onAllNodesWithContentDescription("Choose a period")[0].assertIsDisplayed().performClick()
+        // Activating the chart opens the accessible period picker sheet to switch or clear periods.
+        composeTestRule.onNodeWithContentDescription("Choose a period").performSemanticsAction(SemanticsActions.OnClick)
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithText("2 allowed, 1 denied").performSemanticsAction(SemanticsActions.OnClick)
         composeTestRule.waitForIdle()
         assertEquals(TimeWindow(start + 2 * 3_600L, start + 3 * 3_600L), focused)
 
-        composeTestRule.onAllNodesWithContentDescription("Choose a period")[0].performClick()
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("All periods").assertIsDisplayed().performClick()
+        // Clear button in the focused header restores all periods.
+        composeTestRule.onNodeWithContentDescription("View all").assertIsDisplayed().performClick()
         composeTestRule.waitForIdle()
         assertNull(focused)
     }
@@ -652,19 +653,19 @@ class AppDetailScreenScreenshotTests {
             }
         }
 
-        val expectedTimestamp = formatEntryTimestamp(
+        val expectedTime = formatEntryCompactTime(
             composeTestRule.activity,
             hourlyEntry,
             ZoneId.systemDefault(),
-            LocalDate.now(clock.shownClock),
         )
         composeTestRule.onNode(hasScrollAction()).performScrollToNode(hasText("Hourly summary", substring = true))
-        val node = composeTestRule.onNodeWithText("$expectedTimestamp · Hourly summary", useUnmergedTree = true).assertIsDisplayed()
+        composeTestRule.onNodeWithText(expectedTime, useUnmergedTree = true).assertIsDisplayed()
+        val node = composeTestRule.onNodeWithText("Hourly summary", substring = true, useUnmergedTree = true).assertIsDisplayed()
         val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
         val resolved = node.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
         assertTrue(
             resolved == true && layouts.isNotEmpty() && !layouts.first().hasVisualOverflow,
-            "Inline timestamp + hourly summary must not ellipsize (resolved=$resolved, layouts=${layouts.size}, overflow=${layouts.firstOrNull()?.hasVisualOverflow})",
+            "Hourly summary must not ellipsize (resolved=$resolved, layouts=${layouts.size}, overflow=${layouts.firstOrNull()?.hasVisualOverflow})",
         )
     }
 
@@ -691,10 +692,10 @@ class AppDetailScreenScreenshotTests {
             }
         }
 
-        composeTestRule.onNodeWithText("View all").assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithContentDescription("View all").assertIsDisplayed().performClick()
         composeTestRule.waitForIdle()
         assertNull(activeFocus)
-        composeTestRule.onNodeWithText("View all").assertDoesNotExist()
+        composeTestRule.onNodeWithContentDescription("View all").assertDoesNotExist()
         val locationNodes = composeTestRule.onAllNodesWithText("Location")
         assertTrue(locationNodes.fetchSemanticsNodes().size >= 2, "Clearing focus should restore full timeline entries")
         locationNodes.onFirst().assertIsDisplayed()
@@ -762,7 +763,7 @@ class AppDetailScreenScreenshotTests {
         composeTestRule.onNodeWithText("Location").performClick()
         assertEquals(listOf("rec:1", "location", tsRecord, tsRecord), capturedRecord)
 
-        composeTestRule.onNodeWithText("DCIM/Camera").performClick()
+        composeTestRule.onNodeWithText("Read files").performClick()
         assertEquals(
             listOf("/storage/emulated/0/DCIM/Camera", "/storage/emulated/0/DCIM/Camera/IMG_1.jpg", tsFile, tsFile),
             capturedFile,
@@ -813,6 +814,9 @@ class AppDetailScreenScreenshotTests {
         composeTestRule.onNodeWithText(uri).assertIsDisplayed()
         val labelT2 = li.mercury.bigbrother.core.ui.timeOfDay(activity, t2, includeDate = false, includeSeconds = false)
         val labelT1 = li.mercury.bigbrother.core.ui.timeOfDay(activity, t1, includeDate = false, includeSeconds = false)
+        // Runs start collapsed; tapping expands the timestamp chips and preserves the selected target.
+        composeTestRule.onNodeWithText("Queried 2×").performClick()
+        composeTestRule.waitForIdle()
         composeTestRule.onNodeWithText(labelT2, useUnmergedTree = true).assertIsSelected()
         composeTestRule.onNode(
             hasText(labelT1) and androidx.compose.ui.test.isSelected(),
@@ -860,6 +864,9 @@ class AppDetailScreenScreenshotTests {
 
         val labelT2 = li.mercury.bigbrother.core.ui.timeOfDay(composeTestRule.activity, t2, includeDate = false, includeSeconds = false)
         val labelT1 = li.mercury.bigbrother.core.ui.timeOfDay(composeTestRule.activity, t1, includeDate = false, includeSeconds = false)
+        // Runs start collapsed even when highlighted; tapping reveals the chips with only the target selected.
+        composeTestRule.onNodeWithText("Requested 2×").performClick()
+        composeTestRule.waitForIdle()
         composeTestRule.onNodeWithText(labelT2, useUnmergedTree = true).assertIsSelected()
         composeTestRule.onNode(
             hasText(labelT1) and androidx.compose.ui.test.isSelected(),
@@ -928,8 +935,8 @@ class AppDetailScreenScreenshotTests {
             }
         }
 
-        composeTestRule.onNodeWithText("View all").assertIsDisplayed()
-        composeTestRule.onNodeWithText("View all").performSemanticsAction(SemanticsActions.OnClick)
+        composeTestRule.onNodeWithContentDescription("View all").assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("View all").performSemanticsAction(SemanticsActions.OnClick)
         assertEquals(true, cleared)
     }
 
@@ -957,14 +964,136 @@ class AppDetailScreenScreenshotTests {
             BigBrotherTheme { AppPage(onRange = { chosen = it }) }
         }
 
-        composeTestRule.onNodeWithContentDescription("Time range: Last 24 hours").performSemanticsAction(SemanticsActions.OnClick)
-        composeTestRule.onNode(hasText("Last 24 hours") and isRangeOption).assertIsSelected()
-        composeTestRule.onNode(hasText("Last 7 days") and isRangeOption).assertIsNotSelected()
-        composeTestRule.onNode(hasText("Last 24 hours") and isRangeOption).performSemanticsAction(SemanticsActions.OnClick)
+        composeTestRule.onNodeWithContentDescription("Last 24 hours").assertIsSelected()
+        composeTestRule.onNodeWithContentDescription("Last 7 days").assertIsNotSelected()
+        composeTestRule.onNodeWithContentDescription("Last 24 hours").performSemanticsAction(SemanticsActions.OnClick)
         composeTestRule.waitForIdle()
 
         // The range shown already is no change.
         assertNull(chosen)
+
+        composeTestRule.onNodeWithContentDescription("Last 7 days").performSemanticsAction(SemanticsActions.OnClick)
+        composeTestRule.waitForIdle()
+        assertEquals(TimeRange.WEEK, chosen)
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w412dp-h915dp")
+    fun givenSameMissingAppProbedByTwoMethods_whenTimelineRendered_thenCountsOneApp() {
+        val now = clock.todayAt(14, 15)
+        val probeEntry = AppTimelineEntry(
+            id = "b:probe",
+            granularity = TimelineGranularity.BURST,
+            hourStart = null,
+            firstSeen = now,
+            lastSeen = now,
+            category = Category.SERVICE,
+            topic = "app_probe",
+            paths = 2L,
+            filesRead = 0L,
+            allowed = 2L,
+            denied = 0L,
+            modes = 512,
+            items = null,
+            folder = null,
+            samplePath = null,
+            subjects = listOf(
+                SubjectCount("binder:android.content.pm.IPackageManager/getPackageInfo#!com.example.missing", 1L, 0L),
+                SubjectCount("binder:android.content.pm.IPackageManager/getApplicationInfo#!com.example.missing", 1L, 0L),
+            ),
+        )
+        composeTestRule.setContent {
+            BigBrotherTheme {
+                AppPage { state ->
+                    state.copy(timeline = state.timeline.copy(entries = listOf(probeEntry), activity = null))
+                }
+            }
+        }
+        composeTestRule.onNodeWithText("Looked for 1 app not on this device").assertExists()
+        composeTestRule.onNodeWithText("com.example.missing").assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w320dp-h640dp-xxhdpi")
+    fun givenCompactPhoneWithFocusedChart_whenCountsRendered_thenNeitherCountOverflows() {
+        composeTestRule.setContent {
+            BigBrotherTheme {
+                AppPage { state ->
+                    val focusedHour = state.timeline.activity?.firstOrNull { it.denied > 0L }?.hourStart ?: 0L
+                    state.copy(
+                        timeline = state.timeline.copy(
+                            focusedWindow = TimeWindow(focusedHour, focusedHour + 3_600L),
+                        ),
+                    )
+                }
+            }
+        }
+        for (label in listOf("23 allowed", "2 denied")) {
+            val node = composeTestRule.onNodeWithText(label, useUnmergedTree = true).assertIsDisplayed()
+            val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+            val resolved = node.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+            val result = layouts.firstOrNull()
+            assertTrue(
+                resolved == true && result != null && result.lineCount == 1 &&
+                    !result.isLineEllipsized(0) && result.getLineRight(0) <= result.size.width,
+                "Chart count '$label' overflowed on compact 320dp width (w=${result?.size?.width}, lineRight=${result?.getLineRight(0)}, lines=${result?.lineCount})",
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w412dp-h915dp")
+    fun givenWriteAndMixedOutcomeFileBurst_whenSheetShown_thenDistinguishesOpenedDeniedAndOpenability() {
+        val now = clock.todayAt(14, 0)
+        val entry = AppTimelineEntry(
+            id = "b:files",
+            granularity = TimelineGranularity.BURST,
+            hourStart = null,
+            firstSeen = now,
+            lastSeen = now,
+            category = Category.STORAGE,
+            topic = null,
+            paths = 3L,
+            filesRead = 1L,
+            allowed = 2L,
+            denied = 6L,
+            modes = 2 or 4,
+            items = null,
+            folder = "Download",
+            folders = listOf("Download"),
+            folderCount = 1,
+            samplePath = "/storage/emulated/0/Download/README",
+            subjects = listOf(
+                SubjectCount("/storage/emulated/0/Download/README", 1L, 5L),
+                SubjectCount("/storage/emulated/0/Download/dir.test", 1L, 0L),
+                SubjectCount("/storage/emulated/0/Download/secret.txt", 0L, 1L),
+            ),
+        )
+        var opened: String? = null
+        composeTestRule.setContent {
+            BigBrotherTheme {
+                TimelineFileBurstSheet(
+                    entry = entry,
+                    appName = "Notes",
+                    zone = ZoneId.systemDefault(),
+                    today = LocalDate.now(clock.shownClock),
+                    onOpenFile = { opened = it },
+                    onBrowseAll = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        // Write-only/mixed-write opened section must not be labeled "Read".
+        composeTestRule.onNodeWithText("Read").assertDoesNotExist()
+        // Separate allowed and denied outcomes are preserved rather than summed to "6×".
+        composeTestRule.onNodeWithText("1× (5 denied)", substring = true).assertIsDisplayed()
+        composeTestRule.onNodeWithText("Denied", substring = true).assertIsDisplayed()
+        // Extensionless opened file README opens directly; looked-for dir.test does not.
+        composeTestRule.onNodeWithText("dir.test").performClick()
+        assertNull(opened)
+        composeTestRule.onNodeWithText("README").performClick()
+        assertEquals("/storage/emulated/0/Download/README", opened)
     }
 
     @Test

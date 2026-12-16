@@ -21,6 +21,7 @@ import li.mercury.bigbrother.core.model.Action
 import li.mercury.bigbrother.core.model.Category
 import li.mercury.bigbrother.core.ui.DataCategory
 import li.mercury.bigbrother.feature.appdetail.impl.RecordDetail.App
+import li.mercury.bigbrother.feature.appdetail.impl.RecordDetail.Labeled
 import li.mercury.bigbrother.feature.appdetail.impl.RecordDetail.Plain
 import li.mercury.bigbrother.feature.appdetail.impl.RecordDetail.Property
 import kotlin.test.Test
@@ -36,7 +37,7 @@ class RecordDetailTest {
         )
         assertNull(recordDetail("binder:android.content.IClipboard/getPrimaryClip"))
         assertEquals(
-            App("eu.chainfire.supersu"),
+            App("eu.chainfire.supersu", absent = true),
             recordDetail("binder:android.content.pm.IPackageManager/getPackageInfo#!eu.chainfire.supersu"),
         )
     }
@@ -68,7 +69,7 @@ class RecordDetailTest {
     @Test
     fun givenCallsAboutTheSameApp_whenDetailed_thenAppListedOnce() {
         assertEquals(
-            listOf(App("com.a")),
+            listOf(App("com.a"), Labeled(R.string.detail_apps_all_list)),
             recordDetails(
                 listOf(
                     "binder:android.content.pm.IPackageManager/getPackageInfo#com.a",
@@ -77,6 +78,85 @@ class RecordDetailTest {
                 ),
                 titled = true,
             ),
+        )
+    }
+
+    @Test
+    fun givenProbedAppsAndSpecificMethods_whenSheetDetailed_thenAppsAndLabelsIncluded() {
+        val accesses = listOf(
+            Access(
+                Category.SERVICE,
+                "binder:android.content.pm.IPackageManager/getPackageInfo#!com.topjohnwu.magisk",
+                Action.CALL,
+                viaProvider = false,
+                items = 0,
+                allowed = 3,
+                denied = 0,
+                lastSeen = 10,
+                topic = "app_probe",
+            ),
+            Access(
+                Category.SERVICE,
+                "binder:android.content.pm.IPackageManager/getPackageInfo#!org.lsposed.manager",
+                Action.CALL,
+                viaProvider = false,
+                items = 0,
+                allowed = 1,
+                denied = 0,
+                lastSeen = 10,
+                topic = "app_probe",
+            ),
+        )
+        assertEquals(
+            listOf(
+                App("com.topjohnwu.magisk", absent = true),
+                App("org.lsposed.manager", absent = true),
+            ),
+            sheetDetails(TopicGroup("app_probe", accesses, DataCategory.ENVIRONMENT, RecordSource.APP)),
+        )
+        assertEquals(
+            Labeled(R.string.detail_phone_imei),
+            recordDetail("binder:com.android.internal.telephony.ITelephony/getImeiForSlot"),
+        )
+        assertEquals(
+            Labeled(R.string.detail_phone_meid),
+            recordDetail("binder:com.android.internal.telephony.ITelephony/getMeidForSlot"),
+        )
+        assertEquals(
+            Labeled(R.string.detail_phone_device_id),
+            recordDetail("binder:com.android.internal.telephony.ITelephony/getDeviceId"),
+        )
+        assertEquals(
+            Labeled(R.string.detail_wifi_scan),
+            recordDetail("binder:android.net.wifi.IWifiManager/getScanResults"),
+        )
+        assertEquals(
+            Labeled(R.string.detail_collection_sms_inbox),
+            recordDetail("content://sms/inbox"),
+        )
+        // Generic location requests must not infer GPS; only GNSS callback does.
+        assertNull(recordDetail("binder:android.location.ILocationManager/getLastLocation"))
+        assertEquals(
+            Labeled(R.string.detail_location_gps),
+            recordDetail("binder:android.location.ILocationManager/registerGnssStatusCallback"),
+        )
+        // Lowercase daemon AppOp names for precise and approximate location.
+        assertEquals(
+            Labeled(R.string.detail_location_precise),
+            recordDetail("appop:android:fine_location"),
+        )
+        assertEquals(
+            Labeled(R.string.detail_location_approximate),
+            recordDetail("appop:android:coarse_location"),
+        )
+        // Filtered permission package queries stay distinct from general installed-app lists.
+        assertEquals(
+            Labeled(R.string.detail_apps_all_list),
+            recordDetail("binder:android.content.pm.IPackageManager/getInstalledPackages"),
+        )
+        assertEquals(
+            Labeled(R.string.detail_apps_by_permission),
+            recordDetail("binder:android.content.pm.IPackageManager/getPackagesHoldingPermissions"),
         )
     }
 
