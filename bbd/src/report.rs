@@ -191,41 +191,61 @@ struct TimelineAcc {
     subjects: std::collections::BTreeMap<String, (i64, i64)>,
 }
 
-/// A list to match a column against with `instr(list, ',' || column || ',')`:
-/// ",a,b,", or None, matching everything, when there is nothing in it.
-fn any_of(values: impl Iterator<Item = String>) -> Option<String> {
-    let values: Vec<String> = values.collect();
-    (!values.is_empty()).then(|| format!(",{},", values.join(",")))
+/// Bitmask of category codes for `((1 << access.cat) & ?3) != 0`, or None when unfiltered.
+fn cat_mask(cats: &[Category]) -> Option<i64> {
+    if cats.is_empty() {
+        return None;
+    }
+    let mut mask = 0i64;
+    for cat in cats {
+        mask |= 1i64 << cat.code();
+    }
+    Some(mask)
 }
 
-/// The lower bound is always ?1. Only a row crossing it needs its
+/// The lower bound is always ?1. Only a row crossing it needs its packed
 /// second-by-second history. Use the clustered hour key to avoid scanning
 /// older days even when a report groups by uid.
 ///
-/// Eviction removes the oldest seconds first. If every second is gone,
+/// Eviction removes the oldest detail histories first. If detail is gone,
 /// last_ts proves one access within the window, but only a uniform outcome
 /// can be inferred. A mixed row has no provable outcome in that case.
 /// Provider result sizes are hourly maxima, unavailable for split rows.
-fn access_window(since: i64) -> &'static str {
+fn access_window(since: i64) -> String {
+    access_window_for(since, "")
+}
+
+fn access_window_for(since: i64, uid_clause: &str) -> String {
     if since <= 0 {
-        return "access";
+        return "access".into();
     }
-    "(SELECT hour, uid, pkg, cat, path_id, mode, ok, fail, first_ts, last_ts, items
-        FROM access
-        WHERE hour >= ?1 / 3600 AND first_ts >= ?1
-      UNION ALL
-      SELECT a.hour, a.uid, a.pkg, a.cat, a.path_id, a.mode,
-             coalesce(e.ok, a.fail = 0), coalesce(e.fail, a.ok = 0),
-             coalesce(e.ts, a.last_ts), coalesce(e.ts, a.last_ts), 0
-        FROM access a LEFT JOIN event e
-          ON e.uid = a.uid AND e.path_id = a.path_id AND e.mode = a.mode
-         AND e.ts BETWEEN ?1 AND a.last_ts
-       WHERE a.hour = ?1 / 3600 AND a.first_ts < ?1 AND a.last_ts >= ?1
-         AND (e.ts IS NOT NULL OR a.fail = 0 OR a.ok = 0)) AS access"
+    format!(
+        "(SELECT access.hour, access.uid, access.pkg_id, access.cat, access.path_id, access.mode,
+                 access.ok, access.fail, access.first_ts, access.last_ts, access.items
+            FROM access
+            WHERE access.hour >= ?1 / 3600 AND access.first_ts >= ?1 {uid_clause}
+          UNION ALL
+          SELECT hour, uid, pkg_id, cat, path_id, mode,
+                 slice_ok(s), slice_fail(s), slice_first(s), slice_last(s), 0
+            FROM (
+                WITH sliced AS MATERIALIZED (
+                    SELECT access.hour, access.uid, access.pkg_id, access.cat, access.path_id, access.mode,
+                           detail_slice(access.hour, d.data, ?1, access.ok, access.fail, access.last_ts) AS s
+                      FROM access
+                      LEFT JOIN detail d
+                        ON d.hour = access.hour AND d.uid = access.uid
+                       AND d.path_id = access.path_id AND d.mode = access.mode
+                     WHERE access.hour = ?1 / 3600 AND access.first_ts < ?1 AND access.last_ts >= ?1 {uid_clause}
+                )
+                SELECT hour, uid, pkg_id, cat, path_id, mode, s
+                  FROM sliced
+                 WHERE s IS NOT NULL
+            )) AS access"
+    )
 }
 
 fn app_rows_sql(since: i64) -> String {
-    crate::store::summary::grouped(access_window(since))
+    crate::store::summary::grouped(&access_window(since), "package")
 }
 
 /// One row per uid, most recently active first.
@@ -249,8 +269,8 @@ fn collect_apps(reader: &Reader, rows: &mut Rows<'_>) -> anyhow::Result<Vec<AppR
     let mut summaries = HashMap::<u32, AppSummary>::new();
     while let Some(row) = rows.next()? {
         let uid: u32 = row.get(0)?;
-        let cat = row.get_ref(2)?.as_str()?;
-        if cat != "provider" {
+        let cat = Category::from_code(row.get::<_, u8>(2)?);
+        if cat != Some(Category::Provider) {
             path.load(&mut lookup, row.get(3)?)?;
         }
         summaries
@@ -316,7 +336,7 @@ impl AppSummary {
         &mut self,
         uid: u32,
         row: &rusqlite::Row<'_>,
-        cat: &str,
+        cat: Option<Category>,
         path: &SummaryPath,
     ) -> anyhow::Result<()> {
         let app = &mut self.app;
@@ -331,7 +351,7 @@ impl AppSummary {
         app.fail += fail;
         app.last_ts = app.last_ts.max(row.get(7)?);
         match cat {
-            "storage" => {
+            Some(Category::Storage) => {
                 app.storage += 1;
                 let opened: bool = row.get(4)?;
                 app.files_read += i64::from(opened);
@@ -344,19 +364,19 @@ impl AppSummary {
                 }
                 return Ok(());
             }
-            "provider" => {
+            Some(Category::Provider) => {
                 app.provider += 1;
                 return Ok(());
             }
-            "device" => app.device += 1,
-            "system" => app.system += 1,
-            "process" => app.process += 1,
-            "network" => app.network += 1,
-            "command" => app.command += 1,
-            "personal" => app.personal += 1,
-            "service" => app.service += 1,
-            "permission" => app.permission += 1,
-            _ => {}
+            Some(Category::Device) => app.device += 1,
+            Some(Category::System) => app.system += 1,
+            Some(Category::Process) => app.process += 1,
+            Some(Category::Network) => app.network += 1,
+            Some(Category::Command) => app.command += 1,
+            Some(Category::Personal) => app.personal += 1,
+            Some(Category::Service) => app.service += 1,
+            Some(Category::Permission) => app.permission += 1,
+            None => {}
         }
         if let Some(topic) = path.topic {
             self.topics.insert(topic);
@@ -419,7 +439,7 @@ pub fn files(
 ) -> anyhow::Result<Vec<FileRow>> {
     reader.require_split_schema()?;
     let conn = reader.connection();
-    let cats = any_of(cats.iter().map(|c| c.as_str().to_string()));
+    let cats = cat_mask(cats);
     let global = contains.is_some() && since <= 0 && uids.len() != 1;
     if global && search::use_page(uids, limit, offset) {
         let filters: [&dyn ToSql; 4] = [&since, &prefix, &cats, &contains];
@@ -443,10 +463,13 @@ pub fn files(
 
 fn file_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<FileRow> {
     let path: String = r.get(3)?;
+    let cat_code: u8 = r.get(2)?;
     Ok(FileRow {
         uid: r.get(0)?,
         pkg: r.get(1)?,
-        cat: r.get(2)?,
+        cat: Category::from_code(cat_code)
+            .map_or("storage", Category::as_str)
+            .to_owned(),
         topic: rules::topic_of(&path),
         path,
         mode: r.get(4)?,
@@ -522,12 +545,22 @@ fn files_query(
     // as well as WHERE or SQLite still walks access_uid_last for ordering.
     let scan = global && search::wide(uids);
     let uid = if scan { "+access.uid" } else { "access.uid" };
+    let path_id = if scan {
+        "+access.path_id"
+    } else {
+        "access.path_id"
+    };
     let last = if scan {
         "+access.last_ts"
     } else {
         "access.last_ts"
     };
     let (filter, params) = uid_filter(conn, uids, 6, uid)?;
+    let (inner_uid_filter, _) = if !scan && since > 0 && !uids.is_empty() {
+        uid_filter(conn, uids, 6, "access.uid")?
+    } else {
+        (String::new(), Vec::new())
+    };
     let occasions = occasion_columns();
     // Global searches compare each interned path once. Use a zero limit
     // for a miss: an EXISTS predicate alone still visits the access index.
@@ -537,7 +570,11 @@ fn files_query(
             search::MATCHES,
             "(SELECT path FROM path WHERE id = access.path_id)",
             "",
-            "AND access.path_id IN (SELECT id FROM matches)",
+            if scan {
+                "AND +access.path_id IN (SELECT id FROM matches)"
+            } else {
+                "AND access.path_id IN (SELECT id FROM matches)"
+            },
             "CASE WHEN EXISTS (SELECT 1 FROM matches) THEN ?5 ELSE 0 END",
         )
     } else {
@@ -551,17 +588,17 @@ fn files_query(
         )
     };
     let sql = format!(
-        "{matches} SELECT access.uid, max(access.pkg), access.cat, {path} AS name, access.mode,
+        "{matches} SELECT access.uid, max(pkg.name), access.cat, {path} AS name, access.mode,
                 sum(access.ok), sum(access.fail), min(access.first_ts), max(access.last_ts),
                 max(access.items), {occasions}
-             FROM {} {join}
+             FROM {} CROSS JOIN package pkg ON pkg.id = access.pkg_id {join}
              WHERE {last} >= ?1
-               AND (?3 IS NULL OR instr(?3, ',' || access.cat || ',') > 0)
+               AND (?3 IS NULL OR ((1 << access.cat) & ?3) != 0)
                {text} {filter}
-             GROUP BY {uid}, access.path_id, access.mode
+             GROUP BY {uid}, {path_id}, access.mode
              ORDER BY max(access.last_ts) DESC, name, access.uid, access.mode
              LIMIT {limit} OFFSET ?6",
-        access_window(since),
+        access_window_for(since, &inner_uid_filter),
     );
     Ok((sql, params))
 }
@@ -589,21 +626,38 @@ pub fn timeline(
             next_before: None,
         });
     };
-    let floor = oldest.max(since.div_euclid(3600));
+    let since_hour = since.div_euclid(3600);
+    let floor = oldest.max(since_hour);
     // Hours whose start is before `before`.
     let mut end = (before - 1).div_euclid(3600) + 1;
     let mut entries = Vec::new();
-    let mut stmt = reader.connection().prepare(&format!(
-        "SELECT access.hour, access.uid, access.pkg, access.cat, path.path, access.mode,
-                access.ok, access.fail, access.first_ts, access.last_ts, access.items
-             FROM {}
-             JOIN path ON path.id = access.path_id
-             WHERE access.hour >= ?2 AND access.hour < ?3 AND access.last_ts >= ?1",
-        access_window(since),
-    ))?;
+    let timeline_sql = |source: &str| {
+        format!(
+            "SELECT access.hour, access.uid, pkg.name, access.cat, path.path, access.mode,
+                    access.ok, access.fail, access.first_ts, access.last_ts, access.items
+                 FROM {source}
+                 CROSS JOIN package pkg ON pkg.id = access.pkg_id
+                 JOIN path ON path.id = access.path_id
+                 WHERE access.hour >= ?2 AND access.hour < ?3 AND access.last_ts >= ?1"
+        )
+    };
+    let mut direct_stmt = reader.connection().prepare(&timeline_sql("access"))?;
+    let mut clipped_stmt = None;
     while end > floor {
         let start = (end - TIMELINE_WINDOW_HOURS).max(floor);
-        entries.extend(timeline_rows(&mut stmt, start, end, since)?);
+        let stmt = if since > 0 && start <= since_hour {
+            match clipped_stmt {
+                Some(ref mut s) => s,
+                None => clipped_stmt.insert(
+                    reader
+                        .connection()
+                        .prepare(&timeline_sql(&access_window(since)))?,
+                ),
+            }
+        } else {
+            &mut direct_stmt
+        };
+        entries.extend(timeline_rows(stmt, start, end, since)?);
         end = start;
         if entries.len() >= limit && end > floor {
             return Ok(Timeline {
@@ -681,13 +735,16 @@ type HourGroups = HashMap<(i64, u32, String, Option<&'static str>), TimelineAcc>
 fn group_hours(rows: &mut Rows<'_>) -> rusqlite::Result<HourGroups> {
     let mut found: HourGroups = HashMap::new();
     while let Some(row) = rows.next()? {
-        let (hour, uid, pkg, cat, path): (i64, u32, String, String, String) = (
+        let (hour, uid, pkg, cat_code, path): (i64, u32, String, u8, String) = (
             row.get(0)?,
             row.get(1)?,
             row.get(2)?,
             row.get(3)?,
             row.get(4)?,
         );
+        let cat = Category::from_code(cat_code)
+            .map_or("storage", Category::as_str)
+            .to_owned();
         let (mode, ok, fail, first_ts, last_ts, items): (Mode, i64, i64, i64, i64, i64) = (
             row.get(5)?,
             row.get(6)?,

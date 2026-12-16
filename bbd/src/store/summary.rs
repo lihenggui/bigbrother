@@ -33,7 +33,7 @@ use worker::Delta;
 mod tests;
 pub(super) mod worker;
 
-const FORMAT: i32 = 2;
+const FORMAT: i32 = 3;
 const CACHE_BYTES: u64 = 64 * 1024 * 1024;
 
 fn cache_path(source: &Path) -> PathBuf {
@@ -45,14 +45,17 @@ fn cache_path(source: &Path) -> PathBuf {
 /// Use exactly the same grouping for a rebuild and a direct report.
 /// Unary + keeps the timestamp index from causing a table lookup per row
 /// when we need all the records. Time windows seek inside the subquery.
-pub(crate) fn grouped(source: &str) -> String {
+pub(crate) fn grouped(source: &str, pkg_table: &str) -> String {
     format!(
-        "SELECT uid, max(pkg), cat, path_id,
-                max(ok > 0 AND (mode & ?2) = 0 AND (mode & ?3) != 0),
-                sum(ok), sum(fail), max(last_ts), max(ok > 0 AND (mode & ?4) = 0)
-           FROM {source} WHERE +last_ts >= ?1
-          GROUP BY path_id, uid, cat
-          ORDER BY path_id, uid, cat"
+        "SELECT access.uid, max(pkg.name), access.cat, access.path_id,
+                max(access.ok > 0 AND (access.mode & ?2) = 0 AND (access.mode & ?3) != 0),
+                sum(access.ok), sum(access.fail), max(access.last_ts),
+                max(access.ok > 0 AND (access.mode & ?4) = 0)
+           FROM {source}
+           CROSS JOIN {pkg_table} pkg ON pkg.id = access.pkg_id
+          WHERE +access.last_ts >= ?1
+          GROUP BY +access.path_id, access.uid, access.cat
+          ORDER BY +access.path_id, access.uid, access.cat"
     )
 }
 
@@ -133,7 +136,7 @@ const SCHEMA: &str = "
     CREATE TABLE summary (
         uid INTEGER NOT NULL,
         pkg TEXT NOT NULL,
-        cat TEXT NOT NULL,
+        cat INTEGER NOT NULL,
         path_id INTEGER NOT NULL,
         opened INTEGER NOT NULL,
         ok INTEGER NOT NULL,
@@ -148,7 +151,7 @@ const SCHEMA: &str = "
 /// are deltas, since the open flag and timestamp are monotonic.
 const APPLY: &str = "
     INSERT INTO summary
-    SELECT a.uid, a.pkg, a.cat, a.path_id,
+    SELECT a.uid, pkg.name, a.cat, a.path_id,
            a.ok > 0 AND (a.mode & ?2) = 0 AND (a.mode & ?3) != 0,
            json_extract(d.value, '$[4]'), json_extract(d.value, '$[5]'), a.last_ts,
            a.ok > 0 AND (a.mode & ?4) = 0
@@ -156,6 +159,7 @@ const APPLY: &str = "
         ON (a.hour, a.uid, a.path_id, a.mode) =
            (json_extract(d.value, '$[0]'), json_extract(d.value, '$[1]'),
             json_extract(d.value, '$[2]'), json_extract(d.value, '$[3]'))
+      JOIN records.package pkg ON pkg.id = a.pkg_id
      WHERE a.last_ts >= 0
     ON CONFLICT(path_id, uid, cat) DO UPDATE SET
         pkg = max(pkg, excluded.pkg),
@@ -202,7 +206,10 @@ fn refresh(source: &Path, delta: Option<&Delta>, budget: u64) -> anyhow::Result<
             // Initial fill, a missed batch or a deletion. Maxima and
             // successful opens cannot be recovered by subtracting counts.
             tx.execute("DELETE FROM summary", [])?;
-            let sql = format!("INSERT INTO summary {}", grouped("records.access"));
+            let sql = format!(
+                "INSERT INTO summary {}",
+                grouped("records.access AS access", "records.package")
+            );
             tx.execute(&sql, params![0, NOT_FILE_OPEN, FILE_OPEN, ASKED])?;
             Refresh::Rebuilt
         }

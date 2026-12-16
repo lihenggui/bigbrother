@@ -311,40 +311,69 @@ mod tests {
     fn a_v16_database_gains_the_table_and_keeps_its_records() {
         let dir = std::env::temp_dir().join(format!("bbd-screen-v16-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
         let db = dir.join("bb.db");
-        let mut w = Writer::open(&db).unwrap();
-        w.record(
-            10100,
-            "com.example.app",
-            crate::record::Category::Permission,
-            "appop:android:camera".into(),
-            crate::record::MODE_READ,
-            true,
-            100,
-            0,
-        );
-        w.flush(&Counters::default(), 100).unwrap();
-        drop(w);
-        // v16 is this schema without the table.
+        // Seed an authentic v16 telemetry database (before `screen_session` and v18 packing).
         let conn = rusqlite::Connection::open(&db).unwrap();
-        conn.execute_batch("DROP TABLE screen_session; PRAGMA user_version = 16;")
-            .unwrap();
+        conn.execute_batch(
+            "CREATE TABLE path (id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE);
+             CREATE TABLE access (
+                 hour INTEGER NOT NULL, uid INTEGER NOT NULL, pkg TEXT NOT NULL,
+                 cat TEXT NOT NULL, path_id INTEGER NOT NULL, mode INTEGER NOT NULL,
+                 ok INTEGER NOT NULL, fail INTEGER NOT NULL,
+                 first_ts INTEGER NOT NULL, last_ts INTEGER NOT NULL, items INTEGER NOT NULL,
+                 PRIMARY KEY (hour, uid, path_id, mode)
+             ) WITHOUT ROWID;
+             CREATE TABLE event (
+                 uid INTEGER NOT NULL, path_id INTEGER NOT NULL, mode INTEGER NOT NULL,
+                 ts INTEGER NOT NULL, ok INTEGER NOT NULL, fail INTEGER NOT NULL,
+                 PRIMARY KEY (uid, path_id, mode, ts)
+             ) WITHOUT ROWID;
+             CREATE TABLE meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL) WITHOUT ROWID;
+             CREATE TABLE sensor_session (
+                 uid INTEGER NOT NULL, pid INTEGER NOT NULL, proc_start INTEGER NOT NULL,
+                 connection INTEGER NOT NULL, handle INTEGER NOT NULL, sensor TEXT NOT NULL,
+                 continuous INTEGER NOT NULL, period_ns INTEGER NOT NULL,
+                 start_ts INTEGER NOT NULL, end_ts INTEGER,
+                 PRIMARY KEY (uid, pid, connection, handle, start_ts)
+             ) WITHOUT ROWID;
+             CREATE TABLE net_dest (
+                 uid INTEGER NOT NULL, hour INTEGER NOT NULL, host TEXT NOT NULL,
+                 addr TEXT NOT NULL, port INTEGER NOT NULL, conn INTEGER NOT NULL,
+                 refused INTEGER NOT NULL, sent INTEGER NOT NULL, recv INTEGER NOT NULL,
+                 counted INTEGER NOT NULL, first_ts INTEGER NOT NULL, last_ts INTEGER NOT NULL,
+                 PRIMARY KEY (uid, hour, host, addr, port)
+             ) WITHOUT ROWID;
+             INSERT INTO path VALUES (1, 'appop:android:camera');
+             INSERT INTO access VALUES (0, 10100, 'com.example.app', 'permission', 1, 1, 1, 0, 100, 100, 0);
+             INSERT INTO event VALUES (10100, 1, 1, 100, 1, 0);
+             PRAGMA user_version = 16;",
+        )
+        .unwrap();
+        drop(conn);
 
         let before = Reader::open(&db).unwrap();
-        assert_eq!(crate::report::apps(&before, 0).unwrap().len(), 1);
+        assert!(
+            crate::report::apps(&before, 0)
+                .err()
+                .unwrap()
+                .to_string()
+                .contains("database schema 16 requires migration to 18")
+        );
         assert!(
             before
                 .screen_sessions(10100, 0)
                 .unwrap_err()
                 .to_string()
-                .contains("database schema 16 requires migration to 17")
+                .contains("database schema 16 requires migration to 18")
         );
         drop(before);
         let mut w = Writer::open(&db).unwrap();
+        let conn = rusqlite::Connection::open(&db).unwrap();
         let version: i32 = conn
             .pragma_query_value(None, "user_version", |r| r.get(0))
             .unwrap();
-        assert_eq!(version, 17);
+        assert_eq!(version, crate::store::schema::SCHEMA_VERSION);
         w.screen_session(session(Capture, 0, 200, None));
         w.flush(&Counters::default(), 200).unwrap();
         let r = Reader::open(&db).unwrap();
@@ -356,6 +385,7 @@ mod tests {
             r.screen_sessions(10100, 0).unwrap(),
             [row("capture", 200, None)]
         );
+        drop((r, w, conn));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

@@ -27,7 +27,7 @@ use crate::record::{Category, Mode, ScreenSession, SensorSession};
 
 use super::{
     budget::{self, Budget, DB_BYTES, DB_LOW_WATERMARK, FREE_RESERVE, PauseReason, Room},
-    net, revision,
+    migrate_v18, net,
     sandbox_schema::migrate_if_legacy,
     schema::{create_telemetry_schema, maybe_compact_auto_vacuum},
     screen,
@@ -155,6 +155,7 @@ impl Writer {
             std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
         }
         migrate_if_legacy(path)?;
+        migrate_v18::migrate_on_disk_if_needed(path)?;
         let mut conn =
             Connection::open(path).with_context(|| format!("opening {}", path.display()))?;
         conn.pragma_update(None, "foreign_keys", true)?;
@@ -312,6 +313,11 @@ impl Writer {
             self.drop_sample();
             return;
         }
+        let hour = ts.div_euclid(crate::clock::HOUR);
+        if hour.checked_mul(crate::clock::HOUR).is_none() {
+            self.drop_sample();
+            return;
+        }
         let next_id = self.paths.len();
         let path = self.paths.entry(path);
         let (path_id, path_bytes) = match &path {
@@ -319,7 +325,7 @@ impl Writer {
             Entry::Vacant(new) => (next_id, 64 + new.key().capacity()),
         };
         let aggregate = self.pending.entry(Key {
-            hour: ts / 3600,
+            hour,
             uid,
             path: path_id,
             mode,
@@ -610,8 +616,8 @@ impl Writer {
         }
     }
 
-    /// Retry enabling `auto_vacuum = INCREMENTAL` + `VACUUM` if a migrated
-    /// database could not compact on its first v16 open.
+    /// Retry enabling `auto_vacuum = INCREMENTAL` + `VACUUM` if a legacy
+    /// database could not compact during an earlier upgrade.
     pub fn compact_if_legacy_vacuum(&self) {
         maybe_compact_auto_vacuum(&self.conn, &self.path);
     }
@@ -650,11 +656,16 @@ impl Writer {
                 "SELECT DISTINCT path.id, path.path
                  FROM access
                  JOIN path ON path.id = access.path_id
-                 WHERE access.cat IN ('device', 'system', 'process') AND path.path LIKE '/%'",
+                 WHERE access.cat IN (?1, ?2, ?3) AND path.path LIKE '/%'",
             )?
-            .query_map([], |row| {
-                Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
-            })?
+            .query_map(
+                params![
+                    i64::from(Category::Device.code()),
+                    i64::from(Category::System.code()),
+                    i64::from(Category::Process.code()),
+                ],
+                |row| Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?)),
+            )?
             .filter_map(|entry| match entry {
                 Ok((id, path)) if !recorded(&path) => Some(Ok(id)),
                 Ok(_) => None,
@@ -663,16 +674,30 @@ impl Writer {
             .collect::<Result<_, _>>()?;
         if !dropped.is_empty() {
             let ids = serde_json::to_string(&dropped)?;
-            tx.execute(
-                "DELETE FROM access WHERE path_id IN (SELECT value FROM json_each(?1))",
-                params![ids],
-            )?;
-            tx.execute(
-                "DELETE FROM event WHERE path_id IN (SELECT value FROM json_each(?1))",
-                params![ids],
-            )?;
-            revision::invalidate(&tx)?;
-            budget::delete_unused_paths(&tx)?;
+            let victims: Vec<budget::AccessVictim> = tx
+                .prepare(
+                    "SELECT a.hour, a.uid, a.path_id, a.mode, a.cat,
+                            CASE WHEN d.data IS NULL THEN 0 ELSE length(d.data) + ?1 END
+                     FROM access a
+                     LEFT JOIN detail d
+                       ON d.hour = a.hour AND d.uid = a.uid
+                      AND d.path_id = a.path_id AND d.mode = a.mode
+                     WHERE a.path_id IN (SELECT value FROM json_each(?2))",
+                )?
+                .query_map(params![budget::DETAIL_ROW_OVERHEAD, ids], |r| {
+                    let mode: Mode = r.get(3)?;
+                    let cat: u8 = r.get(4)?;
+                    Ok(budget::AccessVictim {
+                        hour: r.get(0)?,
+                        uid: r.get(1)?,
+                        path_id: r.get(2)?,
+                        mode,
+                        tier: budget::tier_of_code(cat, mode),
+                        detail_charge: r.get(5)?,
+                    })
+                })?
+                .collect::<rusqlite::Result<_>>()?;
+            budget::delete_access_rows(&tx, &victims)?;
         }
         tx.commit()?;
         self.refresh_after_removal(dropped.len());
@@ -908,16 +933,30 @@ mod tests {
     }
 
     #[test]
-    fn a_failed_prune_leaves_event_paths_and_network_rows_intact() {
-        let writer = Writer::open(Path::new(":memory:")).unwrap();
+    fn a_failed_prune_leaves_detail_paths_and_network_rows_intact() {
+        let mut writer = Writer::open(Path::new(":memory:")).unwrap();
+        for (path, ts) in [
+            ("/expired", 100),
+            ("/expired", 101),
+            ("/kept", 7300),
+            ("/kept", 7301),
+        ] {
+            writer.record(
+                10100,
+                "com.a",
+                Category::Storage,
+                path.into(),
+                MODE_READ,
+                true,
+                ts,
+                0,
+            );
+        }
+        writer.flush(&Counters::default(), 7301).unwrap();
         writer
             .conn
             .execute_batch(
-                "INSERT INTO path VALUES (1, '/expired'), (2, '/kept');
-             INSERT INTO event VALUES (10100, 1, 1, 100, 1, 0), (10100, 2, 1, 7300, 1, 0);
-             INSERT INTO access VALUES
-                 (0, 10100, 'com.a', 'storage', 1, 1, 1, 0, 100, 100, 0);
-             INSERT INTO net_dest VALUES
+                "INSERT INTO net_dest VALUES
                  (10100, 0, '', '203.0.113.1', 443, 1, 0, 0, 0, 0, 100, 100);
              CREATE TRIGGER fail_prune BEFORE DELETE ON access
              BEGIN SELECT RAISE(ABORT, 'cannot delete access'); END;",
@@ -934,13 +973,21 @@ mod tests {
 
         assert!(writer.prune(0, 7200).is_err());
         assert_eq!(
-            (remaining("event"), remaining("path"), remaining("net_dest")),
+            (
+                remaining("detail"),
+                remaining("path"),
+                remaining("net_dest")
+            ),
             (2, 2, 1)
         );
         writer.conn.execute("DROP TRIGGER fail_prune", []).unwrap();
         assert_eq!(writer.prune(0, 7200).unwrap(), 1);
         assert_eq!(
-            (remaining("event"), remaining("path"), remaining("net_dest")),
+            (
+                remaining("detail"),
+                remaining("path"),
+                remaining("net_dest")
+            ),
             (1, 1, 0)
         );
     }
@@ -1394,7 +1441,7 @@ mod tests {
             .unwrap();
         assert!(pages_before > 80);
 
-        w.conn.execute("DELETE FROM event", []).unwrap();
+        w.conn.execute("DELETE FROM detail", []).unwrap();
         w.conn.execute("DELETE FROM access", []).unwrap();
         w.conn.execute("DELETE FROM path", []).unwrap();
         let free_before: u32 = w
@@ -1471,28 +1518,40 @@ mod tests {
     fn fallback_eviction_respects_strict_fifo_across_tables() {
         let dir = std::env::temp_dir().join(format!("bbd-test-fifo-{}", std::process::id()));
         let db = dir.join("bb.db");
-        let w = Writer::open(&db).unwrap();
+        let mut w = Writer::open(&db).unwrap();
+        // Record one standard access row at ts=1 and two net_dest rows at ts=0 and ts=99.
+        w.record(
+            10100,
+            "com.a",
+            Category::Storage,
+            "/p1".into(),
+            MODE_READ,
+            true,
+            1,
+            0,
+        );
+        w.flush(&Counters::default(), 100).unwrap();
         w.conn
             .execute_batch(
-                "INSERT INTO path VALUES (1, '/p0'), (2, '/p1'), (3, '/p99');
-                 INSERT INTO event VALUES (10100, 1, 1, 0, 1, 0), (10100, 3, 1, 99, 1, 0);
-                 INSERT INTO access VALUES (0, 10100, 'com.a', 'storage', 2, 1, 1, 0, 1, 1, 0);",
+                "INSERT INTO net_dest VALUES
+                 (10100, 0, 'a.test', '203.0.113.1', 443, 1, 0, 0, 0, 0, 0, 0),
+                 (10100, 0, 'b.test', '203.0.113.2', 443, 1, 0, 0, 0, 0, 99, 99);",
             )
             .unwrap();
 
-        // Both events are inside the recent hour (now=100), so fallback eviction
-        // runs: it must delete event(0) without leapfrogging access(1) to delete event(99).
+        // Standard-vs-aux eviction must delete net_dest(0) without leapfrogging
+        // access(1) to delete net_dest(99).
         let (deleted, touched_access) = budget::evict_one_batch(&w.conn, 100).unwrap();
         assert_eq!((deleted, touched_access), (1, false));
-        let remaining_events: Vec<i64> = w
+        let remaining_net: Vec<i64> = w
             .conn
-            .prepare("SELECT ts FROM event ORDER BY ts")
+            .prepare("SELECT last_ts FROM net_dest ORDER BY last_ts")
             .unwrap()
             .query_map([], |r| r.get(0))
             .unwrap()
             .collect::<Result<_, _>>()
             .unwrap();
-        assert_eq!(remaining_events, [99]);
+        assert_eq!(remaining_net, [99]);
         let access_count: i64 = w
             .conn
             .query_row("SELECT count(*) FROM access", [], |r| r.get(0))
@@ -1632,9 +1691,9 @@ mod tests {
         let used = budget::used_bytes(&w.conn).unwrap();
         w.budget_bytes = used - 4096;
         w.low_watermark_bytes = used / 2;
-        let before_events: i64 = w
+        let before_access: i64 = w
             .conn
-            .query_row("SELECT count(*) FROM event", [], |r| r.get(0))
+            .query_row("SELECT count(*) FROM access", [], |r| r.get(0))
             .unwrap();
         w.record(
             10100,
@@ -1652,11 +1711,11 @@ mod tests {
             w.meta("storage_paused").unwrap(),
             Some(PauseReason::StorageBusy as i64)
         );
-        let after_events: i64 = w
+        let after_access: i64 = w
             .conn
-            .query_row("SELECT count(*) FROM event", [], |r| r.get(0))
+            .query_row("SELECT count(*) FROM access", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(after_events, before_events);
+        assert_eq!(after_access, before_access);
         // Sandbox writes on a separate connection still succeed while paused.
         sandbox.put_sandbox(&sandbox_entry_for(10200)).unwrap();
         assert!(sandbox.sandbox_entry(10200).unwrap().is_some());

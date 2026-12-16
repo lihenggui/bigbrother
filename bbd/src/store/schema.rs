@@ -19,7 +19,7 @@ use rusqlite::{Connection, TransactionBehavior};
 use super::budget::{FREE_RESERVE, checkpoint_truncate, file_bytes, has_free_space};
 
 /// Schema version stored in `bb.db`'s `user_version`. Bump it when the layout changes.
-pub(super) const SCHEMA_VERSION: i32 = 17;
+pub(super) const SCHEMA_VERSION: i32 = 18;
 /// The first schema without the control plane, which `sandbox.db` holds
 /// from it on; later ones are reached from it by adding to it.
 pub(super) const SPLIT_SCHEMA: i32 = 16;
@@ -30,10 +30,11 @@ pub(super) const LEGACY_LAST_UNIFIED_SCHEMA: i32 = 15;
 /// Control-plane tables live in the companion `sandbox.db` (see `sandbox_schema`).
 ///
 /// `access` answers "what did this app touch" cheaply, an hour at a time;
-/// `event` answers "when exactly": a row is one second in which an app
-/// touched a path in one way, and several accesses within the same second
-/// share it and are counted. Paths are stored once, in `path`, and referenced
-/// by id, since the same path recurs in many rows.
+/// single-second rows set `implicit = 1` so their exact timestamp and counts
+/// live inline on `access`, while multi-second rows store a packed observation
+/// history in `detail`. Paths and package names are interned in `path` and
+/// `package`. `usage_bucket` tracks per-UID tiered byte charges transactionally
+/// for fair eviction.
 ///
 /// A `sensor_session` row is one period during which an app had a sensor on:
 /// one sensor on one connection of one process, at one rate (see `sensors`).
@@ -47,54 +48,73 @@ pub(super) const LEGACY_LAST_UNIFIED_SCHEMA: i32 = 15;
 /// had looked none up). `sent` and `recv` are the bytes of the connections
 /// that ended in the hour and were counted, `counted` how many those were:
 /// not every connection is. `refused` are the attempts the sandbox refused.
-const SCHEMA: &str = "
+pub(super) const V18_TABLES: &str = "
+CREATE TABLE package (
+    id   INTEGER PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE
+);
+CREATE TABLE path (
+    id   INTEGER PRIMARY KEY,
+    path TEXT NOT NULL UNIQUE
+);
 CREATE TABLE access (
     hour     INTEGER NOT NULL,   -- unix time / 3600
     uid      INTEGER NOT NULL,
-    pkg      TEXT    NOT NULL,   -- package name at record time ('' if unknown)
-    cat      TEXT    NOT NULL,   -- Category::as_str()
-    path_id  INTEGER NOT NULL,   -- references path(id), kept consistent by Writer
+    pkg_id   INTEGER NOT NULL,   -- references package(id)
+    cat      INTEGER NOT NULL,   -- Category::code() (0..=9)
+    path_id  INTEGER NOT NULL,   -- references path(id)
     mode     INTEGER NOT NULL,   -- MODE_* bits
     ok       INTEGER NOT NULL,   -- opens that succeeded
     fail     INTEGER NOT NULL,   -- opens that failed (denied, missing...)
     first_ts INTEGER NOT NULL,
     last_ts  INTEGER NOT NULL,
     items    INTEGER NOT NULL,   -- most entries one provider query returned
+    implicit INTEGER NOT NULL DEFAULT 0 CHECK (implicit IN (0, 1)),
     PRIMARY KEY (hour, uid, path_id, mode)
 ) WITHOUT ROWID;
-CREATE INDEX access_uid_last ON access (uid, last_ts);
-CREATE INDEX access_last ON access (last_ts);
-CREATE TABLE meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL) WITHOUT ROWID;
-CREATE TABLE path (
-    id   INTEGER PRIMARY KEY,
-    path TEXT NOT NULL UNIQUE
-);
-CREATE TABLE event (
+-- Ordinary rowid table (not WITHOUT ROWID) so variable-size `data` blobs
+-- stay out of interior index pages while `(hour, uid, path_id, mode)` remains unique.
+CREATE TABLE detail (
+    hour    INTEGER NOT NULL,
     uid     INTEGER NOT NULL,
-    path_id INTEGER NOT NULL,    -- references path(id), kept consistent by Writer
-    mode    INTEGER NOT NULL,    -- MODE_* bits
-    ts      INTEGER NOT NULL,    -- unix time
-    ok      INTEGER NOT NULL,
-    fail    INTEGER NOT NULL,
-    PRIMARY KEY (uid, path_id, mode, ts)
+    path_id INTEGER NOT NULL,
+    mode    INTEGER NOT NULL,
+    data    BLOB    NOT NULL,
+    PRIMARY KEY (hour, uid, path_id, mode),
+    FOREIGN KEY (hour, uid, path_id, mode)
+        REFERENCES access (hour, uid, path_id, mode) ON DELETE CASCADE
+);
+CREATE TABLE usage_bucket (
+    uid          INTEGER NOT NULL,
+    tier         INTEGER NOT NULL, -- 0=bulk_probe, 1=standard, 2=sensitive
+    hour         INTEGER NOT NULL,
+    row_count    INTEGER NOT NULL,
+    detail_bytes INTEGER NOT NULL,
+    charge_bytes INTEGER NOT NULL,
+    PRIMARY KEY (uid, tier, hour)
 ) WITHOUT ROWID;
-CREATE INDEX event_ts ON event (ts);
+CREATE TABLE meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL) WITHOUT ROWID;
 CREATE TABLE sensor_session (
     uid        INTEGER NOT NULL,
     pid        INTEGER NOT NULL,
-    proc_start INTEGER NOT NULL,  -- the process's start, in clock ticks after boot:
-                                  -- tells a reused pid apart
-    connection INTEGER NOT NULL,  -- the process's binder handle for the connection
-    handle     INTEGER NOT NULL,  -- the sensor's handle on this device
-    sensor     TEXT    NOT NULL,  -- its type, e.g. 'android.sensor.accelerometer';
-                                  -- '' if it could not be identified
-    continuous INTEGER NOT NULL,  -- 1 if it reports at a steady rate
-    period_ns  INTEGER NOT NULL,  -- sampling period asked for; 0 for the fastest
+    proc_start INTEGER NOT NULL,
+    connection INTEGER NOT NULL,
+    handle     INTEGER NOT NULL,
+    sensor     TEXT    NOT NULL,
+    continuous INTEGER NOT NULL,
+    period_ns  INTEGER NOT NULL,
     start_ts   INTEGER NOT NULL,
-    end_ts     INTEGER,           -- NULL while it is on
+    end_ts     INTEGER,
     PRIMARY KEY (uid, pid, connection, handle, start_ts)
 ) WITHOUT ROWID;
-CREATE INDEX sensor_session_end ON sensor_session (end_ts);
+CREATE TABLE screen_session (
+    uid      INTEGER NOT NULL,
+    kind     TEXT    NOT NULL,   -- ScreenKind::as_str()
+    key      INTEGER NOT NULL,   -- the display's id for a display, else 0
+    start_ts INTEGER NOT NULL,
+    end_ts   INTEGER,            -- NULL while it goes on
+    PRIMARY KEY (uid, kind, key, start_ts)
+) WITHOUT ROWID;
 CREATE TABLE net_dest (
     uid      INTEGER NOT NULL,
     hour     INTEGER NOT NULL,   -- unix time / 3600
@@ -110,7 +130,16 @@ CREATE TABLE net_dest (
     last_ts  INTEGER NOT NULL,
     PRIMARY KEY (uid, hour, host, addr, port)
 ) WITHOUT ROWID;
-CREATE INDEX net_dest_hour ON net_dest (hour);
+";
+
+pub(super) const V18_INDEXES: &str = "
+CREATE INDEX access_uid_last ON access (uid, last_ts);
+CREATE INDEX access_last ON access (last_ts);
+CREATE INDEX access_path ON access (path_id, uid, hour, mode);
+CREATE INDEX usage_bucket_tier_hour ON usage_bucket (tier, hour, uid);
+CREATE INDEX sensor_session_end ON sensor_session (end_ts);
+CREATE INDEX screen_session_end ON screen_session (end_ts);
+CREATE INDEX net_dest_last ON net_dest (last_ts, hour);
 ";
 
 pub(super) const MAINTENANCE_INDEXES: &str = "
@@ -177,19 +206,6 @@ DELETE FROM meta
     OR key GLOB 'sandbox_auto_added:*';
 ";
 
-/// From v16: the periods of what apps did with the screen.
-const MIGRATE_TELEMETRY_V17: &str = "
-CREATE TABLE screen_session (
-    uid      INTEGER NOT NULL,
-    kind     TEXT    NOT NULL,   -- ScreenKind::as_str()
-    key      INTEGER NOT NULL,   -- the display's id for a display, else 0
-    start_ts INTEGER NOT NULL,
-    end_ts   INTEGER,            -- NULL while it goes on
-    PRIMARY KEY (uid, kind, key, start_ts)
-) WITHOUT ROWID;
-CREATE INDEX screen_session_end ON screen_session (end_ts);
-";
-
 pub(super) fn has_tables(conn: &Connection) -> rusqlite::Result<bool> {
     conn.query_row(
         "SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table')",
@@ -228,9 +244,9 @@ pub(super) fn supported_version(conn: &Connection) -> anyhow::Result<Option<i32>
     Ok(Some(version))
 }
 
-/// Initialize an empty telemetry database to `SCHEMA_VERSION`, or bring a
-/// split one (v16 on) up to it. Legacy v12–v15 databases must first be
-/// atomically split via `sandbox_schema::migrate_if_legacy`.
+/// Initialize an empty telemetry database to `SCHEMA_VERSION`. Existing
+/// v12–v17 databases must migrate first via `sandbox_schema::migrate_if_legacy`
+/// and `migrate_v18::migrate_on_disk_if_needed`.
 pub(super) fn create_telemetry_schema(conn: &mut Connection) -> anyhow::Result<()> {
     if version_of(conn)? == SCHEMA_VERSION {
         return Ok(());
@@ -242,14 +258,8 @@ pub(super) fn create_telemetry_schema(conn: &mut Connection) -> anyhow::Result<(
     match supported_version(&tx)? {
         Some(SCHEMA_VERSION) => Ok(()),
         None => {
-            tx.execute_batch(SCHEMA)?;
-            tx.execute_batch(MIGRATE_TELEMETRY_V17)?;
-            tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
-            tx.commit()?;
-            Ok(())
-        }
-        Some(SPLIT_SCHEMA) => {
-            tx.execute_batch(MIGRATE_TELEMETRY_V17)?;
+            tx.execute_batch(V18_TABLES)?;
+            tx.execute_batch(V18_INDEXES)?;
             tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
             tx.commit()?;
             Ok(())
@@ -452,14 +462,29 @@ mod tests {
     ";
 
     fn assert_maintenance_indexes(conn: &Connection) {
-        let indexed: String = conn
-            .query_row(
-                "SELECT name FROM pragma_index_info('net_dest_hour')",
-                [],
-                |row| row.get(0),
-            )
+        let net_cols: Vec<String> = conn
+            .prepare("SELECT name FROM pragma_index_info('net_dest_last') ORDER BY seqno")
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
             .unwrap();
-        assert_eq!(indexed, "hour");
+        assert_eq!(net_cols, ["last_ts", "hour"]);
+        let access_path_cols: Vec<String> = conn
+            .prepare("SELECT name FROM pragma_index_info('access_path') ORDER BY seqno")
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(access_path_cols, ["path_id", "uid", "hour", "mode"]);
+        for expected in ["package", "detail", "usage_bucket", "screen_session"] {
+            assert!(
+                table_exists(conn, expected).unwrap(),
+                "v18 table {expected} should exist"
+            );
+        }
+        assert!(!table_exists(conn, "event").unwrap());
         let event_path_exists: bool = conn
             .query_row(
                 "SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'event_path')",
@@ -583,14 +608,14 @@ mod tests {
         let entries = before_sb.sandbox_entries().unwrap();
         let rules = before_sb.net_rules(10100).unwrap();
         let net = before.net_rows(10100, 0, 3600).unwrap();
-        let history = serde_json::to_value(before.history(10100, "/fixture", 0).unwrap()).unwrap();
         let sessions = before.sensor_sessions(10100, 0).unwrap();
         assert_legacy_reports_require_migration(&before);
         assert_eq!(version_of(&conn).unwrap(), version);
-        drop((before, before_sb));
+        drop((before, before_sb, conn));
 
         let writer = Writer::open(&db).unwrap();
         let sb_store = SandboxStore::open(&db).unwrap();
+        let conn = Connection::open(&db).unwrap();
         assert_eq!(version_of(&conn).unwrap(), SCHEMA_VERSION);
         assert!(sandbox_path(&db).exists());
         assert_maintenance_indexes(&conn);
@@ -631,10 +656,19 @@ mod tests {
         assert_eq!(files.len(), 2);
         assert_eq!(files[0].path, "/access-only");
         assert_eq!(files[1].path, "/fixture");
+        let fixture_history = after.history(10100, "/fixture", 0).unwrap();
+        assert_eq!(fixture_history.len(), 1);
         assert_eq!(
-            serde_json::to_value(after.history(10100, "/fixture", 0).unwrap()).unwrap(),
-            history
+            (
+                fixture_history[0].ts,
+                fixture_history[0].mode,
+                fixture_history[0].ok,
+                fixture_history[0].fail
+            ),
+            (123, 1, 1, 0)
         );
+        // Legacy access row without a matching event row must remain without detail.
+        assert!(after.history(10100, "/access-only", 0).unwrap().is_empty());
         assert_eq!(std::fs::read(file).unwrap(), b"app data");
         drop((after, after_sb, sb_store, writer, conn, sb_conn));
 
@@ -649,14 +683,22 @@ mod tests {
                 .screen_sessions(10100, 0)
                 .unwrap_err()
                 .to_string()
-                .contains("requires migration to 17")
+                .contains("requires migration to 18")
         );
         assert!(
             report::apps(reader, 0)
                 .err()
-                .expect("legacy schema cannot run v16 reports")
+                .expect("legacy schema cannot run v18 reports")
                 .to_string()
-                .contains("requires migration to 16")
+                .contains("requires migration to 18")
+        );
+        assert!(
+            reader
+                .history(10100, "/fixture", 0)
+                .err()
+                .expect("legacy schema cannot run v18 history")
+                .to_string()
+                .contains("requires migration to 18")
         );
     }
 

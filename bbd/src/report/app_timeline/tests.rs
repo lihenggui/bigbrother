@@ -23,16 +23,69 @@ use rusqlite::StatementStatus;
 
 use super::{
     activity::ACTIVITY_FULL_HOURS_SQL,
-    expand::{EXPAND_HOUR_SQL, KEY_COMPLETENESS_SQL, MAX_HOUR_EVENT_ROWS, MAX_HOUR_KEYS},
+    expand::{EXPAND_HOUR_SQL, MAX_HOUR_EVENT_ROWS, MAX_HOUR_KEYS},
     overflow::{CLIPPED_OVERFLOW_SQL, OVERFLOW_FIRST_SQL, OVERFLOW_TIE_SQL, WHOLE_PREFIX_SQL},
     rows::MAX_SUBJECTS,
     *,
 };
 use crate::{
     record::{Category, MODE_CALL, MODE_DIR, MODE_ISOLATED, MODE_PROBE, MODE_QUERY, MODE_READ},
-    store::{Counters, Writer},
+    store::{Counters, Writer, detail},
     topic,
 };
+
+fn evict_detail_where(conn: &Connection, pred: impl Fn(i64) -> bool) {
+    let detail_rows: Vec<(i64, u32, i64, Mode, Vec<u8>)> = conn
+        .prepare("SELECT hour, uid, path_id, mode, data FROM detail")
+        .unwrap()
+        .query_map([], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+        })
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    for (hour, uid, path_id, mode, blob) in detail_rows {
+        let kept: Vec<_> = detail::decode(hour, &blob)
+            .unwrap()
+            .into_iter()
+            .filter(|o| !pred(o.ts))
+            .collect();
+        if kept.is_empty() {
+            conn.execute(
+                "DELETE FROM detail WHERE hour = ?1 AND uid = ?2 AND path_id = ?3 AND mode = ?4",
+                params![hour, uid, path_id, mode],
+            )
+            .unwrap();
+        } else {
+            let new_blob = detail::encode(hour, &kept).unwrap();
+            conn.execute(
+                "UPDATE detail SET data = ?5
+                 WHERE hour = ?1 AND uid = ?2 AND path_id = ?3 AND mode = ?4",
+                params![hour, uid, path_id, mode, new_blob],
+            )
+            .unwrap();
+        }
+    }
+    let singletons: Vec<(i64, u32, i64, Mode, i64)> = conn
+        .prepare("SELECT hour, uid, path_id, mode, first_ts FROM access WHERE implicit = 1")
+        .unwrap()
+        .query_map([], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+        })
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    for (hour, uid, path_id, mode, ts) in singletons {
+        if pred(ts) {
+            conn.execute(
+                "UPDATE access SET implicit = 0
+                 WHERE hour = ?1 AND uid = ?2 AND path_id = ?3 AND mode = ?4",
+                params![hour, uid, path_id, mode],
+            )
+            .unwrap();
+        }
+    }
+}
 
 static TEMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
@@ -162,14 +215,8 @@ fn query_plans_use_existing_v17_indexes_without_temp_sorts() {
     assert_plan_no_temp_sort(
         conn,
         EXPAND_HOUR_SQL,
-        &[1, 10100, 0, 2 * HOUR, 100],
+        &[1, 10100, 0, 2 * HOUR],
         "USING PRIMARY KEY (hour=? AND uid=?)",
-    );
-    assert_plan_no_temp_sort(
-        conn,
-        KEY_COMPLETENESS_SQL,
-        &[10100, 1, 1, HOUR, HOUR + 10],
-        "USING PRIMARY KEY (uid=? AND path_id=? AND mode=? AND ts>? AND ts<?)",
     );
     assert_plan_no_temp_sort(
         conn,
@@ -339,19 +386,19 @@ fn coalesces_at_exact_60s_gap_and_groups_root_files_safely() {
 
 fn apply_eviction_and_legacy_row(db: &Path, h: i64) {
     let conn = Connection::open(db).unwrap();
+    // Evict detail for the oldest 10 DCIM rows in hour h, plus hour h+1's ts = h + HOUR + 10.
     conn.execute(
-        "DELETE FROM event
-         WHERE (uid, path_id, mode, ts) IN (
-             SELECT uid, path_id, mode, ts FROM event ORDER BY ts, uid, path_id, mode LIMIT 10
+        "DELETE FROM detail
+         WHERE (hour, uid, path_id, mode) IN (
+             SELECT hour, uid, path_id, mode FROM detail
+             WHERE hour = ?1
+             ORDER BY path_id, mode
+             LIMIT 10
          )",
-        [],
+        [h / HOUR],
     )
     .unwrap();
-    conn.execute(
-        "DELETE FROM event WHERE uid = 10100 AND ts = ?1",
-        [h + HOUR + 10],
-    )
-    .unwrap();
+    evict_detail_where(&conn, |ts| ts == h + HOUR + 10);
     conn.execute(
         "INSERT INTO path (path) VALUES ('/storage/emulated/0/Music/legacy.mp3')",
         [],
@@ -364,10 +411,26 @@ fn apply_eviction_and_legacy_row(db: &Path, h: i64) {
             |r| r.get(0),
         )
         .unwrap();
+    let pkg_id: i64 = conn
+        .query_row(
+            "SELECT id FROM package WHERE name = 'com.example.a'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
     conn.execute(
-        "INSERT INTO access (hour, uid, pkg, cat, path_id, mode, ok, fail, first_ts, last_ts, items)
-         VALUES (?1, 10100, 'com.example.a', 'storage', ?2, ?3, 2, 0, ?4, ?5, 0)",
-        params![h / HOUR, legacy_id, MODE_READ, h + 120, h + 150],
+        "INSERT INTO access
+             (hour, uid, pkg_id, cat, path_id, mode, ok, fail, first_ts, last_ts, items, implicit)
+         VALUES (?1, 10100, ?2, ?3, ?4, ?5, 2, 0, ?6, ?7, 0, 0)",
+        params![
+            h / HOUR,
+            pkg_id,
+            i64::from(Category::Storage.code()),
+            legacy_id,
+            MODE_READ,
+            h + 120,
+            h + 150
+        ],
     )
     .unwrap();
 }
@@ -526,13 +589,9 @@ fn seed_clipped_and_provider_fixture(db: &Path, h: i64) {
     }
     w.flush(&Counters::default(), h + 3 * HOUR).unwrap();
     drop(w);
-    Connection::open(db)
-        .unwrap()
-        .execute(
-            "DELETE FROM event WHERE ts < ?1 OR ts >= ?2",
-            params![h + HOUR, h + 2 * HOUR],
-        )
-        .unwrap();
+    evict_detail_where(&Connection::open(db).unwrap(), |ts| {
+        ts < h + HOUR || ts >= h + 2 * HOUR
+    });
 }
 
 #[test]
@@ -602,10 +661,7 @@ fn preserves_proven_clipped_endpoint_and_degrades_partial_eviction_to_hourly() {
     w.flush(&Counters::default(), h + 400).unwrap();
     drop(w);
 
-    Connection::open(tmp.path())
-        .unwrap()
-        .execute("DELETE FROM event WHERE ts = ?1", [h + 10])
-        .unwrap();
+    evict_detail_where(&Connection::open(tmp.path()).unwrap(), |ts| ts == h + 10);
 
     let r = Reader::open(tmp.path()).unwrap();
     let page = app_timeline(
@@ -1132,9 +1188,9 @@ fn event_row_overflow_triggers_below_key_cap_and_detects_anchor_eviction() {
     let all = collect_all_pages(&r, 10100, h, 2 * HOUR, 4, MAX_RESPONSE_BYTES);
     assert_eq!(all.len(), 10);
 
-    // Delete events so the hour shrinks below MAX_HOUR_EVENT_ROWS -> stale_cursor!
+    // Delete detail blobs so the hour shrinks below MAX_HOUR_EVENT_ROWS -> stale_cursor!
     let conn = Connection::open(tmp.path()).unwrap();
-    conn.execute("DELETE FROM event", []).unwrap();
+    conn.execute("DELETE FROM detail", []).unwrap();
     let shrunk = app_timeline(
         &r,
         AppTimelineQuery {
@@ -1241,11 +1297,11 @@ fn oversized_clipped_hour_with_only_unreportable_evidence_advances_cleanly() {
     w.flush(&Counters::default(), h + 400).unwrap();
     drop(w);
 
-    // Evict all events in hour 1 -> every row in hour 1 is mixed-outcome clipped
-    // with zero surviving events => unreportable!
+    // Evict all detail in hour 1 -> every row in hour 1 is mixed-outcome clipped
+    // with zero surviving detail => unreportable!
     Connection::open(tmp.path())
         .unwrap()
-        .execute("DELETE FROM event WHERE ts >= ?1", [h])
+        .execute("DELETE FROM detail WHERE hour >= ?1", [h / HOUR])
         .unwrap();
 
     let r = Reader::open(tmp.path()).unwrap();
@@ -1567,10 +1623,10 @@ fn clipped_overflow_detects_evicted_key_moving_behind_anchor_after_post_until_wr
     w.flush(&Counters::default(), h + 400).unwrap();
     drop(w);
 
-    // Evict all per-second events; hourly aggregates remain.
+    // Evict all packed detail; hourly aggregates remain.
     Connection::open(tmp.path())
         .unwrap()
-        .execute("DELETE FROM event", [])
+        .execute("DELETE FROM detail", [])
         .unwrap();
 
     let r = Reader::open(tmp.path()).unwrap();
@@ -1813,10 +1869,7 @@ fn seed_clipped_byte_cap_fixture(db: &Path, h: i64) {
     }
     w.flush(&Counters::default(), 2 * h + 100).unwrap();
     drop(w);
-    Connection::open(db)
-        .unwrap()
-        .execute("DELETE FROM event WHERE ts < ?1", [h + 240])
-        .unwrap();
+    evict_detail_where(&Connection::open(db).unwrap(), |ts| ts < h + 240);
 }
 
 #[test]
@@ -1973,8 +2026,6 @@ fn marks_subject_truncation_only_past_64_and_preserves_64bit_counters() {
     let big: i64 = i64::from(i32::MAX) + 1;
     let conn = Connection::open(tmp.path()).unwrap();
     conn.execute("UPDATE access SET ok = ?1 WHERE uid = 10100", [big])
-        .unwrap();
-    conn.execute("UPDATE event SET ok = ?1 WHERE uid = 10100", [big])
         .unwrap();
     let huge = app_timeline(&r, query(10100, h, 2 * HOUR, 10)).unwrap();
     assert!(huge.entries[0].ok >= big);
@@ -2194,11 +2245,8 @@ fn seed_protocol_fixture(db: &Path) {
     );
     w.flush(&Counters::default(), 7250).unwrap();
     drop(w);
-    // Evict one clipboard event so hour 1 clipboard degrades cleanly to Granularity::Hour.
-    Connection::open(db)
-        .unwrap()
-        .execute("DELETE FROM event WHERE ts = 3612", [])
-        .unwrap();
+    // Evict one clipboard observation so hour 1 clipboard degrades cleanly to Granularity::Hour.
+    evict_detail_where(&Connection::open(db).unwrap(), |ts| ts == 3612);
 }
 
 #[test]

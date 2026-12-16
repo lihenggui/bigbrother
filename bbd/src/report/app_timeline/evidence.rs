@@ -13,10 +13,11 @@
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 //! Per-key evidence resolution for `app_timeline`: reconcile hourly `access`
-//! aggregates with surviving per-second `event` rows under whole-hour,
-//! boundary-clipped, and partially evicted states.
+//! aggregates with surviving per-second observations (inline `implicit = 1`
+//! or decoded `detail` blobs) under whole-hour, boundary-clipped, and
+//! partially evicted states.
 
-/// One per-second observation row from `event`.
+/// One per-second observation decoded from `detail` or an `implicit = 1` row.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct SecondObs {
     pub(super) ts: i64,
@@ -98,11 +99,11 @@ fn events_account_for_whole_key(stats: KeyStats, events: &[SecondObs]) -> bool {
 }
 
 /// Verify per-key completeness for a whole or clipped `access` row against its
-/// surviving in-range `event` rows (`in_range_events`).
+/// surviving in-range observations (`in_range_events`).
 ///
 /// For clipped keys, `clipped_key_complete` indicates whether the key's full
-/// hourly `event` rows account for `stats` completely (established via a single
-/// PK aggregate query without loading out-of-range events into expansion caps).
+/// hourly observations account for `stats` completely (established in the same
+/// decode pass without loading out-of-range observations into expansion caps).
 pub(super) fn evaluate_key(
     stats: KeyStats,
     in_range_events: Vec<SecondObs>,

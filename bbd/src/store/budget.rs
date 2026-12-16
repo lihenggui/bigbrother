@@ -12,36 +12,97 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
-//! Storage budget, WAL checkpointing, retention and FIFO eviction.
+//! Storage budget, WAL checkpointing, retention and fair tiered eviction.
 //!
 //! Telemetry is bounded independently of the sandbox recovery state. When the
-//! database approaches its byte budget, the oldest telemetry is evicted in
-//! small indexed batches (per-second events before hourly aggregates, then
-//! strict timestamp FIFO across tables) instead of dropping new records.
+//! database approaches its byte budget, older packed detail histories and
+//! bulk-probe rows from the heaviest apps are evicted in small indexed batches
+//! before standard and sensitive telemetry, instead of dropping new records.
 
-use std::{io::ErrorKind, path::Path, time::Duration};
+mod evict;
 
-use rusqlite::{Connection, OptionalExtension as _, Transaction, TransactionBehavior, params};
+use std::{collections::HashMap, io::ErrorKind, path::Path, time::Duration};
 
-use crate::clock::{DAY, HOUR};
+use rusqlite::{Connection, Transaction, TransactionBehavior, params};
 
-/// Maximum telemetry footprint before FIFO eviction reclaims older records.
+use crate::{
+    clock::DAY,
+    record::{Category, FILE_OPEN, Mode, NOT_FILE_OPEN},
+};
+
+/// Maximum telemetry footprint before eviction reclaims older records.
 pub(super) const DB_BYTES: u64 = 256 * 1024 * 1024;
 /// Target telemetry footprint after eviction, leaving hysteresis headroom.
 pub(super) const DB_LOW_WATERMARK: u64 = 208 * 1024 * 1024;
 /// Free space preserved on the filesystem for sandbox recovery and Android.
 pub const FREE_RESERVE: u64 = 64 * 1024 * 1024;
+/// Budget reserved for sensitive telemetry (`TIER_SENSITIVE`) under pressure.
+pub(super) const SENSITIVE_RESERVE_BYTES: u64 = 32 * 1024 * 1024;
 
 /// Extra safety cushion checked by the installer before stopping the old daemon.
 pub(super) const INSTALLER_SCRATCH_MARGIN: u64 = 32 * 1024 * 1024;
+
+/// Eviction priority tiers tracked in `usage_bucket.tier`.
+pub(super) const TIER_BULK_PROBE: u8 = 0;
+pub(super) const TIER_STANDARD: u8 = 1;
+pub(super) const TIER_SENSITIVE: u8 = 2;
+
+/// Approximate B-tree charge per `access` row (including secondary index entries).
+pub(super) const ACCESS_ROW_CHARGE: i64 = 104;
+/// Approximate B-tree overhead per `detail` row (rowid table + autoindex) in
+/// addition to `length(data)`.
+pub(super) const DETAIL_ROW_OVERHEAD: i64 = 56;
 
 const BATCH_HEADROOM: u64 = 8 * 1024 * 1024;
 pub(super) const DEFAULT_BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 const CHECKPOINT_BUSY_TIMEOUT: Duration = Duration::from_millis(100);
 const INCREMENTAL_VACUUM_PAGES: u32 = 4096;
-const EVICT_BATCH_ROWS: i64 = 5_000;
+pub(super) const EVICT_BATCH_ROWS: i64 = 5_000;
 const FLUSH_EVICT_STEPS: usize = 4;
 const MAINTENANCE_EVICT_STEPS: usize = 32;
+
+/// Map a telemetry category and access mode bitmask to its eviction tier.
+pub(super) const fn tier_of(cat: Category, mode: Mode) -> u8 {
+    if matches!(cat, Category::Storage) && (mode & NOT_FILE_OPEN) != 0 && (mode & FILE_OPEN) == 0 {
+        TIER_BULK_PROBE
+    } else if matches!(
+        cat,
+        Category::Device
+            | Category::Command
+            | Category::Personal
+            | Category::Service
+            | Category::Permission
+    ) {
+        TIER_SENSITIVE
+    } else {
+        TIER_STANDARD
+    }
+}
+
+pub(super) const fn tier_of_code(cat_code: u8, mode: Mode) -> u8 {
+    match Category::from_code(cat_code) {
+        Some(cat) => tier_of(cat, mode),
+        None => TIER_STANDARD,
+    }
+}
+
+/// Incremental change to a `(uid, tier, hour)` row in `usage_bucket`.
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct BucketDelta {
+    pub(super) rows: i64,
+    pub(super) detail_bytes: i64,
+    pub(super) charge_bytes: i64,
+}
+
+/// One `access` row selected for deletion, with its precomputed tier and detail charge.
+pub(super) struct AccessVictim {
+    pub(super) hour: i64,
+    pub(super) uid: u32,
+    pub(super) path_id: i64,
+    pub(super) mode: Mode,
+    pub(super) tier: u8,
+    pub(super) detail_charge: i64,
+}
 
 /// Why telemetry recording is paused, stored in `meta.storage_paused`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -212,13 +273,24 @@ pub(super) fn file_bytes(conn: &Connection) -> anyhow::Result<u64> {
     Ok(page_stats(conn)?.file_bytes())
 }
 
-/// Conservative scratch space required before migrating a pre-v16 database in
-/// place (rebuilding `access` and `event` plus WAL and sandbox reserve).
+/// Conservative scratch space required before migrating a pre-v16 database
+/// through the v16 split and subsequent v18 staging replacement.
 pub(super) fn migration_scratch_bytes(conn: &Connection, path: &Path) -> anyhow::Result<u64> {
     let stats = page_stats(conn)?;
+    let v18_staging = stats.used_bytes().saturating_mul(5) / 4;
     Ok(stats
         .file_bytes()
-        .saturating_add(stats.used_bytes())
+        .max(stats.used_bytes())
+        .saturating_add(v18_staging)
+        .saturating_add(wal_bytes(path))
+        .saturating_add(FREE_RESERVE))
+}
+
+/// Conservative scratch space required to stage a v18 replacement file beside
+/// a v16/v17 telemetry database.
+pub(super) fn v18_migration_scratch_bytes(conn: &Connection, path: &Path) -> anyhow::Result<u64> {
+    let used = used_bytes(conn)?;
+    Ok((used.saturating_mul(5) / 4)
         .saturating_add(wal_bytes(path))
         .saturating_add(FREE_RESERVE))
 }
@@ -302,18 +374,112 @@ pub(super) fn incremental_vacuum(conn: &Connection, max_pages: u32) -> u32 {
     reclaimed
 }
 
-/// Drop paths that neither `access` nor `event` refers to any more.
-pub(super) fn delete_unused_paths(tx: &Transaction<'_>) -> anyhow::Result<()> {
-    tx.execute(
-        "DELETE FROM path
-         WHERE id NOT IN (
-             SELECT path_id FROM access
-             UNION
-             SELECT path_id FROM event
-         )",
-        [],
+/// Apply accumulated deltas to `usage_bucket`, pruning rows that hit zero.
+pub(super) fn apply_bucket_deltas(
+    tx: &Transaction<'_>,
+    deltas: &HashMap<(u32, u8, i64), BucketDelta>,
+) -> rusqlite::Result<()> {
+    if deltas.is_empty() {
+        return Ok(());
+    }
+    let mut ordered: Vec<_> = deltas.iter().collect();
+    ordered.sort_unstable_by_key(|&(&(uid, tier, hour), _)| (uid, tier, hour));
+    let mut upsert = tx.prepare_cached(
+        "INSERT INTO usage_bucket (uid, tier, hour, row_count, detail_bytes, charge_bytes)
+         VALUES (?1, ?2, ?3, max(0, ?4), max(0, ?5), max(0, ?6))
+         ON CONFLICT (uid, tier, hour) DO UPDATE SET
+             row_count = max(0, row_count + ?4),
+             detail_bytes = max(0, detail_bytes + ?5),
+             charge_bytes = max(0, charge_bytes + ?6)",
     )?;
+    let mut prune = tx.prepare_cached(
+        "DELETE FROM usage_bucket
+         WHERE uid = ?1 AND tier = ?2 AND hour = ?3
+           AND row_count <= 0 AND detail_bytes <= 0",
+    )?;
+    for (&(uid, tier, hour), delta) in ordered {
+        if delta.rows == 0 && delta.detail_bytes == 0 && delta.charge_bytes == 0 {
+            continue;
+        }
+        upsert.execute(params![
+            uid,
+            i64::from(tier),
+            hour,
+            delta.rows,
+            delta.detail_bytes,
+            delta.charge_bytes
+        ])?;
+        if delta.rows < 0 || delta.detail_bytes < 0 || delta.charge_bytes < 0 {
+            prune.execute(params![uid, i64::from(tier), hour])?;
+        }
+    }
     Ok(())
+}
+
+/// Drop candidate paths that no `access` row references any more, probing the
+/// `access_path` covering index in O(batch) instead of scanning `access`.
+pub(super) fn delete_unused_paths_for(
+    tx: &Transaction<'_>,
+    path_ids: &[i64],
+) -> rusqlite::Result<()> {
+    if path_ids.is_empty() {
+        return Ok(());
+    }
+    let mut unique = path_ids.to_vec();
+    unique.sort_unstable();
+    unique.dedup();
+    let mut stmt = tx.prepare_cached(
+        "DELETE FROM path
+         WHERE id = ?1
+           AND NOT EXISTS (SELECT 1 FROM access WHERE path_id = ?1 LIMIT 1)",
+    )?;
+    for id in unique {
+        stmt.execute(params![id])?;
+    }
+    Ok(())
+}
+
+/// Delete a selected batch of `access` rows (and any associated `detail` rows
+/// explicitly so cleanup never depends solely on `PRAGMA foreign_keys = ON`),
+/// update `usage_bucket`, prune newly orphaned paths, and invalidate revision.
+pub(super) fn delete_access_rows(
+    tx: &Transaction<'_>,
+    victims: &[AccessVictim],
+) -> rusqlite::Result<usize> {
+    if victims.is_empty() {
+        return Ok(0);
+    }
+    let mut del_detail = tx.prepare_cached(
+        "DELETE FROM detail
+         WHERE hour = ?1 AND uid = ?2 AND path_id = ?3 AND mode = ?4",
+    )?;
+    let mut del_access = tx.prepare_cached(
+        "DELETE FROM access
+         WHERE hour = ?1 AND uid = ?2 AND path_id = ?3 AND mode = ?4",
+    )?;
+    let mut deltas: HashMap<(u32, u8, i64), BucketDelta> = HashMap::new();
+    let mut path_ids = Vec::with_capacity(victims.len());
+    let mut removed = 0usize;
+    for v in victims {
+        if v.detail_charge > 0 {
+            del_detail.execute(params![v.hour, v.uid, v.path_id, v.mode])?;
+        }
+        let changed = del_access.execute(params![v.hour, v.uid, v.path_id, v.mode])?;
+        if changed > 0 {
+            removed += changed;
+            path_ids.push(v.path_id);
+            let entry = deltas.entry((v.uid, v.tier, v.hour)).or_default();
+            entry.rows -= 1;
+            entry.detail_bytes -= v.detail_charge;
+            entry.charge_bytes -= ACCESS_ROW_CHARGE + v.detail_charge;
+        }
+    }
+    if removed > 0 {
+        apply_bucket_deltas(tx, &deltas)?;
+        delete_unused_paths_for(tx, &path_ids)?;
+        super::revision::invalidate(tx)?;
+    }
+    Ok(removed)
 }
 
 /// Delete telemetry older than `retention_days` in bounded transactions so
@@ -354,7 +520,11 @@ pub(super) fn prune_expired(
     }
     if total_access > 0 && !blocked && has_free_space(path, FREE_RESERVE)? {
         let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
-        delete_unused_paths(&tx)?;
+        tx.execute(
+            "DELETE FROM package
+             WHERE id NOT IN (SELECT DISTINCT pkg_id FROM access)",
+            [],
+        )?;
         tx.commit()?;
         blocked = checkpoint_truncate(conn).is_blocked();
     }
@@ -367,17 +537,6 @@ pub(super) fn prune_expired(
 
 fn prune_expired_step(conn: &Connection, cutoff: i64) -> anyhow::Result<(usize, usize)> {
     let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
-    let events_removed = tx.execute(
-        "DELETE FROM event
-         WHERE (uid, path_id, mode, ts) IN (
-             SELECT uid, path_id, mode, ts
-             FROM event
-             WHERE ts < ?1
-             ORDER BY ts, uid, path_id, mode
-             LIMIT ?2
-         )",
-        params![cutoff, EVICT_BATCH_ROWS],
-    )?;
     let sessions_removed = tx.execute(
         "DELETE FROM sensor_session
          WHERE (uid, pid, connection, handle, start_ts) IN (
@@ -405,34 +564,47 @@ fn prune_expired_step(conn: &Connection, cutoff: i64) -> anyhow::Result<(usize, 
          WHERE (uid, hour, host, addr, port) IN (
              SELECT uid, hour, host, addr, port
              FROM net_dest
-             WHERE hour < ?1
-             ORDER BY hour, uid, host, addr, port
-             LIMIT ?2
-         )",
-        params![cutoff.div_euclid(HOUR), EVICT_BATCH_ROWS],
-    )?;
-    let access_removed = tx.execute(
-        "DELETE FROM access
-         WHERE (hour, uid, path_id, mode) IN (
-             SELECT hour, uid, path_id, mode
-             FROM access
              WHERE last_ts < ?1
-             ORDER BY last_ts, hour, uid, path_id, mode
+             ORDER BY last_ts, hour, uid, host, addr, port
              LIMIT ?2
          )",
         params![cutoff, EVICT_BATCH_ROWS],
     )?;
-    if access_removed > 0 {
-        super::revision::invalidate(&tx)?;
-    }
-    // On a single-pass small prune (or final step), clean orphaned paths inside
-    // the same transaction so a rolled-back prune leaves paths intact too.
-    let total = events_removed + sessions_removed + screen_removed + net_removed + access_removed;
-    if access_removed > 0 && (access_removed as i64) < EVICT_BATCH_ROWS {
-        delete_unused_paths(&tx)?;
-    }
+    let victims = select_expired_access(&tx, cutoff)?;
+    let access_removed = delete_access_rows(&tx, &victims)?;
     tx.commit()?;
+    let total = sessions_removed + screen_removed + net_removed + access_removed;
     Ok((total, access_removed))
+}
+
+fn select_expired_access(tx: &Transaction<'_>, cutoff: i64) -> rusqlite::Result<Vec<AccessVictim>> {
+    let mut stmt = tx.prepare_cached(
+        "SELECT a.hour, a.uid, a.path_id, a.mode, a.cat,
+                CASE WHEN d.data IS NULL THEN 0 ELSE length(d.data) + ?1 END
+         FROM access a
+         LEFT JOIN detail d
+           ON d.hour = a.hour AND d.uid = a.uid
+          AND d.path_id = a.path_id AND d.mode = a.mode
+         WHERE a.last_ts < ?2
+         ORDER BY a.last_ts, a.hour, a.uid, a.path_id, a.mode
+         LIMIT ?3",
+    )?;
+    let rows = stmt.query_map(
+        params![DETAIL_ROW_OVERHEAD, cutoff, EVICT_BATCH_ROWS],
+        |r| {
+            let mode: Mode = r.get(3)?;
+            let cat: u8 = r.get(4)?;
+            Ok(AccessVictim {
+                hour: r.get(0)?,
+                uid: r.get(1)?,
+                path_id: r.get(2)?,
+                mode,
+                tier: tier_of_code(cat, mode),
+                detail_charge: r.get(5)?,
+            })
+        },
+    )?;
+    rows.collect()
 }
 
 /// Ensure there is room inside `budget` and at least `FREE_RESERVE` free on
@@ -472,7 +644,14 @@ pub(super) fn ensure_room(
         }
         if !for_query && budget.needs_reclaim(conn, path)? {
             let target = budget.reclaim_target(conn)?;
-            let outcome = evict_bounded(conn, path, target, now, FLUSH_EVICT_STEPS)?;
+            let outcome = evict_bounded(
+                conn,
+                path,
+                target,
+                now,
+                budget.budget_bytes,
+                FLUSH_EVICT_STEPS,
+            )?;
             if outcome.evicted > 0 && !outcome.blocked && has_free_space(path, FREE_RESERVE)? {
                 incremental_vacuum(conn, INCREMENTAL_VACUUM_PAGES);
                 checkpoint_truncate(conn);
@@ -507,7 +686,14 @@ pub(super) fn reclaim_after_full(
     let target = used_bytes(conn)?
         .saturating_sub(budget.headroom().max(4096))
         .min(budget.low_watermark);
-    let outcome = evict_bounded(conn, path, target, now, FLUSH_EVICT_STEPS)?;
+    let outcome = evict_bounded(
+        conn,
+        path,
+        target,
+        now,
+        budget.budget_bytes,
+        FLUSH_EVICT_STEPS,
+    )?;
     if outcome.evicted > 0 && !outcome.blocked && has_free_space(path, FREE_RESERVE)? {
         incremental_vacuum(conn, INCREMENTAL_VACUUM_PAGES);
         checkpoint_truncate(conn);
@@ -535,7 +721,14 @@ pub(super) fn reclaim_if_over_budget(
         return Ok(0);
     }
     let target = budget.reclaim_target(conn)?;
-    let outcome = evict_bounded(conn, path, target, now, MAINTENANCE_EVICT_STEPS)?;
+    let outcome = evict_bounded(
+        conn,
+        path,
+        target,
+        now,
+        budget.budget_bytes,
+        MAINTENANCE_EVICT_STEPS,
+    )?;
     if outcome.evicted > 0 && !outcome.blocked && has_free_space(path, FREE_RESERVE)? {
         incremental_vacuum(conn, INCREMENTAL_VACUUM_PAGES);
         checkpoint_truncate(conn);
@@ -563,19 +756,17 @@ struct EvictOutcome {
     blocked: bool,
 }
 
-/// Evict the oldest telemetry in small row-limited transactions until active
-/// pages fall to or below `target_bytes`, or `max_steps` is reached.
-/// Per-second `event` rows are evicted before hourly aggregates; orphan path
-/// cleanup runs only when `access` rows were removed and WAL is not pinned.
+/// Evict telemetry in small row-limited transactions until active pages fall
+/// to or below `target_bytes`, or `max_steps` is reached.
 fn evict_bounded(
     conn: &Connection,
     path: &Path,
     target_bytes: u64,
     now: i64,
+    budget_bytes: u64,
     max_steps: usize,
 ) -> anyhow::Result<EvictOutcome> {
     let mut total = 0;
-    let mut removed_access = false;
     let mut blocked = false;
     for _ in 0..max_steps {
         if used_bytes(conn)? <= target_bytes {
@@ -585,37 +776,16 @@ fn evict_bounded(
             blocked = true;
             break;
         }
-        let (deleted, touched_access) = evict_one_batch(conn, now)?;
+        let (deleted, _) = evict::evict_one_batch_with_budget(conn, now, budget_bytes)?;
         if deleted == 0 {
             break;
         }
         total += deleted;
-        removed_access |= touched_access;
         // Stop immediately if a concurrent reader pins the WAL mid-eviction.
         if checkpoint_truncate(conn).is_blocked() {
             blocked = true;
             break;
         }
-        // Only sweep orphaned paths after a partial access batch clears a tier.
-        if removed_access
-            && (deleted as i64) < EVICT_BATCH_ROWS
-            && has_free_space(path, FREE_RESERVE)?
-        {
-            let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
-            delete_unused_paths(&tx)?;
-            tx.commit()?;
-            removed_access = false;
-            if checkpoint_truncate(conn).is_blocked() {
-                blocked = true;
-                break;
-            }
-        }
-    }
-    if removed_access && !blocked && has_free_space(path, FREE_RESERVE)? {
-        let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
-        delete_unused_paths(&tx)?;
-        tx.commit()?;
-        blocked = checkpoint_truncate(conn).is_blocked();
     }
     Ok(EvictOutcome {
         evicted: total,
@@ -623,157 +793,304 @@ fn evict_bounded(
     })
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum TelemetryTable {
-    Event,
-    Access,
-    Sensor,
-    Screen,
-    Net,
-}
-
-/// Evict one bounded batch (`EVICT_BATCH_ROWS`) from the oldest eligible tier.
-/// Returns `(rows_deleted, deleted_from_access)`.
+/// Evict one bounded batch using the default database budget.
+#[cfg(test)]
 pub(super) fn evict_one_batch(conn: &Connection, now: i64) -> anyhow::Result<(usize, bool)> {
-    // Tier 1: trim per-second `event` history older than the last hour first
-    // (comparing against `now`, not `max(ts)`, so a future clock outlier cannot
-    // cause recent valid events to be wiped). Deleting `event` rows alone does
-    // not orphan paths still referenced by `access`.
-    let recent_floor = now.saturating_sub(HOUR);
-    if let Some(min_event_ts) = min_i64(conn, "SELECT min(ts) FROM event")?
-        && min_event_ts < recent_floor
-    {
-        let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
-        let removed = tx.execute(
-            "DELETE FROM event
-             WHERE (uid, path_id, mode, ts) IN (
-                 SELECT uid, path_id, mode, ts
-                 FROM event
-                 WHERE ts < ?1
-                 ORDER BY ts, uid, path_id, mode
-                 LIMIT ?2
-             )",
-            params![recent_floor, EVICT_BATCH_ROWS],
-        )?;
-        tx.commit()?;
-        if removed > 0 {
-            return Ok((removed, false));
+    evict::evict_one_batch_with_budget(conn, now, DB_BYTES)
+}
+
+/// Evict one bounded batch with an explicit budget (for sensitive-reserve tests).
+#[cfg(test)]
+pub(super) fn evict_one_batch_with_budget(
+    conn: &Connection,
+    now: i64,
+    budget_bytes: u64,
+) -> anyhow::Result<(usize, bool)> {
+    evict::evict_one_batch_with_budget(conn, now, budget_bytes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        clock::HOUR,
+        record::{MODE_CALL, MODE_PROBE, MODE_READ},
+        store::{Counters, Reader, Writer},
+    };
+
+    fn assert_usage_buckets_consistent(conn: &Connection) {
+        let (acc_rows, det_bytes): (i64, i64) = conn
+            .query_row(
+                "SELECT (SELECT count(*) FROM access),
+                        (SELECT coalesce(sum(length(data) + ?1), 0) FROM detail)",
+                [DETAIL_ROW_OVERHEAD],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        let (b_rows, b_det, b_charge): (i64, i64, i64) = conn
+            .query_row(
+                "SELECT coalesce(sum(row_count), 0),
+                        coalesce(sum(detail_bytes), 0),
+                        coalesce(sum(charge_bytes), 0)
+                 FROM usage_bucket",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!(
+            (b_rows, b_det, b_charge),
+            (
+                acc_rows,
+                det_bytes,
+                acc_rows * ACCESS_ROW_CHARGE + det_bytes
+            )
+        );
+    }
+
+    fn seed_fair_eviction_fixture(w: &mut Writer, h1: i64, now: i64) {
+        // Noisy UID 10100 spams 20 bulk-probe paths across 2 timestamps (creating detail blobs).
+        for i in 0..20 {
+            let p = format!("/storage/emulated/0/Android/data/probe_{i:02}");
+            for ts in [h1 + 10, h1 + 20] {
+                w.record(
+                    10100,
+                    "com.noisy",
+                    Category::Storage,
+                    p.clone(),
+                    MODE_PROBE,
+                    false,
+                    ts,
+                    0,
+                );
+            }
         }
+        // Quiet UID 10200 has 2 bulk-probe rows, 2 standard storage reads, and 2 sensitive permission rows.
+        for i in 0..2 {
+            let p = format!("/storage/emulated/0/DCIM/quiet_probe_{i}");
+            w.record(
+                10200,
+                "com.quiet",
+                Category::Storage,
+                p,
+                MODE_PROBE,
+                false,
+                h1 + 10,
+                0,
+            );
+            let r = format!("/storage/emulated/0/DCIM/photo_{i}.jpg");
+            w.record(
+                10200,
+                "com.quiet",
+                Category::Storage,
+                r,
+                MODE_READ,
+                true,
+                h1 + 10,
+                0,
+            );
+            let s = format!("appop:android:camera_{i}");
+            w.record(
+                10200,
+                "com.quiet",
+                Category::Permission,
+                s,
+                MODE_CALL,
+                true,
+                h1 + 10,
+                0,
+            );
+        }
+        w.flush(&Counters::default(), now).unwrap();
     }
-    let Some((table, ceiling)) = oldest_telemetry_table(conn)? else {
-        return Ok((0, false));
-    };
-    let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
-    let removed = delete_oldest_batch(&tx, table, ceiling)?;
-    if removed > 0 && table == TelemetryTable::Access {
-        super::revision::invalidate(&tx)?;
+
+    #[test]
+    fn fair_eviction_drains_heaviest_bulk_probe_uid_and_protects_sensitive_reserve() {
+        let mut w = Writer::open(Path::new(":memory:")).unwrap();
+        let now = 5 * HOUR;
+        seed_fair_eviction_fixture(&mut w, HOUR, now);
+        assert_usage_buckets_consistent(&w.conn);
+        let count_uid = |uid: u32| -> i64 {
+            w.conn
+                .query_row("SELECT count(*) FROM access WHERE uid = ?1", [uid], |r| {
+                    r.get(0)
+                })
+                .unwrap()
+        };
+
+        // Step 1: Strips noisy UID 10100's old bulk-probe detail blobs first (20 blobs).
+        assert_eq!(evict_one_batch(&w.conn, now).unwrap(), (20, false));
+        assert_usage_buckets_consistent(&w.conn);
+        assert_eq!(count_uid(10200), 6);
+
+        // Step 2: Evicts heaviest bulk-probe UID (10100) access rows before quiet UID 10200.
+        assert_eq!(evict_one_batch(&w.conn, now).unwrap(), (20, true));
+        assert_usage_buckets_consistent(&w.conn);
+        assert_eq!((count_uid(10100), count_uid(10200)), (0, 6));
+
+        // Step 3: Evicts remaining quiet bulk-probe rows (2), still protecting standard & sensitive.
+        assert_eq!(evict_one_batch(&w.conn, now).unwrap(), (2, true));
+        assert_usage_buckets_consistent(&w.conn);
+
+        // Step 4: Evicts standard rows (2) while sensitive rows (2) stay protected under reserve.
+        assert_eq!(evict_one_batch(&w.conn, now).unwrap(), (2, true));
+        assert_usage_buckets_consistent(&w.conn);
+        let sensitive_left: i64 = w
+            .conn
+            .query_row(
+                "SELECT count(*) FROM access WHERE cat = ?1",
+                [i64::from(Category::Permission.code())],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(sensitive_left, 2);
     }
-    tx.commit()?;
-    Ok((removed, table == TelemetryTable::Access))
-}
 
-/// Pick whichever telemetry table holds the oldest timestamp, returning both
-/// the table and the minimum timestamp of all *other* tables (`ceiling`) so
-/// the batch cannot leapfrog older rows in another table.
-fn oldest_telemetry_table(conn: &Connection) -> anyhow::Result<Option<(TelemetryTable, i64)>> {
-    let oldest_event = min_i64(conn, "SELECT min(ts) FROM event")?;
-    let oldest_access = min_i64(conn, "SELECT min(last_ts) FROM access")?;
-    let oldest_session = min_i64(
-        conn,
-        "SELECT min(end_ts) FROM sensor_session WHERE end_ts IS NOT NULL",
-    )?;
-    let oldest_screen = min_i64(
-        conn,
-        "SELECT min(end_ts) FROM screen_session WHERE end_ts IS NOT NULL",
-    )?;
-    let oldest_net = min_i64(conn, "SELECT min(last_ts) FROM net_dest")?;
-    let entries: Vec<(i64, u8, TelemetryTable)> = [
-        oldest_event.map(|ts| (ts, 0u8, TelemetryTable::Event)),
-        oldest_access.map(|ts| (ts, 1u8, TelemetryTable::Access)),
-        oldest_session.map(|ts| (ts, 2u8, TelemetryTable::Sensor)),
-        oldest_screen.map(|ts| (ts, 3u8, TelemetryTable::Screen)),
-        oldest_net.map(|ts| (ts, 4u8, TelemetryTable::Net)),
-    ]
-    .into_iter()
-    .flatten()
-    .collect();
-    let Some(&(_, _, chosen)) = entries.iter().min_by_key(|(ts, prio, _)| (*ts, *prio)) else {
-        return Ok(None);
-    };
-    let ceiling = entries
-        .iter()
-        .filter(|(_, _, t)| *t != chosen)
-        .map(|(ts, _, _)| *ts)
-        .min()
-        .unwrap_or(i64::MAX);
-    Ok(Some((chosen, ceiling)))
-}
+    #[test]
+    fn sensitive_excess_over_reserve_trims_heaviest_sensitive_uid_before_standard() {
+        let mut w = Writer::open(Path::new(":memory:")).unwrap();
+        let h1 = HOUR;
+        let now = 5 * HOUR;
+        // UID 10100 logs 20 sensitive commands; UID 10200 logs 2 standard reads + 1 sensitive command.
+        for i in 0..20 {
+            w.record(
+                10100,
+                "com.spam",
+                Category::Command,
+                format!("exec:cmd_{i:02}"),
+                MODE_CALL,
+                true,
+                h1 + 10,
+                0,
+            );
+        }
+        for i in 0..2 {
+            w.record(
+                10200,
+                "com.quiet",
+                Category::Storage,
+                format!("/storage/emulated/0/DCIM/std_{i}.jpg"),
+                MODE_READ,
+                true,
+                h1 + 10,
+                0,
+            );
+        }
+        w.record(
+            10200,
+            "com.quiet",
+            Category::Permission,
+            "appop:android:camera".into(),
+            MODE_CALL,
+            true,
+            h1 + 10,
+            0,
+        );
+        w.flush(&Counters::default(), now).unwrap();
 
-fn delete_oldest_batch(
-    tx: &Transaction<'_>,
-    table: TelemetryTable,
-    ceiling: i64,
-) -> rusqlite::Result<usize> {
-    match table {
-        TelemetryTable::Event => tx.execute(
-            "DELETE FROM event
-             WHERE (uid, path_id, mode, ts) IN (
-                 SELECT uid, path_id, mode, ts
-                 FROM event
-                 WHERE ts <= ?1
-                 ORDER BY ts, uid, path_id, mode
-                 LIMIT ?2
-             )",
-            params![ceiling, EVICT_BATCH_ROWS],
-        ),
-        TelemetryTable::Access => tx.execute(
-            "DELETE FROM access
-             WHERE (hour, uid, path_id, mode) IN (
-                 SELECT hour, uid, path_id, mode
-                 FROM access
-                 WHERE last_ts <= ?1
-                 ORDER BY last_ts, hour, uid, path_id, mode
-                 LIMIT ?2
-             )",
-            params![ceiling, EVICT_BATCH_ROWS],
-        ),
-        TelemetryTable::Sensor => tx.execute(
-            "DELETE FROM sensor_session
-             WHERE (uid, pid, connection, handle, start_ts) IN (
-                 SELECT uid, pid, connection, handle, start_ts
-                 FROM sensor_session
-                 WHERE end_ts IS NOT NULL AND end_ts <= ?1
-                 ORDER BY end_ts, uid, pid, connection, handle, start_ts
-                 LIMIT ?2
-             )",
-            params![ceiling, EVICT_BATCH_ROWS],
-        ),
-        TelemetryTable::Screen => tx.execute(
-            "DELETE FROM screen_session
-             WHERE (uid, kind, key, start_ts) IN (
-                 SELECT uid, kind, key, start_ts
-                 FROM screen_session
-                 WHERE end_ts IS NOT NULL AND end_ts <= ?1
-                 ORDER BY end_ts, uid, kind, key, start_ts
-                 LIMIT ?2
-             )",
-            params![ceiling, EVICT_BATCH_ROWS],
-        ),
-        TelemetryTable::Net => tx.execute(
-            "DELETE FROM net_dest
-             WHERE (uid, hour, host, addr, port) IN (
-                 SELECT uid, hour, host, addr, port
-                 FROM net_dest
-                 WHERE last_ts <= ?1
-                 ORDER BY last_ts, hour, uid, host, addr, port
-                 LIMIT ?2
-             )",
-            params![ceiling, EVICT_BATCH_ROWS],
-        ),
+        // Tiny budget (8 KiB -> reserve = 1 KiB < 21 * 104 B = 2184 B sensitive charge).
+        // Eviction must trim the heaviest sensitive UID (10100) before touching UID 10200's standard reads.
+        assert_eq!(
+            evict_one_batch_with_budget(&w.conn, now, 8 * 1024).unwrap(),
+            (20, true)
+        );
+        assert_usage_buckets_consistent(&w.conn);
+        let kept_10200: i64 = w
+            .conn
+            .query_row("SELECT count(*) FROM access WHERE uid = 10200", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(kept_10200, 3);
     }
-}
 
-fn min_i64(conn: &Connection, sql: &str) -> anyhow::Result<Option<i64>> {
-    let value: Option<Option<i64>> = conn.query_row(sql, [], |r| r.get(0)).optional()?;
-    Ok(value.flatten())
+    #[test]
+    fn orphan_cleanup_net_dest_and_history_use_v18_indexes() {
+        let dir = std::env::temp_dir().join(format!("bbd-v18-plans-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let db = dir.join("bb.db");
+        let w = Writer::open(&db).unwrap();
+        let r = Reader::open(&db).unwrap();
+        let explain = |conn: &Connection, sql: &str| -> String {
+            conn.prepare(&format!("EXPLAIN QUERY PLAN {sql}"))
+                .unwrap()
+                .query_map([], |row| row.get::<_, String>(3))
+                .unwrap()
+                .collect::<rusqlite::Result<Vec<_>>>()
+                .unwrap()
+                .join("\n")
+        };
+
+        let orphan_plan = explain(
+            &w.conn,
+            "DELETE FROM path WHERE id = 1 AND NOT EXISTS (SELECT 1 FROM access WHERE path_id = 1 LIMIT 1)",
+        );
+        assert!(
+            orphan_plan.contains("COVERING INDEX access_path"),
+            "{orphan_plan}"
+        );
+        assert!(!orphan_plan.contains("SCAN access"), "{orphan_plan}");
+
+        let net_plan = explain(
+            &w.conn,
+            "SELECT uid, hour, host, addr, port FROM net_dest WHERE last_ts < 100 ORDER BY last_ts, hour, uid, host, addr, port LIMIT 5000",
+        );
+        assert!(net_plan.contains("INDEX net_dest_last"), "{net_plan}");
+
+        let history_plan = explain(
+            r.connection(),
+            "SELECT a.hour, a.mode, a.ok, a.fail, a.first_ts, a.implicit, d.data
+             FROM access a
+             LEFT JOIN detail d
+               ON d.hour = a.hour AND d.uid = a.uid AND d.path_id = a.path_id AND d.mode = a.mode
+             WHERE a.path_id = 1 AND a.uid = 10100 AND a.hour >= 0
+             ORDER BY a.hour DESC, a.mode DESC",
+        );
+        assert!(history_plan.contains("INDEX access_path"), "{history_plan}");
+        assert!(!history_plan.contains("TEMP B-TREE"), "{history_plan}");
+
+        drop((r, w));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn stale_standard_bucket_falls_back_to_old_aux_before_recent_detail() {
+        let mut w = Writer::open(Path::new(":memory:")).unwrap();
+        let now = 5 * HOUR + 100;
+        // Recent multi-second detail in current hour (5) must NOT be stripped
+        // when an older net_dest row exists in hour 2.
+        for ts in [5 * HOUR + 10, 5 * HOUR + 20] {
+            w.record(
+                10100,
+                "com.a",
+                Category::Storage,
+                "/recent".into(),
+                MODE_READ,
+                true,
+                ts,
+                0,
+            );
+        }
+        w.flush(&Counters::default(), now).unwrap();
+        // Plant a stale standard usage_bucket at hour 1 (no actual access rows)
+        // and an old net_dest row at hour 2.
+        w.conn
+            .execute_batch(&format!(
+                "INSERT INTO usage_bucket VALUES (10100, {TIER_STANDARD}, 1, 5, 0, 520);
+                 INSERT INTO net_dest VALUES (10100, 2, 'old.test', '203.0.113.9', 443, 1, 0, 0, 0, 0, {}, {});",
+                2 * HOUR + 10,
+                2 * HOUR + 10
+            ))
+            .unwrap();
+
+        assert_eq!(evict_one_batch(&w.conn, now).unwrap(), (1, false));
+        let net_left: i64 = w
+            .conn
+            .query_row("SELECT count(*) FROM net_dest", [], |r| r.get(0))
+            .unwrap();
+        let detail_left: i64 = w
+            .conn
+            .query_row("SELECT count(*) FROM detail", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!((net_left, detail_left), (0, 1));
+    }
 }

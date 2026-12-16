@@ -82,7 +82,39 @@ pub enum Category {
 }
 
 impl Category {
-    pub fn as_str(self) -> &'static str {
+    /// Explicit stable integer code stored in `access.cat` (schema v18+).
+    pub const fn code(self) -> u8 {
+        match self {
+            Self::Storage => 0,
+            Self::Device => 1,
+            Self::System => 2,
+            Self::Process => 3,
+            Self::Provider => 4,
+            Self::Network => 5,
+            Self::Command => 6,
+            Self::Personal => 7,
+            Self::Service => 8,
+            Self::Permission => 9,
+        }
+    }
+
+    pub const fn from_code(code: u8) -> Option<Self> {
+        match code {
+            0 => Some(Self::Storage),
+            1 => Some(Self::Device),
+            2 => Some(Self::System),
+            3 => Some(Self::Process),
+            4 => Some(Self::Provider),
+            5 => Some(Self::Network),
+            6 => Some(Self::Command),
+            7 => Some(Self::Personal),
+            8 => Some(Self::Service),
+            9 => Some(Self::Permission),
+            _ => None,
+        }
+    }
+
+    pub const fn as_str(self) -> &'static str {
         match self {
             Self::Storage => "storage",
             Self::Device => "device",

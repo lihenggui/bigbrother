@@ -23,9 +23,9 @@ use rusqlite::{CachedStatement, Connection, OptionalExtension as _, Statement, p
 
 use super::{
     AppTimelineRow, Granularity, OverflowKey, PageBudget,
-    activity::{SINGLE_KEY_EVENTS_SQL, read_single_key_events},
+    activity::{SINGLE_KEY_DETAIL_SQL, read_single_key_events},
     evidence::{KeyEvidence, KeyStats, evaluate_key},
-    expand::{MAX_HOUR_EVENT_ROWS, MAX_HOUR_KEYS},
+    expand::{EXPAND_HOUR_SQL, MAX_HOUR_EVENT_ROWS, MAX_HOUR_KEYS},
     hour_bounds, hour_start, is_clipped_hour,
     rows::subject_cap,
 };
@@ -34,7 +34,12 @@ use crate::{
     record::{Category, FILE_OPEN, MODE_DIR, Mode, NOT_FILE_OPEN},
     report::SubjectCount,
     rules,
+    store::detail,
 };
+
+fn cat_name(code: u8) -> &'static str {
+    Category::from_code(code).map_or("storage", Category::as_str)
+}
 
 const FNV64_OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
 const FNV64_PRIME: u64 = 0x1000_0000_01b3;
@@ -81,7 +86,7 @@ WHERE a.uid = ?1
 /// Primary-key scan for a clipped oversized hour where effective in-range
 /// `last_ts` can differ from raw `access.last_ts`.
 pub(super) const CLIPPED_OVERFLOW_SQL: &str = "
-SELECT a.path_id, a.mode, a.cat, a.ok, a.fail, a.first_ts, a.last_ts, a.items
+SELECT a.path_id, a.mode, a.cat, a.ok, a.fail, a.first_ts, a.last_ts, a.items, a.implicit
 FROM access a
 WHERE a.hour = ?1
   AND a.uid = ?2
@@ -112,6 +117,7 @@ struct OverflowAccess {
     first_ts: i64,
     last_ts: i64,
     items: i64,
+    implicit: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -241,9 +247,9 @@ pub(super) fn verify_overflow_cursor(
     if !is_hour_oversized(conn, uid, hour, since, until)? {
         return Ok(false);
     }
-    let anchor: Option<(String, i64, i64, i64, i64, i64)> = conn
+    let anchor: Option<(u8, i64, i64, i64, i64, i64, i64)> = conn
         .prepare_cached(
-            "SELECT cat, ok, fail, first_ts, last_ts, items
+            "SELECT cat, ok, fail, first_ts, last_ts, items, implicit
              FROM access
              WHERE hour = ?1 AND uid = ?2 AND path_id = ?3 AND mode = ?4",
         )?
@@ -255,10 +261,11 @@ pub(super) fn verify_overflow_cursor(
                 r.get(3)?,
                 r.get(4)?,
                 r.get(5)?,
+                r.get(6)?,
             ))
         })
         .optional()?;
-    let Some((cat, ok, fail, first_ts, last_ts, items)) = anchor else {
+    let Some((cat_code, ok, fail, first_ts, last_ts, items, implicit)) = anchor else {
         return Ok(false);
     };
     if last_ts < since || first_ts >= until {
@@ -269,18 +276,20 @@ pub(super) fn verify_overflow_cursor(
         .query_row([key.path_id], |r| r.get(0))
         .optional()?
         .unwrap_or_default();
-    let mut event_stmt = conn.prepare_cached(SINGLE_KEY_EVENTS_SQL)?;
+    let mut detail_stmt = conn.prepare_cached(SINGLE_KEY_DETAIL_SQL)?;
     let row = OverflowAccess {
         path_id: key.path_id,
         mode: key.mode,
-        cat,
+        cat: cat_name(cat_code).to_owned(),
         ok,
         fail,
         first_ts,
         last_ts,
         items,
+        implicit: implicit != 0,
     };
-    let Some(eff) = resolve_overflow_counts(&mut event_stmt, uid, since, until, &row)? else {
+    let Some(eff) = resolve_overflow_counts(&mut detail_stmt, hour, uid, since, until, &row)?
+    else {
         return Ok(false);
     };
     if eff.last_ts != key.last_ts || anchor_fingerprint(&row.cat, &path, &eff) != key.anchor_fp {
@@ -314,7 +323,7 @@ fn verify_whole_prefix(
     while let Some(row) = rows.next()? {
         let path_id: i64 = row.get(0)?;
         let mode: Mode = row.get(1)?;
-        let cat = row.get_ref(2)?.as_str()?;
+        let cat = cat_name(row.get(2)?);
         let items: i64 = row.get(7)?;
         let eff = EffectiveCounts {
             ok: row.get(3)?,
@@ -335,47 +344,35 @@ fn is_hour_oversized(
     hour: i64,
     since: i64,
     until: i64,
-) -> rusqlite::Result<bool> {
+) -> anyhow::Result<bool> {
     let end_inclusive = until.saturating_sub(1);
-    let many_keys: Option<i64> = conn
-        .prepare_cached(
-            "SELECT 1 FROM access a
-             WHERE a.hour = ?1 AND a.uid = ?2 AND +a.last_ts >= ?3 AND a.first_ts <= ?4
-               AND (
-                   a.first_ts >= ?3 OR a.last_ts <= ?4 OR EXISTS (
-                       SELECT 1 FROM event e
-                       WHERE e.uid = a.uid AND e.path_id = a.path_id AND e.mode = a.mode
-                         AND e.ts BETWEEN ?3 AND ?4
-                   )
-               )
-             LIMIT 1 OFFSET ?5",
-        )?
-        .query_row(
-            params![hour, uid, since, end_inclusive, MAX_HOUR_KEYS as i64],
-            |r| r.get(0),
-        )
-        .optional()?;
-    if many_keys.is_some() {
-        return Ok(true);
+    let mut stmt = conn.prepare_cached(EXPAND_HOUR_SQL)?;
+    let mut rows = stmt.query(params![hour, uid, since, end_inclusive])?;
+    let mut key_count = 0usize;
+    let mut row_count = 0usize;
+    while let Some(row) = rows.next()? {
+        let first_ts: i64 = row.get(5)?;
+        let last_ts: i64 = row.get(6)?;
+        let implicit = row.get::<_, i64>(8)? != 0;
+        let lo = first_ts.max(since);
+        let hi = last_ts.min(end_inclusive);
+        let obs_count = if implicit {
+            usize::from(first_ts >= lo && first_ts <= hi)
+        } else if let Some(blob) = row.get::<_, Option<Vec<u8>>>(9)? {
+            detail::summarize_range(hour, &blob, lo, hi)?.map_or(0, |s| s.count)
+        } else {
+            0
+        };
+        if first_ts < since && last_ts > end_inclusive && obs_count == 0 {
+            continue;
+        }
+        key_count += 1;
+        row_count += obs_count.max(1);
+        if key_count > MAX_HOUR_KEYS || row_count > MAX_HOUR_EVENT_ROWS {
+            return Ok(true);
+        }
     }
-    let many_events: Option<i64> = conn
-        .prepare_cached(
-            "SELECT 1 FROM access a
-             LEFT JOIN event e
-               ON e.uid = a.uid
-              AND e.path_id = a.path_id
-              AND e.mode = a.mode
-              AND e.ts BETWEEN max(a.first_ts, ?3) AND min(a.last_ts, ?4)
-             WHERE a.hour = ?1 AND a.uid = ?2 AND +a.last_ts >= ?3 AND a.first_ts <= ?4
-               AND (a.first_ts >= ?3 OR a.last_ts <= ?4 OR e.ts IS NOT NULL)
-             LIMIT 1 OFFSET ?5",
-        )?
-        .query_row(
-            params![hour, uid, since, end_inclusive, MAX_HOUR_EVENT_ROWS as i64],
-            |r| r.get(0),
-        )
-        .optional()?;
-    Ok(many_events.is_some())
+    Ok(false)
 }
 
 /// Check whether a clipped oversized hour contains at least one reportable row.
@@ -387,7 +384,7 @@ pub(super) fn has_any_clipped_reportable(
     until: i64,
 ) -> anyhow::Result<bool> {
     let mut stmt = conn.prepare_cached(CLIPPED_OVERFLOW_SQL)?;
-    let mut event_stmt = conn.prepare_cached(SINGLE_KEY_EVENTS_SQL)?;
+    let mut detail_stmt = conn.prepare_cached(SINGLE_KEY_DETAIL_SQL)?;
     let mut rows = stmt.query(params![hour, uid, since, until])?;
     while let Some(row) = rows.next()? {
         let access = OverflowAccess {
@@ -399,8 +396,9 @@ pub(super) fn has_any_clipped_reportable(
             first_ts: row.get(5)?,
             last_ts: row.get(6)?,
             items: row.get(7)?,
+            implicit: row.get::<_, i64>(8)? != 0,
         };
-        if resolve_overflow_counts(&mut event_stmt, uid, since, until, &access)?.is_some() {
+        if resolve_overflow_counts(&mut detail_stmt, hour, uid, since, until, &access)?.is_some() {
             return Ok(true);
         }
     }
@@ -480,11 +478,12 @@ fn read_indexed_overflow_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Overfl
         last_ts: row.get(0)?,
         path_id: row.get(2)?,
         mode: row.get(3)?,
-        cat: row.get(4)?,
+        cat: cat_name(row.get(4)?).to_owned(),
         ok: row.get(5)?,
         fail: row.get(6)?,
         first_ts: row.get(7)?,
         items: row.get(8)?,
+        implicit: false,
     })
 }
 
@@ -577,7 +576,7 @@ fn stream_clipped_overflow_hour(
     let mut live_prefix = PrefixDigest::default();
     let mut heap: BinaryHeap<Reverse<ClippedCandidate>> = BinaryHeap::with_capacity(keep + 1);
     let mut stmt = conn.prepare_cached(CLIPPED_OVERFLOW_SQL)?;
-    let mut event_stmt = conn.prepare_cached(SINGLE_KEY_EVENTS_SQL)?;
+    let mut detail_stmt = conn.prepare_cached(SINGLE_KEY_DETAIL_SQL)?;
     let mut path_stmt = conn.prepare_cached(PATH_BY_ID_SQL)?;
     let mut rows = stmt.query(params![hour, uid, since, until])?;
 
@@ -585,14 +584,16 @@ fn stream_clipped_overflow_hour(
         let access = OverflowAccess {
             path_id: row.get(0)?,
             mode: row.get(1)?,
-            cat: row.get(2)?,
+            cat: cat_name(row.get(2)?).to_owned(),
             ok: row.get(3)?,
             fail: row.get(4)?,
             first_ts: row.get(5)?,
             last_ts: row.get(6)?,
             items: row.get(7)?,
+            implicit: row.get::<_, i64>(8)? != 0,
         };
-        let Some(eff) = resolve_overflow_counts(&mut event_stmt, uid, since, until, &access)?
+        let Some(eff) =
+            resolve_overflow_counts(&mut detail_stmt, hour, uid, since, until, &access)?
         else {
             continue;
         };
@@ -660,7 +661,8 @@ fn emit_clipped_candidates(
 }
 
 fn resolve_overflow_counts(
-    event_stmt: &mut Statement<'_>,
+    detail_stmt: &mut Statement<'_>,
+    hour: i64,
     uid: u32,
     since: i64,
     until: i64,
@@ -677,7 +679,19 @@ fn resolve_overflow_counts(
     }
     let lo = row.first_ts.max(since);
     let hi = row.last_ts.saturating_add(1).min(until);
-    let events = read_single_key_events(event_stmt, uid, row.path_id, row.mode, lo, hi)?;
+    let events = read_single_key_events(
+        detail_stmt,
+        hour,
+        uid,
+        row.path_id,
+        row.mode,
+        row.implicit,
+        row.ok,
+        row.fail,
+        row.first_ts,
+        lo,
+        hi,
+    )?;
     let stats = KeyStats {
         first_ts: row.first_ts,
         last_ts: row.last_ts,

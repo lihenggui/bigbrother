@@ -720,7 +720,7 @@ fn a_split_hour_with_evicted_seconds_reports_only_proven_outcomes() {
     w.flush(&Counters::default(), 2000).unwrap();
     rusqlite::Connection::open(&db)
         .unwrap()
-        .execute("DELETE FROM event", [])
+        .execute("DELETE FROM detail", [])
         .unwrap();
     let r = Reader::open(&db).unwrap();
     let rows = files(&r, &[], &[], None, None, 1800, 50, 0).unwrap();

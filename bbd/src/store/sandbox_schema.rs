@@ -25,7 +25,10 @@ use anyhow::Context as _;
 use rusqlite::{Connection, OpenFlags, Transaction, TransactionBehavior, params};
 
 use super::{
-    budget::{INSTALLER_SCRATCH_MARGIN, file_bytes, has_free_space, migration_scratch_bytes},
+    budget::{
+        INSTALLER_SCRATCH_MARGIN, file_bytes, has_free_space, migration_scratch_bytes,
+        v18_migration_scratch_bytes,
+    },
     schema::{
         LEGACY_LAST_UNIFIED_SCHEMA, MAINTENANCE_INDEXES, MIGRATE_TELEMETRY_V16, SCHEMA_VERSION,
         SPLIT_SCHEMA, V030_SCHEMA, has_tables, maybe_compact_auto_vacuum, supported_version,
@@ -245,7 +248,7 @@ fn validate_legacy_tables(conn: &Connection, version: i32) -> anyhow::Result<()>
 }
 
 /// Open and fsync the directory containing `path`, using `.` for bare basenames.
-fn sync_parent_dir(path: &Path) -> anyhow::Result<()> {
+pub(super) fn sync_parent_dir(path: &Path) -> anyhow::Result<()> {
     let dir = match path.parent() {
         Some(p) if !p.as_os_str().is_empty() => p,
         _ => Path::new("."),
@@ -267,7 +270,10 @@ fn ensure_parent_dir(path: &Path) -> anyhow::Result<()> {
     sync_parent_dir(dir)
 }
 
-fn with_init_lock<T>(sb: &Path, action: impl FnOnce() -> anyhow::Result<T>) -> anyhow::Result<T> {
+pub(super) fn with_init_lock<T>(
+    sb: &Path,
+    action: impl FnOnce() -> anyhow::Result<T>,
+) -> anyhow::Result<T> {
     ensure_parent_dir(sb)?;
     let lock_path = companion_sidecar(sb, "init.lock");
     let lock_file = OpenOptions::new()
@@ -310,9 +316,8 @@ fn check_module_database_with_space(
     if version == SCHEMA_VERSION {
         return Ok(());
     }
-    let needed = if version == SPLIT_SCHEMA {
-        // Allow 1 MiB for the empty table, index and SQLite journal pages.
-        1024 * 1024
+    let needed = if version >= SPLIT_SCHEMA {
+        v18_migration_scratch_bytes(&conn, telemetry_db)?.saturating_add(INSTALLER_SCRATCH_MARGIN)
     } else {
         validate_legacy_tables(&conn, version)?;
         migration_scratch_bytes(&conn, telemetry_db)?.saturating_add(INSTALLER_SCRATCH_MARGIN)
@@ -365,7 +370,7 @@ fn migrate_locked(telemetry_db: &Path, sb: &Path) -> anyhow::Result<()> {
                 stage_and_publish_sandbox(sb, Some((&tx, version)))?;
                 tx.execute_batch(MIGRATE_TELEMETRY_V16)?;
                 tx.execute_batch(MAINTENANCE_INDEXES)?;
-                // The schemas after the split are added by `create_telemetry_schema`.
+                // Subsequent telemetry upgrades (v16+ → v18) run via `migrate_v18`.
                 tx.pragma_update(None, "user_version", SPLIT_SCHEMA)?;
                 tx.commit()?;
                 true
@@ -743,23 +748,27 @@ mod tests {
     use crate::store::Writer;
 
     #[test]
-    fn preflight_checks_additive_upgrade_space_without_migrating() {
-        let dir = std::env::temp_dir().join(format!("bbd-screen-preflight-{}", std::process::id()));
+    fn preflight_checks_v18_upgrade_space_without_migrating() {
+        let dir = std::env::temp_dir().join(format!("bbd-v18-preflight-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
         let db = dir.join("bb.db");
         drop(Writer::open(&db).unwrap());
         let conn = Connection::open(&db).unwrap();
         conn.execute_batch("DROP TABLE screen_session; PRAGMA user_version = 16;")
             .unwrap();
+        let expected_needed = v18_migration_scratch_bytes(&conn, &db)
+            .unwrap()
+            .saturating_add(INSTALLER_SCRATCH_MARGIN);
         let low_space = check_module_database_with_space(&db, |path, bytes| {
             assert_eq!(path, db);
-            assert_eq!(bytes, 1024 * 1024);
+            assert_eq!(bytes, expected_needed);
             Ok(false)
         })
         .unwrap_err();
         assert!(
             low_space
                 .to_string()
-                .contains("not enough free space to upgrade database schema from 16 to 17")
+                .contains("not enough free space to upgrade database schema from 16 to 18")
         );
         check_module_database_with_space(&db, |_, _| Ok(true)).unwrap();
         assert_eq!(version_of(&conn).unwrap(), SPLIT_SCHEMA);

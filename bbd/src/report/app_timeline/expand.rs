@@ -13,12 +13,12 @@
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 //! Ordinary-hour expansion for `app_timeline`: read an hour's `access` rows
-//! joined to in-range `event` rows via both primary keys, verify per-key
-//! completeness, and coalesce bounded bursts within the hour.
+//! left-joined to packed `detail` blobs, verify per-key completeness in a
+//! single decode pass, and coalesce bounded bursts within the hour.
 
 use std::{borrow::Cow, collections::HashMap};
 
-use rusqlite::{Connection, Statement, params};
+use rusqlite::{Connection, params};
 
 use super::{
     AppTimelineRow, Granularity,
@@ -28,7 +28,10 @@ use super::{
         DisplayKey, DisplayScope, PathCache, RowBuilder, RowObs, compare_rows, fingerprint_entries,
     },
 };
-use crate::record::{Category, MODE_ISOLATED, Mode};
+use crate::{
+    record::{Category, MODE_ISOLATED, Mode},
+    store::detail,
+};
 
 /// Maximum gap (in seconds) between consecutive events of the same display
 /// group within an hour that coalesce into a single burst entry.
@@ -38,43 +41,31 @@ pub(super) const EVENT_MERGE_GAP: i64 = 60;
 /// across folders stays grouped as one burst rather than splintering.
 pub(super) const STORAGE_MERGE_GAP: i64 = 300;
 
-/// Internal cap on expanded `(access LEFT JOIN in-range event)` rows for one
-/// hour before switching the hour to bounded keyset overflow mode.
+/// Internal cap on expanded observation rows for one hour before switching
+/// the hour to bounded keyset overflow mode.
 pub(super) const MAX_HOUR_EVENT_ROWS: usize = 16_384;
 
 /// Internal cap on distinct `(path_id, mode)` aggregate keys in one hour
 /// before switching the hour to bounded keyset overflow mode.
 pub(super) const MAX_HOUR_KEYS: usize = 4_096;
 
-/// Primary-key expansion query for one hour of one app. Joins only in-range
-/// `event` rows and excludes doubly-clipped aggregates that have no surviving
-/// in-range event so out-of-range writes cannot push an ordinary hour past the
-/// expansion threshold.
+/// Primary-key expansion query for one hour of one app. Joins each `access`
+/// row 1-to-1 to its optional packed `detail` blob; single-second rows with
+/// `implicit = 1` carry their exact observation inline without a `detail` row.
 pub(super) const EXPAND_HOUR_SQL: &str = "
 SELECT a.path_id, a.mode, a.cat, a.ok, a.fail, a.first_ts, a.last_ts, a.items,
-       e.ts, e.ok, e.fail
+       a.implicit, d.data
 FROM access a
-LEFT JOIN event e
-  ON e.uid = a.uid
- AND e.path_id = a.path_id
- AND e.mode = a.mode
- AND e.ts BETWEEN max(a.first_ts, ?3) AND min(a.last_ts, ?4)
+LEFT JOIN detail d
+  ON d.hour = a.hour
+ AND d.uid = a.uid
+ AND d.path_id = a.path_id
+ AND d.mode = a.mode
 WHERE a.hour = ?1
   AND a.uid = ?2
   AND +a.last_ts >= ?3
   AND a.first_ts <= ?4
-  AND (a.first_ts >= ?3 OR a.last_ts <= ?4 OR e.ts IS NOT NULL)
-ORDER BY a.path_id, a.mode, e.ts
-LIMIT ?5
-";
-
-/// Single-row primary-key aggregate check used only for clipped keys that have
-/// surviving in-range events, establishing whole-key completeness without
-/// materializing out-of-range events.
-pub(super) const KEY_COMPLETENESS_SQL: &str = "
-SELECT COALESCE(SUM(ok), 0), COALESCE(SUM(fail), 0), MIN(ts), MAX(ts)
-FROM event
-WHERE uid = ?1 AND path_id = ?2 AND mode = ?3 AND ts >= ?4 AND ts <= ?5
+ORDER BY a.path_id, a.mode
 ";
 
 pub(super) enum ExpandOutcome {
@@ -106,25 +97,51 @@ struct ResolvedKey {
     evidence: KeyEvidence,
 }
 
-fn intern_cat(raw: &str) -> Cow<'static, str> {
-    Category::parse(raw)
-        .map(|cat| Cow::Borrowed(cat.as_str()))
-        .unwrap_or_else(|| Cow::Owned(raw.to_owned()))
+fn cat_cow(code: u8) -> Cow<'static, str> {
+    Cow::Borrowed(Category::from_code(code).map_or("storage", Category::as_str))
 }
 
-fn check_clipped_key_complete(
-    stmt: &mut Statement<'_>,
-    uid: u32,
+fn decode_row_observations(
+    hour: i64,
     row: &AccessKeyRow,
-) -> rusqlite::Result<bool> {
-    let (sum_ok, sum_fail, min_ts, max_ts): (i64, i64, Option<i64>, Option<i64>) = stmt.query_row(
-        params![uid, row.path_id, row.mode, row.first_ts, row.last_ts],
-        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
-    )?;
-    Ok(sum_ok == row.ok
-        && sum_fail == row.fail
-        && min_ts == Some(row.first_ts)
-        && max_ts == Some(row.last_ts))
+    implicit: bool,
+    blob: Option<&[u8]>,
+    since: i64,
+    end_inclusive: i64,
+) -> anyhow::Result<(Vec<SecondObs>, bool)> {
+    let lo = row.first_ts.max(since);
+    let hi = row.last_ts.min(end_inclusive);
+    if implicit {
+        let evs = if row.first_ts >= lo && row.first_ts <= hi {
+            vec![SecondObs {
+                ts: row.first_ts,
+                ok: row.ok,
+                fail: row.fail,
+            }]
+        } else {
+            Vec::new()
+        };
+        let complete = !evs.is_empty() && row.first_ts == row.last_ts;
+        return Ok((evs, complete));
+    }
+    let Some(blob) = blob else {
+        return Ok((Vec::new(), false));
+    };
+    let (obs, totals) = detail::decode_range_with_totals(hour, blob, lo, hi)?;
+    let evs: Vec<SecondObs> = obs
+        .into_iter()
+        .map(|o| SecondObs {
+            ts: o.ts,
+            ok: o.ok,
+            fail: o.fail,
+        })
+        .collect();
+    let complete = !evs.is_empty()
+        && totals.ok == row.ok
+        && totals.fail == row.fail
+        && totals.first_ts == row.first_ts
+        && totals.last_ts == row.last_ts;
+    Ok((evs, complete))
 }
 
 /// Expand one hour using primary-key joins with internal caps.
@@ -136,77 +153,58 @@ pub(super) fn expand_hour(
     until: i64,
 ) -> anyhow::Result<ExpandOutcome> {
     let end_inclusive = until.saturating_sub(1);
-    let limit = (MAX_HOUR_EVENT_ROWS + 1) as i64;
     let mut stmt = conn.prepare_cached(EXPAND_HOUR_SQL)?;
-    let mut completeness_stmt = conn.prepare_cached(KEY_COMPLETENESS_SQL)?;
-    let mut rows = stmt.query(params![hour, uid, since, end_inclusive, limit])?;
+    let mut rows = stmt.query(params![hour, uid, since, end_inclusive])?;
 
     let mut resolved = Vec::new();
     let mut row_count = 0usize;
     let mut key_count = 0usize;
-    let mut current: Option<(AccessKeyRow, Vec<SecondObs>)> = None;
 
     while let Some(row) = rows.next()? {
-        row_count += 1;
+        let acc = AccessKeyRow {
+            path_id: row.get(0)?,
+            mode: row.get(1)?,
+            cat: cat_cow(row.get(2)?),
+            ok: row.get(3)?,
+            fail: row.get(4)?,
+            first_ts: row.get(5)?,
+            last_ts: row.get(6)?,
+            items: row.get(7)?,
+        };
+        let implicit = row.get::<_, i64>(8)? != 0;
+        let blob: Option<Vec<u8>> = row.get(9)?;
+        let (evs, clipped_complete) =
+            decode_row_observations(hour, &acc, implicit, blob.as_deref(), since, end_inclusive)?;
+        // Exclude doubly-clipped keys with no surviving in-range observation
+        // so out-of-range writes cannot push an ordinary hour past the cap.
+        if acc.first_ts < since && acc.last_ts > end_inclusive && evs.is_empty() {
+            continue;
+        }
+        key_count += 1;
+        if key_count > MAX_HOUR_KEYS {
+            return Ok(ExpandOutcome::Oversized);
+        }
+        row_count += evs.len().max(1);
         if row_count > MAX_HOUR_EVENT_ROWS {
             return Ok(ExpandOutcome::Oversized);
         }
-        let path_id: i64 = row.get(0)?;
-        let mode: Mode = row.get(1)?;
-        let same_key = current
-            .as_ref()
-            .is_some_and(|(acc, _)| acc.path_id == path_id && acc.mode == mode);
-        if !same_key {
-            if let Some((acc, evs)) = current.take() {
-                push_resolved(
-                    &mut resolved,
-                    &mut completeness_stmt,
-                    uid,
-                    acc,
-                    evs,
-                    since,
-                    until,
-                )?;
-            }
-            key_count += 1;
-            if key_count > MAX_HOUR_KEYS {
-                return Ok(ExpandOutcome::Oversized);
-            }
-            let cat_str = row.get_ref(2)?.as_str()?;
-            current = Some((
-                AccessKeyRow {
-                    path_id,
-                    mode,
-                    cat: intern_cat(cat_str),
-                    ok: row.get(3)?,
-                    fail: row.get(4)?,
-                    first_ts: row.get(5)?,
-                    last_ts: row.get(6)?,
-                    items: row.get(7)?,
-                },
-                Vec::new(),
-            ));
-        }
-        if let Some(ev_ts) = row.get::<_, Option<i64>>(8)?
-            && let Some((_, evs)) = &mut current
-        {
-            evs.push(SecondObs {
-                ts: ev_ts,
-                ok: row.get(9)?,
-                fail: row.get(10)?,
-            });
-        }
-    }
-    if let Some((acc, evs)) = current.take() {
-        push_resolved(
-            &mut resolved,
-            &mut completeness_stmt,
-            uid,
-            acc,
+        let whole = acc.first_ts >= since && acc.last_ts < until;
+        let evidence = evaluate_key(
+            KeyStats {
+                first_ts: acc.first_ts,
+                last_ts: acc.last_ts,
+                ok: acc.ok,
+                fail: acc.fail,
+                items: acc.items,
+            },
             evs,
             since,
             until,
-        )?;
+            !whole && clipped_complete,
+        );
+        if !matches!(evidence, KeyEvidence::None) {
+            resolved.push(ResolvedKey { row: acc, evidence });
+        }
     }
 
     let mut paths = PathCache::new(conn)?;
@@ -216,40 +214,6 @@ pub(super) fn expand_hour(
         entries,
         fingerprint,
     })
-}
-
-fn push_resolved(
-    resolved: &mut Vec<ResolvedKey>,
-    completeness_stmt: &mut Statement<'_>,
-    uid: u32,
-    row: AccessKeyRow,
-    evs: Vec<SecondObs>,
-    since: i64,
-    until: i64,
-) -> rusqlite::Result<()> {
-    let whole = row.first_ts >= since && row.last_ts < until;
-    let clipped_complete = if !whole && !evs.is_empty() {
-        check_clipped_key_complete(completeness_stmt, uid, &row)?
-    } else {
-        false
-    };
-    let evidence = evaluate_key(
-        KeyStats {
-            first_ts: row.first_ts,
-            last_ts: row.last_ts,
-            ok: row.ok,
-            fail: row.fail,
-            items: row.items,
-        },
-        evs,
-        since,
-        until,
-        clipped_complete,
-    );
-    if !matches!(evidence, KeyEvidence::None) {
-        resolved.push(ResolvedKey { row, evidence });
-    }
-    Ok(())
 }
 
 fn build_hour_entries(

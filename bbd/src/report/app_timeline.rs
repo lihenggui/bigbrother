@@ -15,7 +15,7 @@
 //! Chronological timeline for a single app (`bbd app-timeline`).
 //!
 //! Retained hourly `access` records are authoritative for what happened;
-//! per-second `event` rows are expanded via both primary keys to establish
+//! single-second `implicit = 1` rows and packed `detail` histories establish
 //! exact bursts whenever they account for an aggregate key completely. Dense
 //! hours that exceed internal expansion caps degrade explicitly to keyset-paged
 //! hourly rows over `access_uid_last` (for whole hours) or bounded top-k

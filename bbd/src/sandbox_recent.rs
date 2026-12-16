@@ -148,9 +148,17 @@ fn latest_storage(reader: &Reader, uid: u32, since: i64) -> anyhow::Result<Optio
     let mut stmt = reader.connection().prepare(
         "SELECT max(last_ts)
          FROM access
-         WHERE uid = ?1 AND last_ts >= ?2 AND cat IN ('storage', 'provider')",
+         WHERE uid = ?1 AND last_ts >= ?2 AND cat IN (?3, ?4)",
     )?;
-    let latest: Option<i64> = stmt.query_row(params![uid, since], |r| r.get(0))?;
+    let latest: Option<i64> = stmt.query_row(
+        params![
+            uid,
+            since,
+            i64::from(Category::Storage.code()),
+            i64::from(Category::Provider.code()),
+        ],
+        |r| r.get(0),
+    )?;
     Ok(latest)
 }
 
@@ -165,19 +173,32 @@ fn collect_non_storage(
          FROM access
          JOIN path ON path.id = access.path_id
          WHERE access.uid = ?1 AND access.last_ts >= ?2
-           AND access.cat IN ('system', 'personal', 'service', 'permission')
+           AND access.cat IN (?3, ?4, ?5, ?6)
          GROUP BY access.cat, access.path_id",
     )?;
-    let rows = stmt.query_map(params![uid, since], |r| {
-        Ok((
-            r.get::<_, String>(0)?,
-            r.get::<_, String>(1)?,
-            r.get::<_, i64>(2)?,
-        ))
-    })?;
+    let rows = stmt.query_map(
+        params![
+            uid,
+            since,
+            i64::from(Category::System.code()),
+            i64::from(Category::Personal.code()),
+            i64::from(Category::Service.code()),
+            i64::from(Category::Permission.code()),
+        ],
+        |r| {
+            Ok((
+                r.get::<_, u8>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, i64>(2)?,
+            ))
+        },
+    )?;
     for row in rows {
-        let (cat, path, ts) = row?;
-        let Some(item) = classify(&cat, &path) else {
+        let (cat_code, path, ts) = row?;
+        let Some(cat) = Category::from_code(cat_code) else {
+            continue;
+        };
+        let Some(item) = classify(cat, &path) else {
             continue;
         };
         items
@@ -188,12 +209,12 @@ fn collect_non_storage(
     Ok(())
 }
 
-fn classify(cat: &str, path: &str) -> Option<Item> {
+fn classify(cat: Category, path: &str) -> Option<Item> {
     let topic = match cat {
-        c if c == Category::System.as_str() => rules::topic_of(path),
-        c if c == Category::Personal.as_str() => personal::topic_of(path),
-        c if c == Category::Service.as_str() => binder::topic_of(path),
-        c if c == Category::Permission.as_str() => appops::topic_of(path),
+        Category::System => rules::topic_of(path),
+        Category::Personal => personal::topic_of(path),
+        Category::Service => binder::topic_of(path),
+        Category::Permission => appops::topic_of(path),
         _ => None,
     }?;
     match topic {
@@ -212,7 +233,7 @@ fn classify(cat: &str, path: &str) -> Option<Item> {
         topic::ANDROID_ID | topic::PHONE_IDENTITY | topic::SIM_INFO => Some(Item::DeviceIds),
         topic::INSTALLED_APPS | topic::APP_PROBE | topic::USAGE_STATS => Some(Item::InstalledApps),
         // Binder package lookups targeting root managers are filtered by Installed apps.
-        topic::ROOT_CHECK if cat == Category::Service.as_str() => Some(Item::InstalledApps),
+        topic::ROOT_CHECK if cat == Category::Service => Some(Item::InstalledApps),
         topic::NEARBY_DEVICES => Some(Item::NearbyDevices),
         _ => None,
     }

@@ -168,7 +168,7 @@ fn rolled_back_flush_does_not_advance_the_cache_or_apply_a_retry_twice() {
     f.writer
         .conn
         .execute_batch(
-            "CREATE TRIGGER reject_event BEFORE INSERT ON event
+            "CREATE TRIGGER reject_event BEFORE INSERT ON usage_bucket
         BEGIN SELECT RAISE(ABORT,'fail after aggregation'); END;",
         )
         .unwrap();
@@ -288,7 +288,10 @@ fn a_missed_commit_and_a_replayed_delta_never_double_count() {
 #[test]
 fn fifo_invalidates_only_when_an_hourly_record_is_evicted() {
     let mut f = Fixture::new("fifo");
+    // Two seconds in hour 0 create a packed `detail` blob so the first eviction
+    // strips detail without touching `access` or invalidating the summary cache.
     put_photo(&mut f.writer, 100);
+    put_photo(&mut f.writer, 101);
     f.start();
     let evict = || crate::store::budget::evict_one_batch(&f.writer.conn, 10000).unwrap();
     assert_eq!(evict(), (1, false));

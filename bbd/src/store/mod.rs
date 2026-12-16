@@ -19,6 +19,8 @@
 //! reads the same photo 500 times in an hour costs one row.
 
 mod budget;
+pub(crate) mod detail;
+mod migrate_v18;
 mod reader;
 mod revision;
 mod sandbox;

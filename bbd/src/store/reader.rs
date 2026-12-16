@@ -16,16 +16,20 @@ use std::{collections::HashMap, path::Path};
 
 use anyhow::Context as _;
 use rusqlite::{
-    Connection, OpenFlags,
+    Connection, OpenFlags, OptionalExtension as _,
     functions::{Aggregate, Context, FunctionFlags},
     params,
 };
 use serde::Serialize;
 
-use crate::record::{MODE_ISOLATED, Mode, is_high_rate};
+use crate::{
+    clock::HOUR,
+    record::{MODE_ISOLATED, Mode, is_high_rate},
+};
 
 use super::{
-    schema::{SPLIT_SCHEMA, has_schema, require_schema},
+    detail::{self, SliceSummary},
+    schema::{SCHEMA_VERSION, has_schema, require_schema},
     screen::BOOT_ID_META,
 };
 
@@ -123,6 +127,7 @@ impl Reader {
             FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
             Bits,
         )?;
+        register_detail_functions(&conn)?;
         Ok(Self { conn })
     }
 
@@ -131,9 +136,9 @@ impl Reader {
         &self.conn
     }
 
-    /// Reports using the normalized access paths need the split schema.
+    /// Reports using the v18 telemetry layout need `SCHEMA_VERSION`.
     pub(crate) fn require_split_schema(&self) -> anyhow::Result<()> {
-        require_schema(&self.conn, SPLIT_SCHEMA)
+        require_schema(&self.conn, SCHEMA_VERSION)
     }
 
     /// When one app touched one path, most recent first.
@@ -151,32 +156,73 @@ impl Reader {
         since: i64,
         isolated: Option<bool>,
     ) -> anyhow::Result<Vec<HistoryRow>> {
-        let mut stmt = self.connection().prepare(
-            "SELECT e.ts, e.mode, e.ok, e.fail
-             FROM event e JOIN path p ON p.id = e.path_id
-             WHERE e.uid = ?1 AND p.path = ?2 AND e.ts >= ?3
-               AND (?5 IS NULL OR ((e.mode & ?6) != 0) = ?5)
-             ORDER BY e.ts DESC, e.mode
-             LIMIT ?4",
+        self.require_split_schema()?;
+        let min_hour = since.div_euclid(HOUR);
+        let mut path_stmt = self
+            .connection()
+            .prepare_cached("SELECT id FROM path WHERE path = ?1")?;
+        let mut stmt = self.connection().prepare_cached(
+            "SELECT a.hour, a.mode, a.ok, a.fail, a.first_ts, a.implicit, d.data
+             FROM access a
+             LEFT JOIN detail d
+               ON d.hour = a.hour AND d.uid = a.uid
+              AND d.path_id = a.path_id AND d.mode = a.mode
+             WHERE a.path_id = ?1
+               AND a.uid = ?2
+               AND a.hour >= ?3
+               AND (?4 IS NULL OR ((a.mode & ?5) != 0) = ?4)
+             ORDER BY a.hour DESC, a.mode DESC",
         )?;
         let mut rows = Vec::new();
         for path in paths {
+            let Some(path_id): Option<i64> =
+                path_stmt.query_row([path], |r| r.get(0)).optional()?
+            else {
+                continue;
+            };
             let named = (paths.len() > 1).then_some(path);
-            let matches = stmt.query_map(
-                params![uid, path, since, HISTORY_LIMIT, isolated, MODE_ISOLATED],
-                |r| {
-                    Ok(HistoryRow {
-                        ts: r.get(0)?,
-                        mode: r.get(1)?,
-                        ok: r.get(2)?,
-                        fail: r.get(3)?,
-                        path: named.cloned(),
-                    })
-                },
-            )?;
-            for row in matches {
-                rows.push(row?);
+            let mut per_path = Vec::new();
+            let mut prev_hour: Option<i64> = None;
+            let mut query_rows =
+                stmt.query(params![path_id, uid, min_hour, isolated, MODE_ISOLATED])?;
+            while let Some(r) = query_rows.next()? {
+                let hour: i64 = r.get(0)?;
+                if prev_hour.is_some_and(|prev| prev != hour)
+                    && per_path.len() >= HISTORY_LIMIT as usize
+                {
+                    break;
+                }
+                prev_hour = Some(hour);
+                let mode: Mode = r.get(1)?;
+                let ok: i64 = r.get(2)?;
+                let fail: i64 = r.get(3)?;
+                let first_ts: i64 = r.get(4)?;
+                let implicit = r.get::<_, i64>(5)? != 0;
+                if implicit {
+                    if first_ts >= since {
+                        per_path.push(HistoryRow {
+                            ts: first_ts,
+                            mode,
+                            ok,
+                            fail,
+                            path: named.cloned(),
+                        });
+                    }
+                } else if let Some(blob) = r.get::<_, Option<Vec<u8>>>(6)? {
+                    for obs in detail::decode_range(hour, &blob, since, i64::MAX)? {
+                        per_path.push(HistoryRow {
+                            ts: obs.ts,
+                            mode,
+                            ok: obs.ok,
+                            fail: obs.fail,
+                            path: named.cloned(),
+                        });
+                    }
+                }
             }
+            per_path.sort_by_key(|row| (std::cmp::Reverse(row.ts), row.mode));
+            per_path.truncate(HISTORY_LIMIT as usize);
+            rows.extend(per_path);
         }
         rows.sort_by_key(|row| std::cmp::Reverse(row.ts));
         rows.truncate(HISTORY_LIMIT as usize);
@@ -237,6 +283,54 @@ impl Reader {
             .collect::<Result<_, _>>()?;
         Ok(meta)
     }
+}
+
+fn register_detail_functions(conn: &Connection) -> rusqlite::Result<()> {
+    let flags = FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC;
+    conn.create_scalar_function("detail_slice", 6, flags, |ctx| {
+        let hour: i64 = ctx.get(0)?;
+        let data: Option<Vec<u8>> = ctx.get(1)?;
+        let since: i64 = ctx.get(2)?;
+        let ok: i64 = ctx.get(3)?;
+        let fail: i64 = ctx.get(4)?;
+        let last_ts: i64 = ctx.get(5)?;
+        if let Some(blob) = data {
+            let summary = detail::summarize_range(hour, &blob, since, last_ts).map_err(|e| {
+                rusqlite::Error::UserFunctionError(format!("invalid detail blob: {e}").into())
+            })?;
+            if let Some(s) = summary {
+                return Ok(Some(s.to_bytes().to_vec()));
+            }
+        }
+        if (fail == 0 && ok > 0) || (ok == 0 && fail > 0) {
+            let fallback = SliceSummary {
+                count: 1,
+                ok: i64::from(fail == 0),
+                fail: i64::from(ok == 0),
+                first_ts: last_ts,
+                last_ts,
+            };
+            return Ok(Some(fallback.to_bytes().to_vec()));
+        }
+        Ok(None)
+    })?;
+    type SliceExtractor = fn(SliceSummary) -> i64;
+    let extractors: [(&str, SliceExtractor); 4] = [
+        ("slice_ok", |s| s.ok),
+        ("slice_fail", |s| s.fail),
+        ("slice_first", |s| s.first_ts),
+        ("slice_last", |s| s.last_ts),
+    ];
+    for (name, field) in extractors {
+        conn.create_scalar_function(name, 1, flags, move |ctx| {
+            let blob: Vec<u8> = ctx.get(0)?;
+            let summary = SliceSummary::from_bytes(&blob).ok_or_else(|| {
+                rusqlite::Error::UserFunctionError("invalid slice summary payload".into())
+            })?;
+            Ok(field(summary))
+        })?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

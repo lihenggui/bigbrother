@@ -15,12 +15,18 @@
 //! Commit a burst of hourly and per-second rows without waiting for
 //! ancillary data or moving the timer for the next complete flush.
 
-use std::time::Duration;
+use std::{collections::HashMap, time::Duration};
 
 use rusqlite::{OptionalExtension as _, Statement, Transaction, TransactionBehavior, params};
+use smallvec::SmallVec;
 
 use super::{Agg, BUFFER_BYTES, Key, Writer};
-use crate::store::{budget, revision, summary::worker::Delta};
+use crate::store::{
+    budget::{self, ACCESS_ROW_CHARGE, BucketDelta, DETAIL_ROW_OVERHEAD, tier_of, tier_of_code},
+    detail::{self, DetailObs},
+    revision,
+    summary::worker::Delta,
+};
 
 impl Writer {
     /// Leave a quarter of the buffer for events still arriving. When
@@ -54,7 +60,7 @@ impl Writer {
         Ok(())
     }
 
-    pub(super) fn write_access(&self, tx: &Transaction<'_>) -> rusqlite::Result<Option<Delta>> {
+    pub(super) fn write_access(&self, tx: &Transaction<'_>) -> anyhow::Result<Option<Delta>> {
         if self.pending.is_empty() {
             return Ok(None);
         }
@@ -65,32 +71,15 @@ impl Writer {
         let mut intern = tx.prepare_cached("INSERT INTO path (path) VALUES (?1)")?;
         let mut path_id = tx.prepare_cached("SELECT id FROM path WHERE path = ?1")?;
         let ids = intern_paths(&mut intern, &mut path_id, &paths)?;
-        let mut upsert = tx.prepare_cached(
-            "INSERT INTO access
-                     (hour, uid, pkg, cat, path_id, mode, ok, fail, first_ts, last_ts, items)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
-                 ON CONFLICT (hour, uid, path_id, mode) DO UPDATE SET
-                     ok = ok + excluded.ok,
-                     fail = fail + excluded.fail,
-                     first_ts = min(first_ts, excluded.first_ts),
-                     last_ts = max(last_ts, excluded.last_ts),
-                     items = max(items, excluded.items)",
-        )?;
-        // Both WITHOUT ROWID tables cluster by UID, path ID and mode
-        // within an hour. Reuse one ordered list of references so a burst
-        // writes nearby pages, even for paths interned in an earlier batch.
+        // Cluster writes by `(hour, uid, path_id, mode)` so both `access` and
+        // `detail` touch nearby B-tree pages even for previously interned paths.
         let mut entries = self.pending.iter().collect::<Vec<_>>();
         entries.sort_unstable_by_key(|(k, _)| (k.hour, k.uid, ids[k.path], k.mode));
-        upsert_aggregates(&mut upsert, &entries, &ids)?;
+        let pkg_ids = intern_packages(tx, &entries)?;
+        let mut bucket_deltas: HashMap<(u32, u8, i64), BucketDelta> = HashMap::new();
+        write_access_rows(tx, &entries, &ids, &pkg_ids, &mut bucket_deltas)?;
+        budget::apply_bucket_deltas(tx, &bucket_deltas)?;
         let delta = summary_delta(tx, &entries, &ids)?;
-        let mut insert_event = tx.prepare_cached(
-            "INSERT INTO event (uid, path_id, mode, ts, ok, fail)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)
-                 ON CONFLICT (uid, path_id, mode, ts) DO UPDATE SET
-                     ok = ok + excluded.ok,
-                     fail = fail + excluded.fail",
-        )?;
-        insert_events(&mut insert_event, &entries, &ids)?;
         Ok(delta)
     }
 
@@ -126,25 +115,248 @@ fn intern_paths(
         .collect()
 }
 
-fn upsert_aggregates(
-    upsert: &mut Statement<'_>,
-    pending: &[(&Key, &Agg)],
+fn intern_packages<'a>(
+    tx: &Transaction<'_>,
+    entries: &[(&Key, &'a Agg)],
+) -> rusqlite::Result<HashMap<&'a str, i64>> {
+    let mut lookup = tx.prepare_cached("SELECT id FROM package WHERE name = ?1")?;
+    let mut insert = tx.prepare_cached("INSERT INTO package (name) VALUES (?1)")?;
+    let mut cache: HashMap<&'a str, i64> = HashMap::new();
+    for (_, a) in entries {
+        let name = a.pkg.as_str();
+        if cache.contains_key(name) {
+            continue;
+        }
+        let id = if let Some(id) = lookup.query_row([name], |r| r.get(0)).optional()? {
+            id
+        } else {
+            insert.insert([name])?
+        };
+        cache.insert(name, id);
+    }
+    Ok(cache)
+}
+
+struct ExistingAccess {
+    ok: i64,
+    fail: i64,
+    first_ts: i64,
+    implicit: bool,
+    cat: u8,
+}
+
+struct AccessStatements<'a> {
+    lookup: rusqlite::CachedStatement<'a>,
+    insert_access: rusqlite::CachedStatement<'a>,
+    update_access: rusqlite::CachedStatement<'a>,
+    lookup_detail: rusqlite::CachedStatement<'a>,
+    insert_detail: rusqlite::CachedStatement<'a>,
+    update_detail: rusqlite::CachedStatement<'a>,
+}
+
+impl<'a> AccessStatements<'a> {
+    fn prepare(tx: &'a Transaction<'_>) -> rusqlite::Result<Self> {
+        Ok(Self {
+            lookup: tx.prepare_cached(
+                "SELECT ok, fail, first_ts, implicit, cat
+                 FROM access
+                 WHERE hour = ?1 AND uid = ?2 AND path_id = ?3 AND mode = ?4",
+            )?,
+            insert_access: tx.prepare_cached(
+                "INSERT INTO access
+                     (hour, uid, pkg_id, cat, path_id, mode, ok, fail, first_ts, last_ts, items, implicit)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+            )?,
+            update_access: tx.prepare_cached(
+                "UPDATE access
+                 SET ok = ok + ?5,
+                     fail = fail + ?6,
+                     first_ts = min(first_ts, ?7),
+                     last_ts = max(last_ts, ?8),
+                     items = max(items, ?9),
+                     implicit = ?10
+                 WHERE hour = ?1 AND uid = ?2 AND path_id = ?3 AND mode = ?4",
+            )?,
+            lookup_detail: tx.prepare_cached(
+                "SELECT data FROM detail
+                 WHERE hour = ?1 AND uid = ?2 AND path_id = ?3 AND mode = ?4",
+            )?,
+            insert_detail: tx.prepare_cached(
+                "INSERT INTO detail (hour, uid, path_id, mode, data)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+            )?,
+            update_detail: tx.prepare_cached(
+                "UPDATE detail SET data = ?5
+                 WHERE hour = ?1 AND uid = ?2 AND path_id = ?3 AND mode = ?4",
+            )?,
+        })
+    }
+}
+
+fn write_access_rows(
+    tx: &Transaction<'_>,
+    entries: &[(&Key, &Agg)],
     path_ids: &[i64],
-) -> rusqlite::Result<()> {
-    for (k, a) in pending {
-        upsert.execute(params![
-            k.hour,
-            k.uid,
-            a.pkg,
-            a.cat.as_str(),
-            path_ids[k.path],
-            k.mode,
-            a.ok,
-            a.fail,
-            a.seconds[0].ts,
-            a.seconds[a.seconds.len() - 1].ts,
-            a.items
-        ])?;
+    pkg_ids: &HashMap<&str, i64>,
+    bucket_deltas: &mut HashMap<(u32, u8, i64), BucketDelta>,
+) -> anyhow::Result<()> {
+    let mut stmts = AccessStatements::prepare(tx)?;
+    for (k, a) in entries {
+        let path_id = path_ids[k.path];
+        let pkg_id = pkg_ids[a.pkg.as_str()];
+        let incoming: SmallVec<[DetailObs; 4]> = a
+            .seconds
+            .iter()
+            .map(|s| DetailObs {
+                ts: s.ts,
+                ok: i64::from(s.ok),
+                fail: i64::from(s.fail),
+            })
+            .collect();
+        let existing = stmts
+            .lookup
+            .query_row(params![k.hour, k.uid, path_id, k.mode], |r| {
+                Ok(ExistingAccess {
+                    ok: r.get(0)?,
+                    fail: r.get(1)?,
+                    first_ts: r.get(2)?,
+                    implicit: r.get::<_, i64>(3)? != 0,
+                    cat: r.get(4)?,
+                })
+            })
+            .optional()?;
+        match existing {
+            None => insert_new_access(
+                k,
+                a,
+                path_id,
+                pkg_id,
+                &incoming,
+                &mut stmts.insert_access,
+                &mut stmts.insert_detail,
+                bucket_deltas,
+            )?,
+            Some(old) => merge_existing_access(
+                k,
+                a,
+                path_id,
+                old,
+                &incoming,
+                &mut stmts.update_access,
+                &mut stmts.lookup_detail,
+                &mut stmts.insert_detail,
+                &mut stmts.update_detail,
+                bucket_deltas,
+            )?,
+        }
+    }
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn insert_new_access(
+    k: &Key,
+    a: &Agg,
+    path_id: i64,
+    pkg_id: i64,
+    incoming: &[DetailObs],
+    insert_access: &mut Statement<'_>,
+    insert_detail: &mut Statement<'_>,
+    bucket_deltas: &mut HashMap<(u32, u8, i64), BucketDelta>,
+) -> anyhow::Result<()> {
+    let is_singleton = incoming.len() == 1;
+    insert_access.execute(params![
+        k.hour,
+        k.uid,
+        pkg_id,
+        i64::from(a.cat.code()),
+        path_id,
+        k.mode,
+        a.ok,
+        a.fail,
+        incoming[0].ts,
+        incoming[incoming.len() - 1].ts,
+        a.items,
+        i64::from(is_singleton),
+    ])?;
+    let detail_delta = if is_singleton {
+        0
+    } else {
+        let blob = detail::encode(k.hour, incoming)?;
+        let charge = blob.len() as i64 + DETAIL_ROW_OVERHEAD;
+        insert_detail.execute(params![k.hour, k.uid, path_id, k.mode, blob])?;
+        charge
+    };
+    let tier = tier_of(a.cat, k.mode);
+    let entry = bucket_deltas.entry((k.uid, tier, k.hour)).or_default();
+    entry.rows += 1;
+    entry.detail_bytes += detail_delta;
+    entry.charge_bytes += ACCESS_ROW_CHARGE + detail_delta;
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn merge_existing_access(
+    k: &Key,
+    a: &Agg,
+    path_id: i64,
+    old: ExistingAccess,
+    incoming: &[DetailObs],
+    update_access: &mut Statement<'_>,
+    lookup_detail: &mut Statement<'_>,
+    insert_detail: &mut Statement<'_>,
+    update_detail: &mut Statement<'_>,
+    bucket_deltas: &mut HashMap<(u32, u8, i64), BucketDelta>,
+) -> anyhow::Result<()> {
+    let keep_implicit = old.implicit && incoming.len() == 1 && incoming[0].ts == old.first_ts;
+    update_access.execute(params![
+        k.hour,
+        k.uid,
+        path_id,
+        k.mode,
+        a.ok,
+        a.fail,
+        incoming[0].ts,
+        incoming[incoming.len() - 1].ts,
+        a.items,
+        i64::from(keep_implicit),
+    ])?;
+    let detail_delta = if keep_implicit {
+        0
+    } else if old.implicit {
+        let promoted = [DetailObs {
+            ts: old.first_ts,
+            ok: old.ok,
+            fail: old.fail,
+        }];
+        let blob = detail::merge(k.hour, &promoted, incoming)?;
+        let charge = blob.len() as i64 + DETAIL_ROW_OVERHEAD;
+        insert_detail.execute(params![k.hour, k.uid, path_id, k.mode, blob])?;
+        charge
+    } else if let Some(existing_blob) = lookup_detail
+        .query_row(params![k.hour, k.uid, path_id, k.mode], |r| {
+            r.get::<_, Vec<u8>>(0)
+        })
+        .optional()?
+    {
+        let old_charge = existing_blob.len() as i64 + DETAIL_ROW_OVERHEAD;
+        let existing = detail::decode(k.hour, &existing_blob)?;
+        let new_blob = detail::merge(k.hour, &existing, incoming)?;
+        let new_charge = new_blob.len() as i64 + DETAIL_ROW_OVERHEAD;
+        update_detail.execute(params![k.hour, k.uid, path_id, k.mode, new_blob])?;
+        new_charge - old_charge
+    } else {
+        // Detail was previously evicted; record only the newly arrived seconds.
+        let blob = detail::encode(k.hour, incoming)?;
+        let charge = blob.len() as i64 + DETAIL_ROW_OVERHEAD;
+        insert_detail.execute(params![k.hour, k.uid, path_id, k.mode, blob])?;
+        charge
+    };
+    if detail_delta != 0 {
+        let tier = tier_of_code(old.cat, k.mode);
+        let entry = bucket_deltas.entry((k.uid, tier, k.hour)).or_default();
+        entry.detail_bytes += detail_delta;
+        entry.charge_bytes += detail_delta;
     }
     Ok(())
 }
@@ -165,19 +377,6 @@ fn summary_delta(
             .iter()
             .map(|(k, a)| (k.hour, k.uid, ids[k.path], k.mode, a.ok, a.fail)),
     )
-}
-
-fn insert_events(
-    insert_event: &mut Statement<'_>,
-    pending: &[(&Key, &Agg)],
-    path_ids: &[i64],
-) -> rusqlite::Result<()> {
-    for (k, a) in pending {
-        for s in &a.seconds {
-            insert_event.execute(params![k.uid, path_ids[k.path], k.mode, s.ts, s.ok, s.fail])?;
-        }
-    }
-    Ok(())
 }
 #[cfg(test)]
 mod tests {
@@ -211,7 +410,7 @@ mod tests {
     fn count(writer: &Writer) -> i64 {
         writer
             .conn
-            .query_row("SELECT coalesce(sum(fail),0) FROM event", [], |row| {
+            .query_row("SELECT coalesce(sum(fail),0) FROM access", [], |row| {
                 row.get(0)
             })
             .unwrap()
@@ -284,7 +483,7 @@ mod tests {
         writer
             .conn
             .execute_batch(
-                "CREATE TRIGGER reject BEFORE INSERT ON event
+                "CREATE TRIGGER reject BEFORE INSERT ON usage_bucket
             BEGIN SELECT RAISE(ABORT, 'refused'); END;",
             )
             .unwrap();
@@ -403,6 +602,38 @@ mod tests {
         assert_eq!(rows, (1200, 36_000));
     }
 
+    fn decode_all_observations(writer: &Writer) -> Vec<(i64, u32, u32)> {
+        let mut events = Vec::new();
+        let mut stmt = writer
+            .conn
+            .prepare(
+                "SELECT a.hour, a.first_ts, a.ok, a.fail, a.implicit, d.data
+                 FROM access a
+                 LEFT JOIN detail d
+                   ON d.hour = a.hour AND d.uid = a.uid
+                  AND d.path_id = a.path_id AND d.mode = a.mode
+                 ORDER BY a.hour",
+            )
+            .unwrap();
+        let mut rows = stmt.query([]).unwrap();
+        while let Some(r) = rows.next().unwrap() {
+            let hour: i64 = r.get(0).unwrap();
+            if r.get::<_, i64>(4).unwrap() != 0 {
+                events.push((
+                    r.get::<_, i64>(1).unwrap(),
+                    r.get::<_, u32>(2).unwrap(),
+                    r.get::<_, u32>(3).unwrap(),
+                ));
+            } else {
+                let blob: Vec<u8> = r.get(5).unwrap();
+                for obs in detail::decode(hour, &blob).unwrap() {
+                    events.push((obs.ts, obs.ok as u32, obs.fail as u32));
+                }
+            }
+        }
+        events
+    }
+
     #[test]
     fn unordered_seconds_survive_a_rollback_and_merge_across_flushes() {
         let mut writer = Writer::open(Path::new(":memory:")).unwrap();
@@ -431,8 +662,8 @@ mod tests {
         writer
             .conn
             .execute_batch(
-                "CREATE TRIGGER reject BEFORE INSERT ON event
-            WHEN NEW.ts = 3598 BEGIN SELECT RAISE(ABORT, 'refused'); END;",
+                "CREATE TRIGGER reject BEFORE INSERT ON detail
+            BEGIN SELECT RAISE(ABORT, 'refused'); END;",
             )
             .unwrap();
         let buffered = writer.buffered_bytes.get();
@@ -444,22 +675,8 @@ mod tests {
         record(&mut writer, 3599, true, 5);
         record(&mut writer, 3598, false, 1);
         writer.flush(&Counters::default(), 3602).unwrap();
-        let events = writer
-            .conn
-            .prepare("SELECT ts,ok,fail FROM event ORDER BY ts")
-            .unwrap()
-            .query_map([], |r| {
-                Ok((
-                    r.get::<_, i64>(0)?,
-                    r.get::<_, u32>(1)?,
-                    r.get::<_, u32>(2)?,
-                ))
-            })
-            .unwrap()
-            .collect::<rusqlite::Result<Vec<_>>>()
-            .unwrap();
         assert_eq!(
-            events,
+            decode_all_observations(&writer),
             [
                 (3596, 1, 0),
                 (3597, 0, 1),
@@ -538,12 +755,12 @@ mod tests {
         writer
             .conn
             .execute_batch(
-                "CREATE TEMP TABLE writes(kind TEXT, id INTEGER, ts INTEGER);
+                "CREATE TEMP TABLE writes(kind TEXT, id INTEGER);
              CREATE TEMP TRIGGER hourly AFTER INSERT ON access BEGIN
-                 INSERT INTO writes VALUES('hour', NEW.path_id, NEW.first_ts);
+                 INSERT INTO writes VALUES('hour', NEW.path_id);
              END;
-             CREATE TEMP TRIGGER seconds AFTER INSERT ON event BEGIN
-                 INSERT INTO writes VALUES('second', NEW.path_id, NEW.ts);
+             CREATE TEMP TRIGGER details AFTER INSERT ON detail BEGIN
+                 INSERT INTO writes VALUES('detail', NEW.path_id);
              END;",
             )
             .unwrap();
@@ -568,19 +785,201 @@ mod tests {
             }
         }
         writer.flush(&Counters::default(), 3).unwrap();
-        for (kind, n) in [("hour", 1), ("second", 2)] {
+        for kind in ["hour", "detail"] {
             let writes = writer
                 .conn
-                .prepare("SELECT id,ts FROM writes WHERE kind=?1 ORDER BY rowid")
+                .prepare("SELECT id FROM writes WHERE kind=?1 ORDER BY rowid")
                 .unwrap()
-                .query_map([kind], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?)))
+                .query_map([kind], |r| r.get::<_, i64>(0))
                 .unwrap()
                 .collect::<rusqlite::Result<Vec<_>>>()
                 .unwrap();
-            let expected = (1..=64)
-                .flat_map(|id| (1..=n).map(move |ts| (id, ts)))
-                .collect::<Vec<_>>();
+            let expected = (1..=64).collect::<Vec<_>>();
             assert_eq!(writes, expected);
         }
+    }
+
+    #[test]
+    fn singleton_stays_implicit_on_same_second_and_promotes_on_new_second() {
+        let mut w = Writer::open(Path::new(":memory:")).unwrap();
+        let path = "/storage/emulated/0/DCIM/promo.jpg";
+        let record_one = |w: &mut Writer, ts: i64, ok: bool| {
+            w.record(
+                10100,
+                "com.a",
+                Category::Storage,
+                path.into(),
+                MODE_PROBE,
+                ok,
+                ts,
+                0,
+            );
+        };
+
+        // 1. Single observation -> implicit=1, zero detail rows, zero detail_bytes.
+        record_one(&mut w, 3610, true);
+        w.flush(&Counters::default(), 3610).unwrap();
+        let state = |w: &Writer| -> (i64, i64, i64, i64, i64) {
+            let (ok, fail, implicit): (i64, i64, i64) = w
+                .conn
+                .query_row("SELECT ok, fail, implicit FROM access", [], |r| {
+                    Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+                })
+                .unwrap();
+            let details: i64 = w
+                .conn
+                .query_row("SELECT count(*) FROM detail", [], |r| r.get(0))
+                .unwrap();
+            let detail_bytes: i64 = w
+                .conn
+                .query_row(
+                    "SELECT coalesce(sum(detail_bytes), 0) FROM usage_bucket",
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            (ok, fail, implicit, details, detail_bytes)
+        };
+        assert_eq!(state(&w), (1, 0, 1, 0, 0));
+
+        // 2. Second flush at the exact same second -> stays implicit=1, counts summed.
+        record_one(&mut w, 3610, false);
+        w.flush(&Counters::default(), 3610).unwrap();
+        assert_eq!(state(&w), (1, 1, 1, 0, 0));
+
+        // 3. New timestamp in same hour -> promotes to packed detail, implicit=0.
+        record_one(&mut w, 3625, true);
+        w.flush(&Counters::default(), 3625).unwrap();
+        let (ok, fail, implicit, details, detail_bytes) = state(&w);
+        assert_eq!((ok, fail, implicit, details), (2, 1, 0, 1));
+        let blob: Vec<u8> = w
+            .conn
+            .query_row("SELECT data FROM detail", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(detail_bytes, blob.len() as i64 + DETAIL_ROW_OVERHEAD);
+        assert_eq!(
+            detail::decode(1, &blob).unwrap(),
+            [
+                DetailObs {
+                    ts: 3610,
+                    ok: 1,
+                    fail: 1
+                },
+                DetailObs {
+                    ts: 3625,
+                    ok: 1,
+                    fail: 0
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn appending_after_detail_eviction_keeps_implicit_zero_and_records_new_seconds() {
+        let mut w = Writer::open(Path::new(":memory:")).unwrap();
+        let path = "/storage/emulated/0/DCIM/evicted_append.jpg";
+        for ts in [3610, 3620] {
+            w.record(
+                10100,
+                "com.a",
+                Category::Storage,
+                path.into(),
+                MODE_PROBE,
+                true,
+                ts,
+                0,
+            );
+        }
+        w.flush(&Counters::default(), 3620).unwrap();
+        // Evict detail (now > 2 hours later) so access stays with implicit=0 and no detail.
+        assert_eq!(
+            budget::evict_one_batch(&w.conn, 3 * 3600).unwrap(),
+            (1, false)
+        );
+
+        // Late observation in the same hour records only the new timestamp without fabricating old ones.
+        w.record(
+            10100,
+            "com.a",
+            Category::Storage,
+            path.into(),
+            MODE_PROBE,
+            false,
+            3650,
+            0,
+        );
+        w.flush(&Counters::default(), 3650).unwrap();
+
+        let (ok, fail, implicit): (i64, i64, i64) = w
+            .conn
+            .query_row("SELECT ok, fail, implicit FROM access", [], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+            })
+            .unwrap();
+        assert_eq!((ok, fail, implicit), (2, 1, 0));
+        let blob: Vec<u8> = w
+            .conn
+            .query_row("SELECT data FROM detail", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(
+            detail::decode(1, &blob).unwrap(),
+            [DetailObs {
+                ts: 3650,
+                ok: 0,
+                fail: 1
+            }]
+        );
+        let bucket_detail: i64 = w
+            .conn
+            .query_row("SELECT sum(detail_bytes) FROM usage_bucket", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(bucket_detail, blob.len() as i64 + DETAIL_ROW_OVERHEAD);
+    }
+
+    #[test]
+    fn negative_timestamps_use_euclidean_hours_and_promote_cleanly() {
+        let mut w = Writer::open(Path::new(":memory:")).unwrap();
+        w.record(
+            10100,
+            "com.a",
+            Category::Storage,
+            "/neg".into(),
+            MODE_PROBE,
+            true,
+            -10,
+            0,
+        );
+        w.flush(&Counters::default(), 0).unwrap();
+        w.record(
+            10100,
+            "com.a",
+            Category::Storage,
+            "/neg".into(),
+            MODE_PROBE,
+            false,
+            -5,
+            0,
+        );
+        // i64::MIN would overflow Euclidean hour * 3600; it must be dropped safely.
+        w.record(
+            10100,
+            "com.a",
+            Category::Storage,
+            "/min".into(),
+            MODE_PROBE,
+            true,
+            i64::MIN,
+            0,
+        );
+        w.flush(&Counters::default(), 0).unwrap();
+        assert_eq!(w.dropped.buffer, 1);
+        let hour: i64 = w
+            .conn
+            .query_row("SELECT hour FROM access", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(hour, -1);
+        assert_eq!(decode_all_observations(&w), [(-10, 1, 0), (-5, 0, 1)]);
     }
 }

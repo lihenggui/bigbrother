@@ -60,7 +60,7 @@ pub(super) fn key_query(conn: &Connection, uids: &[u32]) -> anyhow::Result<(Stri
                         SELECT 1 FROM access a
                          WHERE (a.hour, a.uid, a.path_id, a.mode) =
                                (access.hour, access.uid, access.path_id, access.mode)
-                           AND instr(?3, ',' || a.cat || ',') > 0))
+                           AND ((1 << a.cat) & ?3) != 0))
                      THEN 1 ELSE 0 END
            FROM access INDEXED BY access_last
           WHERE last_ts >= ?1
@@ -89,14 +89,15 @@ fn totals() -> String {
     SELECT json_extract(value, '$[0]') AS uid, json_extract(value, '$[1]') AS path_id,
            json_extract(value, '$[2]') AS mode FROM json_each(?1)
 )
-SELECT access.uid, max(access.pkg), access.cat,
+SELECT access.uid, max(pkg.name), access.cat,
        (SELECT path FROM path WHERE id = access.path_id) AS name, access.mode,
        sum(access.ok), sum(access.fail), min(access.first_ts), max(access.last_ts),
        max(access.items), {}
   FROM json_each(?4) AS hours CROSS JOIN page CROSS JOIN access
     ON (access.hour, access.uid, access.path_id, access.mode) =
        (hours.value, page.uid, page.path_id, page.mode)
- WHERE access.last_ts >= ?2 AND (?3 IS NULL OR instr(?3, ',' || access.cat || ',') > 0)
+  CROSS JOIN package pkg ON pkg.id = access.pkg_id
+ WHERE access.last_ts >= ?2 AND (?3 IS NULL OR ((1 << access.cat) & ?3) != 0)
  GROUP BY access.uid, access.path_id, access.mode
  ORDER BY max(access.last_ts) DESC, name, access.uid, access.mode
  LIMIT ?5 OFFSET ?6",
@@ -220,7 +221,7 @@ fn rank_query(conn: &Connection, uids: &[u32]) -> anyhow::Result<(String, Vec<Va
            FROM access a INDEXED BY access_last CROSS JOIN path p ON p.id = a.path_id
           WHERE a.last_ts >= ?1
             AND (?2 IS NULL OR substr(p.path, 1, length(?2)) = ?2)
-            AND (?3 IS NULL OR instr(?3, ',' || a.cat || ',') > 0)
+            AND (?3 IS NULL OR ((1 << a.cat) & ?3) != 0)
             AND instr(lower(p.path), lower(?4)) > 0 {filter}
           GROUP BY a.uid, a.path_id, a.mode
           ORDER BY max(a.last_ts) DESC, p.path, a.uid, a.mode
@@ -275,7 +276,7 @@ mod tests {
     use rusqlite::{StatementStatus, limits::Limit};
 
     const VISIBLE: &[u32] = &[10100, 10200, 10300, 10400, 10500, 10600, 10700, 10800];
-    const CATS: &str = ",storage,provider,";
+    const CATS: i64 = (1i64 << Category::Storage.code()) | (1i64 << Category::Provider.code());
 
     fn explain(conn: &Connection, sql: &str, args: impl rusqlite::Params) -> String {
         conn.prepare(&format!("EXPLAIN QUERY PLAN {sql}"))
@@ -309,7 +310,7 @@ mod tests {
         let args = [
             Value::from(0),
             Value::Null,
-            Value::from(CATS.to_owned()),
+            Value::from(CATS),
             Value::from("dcim".to_owned()),
         ];
         for variables in [100, 7] {
@@ -368,12 +369,13 @@ mod tests {
         let w = Writer::open(&db).unwrap();
         let seed = Connection::open(&db).unwrap();
         seed.execute_batch(
-            "INSERT INTO path VALUES (1, '/storage/emulated/0/data/old');
-             INSERT INTO access VALUES (1,10100,'a','storage',1,1,3,0,3600,3600,0);
+            "INSERT INTO package VALUES (1, 'a');
+             INSERT INTO path VALUES (1, '/storage/emulated/0/data/old');
+             INSERT INTO access VALUES (1,10100,1,0,1,1,3,0,3600,3600,0,1);
              WITH RECURSIVE ids(i) AS (VALUES(2) UNION ALL SELECT i+1 FROM ids WHERE i<11)
              INSERT INTO path SELECT i, '/proc/data/' || i FROM ids;
              WITH RECURSIVE hours(h) AS (VALUES(2) UNION ALL SELECT h+1 FROM hours WHERE h<720)
-             INSERT INTO access SELECT h,10100,'a','device',id,1,1,0,h*3600,h*3600,0
+             INSERT INTO access SELECT h,10100,1,1,id,1,1,0,h*3600,h*3600,0,1
                  FROM hours CROSS JOIN path WHERE id>1;",
         )
         .unwrap();
@@ -422,17 +424,18 @@ mod tests {
         let db = dir.join("bb.db");
         let w = Writer::open(&db).unwrap();
         let seed = Connection::open(&db).unwrap();
-        seed.execute(
-            "INSERT INTO path VALUES(1,'/storage/emulated/0/DCIM/photo')",
-            [],
+        seed.execute_batch(
+            "INSERT INTO package VALUES (1, 'a');
+             INSERT INTO path VALUES (1, '/storage/emulated/0/DCIM/photo');",
         )
         .unwrap();
         let n = MAX_HOURS as i64 + 1;
         seed.execute(
             "WITH RECURSIVE hours(h) AS (VALUES(1) UNION ALL SELECT h+1 FROM hours WHERE h<?1)
-             INSERT INTO access SELECT h*1000,10100,'a','storage',1,1,1,0,h*3600000,h*3600000,0 FROM hours",
-            [n]
-        ).unwrap();
+             INSERT INTO access SELECT h*1000,10100,1,0,1,1,1,0,h*3600000,h*3600000,0,1 FROM hours",
+            [n],
+        )
+        .unwrap();
         let r = Reader::open(&db).unwrap();
         let filters: [&dyn ToSql; 4] = [&0, &Value::Null, &CATS, &"dcim"];
         assert!(
@@ -466,18 +469,19 @@ mod tests {
         // Path order opposes ID order. More recent and older hours must
         // participate in ranking and totals, respectively.
         seed.execute_batch(
-            "WITH RECURSIVE ids(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM ids WHERE i<6000)
+            "INSERT INTO package VALUES (1, 'a'), (2, 'b'), (3, 'z');
+             WITH RECURSIVE ids(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM ids WHERE i<6000)
              INSERT INTO path SELECT i, printf('/photos/IMG_%05d',6001-i) FROM ids;
-             INSERT INTO access SELECT 3,10100,'a','storage',id,8,1,2,10800,10800,0 FROM path;
-             INSERT INTO access SELECT 1,10100,'z','storage',id,8,5,4,3600,3600,7 FROM path;
-             INSERT INTO access SELECT 2,10100,'a','device',id,8,99,99,7200,7200,0 FROM path;
+             INSERT INTO access SELECT 3,10100,1,0,id,8,1,2,10800,10800,0,1 FROM path;
+             INSERT INTO access SELECT 1,10100,3,0,id,8,5,4,3600,3600,7,1 FROM path;
+             INSERT INTO access SELECT 2,10100,1,1,id,8,99,99,7200,7200,0,1 FROM path;
              INSERT INTO access VALUES
-             (4,10100,'a','storage',1,8,2,0,14400,14400,0),
-             (3,10200,'b','storage',6000,8,0,2,10800,10800,0),
-             (3,10100,'a','storage',6000,1,2,0,10800,10800,0),
-             (5,99999,'b','storage',6000,1,1,0,18000,18000,0);
+             (4,10100,1,0,1,8,2,0,14400,14400,0,1),
+             (3,10200,2,0,6000,8,0,2,10800,10800,0,1),
+             (3,10100,1,0,6000,1,2,0,10800,10800,0,1),
+             (5,99999,2,0,6000,1,1,0,18000,18000,0,1);
              INSERT INTO path VALUES (6001,'/other/img');
-             INSERT INTO access VALUES (5,10100,'a','storage',6001,1,1,0,18000,18000,0);",
+             INSERT INTO access VALUES (5,10100,1,0,6001,1,1,0,18000,18000,0,1);",
         )
         .unwrap();
         let reader = Reader::open(&db).unwrap();
@@ -527,6 +531,8 @@ mod tests {
         let db = dir.join("bb.db");
         let w = Writer::open(&db).unwrap();
         let seed = Connection::open(&db).unwrap();
+        seed.execute("INSERT INTO package VALUES (1, 'a')", [])
+            .unwrap();
         seed.execute(
             "WITH RECURSIVE ids(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM ids WHERE i<?1)
              INSERT INTO path SELECT i, '/data/' || i FROM ids",
@@ -535,9 +541,9 @@ mod tests {
         .unwrap();
         // The first and last rows match. The rest exhaust MAX_RECENT.
         seed.execute(
-            "INSERT INTO access SELECT 1,10100,'a',
-             CASE WHEN id IN (1,?1) THEN 'storage' ELSE 'device' END,
-             id,8,1,0,3600,3600,0 FROM path",
+            "INSERT INTO access SELECT 1,10100,1,
+             CASE WHEN id IN (1,?1) THEN 0 ELSE 1 END,
+             id,8,1,0,3600,3600,0,1 FROM path",
             [MAX_TIE_ROWS],
         )
         .unwrap();
@@ -548,7 +554,7 @@ mod tests {
             .unwrap();
         assert_eq!(result[0].path, "/data/1");
         seed.execute(
-            "INSERT INTO access VALUES(1,10200,'a','storage',1,8,1,0,3600,3600,0)",
+            "INSERT INTO access VALUES(1,10200,1,0,1,8,1,0,3600,3600,0,1)",
             [],
         )
         .unwrap();

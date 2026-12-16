@@ -16,14 +16,14 @@
 
 use std::collections::BTreeMap;
 
-use rusqlite::{Connection, Statement, params};
+use rusqlite::{Connection, OptionalExtension as _, Statement, params};
 
 use super::{
     ActivityBucket,
     evidence::{KeyEvidence, KeyStats, SecondObs, evaluate_key},
     hour_bounds, hour_start,
 };
-use crate::{clock::HOUR, record::Mode};
+use crate::{clock::HOUR, record::Mode, store::detail};
 
 /// Full-hour activity totals query using `access_uid_last` without `GROUP BY`
 /// temporary sorting.
@@ -36,31 +36,54 @@ WHERE uid = ?1
 ORDER BY last_ts DESC
 ";
 
-pub(super) const SINGLE_KEY_EVENTS_SQL: &str = "
-SELECT ts, ok, fail FROM event
-WHERE uid = ?1 AND path_id = ?2 AND mode = ?3 AND ts >= ?4 AND ts < ?5
-ORDER BY ts
+pub(super) const SINGLE_KEY_DETAIL_SQL: &str = "
+SELECT data FROM detail
+WHERE hour = ?1 AND uid = ?2 AND path_id = ?3 AND mode = ?4
 ";
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn read_single_key_events(
-    event_stmt: &mut Statement<'_>,
+    detail_stmt: &mut Statement<'_>,
+    hour: i64,
     uid: u32,
     path_id: i64,
     mode: Mode,
+    implicit: bool,
+    ok: i64,
+    fail: i64,
+    first_ts: i64,
     lo: i64,
     hi: i64,
-) -> rusqlite::Result<Vec<SecondObs>> {
+) -> anyhow::Result<Vec<SecondObs>> {
     if lo >= hi {
         return Ok(Vec::new());
     }
-    let rows = event_stmt.query_map(params![uid, path_id, mode, lo, hi], |r| {
-        Ok(SecondObs {
-            ts: r.get(0)?,
-            ok: r.get(1)?,
-            fail: r.get(2)?,
+    if implicit {
+        return Ok(if first_ts >= lo && first_ts < hi {
+            vec![SecondObs {
+                ts: first_ts,
+                ok,
+                fail,
+            }]
+        } else {
+            Vec::new()
+        });
+    }
+    let Some(blob): Option<Vec<u8>> = detail_stmt
+        .query_row(params![hour, uid, path_id, mode], |r| r.get(0))
+        .optional()?
+    else {
+        return Ok(Vec::new());
+    };
+    let obs = detail::decode_range(hour, &blob, lo, hi.saturating_sub(1))?;
+    Ok(obs
+        .into_iter()
+        .map(|o| SecondObs {
+            ts: o.ts,
+            ok: o.ok,
+            fail: o.fail,
         })
-    })?;
-    rows.collect()
+        .collect())
 }
 
 /// Compute sparse hourly `(ok, fail)` activity counts across the frozen
@@ -131,11 +154,11 @@ fn sum_clipped_hour(
     buckets: &mut BTreeMap<i64, (i64, i64)>,
 ) -> anyhow::Result<()> {
     let mut access_stmt = conn.prepare_cached(
-        "SELECT path_id, mode, ok, fail, first_ts, last_ts, items
+        "SELECT path_id, mode, ok, fail, first_ts, last_ts, items, implicit
          FROM access
          WHERE hour = ?1 AND uid = ?2 AND +last_ts >= ?3 AND first_ts < ?4",
     )?;
-    let mut event_stmt = conn.prepare_cached(SINGLE_KEY_EVENTS_SQL)?;
+    let mut detail_stmt = conn.prepare_cached(SINGLE_KEY_DETAIL_SQL)?;
     let mut rows = access_stmt.query(params![hour, uid, since, until])?;
     let mut sum_ok = 0i64;
     let mut sum_fail = 0i64;
@@ -147,6 +170,7 @@ fn sum_clipped_hour(
         let first_ts: i64 = row.get(4)?;
         let last_ts: i64 = row.get(5)?;
         let items: i64 = row.get(6)?;
+        let implicit = row.get::<_, i64>(7)? != 0;
         if first_ts >= since && last_ts < until {
             sum_ok = sum_ok.saturating_add(ok);
             sum_fail = sum_fail.saturating_add(fail);
@@ -154,7 +178,19 @@ fn sum_clipped_hour(
         }
         let lo = first_ts.max(since);
         let hi = last_ts.saturating_add(1).min(until);
-        let events = read_single_key_events(&mut event_stmt, uid, path_id, mode, lo, hi)?;
+        let events = read_single_key_events(
+            &mut detail_stmt,
+            hour,
+            uid,
+            path_id,
+            mode,
+            implicit,
+            ok,
+            fail,
+            first_ts,
+            lo,
+            hi,
+        )?;
         let stats = KeyStats {
             first_ts,
             last_ts,
