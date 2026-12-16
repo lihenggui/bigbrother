@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -36,9 +37,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import li.mercury.bigbrother.core.model.AccessPeriod
 import li.mercury.bigbrother.core.model.Action
+import li.mercury.bigbrother.core.ui.collectionLabel
 import li.mercury.bigbrother.core.ui.failureReason
 import li.mercury.bigbrother.core.ui.ltrContent
+
+/** True only for real filesystem files (not listed folders or content:// media collections). */
+internal fun isViewableFilePath(path: String, periods: List<AccessPeriod>): Boolean = path.startsWith('/') && periods.none { it.action == Action.LIST }
 
 /** When one file was accessed: runs of accesses, most recent first. Shown once the history has loaded. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -51,9 +57,10 @@ internal fun FileDetailsSheet(details: FileDetails, onOpen: () -> Unit, onDismis
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            val collectionName = collectionLabel(details.path)?.let { stringResource(R.string.media_collection, stringResource(it)) }
             Text(
-                text = details.path.substringAfterLast('/'),
-                style = MaterialTheme.typography.titleLarge.ltrContent(),
+                text = collectionName ?: details.path.substringAfterLast('/'),
+                style = if (collectionName != null) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleLarge.ltrContent(),
             )
             SelectionContainer {
                 Text(
@@ -68,13 +75,22 @@ internal fun FileDetailsSheet(details: FileDetails, onOpen: () -> Unit, onDismis
                 Text(text = failureReason(details.failure), color = MaterialTheme.colorScheme.error)
             } else {
                 val runs = remember(periods) { accessRuns(periods, fromPermissions = false) }
+                val listState = rememberLazyListState(
+                    initialFirstVisibleItemIndex = details.highlightedRunIndex?.coerceIn(0, runs.lastIndex.coerceAtLeast(0)) ?: 0,
+                )
                 LazyColumn(
                     // Leaves room for the button below on a long history.
                     modifier = Modifier.weight(1f, fill = false),
+                    state = listState,
                     verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
                 ) {
                     itemsIndexed(runs, key = { _, run -> "run:${run.start}" }) { index, run ->
-                        AccessRunItem(run, ListItemDefaults.segmentedShapes(index, runs.size))
+                        AccessRunItem(
+                            run = run,
+                            shapes = ListItemDefaults.segmentedShapes(index, runs.size),
+                            highlighted = index == details.highlightedRunIndex,
+                            highlightedTime = details.highlightedTimestamp.takeIf { index == details.highlightedRunIndex },
+                        )
                     }
                     if (details.partial) {
                         item(key = "partial") {
@@ -88,8 +104,8 @@ internal fun FileDetailsSheet(details: FileDetails, onOpen: () -> Unit, onDismis
                     }
                 }
             }
-            // A folder that was only listed has nothing to show in a viewer.
-            val viewable = periods.none { it.action == Action.LIST }
+            // Only real filesystem files (not listed folders or content:// media collections) can open in a viewer.
+            val viewable = isViewableFilePath(details.path, periods)
             if (viewable) {
                 FilledTonalButton(onClick = onOpen, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.open_file))

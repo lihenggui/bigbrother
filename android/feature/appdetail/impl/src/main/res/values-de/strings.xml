@@ -208,4 +208,44 @@
     <string name="duration_days_hours">%1$d d %2$d h</string>
     <string name="expanded">Ausgeklappt</string>
     <string name="collapsed">Eingeklappt</string>
+    <string name="app_detail_mode_timeline">Zeitleiste</string>
+    <string name="app_detail_mode_categories">Nach Kategorie</string>
+
+    <string name="timeline_today">Heute</string>
+    <string name="timeline_yesterday">Gestern</string>
+    <string name="timeline_hourly_summary">Stündliche Zusammenfassung</string>
+    <string name="timeline_focused_empty">Keine Einträge in diesem Zeitraum</string>
+    <string name="timeline_chart_hourly">Stündliche Aktivität</string>
+    <string name="timeline_chart_daily">Tägliche Aktivität</string>
+    <string name="timeline_chart_activity">Aktivität im Zeitverlauf</string>
+    <string name="timeline_chart_allowed">Zugelassen</string>
+    <string name="timeline_chart_denied">Verweigert</string>
+    <string name="timeline_chart_only">Nur %s</string>
+    <string name="timeline_chart_view_all">Alle anzeigen</string>
+    <string name="timeline_chart_now">Jetzt</string>
+    <string name="timeline_chart_choose_period">Zeitraum wählen</string>
+    <string name="timeline_chart_all_periods">Alle Zeiträume</string>
+    <string name="timeline_chart_period_counts">%1$s zugelassen, %2$s verweigert</string>
+    <string name="timeline_partly_denied">%1$s (%2$s verweigert)</string>
+    <string name="timeline_action_times">%1$s %2$s×</string>
+    <plurals name="timeline_hour_count">
+        <item quantity="one">%d Ereignis</item>
+        <item quantity="other">%d Ereignisse</item>
+    </plurals>
+    <plurals name="timeline_paths_looked">
+        <item quantity="one">%d Pfad gesucht</item>
+        <item quantity="other">%d Pfade gesucht</item>
+    </plurals>
+    <plurals name="timeline_queried_times">
+        <item quantity="one">%d-mal abgefragt</item>
+        <item quantity="other">%d-mal abgefragt</item>
+    </plurals>
+    <plurals name="timeline_returned_entries">
+        <item quantity="one">bis zu %d Eintrag</item>
+        <item quantity="other">bis zu %d Einträge</item>
+    </plurals>
+    <plurals name="timeline_media_opened">
+        <item quantity="one">%d Datei geöffnet</item>
+        <item quantity="other">%d Dateien geöffnet</item>
+    </plurals>
 </resources>

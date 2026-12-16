@@ -27,6 +27,7 @@ import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.ZoneOffset
 import java.util.Date
 import java.util.Locale
 import android.text.format.DateFormat as AndroidDateFormat
@@ -139,5 +140,60 @@ fun dateWithWeekday(epochSeconds: Long): String = DateUtils.formatDateTime(
     epochSeconds * 1000,
     DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_ALL,
 )
+
+/** A date with its weekday, formatted in explicit [zone] so it always matches [zone]-based grouping. */
+fun formatDateWithWeekday(context: Context, time: Instant, zone: ZoneId): String = formatDateSkeleton(
+    context,
+    time,
+    zone,
+    skeleton = "EEEMMMd",
+)
+
+/** A short date formatted in explicit [zone]: numeric (`11/9`) when [numeric] is true, abbreviated month (`Nov 9`) otherwise. */
+fun formatShortDate(context: Context, time: Instant, zone: ZoneId, numeric: Boolean = false): String = formatDateSkeleton(
+    context,
+    time,
+    zone,
+    skeleton = if (numeric) "Md" else "MMMd",
+)
+
+/** Date and clock time formatted in explicit [zone], including the year when it differs from [referenceYear]. */
+fun formatDateAndClockTime(
+    context: Context,
+    time: Instant,
+    zone: ZoneId,
+    referenceYear: Int,
+    includeSeconds: Boolean = false,
+): String {
+    val dateSkeleton = if (time.atZone(zone).year == referenceYear) "MMMd" else "yMMMd"
+    return formatDateAndClock(
+        time,
+        context.resources.configuration.locales[0],
+        zone,
+        AndroidDateFormat.is24HourFormat(context),
+        includeSeconds,
+        dateSkeleton = dateSkeleton,
+    )
+}
+
+/** Short UTC offset label (`UTC`, `UTC-7`, `UTC+5:30`) used to disambiguate DST fall-back times. */
+fun formatShortZoneOffset(offset: ZoneOffset): String {
+    val totalSeconds = offset.totalSeconds
+    if (totalSeconds == 0) return "UTC"
+    val sign = if (totalSeconds >= 0) "+" else "-"
+    val abs = kotlin.math.abs(totalSeconds)
+    val hours = abs / 3_600
+    val minutes = (abs % 3_600) / 60
+    return if (minutes == 0) "UTC$sign$hours" else "UTC$sign$hours:${minutes.toString().padStart(2, '0')}"
+}
+
+/** Preserves modulo-100 plural rules for values above [Int.MAX_VALUE]. */
+fun Long.pluralSelector(): Int = if (this <= Int.MAX_VALUE) coerceAtLeast(0L).toInt() else (1_000_000L + this % 1_000_000L).toInt()
+
+private fun formatDateSkeleton(context: Context, time: Instant, zone: ZoneId, skeleton: String): String {
+    val formatter = DateFormat.getInstanceForSkeleton(skeleton, context.resources.configuration.locales[0])
+    formatter.timeZone = TimeZone.getTimeZone(java.util.TimeZone.getTimeZone(zone).id)
+    return formatter.format(Date.from(time))
+}
 
 private const val ABBREVIATED_DATE = DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH

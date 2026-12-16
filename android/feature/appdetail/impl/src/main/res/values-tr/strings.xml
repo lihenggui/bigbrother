@@ -208,4 +208,44 @@
     <string name="duration_days_hours">%1$d gün %2$d sa</string>
     <string name="expanded">Genişletildi</string>
     <string name="collapsed">Daraltıldı</string>
+    <string name="app_detail_mode_timeline">Zaman çizelgesi</string>
+    <string name="app_detail_mode_categories">Kategoriye göre</string>
+
+    <string name="timeline_today">Bugün</string>
+    <string name="timeline_yesterday">Dün</string>
+    <string name="timeline_hourly_summary">Saatlik özet</string>
+    <string name="timeline_focused_empty">Bu dönemde kayıt yok</string>
+    <string name="timeline_chart_hourly">Saatlik etkinlik</string>
+    <string name="timeline_chart_daily">Günlük etkinlik</string>
+    <string name="timeline_chart_activity">Zaman içinde etkinlik</string>
+    <string name="timeline_chart_allowed">İzin verildi</string>
+    <string name="timeline_chart_denied">Reddedildi</string>
+    <string name="timeline_chart_only">Yalnızca %s</string>
+    <string name="timeline_chart_view_all">Tümünü gör</string>
+    <string name="timeline_chart_now">Şimdi</string>
+    <string name="timeline_chart_choose_period">Dönem seç</string>
+    <string name="timeline_chart_all_periods">Tüm dönemler</string>
+    <string name="timeline_chart_period_counts">%1$s izin verildi, %2$s reddedildi</string>
+    <string name="timeline_partly_denied">%1$s (%2$s reddedildi)</string>
+    <string name="timeline_action_times">%1$s %2$s×</string>
+    <plurals name="timeline_hour_count">
+        <item quantity="one">%d etkinlik</item>
+        <item quantity="other">%d etkinlik</item>
+    </plurals>
+    <plurals name="timeline_paths_looked">
+        <item quantity="one">%d yol arandı</item>
+        <item quantity="other">%d yol arandı</item>
+    </plurals>
+    <plurals name="timeline_queried_times">
+        <item quantity="one">%d kez sorgulandı</item>
+        <item quantity="other">%d kez sorgulandı</item>
+    </plurals>
+    <plurals name="timeline_returned_entries">
+        <item quantity="one">en fazla %d öğe</item>
+        <item quantity="other">en fazla %d öğe</item>
+    </plurals>
+    <plurals name="timeline_media_opened">
+        <item quantity="one">%d dosya açıldı</item>
+        <item quantity="other">%d dosya açıldı</item>
+    </plurals>
 </resources>

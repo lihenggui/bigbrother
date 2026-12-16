@@ -398,7 +398,10 @@ impl AppSummary {
     }
 }
 
+mod app_timeline;
 mod search;
+
+pub use app_timeline::{AppTimelineQuery, DEFAULT_LIMIT, MAX_LIMIT, app_timeline};
 
 /// Paths, aggregated across hours, most recent first. `uids` and `cats`
 /// (any of them), `prefix` and `contains` (a substring, ignoring ASCII

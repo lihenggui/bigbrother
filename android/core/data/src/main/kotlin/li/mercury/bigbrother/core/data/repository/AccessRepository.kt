@@ -20,12 +20,14 @@ import kotlinx.coroutines.flow.StateFlow
 import li.mercury.bigbrother.core.model.Access
 import li.mercury.bigbrother.core.model.AccessPeriod
 import li.mercury.bigbrother.core.model.AppSummary
+import li.mercury.bigbrother.core.model.AppTimelinePage
 import li.mercury.bigbrother.core.model.Category
 import li.mercury.bigbrother.core.model.PathMatch
 import li.mercury.bigbrother.core.model.RecorderStatus
 import li.mercury.bigbrother.core.model.ScreenSession
 import li.mercury.bigbrother.core.model.SensorSession
 import li.mercury.bigbrother.core.model.TimeRange
+import li.mercury.bigbrother.core.model.TimeWindow
 import li.mercury.bigbrother.core.model.TimelinePage
 
 /**
@@ -78,6 +80,21 @@ interface AccessRepository {
      * [TimelinePage.nextBefore] to read on.
      */
     suspend fun getTimeline(range: TimeRange, before: Long?, limit: Int): TimelinePage
+
+    /**
+     * One app's chronological activity, most recent first. Pass [cursor] from
+     * the previous page's [AppTimelinePage.nextCursor] to continue within the
+     * frozen range, [window] to focus an explicit half-open `[since, until)`
+     * period, or neither to start a fresh page for [range].
+     */
+    suspend fun getAppTimeline(
+        uid: Int,
+        range: TimeRange,
+        cursor: String?,
+        limit: Int,
+        includeActivity: Boolean = false,
+        window: TimeWindow? = null,
+    ): AppTimelinePage
 
     /**
      * Paths in any of [categories] that any of [uids] touched and that

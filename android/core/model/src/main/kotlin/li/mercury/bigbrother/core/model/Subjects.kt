@@ -52,11 +52,12 @@ fun clipboardUse(subject: String): ClipboardUse? = CLIPBOARD_SUBJECTS[subject]
 
 /** How often an app used the clipboard each way, as allowed and refused. */
 data class ClipboardCounts(
-    val read: Int = 0,
-    val readDenied: Int = 0,
-    val listened: Int = 0,
-    val written: Int = 0,
-    val writeDenied: Int = 0,
+    val read: Long = 0L,
+    val readDenied: Long = 0L,
+    val listened: Long = 0L,
+    val listenDenied: Long = 0L,
+    val written: Long = 0L,
+    val writeDenied: Long = 0L,
 )
 
 /** The clipboard use among [records]; null if none of them says which way. */
@@ -66,13 +67,28 @@ fun clipboardCounts(records: List<SubjectCount>): ClipboardCounts? {
         val use = clipboardUse(record.path) ?: continue
         val sum = counts ?: ClipboardCounts()
         counts = when (use) {
-            ClipboardUse.READ -> sum.copy(read = sum.read + record.allowed, readDenied = sum.readDenied + record.denied)
-            ClipboardUse.LISTEN -> sum.copy(listened = sum.listened + record.allowed)
-            ClipboardUse.WRITE -> sum.copy(written = sum.written + record.allowed, writeDenied = sum.writeDenied + record.denied)
+            ClipboardUse.READ -> sum.copy(
+                read = sum.read.saturatingAdd(record.allowed),
+                readDenied = sum.readDenied.saturatingAdd(record.denied),
+            )
+
+            ClipboardUse.LISTEN -> sum.copy(
+                listened = sum.listened.saturatingAdd(record.allowed),
+                listenDenied = sum.listenDenied.saturatingAdd(record.denied),
+            )
+
+            ClipboardUse.WRITE -> sum.copy(
+                written = sum.written.saturatingAdd(record.allowed),
+                writeDenied = sum.writeDenied.saturatingAdd(record.denied),
+            )
         }
     }
-    return counts
+    return counts?.takeIf {
+        it.read > 0L || it.readDenied > 0L || it.listened > 0L || it.written > 0L || it.writeDenied > 0L
+    }
 }
+
+private fun Long.saturatingAdd(other: Long): Long = if (other > 0L && Long.MAX_VALUE - this < other) Long.MAX_VALUE else this + other
 
 private const val SENSOR_ENABLE = "binder:android.gui.SensorEventConnection/enableDisable"
 
@@ -108,17 +124,21 @@ fun sensorUse(subject: String): SensorUse? {
 data class SensorsUsed(
     /** Each sensor once, the most often turned on first; high rate if it ever was. */
     val sensors: List<SensorUse>,
-    val times: Int,
+    val times: Long,
 )
 
 /** The sensors [records] turned on; null if none of them turned one on. */
 fun sensorsUsed(records: List<SubjectCount>): SensorsUsed? {
-    val used = records.mapNotNull { record -> sensorUse(record.path)?.let { it to record.allowed } }
+    val used = records.mapNotNull { record ->
+        if (record.allowed <= 0L) return@mapNotNull null
+        sensorUse(record.path)?.let { it to record.allowed }
+    }
     if (used.isEmpty()) return null
     val sensors = used.groupBy { it.first.type }
-        .map { (type, uses) -> Triple(type, uses.any { it.first.highRate }, uses.sumOf { it.second }) }
+        .map { (type, uses) -> Triple(type, uses.any { it.first.highRate }, uses.fold(0L) { acc, (_, n) -> acc.saturatingAdd(n) }) }
         // A sensor that could not be identified goes last.
-        .sortedWith(compareBy<Triple<String, Boolean, Int>> { it.first.isEmpty() }.thenByDescending { it.third }.thenBy { it.first })
+        .sortedWith(compareBy<Triple<String, Boolean, Long>> { it.first.isEmpty() }.thenByDescending { it.third }.thenBy { it.first })
         .map { (type, highRate, _) -> SensorUse(type, highRate) }
-    return SensorsUsed(sensors, times = used.sumOf { it.second })
+    val total = used.fold(0L) { acc, (_, n) -> acc.saturatingAdd(n) }
+    return SensorsUsed(sensors, times = total)
 }

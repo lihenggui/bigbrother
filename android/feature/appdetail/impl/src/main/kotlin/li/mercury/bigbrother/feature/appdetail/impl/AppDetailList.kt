@@ -24,11 +24,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.outlined.AccountTree
-import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import li.mercury.bigbrother.core.designsystem.component.BigBrotherLoadingIndicator
 import li.mercury.bigbrother.core.model.Action
 import li.mercury.bigbrother.core.model.TimeRange
+import li.mercury.bigbrother.core.model.TimeWindow
 import li.mercury.bigbrother.core.ui.LoadFailureMessage
 import li.mercury.bigbrother.core.ui.Message
 import li.mercury.bigbrother.core.ui.OpenChevron
@@ -69,8 +70,10 @@ import li.mercury.bigbrother.core.ui.collectionLabel
 import li.mercury.bigbrother.core.ui.isolateLtr
 import li.mercury.bigbrother.core.ui.label
 import li.mercury.bigbrother.core.ui.ltrContent
+import li.mercury.bigbrother.core.ui.pluralSelector
 import li.mercury.bigbrother.core.ui.rawTextSemantics
 import li.mercury.bigbrother.core.ui.shortTime
+import java.time.LocalDate
 import li.mercury.bigbrother.core.ui.R as UiR
 
 @Composable
@@ -96,27 +99,36 @@ private fun buildInfoItems(state: AppDetailUiState): List<Item> {
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun AppDetailList(
-    state: AppDetailUiState,
+    presentation: AppDetailPresentation,
+    today: LocalDate,
     padding: PaddingValues,
     focusCategory: String?,
     openRecord: String?,
+    selectedTimelineEntryId: String?,
+    showRangeInHeader: Boolean,
     onRetry: () -> Unit,
+    onMode: (AppDetailMode) -> Unit,
     onRange: (TimeRange) -> Unit,
-    onOpenFiles: (location: String?) -> Unit,
+    onSelectTimelineWindow: (TimeWindow?, Long?) -> Unit,
+    onLoadMoreTimeline: () -> Unit,
+    onOpenFiles: (
+        location: String?,
+        showAllAccess: Boolean,
+        targetPath: String?,
+        targetTimestamp: Long?,
+        targetEndTimestamp: Long?,
+    ) -> Unit,
     onOpenRecord: (topic: String, source: String) -> Unit,
+    onOpenTimelineRecord: (entryId: String, topic: String, source: String, targetTimestamp: Long, targetEndTimestamp: Long) -> Unit,
     onOpenJail: (packageName: String) -> Unit,
     onIsolate: () -> Unit,
 ) {
+    val state = presentation.state
     val records = state.records?.takeUnless { state.loadingRecords }
     val info = buildInfoItems(state)
     val listState = rememberLazyListState()
-    // Opened for one kind of data, the page starts at it, once.
-    var focused by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(records, focusCategory) {
-        if (focused || focusCategory == null || records == null) return@LaunchedEffect
-        records.indexOf(focusCategory)?.let { listState.scrollToItem(records.listIndex(it)) }
-        focused = true
-    }
+    CategoryFocusEffect(state.mode, records, focusCategory, listState)
+    TimelinePagingEffect(state.mode, state.timeline, presentation.timelineItems.size, listState, onLoadMoreTimeline)
     val motion = MaterialTheme.motionScheme
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -131,27 +143,86 @@ internal fun AppDetailList(
     ) {
         // One item, so that what joins the header later never lands above the first visible row.
         item(key = HEADER_KEY, contentType = "header") {
-            AppDetailHeader(state, onRange, onOpenJail, onIsolate, Modifier.animatedRow(this, motion))
+            AppDetailHeader(state, showRangeInHeader, onMode, onRange, onOpenJail, onIsolate, Modifier.animatedRow(this, motion))
         }
-        val failure = state.failure
-        when {
-            state.loadingRecords -> item(key = "loading", contentType = "loading") {
-                BigBrotherLoadingIndicator(Modifier.animatedRow(this, motion).fillMaxWidth().padding(vertical = 96.dp))
-            }
+        when (state.mode) {
+            AppDetailMode.TIMELINE -> timelineContentRows(
+                state = state,
+                chart = presentation.timelineChart,
+                items = presentation.timelineItems,
+                info = info,
+                zone = presentation.zone,
+                today = today,
+                selectedTimelineEntryId = selectedTimelineEntryId,
+                onRetry = onRetry,
+                onSelectWindow = onSelectTimelineWindow,
+                onLoadMore = onLoadMoreTimeline,
+                onOpenFiles = onOpenFiles,
+                onOpenTimelineRecord = onOpenTimelineRecord,
+            )
 
-            failure != null -> item(key = "failure", contentType = "failure") {
-                LoadFailureMessage(failure, onRetry, Modifier.animatedRow(this, motion).fillParentMaxHeight(0.7f))
-            }
-
-            records != null -> recordRows(records, info, state, openRecord, onOpenFiles, onOpenRecord)
+            AppDetailMode.CATEGORIES -> categoryContentRows(
+                state,
+                records,
+                info,
+                openRecord,
+                onRetry,
+                { location, showAll -> onOpenFiles(location, showAll, null, null, null) },
+                onOpenRecord,
+            )
         }
     }
 }
 
-/** What stays above the records: whether the app is isolated, and the range they cover. */
+@Composable
+private fun CategoryFocusEffect(
+    mode: AppDetailMode,
+    records: AppDetailRecords?,
+    focusCategory: String?,
+    listState: LazyListState,
+) {
+    // Opened for one kind of data, the page starts at it, once.
+    var focused by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(mode, records, focusCategory) {
+        if (focused || mode != AppDetailMode.CATEGORIES || focusCategory == null || records == null) {
+            return@LaunchedEffect
+        }
+        records.indexOf(focusCategory)?.let { listState.scrollToItem(records.listIndex(it)) }
+        focused = true
+    }
+}
+
+private fun LazyListScope.categoryContentRows(
+    state: AppDetailUiState,
+    records: AppDetailRecords?,
+    info: List<Item>,
+    openRecord: String?,
+    onRetry: () -> Unit,
+    onOpenFiles: (location: String?, showAllAccess: Boolean) -> Unit,
+    onOpenRecord: (topic: String, source: String) -> Unit,
+) {
+    val failure = state.failure
+    when {
+        state.loadingRecords -> item(key = "loading", contentType = "loading") {
+            BigBrotherLoadingIndicator(
+                Modifier.animatedRow(this, MaterialTheme.motionScheme).fillMaxWidth().padding(vertical = 96.dp),
+            )
+        }
+
+        failure != null -> item(key = "failure", contentType = "failure") {
+            LoadFailureMessage(failure, onRetry, Modifier.animatedRow(this, MaterialTheme.motionScheme).fillParentMaxHeight(0.7f))
+        }
+
+        records != null -> recordRows(records, info, state, openRecord, onOpenFiles, onOpenRecord)
+    }
+}
+
+/** What stays above the records: isolation status, view mode switch, and time range. */
 @Composable
 private fun AppDetailHeader(
     state: AppDetailUiState,
+    showRange: Boolean,
+    onMode: (AppDetailMode) -> Unit,
     onRange: (TimeRange) -> Unit,
     onOpenJail: (packageName: String) -> Unit,
     onIsolate: () -> Unit,
@@ -171,11 +242,18 @@ private fun AppDetailHeader(
                     busy = state.jailAction != null,
                     onOpenJail = onOpenJail,
                     onIsolate = onIsolate,
-                    modifier = Modifier.padding(top = 8.dp, bottom = 16.dp),
+                    modifier = Modifier.padding(top = 8.dp, bottom = 12.dp),
                 )
             }
         }
-        TimeRangeChip(state.range, onRange)
+        AppDetailModeToggle(
+            mode = state.mode,
+            onMode = onMode,
+            modifier = Modifier.padding(top = if (isolation == null) 8.dp else 0.dp, bottom = if (showRange) 8.dp else 4.dp),
+        )
+        if (showRange) {
+            TimeRangeChip(state.range, onRange)
+        }
     }
 }
 
@@ -189,7 +267,7 @@ private fun LazyListScope.recordRows(
     info: List<Item>,
     state: AppDetailUiState,
     openRecord: String?,
-    onOpenFiles: (location: String?) -> Unit,
+    onOpenFiles: (location: String?, showAllAccess: Boolean) -> Unit,
     onOpenRecord: (topic: String, source: String) -> Unit,
 ) {
     if (records.empty) {
@@ -224,7 +302,7 @@ private fun AppDetailRow(
     range: TimeRange,
     openRecord: String?,
     launchPackage: String,
-    onOpenFiles: (location: String?) -> Unit,
+    onOpenFiles: (location: String?, showAllAccess: Boolean) -> Unit,
     onOpenRecord: (topic: String, source: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -235,11 +313,11 @@ private fun AppDetailRow(
             modifier = modifier.padding(top = 8.dp),
         )
 
-        is Item.Folder -> FolderRow(item, onClick = { onOpenFiles(item.folder.path) }, modifier = modifier)
+        is Item.Folder -> FolderRow(item, onClick = { onOpenFiles(item.folder.path, item.folder.hasWrite) }, modifier = modifier)
 
-        is Item.Collection -> CollectionSummaryRow(item, range, onClick = { onOpenFiles(Location.MEDIA) }, modifier = modifier)
+        is Item.Collection -> CollectionSummaryRow(item, range, onClick = { onOpenFiles(Location.MEDIA, false) }, modifier = modifier)
 
-        is Item.BrowseFiles -> BrowseFilesRow(item, onClick = { onOpenFiles(null) }, modifier = modifier)
+        is Item.BrowseFiles -> BrowseFilesRow(item, onClick = { onOpenFiles(null, item.totals.hasWrite) }, modifier = modifier)
 
         is Item.Topic -> TopicRow(
             group = item.group,
@@ -259,8 +337,8 @@ private fun AppDetailRow(
 
 /** "**Read** 23 files": the verb in bold, since reading is what matters most. */
 @Composable
-private fun readFiles(count: Int) = buildAnnotatedString {
-    val text = pluralStringResource(R.plurals.files_read, count, count)
+internal fun readFiles(count: Long) = buildAnnotatedString {
+    val text = pluralStringResource(R.plurals.files_read, count.pluralSelector(), count)
     val verb = stringResource(R.string.action_read)
     val start = text.indexOf(verb)
     if (start < 0) {
@@ -283,7 +361,13 @@ private fun FolderRow(item: Item.Folder, onClick: () -> Unit, modifier: Modifier
         shapes = ListItemDefaults.segmentedShapes(item.index, item.count),
         colors = ListItemDefaults.segmentedColors(),
         leadingContent = { Icon(Icons.Filled.Folder, contentDescription = null) },
-        supportingContent = { Text(readFiles(item.folder.filesRead)) },
+        supportingContent = {
+            if (item.folder.hasWrite) {
+                Text(pluralStringResource(R.plurals.timeline_media_opened, item.folder.filesRead, item.folder.filesRead))
+            } else {
+                Text(readFiles(item.folder.filesRead.toLong()))
+            }
+        },
         trailingContent = { Text(shortTime(item.folder.lastSeen), style = MaterialTheme.typography.labelMedium) },
     ) {
         Text(item.folder.label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = LocalTextStyle.current.ltrContent())
@@ -332,7 +416,10 @@ private fun CollectionSummaryRow(item: Item.Collection, range: TimeRange, onClic
 private fun BrowseFilesRow(item: Item.BrowseFiles, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val totals = item.totals
     val parts = buildList {
-        if (totals.read > 0) add(pluralStringResource(R.plurals.files_read, totals.read, totals.read))
+        if (totals.read > 0) {
+            val plural = if (totals.hasWrite) R.plurals.timeline_media_opened else R.plurals.files_read
+            add(pluralStringResource(plural, totals.read, totals.read))
+        }
         if (totals.lookedFor > 0) {
             add(pluralStringResource(R.plurals.paths_looked_for, totals.lookedFor, totals.lookedFor))
         }
@@ -354,7 +441,7 @@ private fun BrowseFilesRow(item: Item.BrowseFiles, onClick: () -> Unit, modifier
 
 /** Opens the app, when it has a screen to open. */
 @Composable
-private fun LaunchButton(packageName: String, modifier: Modifier = Modifier) {
+internal fun LaunchButton(packageName: String, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val launch = remember(packageName) { context.packageManager.getLaunchIntentForPackage(packageName) }
         ?: return

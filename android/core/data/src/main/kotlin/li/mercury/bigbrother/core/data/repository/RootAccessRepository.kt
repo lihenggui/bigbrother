@@ -31,12 +31,14 @@ import li.mercury.bigbrother.core.data.bbd.asExternalModel
 import li.mercury.bigbrother.core.model.Access
 import li.mercury.bigbrother.core.model.AccessPeriod
 import li.mercury.bigbrother.core.model.AppSummary
+import li.mercury.bigbrother.core.model.AppTimelinePage
 import li.mercury.bigbrother.core.model.Category
 import li.mercury.bigbrother.core.model.PathMatch
 import li.mercury.bigbrother.core.model.RecorderStatus
 import li.mercury.bigbrother.core.model.ScreenSession
 import li.mercury.bigbrother.core.model.SensorSession
 import li.mercury.bigbrother.core.model.TimeRange
+import li.mercury.bigbrother.core.model.TimeWindow
 import li.mercury.bigbrother.core.model.TimelinePage
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -88,6 +90,17 @@ internal class RootAccessRepository @Inject constructor(
 
     override suspend fun getTimeline(range: TimeRange, before: Long?, limit: Int): TimelinePage = withContext(defaultDispatcher) {
         bbd.getTimeline(range, before, limit).asExternalModel()
+    }
+
+    override suspend fun getAppTimeline(
+        uid: Int,
+        range: TimeRange,
+        cursor: String?,
+        limit: Int,
+        includeActivity: Boolean,
+        window: TimeWindow?,
+    ): AppTimelinePage = withContext(defaultDispatcher) {
+        bbd.getAppTimeline(uid, range, cursor, limit, includeActivity, window).asExternalModel()
     }
 
     override suspend fun getHistory(uid: Int, paths: List<String>, range: TimeRange, isolated: Boolean?): List<AccessPeriod> = withContext(defaultDispatcher) {

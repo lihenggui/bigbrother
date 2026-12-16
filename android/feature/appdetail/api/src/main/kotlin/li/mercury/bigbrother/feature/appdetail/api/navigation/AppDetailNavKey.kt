@@ -49,6 +49,11 @@ data class AppFilesNavKey(
     val packageName: String,
     val rangeHours: Int,
     val location: String? = null,
+    val showAllAccess: Boolean = false,
+    val fromFocusedPeriod: Boolean = false,
+    val targetPath: String? = null,
+    val targetTimestamp: Long? = null,
+    val targetEndTimestamp: Long? = null,
 ) : NavKey
 
 /**
@@ -64,6 +69,10 @@ data class RecordNavKey(
     val rangeHours: Int,
     val topic: String,
     val source: String,
+    val fromFocusedPeriod: Boolean = false,
+    val entryId: String? = null,
+    val targetTimestamp: Long? = null,
+    val targetEndTimestamp: Long? = null,
 ) : NavKey
 
 fun Navigator.navigateToAppDetail(uid: Int, packageName: String, range: TimeRange, category: String? = null) {
@@ -73,13 +82,45 @@ fun Navigator.navigateToAppDetail(uid: Int, packageName: String, range: TimeRang
     navigate(AppDetailNavKey(uid, packageName, range.hours, category))
 }
 
-fun Navigator.navigateToAppFiles(uid: Int, packageName: String, range: TimeRange, location: String? = null) {
+fun Navigator.navigateToAppFiles(
+    uid: Int,
+    packageName: String,
+    range: TimeRange,
+    location: String? = null,
+    showAllAccess: Boolean = false,
+    fromFocusedPeriod: Boolean = false,
+    targetPath: String? = null,
+    targetTimestamp: Long? = null,
+    targetEndTimestamp: Long? = null,
+) {
     state.currentSubStack.removeAll { it is AppFilesNavKey || it is RecordNavKey }
-    navigate(AppFilesNavKey(uid, packageName, range.hours, location))
+    navigate(
+        AppFilesNavKey(
+            uid,
+            packageName,
+            range.hours,
+            location,
+            showAllAccess,
+            fromFocusedPeriod,
+            targetPath,
+            targetTimestamp,
+            targetEndTimestamp,
+        ),
+    )
 }
 
-fun Navigator.navigateToRecord(uid: Int, packageName: String, range: TimeRange, topic: String, source: String) {
+fun Navigator.navigateToRecord(
+    uid: Int,
+    packageName: String,
+    range: TimeRange,
+    topic: String,
+    source: String,
+    fromFocusedPeriod: Boolean = false,
+    entryId: String? = null,
+    targetTimestamp: Long? = null,
+    targetEndTimestamp: Long? = null,
+) {
     // The files and a record share the pane beside the app.
     state.currentSubStack.removeAll { it is AppFilesNavKey || it is RecordNavKey }
-    navigate(RecordNavKey(uid, packageName, range.hours, topic, source))
+    navigate(RecordNavKey(uid, packageName, range.hours, topic, source, fromFocusedPeriod, entryId, targetTimestamp, targetEndTimestamp))
 }

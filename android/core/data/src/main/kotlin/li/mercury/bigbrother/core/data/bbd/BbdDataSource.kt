@@ -24,6 +24,7 @@ import li.mercury.bigbrother.core.model.PickedDocument
 import li.mercury.bigbrother.core.model.SandboxItem
 import li.mercury.bigbrother.core.model.SandboxMode
 import li.mercury.bigbrother.core.model.TimeRange
+import li.mercury.bigbrother.core.model.TimeWindow
 import java.time.ZoneId
 
 internal interface BbdDataSource {
@@ -46,6 +47,15 @@ internal interface BbdDataSource {
     suspend fun getScreenSessions(uid: Int, range: TimeRange): List<BbdScreenSession>
 
     suspend fun getTimeline(range: TimeRange, before: Long?, limit: Int): BbdTimelinePage
+
+    suspend fun getAppTimeline(
+        uid: Int,
+        range: TimeRange,
+        cursor: String?,
+        limit: Int,
+        includeActivity: Boolean,
+        window: TimeWindow? = null,
+    ): BbdAppTimelinePage
 
     suspend fun getRecorderStatus(): BbdRecorderStatus
 

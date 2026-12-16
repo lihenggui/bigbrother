@@ -18,6 +18,7 @@ package li.mercury.bigbrother.core.data.bbd
 
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerializationException
 import li.mercury.bigbrother.core.common.dispatchers.BigBrotherDispatchers.IO
 import li.mercury.bigbrother.core.common.dispatchers.Dispatcher
 import li.mercury.bigbrother.core.data.RecordsException
@@ -37,6 +38,7 @@ import li.mercury.bigbrother.core.model.PickedDocument
 import li.mercury.bigbrother.core.model.SandboxItem
 import li.mercury.bigbrother.core.model.SandboxMode
 import li.mercury.bigbrother.core.model.TimeRange
+import li.mercury.bigbrother.core.model.TimeWindow
 import li.mercury.bigbrother.core.model.userIdOf
 import org.json.JSONArray
 import org.json.JSONException
@@ -113,6 +115,33 @@ internal class RootShellBbdDataSource @Inject constructor(
             append(range.argument())
         }
         JSONObject(rootShell.bbd("timeline", args)).toBbdTimelinePage()
+    }
+
+    override suspend fun getAppTimeline(
+        uid: Int,
+        range: TimeRange,
+        cursor: String?,
+        limit: Int,
+        includeActivity: Boolean,
+        window: TimeWindow?,
+    ): BbdAppTimelinePage = decode {
+        val args = buildString {
+            append(" --uid $uid --limit $limit")
+            when {
+                cursor != null -> append(" --cursor=${cursor.shellQuoted()}")
+                window != null -> append(" --since ${window.since} --until ${window.until}")
+                else -> append(range.argument())
+            }
+            if (includeActivity) append(" --activity")
+        }
+        val raw = rootShell.bbd("app-timeline", args)
+        val page = parseAppTimelinePage(raw, expectedLimit = limit, expectActivity = includeActivity)
+        if (cursor == null && page.staleCursor) throw RecordsException.BadResponse()
+        if (cursor != null && page.nextCursor == cursor) throw RecordsException.BadResponse()
+        if (cursor == null && window != null && (page.since != window.since || page.until != window.until)) {
+            throw RecordsException.BadResponse()
+        }
+        page
     }
 
     override suspend fun getRecorderStatus(): BbdRecorderStatus = decode {
@@ -456,6 +485,8 @@ internal class RootShellBbdDataSource @Inject constructor(
         try {
             block()
         } catch (_: JSONException) {
+            throw RecordsException.BadResponse()
+        } catch (_: SerializationException) {
             throw RecordsException.BadResponse()
         }
     }

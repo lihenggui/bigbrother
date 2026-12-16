@@ -20,6 +20,8 @@ import li.mercury.bigbrother.core.model.Access
 import li.mercury.bigbrother.core.model.AccessPeriod
 import li.mercury.bigbrother.core.model.Action
 import li.mercury.bigbrother.core.model.AppSummary
+import li.mercury.bigbrother.core.model.AppTimelineEntry
+import li.mercury.bigbrother.core.model.AppTimelinePage
 import li.mercury.bigbrother.core.model.Category
 import li.mercury.bigbrother.core.model.Occasions
 import li.mercury.bigbrother.core.model.PathMatch
@@ -29,7 +31,9 @@ import li.mercury.bigbrother.core.model.ScreenSession
 import li.mercury.bigbrother.core.model.ScreenSessionKind
 import li.mercury.bigbrother.core.model.SensorSession
 import li.mercury.bigbrother.core.model.SubjectCount
+import li.mercury.bigbrother.core.model.TimelineActivityBucket
 import li.mercury.bigbrother.core.model.TimelineEntry
+import li.mercury.bigbrother.core.model.TimelineGranularity
 import li.mercury.bigbrother.core.model.TimelinePage
 
 internal data class BbdAppSummary(
@@ -187,10 +191,80 @@ internal fun BbdTimelineEntry.asExternalModel(): TimelineEntry = TimelineEntry(
     subjects = subjects.map(BbdSubjectCount::asExternalModel),
 )
 
+internal data class BbdTimelineActivityBucket(
+    val hourStart: Long,
+    val allowed: Long,
+    val denied: Long,
+)
+
+internal fun BbdTimelineActivityBucket.asExternalModel(): TimelineActivityBucket = TimelineActivityBucket(
+    hourStart = hourStart,
+    allowed = allowed,
+    denied = denied,
+)
+
+internal data class BbdAppTimelinePage(
+    val since: Long,
+    val until: Long,
+    val entries: List<BbdAppTimelineEntry>,
+    val nextCursor: String?,
+    val staleCursor: Boolean,
+    val activity: List<BbdTimelineActivityBucket>?,
+)
+
+internal fun BbdAppTimelinePage.asExternalModel(): AppTimelinePage = AppTimelinePage(
+    since = since,
+    until = until,
+    entries = entries.map(BbdAppTimelineEntry::asExternalModel),
+    nextCursor = nextCursor,
+    staleCursor = staleCursor,
+    activity = activity?.map(BbdTimelineActivityBucket::asExternalModel),
+)
+
+internal data class BbdAppTimelineEntry(
+    val id: String,
+    val granularity: TimelineGranularity,
+    val hourStart: Long?,
+    val firstSeen: Long,
+    val lastSeen: Long,
+    val category: Category,
+    val topic: String?,
+    val paths: Long,
+    val filesRead: Long,
+    val allowed: Long,
+    val denied: Long,
+    val modes: Int,
+    val items: Long?,
+    val folder: String?,
+    val samplePath: String?,
+    val subjects: List<BbdSubjectCount>,
+    val subjectsTruncated: Boolean = false,
+)
+
+internal fun BbdAppTimelineEntry.asExternalModel(): AppTimelineEntry = AppTimelineEntry(
+    id = id,
+    granularity = granularity,
+    hourStart = hourStart,
+    firstSeen = firstSeen,
+    lastSeen = lastSeen,
+    category = category,
+    topic = topic,
+    paths = paths,
+    filesRead = filesRead,
+    allowed = allowed,
+    denied = denied,
+    modes = modes,
+    items = items,
+    folder = folder,
+    samplePath = samplePath,
+    subjects = subjects.map(BbdSubjectCount::asExternalModel),
+    subjectsTruncated = subjectsTruncated,
+)
+
 internal data class BbdSubjectCount(
     val path: String,
-    val allowed: Int,
-    val denied: Int,
+    val allowed: Long,
+    val denied: Long,
 )
 
 internal fun BbdSubjectCount.asExternalModel(): SubjectCount = SubjectCount(

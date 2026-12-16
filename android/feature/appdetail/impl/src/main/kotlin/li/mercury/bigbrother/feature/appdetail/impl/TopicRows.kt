@@ -35,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -55,6 +56,7 @@ import li.mercury.bigbrother.core.ui.shortTime
 import li.mercury.bigbrother.core.ui.topicIcon
 import li.mercury.bigbrother.core.ui.topicRecordsSummary
 import li.mercury.bigbrother.core.ui.topicTitle
+import java.text.NumberFormat
 
 /** Where a record comes from, in the order the rows are listed. */
 enum class RecordSource(@StringRes val label: Int?) {
@@ -68,12 +70,14 @@ enum class RecordSource(@StringRes val label: Int?) {
     PERMISSIONS(R.string.source_permissions),
 }
 
+internal fun recordSourceOf(category: Category, fromIsolated: Boolean): RecordSource = when {
+    category == Category.PERMISSION -> RecordSource.PERMISSIONS
+    fromIsolated -> RecordSource.ISOLATED
+    else -> RecordSource.APP
+}
+
 internal val Access.source: RecordSource
-    get() = when {
-        category == Category.PERMISSION -> RecordSource.PERMISSIONS
-        fromIsolated -> RecordSource.ISOLATED
-        else -> RecordSource.APP
-    }
+    get() = recordSourceOf(category, fromIsolated)
 
 /**
  * Records of one kind: grouped by topic (or by path, for records without
@@ -119,7 +123,7 @@ class TopicGroup(
         }
 
     /** Each record with its counts. */
-    val records: List<SubjectCount> get() = accesses.map { SubjectCount(it.path, it.allowed, it.denied) }
+    val records: List<SubjectCount> get() = accesses.map { SubjectCount(it.path, it.allowed.toLong(), it.denied.toLong()) }
 }
 
 /**
@@ -225,7 +229,7 @@ internal fun TopicSummary(group: TopicGroup, range: TimeRange) {
         DeniedText(source + withFrequency(refused, group.deniedOn, range), wrap = true)
         return
     }
-    val done = detail ?: appsAskedSummary(group, asked) ?: stringResource(group.done.verb)
+    val done = detail ?: appsAskedSummary(group, asked) ?: groupDoneVerb(group)
     // The clipboard's directions, the sensors' names and how often may take a second line.
     Text(source + withFrequency(done, group.allowedOn, range), maxLines = 2, overflow = TextOverflow.Ellipsis)
 }
@@ -235,7 +239,23 @@ internal fun TopicSummary(group: TopicGroup, range: TimeRange) {
 internal fun outcome(group: TopicGroup, allowed: Int, asked: Int): String {
     topicRecordsSummary(group.topic, remember(group) { group.records }, SummaryCounts.FULL)?.let { return it }
     appsAskedSummary(group, asked)?.let { return it }
+    val kind = group.accesses.map { it.action }.distinct().singleOrNull()
+    if (!group.fromPermissions && kind in ACTION_TIMES_KINDS) {
+        val viaProvider = group.accesses.all { it.viaProvider }
+        val locale = LocalLocale.current.platformLocale
+        val formatted = remember(locale, allowed) { NumberFormat.getIntegerInstance(locale).format(allowed) }
+        return stringResource(R.string.timeline_action_times, actionLabel(kind!!, viaProvider), formatted)
+    }
     return pluralStringResource(group.done.counted, allowed, allowed)
+}
+
+@Composable
+private fun groupDoneVerb(group: TopicGroup): String {
+    val kind = group.accesses.map { it.action }.distinct().singleOrNull()
+    if (!group.fromPermissions && kind in ACTION_TIMES_KINDS) {
+        return actionLabel(kind!!, group.accesses.all { it.viaProvider })
+    }
+    return stringResource(group.done.verb)
 }
 
 /** "Looked up 12 apps" and the like, or null when the records are not lookups of [asked] apps. */
@@ -255,23 +275,28 @@ private fun appsAskedSummary(group: TopicGroup, asked: Int): String? {
  * observed: a file was read, a service was only seen being asked.
  */
 private enum class Done(@StringRes val verb: Int, @PluralsRes val counted: Int) {
-    /** The system's own records say the permission was used. */
+    /** The system's own records say the permission was used, or several actions combined. */
     USED(R.string.action_used, R.plurals.total_used),
+    QUERIED(R.string.action_query, R.plurals.timeline_queried_times),
     REQUESTED(R.string.action_call, R.plurals.total_requested),
     CONNECTED(R.string.action_connect, R.plurals.total_contacted),
     RAN(R.string.action_exec, R.plurals.total_ran),
     READ(R.string.action_read, R.plurals.total_allowed),
 }
 
+private val ACTION_TIMES_KINDS = setOf(Action.WRITE, Action.READ_WRITE, Action.LIST, Action.PROBE, Action.WATCH)
+
 private val TopicGroup.done: Done
     get() {
         val kind = accesses.map { it.action }.distinct().singleOrNull()
         return when {
             fromPermissions -> Done.USED
+            kind == Action.QUERY -> Done.QUERIED
             kind == Action.CALL -> Done.REQUESTED
             kind == Action.CONNECT -> Done.CONNECTED
             kind == Action.EXEC -> Done.RAN
-            else -> Done.READ
+            kind == Action.READ -> Done.READ
+            else -> Done.USED
         }
     }
 

@@ -17,6 +17,7 @@
 plugins {
     alias(libs.plugins.bigbrother.android.library)
     alias(libs.plugins.bigbrother.android.hilt)
+    alias(libs.plugins.kotlin.serialization)
 }
 
 android {
@@ -31,6 +32,7 @@ dependencies {
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.kotlinx.serialization.json)
     implementation(libs.libsu.core)
     implementation(libs.libxposed.service)
 

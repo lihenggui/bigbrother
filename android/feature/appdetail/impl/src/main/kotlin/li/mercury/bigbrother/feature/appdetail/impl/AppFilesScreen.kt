@@ -60,6 +60,7 @@ import li.mercury.bigbrother.core.ui.PredictiveSearchTopBar
 import li.mercury.bigbrother.core.ui.appDisplayName
 import li.mercury.bigbrother.core.ui.appLabelStyle
 import li.mercury.bigbrother.core.ui.failureReason
+import li.mercury.bigbrother.core.ui.label
 import li.mercury.bigbrother.core.ui.openFile
 import li.mercury.bigbrother.core.ui.R as UiR
 
@@ -201,8 +202,13 @@ private fun AppFilesTopBar(
             subtitle = {
                 val app = AppSummary(uid, state.packageName, emptyMap(), 0)
                 val name = appDisplayName(app, state.appInfo)
+                val text = if (state.fromFocusedPeriod) {
+                    name + stringResource(UiR.string.dot_separator) + stringResource(state.range.label)
+                } else {
+                    name
+                }
                 Text(
-                    name,
+                    text,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     style = LocalTextStyle.current.appLabelStyle(name, app.packageName),

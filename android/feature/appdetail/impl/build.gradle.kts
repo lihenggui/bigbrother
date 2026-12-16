@@ -30,6 +30,7 @@ dependencies {
     implementation(projects.feature.appdetail.api)
 
     implementation(libs.androidx.compose.material3.adaptive.navigation3)
+    implementation(libs.kotlinx.collections.immutable)
 
     testImplementation(libs.kotlin.test.junit)
     testImplementation(libs.robolectric)

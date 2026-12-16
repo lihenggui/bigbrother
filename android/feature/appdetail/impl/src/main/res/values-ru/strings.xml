@@ -246,4 +246,54 @@
     <string name="duration_days_hours">%1$d дн. %2$d ч</string>
     <string name="expanded">Развёрнуто</string>
     <string name="collapsed">Свёрнуто</string>
+    <string name="app_detail_mode_timeline">Хронология</string>
+    <string name="app_detail_mode_categories">По категориям</string>
+
+    <string name="timeline_today">Сегодня</string>
+    <string name="timeline_yesterday">Вчера</string>
+    <string name="timeline_hourly_summary">Сводка за час</string>
+    <string name="timeline_focused_empty">За этот период записей нет</string>
+    <string name="timeline_chart_hourly">Активность по часам</string>
+    <string name="timeline_chart_daily">Активность по дням</string>
+    <string name="timeline_chart_activity">Активность за период</string>
+    <string name="timeline_chart_allowed">Разрешено</string>
+    <string name="timeline_chart_denied">Отказано</string>
+    <string name="timeline_chart_only">Только %s</string>
+    <string name="timeline_chart_view_all">Показать всё</string>
+    <string name="timeline_chart_now">Сейчас</string>
+    <string name="timeline_chart_choose_period">Выбрать период</string>
+    <string name="timeline_chart_all_periods">Все периоды</string>
+    <string name="timeline_chart_period_counts">Разрешено: %1$s, отказано: %2$s</string>
+    <string name="timeline_partly_denied">%1$s (отказано: %2$s)</string>
+    <string name="timeline_action_times">%1$s %2$s×</string>
+    <plurals name="timeline_hour_count">
+        <item quantity="one">%d событие</item>
+        <item quantity="few">%d события</item>
+        <item quantity="many">%d событий</item>
+        <item quantity="other">%d события</item>
+    </plurals>
+    <plurals name="timeline_paths_looked">
+        <item quantity="one">Проверен %d путь</item>
+        <item quantity="few">Проверено %d пути</item>
+        <item quantity="many">Проверено %d путей</item>
+        <item quantity="other">Проверено %d пути</item>
+    </plurals>
+    <plurals name="timeline_queried_times">
+        <item quantity="one">Запрошено %d раз</item>
+        <item quantity="few">Запрошено %d раза</item>
+        <item quantity="many">Запрошено %d раз</item>
+        <item quantity="other">Запрошено %d раза</item>
+    </plurals>
+    <plurals name="timeline_returned_entries">
+        <item quantity="one">до %d записи</item>
+        <item quantity="few">до %d записей</item>
+        <item quantity="many">до %d записей</item>
+        <item quantity="other">до %d записей</item>
+    </plurals>
+    <plurals name="timeline_media_opened">
+        <item quantity="one">Открыт %d файл</item>
+        <item quantity="few">Открыто %d файла</item>
+        <item quantity="many">Открыто %d файлов</item>
+        <item quantity="other">Открыто %d файла</item>
+    </plurals>
 </resources>

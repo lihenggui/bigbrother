@@ -189,4 +189,39 @@
     <string name="duration_days_hours">%1$d hr %2$d j</string>
     <string name="expanded">Diperluas</string>
     <string name="collapsed">Diciutkan</string>
+    <string name="app_detail_mode_timeline">Linimasa</string>
+    <string name="app_detail_mode_categories">Menurut kategori</string>
+
+    <string name="timeline_today">Hari ini</string>
+    <string name="timeline_yesterday">Kemarin</string>
+    <string name="timeline_hourly_summary">Ringkasan per jam</string>
+    <string name="timeline_focused_empty">Tidak ada catatan pada periode ini</string>
+    <string name="timeline_chart_hourly">Aktivitas per jam</string>
+    <string name="timeline_chart_daily">Aktivitas harian</string>
+    <string name="timeline_chart_activity">Aktivitas dari waktu ke waktu</string>
+    <string name="timeline_chart_allowed">Diizinkan</string>
+    <string name="timeline_chart_denied">Ditolak</string>
+    <string name="timeline_chart_only">Hanya %s</string>
+    <string name="timeline_chart_view_all">Lihat semua</string>
+    <string name="timeline_chart_now">Sekarang</string>
+    <string name="timeline_chart_choose_period">Pilih periode</string>
+    <string name="timeline_chart_all_periods">Semua periode</string>
+    <string name="timeline_chart_period_counts">%1$s diizinkan, %2$s ditolak</string>
+    <string name="timeline_partly_denied">%1$s (%2$s ditolak)</string>
+    <string name="timeline_action_times">%1$s %2$s×</string>
+    <plurals name="timeline_hour_count">
+        <item quantity="other">%d aktivitas</item>
+    </plurals>
+    <plurals name="timeline_paths_looked">
+        <item quantity="other">Mencari %d jalur</item>
+    </plurals>
+    <plurals name="timeline_queried_times">
+        <item quantity="other">Meminta %d kali</item>
+    </plurals>
+    <plurals name="timeline_returned_entries">
+        <item quantity="other">hingga %d entri</item>
+    </plurals>
+    <plurals name="timeline_media_opened">
+        <item quantity="other">Membuka %d file</item>
+    </plurals>
 </resources>

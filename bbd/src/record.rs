@@ -96,6 +96,22 @@ impl Category {
             Self::Permission => "permission",
         }
     }
+
+    pub fn parse(name: &str) -> Option<Self> {
+        match name {
+            "storage" => Some(Self::Storage),
+            "device" => Some(Self::Device),
+            "system" => Some(Self::System),
+            "process" => Some(Self::Process),
+            "provider" => Some(Self::Provider),
+            "network" => Some(Self::Network),
+            "command" => Some(Self::Command),
+            "personal" => Some(Self::Personal),
+            "service" => Some(Self::Service),
+            "permission" => Some(Self::Permission),
+            _ => None,
+        }
+    }
 }
 
 /// One period an app had a sensor on: a `sensor_session` row.

@@ -103,7 +103,7 @@ private fun JSONObject.toBbdTimelineEntry(): BbdTimelineEntry? {
         firstSeen = getLong("first_ts"),
         lastSeen = getLong("last_ts"),
         subjects = optJSONArray("subjects")?.mapObjects {
-            BbdSubjectCount(path = it.getString("path"), allowed = it.getInt("ok"), denied = it.getInt("fail"))
+            BbdSubjectCount(path = it.getString("path"), allowed = it.getLong("ok"), denied = it.getLong("fail"))
         }.orEmpty(),
     )
 }

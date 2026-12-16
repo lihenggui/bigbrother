@@ -22,6 +22,25 @@ import li.mercury.bigbrother.core.model.ClipboardUse
 import li.mercury.bigbrother.core.model.clipboardUse
 import kotlin.math.roundToInt
 
+/** Run and observation second matching a navigated timeline timestamp interval. */
+internal data class HighlightedObservation(val runIndex: Int, val time: Long)
+
+/** Locates the run and latest access second strictly inside `[targetStart, targetEnd]`. */
+internal fun findHighlightedObservation(
+    runs: List<AccessRun>,
+    targetStart: Long,
+    targetEnd: Long = targetStart,
+): HighlightedObservation? {
+    val start = minOf(targetStart, targetEnd)
+    val end = maxOf(targetStart, targetEnd)
+    for ((runIndex, run) in runs.withIndex()) {
+        if (run.end < start || run.start > end) continue
+        val matched = run.times.firstOrNull { it.time in start..end }?.time
+        if (matched != null) return HighlightedObservation(runIndex, matched)
+    }
+    return null
+}
+
 /** What an access did, as its line names it. */
 sealed interface AccessKind {
     data class Performed(val action: Action, val viaProvider: Boolean) : AccessKind

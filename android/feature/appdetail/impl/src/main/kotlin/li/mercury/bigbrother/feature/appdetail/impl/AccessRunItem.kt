@@ -25,6 +25,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -36,8 +37,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import li.mercury.bigbrother.core.model.ClipboardUse
 import li.mercury.bigbrother.core.ui.ExpandChevron
@@ -52,13 +55,24 @@ import java.time.ZoneId
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun AccessRunItem(run: AccessRun, shapes: ListItemShapes, modifier: Modifier = Modifier) {
-    var expanded by rememberSaveable { mutableStateOf(false) }
+internal fun AccessRunItem(
+    run: AccessRun,
+    shapes: ListItemShapes,
+    modifier: Modifier = Modifier,
+    highlighted: Boolean = false,
+    highlightedTime: Long? = null,
+) {
+    var expanded by rememberSaveable(highlighted, highlightedTime) { mutableStateOf(highlighted) }
+    val colors = if (highlighted) {
+        ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+    } else {
+        ListItemDefaults.segmentedColors()
+    }
     val supporting: @Composable () -> Unit = {
         Column {
             val summary = runSummary(run)
             if (run.denied) DeniedText(summary, wrap = true) else Text(summary)
-            Reveal(expanded) { RunTimes(run, Modifier.padding(top = 8.dp)) }
+            Reveal(expanded) { RunTimes(run, highlightedTime, Modifier.padding(top = 8.dp)) }
         }
     }
     val headline: @Composable () -> Unit = { Text(periodSpan(run.start, run.end)) }
@@ -68,7 +82,7 @@ internal fun AccessRunItem(run: AccessRun, shapes: ListItemShapes, modifier: Mod
             onClick = { expanded = !expanded },
             modifier = modifier.semantics { stateDescription = state },
             shapes = shapes,
-            colors = ListItemDefaults.segmentedColors(),
+            colors = colors,
             supportingContent = supporting,
             trailingContent = { ExpandChevron(expanded) },
             content = headline,
@@ -77,7 +91,7 @@ internal fun AccessRunItem(run: AccessRun, shapes: ListItemShapes, modifier: Mod
         ListItem(
             modifier = modifier,
             shapes = shapes,
-            colors = ListItemDefaults.segmentedColors(),
+            colors = colors,
             supportingContent = supporting,
             content = headline,
         )
@@ -138,10 +152,14 @@ private val ClipboardUse.label: Int
  * what each did; otherwise each time says what it did.
  */
 @Composable
-private fun RunTimes(run: AccessRun, modifier: Modifier = Modifier) {
+private fun RunTimes(run: AccessRun, highlightedTime: Long?, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val times = run.times.take(RUN_TIMES_SHOWN)
-    val labels = remember(run, context) {
+    val targetIndex = remember(run, highlightedTime) {
+        highlightedTime?.let { ts -> run.times.indexOfFirst { it.time == ts } } ?: -1
+    }
+    val limit = if (targetIndex >= RUN_TIMES_SHOWN) targetIndex + 1 else RUN_TIMES_SHOWN
+    val times = run.times.take(limit)
+    val labels = remember(run, limit, context) {
         val zone = ZoneId.systemDefault()
         fun day(time: Long) = Instant.ofEpochSecond(time).atZone(zone).toLocalDate()
         val seconds = run.times.map { Math.floorDiv(it.time, SECONDS_PER_MINUTE) }.distinct().size < run.times.size
@@ -152,18 +170,42 @@ private fun RunTimes(run: AccessRun, modifier: Modifier = Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (single) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                labels.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                times.forEachIndexed { index, time ->
+                    RunTimeText(labels[index], highlighted = time.time == highlightedTime)
+                }
             }
         } else {
             val separator = stringResource(R.string.time_separator)
             times.forEachIndexed { index, time ->
                 val counts = time.counts.map { countText(it) }.joinToString(stringResource(R.string.access_separator))
-                Text(labels[index] + separator + counts, style = MaterialTheme.typography.bodyMedium)
+                RunTimeText(labels[index] + separator + counts, highlighted = time.time == highlightedTime)
             }
         }
         if (more > 0) {
             Text(pluralStringResource(R.plurals.run_times_more, more, more), style = MaterialTheme.typography.bodyMedium)
         }
+    }
+}
+
+@Composable
+private fun RunTimeText(text: String, highlighted: Boolean) {
+    if (highlighted) {
+        Surface(
+            color = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            shape = MaterialTheme.shapes.small,
+        ) {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                    .semantics { selected = true },
+            )
+        }
+    } else {
+        Text(text, style = MaterialTheme.typography.bodyMedium)
     }
 }
 

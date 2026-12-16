@@ -109,6 +109,20 @@ pub fn top_level_folder(canonical: &str) -> Option<&str> {
     below_volume(canonical)?.next()
 }
 
+/// Top-level directory of a canonical shared-storage path for grouping:
+/// `Some("DCIM")` for `/storage/emulated/0/DCIM/a.jpg` or a directory listing
+/// of `/storage/emulated/0/Download`, and `None` for files directly under the
+/// volume root (so root-level files group together instead of one per file).
+pub fn storage_folder(canonical: &str, is_dir: bool) -> Option<&str> {
+    let mut parts = below_volume(canonical)?;
+    let first = parts.next()?;
+    if is_dir || parts.next().is_some() {
+        Some(first)
+    } else {
+        None
+    }
+}
+
 /// The components of a canonical shared-storage path below its volume
 /// root, which is `/storage/emulated/<user>` or `/storage/<volume-id>`.
 /// `None` for a path that is not on shared storage.
@@ -254,6 +268,16 @@ mod tests {
         ] {
             assert_eq!(top_level_folder(path), want, "{path}");
         }
+        assert_eq!(
+            storage_folder("/storage/emulated/0/DCIM/Camera/a.jpg", false),
+            Some("DCIM")
+        );
+        assert_eq!(
+            storage_folder("/storage/emulated/0/Download", true),
+            Some("Download")
+        );
+        assert_eq!(storage_folder("/storage/emulated/0/notes.txt", false), None);
+        assert_eq!(storage_folder("/storage/emulated/0", true), None);
     }
 
     #[test]

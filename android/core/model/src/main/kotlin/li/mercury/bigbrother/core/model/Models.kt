@@ -120,6 +120,33 @@ enum class Action {
         /** Whether one of the app's isolated processes did it, rather than the app itself. */
         fun isFromIsolated(mode: Int): Boolean = mode and MODE_ISOLATED != 0
 
+        /** Whether [modes] includes any read bit. */
+        fun hasRead(modes: Int): Boolean = modes and MODE_READ != 0
+
+        /** Whether [modes] includes any write bit. */
+        fun hasWrite(modes: Int): Boolean = modes and MODE_WRITE != 0
+
+        /** Whether [modes] includes any storage operation other than a plain read open. */
+        fun hasNonReadStorageBits(modes: Int): Boolean = modes and (MODE_WRITE or MODE_DIR or MODE_PROBE or MODE_WATCH) != 0
+
+        /**
+         * The single unambiguous action represented by [modes], ignoring process
+         * isolation and provider-mediation flags, or null when [modes] combines
+         * multiple operations (for example read + write or query + write in one burst).
+         */
+        fun singleActionOrNull(modes: Int): Action? = when (modes and (MODE_ISOLATED or MODE_VIA_PROVIDER).inv()) {
+            MODE_EXEC -> EXEC
+            MODE_CALL -> CALL
+            MODE_CONNECT -> CONNECT
+            MODE_QUERY -> QUERY
+            MODE_PROBE -> PROBE
+            MODE_WATCH -> WATCH
+            MODE_DIR -> LIST
+            MODE_WRITE -> WRITE
+            MODE_READ -> READ
+            else -> null
+        }
+
         fun fromMode(mode: Int): Action = when {
             mode and MODE_EXEC != 0 -> EXEC
             mode and MODE_CALL != 0 -> CALL
@@ -304,9 +331,9 @@ data class SubjectCount(
     /** What was recorded, e.g. `binder:android.content.IClipboard/getPrimaryClip`. */
     val path: String,
     /** Times the system allowed it. */
-    val allowed: Int,
+    val allowed: Long,
     /** Times the system refused it. */
-    val denied: Int,
+    val denied: Long,
 )
 
 /** A period of time: Unix times, [end] null while it goes on. */
@@ -379,6 +406,99 @@ data class TimelinePage(
     val entries: List<TimelineEntry>,
     /** Where the next, older, page starts; null when there is no more. */
     val nextBefore: Long?,
+)
+
+/** How a single-app timeline entry's timestamps and counts were derived. */
+enum class TimelineGranularity {
+    /** Coalesced from complete per-second observations within one hour. */
+    BURST,
+
+    /** Summarized from hourly aggregates (evicted events or dense-hour overflow). */
+    HOUR,
+}
+
+/** Sparse hourly observation totals across a timeline's frozen range. */
+data class TimelineActivityBucket(
+    /** Start of the hour, as Unix time. */
+    val hourStart: Long,
+    val allowed: Long,
+    val denied: Long,
+)
+
+/**
+ * One chronological entry of a single app's activity, either a coalesced
+ * per-second burst or an hourly summary.
+ */
+data class AppTimelineEntry(
+    /** Deterministic opaque identity from the daemon, unique across the timeline. */
+    val id: String,
+    val granularity: TimelineGranularity,
+    /** Start of the summarization hour for [TimelineGranularity.HOUR] entries. */
+    val hourStart: Long?,
+    val firstSeen: Long,
+    val lastSeen: Long,
+    val category: Category,
+    /** What the records mean (e.g. "clipboard"); null for user files and provider URIs. */
+    val topic: String?,
+    /** Distinct paths touched in this entry. */
+    val paths: Long,
+    /** Distinct user files opened successfully; 0 for other categories. */
+    val filesRead: Long,
+    val allowed: Long,
+    val denied: Long,
+    /** The daemon's mode bits of every access, combined (includes `MODE_ISOLATED`). */
+    val modes: Int,
+    /** Most entries a single provider query returned; null when not attributable. */
+    val items: Long?,
+    /** For user files: the top-level directory, or null for files at the volume root. */
+    val folder: String?,
+    /** Representative path for files, provider URIs and topicless records. */
+    val samplePath: String?,
+    /**
+     * Up to 64 sorted records of the entry, for the kinds whose records differ
+     * in what they say (the clipboard read or written, which sensor). Check
+     * [subjectsTruncated] before treating the list as exhaustive.
+     */
+    val subjects: List<SubjectCount> = emptyList(),
+    /** True when the daemon truncated [subjects] to the 64-entry cap. */
+    val subjectsTruncated: Boolean = false,
+) {
+    /** Done by one of the app's isolated processes rather than by the app itself. */
+    val fromIsolated: Boolean get() = Action.isFromIsolated(modes)
+
+    /** Whether the only file accesses were listings, probes or watches: nothing was read. */
+    val onlyLookedForFiles: Boolean get() = category == Category.STORAGE && filesRead == 0L
+
+    /** Whether everything recorded was done through a content provider query. */
+    val isQuery: Boolean get() = Action.onlyQueries(modes)
+
+    /** Whether files were opened through a content provider. */
+    val viaProvider: Boolean get() = Action.isViaProvider(modes)
+}
+
+/** Half-open `[since, until)` time window in Unix seconds for scoping a timeline query. */
+data class TimeWindow(
+    val since: Long,
+    val until: Long,
+) {
+    init {
+        require(since >= 0L && until > since) { "Invalid time window: [$since, $until)" }
+    }
+}
+
+/** A page of one app's chronological timeline, most recent first. */
+data class AppTimelinePage(
+    /** Inclusive start of the frozen range, as Unix time. */
+    val since: Long,
+    /** Exclusive end of the frozen range, as Unix time. */
+    val until: Long,
+    val entries: List<AppTimelineEntry>,
+    /** Opaque continuation token for the next, older, page; null when there is no more. */
+    val nextCursor: String?,
+    /** True when a mid-hour cursor no longer matches its hour; callers should reload from page 1. */
+    val staleCursor: Boolean = false,
+    /** Sparse hourly counts across `[since, until)` when requested. */
+    val activity: List<TimelineActivityBucket>? = null,
 )
 
 /** A path that matched a search, with the app that touched it. */

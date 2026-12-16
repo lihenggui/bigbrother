@@ -107,7 +107,7 @@ fun sensorsSummary(used: SensorsUsed, style: SummaryCounts): String {
     val names = used.sensors.map { sensorName(it.type, it.highRate) }
     val times = when (style) {
         SummaryCounts.NONE -> null
-        SummaryCounts.FULL -> pluralStringResource(R.plurals.sensor_times, used.times, used.times)
+        SummaryCounts.FULL -> pluralStringResource(R.plurals.sensor_times, used.times.pluralSelector(), used.times)
     }
     return listOfNotNull(namedList(names), times).joinToString(stringResource(R.string.dot_separator))
 }

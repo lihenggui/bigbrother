@@ -69,7 +69,7 @@ enum class SummaryCounts {
  */
 @Composable
 fun topicRecordsSummary(topic: String?, records: List<SubjectCount>, style: SummaryCounts): String? = when (topic) {
-    CLIPBOARD -> clipboardCounts(records)?.let { clipboardSummary(it, style) }
+    CLIPBOARD -> clipboardCounts(records)?.let { clipboardSummary(it, style).takeIf(String::isNotEmpty) }
     SENSORS -> sensorsUsed(records)?.let { sensorsSummary(it, style) }
     else -> null
 }

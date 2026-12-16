@@ -286,4 +286,54 @@
     <!-- Whether a group of rows is open, for screen readers. -->
     <string name="expanded">Expanded</string>
     <string name="collapsed">Collapsed</string>
+
+    <!-- View mode switch on the app detail page. -->
+    <string name="app_detail_mode_timeline">Timeline</string>
+    <string name="app_detail_mode_categories">By category</string>
+
+    <!-- Per-app chronological timeline headings, summaries and activity chart. -->
+    <string name="timeline_today">Today</string>
+    <string name="timeline_yesterday">Yesterday</string>
+    <!-- Shown under the time range when an entry was summarized at hourly granularity. -->
+    <string name="timeline_hourly_summary">Hourly summary</string>
+    <!-- Empty state when a single period selected in the activity chart has no records. -->
+    <string name="timeline_focused_empty">No records in this period</string>
+    <string name="timeline_chart_hourly">Hourly activity</string>
+    <string name="timeline_chart_daily">Daily activity</string>
+    <string name="timeline_chart_activity">Activity over time</string>
+    <string name="timeline_chart_allowed">Allowed</string>
+    <string name="timeline_chart_denied">Denied</string>
+    <!-- %s: the selected hour or day label from the activity chart. -->
+    <string name="timeline_chart_only">Only %s</string>
+    <string name="timeline_chart_view_all">View all</string>
+    <string name="timeline_chart_now">Now</string>
+    <!-- Spoken by screen readers for the activity chart. -->
+    <string name="timeline_chart_choose_period">Choose a period</string>
+    <string name="timeline_chart_all_periods">All periods</string>
+    <!-- %1$s: formatted allowed count. %2$s: formatted denied count. -->
+    <string name="timeline_chart_period_counts">%1$s allowed, %2$s denied</string>
+    <!-- %1$s: summary of allowed accesses. %2$s: formatted count of denied accesses in the same burst. -->
+    <string name="timeline_partly_denied">%1$s (%2$s denied)</string>
+    <!-- %1$s: localized action label such as "Modified" or "Probed". %2$s: formatted occurrence count. -->
+    <string name="timeline_action_times">%1$s %2$s×</string>
+    <plurals name="timeline_hour_count">
+        <item quantity="one">%d event</item>
+        <item quantity="other">%d events</item>
+    </plurals>
+    <plurals name="timeline_paths_looked">
+        <item quantity="one">Looked for %d path</item>
+        <item quantity="other">Looked for %d paths</item>
+    </plurals>
+    <plurals name="timeline_queried_times">
+        <item quantity="one">Queried %d time</item>
+        <item quantity="other">Queried %d times</item>
+    </plurals>
+    <plurals name="timeline_returned_entries">
+        <item quantity="one">up to %d entry</item>
+        <item quantity="other">up to %d entries</item>
+    </plurals>
+    <plurals name="timeline_media_opened">
+        <item quantity="one">Opened %d file</item>
+        <item quantity="other">Opened %d files</item>
+    </plurals>
 </resources>

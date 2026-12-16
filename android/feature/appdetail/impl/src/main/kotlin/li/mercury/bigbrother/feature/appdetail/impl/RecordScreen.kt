@@ -75,6 +75,7 @@ import li.mercury.bigbrother.core.ui.appDisplayName
 import li.mercury.bigbrother.core.ui.appLabelArgument
 import li.mercury.bigbrother.core.ui.appLabelStyle
 import li.mercury.bigbrother.core.ui.failureReason
+import li.mercury.bigbrother.core.ui.label
 import li.mercury.bigbrother.core.ui.ltrContent
 import li.mercury.bigbrother.core.ui.rawTextSemantics
 import li.mercury.bigbrother.core.ui.relativeTime
@@ -137,9 +138,10 @@ internal fun RecordScreen(
                 BigBrotherLoadingIndicator(Modifier.animatedRow(this, MaterialTheme.motionScheme).fillMaxWidth().padding(vertical = 48.dp))
             }
 
-            // Records age out of the range, so a link can outlive them.
+            // Records age out of the range, so a link can outlive them; never claim empty when truncated.
             group == null -> item(key = "gone", contentType = "empty") {
-                Message(stringResource(UiR.string.empty_title), "", Modifier.animatedRow(this, MaterialTheme.motionScheme).fillParentMaxHeight(0.5f))
+                val message = stringResource(if (state.truncated) R.string.results_truncated else UiR.string.empty_title)
+                Message(message, "", Modifier.animatedRow(this, MaterialTheme.motionScheme).fillParentMaxHeight(0.5f))
             }
 
             else -> {
@@ -234,7 +236,13 @@ private fun LazyListScope.recordHistorySection(state: RecordUiState, onRetry: ()
     } else {
         // A run is known by its first access, which newer ones do not change.
         itemsIndexed(runs, key = { _, run -> "run:${run.start}" }, contentType = { _, _ -> "run" }) { index, run ->
-            AccessRunItem(run, ListItemDefaults.segmentedShapes(index, runs.size), Modifier.animatedRow(this, MaterialTheme.motionScheme))
+            AccessRunItem(
+                run = run,
+                shapes = ListItemDefaults.segmentedShapes(index, runs.size),
+                modifier = Modifier.animatedRow(this, MaterialTheme.motionScheme),
+                highlighted = index == state.highlightedRunIndex,
+                highlightedTime = state.highlightedTimestamp.takeIf { index == state.highlightedRunIndex },
+            )
         }
         if (state.partialHistory) {
             item(key = "partial", contentType = "note") {
@@ -284,8 +292,13 @@ private fun Header(state: RecordUiState, uid: Int, packageName: String, onClose:
                     style = MaterialTheme.typography.titleLarge.ltrContent(title == null),
                 )
                 val app = appDisplayName(AppSummary(uid, packageName, emptyMap(), 0), state.appInfo)
-                val subtitle = group?.let { stringResource(R.string.header_subtitle, appLabelArgument(app, packageName), stringResource(it.category.title)) }
+                val baseSubtitle = group?.let { stringResource(R.string.header_subtitle, appLabelArgument(app, packageName), stringResource(it.category.title)) }
                     ?: app
+                val subtitle = if (state.fromFocusedPeriod) {
+                    baseSubtitle + stringResource(UiR.string.dot_separator) + stringResource(state.range.label)
+                } else {
+                    baseSubtitle
+                }
                 val style = MaterialTheme.typography.bodyMedium
                 Text(
                     subtitle,

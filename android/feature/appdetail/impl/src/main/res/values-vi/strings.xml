@@ -189,4 +189,39 @@
     <string name="duration_days_hours">%1$d ngày %2$d giờ</string>
     <string name="expanded">Đã mở rộng</string>
     <string name="collapsed">Đã thu gọn</string>
+    <string name="app_detail_mode_timeline">Dòng thời gian</string>
+    <string name="app_detail_mode_categories">Theo danh mục</string>
+
+    <string name="timeline_today">Hôm nay</string>
+    <string name="timeline_yesterday">Hôm qua</string>
+    <string name="timeline_hourly_summary">Tóm tắt theo giờ</string>
+    <string name="timeline_focused_empty">Không có bản ghi trong khoảng thời gian này</string>
+    <string name="timeline_chart_hourly">Hoạt động theo giờ</string>
+    <string name="timeline_chart_daily">Hoạt động theo ngày</string>
+    <string name="timeline_chart_activity">Hoạt động theo thời gian</string>
+    <string name="timeline_chart_allowed">Được phép</string>
+    <string name="timeline_chart_denied">Bị từ chối</string>
+    <string name="timeline_chart_only">Chỉ %s</string>
+    <string name="timeline_chart_view_all">Xem tất cả</string>
+    <string name="timeline_chart_now">Hiện tại</string>
+    <string name="timeline_chart_choose_period">Chọn khoảng thời gian</string>
+    <string name="timeline_chart_all_periods">Mọi khoảng thời gian</string>
+    <string name="timeline_chart_period_counts">%1$s được phép, %2$s bị từ chối</string>
+    <string name="timeline_partly_denied">%1$s (%2$s bị từ chối)</string>
+    <string name="timeline_action_times">%1$s %2$s lần</string>
+    <plurals name="timeline_hour_count">
+        <item quantity="other">%d hoạt động</item>
+    </plurals>
+    <plurals name="timeline_paths_looked">
+        <item quantity="other">Tìm %d đường dẫn</item>
+    </plurals>
+    <plurals name="timeline_queried_times">
+        <item quantity="other">Truy vấn %d lần</item>
+    </plurals>
+    <plurals name="timeline_returned_entries">
+        <item quantity="other">tối đa %d mục</item>
+    </plurals>
+    <plurals name="timeline_media_opened">
+        <item quantity="other">Mở %d tệp</item>
+    </plurals>
 </resources>

@@ -38,6 +38,7 @@ import org.junit.Rule
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -80,7 +81,11 @@ class RecordViewModelTest {
         topic = topic,
     )
 
-    private fun viewModel(topic: String, source: RecordSource = RecordSource.APP) = RecordViewModel(
+    private fun viewModel(
+        topic: String,
+        source: RecordSource = RecordSource.APP,
+        targetTimestamp: Long? = null,
+    ) = RecordViewModel(
         defaultDispatcher = mainDispatcherRule.testDispatcher,
         accessRepository = accessRepository,
         appInfoRepository = TestAppInfoRepository(),
@@ -89,6 +94,7 @@ class RecordViewModelTest {
         range = TimeRange.DAY,
         topic = topic,
         source = source.name,
+        targetTimestamp = targetTimestamp,
     )
 
     @Test
@@ -143,6 +149,96 @@ class RecordViewModelTest {
         assertNull(viewModel.uiState.value.sensorSessions)
         assertEquals(accessRuns(listOf(period), fromPermissions = false), viewModel.uiState.value.runs)
         assertEquals(1, accessRepository.screenSessionReads)
+    }
+
+    @Test
+    fun givenHistoricalRecordPastFiveThousandAccessesWithNewerSameTopic_whenLoaded_thenPaginatesToTargetTimestamp() = runTest {
+        val newerSameTopic = Access(
+            category = Category.PERSONAL,
+            path = "content://com.android.contacts/contacts",
+            action = Action.QUERY,
+            viaProvider = false,
+            items = 10,
+            allowed = 2,
+            denied = 0,
+            lastSeen = 20_000L,
+            topic = "contacts",
+        )
+        val filler = List(MAX_ACCESSES - 2) { i ->
+            Access(
+                category = Category.STORAGE,
+                path = "/storage/emulated/0/Cache/file_$i.tmp",
+                action = Action.READ,
+                viaProvider = false,
+                items = 0,
+                allowed = 1,
+                denied = 0,
+                lastSeen = 10_000L - i,
+                topic = null,
+            )
+        }
+        // Position 5,000 ties timestamp 500L with the historical contacts write at position 5,001.
+        val tiedAtBoundary = Access(
+            category = Category.STORAGE,
+            path = "/storage/emulated/0/Cache/tied.tmp",
+            action = Action.READ,
+            viaProvider = false,
+            items = 0,
+            allowed = 1,
+            denied = 0,
+            lastSeen = 500L,
+            topic = null,
+        )
+        val historicalWrite = Access(
+            category = Category.PERSONAL,
+            path = "content://com.android.contacts/raw_contacts",
+            action = Action.WRITE,
+            viaProvider = false,
+            items = 0,
+            allowed = 1,
+            denied = 0,
+            lastSeen = 500L,
+            topic = "contacts",
+        )
+        val history = listOf(
+            AccessPeriod(Action.QUERY, viaProvider = false, allowed = 2, denied = 0, time = 20_000L),
+            AccessPeriod(Action.WRITE, viaProvider = false, allowed = 1, denied = 0, time = 500L),
+        )
+        val repo = TestAccessRepository(accesses = listOf(newerSameTopic) + filler + tiedAtBoundary + historicalWrite, history = history)
+        val vmLater = RecordViewModel(
+            defaultDispatcher = mainDispatcherRule.testDispatcher,
+            accessRepository = repo,
+            appInfoRepository = TestAppInfoRepository(),
+            uid = 10100,
+            packageName = "com.example.steps",
+            range = TimeRange.DAY,
+            topic = "contacts",
+            source = RecordSource.APP.name,
+            fromFocusedPeriod = true,
+            targetTimestamp = 20_000L,
+        )
+        val vmEarlier = RecordViewModel(
+            defaultDispatcher = mainDispatcherRule.testDispatcher,
+            accessRepository = repo,
+            appInfoRepository = TestAppInfoRepository(),
+            uid = 10100,
+            packageName = "com.example.steps",
+            range = TimeRange.DAY,
+            topic = "contacts",
+            source = RecordSource.APP.name,
+            fromFocusedPeriod = true,
+            targetTimestamp = 500L,
+        )
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vmLater.uiState.collect {} }
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vmEarlier.uiState.collect {} }
+        advanceUntilIdle()
+
+        val group = assertNotNull(vmEarlier.uiState.value.group)
+        assertEquals("contacts", group.topic)
+        assertEquals(setOf(Action.QUERY, Action.WRITE), group.accesses.mapTo(HashSet()) { it.action })
+        assertEquals(true, vmEarlier.uiState.value.fromFocusedPeriod)
+        assertEquals(0, vmLater.uiState.value.highlightedRunIndex)
+        assertEquals(1, vmEarlier.uiState.value.highlightedRunIndex)
     }
 
     @Test
@@ -224,5 +320,24 @@ class RecordViewModelTest {
         assertEquals(listOf(1, 1), listOf(main, isolated).map { it.uiState.value.group?.allowed })
         assertEquals(accessRuns(accessRepository.history, fromPermissions = false), main.uiState.value.runs)
         assertEquals(accessRuns(accessRepository.isolatedHistory, fromPermissions = false), isolated.uiState.value.runs)
+    }
+
+    @Test
+    fun givenTwoTimelineBurstsWithinSameRun_whenOpenedForEachTimestamp_thenDistinguishesHighlightedTimestamp() = runTest {
+        accessRepository.history = listOf(
+            period.copy(time = 4_120L, action = Action.CALL),
+            period.copy(time = 4_000L, action = Action.CALL),
+        )
+        val newer = viewModel("clipboard", targetTimestamp = 4_120L)
+        val older = viewModel("clipboard", targetTimestamp = 4_000L)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { newer.uiState.collect {} }
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { older.uiState.collect {} }
+        advanceUntilIdle()
+
+        assertEquals(1, newer.uiState.value.runs?.size)
+        assertEquals(0, newer.uiState.value.highlightedRunIndex)
+        assertEquals(4_120L, newer.uiState.value.highlightedTimestamp)
+        assertEquals(0, older.uiState.value.highlightedRunIndex)
+        assertEquals(4_000L, older.uiState.value.highlightedTimestamp)
     }
 }

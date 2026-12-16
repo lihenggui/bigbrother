@@ -1,0 +1,15 @@
+{
+  "since": 0,
+  "until": 7250,
+  "entries": [
+    {"id":"b:2:7210:7215:560d6e98c66739cb41941ad8f5356322","granularity":"burst","first_ts":7210,"last_ts":7215,"cat":"storage","paths":2,"files_read":2,"ok":2,"fail":0,"modes":1,"folder":"DCIM","sample_path":"/storage/emulated/0/DCIM/a.jpg"},
+    {"id":"h:1:d8818c507d1fe11ebc9781153c35100a","granularity":"hour","hour_ts":3600,"first_ts":3612,"last_ts":3620,"cat":"service","topic":"clipboard","paths":1,"files_read":0,"ok":2,"fail":0,"modes":1536,"subjects":[{"path":"binder:android.content.IClipboard/getPrimaryClip","ok":2,"fail":0}]},
+    {"id":"b:1:3605:3605:5d529a463397ee2152721ddcc4e9a5e5","granularity":"burst","first_ts":3605,"last_ts":3605,"cat":"provider","paths":1,"files_read":0,"ok":1,"fail":0,"modes":64,"items":42,"sample_path":"content://media/external/images/media"}
+  ],
+  "next_cursor": "v1:10234:0:7250:0:h",
+  "activity": [
+    {"hour_ts": 0, "ok": 1, "fail": 0},
+    {"hour_ts": 3600, "ok": 3, "fail": 0},
+    {"hour_ts": 7200, "ok": 2, "fail": 0}
+  ]
+}

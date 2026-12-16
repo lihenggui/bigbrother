@@ -82,11 +82,33 @@ internal class FileTree(
         return trail.asReversed()
     }
 
+    /** Whether [location] exists in the tree directly, as a collapsed ancestor, or as a directory-only leaf. */
+    fun containsLocation(location: String): Boolean = when {
+        location == Location.ROOT -> true
+        location == Location.MEDIA -> collections.isNotEmpty()
+        folder(location) != null -> true
+        else -> collapsedDescendant(location) != null
+    }
+
     /** Where to show [location], or the top if it is no longer in the tree. */
     fun resolve(location: String): String = when {
         location == Location.MEDIA -> if (collections.isEmpty()) Location.ROOT else location
-        folder(location) != null -> location
-        else -> Location.ROOT
+
+        folder(location) != null -> {
+            // A directory-only leaf (e.g. a listing on DCIM with no recorded child files)
+            // has no child rows of its own, so stay in its parent where the row is visible.
+            val node = folder(location)!!
+            if (node.isFolder) location else parentOf(location)
+        }
+
+        else -> collapsedDescendant(location) ?: Location.ROOT
+    }
+
+    private fun collapsedDescendant(location: String): String? {
+        if (location.isEmpty()) return null
+        val prefix = if (location.endsWith('/')) location else "$location/"
+        val match = nodes.values.firstOrNull { it.path.startsWith(prefix) } ?: return null
+        return if (match.isFolder) match.path else parentOf(match.path)
     }
 }
 
@@ -107,11 +129,11 @@ internal fun fileBrowserOf(
             it.path.contains(query, ignoreCase = true)
         }
     }
-    // Show what was read first, unless the app never opened a shared-storage file.
-    val onlyReads = readOnly ?: shown.any { it.category == Category.STORAGE && it.isSuccessfulOpen() }
+    // Show what was read first, unless the app never read a shared-storage file.
+    val onlyReads = readOnly ?: shown.any { it.category == Category.STORAGE && it.isSuccessfulRead() }
     val (storage, collections) = shown.partition { it.category == Category.STORAGE }
     val tree = FileTree(
-        volumes = buildVolumeTrees(if (onlyReads) storage.filter { it.isSuccessfulOpen() } else storage, checkActive),
+        volumes = buildVolumeTrees(if (onlyReads) storage.filter { it.isSuccessfulRead() } else storage, checkActive),
         collections = collections,
         checkActive = checkActive,
     )
@@ -121,7 +143,10 @@ internal fun fileBrowserOf(
 /** Whether a record is one of the user's files, on shared storage or through a provider. */
 internal fun Access.isFile(): Boolean = category == Category.STORAGE || category == Category.PROVIDER
 
-/** A file counts as read when the system let the app open it. */
+/** A file counts as read when the system let the app open it with read access. */
+internal fun Access.isSuccessfulRead(): Boolean = allowed > 0 && (action == Action.READ || action == Action.READ_WRITE)
+
+/** A file counts as opened when the system let the app open it for reading or writing. */
 internal fun Access.isSuccessfulOpen(): Boolean = allowed > 0 && (action == Action.READ || action == Action.WRITE || action == Action.READ_WRITE)
 
 /**

@@ -23,12 +23,14 @@ import li.mercury.bigbrother.core.data.repository.AccessRepository
 import li.mercury.bigbrother.core.model.Access
 import li.mercury.bigbrother.core.model.AccessPeriod
 import li.mercury.bigbrother.core.model.AppSummary
+import li.mercury.bigbrother.core.model.AppTimelinePage
 import li.mercury.bigbrother.core.model.Category
 import li.mercury.bigbrother.core.model.PathMatch
 import li.mercury.bigbrother.core.model.RecorderStatus
 import li.mercury.bigbrother.core.model.ScreenSession
 import li.mercury.bigbrother.core.model.SensorSession
 import li.mercury.bigbrother.core.model.TimeRange
+import li.mercury.bigbrother.core.model.TimeWindow
 import li.mercury.bigbrother.core.model.TimelinePage
 
 /**
@@ -41,6 +43,7 @@ class TestAccessRepository(
     var history: List<AccessPeriod> = emptyList(),
     var isolatedHistory: List<AccessPeriod> = emptyList(),
     var timelinePages: Map<Long?, TimelinePage> = emptyMap(),
+    var appTimelinePages: Map<String?, AppTimelinePage> = emptyMap(),
     var status: RecorderStatus = RecorderStatus(recording = true),
     var sensorSessions: List<SensorSession> = emptyList(),
     var screenSessions: List<ScreenSession> = emptyList(),
@@ -54,8 +57,28 @@ class TestAccessRepository(
         val limit: Int,
     )
 
+    data class AppTimelineRequest(
+        val uid: Int,
+        val range: TimeRange,
+        val cursor: String?,
+        val limit: Int,
+        val includeActivity: Boolean,
+        val window: TimeWindow?,
+    )
+
     val timelineCursors = mutableListOf<Long?>()
+    val appTimelineCursors = mutableListOf<String?>()
+    val appTimelineRequests = mutableListOf<AppTimelineRequest>()
+
+    /** Custom handler for [getAppTimeline]; when set, takes precedence over [appTimelinePages]. */
+    var appTimelineHandler: (suspend (AppTimelineRequest) -> AppTimelinePage)? = null
+
+    /** Runs inside each [getAppTimeline] call, after it is recorded. */
+    var beforeAppTimeline: suspend (AppTimelineRequest) -> Unit = {}
     var failure: RecordsException? = null
+
+    /** Thrown by [getAppTimeline] alone. */
+    var appTimelineFailure: RecordsException? = null
 
     /** Thrown by [getApps] alone, e.g. a legacy schema awaiting daemon migration. */
     var appsFailure: RecordsException? = null
@@ -143,6 +166,30 @@ class TestAccessRepository(
         check()
         timelineCursors += before
         return timelinePages[before] ?: TimelinePage(emptyList(), nextBefore = null)
+    }
+
+    override suspend fun getAppTimeline(
+        uid: Int,
+        range: TimeRange,
+        cursor: String?,
+        limit: Int,
+        includeActivity: Boolean,
+        window: TimeWindow?,
+    ): AppTimelinePage {
+        check()
+        appTimelineFailure?.let { throw it }
+        val request = AppTimelineRequest(uid, range, cursor, limit, includeActivity, window)
+        appTimelineCursors += cursor
+        appTimelineRequests += request
+        beforeAppTimeline(request)
+        appTimelineHandler?.let { return it(request) }
+        return appTimelinePages[cursor] ?: AppTimelinePage(
+            since = window?.since ?: 0L,
+            until = window?.until ?: 1L,
+            entries = emptyList(),
+            nextCursor = null,
+            activity = if (includeActivity) emptyList() else null,
+        )
     }
 
     override suspend fun searchPaths(

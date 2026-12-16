@@ -50,17 +50,23 @@ fun clipboardSummary(counts: ClipboardCounts, style: SummaryCounts): String {
 }
 
 @Composable
-private fun wayWithDenied(allowed: Int, denied: Int, @StringRes done: Int, @StringRes refused: Int): String? = when {
-    allowed > 0 && denied > 0 -> stringResource(R.string.clipboard_way_some_denied, stringResource(done))
-    allowed > 0 -> stringResource(done)
-    denied > 0 -> stringResource(refused)
+private fun wayWithDenied(allowed: Long, denied: Long, @StringRes done: Int, @StringRes refused: Int): String? = when {
+    allowed > 0L && denied > 0L -> stringResource(R.string.clipboard_way_some_denied, stringResource(done))
+    allowed > 0L -> stringResource(done)
+    denied > 0L -> stringResource(refused)
     else -> null
 }
 
 @Composable
-private fun pluralsWithDenied(allowed: Int, denied: Int, @PluralsRes done: Int, @PluralsRes refused: Int): String? = when {
-    allowed > 0 && denied > 0 -> stringResource(R.string.clipboard_partly_denied, pluralStringResource(done, allowed + denied, allowed + denied), denied)
-    allowed > 0 -> pluralStringResource(done, allowed, allowed)
-    denied > 0 -> pluralStringResource(refused, denied, denied)
+private fun pluralsWithDenied(allowed: Long, denied: Long, @PluralsRes done: Int, @PluralsRes refused: Int): String? = when {
+    allowed > 0L && denied > 0L -> {
+        val total = if (Long.MAX_VALUE - allowed < denied) Long.MAX_VALUE else allowed + denied
+        stringResource(R.string.clipboard_partly_denied, pluralStringResource(done, total.pluralSelector(), total), denied)
+    }
+
+    allowed > 0L -> pluralStringResource(done, allowed.pluralSelector(), allowed)
+
+    denied > 0L -> pluralStringResource(refused, denied.pluralSelector(), denied)
+
     else -> null
 }

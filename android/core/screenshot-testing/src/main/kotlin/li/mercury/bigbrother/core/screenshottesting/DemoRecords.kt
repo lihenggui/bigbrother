@@ -21,6 +21,8 @@ import li.mercury.bigbrother.core.model.AccessPeriod
 import li.mercury.bigbrother.core.model.Action
 import li.mercury.bigbrother.core.model.AppInfo
 import li.mercury.bigbrother.core.model.AppSummary
+import li.mercury.bigbrother.core.model.AppTimelineEntry
+import li.mercury.bigbrother.core.model.AppTimelinePage
 import li.mercury.bigbrother.core.model.Category
 import li.mercury.bigbrother.core.model.Occasions
 import li.mercury.bigbrother.core.model.PackageDetails
@@ -28,7 +30,9 @@ import li.mercury.bigbrother.core.model.ScreenSession
 import li.mercury.bigbrother.core.model.ScreenSessionKind
 import li.mercury.bigbrother.core.model.SensorSession
 import li.mercury.bigbrother.core.model.SubjectCount
+import li.mercury.bigbrother.core.model.TimelineActivityBucket
 import li.mercury.bigbrother.core.model.TimelineEntry
+import li.mercury.bigbrother.core.model.TimelineGranularity
 import li.mercury.bigbrother.core.screenshottesting.DemoApp.BACKUP
 import li.mercury.bigbrother.core.screenshottesting.DemoApp.CHAT
 import li.mercury.bigbrother.core.screenshottesting.DemoApp.FLASHLIGHT
@@ -88,6 +92,76 @@ class DemoRecords(
 
     /** Every path [app] touched, most recent first, as AccessRepository.getAccesses gives them. */
     fun accesses(app: DemoApp): List<Access> = accesses(app.uid)
+
+    /** One app's chronological timeline for the last 24 hours, derived from the same demo events. */
+    fun appTimeline(app: DemoApp): AppTimelinePage = appTimeline(app.uid)
+
+    /** One uid's chronological timeline for the last 24 hours, with sparse hourly activity counts. */
+    fun appTimeline(uid: Int): AppTimelinePage {
+        val now = clock.shownClock.instant().epochSecond
+        val since = now - HOURS_PER_DAY * SECONDS_PER_HOUR
+        val until = now + 1L
+        val mine = events.filter { it.uid == uid }
+        val grouped = mine.groupBy { event ->
+            val folder = if (event.category == Category.STORAGE) topFolderOf(event.path) else null
+            AppTimelineKey(
+                time = event.time,
+                category = event.category,
+                topic = event.topic,
+                folder = folder,
+                providerPath = if (event.category == Category.PROVIDER) event.path else null,
+            )
+        }
+        val entries = grouped.entries.mapIndexed { idx, (key, batch) ->
+            val read = batch.filter { it.category == Category.STORAGE && it.isSuccessfulOpen }
+            val allowed = batch.sumOf { it.allowed.toLong() }
+            val denied = batch.sumOf { it.denied.toLong() }
+            val maxItems = batch.maxOf { it.items }.toLong().takeIf { it > 0L }
+            val subjects = if (key.topic in LISTED_TOPICS) {
+                batch.groupBy { it.path }.map { (p, evs) ->
+                    SubjectCount(p, evs.sumOf { it.allowed.toLong() }, evs.sumOf { it.denied.toLong() })
+                }
+            } else {
+                emptyList()
+            }
+            AppTimelineEntry(
+                id = "b:$idx:${key.time}:${key.category.id}:${key.topic.orEmpty()}:${key.folder.orEmpty()}",
+                granularity = TimelineGranularity.BURST,
+                hourStart = null,
+                firstSeen = key.time,
+                lastSeen = key.time,
+                category = key.category,
+                topic = key.topic,
+                paths = batch.distinctBy { it.path }.size.toLong(),
+                filesRead = read.distinctBy { it.path }.size.toLong(),
+                allowed = allowed,
+                denied = denied,
+                modes = batch.fold(0) { m, ev -> m or ev.mode },
+                items = maxItems,
+                folder = key.folder,
+                samplePath = (read.firstOrNull() ?: batch.first()).path,
+                subjects = subjects,
+                subjectsTruncated = false,
+            )
+        }.sortedWith(compareByDescending<AppTimelineEntry> { it.lastSeen }.thenBy { it.id })
+        val activity = mine.groupBy { hourOf(it.time) }
+            .entries
+            .sortedBy { it.key }
+            .map { (hour, evs) ->
+                TimelineActivityBucket(
+                    hourStart = hour,
+                    allowed = evs.sumOf { it.allowed.toLong() },
+                    denied = evs.sumOf { it.denied.toLong() },
+                )
+            }
+        return AppTimelinePage(
+            since = since,
+            until = until,
+            entries = entries,
+            nextCursor = null,
+            activity = activity,
+        )
+    }
 
     /** Every path the app or process of [uid] touched, most recent first. */
     fun accesses(uid: Int): List<Access> = events.filter { it.uid == uid }
@@ -436,6 +510,14 @@ class DemoRecords(
         val topic: String?,
     )
 
+    private data class AppTimelineKey(
+        val time: Long,
+        val category: Category,
+        val topic: String?,
+        val folder: String?,
+        val providerPath: String?,
+    )
+
     private fun summaryOf(uid: Int, packageName: String, events: List<Event>): AppSummary {
         val storage = events.filter { it.category == Category.STORAGE }
         val read = storage.filter { it.isSuccessfulOpen }
@@ -479,7 +561,7 @@ class DemoRecords(
             // As the daemon reports them: for the kinds whose records differ.
             subjects = if (key.topic in LISTED_TOPICS) {
                 events.groupBy { it.path }.map { (path, events) ->
-                    SubjectCount(path, events.sumOf { it.allowed }, events.sumOf { it.denied })
+                    SubjectCount(path, events.sumOf { it.allowed.toLong() }, events.sumOf { it.denied.toLong() })
                 }
             } else {
                 emptyList()

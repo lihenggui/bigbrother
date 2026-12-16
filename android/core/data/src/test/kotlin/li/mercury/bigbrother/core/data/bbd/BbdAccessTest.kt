@@ -30,6 +30,8 @@ import li.mercury.bigbrother.core.model.Occasions
 import li.mercury.bigbrother.core.model.RecordingPause
 import li.mercury.bigbrother.core.model.ScreenSessionKind
 import li.mercury.bigbrother.core.model.TimeRange
+import li.mercury.bigbrother.core.model.TimeWindow
+import li.mercury.bigbrother.core.model.TimelineGranularity
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import kotlin.test.Test
@@ -176,8 +178,226 @@ class BbdAccessTest {
         val page = source.getTimeline(TimeRange.DAY, before = 7200, limit = 40)
 
         assertEquals(3600L, page.nextBefore)
-        assertEquals(listOf(BbdSubjectCount("example", 1, 0)), page.entries.single().subjects)
+        assertEquals(listOf(BbdSubjectCount("example", 1L, 0L)), page.entries.single().subjects)
         assertContains(shell.lines.single(), "timeline --limit 40 --before 7200 --hours 24;")
+    }
+
+    @Test
+    fun givenAppTimelineFixture_whenRead_thenDecodesEntriesIdsAndConsistentActivity() = runTest {
+        val shell = TestBbdRootShell(bbdFixture("app-timeline"))
+        val source = RootShellBbdDataSource(shell, Dispatchers.Unconfined)
+
+        val page = source.getAppTimeline(10234, TimeRange.DAY, cursor = null, limit = 100, includeActivity = true)
+
+        assertEquals(0L, page.since)
+        assertEquals(7250L, page.until)
+        assertEquals("v1:10234:0:7250:0:h", page.nextCursor)
+        assertFalse(page.staleCursor)
+        assertEquals(3, page.entries.size)
+        assertEquals(3, page.entries.map { it.id }.toSet().size)
+        assertEquals(TimelineGranularity.BURST, page.entries[0].granularity)
+        assertNull(page.entries[0].hourStart)
+        assertNull(page.entries[0].items)
+        assertEquals("DCIM", page.entries[0].folder)
+        assertEquals(TimelineGranularity.HOUR, page.entries[1].granularity)
+        assertEquals(3600L, page.entries[1].hourStart)
+        assertEquals(true, page.entries[1].asExternalModel().fromIsolated)
+        assertEquals(listOf(BbdSubjectCount("binder:android.content.IClipboard/getPrimaryClip", 2L, 0L)), page.entries[1].subjects)
+        assertEquals(42L, page.entries[2].items)
+        assertEquals(
+            listOf(
+                BbdTimelineActivityBucket(0L, 1L, 0L),
+                BbdTimelineActivityBucket(3600L, 3L, 0L),
+                BbdTimelineActivityBucket(7200L, 2L, 0L),
+            ),
+            page.activity,
+        )
+        assertContains(shell.lines.single(), "app-timeline --uid 10234 --limit 100 --hours 24 --activity;")
+    }
+
+    @Test
+    fun givenUnknownCategoryOverflowIdsLargeCountersAndTruncation_whenRead_thenPreservesAll() = runTest {
+        val overInt = Int.MAX_VALUE.toLong() + 1L
+        val subjectsJson = (0 until 64).joinToString(",") { i ->
+            """{"path":"binder:android.gui.SensorEventConnection/enableDisable@sensor_$i","ok":${if (i == 0) overInt else 1L},"fail":0}"""
+        }
+        val parentOk = overInt + 64L
+        val payload = """
+            {
+              "since": 3600,
+              "until": 7200,
+              "entries": [
+                {"id":"b:1:3620:3620:01","granularity":"burst","first_ts":3620,"last_ts":3620,"cat":"future_cat","paths":1,"files_read":0,"ok":1,"fail":0,"modes":1},
+                {"id":"b:1:3615:3615:aa","granularity":"burst","first_ts":3615,"last_ts":3615,"cat":"service","topic":"sensors","paths":65,"files_read":0,"ok":$parentOk,"fail":0,"modes":512,"subjects":[$subjectsJson],"subjects_truncated":true},
+                {"id":"k:1:10:512","granularity":"hour","hour_ts":3600,"first_ts":3610,"last_ts":3610,"cat":"service","topic":"clipboard","paths":1,"files_read":0,"ok":$overInt,"fail":0,"modes":512,"subjects":[{"path":"binder:android.content.IClipboard/getPrimaryClip","ok":$overInt,"fail":0}]},
+                {"id":"k:1:11:512","granularity":"hour","hour_ts":3600,"first_ts":3610,"last_ts":3610,"cat":"service","topic":"clipboard","paths":1,"files_read":0,"ok":1,"fail":0,"modes":512,"subjects":[{"path":"binder:android.content.IClipboard/setPrimaryClip","ok":1,"fail":0}]}
+              ]
+            }
+        """.trimIndent() + "\n"
+        val source = RootShellBbdDataSource(TestBbdRootShell(payload), Dispatchers.Unconfined)
+
+        val page = source.getAppTimeline(10234, TimeRange.DAY, cursor = null, limit = 10, includeActivity = false)
+
+        assertEquals(3, page.entries.size)
+        assertEquals(true, page.entries[0].subjectsTruncated)
+        assertEquals(64, page.entries[0].subjects.size)
+        assertEquals(overInt, page.entries[0].subjects.first().allowed)
+        assertEquals("k:1:10:512", page.entries[1].id)
+        assertEquals("k:1:11:512", page.entries[2].id)
+        assertFalse(page.entries[1].subjectsTruncated)
+        assertEquals(overInt, page.entries[1].allowed)
+        assertEquals(overInt, page.entries[1].subjects.single().allowed)
+    }
+
+    @Test
+    fun givenAllUnknownCategoryPageWithNextCursor_whenRead_thenAllowsForwardCompatibleContinuation() = runTest {
+        val payload = """{"since":0,"until":7250,"entries":[{"id":"b:1","granularity":"burst","first_ts":10,"last_ts":10,"cat":"future_cat","paths":1,"files_read":0,"ok":1,"fail":0,"modes":1}],"next_cursor":"v1:10234:0:7250:0:h"}"""
+        val source = RootShellBbdDataSource(TestBbdRootShell(payload), Dispatchers.Unconfined)
+
+        val page = source.getAppTimeline(10234, TimeRange.DAY, cursor = null, limit = 10, includeActivity = false)
+
+        assertEquals(emptyList(), page.entries)
+        assertEquals("v1:10234:0:7250:0:h", page.nextCursor)
+    }
+
+    @Test
+    fun givenAppTimelineCursor_whenContinuing_thenQuotesCursorAndOmitsHours() = runTest {
+        val shell = TestBbdRootShell("""{"since":0,"until":7250,"entries":[],"stale_cursor":true}""")
+        val source = RootShellBbdDataSource(shell, Dispatchers.Unconfined)
+
+        val page = source.getAppTimeline(10234, TimeRange.DAY, cursor = "v1:10234:0:7250:1:o:2:abcd", limit = 50, includeActivity = false)
+
+        assertEquals(true, page.staleCursor)
+        assertNull(page.nextCursor)
+        assertContains(shell.lines.single(), "app-timeline --uid 10234 --limit 50 --cursor='v1:10234:0:7250:1:o:2:abcd';")
+    }
+
+    @Test
+    fun givenNonStrictJsonSyntaxInAppTimeline_whenRead_thenReportsBadResponse() = runTest {
+        val badSyntax = listOf(
+            """{since:0,until:7250,entries:[]}""",
+            """{'since':0,'until':7250,'entries':[]}""",
+            """{"since":0,"until":7250,"entries":[]} /* comment */""",
+            "{\"since\":0,\"until\":7250,\"entries\":[]}\u0000trailing",
+            """{"since":0,"until":7250,"entries":[]} trailing""",
+            """{"since":"not_a_number","until":7250,"entries":[]}""",
+            """{"since":0,"until":7250.5,"entries":[]}""",
+            """{"since":0,"until":7250,"entries":[{"id":"b:\q","granularity":"burst","first_ts":10,"last_ts":10,"cat":"storage","paths":1,"files_read":0,"ok":1,"fail":0,"modes":1}]}""",
+            """{"since":0,"until":7250,"entries":[{"id":"b:\uZZZZ","granularity":"burst","first_ts":10,"last_ts":10,"cat":"storage","paths":1,"files_read":0,"ok":1,"fail":0,"modes":1}]}""",
+        )
+        for (payload in badSyntax) {
+            val source = RootShellBbdDataSource(TestBbdRootShell(payload), Dispatchers.Unconfined)
+            assertFailsWith<RecordsException.BadResponse>(message = "Expected BadResponse for: ${payload.replace("\u0000", "\\0").replace("\n", "\\n")}") {
+                source.getAppTimeline(10234, TimeRange.DAY, cursor = null, limit = 10, includeActivity = false)
+            }
+        }
+    }
+
+    @Test
+    fun givenInconsistentEntriesOrCursorInAppTimeline_whenRead_thenReportsBadResponse() = runTest {
+        val cursor = "v1:10234:0:7250:0:h"
+        val badPayloads = listOf(
+            // Non-progressing cursor & empty raw entries with continuation.
+            """{"since":0,"until":7250,"entries":[],"next_cursor":"$cursor"}""",
+            """{"since":0,"until":7250,"entries":[],"next_cursor":"v1:10234:0:7250:1:h"}""",
+            // Entry outside [since, until), inconsistent hour_ts, burst with hour_ts.
+            """{"since":3600,"until":7200,"entries":[{"id":"b:1","granularity":"burst","first_ts":3500,"last_ts":3500,"cat":"storage","paths":1,"files_read":0,"ok":1,"fail":0,"modes":1}]}""",
+            """{"since":0,"until":7250,"entries":[{"id":"h:1","granularity":"hour","hour_ts":3600,"first_ts":10,"last_ts":10,"cat":"storage","paths":1,"files_read":0,"ok":1,"fail":0,"modes":1}]}""",
+            """{"since":0,"until":7250,"entries":[{"id":"b:1","granularity":"burst","hour_ts":0,"first_ts":10,"last_ts":10,"cat":"storage","paths":1,"files_read":0,"ok":1,"fail":0,"modes":1}]}""",
+            // Count inconsistencies: files_read > paths, files_read > ok, paths > ok + fail, modes > u16.
+            """{"since":0,"until":7250,"entries":[{"id":"b:1","granularity":"burst","first_ts":10,"last_ts":10,"cat":"storage","paths":1,"files_read":2,"ok":2,"fail":0,"modes":1}]}""",
+            """{"since":0,"until":7250,"entries":[{"id":"b:1","granularity":"burst","first_ts":10,"last_ts":10,"cat":"storage","paths":1,"files_read":1,"ok":0,"fail":1,"modes":1}]}""",
+            """{"since":0,"until":7250,"entries":[{"id":"b:1","granularity":"burst","first_ts":10,"last_ts":10,"cat":"storage","paths":2,"files_read":0,"ok":1,"fail":0,"modes":1}]}""",
+            """{"since":0,"until":7250,"entries":[{"id":"b:1","granularity":"burst","first_ts":10,"last_ts":10,"cat":"storage","paths":1,"files_read":0,"ok":1,"fail":0,"modes":65536}]}""",
+            // Subject inconsistencies: subject > parent, bogus subjects_truncated.
+            """{"since":0,"until":7250,"entries":[{"id":"b:1","granularity":"burst","first_ts":10,"last_ts":10,"cat":"service","topic":"clipboard","paths":1,"files_read":0,"ok":1,"fail":0,"modes":512,"subjects":[{"path":"p","ok":3,"fail":0}]}]}""",
+            """{"since":0,"until":7250,"entries":[{"id":"b:1","granularity":"burst","first_ts":10,"last_ts":10,"cat":"service","topic":"clipboard","paths":1,"files_read":0,"ok":1,"fail":0,"modes":512,"subjects":[{"path":"p","ok":1,"fail":0}],"subjects_truncated":true}]}""",
+            // Stale cursor with entries or continuation.
+            """{"since":0,"until":7250,"entries":[],"next_cursor":"v1:10234:0:7250:1:h","stale_cursor":true}""",
+            """{"since":0,"until":7250,"entries":[{"id":"b:1","granularity":"burst","first_ts":10,"last_ts":10,"cat":"storage","paths":1,"files_read":0,"ok":1,"fail":0,"modes":1}],"stale_cursor":true}""",
+            // Duplicate entry ids and reversed entry ordering (tested with limit=10 so limit passes).
+            """{"since":0,"until":7250,"entries":[{"id":"dup","granularity":"burst","first_ts":20,"last_ts":20,"cat":"storage","paths":1,"files_read":0,"ok":1,"fail":0,"modes":1},{"id":"dup","granularity":"burst","first_ts":10,"last_ts":10,"cat":"storage","paths":1,"files_read":0,"ok":1,"fail":0,"modes":1}]}""",
+            """{"since":0,"until":7250,"entries":[{"id":"b:1","granularity":"burst","first_ts":10,"last_ts":10,"cat":"storage","paths":1,"files_read":0,"ok":1,"fail":0,"modes":1},{"id":"b:2","granularity":"burst","first_ts":20,"last_ts":20,"cat":"storage","paths":1,"files_read":0,"ok":1,"fail":0,"modes":1}]}""",
+        )
+        for (payload in badPayloads) {
+            val source = RootShellBbdDataSource(TestBbdRootShell(payload), Dispatchers.Unconfined)
+            assertFailsWith<RecordsException.BadResponse> {
+                source.getAppTimeline(10234, TimeRange.DAY, cursor = cursor, limit = 10, includeActivity = false)
+            }
+        }
+        // Truncated subjects (64 listed for 65 paths, parent ok=65 passes paths<=ok) consuming
+        // all 65 observations leaves 0 for the omitted 65th path -> must reject; ok=66 passes.
+        val exhaustedSubjects = (0 until 64).joinToString(",") { i -> """{"path":"s_$i","ok":${if (i == 0) 2 else 1},"fail":0}""" }
+        val truncatedZeroLeft = """{"since":0,"until":7250,"entries":[{"id":"b:1","granularity":"burst","first_ts":10,"last_ts":10,"cat":"service","topic":"sensors","paths":65,"files_read":0,"ok":65,"fail":0,"modes":512,"subjects":[$exhaustedSubjects],"subjects_truncated":true}]}"""
+        assertFailsWith<RecordsException.BadResponse> {
+            RootShellBbdDataSource(TestBbdRootShell(truncatedZeroLeft), Dispatchers.Unconfined)
+                .getAppTimeline(10234, TimeRange.DAY, cursor = null, limit = 10, includeActivity = false)
+        }
+        val truncatedOneLeft = """{"since":0,"until":7250,"entries":[{"id":"b:1","granularity":"burst","first_ts":10,"last_ts":10,"cat":"service","topic":"sensors","paths":65,"files_read":0,"ok":66,"fail":0,"modes":512,"subjects":[$exhaustedSubjects],"subjects_truncated":true}]}"""
+        val accepted = RootShellBbdDataSource(TestBbdRootShell(truncatedOneLeft), Dispatchers.Unconfined)
+            .getAppTimeline(10234, TimeRange.DAY, cursor = null, limit = 10, includeActivity = false)
+        assertEquals(true, accepted.entries.single().subjectsTruncated)
+        // Entries exceeding requested limit (2 > 1).
+        val overLimit = """{"since":0,"until":7250,"entries":[{"id":"b:2","granularity":"burst","first_ts":20,"last_ts":20,"cat":"storage","paths":1,"files_read":0,"ok":1,"fail":0,"modes":1},{"id":"b:1","granularity":"burst","first_ts":10,"last_ts":10,"cat":"storage","paths":1,"files_read":0,"ok":1,"fail":0,"modes":1}]}"""
+        assertFailsWith<RecordsException.BadResponse> {
+            RootShellBbdDataSource(TestBbdRootShell(overLimit), Dispatchers.Unconfined)
+                .getAppTimeline(10234, TimeRange.DAY, cursor = null, limit = 1, includeActivity = false)
+        }
+    }
+
+    @Test
+    fun givenInvalidOrReconciliationFailingActivityInAppTimeline_whenRead_thenReportsBadResponse() = runTest {
+        val badActivityPayloads = listOf(
+            """{"since":0,"until":7250,"entries":[]}""",
+            """{"since":0,"until":7250,"entries":[],"activity":[{"hour_ts":3600,"ok":1,"fail":0},{"hour_ts":3600,"ok":2,"fail":0}]}""",
+            """{"since":3600,"until":7200,"entries":[],"activity":[{"hour_ts":0,"ok":1,"fail":0}]}""",
+            """{"since":0,"until":7250,"entries":[],"activity":[{"hour_ts":123,"ok":1,"fail":0}]}""",
+            // Nonempty entries with empty activity array.
+            """{"since":0,"until":7250,"entries":[{"id":"b:1","granularity":"burst","first_ts":3610,"last_ts":3610,"cat":"storage","paths":1,"files_read":0,"ok":1,"fail":0,"modes":1}],"activity":[]}""",
+            // Activity total smaller than the corresponding page total.
+            """{"since":0,"until":7250,"entries":[{"id":"b:1","granularity":"burst","first_ts":3610,"last_ts":3610,"cat":"storage","paths":1,"files_read":0,"ok":3,"fail":0,"modes":1}],"activity":[{"hour_ts":3600,"ok":2,"fail":0}]}""",
+        )
+        for (payload in badActivityPayloads) {
+            val source = RootShellBbdDataSource(TestBbdRootShell(payload), Dispatchers.Unconfined)
+            assertFailsWith<RecordsException.BadResponse> {
+                source.getAppTimeline(10234, TimeRange.DAY, cursor = null, limit = 10, includeActivity = true)
+            }
+        }
+    }
+
+    @Test
+    fun givenAppTimelineWindow_whenRead_thenPassesSinceAndUntilAndValidatesBounds() = runTest {
+        val shell = TestBbdRootShell("""{"since":3600,"until":7200,"entries":[]}""")
+        val source = RootShellBbdDataSource(shell, Dispatchers.Unconfined)
+
+        val page = source.getAppTimeline(
+            uid = 10234,
+            range = TimeRange.DAY,
+            cursor = null,
+            limit = 50,
+            includeActivity = false,
+            window = TimeWindow(3_600, 7_200),
+        )
+
+        assertEquals(3_600L, page.since)
+        assertEquals(7_200L, page.until)
+        assertContains(shell.lines.single(), "bbd app-timeline --uid 10234 --limit 50 --since 3600 --until 7200;")
+
+        val mismatched = RootShellBbdDataSource(
+            TestBbdRootShell("""{"since":3600,"until":10800,"entries":[]}"""),
+            Dispatchers.Unconfined,
+        )
+        assertFailsWith<RecordsException.BadResponse> {
+            mismatched.getAppTimeline(10234, TimeRange.DAY, cursor = null, limit = 50, includeActivity = false, window = TimeWindow(3_600, 7_200))
+        }
+
+        val staleFirstPage = RootShellBbdDataSource(
+            TestBbdRootShell("""{"since":3600,"until":7200,"entries":[],"stale_cursor":true}"""),
+            Dispatchers.Unconfined,
+        )
+        assertFailsWith<RecordsException.BadResponse> {
+            staleFirstPage.getAppTimeline(10234, TimeRange.DAY, cursor = null, limit = 50, includeActivity = false)
+        }
     }
 
     @Test

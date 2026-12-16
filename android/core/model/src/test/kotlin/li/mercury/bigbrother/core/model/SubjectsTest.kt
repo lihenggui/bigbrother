@@ -43,19 +43,19 @@ class SubjectsTest {
     fun givenClipboardRecords_whenCounted_thenSummedByDirectionWithRefusals() {
         val counts = clipboardCounts(
             listOf(
-                SubjectCount("binder:android.content.IClipboard/getPrimaryClip", allowed = 3, denied = 0),
-                SubjectCount("appop:android:read_clipboard", allowed = 2, denied = 1),
-                SubjectCount("binder:android.content.IClipboard/addPrimaryClipChangedListener", allowed = 1, denied = 0),
-                SubjectCount("binder:android.content.IClipboard/setPrimaryClip", allowed = 1, denied = 0),
-                SubjectCount("binder:android.content.IClipboard/clearPrimaryClip", allowed = 1, denied = 0),
+                SubjectCount("binder:android.content.IClipboard/getPrimaryClip", allowed = 3L, denied = 0L),
+                SubjectCount("appop:android:read_clipboard", allowed = 2L, denied = 1L),
+                SubjectCount("binder:android.content.IClipboard/addPrimaryClipChangedListener", allowed = 1L, denied = 0L),
+                SubjectCount("binder:android.content.IClipboard/setPrimaryClip", allowed = 1L, denied = 0L),
+                SubjectCount("binder:android.content.IClipboard/clearPrimaryClip", allowed = 1L, denied = 0L),
             ),
         )
-        assertEquals(ClipboardCounts(read = 5, readDenied = 1, listened = 1, written = 2), counts)
+        assertEquals(ClipboardCounts(read = 5L, readDenied = 1L, listened = 1L, written = 2L), counts)
     }
 
     @Test
     fun givenNoClipboardRecord_whenCounted_thenNull() {
-        assertNull(clipboardCounts(listOf(SubjectCount("binder:android.content.IClipboard/hasClipboardText", 2, 0))))
+        assertNull(clipboardCounts(listOf(SubjectCount("binder:android.content.IClipboard/hasClipboardText", 2L, 0L))))
         assertNull(clipboardCounts(emptyList()))
     }
 
@@ -86,11 +86,11 @@ class SubjectsTest {
     fun givenSensorRecords_whenSummed_thenEachSensorOnceMostUsedFirstAndHighRateKept() {
         val used = sensorsUsed(
             listOf(
-                SubjectCount("binder:android.gui.SensorServer/createSensorEventConnection", allowed = 5, denied = 0),
-                SubjectCount("binder:android.gui.SensorEventConnection/enableDisable@android.sensor.gyroscope", 1, 0),
-                SubjectCount("binder:android.gui.SensorEventConnection/enableDisable@android.sensor.gyroscope:fast", 1, 0),
-                SubjectCount("binder:android.gui.SensorEventConnection/enableDisable", 4, 0),
-                SubjectCount("binder:android.gui.SensorEventConnection/enableDisable@android.sensor.accelerometer", 3, 0),
+                SubjectCount("binder:android.gui.SensorServer/createSensorEventConnection", allowed = 5L, denied = 0L),
+                SubjectCount("binder:android.gui.SensorEventConnection/enableDisable@android.sensor.gyroscope", 1L, 0L),
+                SubjectCount("binder:android.gui.SensorEventConnection/enableDisable@android.sensor.gyroscope:fast", 1L, 0L),
+                SubjectCount("binder:android.gui.SensorEventConnection/enableDisable", 4L, 0L),
+                SubjectCount("binder:android.gui.SensorEventConnection/enableDisable@android.sensor.accelerometer", 3L, 0L),
             ),
         )
         assertEquals(
@@ -100,7 +100,7 @@ class SubjectsTest {
                     SensorUse("android.sensor.gyroscope", highRate = true),
                     SensorUse("", highRate = false),
                 ),
-                times = 9,
+                times = 9L,
             ),
             used,
         )
@@ -108,6 +108,57 @@ class SubjectsTest {
 
     @Test
     fun givenOnlyConnectionsOpened_whenSummed_thenNull() {
-        assertNull(sensorsUsed(listOf(SubjectCount("binder:android.gui.SensorServer/createSensorEventConnection", 2, 0))))
+        assertNull(sensorsUsed(listOf(SubjectCount("binder:android.gui.SensorServer/createSensorEventConnection", 2L, 0L))))
+    }
+
+    @Test
+    fun givenMixedAllowedAndDeniedSensors_whenSummed_thenDeniedOnlySensorIsExcluded() {
+        val used = sensorsUsed(
+            listOf(
+                SubjectCount("binder:android.gui.SensorEventConnection/enableDisable@android.sensor.accelerometer", allowed = 1L, denied = 0L),
+                SubjectCount("binder:android.gui.SensorEventConnection/enableDisable@android.sensor.gyroscope", allowed = 0L, denied = 3L),
+            ),
+        )
+        assertEquals(
+            SensorsUsed(sensors = listOf(SensorUse("android.sensor.accelerometer", highRate = false)), times = 1L),
+            used,
+        )
+        assertNull(
+            sensorsUsed(
+                listOf(
+                    SubjectCount("binder:android.gui.SensorEventConnection/enableDisable@android.sensor.gyroscope", allowed = 0L, denied = 3L),
+                ),
+            ),
+        )
+    }
+
+    @Test
+    fun givenDeniedOnlyOrMixedClipboardListener_whenCounted_thenTracksListenerDenialsAccurately() {
+        assertNull(
+            clipboardCounts(
+                listOf(
+                    SubjectCount("binder:android.content.IClipboard/addPrimaryClipChangedListener", allowed = 0L, denied = 2L),
+                ),
+            ),
+        )
+        val mixed = clipboardCounts(
+            listOf(
+                SubjectCount("binder:android.content.IClipboard/getPrimaryClip", allowed = 1L, denied = 0L),
+                SubjectCount("binder:android.content.IClipboard/addPrimaryClipChangedListener", allowed = 0L, denied = 3L),
+            ),
+        )
+        assertEquals(ClipboardCounts(read = 1L, listenDenied = 3L), mixed)
+    }
+
+    @Test
+    fun givenSingleOrCombinedActionModes_whenDecoded_thenCombinedReturnsNull() {
+        assertEquals(Action.QUERY, Action.singleActionOrNull(64))
+        assertEquals(Action.WRITE, Action.singleActionOrNull(2))
+        assertEquals(Action.READ, Action.singleActionOrNull(1))
+        assertEquals(Action.QUERY, Action.singleActionOrNull(64 or 1024))
+        assertNull(Action.singleActionOrNull(1 or 2))
+        assertNull(Action.singleActionOrNull(1 or 2 or 32))
+        assertNull(Action.singleActionOrNull(64 or 2))
+        assertNull(Action.singleActionOrNull(1 or 8))
     }
 }

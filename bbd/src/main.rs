@@ -93,6 +93,34 @@ struct HistoryArgs {
     hours: Option<u32>,
 }
 
+#[derive(clap::Args)]
+struct AppTimelineArgs {
+    #[arg(long)]
+    uid: u32,
+    /// Only the last N hours (default: everything).
+    #[arg(long, conflicts_with_all = ["cursor", "since", "until"])]
+    hours: Option<u32>,
+    /// Inclusive start unix timestamp (default: 0).
+    #[arg(long, conflicts_with = "cursor")]
+    since: Option<i64>,
+    /// Exclusive end unix timestamp (default: now + 1).
+    #[arg(long, conflicts_with = "cursor")]
+    until: Option<i64>,
+    /// Opaque continuation token from the previous page's `next_cursor`.
+    #[arg(long)]
+    cursor: Option<String>,
+    /// Maximum entries returned on this page.
+    #[arg(
+        long,
+        default_value_t = report::DEFAULT_LIMIT,
+        value_parser = clap::value_parser!(u16).range(1..=i64::from(report::MAX_LIMIT))
+    )]
+    limit: u16,
+    /// Include full-range sparse hourly observation counts on this page.
+    #[arg(long)]
+    activity: bool,
+}
+
 #[derive(Subcommand)]
 enum Command {
     /// Trace and record until interrupted. Requires root.
@@ -159,6 +187,8 @@ enum Command {
         #[arg(long, default_value_t = 300)]
         limit: usize,
     },
+    /// One app's chronological activity, most recent first, a page at a time.
+    AppTimeline(AppTimelineArgs),
     /// The periods one app had sensors on, most recent first.
     Sensors {
         #[arg(long)]
@@ -684,6 +714,7 @@ fn main() -> anyhow::Result<()> {
             before.unwrap_or_else(|| now() + 1),
             limit,
         )?),
+        Command::AppTimeline(args) => print_app_timeline(&cli.db, args),
         Command::History(args) => print_history(&cli.db, args),
         Command::Sensors { uid, hours } => {
             print_json(&store::Reader::open(&cli.db)?.sensor_sessions(uid, since(hours))?)
@@ -703,6 +734,27 @@ fn main() -> anyhow::Result<()> {
         Command::SandboxDetachCovers => sandbox::resolver::detach_recording_covers(&cli.db),
         Command::SandboxRemoveNetwork => sandbox::remove_network(&cli.db),
     }
+}
+
+fn print_app_timeline(db: &Path, args: AppTimelineArgs) -> anyhow::Result<()> {
+    let now_ts = now();
+    let since_ts = match (args.hours, args.since) {
+        (Some(h), _) => now_ts.saturating_sub(i64::from(h) * 3600).max(0),
+        (None, Some(s)) => s,
+        (None, None) => 0,
+    };
+    let until_ts = args.until.unwrap_or(now_ts + 1);
+    print_json(&report::app_timeline(
+        &store::Reader::open(db)?,
+        report::AppTimelineQuery {
+            uid: args.uid,
+            since: since_ts,
+            until: until_ts,
+            cursor: args.cursor.as_deref(),
+            limit: args.limit,
+            include_activity: args.activity,
+        },
+    )?)
 }
 
 fn print_history(db: &Path, args: HistoryArgs) -> anyhow::Result<()> {
@@ -880,6 +932,7 @@ mod tests {
             &["files"],
             &["history", "--uid", "10100", "--path", "path"],
             &["timeline"],
+            &["app-timeline", "--uid", "10100"],
             &["sensors", "--uid", "10100"],
             &["stats"],
             &["stats", "--status-only"],

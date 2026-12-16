@@ -22,11 +22,14 @@ import li.mercury.bigbrother.core.data.RecordsException
 import li.mercury.bigbrother.core.data.bbd.BbdAccess
 import li.mercury.bigbrother.core.data.bbd.BbdAccessPeriod
 import li.mercury.bigbrother.core.data.bbd.BbdAppSummary
+import li.mercury.bigbrother.core.data.bbd.BbdAppTimelineEntry
+import li.mercury.bigbrother.core.data.bbd.BbdAppTimelinePage
 import li.mercury.bigbrother.core.data.bbd.BbdPathMatch
 import li.mercury.bigbrother.core.data.bbd.BbdRecorderStatus
 import li.mercury.bigbrother.core.data.bbd.BbdScreenSession
 import li.mercury.bigbrother.core.data.bbd.BbdSensorSession
 import li.mercury.bigbrother.core.data.bbd.BbdSubjectCount
+import li.mercury.bigbrother.core.data.bbd.BbdTimelineActivityBucket
 import li.mercury.bigbrother.core.data.bbd.BbdTimelineEntry
 import li.mercury.bigbrother.core.data.bbd.BbdTimelinePage
 import li.mercury.bigbrother.core.data.bbd.TestBbdDataSource
@@ -38,6 +41,9 @@ import li.mercury.bigbrother.core.model.ScreenSessionKind
 import li.mercury.bigbrother.core.model.SensorSession
 import li.mercury.bigbrother.core.model.SubjectCount
 import li.mercury.bigbrother.core.model.TimeRange
+import li.mercury.bigbrother.core.model.TimeWindow
+import li.mercury.bigbrother.core.model.TimelineActivityBucket
+import li.mercury.bigbrother.core.model.TimelineGranularity
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import kotlin.test.Test
@@ -163,7 +169,7 @@ class RootAccessRepositoryTest {
                 assertEquals(12, limit)
                 val entry = BbdTimelineEntry(
                     3_600, UID, PACKAGE, Category.STORAGE, null, 1, 1, 2, 1, 1, 0, null, 3_601, 3_602,
-                    listOf(BbdSubjectCount(PATH, 2, 1)),
+                    listOf(BbdSubjectCount(PATH, 2L, 1L)),
                 )
                 return BbdTimelinePage(listOf(entry), nextBefore = 3_600)
             }
@@ -174,7 +180,73 @@ class RootAccessRepositoryTest {
 
         assertEquals(3_600L, page.nextBefore)
         assertEquals(UID, page.entries.single().uid)
-        assertEquals(listOf(SubjectCount(PATH, 2, 1)), page.entries.single().subjects)
+        assertEquals(listOf(SubjectCount(PATH, 2L, 1L)), page.entries.single().subjects)
+    }
+
+    @Test
+    fun givenAppTimelineRequest_whenRead_thenMapsEntriesActivityAndDerivedIsolatedFlag() = runTest {
+        val dataSource = object : TestBbdDataSource() {
+            override suspend fun getAppTimeline(
+                uid: Int,
+                range: TimeRange,
+                cursor: String?,
+                limit: Int,
+                includeActivity: Boolean,
+                window: TimeWindow?,
+            ): BbdAppTimelinePage {
+                assertEquals(UID, uid)
+                assertEquals(TimeRange.DAY, range)
+                assertNull(cursor)
+                assertEquals(100, limit)
+                assertEquals(true, includeActivity)
+                assertEquals(TimeWindow(3_600, 7_200), window)
+                val entry = BbdAppTimelineEntry(
+                    id = "b:1:3610:3615:abcd",
+                    granularity = TimelineGranularity.BURST,
+                    hourStart = null,
+                    firstSeen = 3_610,
+                    lastSeen = 3_615,
+                    category = Category.SERVICE,
+                    topic = "clipboard",
+                    paths = 1,
+                    filesRead = 0,
+                    allowed = 2,
+                    denied = 0,
+                    modes = 1536,
+                    items = null,
+                    folder = null,
+                    samplePath = null,
+                    subjects = listOf(BbdSubjectCount("binder:android.content.IClipboard/getPrimaryClip", 2L, 0L)),
+                    subjectsTruncated = false,
+                )
+                return BbdAppTimelinePage(
+                    since = 0,
+                    until = 7_200,
+                    entries = listOf(entry),
+                    nextCursor = "v1:10234:0:7200:0:h",
+                    staleCursor = false,
+                    activity = listOf(BbdTimelineActivityBucket(3_600, 2, 0)),
+                )
+            }
+        }
+        val repository = RootAccessRepository(dataSource, StandardTestDispatcher(testScheduler), backgroundScope)
+
+        val page = repository.getAppTimeline(
+            UID,
+            TimeRange.DAY,
+            cursor = null,
+            limit = 100,
+            includeActivity = true,
+            window = TimeWindow(3_600, 7_200),
+        )
+
+        assertEquals("v1:10234:0:7200:0:h", page.nextCursor)
+        assertEquals(listOf(TimelineActivityBucket(3_600, 2, 0)), page.activity)
+        val entry = page.entries.single()
+        assertEquals("b:1:3610:3615:abcd", entry.id)
+        assertEquals(true, entry.fromIsolated)
+        assertEquals(TimelineGranularity.BURST, entry.granularity)
+        assertEquals(listOf(SubjectCount("binder:android.content.IClipboard/getPrimaryClip", 2L, 0L)), entry.subjects)
     }
 
     @Test
