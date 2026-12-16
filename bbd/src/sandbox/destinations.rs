@@ -146,11 +146,10 @@ type Address = (IpAddr, Option<u16>);
 
 /// The key the program looks a packet up by.
 pub fn key(uid: u32, (ip, port): Address) -> NetRuleKey {
-    let mut addr = [0u8; 16];
-    match ip.to_canonical() {
-        IpAddr::V4(v4) => addr[..4].copy_from_slice(&v4.octets()),
-        IpAddr::V6(v6) => addr = v6.octets(),
-    }
+    let addr = match ip.to_canonical() {
+        IpAddr::V4(v4) => bb_common::filter::ipv4_mapped(v4.octets()),
+        IpAddr::V6(v6) => v6.octets(),
+    };
     NetRuleKey {
         uid,
         port: u32::from(port.unwrap_or(0)),
@@ -160,6 +159,7 @@ pub fn key(uid: u32, (ip, port): Address) -> NetRuleKey {
 
 /// The bytes of a key, as the map holds it: the struct has no padding.
 fn bytes(key: &NetRuleKey) -> [u8; 24] {
+    const _: () = assert!(size_of::<NetRuleKey>() == 24);
     let mut out = [0u8; 24];
     out[..4].copy_from_slice(&key.uid.to_ne_bytes());
     out[4..8].copy_from_slice(&key.port.to_ne_bytes());
@@ -1323,13 +1323,17 @@ mod tests {
         assert_eq!((v4.uid, v4.port), (10001, 8080));
         assert_eq!(
             v4.addr,
-            [203, 0, 113, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+            [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff, 203, 0, 113, 7]
         );
         // An IPv4 address written as an IPv6 one is sent to as IPv4.
         assert_eq!(
             key(1, ("::ffff:203.0.113.7".parse().unwrap(), None)).addr,
             v4.addr
         );
+        // An IPv6 address whose low 96 bits are zero cannot collide with IPv4.
+        let v4_prefix = key(1, ("38.6.71.0".parse().unwrap(), None));
+        let v6_prefix = key(1, ("2606:4700::".parse().unwrap(), None));
+        assert_ne!(v4_prefix.addr, v6_prefix.addr);
         let v6 = key(1, ("2001:db8::5".parse().unwrap(), None));
         assert_eq!(v6.port, 0);
         assert_eq!(v6.addr[..4], [0x20, 0x01, 0x0d, 0xb8]);

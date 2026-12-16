@@ -214,7 +214,11 @@ enum Command {
     },
     /// Attach the probes and check that each fires; exits non-zero if one
     /// does not. Requires root.
-    Selftest,
+    Selftest {
+        /// Which eBPF object variant to test (auto tries task-storage, then legacy).
+        #[arg(long, value_enum, default_value_t = probes::Backend::Auto)]
+        backend: probes::Backend,
+    },
     /// Put apps in the sandbox and take them out again. Needs the daemon.
     Sandbox {
         /// Print the daemon's answer as JSON.
@@ -653,7 +657,7 @@ impl Command {
             | Command::SandboxRestoreLines
             | Command::SandboxDetachCovers
             | Command::SandboxRemoveNetwork
-            | Command::Selftest => false,
+            | Command::Selftest { .. } => false,
             _ => true,
         }
     }
@@ -723,7 +727,7 @@ fn main() -> anyhow::Result<()> {
             print_json(&store::Reader::open(&cli.db)?.screen_sessions(uid, since(hours))?)
         }
         Command::Stats { status_only } => print_json(&read_stats(&cli.db, status_only)?),
-        Command::Selftest => run_selftest(),
+        Command::Selftest { backend } => run_selftest(backend),
         Command::ModuleCheckDb => store::check_module_database(&cli.db),
         Command::Sandbox { json, command } => sandbox_command(&cli.db, command, json),
         Command::Net { json, command } => net_command(&cli.db, command, json),
@@ -799,8 +803,8 @@ fn run_daemon(options: daemon::Options<'_>) -> anyhow::Result<()> {
         .block_on(daemon::run(options))
 }
 
-fn run_selftest() -> anyhow::Result<()> {
-    if !selftest::command()? {
+fn run_selftest(backend: probes::Backend) -> anyhow::Result<()> {
+    if !selftest::command(backend)? {
         std::process::exit(1);
     }
     Ok(())

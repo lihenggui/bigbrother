@@ -93,7 +93,11 @@ pub const FEATURES: &[Feature] = &[
         name: "netlink",
         table: NETLINK_TABLE,
         with_return: true,
-        offsets: &[bb_common::OFF_SOCK_PROTOCOL, bb_common::OFF_SKB_DATA],
+        offsets: &[
+            bb_common::OFF_SOCK_PROTOCOL,
+            bb_common::OFF_SKB_DATA,
+            bb_common::OFF_SKB_LEN,
+        ],
         alternatives: true,
     },
 ];
@@ -394,7 +398,11 @@ mod tests {
 
     #[test]
     fn every_table_entry_names_a_real_program() {
-        for (program, functions) in TABLE.iter().chain(GATE.table) {
+        for (program, functions) in TABLE
+            .iter()
+            .chain(GATE.table)
+            .chain(FEATURES.iter().flat_map(|feature| feature.table.iter()))
+        {
             assert!(
                 program.starts_with("enter_") || *program == "gate_setresuid",
                 "{program}"

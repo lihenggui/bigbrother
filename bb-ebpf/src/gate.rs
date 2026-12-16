@@ -14,6 +14,7 @@
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 use aya_ebpf::{
+    bindings::BPF_NOEXIST,
     helpers::{
         bpf_get_current_comm, bpf_get_current_pid_tgid, bpf_get_current_uid_gid, bpf_ktime_get_ns,
         generated::bpf_send_signal,
@@ -171,7 +172,9 @@ fn hold_child(event: GateEvent) {
     };
     let key = event.process_key();
     let pending = [event.uid, event.at_ns_low, event.at_ns_high, event.kind];
-    let accepted = GATE_PENDING.insert(&key, &pending, 1).is_ok();
+    let accepted = GATE_PENDING
+        .insert(&key, &pending, u64::from(BPF_NOEXIST))
+        .is_ok();
     let stopped = accepted && open() && unsafe { bpf_send_signal(SIGSTOP) } == 0;
     if accepted && !stopped {
         // An entry that survives deletion is checked against a stopped PID.

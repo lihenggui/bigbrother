@@ -96,7 +96,8 @@ pub const OFF_SK_V6_DADDR: usize = 15; // struct sock     -> __sk_common.skc_v6_
 pub const OFF_SK_UID: usize = 16; //      struct sock     -> sk_uid
 pub const OFF_TCP_ACKED: usize = 17; //   struct tcp_sock -> bytes_acked
 pub const OFF_TCP_RECEIVED: usize = 18; // struct tcp_sock -> bytes_received
-pub const OFF_COUNT: usize = 19;
+pub const OFF_SKB_LEN: usize = 19; //     struct sk_buff  -> len
+pub const OFF_COUNT: usize = 20;
 
 /// Stands in for an offset the running kernel's BTF does not have. Only the
 /// offsets of optional probes may be missing; such a probe is not attached.
@@ -152,9 +153,6 @@ pub const OP_WATCH: u32 = 2;
 /// A call that was reported when it was made; only its return value is
 /// still wanted.
 pub const OP_PAIRED: u32 = 3;
-
-pub const ABI_NATIVE: u32 = 0;
-pub const ABI_COMPAT32: u32 = 1;
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -283,7 +281,6 @@ pub struct PathEvent {
     pub dfd: i32,
     /// O_* flags for opens, 0 otherwise.
     pub flags: u32,
-    pub abi: u32,
     /// Bytes written to `path`, including the trailing NUL. 0 if unreadable.
     pub path_len: u32,
     pub path: [u8; PATH_CAP],
@@ -295,7 +292,6 @@ assert_no_padding!(PathEvent {
     ret,
     dfd,
     flags,
-    abi,
     path_len,
     path
 });
@@ -573,8 +569,8 @@ pub struct NetRuleKey {
     pub uid: u32,
     /// The destination port, host byte order; 0 for every port.
     pub port: u32,
-    /// The destination address in network order; IPv4 uses the first 4
-    /// bytes, and the rest is zero.
+    /// The destination address in network order; IPv4 is encoded as
+    /// IPv4-mapped IPv6 (`::ffff:a.b.c.d`) so it never collides with IPv6.
     pub addr: [u8; 16],
 }
 
@@ -633,5 +629,50 @@ mod file_event_tests {
         assert_eq!(FileEvent::read(&bytes).unwrap().1.len(), DATA_CAP);
         bytes[LEN..LEN + 4].copy_from_slice(&(DATA_CAP as u32 + 1).to_ne_bytes());
         assert!(FileEvent::read(&bytes).is_none());
+    }
+}
+
+#[cfg(test)]
+mod layout_tests {
+    use super::*;
+
+    #[test]
+    fn known_app_bit_bounds_installed_app_range() {
+        assert_eq!(known_app_bit(FIRST_APPLICATION_UID - 1), None);
+        assert_eq!(known_app_bit(FIRST_APPLICATION_UID), Some((0, 1)));
+        assert_eq!(
+            known_app_bit(FIRST_APPLICATION_UID + 63),
+            Some((0, 1 << 63))
+        );
+        assert_eq!(known_app_bit(FIRST_APPLICATION_UID + 64), Some((1, 1)));
+        let (last_word, last_bit) = known_app_bit(APP_ID_END - 1).unwrap();
+        assert!(last_word < KNOWN_APP_WORDS);
+        assert_ne!(last_bit, 0);
+        assert_eq!(known_app_bit(APP_ID_END), None);
+    }
+
+    #[test]
+    fn event_header_and_gate_event_reconstruct_u64_timestamps() {
+        let hdr = EventHeader {
+            kind: EV_FILE,
+            uid: 10_001,
+            pid: 42,
+            tid: 43,
+            boot_ns_low: 0x89ab_cdef,
+            boot_ns_high: 0x0123_4567,
+        };
+        assert_eq!(hdr.boot_ns(), 0x0123_4567_89ab_cdef);
+
+        let gate = GateEvent {
+            start_low: 11,
+            start_high: 22,
+            pid: 99,
+            uid: 10_002,
+            at_ns_low: 0xfeed_face,
+            at_ns_high: 0x0000_cafe,
+            kind: GATE_REQUIRED,
+        };
+        assert_eq!(gate.process_key(), [99, 11, 22]);
+        assert_eq!(gate.at_ns(), 0x0000_cafe_feed_face);
     }
 }

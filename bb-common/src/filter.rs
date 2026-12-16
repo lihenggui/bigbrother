@@ -128,6 +128,15 @@ pub fn ipv4_class(a: [u8; 4]) -> u32 {
     NET_PUBLIC
 }
 
+/// Build an IPv4-mapped IPv6 address (`::ffff:a.b.c.d`) so IPv4 and IPv6
+/// addresses share one 16-byte key space without colliding.
+#[inline(always)]
+pub const fn ipv4_mapped(a: [u8; 4]) -> [u8; 16] {
+    [
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff, a[0], a[1], a[2], a[3],
+    ]
+}
+
 /// The IPv4 address inside an IPv4-mapped IPv6 address (`::ffff:a.b.c.d`).
 /// Android's Java sockets are IPv6 sockets and reach IPv4 hosts this way.
 #[inline(always)]
@@ -190,4 +199,206 @@ pub fn netlink_matters(protocol: u32, msg_type: u32) -> bool {
             || msg_type == RTM_GETNEIGH;
     }
     protocol == NETLINK_SOCK_DIAG
+}
+
+// ---- path strings -----------------------------------------------------------
+
+/// Bytes of a path string inspected in-kernel to decide whether to emit an
+/// event. The string copy always NUL-terminates, so prefixes compared against
+/// it can be at most `HEAD_LEN - 1` characters long.
+pub const HEAD_LEN: usize = 24;
+
+#[inline(always)]
+fn starts_with(head: &[u8; HEAD_LEN], prefix: &[u8]) -> bool {
+    let mut i = 0;
+    while i < prefix.len() && i < HEAD_LEN {
+        if head[i] != prefix[i] {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// True for the caller's own proc entries that only describe its process.
+#[inline(always)]
+fn is_own_proc(head: &[u8; HEAD_LEN], tgid: u32, tid: u32) -> bool {
+    let below = if starts_with(head, b"/proc/self/") {
+        11
+    } else if starts_with(head, b"/proc/thread-self/") {
+        18
+    } else {
+        let mut pid = 0u32;
+        let mut end = 6;
+        // Linux pids fit in seven decimal digits.
+        while end < 13 && head[end].is_ascii_digit() {
+            pid = pid * 10 + u32::from(head[end] - b'0');
+            end += 1;
+        }
+        if end == 6 || (pid != tgid && pid != tid) {
+            return false;
+        }
+        match head[end] {
+            0 => return true,
+            b'/' => end + 1,
+            _ => return false,
+        }
+    };
+    // The mount table and network state are reached through the process's
+    // own directory. The daemon can distinguish mounts from mountinfo.
+    !(head[below] == b'n'
+        && head[below + 1] == b'e'
+        && head[below + 2] == b't'
+        && matches!(head[below + 3], b'/' | 0)
+        || head[below] == b'm'
+            && head[below + 1] == b'o'
+            && head[below + 2] == b'u'
+            && head[below + 3] == b'n')
+}
+
+/// Prefilter path arguments for calls that produce no `struct file`.
+/// Userspace performs the final classification.
+#[inline(always)]
+pub fn is_interesting(head: &[u8; HEAD_LEN], tgid: u32, tid: u32) -> bool {
+    match head[0] {
+        // Empty path: fstat-style call on an already-open fd.
+        0 => return false,
+        b'/' => {}
+        // Relative path: only userspace can resolve it.
+        _ => return true,
+    }
+    if starts_with(head, b"/proc/") {
+        if is_own_proc(head, tgid, tid) {
+            return false;
+        }
+        // Another process's entry, or one of the system-wide entries that
+        // say something about the device (the same list as
+        // `proc_entry_matters`, spelled as path prefixes).
+        return head[6].is_ascii_digit()
+            || starts_with(head, b"/proc/self/")
+            || starts_with(head, b"/proc/thread-self/")
+            || starts_with(head, b"/proc/net")
+            || starts_with(head, b"/proc/cpuinfo")
+            || starts_with(head, b"/proc/version")
+            || starts_with(head, b"/proc/mounts")
+            || starts_with(head, b"/proc/filesystems")
+            || starts_with(head, b"/proc/modules")
+            || starts_with(head, b"/proc/kallsyms")
+            || starts_with(head, b"/proc/partitions")
+            || starts_with(head, b"/proc/sys/")
+            || starts_with(head, b"/proc/bus/");
+    }
+    if starts_with(head, b"/sys/") {
+        // The same exclusions as `sysfs_entry_matters`.
+        if starts_with(head, b"/sys/fs/") {
+            return starts_with(head, b"/sys/fs/selinux");
+        }
+        return !((starts_with(head, b"/sys/devices/system") && matches!(head[19], b'/' | 0))
+            || starts_with(head, b"/sys/kernel/")
+            || starts_with(head, b"/sys/module/")
+            || starts_with(head, b"/sys/power/")
+            || starts_with(head, b"/sys/firmware/"));
+    }
+    if starts_with(head, b"/dev/") {
+        // Only the handful of device nodes that reveal something.
+        return starts_with(head, b"/dev/block")
+            || starts_with(head, b"/dev/input")
+            || starts_with(head, b"/dev/qemu")
+            || starts_with(head, b"/dev/goldfish")
+            || starts_with(head, b"/dev/socket/")
+            || starts_with(head, b"/dev/vbox");
+    }
+    starts_with(head, b"/storage/")
+        || starts_with(head, b"/sdcard")
+        || starts_with(head, b"/mnt/")
+        || starts_with(head, b"/data/media/")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn head(path: &str) -> [u8; HEAD_LEN] {
+        let mut buf = [0u8; HEAD_LEN];
+        let bytes = path.as_bytes();
+        let n = bytes.len().min(HEAD_LEN - 1);
+        buf[..n].copy_from_slice(&bytes[..n]);
+        buf
+    }
+
+    #[test]
+    fn ipv4_mapped_round_trips_and_classifies_like_ipv4() {
+        let v4 = [203, 0, 113, 7];
+        let mapped = ipv4_mapped(v4);
+        assert_eq!(mapped_ipv4(&mapped), Some(v4));
+        assert_eq!(ipv6_class(&mapped), NET_PUBLIC);
+
+        let local = ipv4_mapped([192, 168, 1, 5]);
+        assert_eq!(ipv6_class(&local), NET_LOCAL);
+
+        let loop_v4 = ipv4_mapped([127, 0, 0, 1]);
+        assert_eq!(ipv6_class(&loop_v4), NET_LOOPBACK);
+
+        let multicast = ipv4_mapped([224, 0, 0, 251]);
+        assert_eq!(ipv6_class(&multicast), NET_MULTICAST);
+
+        // This IPv6 address collided with the old IPv4 encoding.
+        let v6 = [203, 0, 113, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+        assert_ne!(mapped, v6);
+        assert_eq!(mapped_ipv4(&v6), None);
+    }
+
+    #[test]
+    fn ipv6_classes_cover_loopback_local_multicast_and_public() {
+        let mut loopback = [0u8; 16];
+        loopback[15] = 1;
+        assert_eq!(ipv6_class(&loopback), NET_LOOPBACK);
+        assert_eq!(ipv6_class(&[0u8; 16]), NET_LOOPBACK);
+
+        let mut link_local = [0u8; 16];
+        link_local[0] = 0xfe;
+        link_local[1] = 0x80;
+        assert_eq!(ipv6_class(&link_local), NET_LOCAL);
+
+        let mut ula = [0u8; 16];
+        ula[0] = 0xfd;
+        assert_eq!(ipv6_class(&ula), NET_LOCAL);
+
+        let mut mcast = [0u8; 16];
+        mcast[0] = 0xff;
+        assert_eq!(ipv6_class(&mcast), NET_MULTICAST);
+
+        let mut public = [0u8; 16];
+        public[0] = 0x26;
+        public[1] = 0x06;
+        assert_eq!(ipv6_class(&public), NET_PUBLIC);
+    }
+
+    #[test]
+    fn path_string_filter_keeps_non_system_sys_devices_and_own_proc_mounts() {
+        assert!(!is_interesting(&head(""), 100, 101));
+        assert!(is_interesting(&head("relative/file"), 100, 101));
+
+        // Own proc noise is dropped, except net and mounts/mountinfo.
+        assert!(!is_interesting(&head("/proc/self/stat"), 100, 101));
+        assert!(!is_interesting(&head("/proc/100/maps"), 100, 101));
+        assert!(!is_interesting(&head("/proc/101/comm"), 100, 101));
+        assert!(is_interesting(&head("/proc/self/net/tcp"), 100, 101));
+        assert!(is_interesting(&head("/proc/100/mounts"), 100, 101));
+        assert!(is_interesting(&head("/proc/100/mountinfo"), 100, 101));
+        assert!(is_interesting(&head("/proc/200/cmdline"), 100, 101));
+
+        // Only the exact /sys/devices/system component is excluded.
+        assert!(!is_interesting(&head("/sys/devices/system"), 100, 101));
+        assert!(!is_interesting(&head("/sys/devices/system/cpu"), 100, 101));
+        assert!(is_interesting(
+            &head("/sys/devices/system_ext/serial_number"),
+            100,
+            101
+        ));
+        assert!(is_interesting(&head("/sys/devices/synaptics/fw"), 100, 101));
+        assert!(is_interesting(&head("/sys/devices/syscon/id"), 100, 101));
+        assert!(is_interesting(&head("/proc/filesystems"), 100, 101));
+        assert!(is_interesting(&head("/proc/partitions"), 100, 101));
+    }
 }

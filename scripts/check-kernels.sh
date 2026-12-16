@@ -74,12 +74,16 @@ die() {
     exit 1
 }
 
+require_arg() {
+    [[ $# -ge 2 ]] || die "$1 requires a value"
+}
+
 while [[ $# -gt 0 ]]; do
     case "$1" in
-    --api) APIS+=("$2"); shift 2 ;;
-    --kernel) OWN_KERNELS+=("$2"); shift 2 ;;
-    --bbd) BBD="$2"; shift 2 ;;
-    --timeout) TIMEOUT="$2"; shift 2 ;;
+    --api) require_arg "$@"; APIS+=("$2"); shift 2 ;;
+    --kernel) require_arg "$@"; OWN_KERNELS+=("$2"); shift 2 ;;
+    --bbd) require_arg "$@"; BBD="$2"; shift 2 ;;
+    --timeout) require_arg "$@"; TIMEOUT="$2"; shift 2 ;;
     -h | --help) sed -n '17,45p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) die "unknown argument: $1" ;;
     esac
@@ -93,8 +97,9 @@ command -v python3 >/dev/null || die "python3 not found"
 # Copy one file out of a remote zip, reading only its central directory
 # and the file itself: an image is 1.5 to 2 GB, its kernel about 20 MB.
 fetch_member() {
-    local url="$1" member="$2" out="$3"
-    python3 -I - "$url" "$member" "$out" <<'EOF'
+    local url="$1" member="$2" out="$3" part
+    part="$(mktemp "${out}.part.XXXXXX")"
+    if ! python3 -I - "$url" "$member" "$part" <<'EOF'
 import shutil, sys, time, urllib.error, urllib.request, zipfile
 
 TIMEOUT = 60  # seconds per request
@@ -144,13 +149,17 @@ class Remote:
         self.pos += len(data)
         return data
 
-url, member, out = sys.argv[1:]
+url, member, part = sys.argv[1:]
 with zipfile.ZipFile(Remote(url)) as z:
     # The zip CRC of the member is checked as it is read.
-    with z.open(member) as src, open(out + ".part", "wb") as dst:
+    with z.open(member) as src, open(part, "wb") as dst:
         shutil.copyfileobj(src, dst, 1 << 22)
 EOF
-    mv "$out.part" "$out"
+    then
+        rm -f "$part"
+        return 1
+    fi
+    mv -f "$part" "$out"
 }
 
 # The kernel of one image, downloaded once and checked against its hash.
@@ -179,12 +188,13 @@ build_bbd() {
     [[ -n "$cc" ]] || die "musl-gcc not found (package musl-tools); set MUSL_CC or pass --bbd"
     # For SQLite, which is compiled from source.
     CC_x86_64_unknown_linux_musl="$cc" \
-        cargo build --release --package bbd --target x86_64-unknown-linux-musl >&2
+        cargo build --locked --release --package bbd --target x86_64-unknown-linux-musl >&2 || return 1
     echo target/x86_64-unknown-linux-musl/release/bbd
 }
 
 # What runs as /init: mount what the daemon reads, run the self-test, say
 # how it ended and power off.
+# shellcheck disable=SC2016 # Embedded guest script expands variables inside QEMU.
 INIT='#!/bin/busybox sh
 /bin/busybox --install -s /bin
 mkdir -p /proc /sys /tmp
@@ -197,7 +207,21 @@ mount -t debugfs debugfs /sys/kernel/debug
 # SELinux is built in and runs without a policy; its filesystem is how the
 # daemon tells (syscalls::selinux_running), as on a device.
 mount -t selinuxfs selinuxfs /sys/fs/selinux
-if /bbd --db /tmp/bb.db selftest; then
+pass=1
+if ! /bbd --db /tmp/bb.db selftest --backend legacy; then
+    pass=0
+fi
+rel="$(uname -r)"
+major="${rel%%.*}"
+rest="${rel#*.}"
+minor="${rest%%.*}"
+minor="${minor%%[!0-9]*}"
+if [ "${major:-0}" -gt 6 ] || { [ "${major:-0}" -eq 6 ] && [ "${minor:-0}" -ge 4 ]; }; then
+    if ! /bbd --db /tmp/bb.db selftest --backend task-storage; then
+        pass=0
+    fi
+fi
+if [ "$pass" -eq 1 ]; then
     echo "BBD-SELFTEST PASS"
 else
     echo "BBD-SELFTEST FAIL"

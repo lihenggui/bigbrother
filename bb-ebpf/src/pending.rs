@@ -23,8 +23,8 @@ pub(super) struct Pending {
     pub(super) how_ptr: u64,
     pub(super) dfd: i32,
     pub(super) flags: u32,
-    pub(super) abi: u32,
     pub(super) op: u32,
+    pub(super) _pad: u32,
     /// First report of this call, shared by all subsequent reports.
     pub(super) call_ns: u64,
 }
@@ -34,8 +34,8 @@ bb_common::assert_no_padding!(Pending {
     how_ptr,
     dfd,
     flags,
-    abi,
     op,
+    _pad,
     call_ns
 });
 

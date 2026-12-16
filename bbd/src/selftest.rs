@@ -279,13 +279,22 @@ pub fn exercise() -> (Made, u32) {
             return (made(status), pid as u32);
         }
         if reaped < 0 {
+            if std::io::Error::last_os_error().raw_os_error() == Some(libc::EINTR) {
+                continue;
+            }
             return (Made::NONE, pid as u32);
         }
         if started.elapsed() >= CHILD_TIMEOUT {
             // SAFETY: as above; the child is reaped right after.
             unsafe {
                 libc::kill(pid, libc::SIGKILL);
-                libc::waitpid(pid, &mut status, 0);
+                loop {
+                    if libc::waitpid(pid, &mut status, 0) >= 0
+                        || std::io::Error::last_os_error().raw_os_error() != Some(libc::EINTR)
+                    {
+                        break;
+                    }
+                }
             }
             return (Made::NONE, pid as u32);
         }
@@ -365,9 +374,10 @@ impl Calls {
     unsafe fn make(&self) -> ! {
         unsafe {
             let uid = UID as libc::uid_t;
-            if libc::setgroups(0, std::ptr::null()) != 0
-                || libc::setresgid(uid, uid, uid) != 0
-                || libc::setresuid(uid, uid, uid) != 0
+            // Raw syscalls after fork: glibc wrappers can take internal locks.
+            if libc::syscall(libc::SYS_setgroups, 0usize, std::ptr::null::<libc::gid_t>()) != 0
+                || libc::syscall(libc::SYS_setresgid, uid, uid, uid) != 0
+                || libc::syscall(libc::SYS_setresuid, uid, uid, uid) != 0
             {
                 libc::_exit(NO_UID);
             }
@@ -475,9 +485,9 @@ impl Calls {
 
 /// `bbd selftest`: attach the probes, make the calls and print what fired.
 /// Returns whether every feature fires.
-pub fn command() -> anyhow::Result<bool> {
+pub fn command(backend: probes::Backend) -> anyhow::Result<bool> {
     let started = Instant::now();
-    let mut probes = probes::load_probes()?;
+    let mut probes = probes::load_probes_with(backend)?;
     let mut ring = RingBuf::try_from(
         probes
             .ebpf
@@ -520,12 +530,21 @@ pub fn command() -> anyhow::Result<bool> {
             (State::NotAttached, Ok(_)) => unreachable!("judged from the attach"),
         }
     }
+    let extra = probes::verify_unloaded_programs(&mut probes.ebpf, &probes.offsets);
+    for (name, verified) in &extra {
+        match verified {
+            Ok(()) => println!("ok {name}: verified"),
+            Err(e) => println!("FAIL {name}: {e:#}"),
+        }
+    }
     let firing = states.iter().filter(|(_, s)| *s == State::Fires).count();
-    let passed = firing == states.len();
+    let extra_ok = extra.iter().filter(|(_, r)| r.is_ok()).count();
+    let passed = firing == states.len() && extra_ok == extra.len();
     println!(
-        "selftest {}: {firing} of {} features fire ({} ms)",
+        "selftest {}: {firing}/{} features fired, {extra_ok}/{} additional programs verified ({} ms)",
         if passed { "PASS" } else { "FAIL" },
         states.len(),
+        extra.len(),
         started.elapsed().as_millis()
     );
     Ok(passed)

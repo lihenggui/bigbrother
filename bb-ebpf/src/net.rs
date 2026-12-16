@@ -22,13 +22,12 @@ use aya_ebpf::{
     programs::{ProbeContext, RawTracePointContext, SkBuffContext},
 };
 use bb_common::filter::{
-    NET_PUBLIC, ipv4_class, ipv6_class, is_unrecorded_destination, netlink_matters,
+    NET_PUBLIC, ipv4_class, ipv4_mapped, ipv6_class, is_unrecorded_destination, netlink_matters,
 };
 use bb_common::{
-    AF_INET, AF_INET6, ConnectEvent, EV_CONNECT, EV_NETLINK, EV_TRAFFIC, FIRST_APPLICATION_UID,
-    NetRuleKey, NetlinkEvent, OFF_SK_DADDR, OFF_SK_DPORT, OFF_SK_FAMILY, OFF_SK_UID,
-    OFF_SK_V6_DADDR, OFF_SKB_DATA, OFF_SOCK_PROTOCOL, OFF_TCP_ACKED, OFF_TCP_RECEIVED,
-    PER_USER_RANGE, TrafficEvent,
+    AF_INET, AF_INET6, ConnectEvent, EV_CONNECT, EV_NETLINK, EV_TRAFFIC, NetRuleKey, NetlinkEvent,
+    OFF_SK_DADDR, OFF_SK_DPORT, OFF_SK_FAMILY, OFF_SK_UID, OFF_SK_V6_DADDR, OFF_SKB_DATA,
+    OFF_SKB_LEN, OFF_SOCK_PROTOCOL, OFF_TCP_ACKED, OFF_TCP_RECEIVED, TrafficEvent,
 };
 
 use crate::{
@@ -118,16 +117,20 @@ fn report_destination(uid: u32, sockaddr: u64, len: u64) -> Result<(), i32> {
     let head: [u8; 8] = unsafe { bpf_probe_read_user(sockaddr as *const [u8; 8])? };
     let family = u16::from_ne_bytes([head[0], head[1]]) as u32;
     let port = u16::from_be_bytes([head[2], head[3]]) as u32;
+    if port == 0 {
+        return Ok(());
+    }
     let mut addr = [0u8; 16];
-    let class = if family == AF_INET {
-        addr[0] = head[4];
-        addr[1] = head[5];
-        addr[2] = head[6];
-        addr[3] = head[7];
-        ipv4_class([head[4], head[5], head[6], head[7]])
+    let (class, key_addr) = if family == AF_INET {
+        let v4 = [head[4], head[5], head[6], head[7]];
+        addr[0] = v4[0];
+        addr[1] = v4[1];
+        addr[2] = v4[2];
+        addr[3] = v4[3];
+        (ipv4_class(v4), ipv4_mapped(v4))
     } else if family == AF_INET6 && len >= SOCKADDR_IN6_LEN {
         addr = unsafe { bpf_probe_read_user((sockaddr + SIN6_ADDR_OFFSET) as *const [u8; 16])? };
-        ipv6_class(&addr)
+        (ipv6_class(&addr), addr)
     } else {
         return Ok(());
     };
@@ -144,7 +147,7 @@ fn report_destination(uid: u32, sockaddr: u64, len: u64) -> Result<(), i32> {
     let destination = Destination {
         tgid: (pid_tgid >> 32) as u32,
         port,
-        addr,
+        addr: key_addr,
     };
     let now = unsafe { bpf_ktime_get_ns() };
     if let Some(last) = unsafe { RECENT_DESTINATIONS.get(&destination) }
@@ -152,12 +155,12 @@ fn report_destination(uid: u32, sockaddr: u64, len: u64) -> Result<(), i32> {
     {
         return Ok(());
     }
-    let _ = RECENT_DESTINATIONS.insert(&destination, &now, 0);
 
     let Some(mut entry) = EVENTS.reserve::<ConnectEvent>(0) else {
         count_drop();
         return Err(-1);
     };
+    let _ = RECENT_DESTINATIONS.insert(&destination, &now, 0);
     entry.write(ConnectEvent {
         hdr: header(EV_CONNECT, uid, pid_tgid),
         family,
@@ -215,6 +218,10 @@ fn try_enter_netlink(ctx: &ProbeContext) -> Result<(), i32> {
     let sk: *const u8 = ctx.arg(0).ok_or(-1)?;
     let skb: *const u8 = ctx.arg(1).ok_or(-1)?;
     let protocol = unsafe { read_at::<u16>(sk, off[OFF_SOCK_PROTOCOL])? } as u32;
+    let skb_len = unsafe { read_at::<u32>(skb, off[OFF_SKB_LEN])? };
+    if skb_len < NLMSG_TYPE_OFFSET + 2 {
+        return Ok(());
+    }
     // The message starts at the buffer's data pointer.
     let data: *const u8 = unsafe { read_at(skb, off[OFF_SKB_DATA])? };
     let msg_type = unsafe { read_at::<u16>(data, NLMSG_TYPE_OFFSET)? } as u32;
@@ -278,7 +285,7 @@ pub fn network_refused(ctx: SkBuffContext) -> i64 {
     // The uid of the socket's owner, whichever process is sending; the
     // overflow uid for a packet that comes from no socket.
     let uid = ctx.skb.get_socket_uid();
-    if uid % PER_USER_RANGE < FIRST_APPLICATION_UID {
+    if !should_trace(uid) {
         return 0;
     }
     if unsafe { NETWORK_REFUSED.get(&uid) }.is_some() {
@@ -307,8 +314,9 @@ pub fn inet_sock_set_state(ctx: RawTracePointContext) -> i32 {
 
 fn try_sock_state(ctx: &RawTracePointContext) -> Result<(), i32> {
     // (sk, oldstate, newstate)
+    let old_state: u64 = ctx.arg(1);
     let new_state: u64 = ctx.arg(2);
-    if new_state != TCP_CLOSE {
+    if new_state != TCP_CLOSE || old_state == TCP_CLOSE {
         return Ok(());
     }
     let sk: *const u8 = ctx.arg(0);
@@ -393,16 +401,19 @@ fn destination_refused(ctx: &SkBuffContext, uid: u32) -> Option<bool> {
         port: 0,
         addr: [0; 16],
     };
-    // Where the transport header starts, and its protocol.
+    // Where the transport header starts, its protocol, and whether it is a
+    // non-first IPv4 fragment (which carries no transport header).
     let ipv6 = first[0] >> 4 == 6;
+    let mut ipv4_non_first_fragment = false;
     let (mut transport, mut protocol) = if first[0] >> 4 == 4 {
-        let address: [u8; 4] = packet_bytes(ctx, 16)?;
-        key.addr[0] = address[0];
-        key.addr[1] = address[1];
-        key.addr[2] = address[2];
-        key.addr[3] = address[3];
-        let protocol: [u8; 1] = packet_bytes(ctx, 9)?;
-        (u32::from(first[0] & 0xf) * 4, protocol[0])
+        let hdr: [u8; 20] = packet_bytes(ctx, 0)?;
+        let ihl = u32::from(hdr[0] & 0xf);
+        if ihl < 5 {
+            return Some(false);
+        }
+        key.addr = ipv4_mapped([hdr[16], hdr[17], hdr[18], hdr[19]]);
+        ipv4_non_first_fragment = u16::from_be_bytes([hdr[6], hdr[7]]) & 0x1fff != 0;
+        (ihl * 4, hdr[9])
     } else if ipv6 {
         key.addr = packet_bytes(ctx, 24)?;
         let next: [u8; 1] = packet_bytes(ctx, 6)?;
@@ -413,6 +424,9 @@ fn destination_refused(ctx: &SkBuffContext, uid: u32) -> Option<bool> {
     // Every port of the address first: the port need not be read then.
     if unsafe { NETWORK_RULES.get(&key) }.is_some() {
         return Some(true);
+    }
+    if ipv4_non_first_fragment {
+        return Some(false);
     }
     if ipv6 {
         (transport, protocol) = ipv6_transport(ctx, protocol)?;

@@ -54,8 +54,9 @@ const PARCEL_HEADER_SYSTEM: u32 = 0x5359_5354;
 /// and the name's length. All 32-bit.
 const PARCEL_NAME_OFFSET: u64 = 16;
 
-// The length of the arguments' read is masked to it.
+// The argument length and bitmap index use bit masks.
 const _: () = assert!(BINDER_ARGS_CAP.is_power_of_two());
+const _: () = assert!(BINDER_CODES == 512);
 
 /// TP_PROTO(unsigned int cmd, unsigned long arg)
 #[raw_tracepoint(tracepoint = "binder_ioctl")]
@@ -131,6 +132,10 @@ fn binder_transaction(transaction: u64, uid: u32) -> Result<(), i32> {
     // The low half of the `target` union: the handle, for a call to another
     // process.
     let target: u32 = unsafe { bpf_probe_read_user(transaction as *const u32)? };
+    let Some(mut entry) = EVENTS.reserve::<BinderEvent>(0) else {
+        count_drop();
+        return Err(-1);
+    };
     // A sensor turned on must reach the daemon while the app runs (see
     // `BINDER_WAKE`), within the bound of `early_wakeup_flags`; everything
     // else waits for the next read.
@@ -138,11 +143,6 @@ fn binder_transaction(transaction: u64, uid: u32) -> Result<(), i32> {
         early_wakeup_flags()
     } else {
         wakeup_flags()
-    };
-
-    let Some(mut entry) = EVENTS.reserve::<BinderEvent>(0) else {
-        count_drop();
-        return Err(-1);
     };
     let ev = entry.as_mut_ptr();
     unsafe {
@@ -167,8 +167,14 @@ fn binder_interface(data: u64, size: u64, key: &mut BinderKey) -> Result<u64, i3
         return Err(-1);
     }
     // The name: `len` UTF-16 code units, a terminator, padding to 4 bytes.
-    let name = data + PARCEL_NAME_OFFSET;
+    let name = data.checked_add(PARCEL_NAME_OFFSET).ok_or(-1)?;
     let name_bytes = u64::from(len) * 2;
+    if PARCEL_NAME_OFFSET + name_bytes > size {
+        return Err(-1);
+    }
+    let tail = name
+        .checked_add(name_bytes - BINDER_KEY_TAIL as u64)
+        .ok_or(-1)?;
     let len_bytes = len.to_ne_bytes();
     key[0] = len_bytes[0];
     key[1] = len_bytes[1];
@@ -181,11 +187,11 @@ fn binder_interface(data: u64, size: u64, key: &mut BinderKey) -> Result<u64, i3
             core::slice::from_raw_parts_mut(key_bytes.add(4), BINDER_KEY_HEAD),
         )?;
         bpf_probe_read_user_buf(
-            (name + name_bytes - BINDER_KEY_TAIL as u64) as *const u8,
+            tail as *const u8,
             core::slice::from_raw_parts_mut(key_bytes.add(4 + BINDER_KEY_HEAD), BINDER_KEY_TAIL),
         )?;
     }
-    Ok(name + ((name_bytes + 2 + 3) & !3))
+    name.checked_add((name_bytes + 2 + 3) & !3).ok_or(-1)
 }
 
 /// Copies the arguments the parcel holds, up to `BINDER_ARGS_CAP` bytes:
@@ -194,7 +200,10 @@ fn binder_interface(data: u64, size: u64, key: &mut BinderKey) -> Result<u64, i3
 unsafe fn read_binder_args(ev: *mut BinderEvent, data: u64, size: u64, args: u64) {
     unsafe {
         (*ev).args_len = 0;
-        let have = (data + size).saturating_sub(args);
+        let Some(end) = data.checked_add(size) else {
+            return;
+        };
+        let have = end.saturating_sub(args);
         if args == 0 || have == 0 {
             return;
         }

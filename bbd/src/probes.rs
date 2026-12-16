@@ -20,7 +20,7 @@ use anyhow::Context as _;
 use aya::{
     EbpfLoader,
     maps::{HashMap as BpfHashMap, MapData, PerCpuArray},
-    programs::{KProbe, RawTracePoint},
+    programs::{KProbe, Program, RawTracePoint},
 };
 use bb_common::{BinderKey, BinderValue, OFF_COUNT, OFF_MISSING};
 
@@ -46,9 +46,25 @@ pub struct Probes {
     pub features: Vec<(&'static syscalls::Feature, anyhow::Result<Plan>)>,
 }
 
+/// Which eBPF object variant to load.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
+pub enum Backend {
+    /// Try task storage first and fall back to the legacy hash-table object.
+    Auto,
+    /// Load the legacy hash-table object directly.
+    Legacy,
+    /// Load the task-storage object directly without fallback.
+    TaskStorage,
+}
+
 /// Load the eBPF programs and attach the file probes and every optional
 /// feature the kernel allows. Fails only without the file probes.
 pub fn load_probes() -> anyhow::Result<Probes> {
+    load_probes_with(Backend::Auto)
+}
+
+/// Load the eBPF programs using the chosen `backend`.
+pub fn load_probes_with(backend: Backend) -> anyhow::Result<Probes> {
     // Kernels before 5.11 account BPF memory against RLIMIT_MEMLOCK
     // (https://lwn.net/Articles/837122/); GKI 5.10 is one of them.
     let rlim = libc::rlimit {
@@ -60,15 +76,19 @@ pub fn load_probes() -> anyhow::Result<Probes> {
     }
 
     let offsets = Btf::from_kernel()?.kernel_offsets()?;
-    let mut ebpf = match load_file_programs(MODERN_OBJECT, &offsets, true) {
-        Ok(ebpf) => ebpf,
-        Err(error) => {
-            eprintln!(
-                "bbd: using the syscall hash table: {error} ({})",
-                error.root_cause()
-            );
-            load_file_programs(LEGACY_OBJECT, &offsets, false)?
-        }
+    let mut ebpf = match backend {
+        Backend::Auto => match load_file_programs(MODERN_OBJECT, &offsets, true) {
+            Ok(ebpf) => ebpf,
+            Err(error) => {
+                eprintln!(
+                    "bbd: using the syscall hash table: {error} ({})",
+                    error.root_cause()
+                );
+                load_file_programs(LEGACY_OBJECT, &offsets, false)?
+            }
+        },
+        Backend::Legacy => load_file_programs(LEGACY_OBJECT, &offsets, false)?,
+        Backend::TaskStorage => load_file_programs(MODERN_OBJECT, &offsets, true)?,
     };
 
     let symbols = syscalls::kernel_symbols().context("reading /proc/kallsyms")?;
@@ -167,7 +187,11 @@ pub fn attach_feature(
         !plan.is_empty(),
         "this kernel has none of the functions it attaches to"
     );
-    for (name, _) in feature.table {
+    let mut loaded = HashSet::new();
+    for (name, _) in &plan {
+        if !loaded.insert(*name) {
+            continue;
+        }
         let program: &mut KProbe = ebpf
             .program_mut(name)
             .with_context(|| format!("program {name} missing from object"))?
@@ -217,22 +241,24 @@ pub fn attach_feature(
     Ok(plan)
 }
 
+const TRAFFIC_OFFSETS: &[usize] = &[
+    bb_common::OFF_SOCK_PROTOCOL,
+    bb_common::OFF_SK_FAMILY,
+    bb_common::OFF_SK_DADDR,
+    bb_common::OFF_SK_DPORT,
+    bb_common::OFF_SK_V6_DADDR,
+    bb_common::OFF_SK_UID,
+    bb_common::OFF_TCP_ACKED,
+    bb_common::OFF_TCP_RECEIVED,
+];
+
 /// Load and attach the program that reports what went over the TCP
 /// connections of the apps recorded, as each ends.
 pub fn attach_traffic(ebpf: &mut aya::Ebpf, offsets: &[u32]) -> anyhow::Result<()> {
     anyhow::ensure!(
-        [
-            bb_common::OFF_SOCK_PROTOCOL,
-            bb_common::OFF_SK_FAMILY,
-            bb_common::OFF_SK_DADDR,
-            bb_common::OFF_SK_DPORT,
-            bb_common::OFF_SK_V6_DADDR,
-            bb_common::OFF_SK_UID,
-            bb_common::OFF_TCP_ACKED,
-            bb_common::OFF_TCP_RECEIVED,
-        ]
-        .iter()
-        .all(|&slot| offsets[slot] != OFF_MISSING),
+        TRAFFIC_OFFSETS
+            .iter()
+            .all(|&slot| offsets[slot] != OFF_MISSING),
         "this kernel's type information lacks a field it reads"
     );
     let program: &mut RawTracePoint = ebpf
@@ -245,6 +271,62 @@ pub fn attach_traffic(ebpf: &mut aya::Ebpf, offsets: &[u32]) -> anyhow::Result<(
     program
         .attach("inet_sock_set_state")
         .context("attaching to the inet_sock_set_state tracepoint")?;
+    Ok(())
+}
+
+/// Run the verifier on programs that startup did not load.
+pub fn verify_unloaded_programs(
+    ebpf: &mut aya::Ebpf,
+    offsets: &[u32; OFF_COUNT],
+) -> Vec<(String, anyhow::Result<()>)> {
+    let mut names: Vec<String> = ebpf
+        .programs()
+        .filter(|(_, program)| program.fd().is_err())
+        .map(|(name, _)| name.to_owned())
+        .collect();
+    names.sort();
+    names
+        .into_iter()
+        .map(|name| {
+            let verified = verify_one_program(ebpf, &name, offsets);
+            (name, verified)
+        })
+        .collect()
+}
+
+fn verify_one_program(
+    ebpf: &mut aya::Ebpf,
+    name: &str,
+    offsets: &[u32; OFF_COUNT],
+) -> anyhow::Result<()> {
+    match name {
+        "inet_sock_set_state" => anyhow::ensure!(
+            TRAFFIC_OFFSETS
+                .iter()
+                .all(|&slot| offsets[slot] != OFF_MISSING),
+            "this kernel's type information lacks a field it reads"
+        ),
+        "gate_setresuid" => anyhow::ensure!(
+            offsets[bb_common::OFF_TASK_START] != OFF_MISSING,
+            "this kernel's type information lacks task_struct.start_boottime"
+        ),
+        _ => {}
+    }
+    let program = ebpf
+        .program_mut(name)
+        .with_context(|| format!("program {name} missing from object"))?;
+    match program {
+        Program::KProbe(probe) => probe
+            .load()
+            .with_context(|| format!("verifier rejected {name}"))?,
+        Program::RawTracePoint(tracepoint) => tracepoint
+            .load()
+            .with_context(|| format!("verifier rejected {name}"))?,
+        Program::SocketFilter(filter) => filter
+            .load()
+            .with_context(|| format!("verifier rejected {name}"))?,
+        _ => anyhow::bail!("unsupported program type for {name}"),
+    }
     Ok(())
 }
 
@@ -331,6 +413,21 @@ mod tests {
                 object.programs.contains_key("file_open"),
                 "{name} is missing file_open"
             );
+            for (program, _) in crate::syscalls::FILES
+                .table
+                .iter()
+                .chain(crate::syscalls::GATE.table)
+                .chain(
+                    crate::syscalls::FEATURES
+                        .iter()
+                        .flat_map(|feature| feature.table.iter()),
+                )
+            {
+                assert!(
+                    object.programs.contains_key(*program),
+                    "{name} is missing syscall table program {program}"
+                );
+            }
         }
     }
 }

@@ -560,6 +560,63 @@ mod tests {
     }
 
     #[test]
+    fn kernel_path_string_filter_never_drops_a_recorded_path() {
+        let make_head = |path: &str| {
+            let mut buf = [0u8; bb_common::filter::HEAD_LEN];
+            let bytes = path.as_bytes();
+            let n = bytes.len().min(buf.len() - 1);
+            buf[..n].copy_from_slice(&bytes[..n]);
+            buf
+        };
+        for path in [
+            "/sys/class/net/wlan0/address",
+            "/sys/devices/soc0/serial_number",
+            "/sys/devices/system_ext/serial_number",
+            "/sys/devices/synaptics/fw",
+            "/sys/fs/selinux/enforce",
+            "/proc/net/arp",
+            "/proc/cpuinfo",
+            "/proc/version",
+            "/proc/mounts",
+            "/proc/filesystems",
+            "/proc/modules",
+            "/proc/kallsyms",
+            "/proc/partitions",
+            "/proc/sys/kernel/osrelease",
+            "/proc/bus/input/devices",
+            "/proc/self/net/tcp",
+            "/proc/self/mounts",
+            "/proc/600/cmdline",
+            "/dev/block/sda",
+            "/dev/input/event0",
+            "/dev/qemu_pipe",
+            "/storage/emulated/0/DCIM/a.jpg",
+        ] {
+            assert!(
+                bb_common::filter::is_interesting(&make_head(path), 500, 500),
+                "{path} dropped by kernel path-string filter"
+            );
+        }
+        assert!(
+            c("/sys/devices/system_ext/serial_number").is_some(),
+            "/sys/devices/system_ext/serial_number should be recorded"
+        );
+        for path in [
+            "/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq",
+            "/sys/kernel/tracing/trace_marker",
+            "/proc/meminfo",
+            "/proc/self/stat",
+            "/proc/500/maps",
+            "/dev/null",
+        ] {
+            assert!(
+                !bb_common::filter::is_interesting(&make_head(path), 500, 500),
+                "{path} not dropped by kernel path-string filter"
+            );
+        }
+    }
+
+    #[test]
     fn direct_access_to_another_process_is_about_its_memory() {
         for how in [
             bb_common::PROCESS_TRACE,

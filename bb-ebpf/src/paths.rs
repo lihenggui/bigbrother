@@ -22,13 +22,13 @@ use aya_ebpf::{
     programs::{ProbeContext, RetProbeContext},
 };
 use bb_common::{
-    ABI_COMPAT32, ABI_NATIVE, EV_EXEC, EV_PATH, EV_RESULT, EXEC_ARG_CAP, EXEC_ARGS, ExecEvent,
-    OP_OPEN, OP_PAIRED, OP_PROBE, OP_WATCH, PathEvent, ResultEvent,
+    EV_EXEC, EV_PATH, EV_RESULT, EXEC_ARG_CAP, EXEC_ARGS, ExecEvent, OP_OPEN, OP_PAIRED, OP_PROBE,
+    OP_WATCH, PathEvent, ResultEvent,
+    filter::{HEAD_LEN, is_interesting},
 };
 
 use crate::{
     common::{EVENTS, arch, count_drop, header, read_at, should_trace, wakeup_flags},
-    files::{HEAD_LEN, is_interesting},
     pending::{self, Pending},
 };
 
@@ -77,12 +77,8 @@ fn syscall_enter(ctx: &ProbeContext, op: u32, shape: Shape) -> Result<(), i32> {
         how_ptr,
         dfd,
         flags,
-        abi: if unsafe { arch::is_compat(regs) } {
-            ABI_COMPAT32
-        } else {
-            ABI_NATIVE
-        },
         op,
+        _pad: 0,
         call_ns: 0,
     };
     pending::remember(bpf_get_current_pid_tgid(), pending)
@@ -142,8 +138,8 @@ pub(super) fn expect_result(pid_tgid: u64, call_ns: u64) -> Result<(), i32> {
         how_ptr: 0,
         dfd: AT_FDCWD,
         flags: 0,
-        abi: ABI_NATIVE,
         op: OP_PAIRED,
+        _pad: 0,
         call_ns,
     };
     pending::remember(pid_tgid, pending)
@@ -174,7 +170,20 @@ fn exec_enter(ctx: &ProbeContext, first: usize) -> Result<(), i32> {
     // exec succeeds, the caller's memory is gone by the time it returns. The
     // caller has only just written these strings, so they are present.
     let mut argc = 0u32;
-    let mut ended = false;
+    // An empty argument vector has no argv[1] to read.
+    let mut ended = if argv == 0 {
+        true
+    } else {
+        let arg0 = unsafe {
+            if compat {
+                bpf_probe_read_user(argv as *const u32).map(u64::from)
+            } else {
+                bpf_probe_read_user(argv as *const u64)
+            }
+        }
+        .unwrap_or(0);
+        arg0 == 0
+    };
     let hdr = header(EV_EXEC, uid, pid_tgid);
     unsafe {
         (*ev).hdr = hdr;
@@ -306,7 +315,6 @@ fn try_sys_ret(ctx: &RetProbeContext) -> Result<(), i32> {
         (*ev).ret = ret;
         (*ev).dfd = pending.dfd;
         (*ev).flags = flags;
-        (*ev).abi = pending.abi;
         (*ev).path_len =
             match bpf_probe_read_user_str_bytes(pending.path_ptr as *const u8, &mut (*ev).path) {
                 // The helper's slice excludes the NUL; count it so userspace

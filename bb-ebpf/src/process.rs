@@ -28,11 +28,21 @@ use crate::{
     paths::expect_result,
 };
 
-/// Processes an app went after recently, keyed by caller and target pid,
-/// with the time of the report. A debugger or a sandbox that traces its own
-/// children makes thousands of these calls a second.
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct Target {
+    tgid: u32,
+    target: u32,
+    how: u32,
+}
+
+bb_common::assert_no_padding!(Target { tgid, target, how });
+
+/// Processes an app went after recently, keyed by caller, target pid and
+/// action, with the time of the report. A debugger or a sandbox that traces
+/// its own children makes thousands of these calls a second.
 #[map]
-static RECENT_TARGETS: LruHashMap<u64, u64> = LruHashMap::with_max_entries(1024, 0);
+static RECENT_TARGETS: LruHashMap<Target, u64> = LruHashMap::with_max_entries(1024, 0);
 
 const PTRACE_TRACEME: u64 = 0;
 
@@ -56,18 +66,22 @@ fn process_enter(ctx: &ProbeContext, how: u32, pid_arg: usize) -> Result<(), i32
     if target == (pid_tgid >> 32) as u32 {
         return Ok(());
     }
-    let pair = (pid_tgid & 0xffff_ffff_0000_0000) | target as u64;
+    let key = Target {
+        tgid: (pid_tgid >> 32) as u32,
+        target,
+        how,
+    };
     let now = unsafe { bpf_ktime_get_ns() };
-    if let Some(last) = unsafe { RECENT_TARGETS.get(&pair) }
+    if let Some(last) = unsafe { RECENT_TARGETS.get(&key) }
         && now.wrapping_sub(*last) < REPORT_INTERVAL_NS
     {
         return Ok(());
     }
-    let _ = RECENT_TARGETS.insert(&pair, &now, 0);
     let Some(mut entry) = EVENTS.reserve::<ProcessEvent>(0) else {
         count_drop();
         return Err(-1);
     };
+    let _ = RECENT_TARGETS.insert(&key, &now, 0);
     let hdr = header(EV_PROCESS, uid, pid_tgid);
     entry.write(ProcessEvent { hdr, how, target });
     entry.submit(wakeup_flags());
