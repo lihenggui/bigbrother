@@ -100,6 +100,7 @@ private data class RawSandboxedApp(
     @SerialName("recording_since") val recordingSince: Long? = null,
     @SerialName("install_id") val installId: String = "",
     @SerialName("clipboard_choice") val clipboardChoice: RawClipboardChoice? = null,
+    @SerialName("clipboard_write_choice") val clipboardWriteChoice: RawClipboardChoice? = null,
     @SerialName("auto_isolated_at") val autoIsolatedAt: Long? = null,
 )
 
@@ -171,6 +172,7 @@ internal fun parseBbdSandboxedApps(raw: String): List<BbdSandboxedApp> {
             recordingSince = app.recordingSince,
             installId = app.installId,
             clipboardDecision = app.clipboardChoice?.let { ClipboardDecision(it.allowed, it.untilMs) },
+            clipboardWriteDecision = app.clipboardWriteChoice?.let { ClipboardDecision(it.allowed, it.untilMs) },
             autoIsolatedAt = app.autoIsolatedAt,
         )
     }

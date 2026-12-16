@@ -22,4 +22,8 @@
     <string name="clipboard_hour">1 giờ</string>
     <string name="clipboard_always">Luôn luôn</string>
     <string name="clipboard_countdown">Từ chối (%1$ds)</string>
+    <string name="clipboard_write_request">Cho phép %1$s ghi vào bảng nhớ tạm?</string>
+    <string name="clipboard_clear_request">Cho phép %1$s xóa bảng nhớ tạm?</string>
+    <string name="clipboard_write_sensitive">Nội dung nhạy cảm</string>
+    <string name="clipboard_write_non_text">Nội dung không phải văn bản</string>
 </resources>

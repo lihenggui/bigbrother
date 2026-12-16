@@ -22,4 +22,8 @@
     <string name="clipboard_hour">1 Std.</string>
     <string name="clipboard_always">Immer</string>
     <string name="clipboard_countdown">Ablehnen (%1$ds)</string>
+    <string name="clipboard_write_request">%1$s das Schreiben in die Zwischenablage erlauben?</string>
+    <string name="clipboard_clear_request">%1$s das Leeren der Zwischenablage erlauben?</string>
+    <string name="clipboard_write_sensitive">Sensibler Inhalt</string>
+    <string name="clipboard_write_non_text">Nicht-Text-Inhalt</string>
 </resources>

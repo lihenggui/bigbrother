@@ -439,11 +439,13 @@
     <string name="jail_import_exists">Đã tồn tại</string>
     <string name="jail_import_uncertain">Kiểm tra danh sách tệp</string>
     <string name="jail_import_done">Xong</string>
-    <string name="jail_mode_ask_detail">Hiển thị văn bản thuần ngắn. Ứng dụng có thể chờ 15 giây. Hết giờ sẽ từ chối lần đọc này. Nhấn lại để xóa lựa chọn. Nếu có lỗi, Android sẽ quyết định.</string>
+    <string name="jail_mode_ask_detail">Hỏi trước khi đọc văn bản thuần ngắn hoặc ghi vào bộ nhớ tạm. Ứng dụng có thể chờ 15 giây. Hết giờ sẽ từ chối yêu cầu này. Nhấn lại để xóa các lựa chọn. Nếu có lỗi, Android sẽ quyết định.</string>
     <string name="jail_clipboard_timed_allow">Tạm cho phép</string>
     <string name="jail_clipboard_timed_deny">Tạm từ chối</string>
     <string name="jail_clipboard_always_allow">Luôn cho phép</string>
     <string name="jail_clipboard_always_deny">Luôn từ chối</string>
+    <string name="jail_clipboard_read_status">Đọc: %1$s</string>
+    <string name="jail_clipboard_write_status">Ghi: %1$s</string>
     <string name="jail_clipboard_saved_title">Lựa chọn đã lưu</string>
     <string name="jail_clipboard_clear_all">Xóa tất cả</string>
     <string name="jail_clipboard_clear_choice">Xóa lựa chọn đã lưu</string>

@@ -509,11 +509,13 @@
     <string name="jail_import_exists">Ya existe</string>
     <string name="jail_import_uncertain">Comprueba la lista de archivos</string>
     <string name="jail_import_done">Listo</string>
-    <string name="jail_mode_ask_detail">Muestra texto breve sin formato. La app puede esperar 15 segundos. Al vencer el plazo, se deniega la lectura. Toca de nuevo para borrar la elección. Si falla, Android decide.</string>
+    <string name="jail_mode_ask_detail">Pregunta antes de leer texto breve sin formato o escribir en el portapapeles. La app puede esperar 15 segundos. Al vencer el plazo, se deniega la solicitud. Toca de nuevo para borrar las elecciones. Si falla, Android decide.</string>
     <string name="jail_clipboard_timed_allow">Permitido temporalmente</string>
     <string name="jail_clipboard_timed_deny">Denegado temporalmente</string>
     <string name="jail_clipboard_always_allow">Permitir siempre</string>
     <string name="jail_clipboard_always_deny">Denegar siempre</string>
+    <string name="jail_clipboard_read_status">Lectura: %1$s</string>
+    <string name="jail_clipboard_write_status">Escritura: %1$s</string>
     <string name="jail_clipboard_saved_title">Elecciones guardadas</string>
     <string name="jail_clipboard_clear_all">Borrar todo</string>
     <string name="jail_clipboard_clear_choice">Borrar elección guardada</string>

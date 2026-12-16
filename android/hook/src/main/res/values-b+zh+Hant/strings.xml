@@ -22,4 +22,8 @@
     <string name="clipboard_hour">1 小時</string>
     <string name="clipboard_always">永遠</string>
     <string name="clipboard_countdown">拒絕 (%1$d秒)</string>
+    <string name="clipboard_write_request">允許 %1$s 寫入剪貼簿？</string>
+    <string name="clipboard_clear_request">允許 %1$s 清除剪貼簿？</string>
+    <string name="clipboard_write_sensitive">敏感內容</string>
+    <string name="clipboard_write_non_text">非文字內容</string>
 </resources>

@@ -29,6 +29,7 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import li.mercury.bigbrother.core.data.RecordsException
+import li.mercury.bigbrother.core.model.ClipboardDecision
 import li.mercury.bigbrother.core.model.SandboxHookState
 import li.mercury.bigbrother.core.model.SandboxItem
 import li.mercury.bigbrother.core.model.SandboxMode
@@ -111,6 +112,29 @@ class BbdSandboxTest {
         )
         assertNull(app.recordingSince)
         assertContains(shell.lines.single(), "sandbox list --json;")
+    }
+
+    @Test
+    fun givenListWithClipboardReadAndWriteChoices_whenRead_thenParsesBothDecisions() = runTest {
+        val base = parseJsonObject(bbdFixture("sandbox-apps"))
+        val apps = base.getValue("apps").jsonArray
+        val row = JsonObject(
+            apps[0].jsonObject + mapOf(
+                "clipboard_choice" to buildJsonObject {
+                    put("allowed", true)
+                    put("until_ms", 0L)
+                },
+                "clipboard_write_choice" to buildJsonObject {
+                    put("allowed", false)
+                    put("until_ms", 42_000L)
+                },
+            ),
+        )
+        val list = JsonObject(base + ("apps" to JsonArray(listOf(row) + apps.drop(1))))
+        val shell = TestBbdRootShell(list.toString())
+        val app = RootShellBbdDataSource(shell, Dispatchers.Unconfined).listSandboxApps().single().asExternalModel()
+        assertEquals(ClipboardDecision(allowed = true, untilElapsedMillis = 0L), app.clipboardDecision)
+        assertEquals(ClipboardDecision(allowed = false, untilElapsedMillis = 42_000L), app.clipboardWriteDecision)
     }
 
     @Test

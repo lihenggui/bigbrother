@@ -385,6 +385,7 @@ data class SandboxedApp(
     /** When auto-isolation put this app in Jail, in seconds since the epoch; null for manually added apps. */
     val autoIsolatedAt: Long? = null,
     val clipboardDecision: ClipboardDecision? = null,
+    val clipboardWriteDecision: ClipboardDecision? = null,
 ) {
     val userId: Int get() = userIdOf(uid)
 

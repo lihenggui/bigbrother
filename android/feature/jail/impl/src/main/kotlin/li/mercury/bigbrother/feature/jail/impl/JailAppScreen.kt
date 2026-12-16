@@ -433,7 +433,11 @@ private fun LazyListScope.jailItemRows(
                 clipboard = ClipboardControls(onClearSingle = onClearClipboardChoice.takeIf { item == SandboxItem.CLIPBOARD }),
                 visibleApps = visibleApps,
                 contacts = contacts,
-                decision = app.clipboardDecision.takeIf { item == SandboxItem.CLIPBOARD },
+                decisions = if (item == SandboxItem.CLIPBOARD) {
+                    ClipboardDecisions(read = app.clipboardDecision, write = app.clipboardWriteDecision)
+                } else {
+                    ClipboardDecisions()
+                },
                 canAsk = app.canAskForClipboard(),
                 resetTo = state.resetTo(item),
                 unmet = app.unmet[item].orEmpty(),

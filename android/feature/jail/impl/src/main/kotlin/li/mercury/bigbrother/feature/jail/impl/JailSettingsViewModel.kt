@@ -114,7 +114,7 @@ class JailSettingsViewModel @Inject constructor(
     private val clipboardAppInfos = sandboxRepository.apps
         .map { apps ->
             apps.orEmpty()
-                .filter { it.enabled && it.clipboardDecision != null }
+                .filter { it.enabled && (it.clipboardDecision != null || it.clipboardWriteDecision != null) }
                 .map { it.packageName }
                 .distinct()
                 .sorted()
@@ -152,16 +152,19 @@ class JailSettingsViewModel @Inject constructor(
         val nowElapsed = SystemClock.elapsedRealtime()
         val remembered = apps.orEmpty()
             .mapNotNull { app ->
-                val decision = app.clipboardDecision
-                    ?.takeIf { app.enabled && app.modeOf(SandboxItem.CLIPBOARD) == SandboxMode.ASK && it.isActiveAt(nowElapsed) }
-                    ?: return@mapNotNull null
+                val decisions = if (app.enabled && app.modeOf(SandboxItem.CLIPBOARD) == SandboxMode.ASK) {
+                    ClipboardDecisions(read = app.clipboardDecision, write = app.clipboardWriteDecision).activeAt(nowElapsed)
+                } else {
+                    ClipboardDecisions()
+                }
+                if (decisions.isEmpty) return@mapNotNull null
                 val info = appInfos[app.packageName]
                 RememberedClipboardApp(
                     uid = app.uid,
                     packageName = app.packageName,
                     label = info.labelOrPackageName(app.packageName),
                     info = info,
-                    decision = decision,
+                    decisions = decisions,
                     customMode = app.settings[SandboxItem.CLIPBOARD],
                 )
             }
@@ -217,7 +220,7 @@ class JailSettingsViewModel @Inject constructor(
             val liveTargets = sandboxRepository.apps.value.orEmpty().filter { app ->
                 app.enabled &&
                     app.modeOf(SandboxItem.CLIPBOARD) == SandboxMode.ASK &&
-                    app.clipboardDecision?.isActiveAt(nowElapsed) == true
+                    !ClipboardDecisions(app.clipboardDecision, app.clipboardWriteDecision).activeAt(nowElapsed).isEmpty
             }
             if (liveTargets.isEmpty()) return@enqueue
             var firstFailure: RecordsException? = null

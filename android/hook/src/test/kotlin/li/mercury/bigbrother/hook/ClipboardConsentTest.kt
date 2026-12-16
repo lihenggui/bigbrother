@@ -38,7 +38,7 @@ class ClipboardConsentTest {
         readable = true,
     )
 
-    private fun shown(): ClipboardConsent.Request = checkNotNull(gate.reserve(policy)).also { assertTrue(gate.shown(it)) }
+    private fun shown(operation: ClipboardOperation = ClipboardOperation.READ): ClipboardConsent.Request = checkNotNull(gate.reserve(policy, operation = operation)).also { assertTrue(gate.shown(it)) }
 
     @Test
     fun givenSlowDisplay_whenShown_thenAllowFifteenSecondsFromDisplayAndForgetTimeout() {
@@ -77,7 +77,7 @@ class ClipboardConsentTest {
     @Test
     fun givenApproval_whenAnotherRecipientIsWaiting_thenCachedReadsCanProceedIndependently() {
         val other = key.copy(uid = 10101)
-        gate.replace(snapshot(policy, policy(other)), mapOf(other to ClipboardChoice(true, 0L)))
+        gate.replace(snapshot(policy, policy(other)), mapOf(ClipboardDecisionKey(other, ClipboardOperation.READ) to ClipboardChoice(true, 0L)))
         val waiting = shown()
         val cached = checkNotNull(gate.reserve(policy(other)))
         val second = checkNotNull(gate.reserve(policy(other)))
@@ -88,7 +88,7 @@ class ClipboardConsentTest {
         gate.changed()
         assertFalse(second.commit())
         assertFalse(gate.live(waiting))
-        assertNull(gate.reserve(policy(other), old))
+        assertNull(gate.reserve(policy(other), expected = old))
     }
 
     @Test
@@ -110,7 +110,12 @@ class ClipboardConsentTest {
             assertEquals(1, failures)
             assertEquals("incomplete", file.readText())
             val saved = ClipboardChoice(true, 0L)
-            store.write(mapOf(other to saved, key to saved))
+            store.write(
+                mapOf(
+                    ClipboardDecisionKey(other, ClipboardOperation.READ) to saved,
+                    ClipboardDecisionKey(key, ClipboardOperation.READ) to saved,
+                ),
+            )
             persistence.reload(policy)
             assertEquals(saved, gate.decision(other))
             assertEquals(false, gate.decision(key)?.allowed)
@@ -155,7 +160,7 @@ class ClipboardConsentTest {
             gate.answer(r, false, Remember.ALWAYS)
             assertTrue(gate.release(r))
             store.write(gate.choices())
-            assertEquals("clipboard_choice=10100 deny 0\n", gate.choiceStatus())
+            assertEquals("clipboard_choice=10100 read deny 0\n", gate.choiceStatus())
             val next = ClipboardConsent { now }
             next.replace(snapshot(policy), store.read())
             assertEquals(false, next.decision(key)?.allowed)
@@ -244,7 +249,7 @@ class ClipboardConsentTest {
 
     @Test
     fun givenRememberedRead_whenRevokedDuringDelivery_thenCannotCommitTheOldDecision() {
-        gate.replace(snapshot(policy), mapOf(key to ClipboardChoice(true, 0L)))
+        gate.replace(snapshot(policy), mapOf(ClipboardDecisionKey(key, ClipboardOperation.READ) to ClipboardChoice(true, 0L)))
         val cached = checkNotNull(gate.reserve(policy))
         gate.replace(snapshot())
         assertFalse(cached.commit())
@@ -300,7 +305,7 @@ class ClipboardConsentTest {
             val r = shown()
             gate.answer(r, allow, Remember.ALWAYS)
             if (allow) assertTrue(r.commit())
-            gate.replace(snapshot(policy), mapOf(key to ClipboardChoice(!allow, 0L)))
+            gate.replace(snapshot(policy), mapOf(ClipboardDecisionKey(key, ClipboardOperation.READ) to ClipboardChoice(!allow, 0L)))
             assertNull(gate.reserve(policy))
             assertTrue(gate.release(r, delivered = allow))
             assertEquals(allow, gate.decision(key)?.allowed)
@@ -324,7 +329,7 @@ class ClipboardConsentTest {
         gate.answer(r, false, Remember.FIVE)
         assertTrue(gate.release(r))
         now += 300_000
-        gate.replace(snapshot(policy), mapOf(key to ClipboardChoice(true, 0L)))
+        gate.replace(snapshot(policy), mapOf(ClipboardDecisionKey(key, ClipboardOperation.READ) to ClipboardChoice(true, 0L)))
         assertNull(gate.decision(key))
         assertTrue(gate.live(shown()))
     }
@@ -364,5 +369,80 @@ class ClipboardConsentTest {
         val withEmojiAtBoundary = "a".repeat(63) + "\uD83D\uDE00"
         val truncated = sanitizeAppLabel(withEmojiAtBoundary, "com.example.shop")
         assertEquals("a".repeat(63), truncated)
+    }
+
+    @Test
+    fun givenReadAndWriteDecisions_whenRemembered_thenKeepOperationsIndependentAndPersistBoth() {
+        val dir = kotlin.io.path.createTempDirectory().toFile()
+        try {
+            val store = ClipboardStore(dir)
+            val writeReq = shown(ClipboardOperation.WRITE)
+            gate.answer(writeReq, true, Remember.ALWAYS)
+            assertTrue(writeReq.commit())
+            assertTrue(gate.release(writeReq, delivered = true))
+            assertEquals(true, gate.decision(key, ClipboardOperation.WRITE)?.allowed)
+            assertNull(gate.decision(key, ClipboardOperation.READ))
+
+            val readReq = shown(ClipboardOperation.READ)
+            gate.answer(readReq, false, Remember.FIVE)
+            assertTrue(gate.release(readReq))
+            assertEquals(false, gate.decision(key, ClipboardOperation.READ)?.allowed)
+            assertEquals(true, gate.decision(key, ClipboardOperation.WRITE)?.allowed)
+
+            val expectedStatus = "clipboard_choice=10100 read deny ${now + 300_000L}\nclipboard_choice=10100 write allow 0\n"
+            assertEquals(expectedStatus, gate.choiceStatus())
+
+            store.write(gate.choices())
+            val restored = ClipboardConsent { now }
+            restored.replace(snapshot(policy), store.read())
+            assertNull(restored.decision(key, ClipboardOperation.READ))
+            assertEquals(true, restored.decision(key, ClipboardOperation.WRITE)?.allowed)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun givenLegacyThreeFieldStoreFile_whenRead_thenRestoresAsReadOperation() {
+        val dir = kotlin.io.path.createTempDirectory().toFile()
+        try {
+            dir.resolve("clipboard").writeText("${key.uid} ${key.token} deny\n")
+            val loaded = ClipboardStore(dir).read()
+            assertEquals(
+                mapOf(ClipboardDecisionKey(key, ClipboardOperation.READ) to ClipboardChoice(false, 0L)),
+                loaded,
+            )
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun givenActiveWritePrompt_whenClipboardChanges_thenWriteSurvivesButCancelActiveStopsIt() {
+        val writeReq = shown(ClipboardOperation.WRITE)
+        gate.changed()
+        assertTrue(gate.live(writeReq))
+        gate.answer(writeReq, true, Remember.ONCE)
+        gate.changed()
+        assertTrue(writeReq.commit())
+        assertFalse(gate.release(writeReq, delivered = true))
+
+        val second = shown(ClipboardOperation.WRITE)
+        gate.cancelActive()
+        assertFalse(gate.live(second))
+        assertFalse(gate.await(second))
+        assertFalse(gate.release(second))
+    }
+
+    @Test
+    fun givenWritePreviewText_whenSanitized_thenStripControlCharsAndTruncateSafely() {
+        assertNull(writePreviewText(null))
+        assertNull(writePreviewText("\u202e\u0000"))
+        assertEquals("hello\nworld", writePreviewText("hello\u202e\nworld"))
+        assertEquals("a".repeat(512) + "…", writePreviewText("a".repeat(600)))
+        val boundaryEmoji = "a".repeat(511) + "\uD83D\uDE00" + "z"
+        assertEquals("a".repeat(511) + "…", writePreviewText(boundaryEmoji))
+        assertEquals("ab", writePreviewText("a\uDB40\uDC41b"))
+        assertNull(writePreviewText("\u202e".repeat(5000) + "hidden"))
     }
 }

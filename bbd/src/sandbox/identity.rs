@@ -981,13 +981,17 @@ mod tests {
                 case.line
             );
             let choices = answers::clipboard_choices(&case.line, 1);
-            let lines: Vec<_> = choices
-                .iter()
-                .map(|(uid, choice)| {
+            let mut lines = Vec::new();
+            for (uid, pair) in &choices {
+                if let Some(choice) = pair.read {
                     let action = if choice.allowed { "allow" } else { "deny" };
-                    format!("{uid} {action} {}", choice.until_ms)
-                })
-                .collect();
+                    lines.push(format!("{uid} read {action} {}", choice.until_ms));
+                }
+                if let Some(choice) = pair.write {
+                    let action = if choice.allowed { "allow" } else { "deny" };
+                    lines.push(format!("{uid} write {action} {}", choice.until_ms));
+                }
+            }
             assert_eq!(lines.join(";"), case.get("choice").unwrap_or(""));
             let kept: Vec<String> = parse_kept(&case.line)
                 .into_iter()

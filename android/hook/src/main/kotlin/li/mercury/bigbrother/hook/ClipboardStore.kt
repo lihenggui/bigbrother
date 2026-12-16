@@ -25,7 +25,7 @@ import java.nio.file.NoSuchFileException
 internal class ClipboardStore(private val directory: File) {
     private val file = File(directory, "clipboard")
 
-    fun read(): Map<ClipboardKey, ClipboardChoice> {
+    fun read(): Map<ClipboardDecisionKey, ClipboardChoice> {
         try {
             check(Files.size(file.toPath()) <= 4_500_000L)
         } catch (_: NoSuchFileException) {
@@ -34,32 +34,41 @@ internal class ClipboardStore(private val directory: File) {
         return buildMap {
             file.forEachLine { line ->
                 val fields = line.split(' ')
-                check(fields.size == 3)
+                check(fields.size == 3 || fields.size == 4)
                 val key = checkNotNull(ClipboardKey.parse(fields[0], fields[1]))
-                check(key !in this)
-                val allow = when (fields[2]) {
+                val (operation, actionField) = if (fields.size == 3) {
+                    ClipboardOperation.READ to fields[2]
+                } else {
+                    checkNotNull(ClipboardOperation.parse(fields[2])) to fields[3]
+                }
+                val decisionKey = ClipboardDecisionKey(key, operation)
+                check(decisionKey !in this)
+                val allow = when (actionField) {
                     "allow" -> true
                     "deny" -> false
                     else -> error("invalid decision")
                 }
-                put(key, ClipboardChoice(allow, 0L))
+                put(decisionKey, ClipboardChoice(allow, 0L))
             }
         }
     }
 
-    fun write(choices: Map<ClipboardKey, ClipboardChoice>) {
+    fun write(choices: Map<ClipboardDecisionKey, ClipboardChoice>) {
         val permanent = choices.filterValues { it.until == 0L }
         if (permanent.isEmpty()) {
             Files.deleteIfExists(file.toPath())
             return
         }
+        val ordered = permanent.entries.sortedWith(
+            compareBy({ it.key.key.uid }, { it.key.operation.ordinal }),
+        )
         val temporary = File.createTempFile("clipboard", ".tmp", directory)
         try {
             FileOutputStream(temporary).use { output ->
                 val text = buildString {
-                    for ((key, choice) in permanent) {
+                    for ((decisionKey, choice) in ordered) {
                         val action = if (choice.allowed) "allow" else "deny"
-                        append("${key.uid} ${key.token} $action\n")
+                        append("${decisionKey.key.uid} ${decisionKey.key.token} ${decisionKey.operation.wire} $action\n")
                     }
                 }
                 output.write(text.encodeToByteArray())
@@ -75,7 +84,7 @@ internal class ClipboardStore(private val directory: File) {
 
 /** All disk access is sequenced with verified policy reloads on the sandbox worker. */
 internal class ClipboardPersistence(private val gate: ClipboardConsent, private val store: ClipboardStore, private val onFailure: () -> Unit) {
-    private var saved: Map<ClipboardKey, ClipboardChoice>? = null
+    private var saved: Map<ClipboardDecisionKey, ClipboardChoice>? = null
     private var reported = false
 
     fun reload(snapshot: SandboxList.Snapshot) {
@@ -118,8 +127,11 @@ internal class ClipboardPersistence(private val gate: ClipboardConsent, private 
 }
 
 internal fun ClipboardConsent.choiceStatus(): String = buildString {
-    for ((key, choice) in choices()) {
+    val ordered = choices().entries.sortedWith(
+        compareBy({ it.key.key.uid }, { it.key.operation.ordinal }),
+    )
+    for ((decisionKey, choice) in ordered) {
         val answer = if (choice.allowed) "allow" else "deny"
-        append("clipboard_choice=${key.uid} $answer ${choice.until}\n")
+        append("clipboard_choice=${decisionKey.key.uid} ${decisionKey.operation.wire} $answer ${choice.until}\n")
     }
 }

@@ -664,11 +664,13 @@
     <string name="jail_import_exists">Already exists</string>
     <string name="jail_import_uncertain">Check the file list</string>
     <string name="jail_import_done">Done</string>
-    <string name="jail_mode_ask_detail">Ask before sharing short plain text. The app may pause for 15 seconds. Timeout denies this read. Tap again to clear a saved choice. If unavailable, Android decides.</string>
+    <string name="jail_mode_ask_detail">Ask before reading short plain text or writing to the clipboard. The app may pause for 15 seconds. Timeout denies the request. Tap again to clear saved choices. If unavailable, Android decides.</string>
     <string name="jail_clipboard_timed_allow">Allowed temporarily</string>
     <string name="jail_clipboard_timed_deny">Denied temporarily</string>
     <string name="jail_clipboard_always_allow">Always allow</string>
     <string name="jail_clipboard_always_deny">Always deny</string>
+    <string name="jail_clipboard_read_status">Read: %1$s</string>
+    <string name="jail_clipboard_write_status">Write: %1$s</string>
     <string name="jail_clipboard_saved_title">Saved choices</string>
     <string name="jail_clipboard_clear_all">Clear all</string>
     <string name="jail_clipboard_clear_choice">Clear saved choice</string>

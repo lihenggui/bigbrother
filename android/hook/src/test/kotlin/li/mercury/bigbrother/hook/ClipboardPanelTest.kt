@@ -122,6 +122,46 @@ class ClipboardPanelTest {
         assertNotEquals(light.onSurface, dark.onSurface)
     }
 
+    @Test
+    fun givenNullPreview_whenClearPanelOpens_thenOmitsPreviewBoxAndAllowsAnswering() {
+        val clearCopy = ClipboardLabels(
+            appName = "Reader",
+            title = "Allow Reader to clear clipboard?",
+            allow = "Allow",
+            deny = "Deny",
+            duration = { it.name },
+        )
+        val answers = mutableListOf<Pair<Boolean, Remember>>()
+        val panel = ClipboardPanel(context, clearCopy, preview = null, canRemember = true) { allowed, choice ->
+            answers.add(allowed to choice)
+        }
+        val labels = panel.view.labels()
+        assertTrue(labels.any { it.text.toString() == clearCopy.title })
+        labels.single { it.text == clearCopy.allow }.performClick()
+        assertEquals(listOf(true to Remember.ONCE), answers)
+    }
+
+    @Test
+    fun givenMutedPreview_whenWriteSensitiveOpens_thenStylesPreviewWithVariantColor() {
+        val palette = ClipboardPalette.resolve(context)
+        val writeCopy = ClipboardLabels(
+            appName = "Reader",
+            title = "Allow Reader to copy to clipboard?",
+            allow = "Allow",
+            deny = "Deny",
+            duration = { it.name },
+        )
+        val panel = ClipboardPanel(
+            context = context,
+            labels = writeCopy,
+            preview = "Sensitive content",
+            canRemember = true,
+            previewMuted = true,
+        ) { _, _ -> }
+        val previewLabel = panel.view.labels().single { it.text.toString() == "Sensitive content" }
+        assertEquals(palette.onSurfaceVariant, previewLabel.currentTextColor)
+    }
+
     private fun durationViews(labels: List<TextView>): List<TextView> {
         val expected = Remember.entries.mapTo(mutableSetOf()) { copy.duration(it) }
         return labels.filter { it.text.toString() in expected }

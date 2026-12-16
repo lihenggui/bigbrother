@@ -22,4 +22,8 @@
     <string name="clipboard_hour">1 h</string>
     <string name="clipboard_always">Toujours</string>
     <string name="clipboard_countdown">Refuser (%1$ds)</string>
+    <string name="clipboard_write_request">Autoriser %1$s à écrire dans le presse-papiers ?</string>
+    <string name="clipboard_clear_request">Autoriser %1$s à effacer le presse-papiers ?</string>
+    <string name="clipboard_write_sensitive">Contenu sensible</string>
+    <string name="clipboard_write_non_text">Contenu non textuel</string>
 </resources>

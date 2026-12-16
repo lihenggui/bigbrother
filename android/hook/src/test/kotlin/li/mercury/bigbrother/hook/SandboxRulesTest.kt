@@ -247,12 +247,18 @@ class SandboxRulesTest {
                 bootId = case.get("boot")!!,
             )
             val decisions = ClipboardConsent { 1L }
-            case.get("choice")?.let { line ->
-                val (uid, action, deadline) = line.split(' ')
-                val key = ClipboardKey(uid.toInt(), "a".repeat(32))
-                val entry = SandboxedUid("id", clipboard = ClipboardPolicy(key.uid, null, key))
-                val snapshot = SandboxList.Snapshot(mapOf(key.uid to entry), readable = true)
-                decisions.replace(snapshot, mapOf(key to ClipboardChoice(action == "allow", deadline.toLong())))
+            case.get("choice")?.let { raw ->
+                val policies = mutableMapOf<Int, SandboxedUid>()
+                val choices = mutableMapOf<ClipboardDecisionKey, ClipboardChoice>()
+                for (entry in raw.split(';')) {
+                    val (uid, op, action, deadline) = entry.split(' ')
+                    val key = ClipboardKey(uid.toInt(), "a".repeat(32))
+                    policies[key.uid] = SandboxedUid("id", clipboard = ClipboardPolicy(key.uid, null, key))
+                    val operation = ClipboardOperation.entries.single { it.wire == op }
+                    choices[ClipboardDecisionKey(key, operation)] = ClipboardChoice(action == "allow", deadline.toLong())
+                }
+                val snapshot = SandboxList.Snapshot(policies, readable = true)
+                decisions.replace(snapshot, choices)
             }
             assertEquals(case.line, text + decisions.choiceStatus())
         }

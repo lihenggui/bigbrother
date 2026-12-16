@@ -48,7 +48,6 @@ import androidx.compose.ui.unit.dp
 import li.mercury.bigbrother.core.designsystem.component.ShapedIcon
 import li.mercury.bigbrother.core.designsystem.icon.CageIcons
 import li.mercury.bigbrother.core.model.AppSummary
-import li.mercury.bigbrother.core.model.ClipboardDecision
 import li.mercury.bigbrother.core.model.SandboxItem
 import li.mercury.bigbrother.core.model.SandboxMode
 import li.mercury.bigbrother.core.ui.ExpandChevron
@@ -111,7 +110,7 @@ internal fun ItemChoices(
     mode: SandboxMode,
     onModes: List<SandboxMode>,
     askHint: Int?,
-    decision: ClipboardDecision?,
+    decisions: ClipboardDecisions,
     clipboard: ClipboardControls,
     visibleApps: VisibleAppsControls,
     contacts: ContactControls,
@@ -149,7 +148,7 @@ internal fun ItemChoices(
             )
         }
         if (item == SandboxItem.CLIPBOARD) {
-            ClipboardSavedChoices(controls = clipboard, singleDecision = decision)
+            ClipboardSavedChoices(controls = clipboard, singleDecisions = decisions)
         }
         if (resetTo != null) {
             val target = if (item == SandboxItem.INSTALLED_APPS) globalVisibilitySummary(resetTo, visibleApps) else null

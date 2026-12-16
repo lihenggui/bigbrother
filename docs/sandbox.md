@@ -952,11 +952,15 @@ asks Android whether the caller can see a clip. On Android 14 and later,
 it also checks that both the requested and effective device are the
 default device. Supported content is one plain String of 1–512 UTF-16
 units with no sensitive marking, rich content, URI, intent or unknown
-extras. Presence probes return only a generic description. Nothing is
-written to the clipboard. Clipboard writers are unaffected.
+extras. Presence probes return only a generic description. Clipboard writes
+(`setPrimaryClip` and `clearPrimaryClip`) are also gated in Ask mode: plain
+single-item text clips show a sanitized preview truncated at 512 UTF-16 units,
+sensitive clips show a redacted placeholder, and multi-item, URI, or intent
+clips show a non-text placeholder. Privileged `SET_CLIP_SOURCE` callers using
+`setPrimaryClipAsPackage` are outside the scope of this prompt.
 
-The dialog runs on a dedicated looper. It displays the package and
-requested text immediately and defaults to one read. The hook allows
+The dialog runs on a dedicated looper. It displays the app and
+requested content immediately and defaults to once. The hook allows
 two seconds for setup. Opening the dialog starts a 15-second countdown
 for the user. A tap on Allow within that time resumes the original call
 without a second deadline. A busy, denied, expired or unsupported read
@@ -982,23 +986,24 @@ cancel its replacement. On devices missing those callbacks, use the
 on-screen buttons to answer.
 
 Allow and Deny can apply once, for 1, 5, 10, 30 or 60 minutes, or until
-revoked. Silence, dismissal and an unsuccessful delivery never save a grant.
-A remembered answer covers later eligible plain text, even if the contents
-change. Every allowed read still checks the foreground caller, unlocked
-device, content type, native access and clipboard identity. Temporary
-answers use elapsed time and expire on reboot. Repeated use never extends
-the deadline.
+revoked, tracked separately for reads and writes. Silence, dismissal and an
+unsuccessful delivery never save a grant. A remembered read answer covers later
+eligible plain text, even if the contents change. A remembered write answer
+covers later foreground clipboard writes and clears. Every allowed read still
+checks the foreground caller, unlocked device, content type, native access and
+clipboard identity. Temporary answers use elapsed time and expire on reboot.
+Repeated use never extends the deadline.
 
 When Ask is selected, including a second tap, or the app reenters Jail,
 the daemon creates a new random key. It stores this key with the app’s
 settings and publishes an `ask <uid> <key>` line in the verified list.
 Only the sandbox worker reads and saves permanent answers in `big_brother_hook/clipboard`
-under the system directory, with just the uid, key and decision. It
-restores only matching keys. A late disk read cannot overwrite a newer
-decision. A changed installation or key takes priority even if the original
-read has just completed. The live hook status includes
-`clipboard_choice=<uid> <allow|deny> <elapsed deadline in ms>`. Zero
-means until revoked. The app displays the active decision in Jail.
+under the system directory, with the uid, key, operation (`read` or `write`)
+and decision. It restores only matching keys. A late disk read cannot overwrite
+a newer decision. A changed installation or key takes priority even if the
+original request has just completed. The live hook status includes
+`clipboard_choice=<uid> <read|write> <allow|deny> <elapsed deadline in ms>`.
+Zero means until revoked. The app displays the active decisions in Jail.
 
 The hook checks the private ClipboardService methods before installation.
 Android 12 and 13 keep a clipboard per user. The hook passes the
@@ -1007,7 +1012,7 @@ later also use a device ID. On Android 12 and 12L the hook watches writes in
 `setPrimaryClipInternalLocked`. From Android 13 it watches
 `setPrimaryClipInternalNoClassifyLocked` to include writes that skip
 classification. If the required methods are missing or incompatible,
-or the hook fails, Android handles reads and Jail reports the status.
+or the hook fails, Android handles clipboard access and Jail reports the status.
 A transient window error denies that request. Repeated display failures
 degrade the hook.
 This is an optional control. Use the default block mode for a standing denial.

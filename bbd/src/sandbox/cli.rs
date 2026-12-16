@@ -360,6 +360,7 @@ mod tests {
                 apps: vec![
                     ListedApp {
                         clipboard_choice: None,
+                        clipboard_write_choice: None,
                         uid: 10100,
                         package: "com.app".into(),
                         install_id: String::new(),
@@ -376,6 +377,7 @@ mod tests {
                     },
                     ListedApp {
                         clipboard_choice: None,
+                        clipboard_write_choice: None,
                         uid: 10200,
                         package: "com.shared.one".into(),
                         install_id: String::new(),

@@ -47,6 +47,7 @@ internal data class BbdSandboxedApp(
     val installId: String = "",
     val autoIsolatedAt: Long? = null,
     val clipboardDecision: ClipboardDecision? = null,
+    val clipboardWriteDecision: ClipboardDecision? = null,
 )
 
 internal fun BbdSandboxedApp.asExternalModel(): SandboxedApp = SandboxedApp(
@@ -65,6 +66,7 @@ internal fun BbdSandboxedApp.asExternalModel(): SandboxedApp = SandboxedApp(
     installId = installId,
     autoIsolatedAt = autoIsolatedAt,
     clipboardDecision = clipboardDecision,
+    clipboardWriteDecision = clipboardWriteDecision,
 )
 
 internal data class BbdSandboxStatus(

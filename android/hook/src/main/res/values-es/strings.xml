@@ -22,4 +22,8 @@
     <string name="clipboard_hour">1 h</string>
     <string name="clipboard_always">Siempre</string>
     <string name="clipboard_countdown">Denegar (%1$ds)</string>
+    <string name="clipboard_write_request">¿Permitir que %1$s escriba en el portapapeles?</string>
+    <string name="clipboard_clear_request">¿Permitir que %1$s borre el portapapeles?</string>
+    <string name="clipboard_write_sensitive">Contenido sensible</string>
+    <string name="clipboard_write_non_text">Contenido que no es texto</string>
 </resources>

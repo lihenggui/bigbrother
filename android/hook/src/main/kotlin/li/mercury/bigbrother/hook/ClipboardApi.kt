@@ -72,6 +72,8 @@ internal class ClipboardApi(private val loader: ClassLoader) {
     private val deviceId = if (perDevice) slot.getDeclaredField("deviceId").apply { isAccessible = true } else null
     private val has = reader("hasPrimaryClip", java.lang.Boolean.TYPE)
     val probes = listOf(has, reader("hasClipboardText", java.lang.Boolean.TYPE), reader("getPrimaryClipDescription", ClipDescription::class.java))
+    val setClip: Method = impl.declaredMethods.single { it.name == "setPrimaryClip" }.apply { isAccessible = true }
+    val clearClip: Method = impl.declaredMethods.single { it.name == "clearPrimaryClip" }.apply { isAccessible = true }
     val write = writer()
     val owner: Method = if (perDevice) {
         service.getDeclaredMethod("addActiveOwnerLocked", intType, intType, textType)
@@ -83,6 +85,10 @@ internal class ClipboardApi(private val loader: ClassLoader) {
         check(userId.type == intType && (!perDevice || (deviceId?.type == intType && device?.returnType == intType)))
         check(find.returnType == slot && data.type == ClipData::class.java)
         check(probes.all { it.parameterTypes.contentEquals(read.parameterTypes) })
+        check(setClip.returnType == Void.TYPE && !Modifier.isStatic(setClip.modifiers))
+        check(setClip.parameterTypes.contentEquals(arrayOf(ClipData::class.java, *read.parameterTypes)))
+        check(clearClip.returnType == Void.TYPE && !Modifier.isStatic(clearClip.modifiers))
+        check(clearClip.parameterTypes.contentEquals(read.parameterTypes))
         check(write.returnType == Void.TYPE && owner.returnType == Void.TYPE)
         check(listOfNotNull(find, device, write, owner).none { Modifier.isStatic(it.modifiers) })
         check(listOfNotNull(lock, userId, deviceId, data).none { Modifier.isStatic(it.modifiers) })
@@ -131,6 +137,10 @@ internal class ClipboardApi(private val loader: ClassLoader) {
 
     fun primaryRequest(chain: Chain): Boolean = chain.getArg(userIndex) == 0 && (!perDevice || chain.getArg(3) == 0)
 
+    fun primaryWriteRequest(chain: Chain): Boolean = chain.getArg(userIndex + 1) == 0 && (!perDevice || chain.getArg(4) == 0)
+
+    fun holdsLock(chain: Chain): Boolean = Thread.holdsLock(checkNotNull(lock.get(checkNotNull(outer.get(chain.thisObject)))))
+
     fun matchesOwner(chain: Chain, uid: Int, pkg: String?): Boolean = pkg != null && chain.getArg(0) == uid &&
         if (perDevice) chain.getArg(1) == 0 && chain.getArg(2) == pkg else chain.getArg(1) == pkg
 
@@ -178,4 +188,23 @@ private fun checkedPlainText(clip: ClipData): String? {
     val item = clip.getItemAt(0)
     if (item.uri != null || item.intent != null || item.htmlText != null) return null
     return previewText(item.text)
+}
+
+private const val EXTRA_IS_SENSITIVE = "android.content.extra.IS_SENSITIVE"
+
+internal fun writeContent(clip: ClipData): ClipboardPromptContent {
+    // Fail closed if extras are malformed or EXTRA_IS_SENSITIVE has an unexpected type.
+    val sensitive = runCatching {
+        val extras = clip.description?.extras ?: return@runCatching false
+        extras.containsKey(EXTRA_IS_SENSITIVE) && extras.getBoolean(EXTRA_IS_SENSITIVE, true)
+    }.getOrDefault(true)
+    if (sensitive) return ClipboardPromptContent.WriteSensitive
+    // Show text preview only for single-item clips without hidden URIs or Intents.
+    val preview = runCatching {
+        if (clip.itemCount != 1) return@runCatching null
+        val item = clip.getItemAt(0) ?: return@runCatching null
+        if (item.uri != null || item.intent != null) return@runCatching null
+        writePreviewText(item.text)
+    }.getOrNull()
+    return ClipboardPromptContent.Write(preview)
 }

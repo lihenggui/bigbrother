@@ -22,4 +22,8 @@
     <string name="clipboard_hour">1 h</string>
     <string name="clipboard_always">Sempre</string>
     <string name="clipboard_countdown">Negar (%1$ds)</string>
+    <string name="clipboard_write_request">Permitir que %1$s escreva na área de transferência?</string>
+    <string name="clipboard_clear_request">Permitir que %1$s limpe a área de transferência?</string>
+    <string name="clipboard_write_sensitive">Conteúdo sensível</string>
+    <string name="clipboard_write_non_text">Conteúdo não textual</string>
 </resources>

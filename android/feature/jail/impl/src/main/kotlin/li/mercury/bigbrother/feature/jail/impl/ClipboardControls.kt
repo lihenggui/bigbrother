@@ -51,6 +51,25 @@ import li.mercury.bigbrother.core.model.ClipboardDecision
 import li.mercury.bigbrother.core.model.SandboxMode
 import li.mercury.bigbrother.core.ui.AppIcon
 
+/** Active remembered read and write clipboard decisions for one app. */
+@Immutable
+data class ClipboardDecisions(
+    val read: ClipboardDecision? = null,
+    val write: ClipboardDecision? = null,
+) {
+    val isEmpty: Boolean get() = read == null && write == null
+
+    fun activeAt(elapsedMillis: Long): ClipboardDecisions = ClipboardDecisions(
+        read = read?.takeIf { it.isActiveAt(elapsedMillis) },
+        write = write?.takeIf { it.isActiveAt(elapsedMillis) },
+    )
+
+    fun nextExpiryMillis(): Long? = listOfNotNull(
+        read?.untilElapsedMillis?.takeIf { it > 0L },
+        write?.untilElapsedMillis?.takeIf { it > 0L },
+    ).minOrNull()
+}
+
 /** An app that currently has a remembered clipboard prompt decision. */
 @Immutable
 data class RememberedClipboardApp(
@@ -58,7 +77,7 @@ data class RememberedClipboardApp(
     val packageName: String,
     val label: String,
     val info: AppInfo?,
-    val decision: ClipboardDecision,
+    val decisions: ClipboardDecisions,
     /** The app's own clipboard override, or null when inheriting global settings. */
     val customMode: SandboxMode?,
 )
@@ -78,9 +97,14 @@ internal fun ClipboardDecision.isActiveAt(elapsedMillis: Long): Boolean = untilE
 internal fun rememberActiveClipboardDecisions(entries: List<RememberedClipboardApp>): List<RememberedClipboardApp> {
     if (entries.isEmpty()) return emptyList()
     var now by remember(entries) { mutableLongStateOf(SystemClock.elapsedRealtime()) }
-    val active = remember(entries, now) { entries.filter { it.decision.isActiveAt(now) } }
+    val active = remember(entries, now) {
+        entries.mapNotNull { entry ->
+            val live = entry.decisions.activeAt(now)
+            if (live.isEmpty) null else entry.copy(decisions = live)
+        }
+    }
     LaunchedEffect(active, now) {
-        val nextExpiry = active.mapNotNull { it.decision.untilElapsedMillis.takeIf { until -> until > 0L } }.minOrNull()
+        val nextExpiry = active.mapNotNull { it.decisions.nextExpiryMillis() }.minOrNull()
             ?: return@LaunchedEffect
         val waitMs = (nextExpiry - SystemClock.elapsedRealtime()).coerceAtLeast(1L)
         delay(minOf(waitMs, 60_000L))
@@ -89,17 +113,16 @@ internal fun rememberActiveClipboardDecisions(entries: List<RememberedClipboardA
     return active
 }
 
-/** Returns [decision] only while it has not expired, re-evaluating at its deadline. */
+/** Returns only the unexpired entries of [decisions], re-evaluating at the earliest deadline. */
 @Composable
-internal fun rememberLiveClipboardDecision(decision: ClipboardDecision?): ClipboardDecision? {
-    if (decision == null) return null
-    val until = decision.untilElapsedMillis
-    if (until == 0L) return decision
-    var now by remember(decision) { mutableLongStateOf(SystemClock.elapsedRealtime()) }
-    val active = decision.takeIf { it.isActiveAt(now) }
+internal fun rememberLiveClipboardDecisions(decisions: ClipboardDecisions): ClipboardDecisions {
+    if (decisions.isEmpty) return decisions
+    if (decisions.nextExpiryMillis() == null) return decisions
+    var now by remember(decisions) { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+    val active = remember(decisions, now) { decisions.activeAt(now) }
     LaunchedEffect(active, now) {
-        if (active == null) return@LaunchedEffect
-        val waitMs = (until - SystemClock.elapsedRealtime()).coerceAtLeast(1L)
+        val nextExpiry = active.nextExpiryMillis() ?: return@LaunchedEffect
+        val waitMs = (nextExpiry - SystemClock.elapsedRealtime()).coerceAtLeast(1L)
         delay(minOf(waitMs, 60_000L))
         now = SystemClock.elapsedRealtime()
     }
@@ -109,10 +132,10 @@ internal fun rememberLiveClipboardDecision(decision: ClipboardDecision?): Clipbo
 @Composable
 internal fun ClipboardSavedChoices(
     controls: ClipboardControls,
-    singleDecision: ClipboardDecision?,
+    singleDecisions: ClipboardDecisions,
     modifier: Modifier = Modifier,
 ) {
-    val showClearSingle = singleDecision != null && controls.onClearSingle != null
+    val showClearSingle = !singleDecisions.isEmpty && controls.onClearSingle != null
     if (!showClearSingle && controls.remembered.isEmpty()) return
     Column(modifier = modifier.fillMaxWidth()) {
         if (showClearSingle) {
@@ -171,10 +194,10 @@ private fun RememberedClipboardRow(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = clipboardStatus(entry.decision),
+                text = clipboardStatus(entry.decisions),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
         }

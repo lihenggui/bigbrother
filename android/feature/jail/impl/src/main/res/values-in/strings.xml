@@ -439,11 +439,13 @@
     <string name="jail_import_exists">Sudah ada</string>
     <string name="jail_import_uncertain">Periksa daftar file</string>
     <string name="jail_import_done">Selesai</string>
-    <string name="jail_mode_ask_detail">Tampilkan teks biasa singkat. Aplikasi mungkin menunggu 15 detik. Setelah itu, permintaan ditolak. Ketuk lagi untuk menghapus pilihan. Jika gagal, Android yang menentukan.</string>
+    <string name="jail_mode_ask_detail">Tanyakan sebelum membaca teks biasa singkat atau menulis ke papan klip. Aplikasi mungkin menunggu 15 detik. Setelah itu, permintaan ditolak. Ketuk lagi untuk menghapus pilihan. Jika gagal, Android yang menentukan.</string>
     <string name="jail_clipboard_timed_allow">Diizinkan sementara</string>
     <string name="jail_clipboard_timed_deny">Ditolak sementara</string>
     <string name="jail_clipboard_always_allow">Selalu izinkan</string>
     <string name="jail_clipboard_always_deny">Selalu tolak</string>
+    <string name="jail_clipboard_read_status">Baca: %1$s</string>
+    <string name="jail_clipboard_write_status">Tulis: %1$s</string>
     <string name="jail_clipboard_saved_title">Pilihan tersimpan</string>
     <string name="jail_clipboard_clear_all">Hapus semua</string>
     <string name="jail_clipboard_clear_choice">Hapus pilihan tersimpan</string>

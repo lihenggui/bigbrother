@@ -545,11 +545,13 @@
     <string name="jail_import_exists">Уже существует</string>
     <string name="jail_import_uncertain">Проверьте список файлов</string>
     <string name="jail_import_done">Готово</string>
-    <string name="jail_mode_ask_detail">Показывает короткий текст. Приложение может ждать 15 секунд, после чего запрос отклоняется. Нажмите ещё раз, чтобы сбросить выбор. При сбое решение принимает Android.</string>
+    <string name="jail_mode_ask_detail">Спрашивает перед чтением короткого текста или записью в буфер обмена. Приложение может ждать 15 секунд, после чего запрос отклоняется. Нажмите ещё раз, чтобы сбросить выбор. При сбое решение принимает Android.</string>
     <string name="jail_clipboard_timed_allow">Временно разрешено</string>
     <string name="jail_clipboard_timed_deny">Временно запрещено</string>
     <string name="jail_clipboard_always_allow">Всегда разрешать</string>
     <string name="jail_clipboard_always_deny">Всегда запрещать</string>
+    <string name="jail_clipboard_read_status">Чтение: %1$s</string>
+    <string name="jail_clipboard_write_status">Запись: %1$s</string>
     <string name="jail_clipboard_saved_title">Сохранённые решения</string>
     <string name="jail_clipboard_clear_all">Сбросить все</string>
     <string name="jail_clipboard_clear_choice">Сбросить сохранённое решение</string>

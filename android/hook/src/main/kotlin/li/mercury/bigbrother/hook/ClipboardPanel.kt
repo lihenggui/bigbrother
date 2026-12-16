@@ -51,9 +51,10 @@ import android.widget.TextView
 internal class ClipboardPanel(
     private val context: Context,
     private val labels: ClipboardLabels,
-    preview: String,
+    preview: String?,
     canRemember: Boolean,
     appIcon: Drawable? = null,
+    previewMuted: Boolean = false,
     private val decide: (Boolean, Remember) -> Unit,
 ) {
     private val density = context.resources.displayMetrics.density
@@ -68,7 +69,7 @@ internal class ClipboardPanel(
 
     init {
         denyButton = actionButton(labels.deny, allow = false)
-        card = buildCard(preview, canRemember, appIcon)
+        card = buildCard(preview, previewMuted, canRemember, appIcon)
     }
 
     val view: FrameLayout = buildRootContainer()
@@ -147,7 +148,7 @@ internal class ClipboardPanel(
         )
     }
 
-    private fun buildCard(preview: String, canRemember: Boolean, appIcon: Drawable?): LinearLayout = MaxWidthLinearLayout(context, dp(MAX_SHEET_WIDTH_DP)).apply {
+    private fun buildCard(preview: String?, previewMuted: Boolean, canRemember: Boolean, appIcon: Drawable?): LinearLayout = MaxWidthLinearLayout(context, dp(MAX_SHEET_WIDTH_DP)).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(20), dp(20), dp(20), dp(16))
         background = rounded(
@@ -159,10 +160,12 @@ internal class ClipboardPanel(
         elevation = dp(8).toFloat()
         isClickable = true
         addView(buildHeader(appIcon), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        addView(
-            buildPreviewBox(preview),
-            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(12) },
-        )
+        if (preview != null) {
+            addView(
+                buildPreviewBox(preview, previewMuted),
+                LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(12) },
+            )
+        }
         if (canRemember) {
             addView(
                 buildDurationBar(),
@@ -182,7 +185,7 @@ internal class ClipboardPanel(
         addView(
             textView(labels.title, 16f, palette.onSurface).apply {
                 typeface = MEDIUM_TYPEFACE
-                maxLines = 2
+                maxLines = 4
                 ellipsize = TextUtils.TruncateAt.END
                 setLineSpacing(dp(2).toFloat(), 1f)
             },
@@ -214,8 +217,9 @@ internal class ClipboardPanel(
         }
     }
 
-    private fun buildPreviewBox(preview: String): View {
-        val previewText = textView(preview, 14f, palette.onSurface).apply {
+    private fun buildPreviewBox(preview: String, muted: Boolean): View {
+        val textColor = if (muted) palette.onSurfaceVariant else palette.onSurface
+        val previewText = textView(preview, 14f, textColor).apply {
             textDirection = View.TEXT_DIRECTION_FIRST_STRONG
             setLineSpacing(dp(3).toFloat(), 1f)
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
@@ -435,9 +439,20 @@ internal class ClipboardLabels(
     val deny: String,
     val duration: (Remember) -> String,
 ) {
-    constructor(strings: Context, appName: String) : this(
+    constructor(
+        strings: Context,
+        appName: String,
+        content: ClipboardPromptContent = ClipboardPromptContent.Read(""),
+    ) : this(
         appName = appName,
-        title = strings.getString(R.string.clipboard_request, appName),
+        title = strings.getString(
+            when (content) {
+                is ClipboardPromptContent.Read -> R.string.clipboard_request
+                is ClipboardPromptContent.Write, ClipboardPromptContent.WriteSensitive -> R.string.clipboard_write_request
+                ClipboardPromptContent.Clear -> R.string.clipboard_clear_request
+            },
+            appName,
+        ),
         allow = strings.getString(R.string.clipboard_allow),
         deny = strings.getString(R.string.clipboard_deny),
         duration = { choice ->

@@ -474,11 +474,13 @@
     <string name="jail_import_exists">Bereits vorhanden</string>
     <string name="jail_import_uncertain">Dateiliste prüfen</string>
     <string name="jail_import_done">Fertig</string>
-    <string name="jail_mode_ask_detail">Kurzer Klartext wird angezeigt. Die App wartet bis zu 15 Sekunden. Danach wird die Anfrage abgelehnt. Erneut antippen, um die Auswahl zu löschen. Bei Ausfall entscheidet Android.</string>
+    <string name="jail_mode_ask_detail">Fragt vor dem Lesen von kurzem Klartext oder Schreiben in die Zwischenablage. Die App wartet bis zu 15 Sekunden. Danach wird die Anfrage abgelehnt. Erneut antippen, um die Auswahl zu löschen. Bei Ausfall entscheidet Android.</string>
     <string name="jail_clipboard_timed_allow">Vorübergehend erlaubt</string>
     <string name="jail_clipboard_timed_deny">Vorübergehend abgelehnt</string>
     <string name="jail_clipboard_always_allow">Immer erlauben</string>
     <string name="jail_clipboard_always_deny">Immer ablehnen</string>
+    <string name="jail_clipboard_read_status">Lesen: %1$s</string>
+    <string name="jail_clipboard_write_status">Schreiben: %1$s</string>
     <string name="jail_clipboard_saved_title">Gespeicherte Entscheidungen</string>
     <string name="jail_clipboard_clear_all">Alle löschen</string>
     <string name="jail_clipboard_clear_choice">Gespeicherte Auswahl löschen</string>

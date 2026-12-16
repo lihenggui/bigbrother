@@ -439,11 +439,13 @@
     <string name="jail_import_exists">すでに存在します</string>
     <string name="jail_import_uncertain">ファイル一覧を確認してください</string>
     <string name="jail_import_done">完了</string>
-    <string name="jail_mode_ask_detail">短いプレーンテキストを表示します。アプリは最大 15 秒待機し、時間切れで今回の読み取りを拒否します。再度タップすると選択を解除します。機能しない場合は Android が判断します。</string>
+    <string name="jail_mode_ask_detail">短いプレーンテキストの読み取りやクリップボードへの書き込み前に確認します。アプリは最大 15 秒待機し、時間切れで今回のリクエストを拒否します。再度タップすると選択を解除します。機能しない場合は Android が判断します。</string>
     <string name="jail_clipboard_timed_allow">一時的に許可</string>
     <string name="jail_clipboard_timed_deny">一時的に拒否</string>
     <string name="jail_clipboard_always_allow">常に許可</string>
     <string name="jail_clipboard_always_deny">常に拒否</string>
+    <string name="jail_clipboard_read_status">読み取り: %1$s</string>
+    <string name="jail_clipboard_write_status">書き込み: %1$s</string>
     <string name="jail_clipboard_saved_title">保存済みの選択</string>
     <string name="jail_clipboard_clear_all">すべてクリア</string>
     <string name="jail_clipboard_clear_choice">保存済みの選択をクリア</string>

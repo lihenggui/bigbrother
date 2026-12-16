@@ -439,11 +439,13 @@
     <string name="jail_import_exists">檔案已存在</string>
     <string name="jail_import_uncertain">請檢查檔案清單</string>
     <string name="jail_import_done">完成</string>
-    <string name="jail_mode_ask_detail">直接顯示短純文字。應用程式可能暫停 15 秒，逾時拒絕這次讀取。再次點選「每次詢問」可清除選擇。模組失效時由系統決定。</string>
+    <string name="jail_mode_ask_detail">讀取短純文字或寫入剪貼簿前先詢問。應用程式可能暫停 15 秒，逾時拒絕這次請求。再次點選「每次詢問」可清除選擇。模組失效時由系統決定。</string>
     <string name="jail_clipboard_timed_allow">暫時允許</string>
     <string name="jail_clipboard_timed_deny">暫時拒絕</string>
     <string name="jail_clipboard_always_allow">一律允許</string>
     <string name="jail_clipboard_always_deny">一律拒絕</string>
+    <string name="jail_clipboard_read_status">讀取：%1$s</string>
+    <string name="jail_clipboard_write_status">寫入：%1$s</string>
     <string name="jail_clipboard_saved_title">已記住的選擇</string>
     <string name="jail_clipboard_clear_all">全部清除</string>
     <string name="jail_clipboard_clear_choice">清除已記住的選擇</string>

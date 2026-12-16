@@ -149,7 +149,7 @@ internal class SandboxHook(private val module: XposedInterface) {
     }
 
     private fun onWatchLost() {
-        consent.changed()
+        consent.cancelActive()
         if (waitingForInitialLoad) {
             val previous = list.snapshot
             list.reload()
@@ -170,7 +170,7 @@ internal class SandboxHook(private val module: XposedInterface) {
     private fun onListReloaded(previous: SandboxList.Snapshot) {
         waitingForInitialLoad = false
         val snapshot = list.snapshot
-        if (snapshot.readable) decisions.reload(snapshot) else consent.changed()
+        if (snapshot.readable) decisions.reload(snapshot) else consent.cancelActive()
         val revision = snapshot.revision
         if (permissions.active && (revision != permissionRevision || (revision != "none" && !previous.readable))) {
             forgetPermissionAnswers()

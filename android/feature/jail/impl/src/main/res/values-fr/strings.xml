@@ -510,11 +510,13 @@
     <string name="jail_import_exists">Existe déjà</string>
     <string name="jail_import_uncertain">Vérifiez la liste des fichiers</string>
     <string name="jail_import_done">Terminé</string>
-    <string name="jail_mode_ask_detail">Affiche le texte brut court. L’application peut attendre 15 secondes. Passé ce délai, la lecture est refusée. Appuyez à nouveau pour effacer le choix. En cas d’échec, Android décide.</string>
+    <string name="jail_mode_ask_detail">Demande avant de lire du texte brut court ou d’écrire dans le presse-papiers. L’application peut attendre 15 secondes. Passé ce délai, la demande est refusée. Appuyez à nouveau pour effacer les choix. En cas d’échec, Android décide.</string>
     <string name="jail_clipboard_timed_allow">Autorisé temporairement</string>
     <string name="jail_clipboard_timed_deny">Refusé temporairement</string>
     <string name="jail_clipboard_always_allow">Toujours autoriser</string>
     <string name="jail_clipboard_always_deny">Toujours refuser</string>
+    <string name="jail_clipboard_read_status">Lecture : %1$s</string>
+    <string name="jail_clipboard_write_status">Écriture : %1$s</string>
     <string name="jail_clipboard_saved_title">Choix enregistrés</string>
     <string name="jail_clipboard_clear_all">Tout effacer</string>
     <string name="jail_clipboard_clear_choice">Effacer le choix enregistré</string>

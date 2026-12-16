@@ -22,4 +22,8 @@
     <string name="clipboard_hour">1시간</string>
     <string name="clipboard_always">항상</string>
     <string name="clipboard_countdown">거부 (%1$d초)</string>
+    <string name="clipboard_write_request">%1$s에서 클립보드에 쓰도록 허용할까요?</string>
+    <string name="clipboard_clear_request">%1$s에서 클립보드를 비우도록 허용할까요?</string>
+    <string name="clipboard_write_sensitive">민감한 콘텐츠</string>
+    <string name="clipboard_write_non_text">텍스트가 아닌 콘텐츠</string>
 </resources>

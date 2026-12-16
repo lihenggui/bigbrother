@@ -36,6 +36,7 @@ internal class ClipboardHook(
 ) {
     private val checkingPresence = ThreadLocal<Boolean>()
     private val pending = ThreadLocal<Delivery>()
+    private val writeApplied = ThreadLocal<Boolean>()
     private lateinit var api: ClipboardApi
 
     @Volatile private var prompt: ClipboardPrompt? = null
@@ -47,6 +48,8 @@ internal class ClipboardHook(
         module.hook(api.owner).setExceptionMode(XposedInterface.ExceptionMode.PASSTHROUGH).intercept(Callback(::owner))
         for (method in api.probes) module.hook(method).intercept(Callback(::probe))
         module.hook(api.read).setExceptionMode(XposedInterface.ExceptionMode.PASSTHROUGH).intercept(Callback(::read))
+        module.hook(api.setClip).setExceptionMode(XposedInterface.ExceptionMode.PASSTHROUGH).intercept(Callback(::writeClip))
+        module.hook(api.clearClip).setExceptionMode(XposedInterface.ExceptionMode.PASSTHROUGH).intercept(Callback(::clearClip))
         installBack(module) { module.hook(api.backNavigation()).intercept(Callback { back(it) }) }
         installBack(module) {
             // Only observe actions Android has already classified as Back.
@@ -63,7 +66,7 @@ internal class ClipboardHook(
 
     private fun fail() {
         health.degrade("sandbox clipboard hook stopped")
-        gate.changed()
+        gate.cancelActive()
     }
 
     private inline fun installBack(module: XposedInterface, install: () -> Unit) {
@@ -85,7 +88,10 @@ internal class ClipboardHook(
     private fun changed(chain: Chain): Any? {
         if (prompt != null && health.active) {
             try {
-                if (api.primary(chain.getArg(0))) gate.changed()
+                if (api.primary(chain.getArg(0))) {
+                    gate.changed()
+                    if (writeApplied.get() == false) writeApplied.set(true)
+                }
             } catch (_: Throwable) {
                 fail()
             }
@@ -98,11 +104,17 @@ internal class ClipboardHook(
         return list.snapshot.clipboard(uid)
     }
 
-    private fun eligible(chain: Chain, recipient: ClipboardPolicy, ui: Context): Boolean {
+    private fun eligible(
+        chain: Chain,
+        recipient: ClipboardPolicy,
+        ui: Context,
+        pkgIndex: Int = 0,
+        primary: Boolean = api.primaryRequest(chain),
+    ): Boolean {
         val uid = recipient.uid
         val pkg = recipient.owner?.packageName ?: return false
         return uid in FIRST_APPLICATION_UID until PER_USER_RANGE &&
-            chain.getArg(0) == pkg && api.primaryRequest(chain) &&
+            chain.getArg(pkgIndex) == pkg && primary &&
             !checkNotNull(ui.getSystemService(KeyguardManager::class.java)).isKeyguardLocked &&
             ui.packageManager.getPackagesForUid(uid)?.singleOrNull() == pkg &&
             api.focused(uid) && api.defaultDevice(chain, uid) && policy(uid) == recipient
@@ -115,7 +127,7 @@ internal class ClipboardHook(
         val uid = Binder.getCallingUid()
         val recipient = policy(uid) ?: return answer
         return try {
-            val supported = gate.decision(recipient.key)?.allowed != false &&
+            val supported = gate.decision(recipient.key, ClipboardOperation.READ)?.allowed != false &&
                 eligible(chain, recipient, api.ui()) && api.preview(chain) != null
             if (answer is ClipDescription) {
                 if (supported) ClipDescription("", arrayOf(ClipDescription.MIMETYPE_TEXT_PLAIN)) else null
@@ -131,7 +143,7 @@ internal class ClipboardHook(
     private fun read(chain: Chain): Any? {
         val recipient = policy(Binder.getCallingUid()) ?: return chain.proceed()
         val window = prompt ?: return chain.proceed()
-        if (gate.decision(recipient.key)?.allowed == false) return null
+        if (gate.decision(recipient.key, ClipboardOperation.READ)?.allowed == false) return null
         val generation = gate.generation()
         val preview = try {
             preview(chain, recipient) ?: return null
@@ -139,12 +151,69 @@ internal class ClipboardHook(
             fail()
             return chain.proceed()
         }
-        val request = gate.reserve(recipient, generation) ?: return null
+        val request = gate.reserve(recipient, ClipboardOperation.READ, generation) ?: return null
         var delivered = false
         try {
             if (!gate.live(request) || policy(recipient.uid) != recipient) return null
-            if (request.cached == null && !ask(chain, request, window, preview.text)) return null
+            if (request.cached == null && !ask(chain, request, window, ClipboardPromptContent.Read(preview.text))) return null
             return deliver(chain, Delivery(request, preview)).also { delivered = it != null }
+        } finally {
+            val changed = gate.release(request, delivered)
+            if (request.cached == null) window.dismiss(request)
+            if (changed) runCatching { onChoice() }.onFailure { fail() }
+        }
+    }
+
+    private fun writeClip(chain: Chain): Any? {
+        val recipient = policy(Binder.getCallingUid()) ?: return chain.proceed()
+        val window = prompt ?: return chain.proceed()
+        // Let Android handle malformed null or empty ClipData with its standard exception.
+        val clip = (chain.getArg(0) as? ClipData)?.takeIf { runCatching { it.itemCount }.getOrDefault(0) > 0 }
+            ?: return chain.proceed()
+        return handleWrite(chain, recipient, window, { writeContent(clip) }, pkgIndex = 1) {
+            api.primaryWriteRequest(chain)
+        }
+    }
+
+    private fun clearClip(chain: Chain): Any? {
+        val recipient = policy(Binder.getCallingUid()) ?: return chain.proceed()
+        val window = prompt ?: return chain.proceed()
+        return handleWrite(chain, recipient, window, { ClipboardPromptContent.Clear }, pkgIndex = 0) {
+            api.primaryRequest(chain)
+        }
+    }
+
+    private fun handleWrite(
+        chain: Chain,
+        recipient: ClipboardPolicy,
+        window: ClipboardPrompt,
+        content: () -> ClipboardPromptContent,
+        pkgIndex: Int,
+        primaryCheck: () -> Boolean,
+    ): Any? {
+        if (gate.decision(recipient.key, ClipboardOperation.WRITE)?.allowed == false) return null
+        val allowedToAsk = try {
+            !api.holdsLock(chain) && eligible(chain, recipient, api.ui(), pkgIndex, primaryCheck())
+        } catch (_: Throwable) {
+            fail()
+            return chain.proceed()
+        }
+        if (!allowedToAsk) return null
+        val request = gate.reserve(recipient, ClipboardOperation.WRITE) ?: return null
+        var delivered = false
+        try {
+            if (!gate.live(request) || policy(recipient.uid) != recipient) return null
+            if (request.cached == null && !ask(chain, request, window, content(), pkgIndex, primaryCheck)) return null
+            if (!request.commit()) return null
+            val previous = writeApplied.get()
+            writeApplied.set(false)
+            try {
+                chain.proceed()
+                delivered = writeApplied.get() == true
+            } finally {
+                if (previous == null) writeApplied.remove() else writeApplied.set(previous)
+            }
+            return null
         } finally {
             val changed = gate.release(request, delivered)
             if (request.cached == null) window.dismiss(request)
@@ -163,17 +232,24 @@ internal class ClipboardHook(
         return api.preview(chain)
     }
 
-    private fun ask(chain: Chain, r: Request, window: ClipboardPrompt, text: String): Boolean = try {
+    private fun ask(
+        chain: Chain,
+        r: Request,
+        window: ClipboardPrompt,
+        content: ClipboardPromptContent,
+        pkgIndex: Int = 0,
+        primaryCheck: () -> Boolean = { api.primaryRequest(chain) },
+    ): Boolean = try {
         val recipient = r.policy
         val uid = recipient.uid
         val ui = api.ui()
         val keyguard = checkNotNull(ui.getSystemService(KeyguardManager::class.java))
-        window.open(r, ui, checkNotNull(recipient.owner).packageName, text) {
+        window.open(r, ui, checkNotNull(recipient.owner).packageName, content) {
             api.focused(uid) && !keyguard.isKeyguardLocked && policy(uid) == recipient
         }
-        gate.await(r) && eligible(chain, recipient, ui)
+        gate.await(r) && eligible(chain, recipient, ui, pkgIndex, primaryCheck())
     } catch (_: Throwable) {
-        // Once a question has started, never retry this read as an ordinary Android call.
+        // Once a question has started, never retry this request as an ordinary Android call.
         fail()
         false
     }

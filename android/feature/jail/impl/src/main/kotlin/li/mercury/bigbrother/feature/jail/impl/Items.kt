@@ -17,7 +17,6 @@
 package li.mercury.bigbrother.feature.jail.impl
 
 import android.os.Build
-import android.os.SystemClock
 import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.DirectionsRun
@@ -39,11 +38,9 @@ import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.ScreenshotMonitor
 import androidx.compose.material.icons.outlined.Sms
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import kotlinx.coroutines.delay
 import li.mercury.bigbrother.core.model.ClipboardDecision
 import li.mercury.bigbrother.core.model.HookScope
 import li.mercury.bigbrother.core.model.SandboxHookState
@@ -172,22 +169,21 @@ internal fun SandboxItem.availableModes(
 ): List<SandboxMode> = modes.filter { it == current || (isModeSupported(it, sdkInt) && (it != SandboxMode.ASK || canAsk)) }
 
 @Composable
-internal fun clipboardStatus(choice: ClipboardDecision): String {
-    val until = choice.untilElapsedMillis
-    val timed = until > 0L
-    if (timed) {
-        val expired = produceState(false, until) {
-            // Do not keep showing a temporary grant while the details page stays open.
-            value = false
-            while (true) {
-                val left = until - SystemClock.elapsedRealtime()
-                if (left <= 0L) break
-                delay(minOf(left, 1_000L))
-            }
-            value = true
-        }
-        if (expired.value) return stringResource(R.string.jail_mode_ask)
+internal fun clipboardStatus(decisions: ClipboardDecisions): String {
+    val parts = buildList {
+        decisions.read?.let { add(stringResource(R.string.jail_clipboard_read_status, clipboardChoiceLabel(it))) }
+        decisions.write?.let { add(stringResource(R.string.jail_clipboard_write_status, clipboardChoiceLabel(it))) }
     }
+    return if (parts.isEmpty()) {
+        stringResource(R.string.jail_mode_ask)
+    } else {
+        parts.joinToString(stringResource(UiR.string.dot_separator))
+    }
+}
+
+@Composable
+private fun clipboardChoiceLabel(choice: ClipboardDecision): String {
+    val timed = choice.untilElapsedMillis > 0L
     return stringResource(
         when {
             timed && choice.allowed -> R.string.jail_clipboard_timed_allow

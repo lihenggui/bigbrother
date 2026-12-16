@@ -64,10 +64,10 @@ internal class ClipboardPrompt(private val gate: ClipboardConsent, private val m
         unregister = { ui.unregisterReceiver(leave) }
     }
 
-    fun open(r: Request, ui: Context, recipient: String, preview: String, foreground: () -> Boolean) {
+    fun open(r: Request, ui: Context, recipient: String, content: ClipboardPromptContent, foreground: () -> Boolean) {
         if (!handler.postAtTime({
                 protect(r) {
-                    if (gate.live(r) && foreground()) show(r, ui, recipient, preview, foreground) else gate.cancel(r)
+                    if (gate.live(r) && foreground()) show(r, ui, recipient, content, foreground) else gate.cancel(r)
                 }
             }, r, SystemClock.uptimeMillis())
         ) {
@@ -122,7 +122,7 @@ internal class ClipboardPrompt(private val gate: ClipboardConsent, private val m
     }.getOrNull()
 
     @SuppressLint("NewApi", "MissingPermission")
-    private fun show(r: Request, ui: Context, recipient: String, preview: String, foreground: () -> Boolean) {
+    private fun show(r: Request, ui: Context, recipient: String, content: ClipboardPromptContent, foreground: () -> Boolean) {
         val strings = ui.createPackageContext(module, 0)
         val dark = ClipboardPalette.isDarkTheme(ui)
         val theme = if (dark) {
@@ -133,10 +133,12 @@ internal class ClipboardPrompt(private val gate: ClipboardConsent, private val m
         val question = Dialog(ui, theme)
         question.requestWindowFeature(Window.FEATURE_NO_TITLE)
         val identity = resolveAppIdentity(ui, recipient)
+        val (previewText, mutedPreview) = resolvePreview(strings, content)
         val panel = ClipboardPanel(
             context = question.context,
-            labels = ClipboardLabels(strings, identity.label),
-            preview = preview,
+            labels = ClipboardLabels(strings, identity.label, content),
+            preview = previewText,
+            previewMuted = mutedPreview,
             canRemember = r.policy.key != null,
             appIcon = identity.icon,
         ) { allow, duration ->
@@ -223,6 +225,20 @@ internal class ClipboardPrompt(private val gate: ClipboardConsent, private val m
         // The system may have already removed the receiver or detached the window.
         runCatching { stop?.invoke() }.onFailure { gate.cancel(r) }
         runCatching { previous?.dismiss() }.onFailure { gate.cancel(r) }
+    }
+
+    private fun resolvePreview(strings: Context, content: ClipboardPromptContent): Pair<String?, Boolean> = when (content) {
+        is ClipboardPromptContent.Read -> content.text to false
+
+        is ClipboardPromptContent.Write -> if (content.text != null) {
+            content.text to false
+        } else {
+            strings.getString(R.string.clipboard_write_non_text) to true
+        }
+
+        ClipboardPromptContent.WriteSensitive -> strings.getString(R.string.clipboard_write_sensitive) to true
+
+        ClipboardPromptContent.Clear -> null to false
     }
 
     private companion object {

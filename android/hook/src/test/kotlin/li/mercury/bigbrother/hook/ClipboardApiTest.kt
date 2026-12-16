@@ -18,7 +18,10 @@ package li.mercury.bigbrother.hook
 
 import android.content.ClipData
 import android.content.ClipDescription
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
+import android.os.PersistableBundle
 import io.github.libxposed.api.XposedInterface.Chain
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -44,6 +47,8 @@ class ClipboardApiTest {
         assertEquals(if (devices) 3 else 2, api.owner.parameterCount)
         assertEquals(3, api.probes.size)
         for (probe in api.probes) assertEquals(api.read.parameterTypes.toList(), probe.parameterTypes.toList())
+        assertEquals(api.read.parameterTypes.toList(), api.clearClip.parameterTypes.toList())
+        assertEquals(listOf(ClipData::class.java) + api.read.parameterTypes.toList(), api.setClip.parameterTypes.toList())
         val write = if (Build.VERSION.SDK_INT >= 33) "setPrimaryClipInternalNoClassifyLocked" else "setPrimaryClipInternalLocked"
         assertEquals(write, api.write.name)
     }
@@ -53,17 +58,68 @@ class ClipboardApiTest {
         val api = ClipboardApi(loader)
         val devices = Build.VERSION.SDK_INT >= 34
         fun request(user: Int, device: Int = 0) = if (devices) chain(PKG, "feature", user, device) else chain(PKG, user)
+        fun writeRequest(user: Int, device: Int = 0): Chain {
+            val clip = ClipData.newPlainText("", "text")
+            return if (devices) chain(clip, PKG, "feature", user, device) else chain(clip, PKG, user)
+        }
         fun owner(uid: Int, pkg: String, device: Int = 0) = if (devices) chain(uid, device, pkg) else chain(uid, pkg)
 
         assertTrue(api.primaryRequest(request(0)))
         assertFalse(api.primaryRequest(request(10)))
+        assertTrue(api.primaryWriteRequest(writeRequest(0)))
+        assertFalse(api.primaryWriteRequest(writeRequest(10)))
         assertTrue(api.matchesOwner(owner(UID, PKG), UID, PKG))
         assertFalse(api.matchesOwner(owner(UID + 1, PKG), UID, PKG))
         assertFalse(api.matchesOwner(owner(UID, "other"), UID, PKG))
         if (devices) {
             assertFalse(api.primaryRequest(request(0, 1)))
+            assertFalse(api.primaryWriteRequest(writeRequest(0, 1)))
             assertFalse(api.matchesOwner(owner(UID, PKG, 1), UID, PKG))
         }
+    }
+
+    @Test
+    fun givenWriteClip_whenClassifyingContent_thenPreviewPlainTextRedactSensitiveAndLabelNonText() {
+        val plain = ClipData.newPlainText("label", "Hello\u202e world")
+        assertEquals(ClipboardPromptContent.Write("Hello world"), writeContent(plain))
+
+        val longClip = ClipData.newPlainText("label", "a".repeat(600))
+        val longContent = writeContent(longClip) as ClipboardPromptContent.Write
+        assertEquals("a".repeat(512) + "…", longContent.text)
+
+        val sensitive = ClipData.newPlainText("secret", "hunter2").apply {
+            description.extras = PersistableBundle().apply {
+                putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+            }
+        }
+        assertEquals(ClipboardPromptContent.WriteSensitive, writeContent(sensitive))
+
+        val uriOnly = ClipData.newRawUri("image", Uri.parse("content://example/1"))
+        assertEquals(ClipboardPromptContent.Write(null), writeContent(uriOnly))
+
+        val nonBooleanSensitive = ClipData.newPlainText("secret", "hunter2").apply {
+            description.extras = PersistableBundle().apply {
+                putInt(ClipDescription.EXTRA_IS_SENSITIVE, 1)
+            }
+        }
+        assertEquals(ClipboardPromptContent.WriteSensitive, writeContent(nonBooleanSensitive))
+
+        val multiItem = ClipData.newPlainText("label", "harmless").apply {
+            addItem(ClipData.Item(Uri.parse("content://example/secret")))
+        }
+        assertEquals(ClipboardPromptContent.Write(null), writeContent(multiItem))
+
+        val textAndUri = ClipData(
+            ClipDescription("mixed", arrayOf(ClipDescription.MIMETYPE_TEXT_PLAIN)),
+            ClipData.Item("harmless", null, Uri.parse("content://example/secret")),
+        )
+        assertEquals(ClipboardPromptContent.Write(null), writeContent(textAndUri))
+
+        val textAndIntent = ClipData(
+            ClipDescription("mixed", arrayOf(ClipDescription.MIMETYPE_TEXT_PLAIN)),
+            ClipData.Item("harmless", Intent("com.example.ACTION"), null),
+        )
+        assertEquals(ClipboardPromptContent.Write(null), writeContent(textAndIntent))
     }
 
     @Test
@@ -85,7 +141,9 @@ class ClipboardApiTest {
         val preview = assertNotNull(api.preview(request))
         val delivery = call(service, UID, PKG)
         assertFalse(api.unchanged(delivery, preview))
+        assertFalse(api.holdsLock(request))
         synchronized(service.mLock) {
+            assertTrue(api.holdsLock(request))
             assertNull(api.preview(request))
             assertTrue(api.unchanged(delivery, preview))
             service.slot.primaryClip = ClipData.newPlainText("", preview.text)
@@ -150,6 +208,8 @@ class ClipboardApiTest {
             var checks = 0
 
             fun getPrimaryClip(pkg: String, tag: String?, user: Int): ClipData = slot.primaryClip
+            fun setPrimaryClip(clip: ClipData, pkg: String, tag: String?, user: Int) = Unit
+            fun clearPrimaryClip(pkg: String, tag: String?, user: Int) = Unit
             fun getPrimaryClipDescription(pkg: String, tag: String?, user: Int): ClipDescription = slot.primaryClip.description
             fun hasClipboardText(pkg: String, tag: String?, user: Int): Boolean = true
 
@@ -163,6 +223,8 @@ class ClipboardApiTest {
             var checks = 0
 
             fun getPrimaryClip(pkg: String, user: Int): ClipData = slot.primaryClip
+            fun setPrimaryClip(clip: ClipData, pkg: String, user: Int) = Unit
+            fun clearPrimaryClip(pkg: String, user: Int) = Unit
             fun getPrimaryClipDescription(pkg: String, user: Int): ClipDescription = slot.primaryClip.description
             fun hasClipboardText(pkg: String, user: Int): Boolean = true
 

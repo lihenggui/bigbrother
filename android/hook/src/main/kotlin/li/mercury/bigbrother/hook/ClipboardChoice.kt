@@ -16,6 +16,36 @@
 
 package li.mercury.bigbrother.hook
 
+internal enum class ClipboardOperation(val wire: String) {
+    READ("read"),
+    WRITE("write"),
+    ;
+
+    companion object {
+        fun parse(value: String): ClipboardOperation? = entries.firstOrNull { it.wire == value }
+    }
+}
+
+internal sealed interface ClipboardPromptContent {
+    val operation: ClipboardOperation
+
+    data class Read(val text: String) : ClipboardPromptContent {
+        override val operation: ClipboardOperation get() = ClipboardOperation.READ
+    }
+
+    data class Write(val text: String?) : ClipboardPromptContent {
+        override val operation: ClipboardOperation get() = ClipboardOperation.WRITE
+    }
+
+    data object WriteSensitive : ClipboardPromptContent {
+        override val operation: ClipboardOperation get() = ClipboardOperation.WRITE
+    }
+
+    data object Clear : ClipboardPromptContent {
+        override val operation: ClipboardOperation get() = ClipboardOperation.WRITE
+    }
+}
+
 internal enum class Remember(val minutes: Int) {
     ONCE(0),
     FIVE(5),
@@ -46,37 +76,77 @@ internal data class ClipboardKey(val uid: Int, val token: String) {
     }
 }
 
+internal data class ClipboardDecisionKey(val key: ClipboardKey, val operation: ClipboardOperation)
+
 internal fun previewText(value: CharSequence?): String? {
     if (value !is String || value.length !in 1..512) return null
     // Reject invisible directional overrides and control sequences rather than render misleading text.
     return value.takeUnless { it.any { c -> c.category == CharCategory.FORMAT || (c.isISOControl() && c !in "\n\r\t") } }
 }
 
-/** Strips bidi overrides, control characters and newlines from an app label shown in the prompt. */
-internal fun sanitizeAppLabel(label: CharSequence?, fallback: String): String {
-    val raw = label?.toString().orEmpty()
-    val cleaned = buildString(minOf(raw.length, MAX_LABEL_LENGTH)) {
-        var lastWasSpace = false
-        var i = 0
-        while (i < raw.length && length < MAX_LABEL_LENGTH) {
-            val codePoint = Character.codePointAt(raw, i)
-            val charCount = Character.charCount(codePoint)
-            i += charCount
-            if (Character.getType(codePoint) == Character.FORMAT.toInt()) continue
-            val isSpace = Character.isISOControl(codePoint) || Character.isWhitespace(codePoint)
-            if (isSpace) {
-                if (!lastWasSpace && isNotEmpty()) {
-                    append(' ')
-                    lastWasSpace = true
-                }
-            } else {
-                if (length + charCount > MAX_LABEL_LENGTH) break
-                appendCodePoint(codePoint)
-                lastWasSpace = false
-            }
+/**
+ * Produces a display-safe preview of text an app is about to write to the clipboard.
+ * Strips directional overrides and control characters and truncates long clips instead
+ * of blocking the write, because the user may intentionally copy long or rich text.
+ */
+internal fun writePreviewText(value: CharSequence?): String? {
+    if (value == null || value.isEmpty()) return null
+    val out = StringBuilder(minOf(value.length, WRITE_PREVIEW_LIMIT + 1))
+    val scanLimit = minOf(value.length, WRITE_SCAN_LIMIT)
+    var truncated = false
+    var i = 0
+    while (i < scanLimit) {
+        val cp = Character.codePointAt(value, i)
+        val step = Character.charCount(cp)
+        if (i + step > scanLimit) break
+        val type = Character.getType(cp)
+        if (type == Character.FORMAT.toInt() || (Character.isISOControl(cp) && cp != '\n'.code && cp != '\r'.code && cp != '\t'.code)) {
+            i += step
+            continue
         }
-    }.trim()
-    return cleaned.ifEmpty { fallback }
+        if (out.length + step > WRITE_PREVIEW_LIMIT) {
+            truncated = true
+            break
+        }
+        out.appendCodePoint(cp)
+        i += step
+    }
+    if (i < value.length && !truncated) truncated = true
+    if (out.isBlank()) return null
+    if (truncated) out.append('\u2026')
+    return out.toString()
 }
 
-private const val MAX_LABEL_LENGTH = 64
+private const val WRITE_PREVIEW_LIMIT = 512
+private const val WRITE_SCAN_LIMIT = 4096
+
+/** Cleans an untrusted application label before rendering it inside system_server. */
+internal fun sanitizeAppLabel(label: CharSequence?, fallback: String): String {
+    val raw = label?.toString().orEmpty()
+    val cleaned = buildString(raw.length) {
+        var space = false
+        for (c in raw) {
+            when {
+                c.category == CharCategory.FORMAT -> Unit
+
+                c.isWhitespace() || c.isISOControl() -> {
+                    if (isNotEmpty()) space = true
+                }
+
+                else -> {
+                    if (space) {
+                        append(' ')
+                        space = false
+                    }
+                    append(c)
+                }
+            }
+        }
+    }
+    if (cleaned.isEmpty()) return fallback
+    if (cleaned.length <= MAX_APP_LABEL_LENGTH) return cleaned
+    val end = if (Character.isHighSurrogate(cleaned[MAX_APP_LABEL_LENGTH - 1])) MAX_APP_LABEL_LENGTH - 1 else MAX_APP_LABEL_LENGTH
+    return cleaned.substring(0, end)
+}
+
+private const val MAX_APP_LABEL_LENGTH = 64

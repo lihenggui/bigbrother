@@ -536,11 +536,12 @@ class JailSettingsViewModelTest {
                     settings = emptyMap(),
                     items = mapOf(SandboxItem.CLIPBOARD to SandboxMode.ASK),
                     clipboardDecision = ClipboardDecision(allowed = true, untilElapsedMillis = 0L),
+                    clipboardWriteDecision = ClipboardDecision(allowed = false, untilElapsedMillis = 0L),
                 ),
                 sandboxed(10187, "com.example.weather", enabled = true).copy(
                     settings = mapOf(SandboxItem.CLIPBOARD to SandboxMode.ASK),
                     items = mapOf(SandboxItem.CLIPBOARD to SandboxMode.ASK),
-                    clipboardDecision = ClipboardDecision(allowed = false, untilElapsedMillis = 60_000L),
+                    clipboardWriteDecision = ClipboardDecision(allowed = false, untilElapsedMillis = 60_000L),
                 ),
                 sandboxed(10204, "com.example.shopping", enabled = false).copy(
                     items = mapOf(SandboxItem.CLIPBOARD to SandboxMode.ASK),
@@ -556,7 +557,11 @@ class JailSettingsViewModelTest {
         val remembered = viewModel.uiState.value.rememberedClipboard
         assertEquals(listOf("Notes", "Weather"), remembered.map { it.label })
         assertNull(remembered[0].customMode)
+        assertEquals(ClipboardDecision(allowed = true, untilElapsedMillis = 0L), remembered[0].decisions.read)
+        assertEquals(ClipboardDecision(allowed = false, untilElapsedMillis = 0L), remembered[0].decisions.write)
         assertEquals(SandboxMode.ASK, remembered[1].customMode)
+        assertNull(remembered[1].decisions.read)
+        assertEquals(ClipboardDecision(allowed = false, untilElapsedMillis = 60_000L), remembered[1].decisions.write)
 
         viewModel.clearClipboardChoice(remembered[0])
         assertEquals(

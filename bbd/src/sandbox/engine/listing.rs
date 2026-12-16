@@ -65,11 +65,14 @@ impl Sandbox {
                 } else {
                     BTreeMap::new()
                 };
+                let clipboard_choices = (entry.enabled
+                    && items.mode(Item::Clipboard) == crate::sandbox_item::Mode::Ask)
+                    .then(|| status.clipboard_choices.get(&entry.uid).copied())
+                    .flatten()
+                    .unwrap_or_default();
                 ListedApp {
-                    clipboard_choice: (entry.enabled
-                        && items.mode(Item::Clipboard) == crate::sandbox_item::Mode::Ask)
-                        .then(|| status.clipboard_choices.get(&entry.uid).copied())
-                        .flatten(),
+                    clipboard_choice: clipboard_choices.read,
+                    clipboard_write_choice: clipboard_choices.write,
                     unmet,
                     appops_checking: entry.enabled && status.checking_appops.contains(&entry.uid),
                     items,

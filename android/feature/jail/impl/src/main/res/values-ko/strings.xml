@@ -439,11 +439,13 @@
     <string name="jail_import_exists">이미 존재함</string>
     <string name="jail_import_uncertain">파일 목록을 확인하세요</string>
     <string name="jail_import_done">완료</string>
-    <string name="jail_mode_ask_detail">짧은 일반 텍스트를 표시합니다. 앱이 15초간 대기할 수 있으며 시간 초과 시 이번 요청을 거부합니다. 다시 탭하면 저장된 선택이 지워집니다. 작동하지 않으면 Android가 결정합니다.</string>
+    <string name="jail_mode_ask_detail">짧은 일반 텍스트를 읽거나 클립보드에 쓰기 전에 확인합니다. 앱이 15초간 대기할 수 있으며 시간 초과 시 이번 요청을 거부합니다. 다시 탭하면 저장된 선택이 지워집니다. 작동하지 않으면 Android가 결정합니다.</string>
     <string name="jail_clipboard_timed_allow">일시 허용</string>
     <string name="jail_clipboard_timed_deny">일시 거부</string>
     <string name="jail_clipboard_always_allow">항상 허용</string>
     <string name="jail_clipboard_always_deny">항상 거부</string>
+    <string name="jail_clipboard_read_status">읽기: %1$s</string>
+    <string name="jail_clipboard_write_status">쓰기: %1$s</string>
     <string name="jail_clipboard_saved_title">저장된 선택</string>
     <string name="jail_clipboard_clear_all">모두 지우기</string>
     <string name="jail_clipboard_clear_choice">저장된 선택 지우기</string>

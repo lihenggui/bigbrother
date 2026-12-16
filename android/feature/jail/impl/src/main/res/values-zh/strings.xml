@@ -439,11 +439,13 @@
     <string name="jail_import_exists">同名文件已存在</string>
     <string name="jail_import_uncertain">请检查文件列表</string>
     <string name="jail_import_done">完成</string>
-    <string name="jail_mode_ask_detail">直接显示短纯文本。应用可能暂停 15 秒，超时拒绝本次读取。再次点按“每次询问”可清除已记住的选择。模块失效时按系统规则处理。</string>
+    <string name="jail_mode_ask_detail">读取短纯文本或写入剪贴板前弹窗询问。应用可能暂停 15 秒，超时拒绝本次请求。再次点按“每次询问”可清除已记住的选择。模块失效时按系统规则处理。</string>
     <string name="jail_clipboard_timed_allow">临时允许</string>
     <string name="jail_clipboard_timed_deny">临时拒绝</string>
     <string name="jail_clipboard_always_allow">始终允许</string>
     <string name="jail_clipboard_always_deny">始终拒绝</string>
+    <string name="jail_clipboard_read_status">读取：%1$s</string>
+    <string name="jail_clipboard_write_status">写入：%1$s</string>
     <string name="jail_clipboard_saved_title">已记住的选择</string>
     <string name="jail_clipboard_clear_all">全部清除</string>
     <string name="jail_clipboard_clear_choice">清除已记住的选择</string>

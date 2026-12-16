@@ -22,4 +22,8 @@
     <string name="clipboard_hour">1 jam</string>
     <string name="clipboard_always">Selalu</string>
     <string name="clipboard_countdown">Tolak (%1$d dtk)</string>
+    <string name="clipboard_write_request">Izinkan %1$s menulis ke papan klip?</string>
+    <string name="clipboard_clear_request">Izinkan %1$s menghapus papan klip?</string>
+    <string name="clipboard_write_sensitive">Konten sensitif</string>
+    <string name="clipboard_write_non_text">Konten non-teks</string>
 </resources>

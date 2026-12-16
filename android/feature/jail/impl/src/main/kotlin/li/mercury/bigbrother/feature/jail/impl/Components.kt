@@ -78,7 +78,6 @@ import li.mercury.bigbrother.core.designsystem.component.segmentCornerSize
 import li.mercury.bigbrother.core.designsystem.component.segmentShape
 import li.mercury.bigbrother.core.designsystem.icon.CageIcons
 import li.mercury.bigbrother.core.model.AppInfo
-import li.mercury.bigbrother.core.model.ClipboardDecision
 import li.mercury.bigbrother.core.model.HookScope
 import li.mercury.bigbrother.core.model.SandboxHookState
 import li.mercury.bigbrother.core.model.SandboxItem
@@ -206,13 +205,13 @@ internal fun ItemRow(
     recentAccessAt: Long? = null,
     nowMillis: Long = LocalWallClock.current.millis(),
     canAsk: Boolean? = null,
-    decision: ClipboardDecision? = null,
+    decisions: ClipboardDecisions = ClipboardDecisions(),
     clipboard: ClipboardControls = ClipboardControls(),
     visibleApps: VisibleAppsControls = VisibleAppsControls(),
     contacts: ContactControls = ContactControls(),
 ) {
     val activeRemembered = rememberActiveClipboardDecisions(clipboard.remembered)
-    val liveDecision = rememberLiveClipboardDecision(decision)
+    val liveDecisions = rememberLiveClipboardDecisions(decisions)
     val liveClipboard = if (activeRemembered === clipboard.remembered) clipboard else clipboard.copy(remembered = activeRemembered)
     val onModes = item.availableModes(mode, canAsk = canAsk != null).filter { it.isOn }
     val expandable = item.explained || resetTo != null
@@ -231,7 +230,7 @@ internal fun ItemRow(
         Column {
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
                 ItemRowHeader(
-                    item, title, mode, resetTo != null, liveDecision,
+                    item, title, mode, resetTo != null, liveDecisions,
                     savedClipboardCount = activeRemembered.size.takeIf { item == SandboxItem.CLIPBOARD } ?: 0,
                     unmet, expanded.takeIf { expandable }, appOpsChecking, contacts.globalHint(mode),
                     hookHealth, systemScope, recentAccessAt, nowMillis, onExpandedChange,
@@ -243,7 +242,7 @@ internal fun ItemRow(
                 ItemSwitch(title, mode.isOn) { on -> if (on) onCheckedChange(true) else turnOff() }
             }
             Reveal(open) {
-                ItemChoices(item, mode, onModes, askUnavailableHint, liveDecision, liveClipboard, visibleApps, contacts, resetTo, onChoose)
+                ItemChoices(item, mode, onModes, askUnavailableHint, liveDecisions, liveClipboard, visibleApps, contacts, resetTo, onChoose)
             }
         }
     }
@@ -263,7 +262,7 @@ private fun RowScope.ItemRowHeader(
     title: String,
     mode: SandboxMode,
     tagged: Boolean,
-    decision: ClipboardDecision?,
+    decisions: ClipboardDecisions,
     savedClipboardCount: Int,
     unmet: Set<SandboxPart>,
     expanded: Boolean?,
@@ -302,7 +301,7 @@ private fun RowScope.ItemRowHeader(
             val status = when {
                 unsupportedMode -> stringResource(R.string.jail_mode_selected_photos_unsupported)
 
-                inEffect && mode == SandboxMode.ASK && decision != null -> clipboardStatus(decision)
+                inEffect && mode == SandboxMode.ASK && !decisions.isEmpty -> clipboardStatus(decisions)
 
                 contactHint != null && (inEffect || SandboxPart.CONTACTS_HOOK in unmet) && expanded != true -> stringResource(contactHint)
 
