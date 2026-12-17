@@ -333,19 +333,10 @@
     <string name="jail_visible_edit">Manage visible apps</string>
     <string name="jail_visible_picker">Visible apps</string>
     <string name="jail_visible_save">Save</string>
-    <string name="jail_visible_global_question">Which other apps can isolated apps see?</string>
-    <string name="jail_visible_question">Which other apps can %1$s see?</string>
-    <string name="jail_visible_global_hint">Apps with their own list keep it.</string>
-    <string name="jail_visible_pin">After you save, %1$s will use its own list.</string>
-    <string name="jail_visible_local_hint">Changes apply only to this app.</string>
-    <string name="jail_visible_search">Search by app name or package name</string>
-    <string name="jail_visible_all">All</string>
     <string name="jail_visible_selected">Selected (%1$d)</string>
     <string name="jail_visible_empty">No matching apps</string>
     <string name="jail_visible_unavailable">Unavailable or hidden in this profile</string>
     <string name="jail_visible_invalid">The list is invalid or too long. Remove some apps and try again.</string>
-    <string name="jail_visible_clear">With an empty list, each isolated app can see only itself and system apps.</string>
-    <string name="jail_visible_footer">Android still limits visibility. Jail remembers package names across reinstalls.</string>
     <string name="jail_visible_discard">Discard changes?</string>
     <string name="jail_visible_replace">Clear the current selection of visible apps?</string>
     <!-- Security: The app finds no nearby devices while this is on. -->
