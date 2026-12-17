@@ -189,6 +189,10 @@ class SandboxRulesTest {
         )
         assertEquals("Android", neutralDeviceName("  "))
         assertEquals("Pixel 9", neutralDeviceName(" Pixel 9 "))
+        assertEquals(HookState.WORKING, combinedHealth(HookState.WORKING, HookState.WORKING))
+        assertEquals(HookState.DEGRADED, combinedHealth(HookState.WORKING, HookState.DEGRADED))
+        assertEquals(HookState.INCOMPATIBLE, combinedHealth(HookState.WORKING, HookState.INCOMPATIBLE))
+        assertEquals(HookState.INCOMPATIBLE, combinedHealth(HookState.INCOMPATIBLE, HookState.WORKING))
     }
 
     @Test

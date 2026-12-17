@@ -160,6 +160,34 @@ class SandboxHookTest {
     }
 
     @Test
+    fun givenUnknownModuleIdentity_whenTargetIsImplicitlyQueryable_thenDefaultFilterIsRetained() {
+        val file = temporary.newFile().apply {
+            writeText("10205 0000000000000001\nvisible 10205 com.example.allowed\n")
+        }
+        val list = SandboxList(file, { error("unreadable") }, { _, _ -> }).apply { reload() }
+        val base = SandboxHook.Health {}
+        val access = requireNotNull(AppVisibilityTarget.resolve(TestTarget::class.java, SandboxHook.Health {}))
+        val interactions = SandboxHook.AppInteractions.resolve(FakeAppsFilterSubclass::class.java)
+        val filter = FakeAppsFilterSubclass(allowedPairs = setOf(10_205 to 10_150))
+        val hooker = SandboxHook.AppListHooker(
+            base,
+            list,
+            FilterArguments(0, 1, 2),
+            access,
+            modulePackage = null,
+            interactions = interactions,
+        )
+
+        val implicitOnly = TestHookChain(listOf(10_205, TestTarget("com.example.other"), 0), receiver = filter) { false }
+        val explicit = TestHookChain(listOf(10_205, TestTarget("com.example.allowed"), 0), receiver = filter) { false }
+
+        assertEquals(true, hooker.intercept(implicitOnly))
+        assertEquals(0, implicitOnly.originalCalls)
+        assertEquals(false, hooker.intercept(explicit))
+        assertEquals(1, explicit.originalCalls)
+    }
+
+    @Test
     fun givenAThrowingReplacementAndDiagnostic_whenIntercepting_thenOriginalRunsAndTheHookStopsReplacing() {
         var replacements = 0
         val health = SandboxHook.Health { error("diagnostic failed") }

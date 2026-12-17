@@ -100,15 +100,15 @@ class HookSafetyDetector :
     }
 
     private fun isRawThreadCreation(call: KtCallExpression, callee: String): Boolean {
-        if (callee == "Thread" || callee == "HandlerThread") {
-            val dot = call.parent as? KtDotQualifiedExpression
-            return dot == null || dot.selectorExpression !== call
+        val dot = call.parent as? KtDotQualifiedExpression
+        val receiver = if (dot != null && dot.selectorExpression === call) dot.receiverExpression.text else null
+        return when {
+            callee == "Thread" -> receiver == null || receiver == "java.lang"
+            callee == "HandlerThread" -> receiver == null || receiver == "android.os"
+            callee == "thread" -> receiver == null || receiver == "kotlin.concurrent"
+            callee in RAW_EXECUTORS -> receiver != null && receiver.endsWith("Executors")
+            else -> false
         }
-        if (callee in RAW_EXECUTORS) {
-            val dot = call.parent as? KtDotQualifiedExpression
-            return dot != null && dot.selectorExpression === call && dot.receiverExpression.text.endsWith("Executors")
-        }
-        return false
     }
 
     private fun missesExceptionMode(interceptCall: KtCallExpression): Boolean {

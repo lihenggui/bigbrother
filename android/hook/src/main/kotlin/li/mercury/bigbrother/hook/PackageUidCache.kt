@@ -51,10 +51,16 @@ internal class PackageUidCache(
         val now = clock()
         current.entries[key]?.let { cached ->
             if (now < cached.expiresAt) return cached.uid
+            current.entries.remove(key, cached)
         }
         val uid = resolveUid(packageName, userId)
-        if (uid >= 0 && current.entries.size < maxEntries) {
-            current.entries[key] = Entry(uid, now + ttlMs)
+        if (uid >= 0) {
+            if (current.entries.size >= maxEntries && !current.entries.containsKey(key)) {
+                current.entries.entries.removeIf { (_, entry) -> now >= entry.expiresAt }
+            }
+            if (current.entries.containsKey(key) || current.entries.size < maxEntries) {
+                current.entries[key] = Entry(uid, now + ttlMs)
+            }
         }
         return uid
     }

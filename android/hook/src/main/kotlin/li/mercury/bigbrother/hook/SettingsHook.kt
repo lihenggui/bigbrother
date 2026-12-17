@@ -25,7 +25,8 @@ import android.os.Bundle
 import io.github.libxposed.api.XposedInterface
 
 /**
- * Intercepts `SettingsProvider` `call` requests for sandboxed callers:
+ * Intercepts `SettingsProvider` `call` requests (`GET_*` and `LIST_*`) for
+ * sandboxed callers:
  * - substitutes per-app `ANDROID_ID`,
  * - masks user-set `device_name` and `bluetooth_name` with the model name,
  * - hides non-AOSP vendor identifier and package-list keys.
@@ -37,33 +38,49 @@ internal class SettingsCallHooker(
     private val list: SandboxList,
     private val neutralName: String = neutralDeviceName(Build.MODEL),
 ) : XposedInterface.Hooker {
+    private sealed interface CallPlan {
+        data object Pass : CallPlan
+        class Single(val action: SettingsAction) : CallPlan
+        class BulkList(val table: SettingsTable, val androidId: String?, val hidesApps: Boolean) : CallPlan
+    }
+
     override fun intercept(chain: XposedInterface.Chain): Any? {
         if (!health.active) return chain.proceed()
-        val action = try {
+        val plan = try {
             decide(chain)
         } catch (_: Throwable) {
             health.degrade("sandbox ANDROID_ID hook failed; passing calls through")
-            SettingsAction.Pass
+            CallPlan.Pass
         }
-        return when (action) {
-            SettingsAction.Pass -> chain.proceed()
-            is SettingsAction.Replace -> Bundle().apply { putString(VALUE_KEY, action.value) }
-            SettingsAction.Hide -> Bundle().apply { putString(VALUE_KEY, null) }
-            is SettingsAction.MaskIfPresent -> maskResult(chain.proceed(), action.value)
+        return when (plan) {
+            CallPlan.Pass -> chain.proceed()
+            is CallPlan.Single -> handleSingle(chain, plan.action)
+            is CallPlan.BulkList -> rewriteListResult(chain.proceed(), plan)
         }
     }
 
-    private fun decide(chain: XposedInterface.Chain): SettingsAction {
+    private fun handleSingle(chain: XposedInterface.Chain, action: SettingsAction): Any? = when (action) {
+        SettingsAction.Pass -> chain.proceed()
+        is SettingsAction.Replace -> Bundle().apply { putString(VALUE_KEY, action.value) }
+        SettingsAction.Hide -> Bundle().apply { putString(VALUE_KEY, null) }
+        is SettingsAction.MaskIfPresent -> maskResult(chain.proceed(), action.value)
+    }
+
+    private fun decide(chain: XposedInterface.Chain): CallPlan {
         val authority = chain.getArg(1) as String?
-        if (!isSettingsAuthority(authority)) return SettingsAction.Pass
+        if (!isSettingsAuthority(authority)) return CallPlan.Pass
         val method = chain.getArg(2) as String?
-        val table = SettingsTable.fromGetMethod(method) ?: return SettingsAction.Pass
-        val key = chain.getArg(3) as String?
+        val getTable = SettingsTable.fromGetMethod(method)
+        val listTable = if (getTable == null) SettingsTable.fromListMethod(method) else null
+        if (getTable == null && listTable == null) return CallPlan.Pass
         val uid = Binder.getCallingUid()
         val androidId = list.androidIdOf(uid)
         val hidesApps = list.visibleExceptions(uid) != null
-        if (androidId == null && !hidesApps) return SettingsAction.Pass
-        return settingsKeyAction(table, key, androidId, hidesApps, neutralName)
+        if (androidId == null && !hidesApps) return CallPlan.Pass
+        if (listTable != null) return CallPlan.BulkList(listTable, androidId, hidesApps)
+        val key = chain.getArg(3) as String?
+        val action = settingsKeyAction(checkNotNull(getTable), key, androidId, hidesApps, neutralName)
+        return if (action == SettingsAction.Pass) CallPlan.Pass else CallPlan.Single(action)
     }
 
     private fun maskResult(result: Any?, replacement: String): Any? {
@@ -82,8 +99,21 @@ internal class SettingsCallHooker(
         }
     }
 
+    private fun rewriteListResult(result: Any?, plan: CallPlan.BulkList): Any? {
+        val bundle = result as? Bundle ?: return result
+        return try {
+            val lines = bundle.getStringArrayList(RESULT_SETTINGS_LIST) ?: return bundle
+            val filtered = rewriteSettingsListEntries(plan.table, lines, plan.androidId, plan.hidesApps, neutralName)
+            Bundle(bundle).apply { putStringArrayList(RESULT_SETTINGS_LIST, filtered) }
+        } catch (_: Throwable) {
+            health.degrade("sandbox ANDROID_ID hook failed; passing calls through")
+            result
+        }
+    }
+
     private companion object {
         const val VALUE_KEY = "value"
+        const val RESULT_SETTINGS_LIST = "result_settings_list"
     }
 }
 
@@ -97,18 +127,24 @@ internal class SettingsQueryHooker(
     private val list: SandboxList,
     private val neutralName: String = neutralDeviceName(Build.MODEL),
 ) : XposedInterface.Hooker {
-    private class Pending(val query: SettingsQuery, val androidId: String?, val hidesApps: Boolean)
+    private class Pending(
+        val query: SettingsQuery,
+        val androidId: String?,
+        val hidesApps: Boolean,
+        val augmentedArgs: Array<Any?>?,
+        val originalProjectionSize: Int,
+    )
 
     override fun intercept(chain: XposedInterface.Chain): Any? {
         if (!health.active) return chain.proceed()
         // Every provider in system_server comes through here: check the authority first.
         val pending = guarded { resolve(chain) }
-        val result = chain.proceed()
+        val result = if (pending?.augmentedArgs != null) chain.proceed(pending.augmentedArgs) else chain.proceed()
         if (pending == null || result !is Cursor) return result
         return guarded {
             val position = result.position
             try {
-                rewriteCursor(result, pending.query, pending.androidId, pending.hidesApps)
+                rewriteCursor(result, pending.query, pending.androidId, pending.hidesApps, pending.originalProjectionSize)
             } catch (e: Throwable) {
                 result.moveToPosition(position)
                 throw e
@@ -129,7 +165,22 @@ internal class SettingsQueryHooker(
         ) {
             return null
         }
-        return Pending(query, androidId, hidesApps)
+        val (augmentedArgs, originalSize) = augmentProjection(chain, query)
+        return Pending(query, androidId, hidesApps, augmentedArgs, originalSize)
+    }
+
+    /**
+     * Table URIs can carry `name=?` selections with a value-only projection
+     * (Android's `NameValueCache` query fallback). Append `name` internally so
+     * each row can be classified and then project back to the caller's columns.
+     */
+    private fun augmentProjection(chain: XposedInterface.Chain, query: SettingsQuery): Pair<Array<Any?>?, Int> {
+        if (query !is SettingsQuery.Table) return null to -1
+        val raw = chain.getArg(2) as? Array<*> ?: return null to -1
+        if (raw.any { it !is String } || raw.any { it == "name" }) return null to -1
+        val args = chain.args.toTypedArray()
+        args[2] = Array(raw.size + 1) { index -> if (index < raw.size) raw[index] as String else "name" }
+        return args to raw.size
     }
 
     /** Returns a copy of [cursor] with protected rows replaced, masked or omitted. */
@@ -138,19 +189,22 @@ internal class SettingsQueryHooker(
         query: SettingsQuery,
         androidId: String?,
         hidesApps: Boolean,
+        trimToColumnCount: Int = -1,
     ): Cursor {
         val columns = cursor.columnNames
-        val nameIndex = columns.indexOf("name")
-        val valueIndex = columns.indexOf("value")
+        val outCount = if (trimToColumnCount in 0..columns.size) trimToColumnCount else columns.size
+        val outColumns = if (outCount == columns.size) columns else columns.copyOf(outCount)
+        val nameIndex = columns.lastIndexOf("name")
+        val hasValueColumn = outColumns.any { it == "value" }
         val rowAction = (query as? SettingsQuery.Row)?.let {
             settingsKeyAction(it.table, it.key, androidId, hidesApps, neutralName)
         }
         if (rowAction == SettingsAction.Pass) return cursor
-        if (rowAction == SettingsAction.Hide) return emptyCopy(cursor, columns)
-        if (valueIndex < 0 && query is SettingsQuery.Row) return cursor
-        if (valueIndex < 0 && nameIndex < 0) return cursor
+        if (rowAction == SettingsAction.Hide) return emptyCopy(cursor, outColumns)
+        if (!hasValueColumn && query is SettingsQuery.Row) return cursor
+        if (!hasValueColumn && nameIndex < 0) return cursor
 
-        val copy = cursorCopy(cursor, columns)
+        val copy = cursorCopy(cursor, outColumns)
         cursor.moveToPosition(-1)
         // Values of a whole table without row names: which row is sensitive cannot be told.
         if (query is SettingsQuery.Table && nameIndex < 0) return copy
@@ -158,22 +212,21 @@ internal class SettingsQueryHooker(
             val rowName = if (query is SettingsQuery.Table) cursor.readValue(nameIndex) else null
             val action = rowAction ?: settingsKeyAction(query.table, rowName as? String, androidId, hidesApps, neutralName)
             if (action == SettingsAction.Hide) continue
-            copy.addRow(buildRow(cursor, columns.size, nameIndex, valueIndex, query, rowName, action))
+            copy.addRow(buildRow(cursor, outColumns, nameIndex, query, rowName, action))
         }
         return copy
     }
 
     private fun buildRow(
         cursor: Cursor,
-        columnCount: Int,
+        outColumns: Array<String>,
         nameIndex: Int,
-        valueIndex: Int,
         query: SettingsQuery,
         rowName: Any?,
         action: SettingsAction,
-    ): Array<Any?> = Array(columnCount) { column ->
+    ): Array<Any?> = Array(outColumns.size) { column ->
         when {
-            column == valueIndex -> rewriteValue(cursor.readValue(column), action)
+            outColumns[column] == "value" -> rewriteValue(cursor.readValue(column), action)
             column == nameIndex && query is SettingsQuery.Table -> rowName
             else -> cursor.readValue(column)
         }

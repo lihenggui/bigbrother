@@ -38,7 +38,7 @@ import li.mercury.bigbrother.hook.ClipboardConsent.Request
 /** Own the window exclusively on a separate looper. A blocked reader may be its app's UI thread. */
 internal class ClipboardPrompt(private val gate: ClipboardConsent, private val module: String, private val failed: () -> Unit) {
     private val handler by lazy {
-        val thread = HookThreads.handlerThread("BigBrother clipboard") { failed() }
+        val thread = HookThreads.handlerThread("BigBrother clipboard") { teardownOnCrash() }
         thread.start()
         Handler(thread.looper)
     }
@@ -227,6 +227,27 @@ internal class ClipboardPrompt(private val gate: ClipboardConsent, private val m
         val label = strings.getString(R.string.clipboard_countdown, (remaining + 999L) / 1000L)
         panel.setCountdown(label)
         handler.postDelayed({ protect(r) { countdown(r, strings, panel, foreground) } }, r, minOf(250L, remaining))
+    }
+
+    /**
+     * Runs synchronously on the failing looper thread before it exits so a
+     * visible full-screen dialog is never left stranded after a crash.
+     */
+    private fun teardownOnCrash() {
+        val active = owner
+        if (active != null) {
+            try {
+                gate.cancel(active)
+            } catch (_: Throwable) {
+                // Continue tearing down the window even if gate cancellation throws.
+            }
+            try {
+                close(active)
+            } catch (_: Throwable) {
+                // Best-effort cleanup before the looper exits.
+            }
+        }
+        failed()
     }
 
     private fun close(r: Request) {

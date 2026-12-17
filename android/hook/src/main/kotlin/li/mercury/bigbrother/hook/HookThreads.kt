@@ -36,7 +36,9 @@ internal object HookThreads {
             // Diagnostics must never escape into system_server's default crash handler.
         }
         try {
-            Log.e(TAG, "uncaught exception on $name", error)
+            // Never log exception messages or causes, which can contain paths or package names.
+            val kind = error.javaClass.simpleName.ifEmpty { "Throwable" }
+            Log.e(TAG, "uncaught $kind on $name")
         } catch (_: Throwable) {
             // Logging can be unavailable in JVM unit tests or degraded runtimes.
         }

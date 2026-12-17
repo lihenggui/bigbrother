@@ -17,6 +17,7 @@
 package li.mercury.bigbrother.hook
 
 import android.database.MatrixCursor
+import android.net.Uri
 import android.os.Bundle
 import org.junit.Rule
 import org.junit.rules.TemporaryFolder
@@ -135,6 +136,95 @@ class SettingsHookTest {
             hidesApps = false,
         ).use { copy ->
             assertEquals(0, copy.count)
+        }
+        assertTrue(original.isClosed)
+    }
+
+    @Test
+    fun givenBulkListSettingsCalls_whenIntercepted_thenRewritesMasksAndHidesEntries() {
+        ShadowBinder.setCallingUid(10_205)
+        val list = sandboxList("10205 00000000000000aa\nitems 10205 device_ids,installed_apps\n")
+        val hooker = SettingsCallHooker(SandboxHook.Health {}, list, neutralName = "Pixel 9")
+
+        val secureLines = arrayListOf(
+            "android_id=real_id",
+            "bluetooth_name=Alice's Buds",
+            "ad_aaid=secret_vendor_id",
+            "miui_home_hide_app_list=com.example.secret",
+            "default_input_method=com.example.ime",
+        )
+        val originalSecure = Bundle().apply { putStringArrayList("result_settings_list", secureLines) }
+        val secureChain = TestHookChain(listOf(null, "settings", "LIST_secure", null, null)) { originalSecure }
+        val secureResult = hooker.intercept(secureChain) as Bundle
+        assertNotSame(originalSecure, secureResult)
+        assertEquals<List<String>?>(
+            listOf(
+                "android_id=00000000000000aa",
+                "bluetooth_name=Pixel 9",
+                "default_input_method=com.example.ime",
+            ),
+            secureResult.getStringArrayList("result_settings_list"),
+        )
+        assertEquals(5, originalSecure.getStringArrayList("result_settings_list")?.size)
+
+        val globalLines = arrayListOf("device_name=Alice's Phone", "screen_brightness=128")
+        val originalGlobal = Bundle().apply { putStringArrayList("result_settings_list", globalLines) }
+        val globalChain = TestHookChain(listOf(null, "settings", "LIST_global", null, null)) { originalGlobal }
+        val globalResult = hooker.intercept(globalChain) as Bundle
+        assertEquals<List<String>?>(
+            listOf("device_name=Pixel 9", "screen_brightness=128"),
+            globalResult.getStringArrayList("result_settings_list"),
+        )
+    }
+
+    @Test
+    fun givenValueOnlyTableQuery_whenIntercepted_thenAppendsNamePreservesUnrelatedAndTrimsProjection() {
+        ShadowBinder.setCallingUid(10_205)
+        val list = sandboxList("10205 00000000000000aa\nitems 10205 device_ids,installed_apps\n")
+        val hooker = SettingsQueryHooker(SandboxHook.Health {}, list, neutralName = "Pixel 9")
+        val uri = Uri.parse("content://settings/global")
+        val chain = TestHookChain(listOf(null, uri, arrayOf("value"), null, null)) { error("expected augmented proceed") }
+        chain.substituted = { args ->
+            @Suppress("UNCHECKED_CAST")
+            val projection = args[2] as Array<String>
+            assertEquals(listOf("value", "name"), projection.toList())
+            MatrixCursor(projection).apply {
+                addRow(arrayOf("128", "screen_brightness"))
+                addRow(arrayOf("Alice's Phone", "device_name"))
+                addRow(arrayOf("secret", "ad_aaid"))
+            }
+        }
+
+        val cursor = hooker.intercept(chain) as android.database.Cursor
+        cursor.use { copy ->
+            assertEquals(listOf("value"), copy.columnNames.toList())
+            val values = mutableListOf<String?>()
+            while (copy.moveToNext()) values += copy.getString(0)
+            assertEquals<List<String?>>(listOf("128", "Pixel 9"), values)
+        }
+    }
+
+    @Test
+    fun givenRepeatedValueColumns_whenRewritten_thenEveryValueColumnIsMaskedOrReplaced() {
+        val original = MatrixCursor(arrayOf("name", "value", "value")).apply {
+            addRow(arrayOf("device_name", "Alice's Phone", "Alice's Phone"))
+            addRow(arrayOf("android_id", "real_id", "real_id"))
+        }
+        val list = SandboxList(File(temporary.root, "sandbox"), {}, { _, _ -> })
+        val hooker = SettingsQueryHooker(SandboxHook.Health {}, list, neutralName = "Pixel 9")
+
+        hooker.rewriteCursor(
+            original,
+            SettingsQuery.Table(SettingsTable.SECURE),
+            androidId = "00000000000000aa",
+            hidesApps = false,
+        ).use { copy ->
+            assertTrue(copy.moveToFirst())
+            assertEquals("Pixel 9", copy.getString(1))
+            assertEquals("Pixel 9", copy.getString(2))
+            assertTrue(copy.moveToNext())
+            assertEquals("00000000000000aa", copy.getString(1))
+            assertEquals("00000000000000aa", copy.getString(2))
         }
         assertTrue(original.isClosed)
     }

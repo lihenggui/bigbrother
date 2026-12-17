@@ -26,12 +26,15 @@ class HookSafetyDetectorTest {
     fun givenUnsafeHookConstructs_whenLintChecksHookPackage_thenAllViolationsAreReported() {
         lint().issues(HookSafetyDetector.ISSUE)
             .files(
+                handlerThreadStub,
+                kotlinThreadStub,
                 kotlin(
                     "src/li/mercury/bigbrother/hook/UnsafeHook.kt",
                     """package li.mercury.bigbrother.hook
 
 import android.os.HandlerThread
 import java.util.concurrent.Executors
+import kotlin.concurrent.thread
 
 class Builder {
     fun setExceptionMode(mode: Int): Builder = this
@@ -43,7 +46,11 @@ class Module {
     fun install(value: String?) {
         val required = value!!
         Thread { println(required) }.start()
+        java.lang.Thread { println(required) }.start()
         HandlerThread("bad").start()
+        android.os.HandlerThread("qualified").start()
+        thread { println(required) }
+        kotlin.concurrent.thread { println(required) }
         Executors.newSingleThreadExecutor()
         hook("target").intercept { }
     }
@@ -54,7 +61,7 @@ class Module {
             .allowMissingSdk()
             .testModes(TestMode.DEFAULT)
             .run()
-            .expectErrorCount(5)
+            .expectErrorCount(9)
             .expectContains("Avoid non-null assertion (!!) in hook code")
             .expectContains("Use HookThreads to create background threads in hook code")
             .expectContains("Explicitly call setExceptionMode(...) before intercept(...) in hook code")
@@ -64,6 +71,7 @@ class Module {
     fun givenSafeHookConstructsAndHookThreadsFile_whenLintChecksHookPackage_thenClean() {
         lint().issues(HookSafetyDetector.ISSUE)
             .files(
+                handlerThreadStub,
                 kotlin(
                     "src/li/mercury/bigbrother/hook/HookThreads.kt",
                     """package li.mercury.bigbrother.hook
@@ -72,6 +80,7 @@ import android.os.HandlerThread
 import java.util.concurrent.Executors
 
 object HookThreads {
+    fun thread(name: String, block: () -> Unit): Thread = Thread(block, name)
     fun make() {
         Thread { }.start()
         HandlerThread("ok").start()
@@ -93,6 +102,7 @@ class Module {
     fun hook(name: String): Builder = Builder()
     fun install(value: String?) {
         val safe = value ?: return
+        HookThreads.thread("safe") { }.start()
         hook(safe).setExceptionMode(1).intercept { }
     }
 }
@@ -130,5 +140,21 @@ fun testHelper(value: String?) {
             .testModes(TestMode.DEFAULT)
             .run()
             .expectClean()
+    }
+
+    private companion object {
+        val handlerThreadStub = kotlin(
+            "src/android/os/HandlerThread.kt",
+            """package android.os
+open class HandlerThread(name: String) : Thread(name)
+""",
+        )
+
+        val kotlinThreadStub = kotlin(
+            "src/kotlin/concurrent/Threads.kt",
+            """package kotlin.concurrent
+fun thread(block: () -> Unit): Thread = Thread(block)
+""",
+        )
     }
 }

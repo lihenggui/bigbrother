@@ -84,4 +84,35 @@ class PackageUidCacheTest {
         assertEquals(10_400, cache.lookup("rev1", "com.example.second", 0))
         assertEquals(5, calls)
     }
+
+    @Test
+    fun givenFullCacheWithExpiredEntries_whenLookedUpAfterTtl_thenReclaimsExpiredSlots() {
+        var now = 1_000L
+        var calls = 0
+        val cache = PackageUidCache(
+            resolveUid = { _, _ ->
+                calls++
+                10_500 + calls
+            },
+            clock = { now },
+            ttlMs = 2_000L,
+            maxEntries = 1,
+        )
+
+        assertEquals(10_501, cache.lookup("rev1", "com.example.first", 0))
+        assertEquals(10_501, cache.lookup("rev1", "com.example.first", 0))
+        assertEquals(1, calls)
+
+        // Expire the first entry and insert a different package into the reclaimed slot.
+        now = 3_000L
+        assertEquals(10_502, cache.lookup("rev1", "com.example.second", 0))
+        assertEquals(10_502, cache.lookup("rev1", "com.example.second", 0))
+        assertEquals(2, calls)
+
+        // Expire the second entry and refresh the same key in place.
+        now = 5_000L
+        assertEquals(10_503, cache.lookup("rev1", "com.example.second", 0))
+        assertEquals(10_503, cache.lookup("rev1", "com.example.second", 0))
+        assertEquals(3, calls)
+    }
 }

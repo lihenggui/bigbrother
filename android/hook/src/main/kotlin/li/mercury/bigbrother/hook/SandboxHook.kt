@@ -401,10 +401,11 @@ internal class SandboxHook(private val module: XposedInterface) {
             val bootId = File(BOOT_ID_PATH).readText().trim()
             val snapshot = list.snapshot
             val ready = snapshot.readable && watcher.current
+            val effectiveAppList = combinedHealth(appList.state, androidId.state)
             val health = sandboxStatusText(
                 androidId.state.withListReady(ready),
-                appList.state.withListReady(ready),
-                (if (appList.active) visibleApps.state else appList.state).withListReady(ready),
+                effectiveAppList.withListReady(ready),
+                (if (effectiveAppList == HookState.WORKING) visibleApps.state else effectiveAppList).withListReady(ready),
                 uriGrants.state.withListReady(ready),
                 clipboard.state.withListReady(ready),
                 adId.state.withListReady(ready),

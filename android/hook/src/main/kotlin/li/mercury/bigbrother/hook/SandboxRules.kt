@@ -370,5 +370,15 @@ internal enum class HookState(val id: String) {
     WORKING("working"),
 }
 
+/**
+ * Combines a primary hook state with a required dependency hook state.
+ * A non-working dependency marks the combined feature unavailable so status
+ * reports reflect actual enforcement.
+ */
+internal fun combinedHealth(primary: HookState, dependency: HookState): HookState = when {
+    primary != HookState.WORKING -> primary
+    else -> dependency
+}
+
 private val WHITE_SPACE = Regex("\\s+")
 private val ANDROID_ID = Regex("[0-9a-fA-F]{16}")

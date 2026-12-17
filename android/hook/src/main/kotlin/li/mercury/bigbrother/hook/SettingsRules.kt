@@ -20,10 +20,10 @@ package li.mercury.bigbrother.hook
  * Pure policy rules for SettingsProvider reads (`call` and `query`) in
  * `system_server`, kept free of framework types for JVM testing.
  */
-internal enum class SettingsTable(val segment: String, val getMethod: String) {
-    GLOBAL("global", "GET_global"),
-    SECURE("secure", "GET_secure"),
-    SYSTEM("system", "GET_system"),
+internal enum class SettingsTable(val segment: String, val getMethod: String, val listMethod: String) {
+    GLOBAL("global", "GET_global", "LIST_global"),
+    SECURE("secure", "GET_secure", "LIST_secure"),
+    SYSTEM("system", "GET_system", "LIST_system"),
     ;
 
     companion object {
@@ -31,6 +31,13 @@ internal enum class SettingsTable(val segment: String, val getMethod: String) {
             GLOBAL.getMethod -> GLOBAL
             SECURE.getMethod -> SECURE
             SYSTEM.getMethod -> SYSTEM
+            else -> null
+        }
+
+        fun fromListMethod(method: String?): SettingsTable? = when (method) {
+            GLOBAL.listMethod -> GLOBAL
+            SECURE.listMethod -> SECURE
+            SYSTEM.listMethod -> SYSTEM
             else -> null
         }
 
@@ -111,6 +118,45 @@ internal fun settingsCallAction(
     if (!isSettingsAuthority(authority)) return SettingsAction.Pass
     val table = SettingsTable.fromGetMethod(method) ?: return SettingsAction.Pass
     return settingsKeyAction(table, arg, androidId, hidesApps, neutralName)
+}
+
+/**
+ * Rewrites `name=value` entries returned by `SettingsProvider`'s `LIST_*` calls
+ * according to [settingsKeyAction].
+ */
+internal fun rewriteSettingsListEntries(
+    table: SettingsTable,
+    entries: List<String>,
+    androidId: String?,
+    hidesApps: Boolean,
+    neutralName: String,
+): ArrayList<String> {
+    val result = ArrayList<String>(entries.size)
+    for (entry in entries) {
+        val separator = entry.indexOf('=')
+        if (separator <= 0) {
+            result.add(entry)
+            continue
+        }
+        val key = entry.substring(0, separator)
+        val value = entry.substring(separator + 1)
+        when (val action = settingsKeyAction(table, key, androidId, hidesApps, neutralName)) {
+            SettingsAction.Pass -> result.add(entry)
+
+            SettingsAction.Hide -> Unit
+
+            is SettingsAction.Replace -> result.add("$key=${action.value}")
+
+            is SettingsAction.MaskIfPresent -> {
+                if (value.isNotEmpty() && value != "null") {
+                    result.add("$key=${action.value}")
+                } else {
+                    result.add(entry)
+                }
+            }
+        }
+    }
+    return result
 }
 
 private fun isHiddenIdentifierSetting(key: String): Boolean {

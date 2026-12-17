@@ -240,9 +240,11 @@ pub(super) fn is_drm_device_id(args: &[u8]) -> bool {
     };
     bytes.len() == DRM_DEVICE_UNIQUE_ID.len() * 2
         && bytes
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .zip(DRM_DEVICE_UNIQUE_ID.bytes())
-            .all(|(pair, ch)| pair == [ch, 0])
+            .all(|(pair, ch)| *pair == [ch, 0])
 }
 
 /// Whether `bytes` holds `text` as a whole parcel string: its length in

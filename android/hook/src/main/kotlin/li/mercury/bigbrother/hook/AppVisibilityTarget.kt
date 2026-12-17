@@ -49,13 +49,13 @@ internal class AppVisibilityTarget private constructor(
         }
         val filtered = hideFromSandboxed(callingUid, targetAppId, targetIsSystem, exceptions, readName)
         if (!filtered || userId < 0 || targetAppId < FIRST_APPLICATION_UID) return filtered
+        // Without our own package identity, do not relax hiding for implicit interaction grants.
+        if (modulePackage == null) return true
         val targetUid = userId * PER_USER_RANGE + targetAppId
         if (!interacted(callingUid, targetUid)) return true
         // Never leak Big Brother itself via an implicit interaction grant unless explicitly whitelisted.
-        if (modulePackage != null) {
-            val targetName = if (nameRead) cachedName else runCatching { packageName?.invoke(target) as? String }.getOrNull()
-            if (targetName == null || targetName == modulePackage) return true
-        }
+        val targetName = if (nameRead) cachedName else runCatching { packageName?.invoke(target) as? String }.getOrNull()
+        if (targetName == null || targetName == modulePackage) return true
         return false
     }
 
