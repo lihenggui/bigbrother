@@ -17,11 +17,8 @@
 package li.mercury.bigbrother.feature.appdetail.impl
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
@@ -45,6 +42,7 @@ import li.mercury.bigbrother.core.designsystem.component.BigBrotherLoadingIndica
 import li.mercury.bigbrother.core.model.AppTimelineEntry
 import li.mercury.bigbrother.core.model.LoadFailure
 import li.mercury.bigbrother.core.model.TimeWindow
+import li.mercury.bigbrother.core.ui.InlineMessage
 import li.mercury.bigbrother.core.ui.LoadFailureMessage
 import li.mercury.bigbrother.core.ui.Message
 import li.mercury.bigbrother.core.ui.SectionHeader
@@ -189,16 +187,13 @@ private fun LazyListScope.timelineBodyRows(
             item(key = "timeline:empty", contentType = "empty") {
                 val motion = MaterialTheme.motionScheme
                 if (timeline.focusedWindow != null) {
-                    Column(
-                        modifier = Modifier.animatedRow(this, motion).fillMaxWidth().padding(vertical = 48.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Message(stringResource(R.string.timeline_focused_empty), "", Modifier.fillMaxWidth())
-                        Spacer(Modifier.height(4.dp))
-                        TextButton(onClick = { onSelectWindow(null, null) }) {
-                            Text(stringResource(R.string.timeline_chart_view_all))
-                        }
-                    }
+                    InlineMessage(
+                        title = stringResource(R.string.timeline_focused_empty),
+                        body = "",
+                        modifier = Modifier.animatedRow(this, motion),
+                        actionLabel = stringResource(R.string.timeline_chart_view_all),
+                        onAction = { onSelectWindow(null, null) },
+                    )
                 } else {
                     Message(
                         stringResource(UiR.string.empty_title),

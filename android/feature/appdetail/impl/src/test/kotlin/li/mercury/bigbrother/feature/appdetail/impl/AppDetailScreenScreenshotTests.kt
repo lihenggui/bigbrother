@@ -941,6 +941,51 @@ class AppDetailScreenScreenshotTests {
     }
 
     @Test
+    @Config(qualifiers = "en-rUS-w412dp-h915dp")
+    fun givenEmptyFocusedTimelinePeriod_whenChartBarTapped_thenShowsEmptyMessageAndClearsFocus() {
+        var focused by mutableStateOf<TimeWindow?>(null)
+        val start = clock.todayAt(0, 0)
+        val populatedHour = start + 23 * 3_600L
+        composeTestRule.setContent {
+            BigBrotherTheme {
+                AppPage(onSelectTimelineWindow = { focused = it }) { state ->
+                    val activeWindow = focused
+                    val entries = if (activeWindow == null) {
+                        state.timeline.entries
+                    } else {
+                        state.timeline.entries.orEmpty().filter {
+                            it.lastSeen in activeWindow.since until activeWindow.until
+                        }
+                    }
+                    state.copy(
+                        timeline = state.timeline.copy(
+                            entries = entries,
+                            nextCursor = null,
+                            activity = listOf(TimelineActivityBucket(populatedHour, allowed = 1L, denied = 5L)),
+                            rangeSince = start,
+                            rangeUntil = start + 24 * 3_600L,
+                            focusedWindow = activeWindow,
+                        ),
+                    )
+                }
+            }
+        }
+
+        // Tapping an empty hour selects that window and renders the empty-period message inside the LazyColumn.
+        composeTestRule.onNodeWithContentDescription("Choose a period").performTouchInput {
+            click(Offset(x = width * 0.1f, y = height * 0.5f))
+        }
+        composeTestRule.waitForIdle()
+
+        assertTrue(focused != null && focused != TimeWindow(populatedHour, populatedHour + 3_600L))
+        composeTestRule.onNodeWithText("No records in this period").assertIsDisplayed()
+        composeTestRule.onNodeWithText("View all").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
+
+        assertNull(focused)
+    }
+
+    @Test
     @Config(qualifiers = "en-rUS")
     fun givenModeToggle_whenByCategoryTapped_thenSwitchesMode() {
         var selectedMode: AppDetailMode? = null
