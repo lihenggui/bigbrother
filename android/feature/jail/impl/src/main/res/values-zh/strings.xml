@@ -60,7 +60,6 @@
     <string name="jail_release">解除隔离</string>
     <string name="jail_records">访问记录</string>
     <string name="jail_section_items">隔离项目</string>
-    <string name="jail_items_summary">开启的项目返回空数据、虚拟数据或隔离存储；关闭的项目保持系统行为。</string>
     <string name="jail_reset">全部恢复为全局设置</string>
     <string name="jail_reset_item">恢复为全局设置（%1$s）</string>
     <plurals name="jail_more_items">
@@ -91,16 +90,15 @@
 
     <string name="jail_settings_subtitle">适用于未单独设置的已隔离应用</string>
     <string name="jail_auto_isolate">自动隔离新安装的应用</string>
-    <string name="jail_auto_isolate_summary">对之后安装的应用使用以下设置</string>
     <string name="jail_section_newly_isolated">最近自动隔离</string>
     <string name="jail_auto_isolated_age">自动隔离 · %1$s</string>
     <string name="jail_summary_auto_isolate">自动隔离已开启</string>
     <string name="jail_preset_title">默认策略</string>
     <string name="jail_preset_strict">严格隔离</string>
-    <string name="jail_preset_balanced_summary">将相机、麦克风和位置设为仅在使用期间允许，媒体设为仅选定照片和视频，其余项目设为隔离；禁止联网保持不变。</string>
-    <string name="jail_preset_balanced_summary_legacy">将相机、麦克风和位置设为仅在使用期间允许，其余项目设为隔离；禁止联网保持不变。</string>
-    <string name="jail_preset_strict_summary">将下方所有隔离项目设为最严格默认值；禁止联网保持不变。</string>
-    <string name="jail_preset_custom_summary">当前为自定义组合；选择预设可一键重置下方隔离项。</string>
+    <string name="jail_preset_balanced_summary">相机、麦克风和位置仅在使用期间允许，媒体仅限选定项，其余隔离。</string>
+    <string name="jail_preset_balanced_summary_legacy">相机、麦克风和位置仅在使用期间允许，其余项目隔离。</string>
+    <string name="jail_preset_strict_summary">隔离下方所有项目，禁止联网保持不变。</string>
+    <string name="jail_preset_custom_summary">自定义设置。</string>
     <string name="jail_section_status">状态</string>
     <string name="jail_status_title">组件状态</string>
     <string name="jail_status_ok">存储隔离、系统框架钩子与网络过滤已生效</string>
@@ -131,7 +129,7 @@
     <string name="jail_cancel">取消</string>
 
     <string name="jail_item_storage_on">隔离存储</string>
-    <string name="jail_item_storage_on_detail">使用独立的隔离存储，应用保存的文件留存其中；真实的照片、下载和文档不可见，通过系统文件选择器为其选择的文件仅限本次使用。</string>
+    <string name="jail_item_storage_on_detail">使用独立的隔离存储，真实文件不可见；系统选择器选中的文件仍可读。</string>
     <string name="jail_item_cpu_info_on">隐藏芯片型号</string>
     <string name="jail_item_cpu_info_on_detail">保留核心数和指令集特性，去除芯片型号等标识。</string>
     <string name="jail_item_contacts_on">空列表</string>
@@ -152,10 +150,7 @@
     <string name="jail_contacts_replace">清空已选联系人？</string>
     <string name="jail_contacts_preset">跟随全局设置的应用将看到空列表，单独设置的名单不变。</string>
     <string name="jail_contacts_title">选择联系人</string>
-    <string name="jail_contacts_global">适用于跟随全局设置的所有隔离应用，包括以后加入的应用。</string>
-    <string name="jail_contacts_pin">保存后，%1$s 将使用单独的名单。</string>
-    <string name="jail_contacts_local">仅对 %1$s 生效</string>
-    <string name="jail_contacts_search">搜索姓名、号码或邮箱</string>
+    <string name="jail_contacts_search">搜索联系人</string>
     <string name="jail_contacts_clear">清空已选</string>
     <string name="jail_contacts_clear_question">清空所有已选信息？</string>
     <string name="jail_contacts_remove">移除失效项</string>
@@ -344,10 +339,10 @@
         <item quantity="other">另有 %1$d 个</item>
     </plurals>
     <string name="jail_net_shared">此域名的地址也用于 %1$s，阻止后同样无法连接。</string>
-    <string name="jail_net_own_resolver">应用自行解析域名的连接不受影响，这类连接列在「IP 地址」下，可单独阻止。</string>
+    <string name="jail_net_own_resolver">应用自行解析域名的连接不受影响，可在「IP 地址」中阻止。</string>
 
     <string name="jail_net_add_title">阻止域名或地址</string>
-    <string name="jail_net_add_label">域名、IP 地址或地址:端口</string>
+    <string name="jail_net_add_label">域名或 IP 地址</string>
     <string name="jail_net_add_supporting">域名包含其子域名。</string>
     <string name="jail_net_add_invalid">不是有效的域名或 IP 地址</string>
 
@@ -430,7 +425,7 @@
     <string name="jail_import_exists">同名文件已存在</string>
     <string name="jail_import_uncertain">请检查文件列表</string>
     <string name="jail_import_done">完成</string>
-    <string name="jail_mode_ask_detail">读取短纯文本或写入剪贴板前弹窗询问。应用可能暂停 15 秒，超时拒绝本次请求。再次点按“每次询问”可清除已记住的选择。模块失效时按系统规则处理。</string>
+    <string name="jail_mode_ask_detail">读写剪贴板前弹窗询问，超时未响应则拒绝。</string>
     <string name="jail_clipboard_timed_allow">临时允许</string>
     <string name="jail_clipboard_timed_deny">临时拒绝</string>
     <string name="jail_clipboard_always_allow">始终允许</string>

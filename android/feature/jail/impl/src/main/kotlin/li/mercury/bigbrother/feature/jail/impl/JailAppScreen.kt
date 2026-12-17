@@ -400,7 +400,6 @@ private fun LazyListScope.jailAppItemSection(
         val reset = confirmSelectionLoss(target != null, clearsContacts, detail, onReset)
         ItemsHeader(state.hasCustomItems, reset, Modifier.animatedRow(this, MaterialTheme.motionScheme))
     }
-    item(key = "summary", contentType = "note") { Note(stringResource(R.string.jail_items_summary), Modifier.animatedRow(this, MaterialTheme.motionScheme)) }
     jailItemRows(concerned, state, app, activeRecent, expanded, onExpand, onSetOn, onChoose, onClearClipboardChoice, visibleApps, contacts)
     if (others.isNotEmpty()) {
         item(key = "more", contentType = "show-all") {

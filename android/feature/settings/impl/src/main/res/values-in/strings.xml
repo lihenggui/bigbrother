@@ -43,13 +43,12 @@
     <string name="lsposed_title">Modul LSPosed atau Vector</string>
     <string name="lsposed_summary">Aktifkan Big Brother di LSPosed atau Vector untuk merekam akses ke perpustakaan media, kontak, pesan, dan kalender.</string>
     <string name="setting_system_apps">Tampilkan aplikasi sistem</string>
-    <string name="setting_system_apps_summary">Termasuk proses terisolasi yang tidak dilacak ke aplikasi. Membaca data adalah bagian dari cara kerja komponen sistem.</string>
+    <string name="setting_system_apps_summary">Termasuk proses terisolasi yang tidak dilacak ke aplikasi.</string>
     <string name="theme">Tema</string>
     <string name="theme_system">Ikuti sistem</string>
     <string name="theme_light">Terang</string>
     <string name="theme_dark">Gelap</string>
     <string name="dynamic_color">Gunakan warna wallpaper</string>
-    <string name="dynamic_color_summary">Saat nonaktif, aplikasi menggunakan warnanya sendiri</string>
     <string name="version">Versi</string>
     <string name="source_code">Kode sumber</string>
     <string name="license">Lisensi</string>

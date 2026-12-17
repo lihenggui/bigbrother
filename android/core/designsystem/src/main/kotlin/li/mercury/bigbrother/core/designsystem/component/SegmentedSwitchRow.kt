@@ -71,11 +71,11 @@ private val LastSegmentShape = RoundedCornerShape(
 @Composable
 fun SegmentedSwitchRow(
     title: String,
-    summary: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     leadingContent: @Composable () -> Unit,
     modifier: Modifier = Modifier,
+    summary: String? = null,
     index: Int = 0,
     count: Int = 1,
     showThumbIcon: Boolean = false,
@@ -87,7 +87,7 @@ fun SegmentedSwitchRow(
         shapes = ListItemDefaults.segmentedShapes(index, count),
         colors = ListItemDefaults.segmentedColors(),
         leadingContent = leadingContent,
-        supportingContent = { Text(summary) },
+        supportingContent = summary?.let { { Text(it) } },
         trailingContent = {
             Switch(
                 checked = checked,

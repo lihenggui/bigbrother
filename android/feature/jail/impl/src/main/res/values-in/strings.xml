@@ -60,7 +60,6 @@
     <string name="jail_release">Akhiri isolasi</string>
     <string name="jail_records">Catatan akses</string>
     <string name="jail_section_items">Isolasi</string>
-    <string name="jail_items_summary">Item yang diaktifkan menyediakan data kosong atau virtual, atau penyimpanan terisolasi. Item yang dinonaktifkan mengikuti aturan sistem.</string>
     <string name="jail_reset">Setel ulang semua ke setelan global</string>
     <string name="jail_reset_item">Setel ulang ke setelan global (%1$s)</string>
     <plurals name="jail_more_items">
@@ -91,16 +90,15 @@
 
     <string name="jail_settings_subtitle">Untuk aplikasi terisolasi tanpa setelannya sendiri</string>
     <string name="jail_auto_isolate">Isolasi aplikasi yang baru diinstal</string>
-    <string name="jail_auto_isolate_summary">Gunakan setelan di bawah untuk aplikasi yang dipasang nanti</string>
     <string name="jail_section_newly_isolated">Baru diisolasi</string>
     <string name="jail_auto_isolated_age">Diisolasi otomatis · %1$s</string>
     <string name="jail_summary_auto_isolate">Isolasi otomatis aktif</string>
     <string name="jail_preset_title">Preset bawaan</string>
     <string name="jail_preset_strict">Ketat</string>
-    <string name="jail_preset_balanced_summary">Mengatur kamera, mikrofon, dan lokasi ke hanya saat digunakan, media ke foto dan video terpilih, serta item lain di bawah ke terisolasi. Blokir jaringan tetap sama.</string>
-    <string name="jail_preset_balanced_summary_legacy">Mengatur kamera, mikrofon, dan lokasi ke hanya saat digunakan, serta item lain di bawah ke terisolasi. Blokir jaringan tetap sama.</string>
-    <string name="jail_preset_strict_summary">Mengatur setiap item di bawah ke bawaan paling ketat. Blokir jaringan tetap sama.</string>
-    <string name="jail_preset_custom_summary">Pilihan kustom. Pilih preset untuk mengatur ulang semua item di bawah.</string>
+    <string name="jail_preset_balanced_summary">Kamera, mikrofon, dan lokasi hanya saat digunakan; media terpilih; lainnya diisolasi.</string>
+    <string name="jail_preset_balanced_summary_legacy">Kamera, mikrofon, dan lokasi hanya saat digunakan; lainnya diisolasi.</string>
+    <string name="jail_preset_strict_summary">Mengisolasi semua item di bawah. Blokir jaringan tetap.</string>
+    <string name="jail_preset_custom_summary">Pilihan kustom.</string>
     <string name="jail_section_status">Status</string>
     <string name="jail_status_title">Komponen</string>
     <string name="jail_status_ok">Isolasi penyimpanan, hook “Kerangka kerja sistem”, dan pemfilteran jaringan berlaku</string>
@@ -131,7 +129,7 @@
     <string name="jail_cancel">Batalkan</string>
 
     <string name="jail_item_storage_on">Penyimpanan terisolasi</string>
-    <string name="jail_item_storage_on_detail">Aplikasi memiliki penyimpanan terpisah yang awalnya kosong. File yang disimpan tetap berada di sana. Foto, download, dan dokumen asli tidak terlihat. File yang dipilih lewat pemilih file sistem hanya dapat diakses untuk penggunaan tersebut.</string>
+    <string name="jail_item_storage_on_detail">Penyimpanan terisolasi sendiri. File asli disembunyikan kecuali dipilih lewat pemilih sistem.</string>
     <string name="jail_item_cpu_info_on">Model chip disembunyikan</string>
     <string name="jail_item_cpu_info_on_detail">Jumlah inti dan set instruksi tetap ada; model chip dan pengidentifikasi lainnya dihapus.</string>
     <string name="jail_item_contacts_on">Daftar kosong</string>
@@ -152,10 +150,7 @@
     <string name="jail_contacts_replace">Hapus pilihan kontak?</string>
     <string name="jail_contacts_preset">Aplikasi yang mengikuti setelan global akan melihat daftar kosong. Daftar masing-masing aplikasi tidak berubah.</string>
     <string name="jail_contacts_title">Pilih kontak</string>
-    <string name="jail_contacts_global">Berlaku untuk semua aplikasi terisolasi yang mengikuti setelan global, termasuk yang ditambahkan nanti.</string>
-    <string name="jail_contacts_pin">Setelah disimpan, %1$s akan memakai daftar sendiri.</string>
-    <string name="jail_contacts_local">Hanya untuk %1$s</string>
-    <string name="jail_contacts_search">Cari nama, nomor, atau email</string>
+    <string name="jail_contacts_search">Cari kontak</string>
     <string name="jail_contacts_clear">Hapus pilihan</string>
     <string name="jail_contacts_clear_question">Batalkan pilihan semua kolom?</string>
     <string name="jail_contacts_remove">Hapus kolom yang tidak tersedia</string>
@@ -340,10 +335,10 @@
         <item quantity="other">%1$d lagi</item>
     </plurals>
     <string name="jail_net_shared">Domain ini berbagi alamat dengan %1$s. Pemblokiran juga berlaku untuk domain tersebut.</string>
-    <string name="jail_net_own_resolver">Aturan tidak memengaruhi koneksi yang namanya diresolusi sendiri oleh aplikasi. Koneksi itu tercantum di Alamat IP dan bisa diblokir di sana.</string>
+    <string name="jail_net_own_resolver">Koneksi DNS sendiri tidak terblokir di sini; blokir di bagian Alamat IP.</string>
 
     <string name="jail_net_add_title">Blokir domain atau alamat</string>
-    <string name="jail_net_add_label">Domain, alamat IP atau alamat:port</string>
+    <string name="jail_net_add_label">Domain atau alamat IP</string>
     <string name="jail_net_add_supporting">Aturan untuk domain juga berlaku bagi subdomainnya.</string>
     <string name="jail_net_add_invalid">Bukan nama domain atau alamat IP</string>
 
@@ -430,7 +425,7 @@
     <string name="jail_import_exists">Sudah ada</string>
     <string name="jail_import_uncertain">Periksa daftar file</string>
     <string name="jail_import_done">Selesai</string>
-    <string name="jail_mode_ask_detail">Tanyakan sebelum membaca teks biasa singkat atau menulis ke papan klip. Aplikasi mungkin menunggu 15 detik. Setelah itu, permintaan ditolak. Ketuk lagi untuk menghapus pilihan. Jika gagal, Android yang menentukan.</string>
+    <string name="jail_mode_ask_detail">Tanya sebelum membaca atau menulis papan klip. Tanpa jawaban, permintaan ditolak.</string>
     <string name="jail_clipboard_timed_allow">Diizinkan sementara</string>
     <string name="jail_clipboard_timed_deny">Ditolak sementara</string>
     <string name="jail_clipboard_always_allow">Selalu izinkan</string>

@@ -43,13 +43,12 @@
     <string name="lsposed_title">LSPosed veya Vector modülü</string>
     <string name="lsposed_summary">Medya kitaplığına, kişilere, mesajlara ve takvime erişimi kaydetmek için LSPosed veya Vector\'da Big Brother\'ı etkinleştirin.</string>
     <string name="setting_system_apps">Sistem uygulamalarını göster</string>
-    <string name="setting_system_apps_summary">Bir uygulamaya kadar izlenmeyen izole işlemleri de kapsar. Verilerin okunması, sistem bileşenlerinin çalışma şeklinin bir parçasıdır.</string>
+    <string name="setting_system_apps_summary">Bir uygulamaya kadar izlenmeyen izole işlemleri de kapsar.</string>
     <string name="theme">Tema</string>
     <string name="theme_system">Sistem ayarı</string>
     <string name="theme_light">Açık</string>
     <string name="theme_dark">Koyu</string>
     <string name="dynamic_color">Duvar kağıdı renklerini kullanın</string>
-    <string name="dynamic_color_summary">Bu seçenek kapalıyken uygulama kendi renklerini kullanır</string>
     <string name="version">Sürüm</string>
     <string name="source_code">Kaynak kodu</string>
     <string name="license">Lisans</string>

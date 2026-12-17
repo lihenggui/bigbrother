@@ -57,14 +57,13 @@
     <!-- Security: These content-provider queries require the LSPosed or Vector module to be enabled. -->
     <string name="lsposed_summary">Enable Big Brother in LSPosed or Vector to record access to the media library, contacts, messages and the calendar.</string>
     <string name="setting_system_apps">Show system apps</string>
-    <string name="setting_system_apps_summary">Includes isolated processes not traced to an app. Reading data is part of how system components work.</string>
+    <string name="setting_system_apps_summary">Includes isolated processes not traced to an app.</string>
     <string name="theme">Theme</string>
     <!-- Use the light or dark appearance selected in Android Settings. -->
     <string name="theme_system">Follow system</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
     <string name="dynamic_color">Use wallpaper colors</string>
-    <string name="dynamic_color_summary">When off, the app uses its own colors</string>
     <string name="version">Version</string>
     <string name="source_code">Source code</string>
     <string name="license">License</string>

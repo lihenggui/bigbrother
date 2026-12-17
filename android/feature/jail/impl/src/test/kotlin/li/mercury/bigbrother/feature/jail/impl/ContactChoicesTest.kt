@@ -17,11 +17,13 @@
 package li.mercury.bigbrother.feature.jail.impl
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import li.mercury.bigbrother.core.model.ContactGrant
 import li.mercury.bigbrother.core.model.HookScope
 import li.mercury.bigbrother.core.model.SandboxMode
 import li.mercury.bigbrother.core.testing.data.sampleScopes
@@ -86,5 +88,35 @@ class ContactChoicesTest {
         compose.onNodeWithText("Contacts Storage is selected. Restart the device to load the module.").assertExists()
         compose.onNodeWithText("Preview").assertIsEnabled()
         compose.onNodeWithText("Empty list").assertIsEnabled()
+    }
+
+    @Test
+    fun givenContactPickerBelowQuota_whenDisplayed_thenShowsCallerSubtitleAndHidesFieldLimit() {
+        val nearLimit = ContactGrant.MAX_ROWS * 4 / 5
+        val state = ContactPickerUiState(
+            open = true,
+            contacts = emptyList(),
+            selected = setOf(ContactGrant.forRow(1, 1, 1, 0, "name", "Ada")),
+        )
+        compose.setContent {
+            ContactPickerDialog(
+                state = state,
+                query = rememberTextFieldState(),
+                caller = "Weather",
+                onClose = {},
+                onToggle = {},
+                onSelectedOnly = {},
+                onPreview = {},
+                onClear = {},
+                onRemoveUnavailable = {},
+                onRetry = {},
+                onSave = {},
+            )
+        }
+        compose.onNodeWithText("Choose contacts").assertExists()
+        compose.onNodeWithText("Weather").assertExists()
+        compose.onNodeWithText("Search contacts").assertExists()
+        compose.onNodeWithText("Fields (1/${ContactGrant.MAX_ROWS})").assertDoesNotExist()
+        assertTrue(state.selected.size < nearLimit)
     }
 }

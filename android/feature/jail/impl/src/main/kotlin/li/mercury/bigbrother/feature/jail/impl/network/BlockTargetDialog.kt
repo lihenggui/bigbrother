@@ -38,6 +38,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.style.TextOverflow
 import li.mercury.bigbrother.core.model.NetworkTarget
 import li.mercury.bigbrother.feature.jail.impl.R
 
@@ -73,7 +74,7 @@ internal fun BlockTargetDialog(
                     invalid = false
                 },
                 modifier = Modifier.focusRequester(focus),
-                label = { Text(stringResource(R.string.jail_net_add_label)) },
+                label = { Text(stringResource(R.string.jail_net_add_label), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 supportingText = {
                     Text(stringResource(if (invalid) R.string.jail_net_add_invalid else R.string.jail_net_add_supporting))
                 },

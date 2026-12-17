@@ -43,13 +43,12 @@
     <string name="lsposed_title">Módulo de LSPosed o Vector</string>
     <string name="lsposed_summary">Activa Big Brother en LSPosed o Vector para registrar los accesos a la biblioteca multimedia, los contactos, los mensajes y el calendario.</string>
     <string name="setting_system_apps">Mostrar aplicaciones del sistema</string>
-    <string name="setting_system_apps_summary">Incluye procesos aislados que no se remontan a una aplicación. La lectura de datos es parte de cómo funcionan los componentes del sistema.</string>
+    <string name="setting_system_apps_summary">Incluye procesos aislados que no se remontan a una aplicación.</string>
     <string name="theme">Tema</string>
     <string name="theme_system">Como el sistema</string>
     <string name="theme_light">Claro</string>
     <string name="theme_dark">Oscuro</string>
     <string name="dynamic_color">Usa colores de fondo de pantalla</string>
-    <string name="dynamic_color_summary">Cuando está apagada, la aplicación usa sus propios colores</string>
     <string name="version">Versión</string>
     <string name="source_code">código fuente</string>
     <string name="license">Licencia</string>

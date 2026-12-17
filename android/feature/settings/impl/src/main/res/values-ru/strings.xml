@@ -43,13 +43,12 @@
     <string name="lsposed_title">Модуль LSPosed или Vector</string>
     <string name="lsposed_summary">Включите Big Brother в LSPosed или Vector, чтобы записывать доступ к медиатеке, контактам, сообщениям и календарю.</string>
     <string name="setting_system_apps">Показать системные приложения</string>
-    <string name="setting_system_apps_summary">Включая изолированные процессы, не привязанные к приложению. Чтение данных является частью работы компонентов системы.</string>
+    <string name="setting_system_apps_summary">Включая изолированные процессы, не привязанные к приложению.</string>
     <string name="theme">Тема</string>
     <string name="theme_system">Как в системе</string>
     <string name="theme_light">Светлая</string>
     <string name="theme_dark">Тёмная</string>
     <string name="dynamic_color">Цвета обоев</string>
-    <string name="dynamic_color_summary">Когда выключено, приложение использует свои собственные цвета</string>
     <string name="version">Версия</string>
     <string name="source_code">Исходный код</string>
     <string name="license">Лицензия</string>

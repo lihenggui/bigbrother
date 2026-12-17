@@ -60,7 +60,6 @@
     <string name="jail_release">Kết thúc cách ly</string>
     <string name="jail_records">Nhật ký truy cập</string>
     <string name="jail_section_items">Cách ly</string>
-    <string name="jail_items_summary">Các mục đang bật cung cấp dữ liệu trống, dữ liệu ảo hoặc bộ nhớ cách ly. Các mục đã tắt tuân theo quy tắc của hệ thống.</string>
     <string name="jail_reset">Đặt lại tất cả về cài đặt chung</string>
     <string name="jail_reset_item">Đặt lại về cài đặt chung (%1$s)</string>
     <plurals name="jail_more_items">
@@ -91,16 +90,15 @@
 
     <string name="jail_settings_subtitle">Dành cho các ứng dụng bị cách ly không có cài đặt riêng</string>
     <string name="jail_auto_isolate">Cách ly các ứng dụng mới cài đặt</string>
-    <string name="jail_auto_isolate_summary">Sử dụng các cài đặt bên dưới để cài đặt trong tương lai</string>
     <string name="jail_section_newly_isolated">Mới cách ly</string>
     <string name="jail_auto_isolated_age">Tự động cách ly · %1$s</string>
     <string name="jail_summary_auto_isolate">Đang bật tự động cách ly</string>
     <string name="jail_preset_title">Chế độ mặc định</string>
     <string name="jail_preset_strict">Nghiêm ngặt</string>
-    <string name="jail_preset_balanced_summary">Đặt máy ảnh, micrô và vị trí ở mức chỉ khi đang dùng, phương tiện ở ảnh và video đã chọn, và các mục khác bên dưới ở mức cách ly. Chặn mạng giữ nguyên.</string>
-    <string name="jail_preset_balanced_summary_legacy">Đặt máy ảnh, micrô và vị trí ở mức chỉ khi đang dùng, và các mục khác bên dưới ở mức cách ly. Chặn mạng giữ nguyên.</string>
-    <string name="jail_preset_strict_summary">Đặt mọi mục bên dưới về mức mặc định nghiêm ngặt nhất. Chặn mạng giữ nguyên.</string>
-    <string name="jail_preset_custom_summary">Tùy chỉnh riêng. Chọn một chế độ để đặt lại toàn bộ các mục bên dưới.</string>
+    <string name="jail_preset_balanced_summary">Chỉ cho phép máy ảnh, micrô, vị trí khi dùng và phương tiện đã chọn; mục khác bị cách ly.</string>
+    <string name="jail_preset_balanced_summary_legacy">Chỉ cho phép máy ảnh, micrô và vị trí khi dùng; mục khác bị cách ly.</string>
+    <string name="jail_preset_strict_summary">Cách ly mọi mục bên dưới. Chặn mạng giữ nguyên.</string>
+    <string name="jail_preset_custom_summary">Tùy chỉnh.</string>
     <string name="jail_section_status">Trạng thái</string>
     <string name="jail_status_title">Thành phần</string>
     <string name="jail_status_ok">Cách ly bộ nhớ, hook “Framework Hệ thống” và tính năng lọc mạng đang có hiệu lực</string>
@@ -131,7 +129,7 @@
     <string name="jail_cancel">Hủy bỏ</string>
 
     <string name="jail_item_storage_on">Bộ nhớ cách ly</string>
-    <string name="jail_item_storage_on_detail">Ứng dụng có bộ nhớ riêng, ban đầu để trống. Tệp do ứng dụng lưu sẽ nằm ở đó. Ứng dụng không thấy ảnh, tệp tải xuống và tài liệu thực. Tệp được chọn qua trình chọn tệp của hệ thống chỉ truy cập được cho lần sử dụng đó.</string>
+    <string name="jail_item_storage_on_detail">Bộ nhớ cách ly riêng. Tệp thật bị ẩn trừ tệp chọn qua trình chọn hệ thống.</string>
     <string name="jail_item_cpu_info_on">Mô hình chip ẩn</string>
     <string name="jail_item_cpu_info_on_detail">Số lượng lõi và tập lệnh vẫn giữ nguyên; mô hình chip và các mã nhận dạng khác sẽ bị xóa.</string>
     <string name="jail_item_contacts_on">Danh sách trống</string>
@@ -152,10 +150,7 @@
     <string name="jail_contacts_replace">Bỏ chọn các liên hệ?</string>
     <string name="jail_contacts_preset">Ứng dụng dùng chế độ cài đặt chung sẽ thấy danh sách trống. Danh sách riêng vẫn được giữ lại.</string>
     <string name="jail_contacts_title">Chọn liên hệ</string>
-    <string name="jail_contacts_global">Áp dụng cho mọi ứng dụng cách ly dùng chế độ cài đặt chung, kể cả những ứng dụng thêm sau này.</string>
-    <string name="jail_contacts_pin">Sau khi lưu, %1$s sẽ dùng danh sách riêng.</string>
-    <string name="jail_contacts_local">Chỉ áp dụng cho %1$s</string>
-    <string name="jail_contacts_search">Tìm tên, số điện thoại hoặc email</string>
+    <string name="jail_contacts_search">Tìm danh bạ</string>
     <string name="jail_contacts_clear">Bỏ chọn</string>
     <string name="jail_contacts_clear_question">Bỏ chọn tất cả các trường?</string>
     <string name="jail_contacts_remove">Xóa các trường không còn dùng được</string>
@@ -340,10 +335,10 @@
         <item quantity="other">%1$d cái nữa</item>
     </plurals>
     <string name="jail_net_shared">Tên miền này dùng chung địa chỉ với %1$s. Các tên miền đó cũng sẽ bị chặn.</string>
-    <string name="jail_net_own_resolver">Quy tắc không ảnh hưởng đến các kết nối do ứng dụng tự phân giải tên. Có thể chặn các kết nối này trong mục Địa chỉ IP.</string>
+    <string name="jail_net_own_resolver">Kết nối tự phân giải DNS không bị chặn ở đây; hãy chặn trong Địa chỉ IP.</string>
 
     <string name="jail_net_add_title">Chặn một tên miền hoặc địa chỉ</string>
-    <string name="jail_net_add_label">Tên miền, địa chỉ IP hoặc địa chỉ: cổng</string>
+    <string name="jail_net_add_label">Tên miền hoặc địa chỉ IP</string>
     <string name="jail_net_add_supporting">Quy tắc cho một tên miền cũng áp dụng với các tên miền phụ.</string>
     <string name="jail_net_add_invalid">Không phải tên miền hoặc địa chỉ IP</string>
 
@@ -430,7 +425,7 @@
     <string name="jail_import_exists">Đã tồn tại</string>
     <string name="jail_import_uncertain">Kiểm tra danh sách tệp</string>
     <string name="jail_import_done">Xong</string>
-    <string name="jail_mode_ask_detail">Hỏi trước khi đọc văn bản thuần ngắn hoặc ghi vào bộ nhớ tạm. Ứng dụng có thể chờ 15 giây. Hết giờ sẽ từ chối yêu cầu này. Nhấn lại để xóa các lựa chọn. Nếu có lỗi, Android sẽ quyết định.</string>
+    <string name="jail_mode_ask_detail">Hỏi trước khi đọc hoặc ghi bảng nhớ tạm. Không trả lời sẽ bị từ chối.</string>
     <string name="jail_clipboard_timed_allow">Tạm cho phép</string>
     <string name="jail_clipboard_timed_deny">Tạm từ chối</string>
     <string name="jail_clipboard_always_allow">Luôn cho phép</string>

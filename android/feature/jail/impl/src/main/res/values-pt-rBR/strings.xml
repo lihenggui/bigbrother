@@ -68,7 +68,6 @@
     <string name="jail_release">Encerrar isolamento</string>
     <string name="jail_records">Registros de acesso</string>
     <string name="jail_section_items">Isolamento</string>
-    <string name="jail_items_summary">Os itens ativados fornecem dados vazios ou virtuais, ou armazenamento isolado. Os itens desativados seguem as regras do sistema.</string>
     <string name="jail_reset">Redefinir tudo para as configurações globais</string>
     <string name="jail_reset_item">Redefinir para a configuração global (%1$s)</string>
     <plurals name="jail_more_items">
@@ -101,16 +100,15 @@
 
     <string name="jail_settings_subtitle">Para apps isolados sem configuração própria</string>
     <string name="jail_auto_isolate">Isolar apps recém-instalados</string>
-    <string name="jail_auto_isolate_summary">Use as configurações abaixo para instalações futuras</string>
     <string name="jail_section_newly_isolated">Isolados recentemente</string>
     <string name="jail_auto_isolated_age">Isolado automaticamente · %1$s</string>
     <string name="jail_summary_auto_isolate">Isolamento automático ativo</string>
     <string name="jail_preset_title">Predefinição padrão</string>
     <string name="jail_preset_strict">Rigoroso</string>
-    <string name="jail_preset_balanced_summary">Define câmera, microfone e localização como apenas em uso, mídia como fotos e vídeos selecionados e os demais itens abaixo como isolados. “Bloquear rede” permanece como está.</string>
-    <string name="jail_preset_balanced_summary_legacy">Define câmera, microfone e localização como apenas em uso e os demais itens abaixo como isolados. “Bloquear rede” permanece como está.</string>
-    <string name="jail_preset_strict_summary">Define todos os itens abaixo para o padrão mais rigoroso. “Bloquear rede” permanece como está.</string>
-    <string name="jail_preset_custom_summary">Seleção personalizada. Escolha uma predefinição para redefinir todos os itens abaixo.</string>
+    <string name="jail_preset_balanced_summary">Câmera, microfone e local apenas em uso; mídia selecionada; demais itens isolados.</string>
+    <string name="jail_preset_balanced_summary_legacy">Câmera, microfone e local apenas em uso; demais itens isolados.</string>
+    <string name="jail_preset_strict_summary">Isola todos os itens abaixo. Bloquear rede permanece igual.</string>
+    <string name="jail_preset_custom_summary">Seleção personalizada.</string>
     <string name="jail_section_status">Estado</string>
     <string name="jail_status_title">Componentes</string>
     <string name="jail_status_ok">O isolamento do armazenamento, o hook de «Framework do Sistema» e o filtro de rede estão em vigor</string>
@@ -151,7 +149,7 @@
     <string name="jail_cancel">Cancelar</string>
 
     <string name="jail_item_storage_on">Armazenamento isolado</string>
-    <string name="jail_item_storage_on_detail">O app tem um armazenamento próprio, inicialmente vazio, onde os arquivos que salvar permanecem. Fotos, downloads e documentos reais não ficam visíveis. Um arquivo escolhido no seletor do sistema só fica disponível para aquele uso.</string>
+    <string name="jail_item_storage_on_detail">Armazenamento isolado próprio. Arquivos reais ficam ocultos, exceto os escolhidos no seletor do sistema.</string>
     <string name="jail_item_cpu_info_on">Modelo de chip oculto</string>
     <string name="jail_item_cpu_info_on_detail">A contagem de núcleos e o conjunto de instruções permanecem; o modelo do chip e outros identificadores são removidos.</string>
     <string name="jail_item_contacts_on">Lista vazia</string>
@@ -172,10 +170,7 @@
     <string name="jail_contacts_replace">Limpar a seleção de contatos?</string>
     <string name="jail_contacts_preset">Os apps que seguem a configuração global verão uma lista vazia. As listas individuais serão mantidas.</string>
     <string name="jail_contacts_title">Escolher contatos</string>
-    <string name="jail_contacts_global">Vale para todos os apps isolados que seguem a configuração global, inclusive os adicionados depois.</string>
-    <string name="jail_contacts_pin">Ao salvar, %1$s usará uma lista própria.</string>
-    <string name="jail_contacts_local">Apenas para %1$s</string>
-    <string name="jail_contacts_search">Buscar nome, número ou e-mail</string>
+    <string name="jail_contacts_search">Pesquisar contatos</string>
     <string name="jail_contacts_clear">Limpar</string>
     <string name="jail_contacts_clear_question">Desmarcar todos os campos?</string>
     <string name="jail_contacts_remove">Remover campos indisponíveis</string>
@@ -385,10 +380,10 @@
         <item quantity="other">mais %1$d</item>
     </plurals>
     <string name="jail_net_shared">Este domínio compartilha endereços com %1$s. Esses domínios também serão bloqueados.</string>
-    <string name="jail_net_own_resolver">A regra não afeta conexões para as quais o app resolve nomes por conta própria. Elas aparecem em «Endereços IP» e podem ser bloqueadas ali.</string>
+    <string name="jail_net_own_resolver">Conexões com DNS próprio não são bloqueadas aqui; bloqueie em Endereços IP.</string>
 
     <string name="jail_net_add_title">Bloquear um domínio ou endereço</string>
-    <string name="jail_net_add_label">Domínio, endereço IP ou endereço:porta</string>
+    <string name="jail_net_add_label">Domínio ou endereço IP</string>
     <string name="jail_net_add_supporting">Um domínio inclui seus subdomínios.</string>
     <string name="jail_net_add_invalid">Não é um domínio ou endereço IP</string>
 
@@ -501,7 +496,7 @@
     <string name="jail_import_exists">Já existe</string>
     <string name="jail_import_uncertain">Verifique a lista de arquivos</string>
     <string name="jail_import_done">Concluído</string>
-    <string name="jail_mode_ask_detail">Pergunta antes de ler texto simples curto ou gravar na área de transferência. O app pode aguardar 15 segundos. Depois disso, a solicitação é negada. Toque novamente para apagar as escolhas. Em caso de falha, o Android decide.</string>
+    <string name="jail_mode_ask_detail">Pergunta antes de ler ou gravar na área de transferência. Sem resposta, a solicitação é negada.</string>
     <string name="jail_clipboard_timed_allow">Permitido temporariamente</string>
     <string name="jail_clipboard_timed_deny">Negado temporariamente</string>
     <string name="jail_clipboard_always_allow">Sempre permitir</string>

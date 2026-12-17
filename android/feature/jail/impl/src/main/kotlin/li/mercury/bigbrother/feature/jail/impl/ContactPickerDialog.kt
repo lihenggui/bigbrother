@@ -92,7 +92,6 @@ internal fun ContactPickerDialog(
     state: ContactPickerUiState,
     query: TextFieldState,
     caller: String?,
-    inherited: Boolean,
     onClose: () -> Unit,
     onToggle: (ContactGrant) -> Unit,
     onSelectedOnly: (Boolean) -> Unit,
@@ -131,7 +130,7 @@ internal fun ContactPickerDialog(
                 val short = maxHeight < 340.dp * density.fontScale
                 val searching = short && WindowInsets.ime.getBottom(density) > 0
                 Column(Modifier.widthIn(max = 1200.dp).fillMaxSize()) {
-                    if (!searching) ContactHeader(state, caller, inherited, wide, short, onClose, onPreview)
+                    if (!searching) ContactHeader(state, caller, wide, onClose, onPreview)
                     when {
                         state.failure != null -> Message(
                             title = failureReason(state.failure),
@@ -169,9 +168,7 @@ internal fun ContactPickerDialog(
 private fun ContactHeader(
     state: ContactPickerUiState,
     caller: String?,
-    inherited: Boolean,
     wide: Boolean,
-    short: Boolean,
     onClose: () -> Unit,
     onPreview: (Boolean) -> Unit,
 ) {
@@ -188,13 +185,14 @@ private fun ContactHeader(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (!short || caller != null) {
-                val scope = when {
-                    caller == null -> stringResource(R.string.jail_contacts_global)
-                    inherited -> stringResource(R.string.jail_contacts_pin, caller)
-                    else -> stringResource(R.string.jail_contacts_local, caller)
-                }
-                Text(scope, style = MaterialTheme.typography.bodySmall, maxLines = if (short) 1 else 3, overflow = TextOverflow.Ellipsis)
+            caller?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
         if (!wide && state.contacts != null) {
@@ -212,11 +210,16 @@ private fun ContactFooter(state: ContactPickerUiState, short: Boolean, saveHint:
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = if (short) 0.dp else 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }) {
                 val count = state.preview.size
-                if (!short) Text(pluralStringResource(R.plurals.jail_contacts_count, count, count), style = MaterialTheme.typography.titleMedium)
                 Text(
-                    stringResource(R.string.jail_contacts_limit, state.selected.size, ContactGrant.MAX_ROWS),
-                    style = MaterialTheme.typography.bodySmall,
+                    pluralStringResource(R.plurals.jail_contacts_count, count, count),
+                    style = if (short) MaterialTheme.typography.bodySmall else MaterialTheme.typography.titleMedium,
                 )
+                if (state.selected.size >= ContactGrant.MAX_ROWS * 4 / 5) {
+                    Text(
+                        stringResource(R.string.jail_contacts_limit, state.selected.size, ContactGrant.MAX_ROWS),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
                 saveHint?.let { Text(stringResource(it), style = MaterialTheme.typography.bodySmall) }
                 state.saveError?.let { Text(failureReason(it), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             }

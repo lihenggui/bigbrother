@@ -54,7 +54,6 @@ import li.mercury.bigbrother.core.ui.ContentKind
 import li.mercury.bigbrother.core.ui.FadeThrough
 import li.mercury.bigbrother.core.ui.LoadFailureMessage
 import li.mercury.bigbrother.core.ui.Message
-import li.mercury.bigbrother.core.ui.Note
 import li.mercury.bigbrother.core.ui.Reveal
 import li.mercury.bigbrother.core.ui.SectionHeader
 import li.mercury.bigbrother.core.ui.animatedRow
@@ -220,12 +219,6 @@ private fun SandboxFilesList(
                 onClearAll = { onOpenDialog(StorageDialogKind.CLEAR_ALL) },
                 onClearSelection = { onOpenDialog(StorageDialogKind.CLEAR_SELECTED) },
                 modifier = Modifier.animatedRow(this, MaterialTheme.motionScheme),
-            )
-        }
-        item(key = "export_note", contentType = "note") {
-            Note(
-                stringResource(R.string.jail_storage_export_note),
-                Modifier.animatedRow(this, MaterialTheme.motionScheme),
             )
         }
         if (state.truncated) {

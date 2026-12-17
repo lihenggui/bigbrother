@@ -98,7 +98,6 @@ internal fun contactControls(
             state = state,
             query = query,
             caller = caller,
-            inherited = inherited,
             onClose = viewModel::requestClose,
             onToggle = viewModel::toggle,
             onSelectedOnly = viewModel::showSelected,

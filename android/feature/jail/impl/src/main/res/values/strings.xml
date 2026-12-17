@@ -96,7 +96,6 @@
     <!-- Heading for individual kinds of data that Jail can isolate. -->
     <string name="jail_section_items">Isolation</string>
     <!-- Security: Enabled and disabled items give the app different data. -->
-    <string name="jail_items_summary">Items that are on return empty or virtual data, or isolated storage. Items that are off keep the system\'s behaviour.</string>
     <!-- Clears the app’s own setting of every isolation item and of the network so each follows the global settings again. -->
     <string name="jail_reset">Reset all to global settings</string>
     <!-- Security: Clears this item's own setting so it follows the global settings again. %1$s is the global mode it then gets. -->
@@ -152,7 +151,6 @@
     <string name="jail_settings_subtitle">For isolated apps without their own setting</string>
     <string name="jail_auto_isolate">Isolate newly installed apps</string>
     <!-- Security: The global choices will apply to future app installs. -->
-    <string name="jail_auto_isolate_summary">Use the settings below for future installs</string>
     <!-- Heading for apps recently added by auto-isolation. -->
     <string name="jail_section_newly_isolated">Newly isolated</string>
     <!-- %1$s: localized relative time such as "5 minutes ago". -->
@@ -164,13 +162,13 @@
     <!-- Strict global isolation preset name. -->
     <string name="jail_preset_strict">Strict</string>
     <!-- Security: Balanced preset summary on Android 14+ with selected photos. -->
-    <string name="jail_preset_balanced_summary">Sets camera, microphone and location to only while in use, media to selected photos and videos, and other items below to isolated. Block network stays as set.</string>
+    <string name="jail_preset_balanced_summary">Camera, mic and location only while in use; selected photos and videos; other items isolated.</string>
     <!-- Security: Balanced preset summary on Android 13 and older without selected photos. -->
-    <string name="jail_preset_balanced_summary_legacy">Sets camera, microphone and location to only while in use, and other items below to isolated. Block network stays as set.</string>
+    <string name="jail_preset_balanced_summary_legacy">Camera, mic and location only while in use; other items isolated.</string>
     <!-- Security: Strict preset summary. -->
-    <string name="jail_preset_strict_summary">Sets every item below to its strictest default. Block network stays as set.</string>
+    <string name="jail_preset_strict_summary">Isolates every item below. Block network stays as set.</string>
     <!-- Shown when individual global settings differ from built-in presets. -->
-    <string name="jail_preset_custom_summary">Custom selection. Pick a preset to reset all items below.</string>
+    <string name="jail_preset_custom_summary">Custom selection.</string>
     <!-- Heading for the current state of the Jail components. -->
     <string name="jail_section_status">Status</string>
     <!-- The row opens details for the components that enforce Jail settings. -->
@@ -225,7 +223,7 @@
     <!-- Security: Separate storage is available while the item is on. -->
     <string name="jail_item_storage_on">Isolated storage</string>
     <!-- Security: Distinguish isolated storage from a one-time file picker grant. -->
-    <string name="jail_item_storage_on_detail">A separate, empty storage of its own, where what it saves stays. Real photos, downloads and documents are not visible; a file chosen for it in the system\'s file picker is open to it for that use only.</string>
+    <string name="jail_item_storage_on_detail">Separate storage of its own. Real files are hidden unless chosen in the system picker.</string>
     <!-- Security: Processor identification is limited while the item is on. -->
     <string name="jail_item_cpu_info_on">Chip model hidden</string>
     <!-- Security: The app still sees the core count and instruction set. -->
@@ -250,10 +248,7 @@
     <string name="jail_contacts_replace">Clear the contact selection?</string>
     <string name="jail_contacts_preset">Apps that follow the global setting will see an empty contact list. Other apps keep their own lists.</string>
     <string name="jail_contacts_title">Choose contacts</string>
-    <string name="jail_contacts_global">For isolated apps using the global list, including future additions.</string>
-    <string name="jail_contacts_pin">Save a separate list for %1$s.</string>
-    <string name="jail_contacts_local">Only for %1$s</string>
-    <string name="jail_contacts_search">Search names, numbers or email</string>
+    <string name="jail_contacts_search">Search contacts</string>
     <string name="jail_contacts_clear">Clear</string>
     <string name="jail_contacts_clear_question">Clear all selected fields?</string>
     <string name="jail_contacts_remove">Remove unavailable fields</string>
@@ -552,12 +547,12 @@
     <!-- Security: %1$s lists other domains affected because they share IP addresses. -->
     <string name="jail_net_shared">Addresses of this domain also serve %1$s, which will be blocked too.</string>
     <!-- Security: A domain rule does not cover connections using the app’s own resolver. -->
-    <string name="jail_net_own_resolver">Connections the app resolves on its own are not affected; they are listed under IP addresses and can be blocked there.</string>
+    <string name="jail_net_own_resolver">Connections using the app’s own DNS aren’t blocked here; block them under IP addresses.</string>
 
     <!-- Blocking a domain or address by hand. -->
     <string name="jail_net_add_title">Block a domain or address</string>
     <!-- The field accepts a domain, an IP address, or an IP address with a port. -->
-    <string name="jail_net_add_label">Domain, IP address or address:port</string>
+    <string name="jail_net_add_label">Domain or IP address</string>
     <!-- Security: A manually entered domain rule also covers its subdomains. -->
     <string name="jail_net_add_supporting">A domain includes its subdomains.</string>
     <!-- The typed input could not be parsed as a supported destination. -->
@@ -655,7 +650,7 @@
     <string name="jail_import_exists">Already exists</string>
     <string name="jail_import_uncertain">Check the file list</string>
     <string name="jail_import_done">Done</string>
-    <string name="jail_mode_ask_detail">Ask before reading short plain text or writing to the clipboard. The app may pause for 15 seconds. Timeout denies the request. Tap again to clear saved choices. If unavailable, Android decides.</string>
+    <string name="jail_mode_ask_detail">Ask before reading or writing the clipboard. Unanswered requests are denied.</string>
     <string name="jail_clipboard_timed_allow">Allowed temporarily</string>
     <string name="jail_clipboard_timed_deny">Denied temporarily</string>
     <string name="jail_clipboard_always_allow">Always allow</string>

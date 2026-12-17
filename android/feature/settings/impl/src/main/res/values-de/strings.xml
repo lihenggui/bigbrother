@@ -43,13 +43,12 @@
     <string name="lsposed_title">LSPosed- oder Vector-Modul</string>
     <string name="lsposed_summary">Aktivieren Sie Big Brother in LSPosed oder Vector, um den Zugriff auf die Medienbibliothek, Kontakte, Nachrichten und den Kalender aufzuzeichnen.</string>
     <string name="setting_system_apps">System-Apps anzeigen</string>
-    <string name="setting_system_apps_summary">Auch nicht zugeordnete isolierte Prozesse. Der Zugriff auf Daten gehört zum Betrieb von Systemkomponenten.</string>
+    <string name="setting_system_apps_summary">Auch nicht zugeordnete isolierte Prozesse.</string>
     <string name="theme">Thema</string>
     <string name="theme_system">Systemstandard</string>
     <string name="theme_light">Hell</string>
     <string name="theme_dark">Dunkel</string>
     <string name="dynamic_color">Hintergrundfarben</string>
-    <string name="dynamic_color_summary">Wenn diese Option deaktiviert ist, verwendet die App ihre eigenen Farben</string>
     <string name="version">Version</string>
     <string name="source_code">Quellcode</string>
     <string name="license">Lizenz</string>

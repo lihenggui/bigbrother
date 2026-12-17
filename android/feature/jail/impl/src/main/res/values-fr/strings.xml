@@ -68,7 +68,6 @@
     <string name="jail_release">Lever l’isolement</string>
     <string name="jail_records">Journal des accès</string>
     <string name="jail_section_items">Isolement</string>
-    <string name="jail_items_summary">Les options activées fournissent des données vides ou virtuelles, ou un stockage isolé. Les options désactivées suivent les règles du système.</string>
     <string name="jail_reset">Tout rétablir sur les paramètres globaux</string>
     <string name="jail_reset_item">Rétablir le paramètre global (%1$s)</string>
     <plurals name="jail_more_items">
@@ -101,16 +100,15 @@
 
     <string name="jail_settings_subtitle">Pour les applications isolées sans leur propre paramètre</string>
     <string name="jail_auto_isolate">Isoler les applications nouvellement installées</string>
-    <string name="jail_auto_isolate_summary">Utilisez les paramètres ci-dessous pour les futures installations</string>
     <string name="jail_section_newly_isolated">Récemment isolées</string>
     <string name="jail_auto_isolated_age">Isolée automatiquement · %1$s</string>
     <string name="jail_summary_auto_isolate">Isolation auto activée</string>
     <string name="jail_preset_title">Préréglage par défaut</string>
     <string name="jail_preset_strict">Strict</string>
-    <string name="jail_preset_balanced_summary">Règle l\'appareil photo, le micro et la position sur l\'utilisation active, les médias sur les photos et vidéos sélectionnées et les autres éléments ci-dessous sur isolés. « Bloquer le réseau » reste inchangé.</string>
-    <string name="jail_preset_balanced_summary_legacy">Règle l\'appareil photo, le micro et la position sur l\'utilisation active et les autres éléments ci-dessous sur isolés. « Bloquer le réseau » reste inchangé.</string>
-    <string name="jail_preset_strict_summary">Règle chaque élément ci-dessous sur sa valeur par défaut la plus stricte. « Bloquer le réseau » reste inchangé.</string>
-    <string name="jail_preset_custom_summary">Sélection personnalisée. Choisissez un préréglage pour réinitialiser tous les éléments ci-dessous.</string>
+    <string name="jail_preset_balanced_summary">Appareil photo, micro et position en cours d\'utilisation ; médias sélectionnés ; reste isolé.</string>
+    <string name="jail_preset_balanced_summary_legacy">Appareil photo, micro et position en cours d\'utilisation ; reste isolé.</string>
+    <string name="jail_preset_strict_summary">Isole tout ci-dessous. « Bloquer le réseau » reste inchangé.</string>
+    <string name="jail_preset_custom_summary">Sélection personnalisée.</string>
     <string name="jail_section_status">Statut</string>
     <string name="jail_status_title">Composants</string>
     <string name="jail_status_ok">L’isolement du stockage, le hook de « Cadre du sous-système » et le filtrage réseau sont en vigueur</string>
@@ -151,7 +149,7 @@
     <string name="jail_cancel">Annuler</string>
 
     <string name="jail_item_storage_on">Stockage isolé</string>
-    <string name="jail_item_storage_on_detail">L’application dispose d’un espace de stockage distinct, vide au départ. Les fichiers qu’elle enregistre y restent. Les photos, téléchargements et documents réels sont invisibles. Un fichier choisi dans le sélecteur du système n’est accessible que pour cette utilisation.</string>
+    <string name="jail_item_storage_on_detail">Stockage isolé dédié. Les vrais fichiers sont masqués sauf ceux choisis via le sélecteur système.</string>
     <string name="jail_item_cpu_info_on">Modèle de puce masqué</string>
     <string name="jail_item_cpu_info_on_detail">Le nombre de cœurs et le jeu d’instructions restent ; le modèle de puce et les autres identifiants sont supprimés.</string>
     <string name="jail_item_contacts_on">Liste vide</string>
@@ -172,10 +170,7 @@
     <string name="jail_contacts_replace">Effacer la sélection de contacts ?</string>
     <string name="jail_contacts_preset">Les applis qui suivent le réglage global verront une liste vide. Les listes individuelles seront conservées.</string>
     <string name="jail_contacts_title">Choisir des contacts</string>
-    <string name="jail_contacts_global">S’applique à toutes les applis isolées qui suivent le réglage global, y compris celles ajoutées plus tard.</string>
-    <string name="jail_contacts_pin">Une fois la sélection enregistrée, %1$s utilisera sa propre liste.</string>
-    <string name="jail_contacts_local">Uniquement pour %1$s</string>
-    <string name="jail_contacts_search">Rechercher un nom, un numéro ou un e-mail</string>
+    <string name="jail_contacts_search">Rechercher des contacts</string>
     <string name="jail_contacts_clear">Effacer</string>
     <string name="jail_contacts_clear_question">Désélectionner tous les champs ?</string>
     <string name="jail_contacts_remove">Retirer les champs indisponibles</string>
@@ -385,10 +380,10 @@
         <item quantity="other">%1$d de plus</item>
     </plurals>
     <string name="jail_net_shared">Ce domaine partage ses adresses avec %1$s. Ces domaines seront également bloqués.</string>
-    <string name="jail_net_own_resolver">La règle ne s’applique pas aux connexions dont l’application résout elle-même le nom. Ces connexions figurent dans « Adresses IP », où elles peuvent être bloquées.</string>
+    <string name="jail_net_own_resolver">Les connexions à DNS propre ne sont pas bloquées ici ; bloquez-les sous « Adresses IP ».</string>
 
     <string name="jail_net_add_title">Bloquer un domaine ou une adresse</string>
-    <string name="jail_net_add_label">Domaine, adresse IP ou adresse : port</string>
+    <string name="jail_net_add_label">Domaine ou adresse IP</string>
     <string name="jail_net_add_supporting">Une règle de domaine s’applique aussi à ses sous-domaines.</string>
     <string name="jail_net_add_invalid">Ni un domaine ni une adresse IP</string>
 
@@ -501,7 +496,7 @@
     <string name="jail_import_exists">Existe déjà</string>
     <string name="jail_import_uncertain">Vérifiez la liste des fichiers</string>
     <string name="jail_import_done">Terminé</string>
-    <string name="jail_mode_ask_detail">Demande avant de lire du texte brut court ou d’écrire dans le presse-papiers. L’application peut attendre 15 secondes. Passé ce délai, la demande est refusée. Appuyez à nouveau pour effacer les choix. En cas d’échec, Android décide.</string>
+    <string name="jail_mode_ask_detail">Demande avant de lire ou d\'écrire dans le presse-papiers. Sans réponse, la demande est refusée.</string>
     <string name="jail_clipboard_timed_allow">Autorisé temporairement</string>
     <string name="jail_clipboard_timed_deny">Refusé temporairement</string>
     <string name="jail_clipboard_always_allow">Toujours autoriser</string>

@@ -43,13 +43,12 @@
     <string name="lsposed_title">LSPosedまたはVectorモジュール</string>
     <string name="lsposed_summary">メディアライブラリ、連絡先、メッセージ、カレンダーへのアクセスを記録するには、LSPosedまたはVectorでBig Brotherを有効にしてください。</string>
     <string name="setting_system_apps">システムアプリを表示</string>
-    <string name="setting_system_apps_summary">アプリを特定できない分離プロセスも含みます。データの読み取りはシステムの動作の一部です。</string>
+    <string name="setting_system_apps_summary">アプリを特定できない分離プロセスも含みます。</string>
     <string name="theme">テーマ</string>
     <string name="theme_system">システム設定に合わせる</string>
     <string name="theme_light">ライト</string>
     <string name="theme_dark">ダーク</string>
     <string name="dynamic_color">壁紙の色を使用</string>
-    <string name="dynamic_color_summary">オフの場合、アプリは独自の色を使用します</string>
     <string name="version">バージョン</string>
     <string name="source_code">ソースコード</string>
     <string name="license">ライセンス</string>

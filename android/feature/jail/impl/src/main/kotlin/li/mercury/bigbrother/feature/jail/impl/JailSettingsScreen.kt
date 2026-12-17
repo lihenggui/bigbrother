@@ -301,7 +301,6 @@ private fun LazyListScope.globalItemsSection(
     item(key = "auto_isolate", contentType = "switch") {
         SegmentedSwitchRow(
             title = stringResource(R.string.jail_auto_isolate),
-            summary = stringResource(R.string.jail_auto_isolate_summary),
             checked = state.autoIsolate,
             onCheckedChange = onSetAutoIsolate,
             leadingContent = { ShapedIcon(Icons.Outlined.InstallMobile) },
@@ -318,10 +317,9 @@ private fun LazyListScope.globalItemsSection(
             },
             applying = state.applyingPreset,
             onSelect = confirmPresetChange(global, onSelectPreset),
-            modifier = Modifier.animatedRow(this, MaterialTheme.motionScheme).padding(bottom = 16.dp),
+            modifier = Modifier.animatedRow(this, MaterialTheme.motionScheme).padding(bottom = 4.dp),
         )
     }
-    item(key = "summary", contentType = "note") { Note(stringResource(R.string.jail_items_summary), Modifier.animatedRow(this, MaterialTheme.motionScheme)) }
     for (group in SandboxItemGroup.entries) {
         item(key = group.name, contentType = "section") { SectionHeader(stringResource(group.title), Modifier.animatedRow(this, MaterialTheme.motionScheme)) }
         group.items.forEachIndexed { index, item ->

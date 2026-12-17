@@ -64,7 +64,6 @@
     <string name="jail_release">Yalıtımı kaldır</string>
     <string name="jail_records">Erişim kayıtları</string>
     <string name="jail_section_items">Yalıtım</string>
-    <string name="jail_items_summary">Açık öğeler boş veya sanal veri ya da yalıtılmış depolama alanı sağlar. Kapalı öğeler sistem kurallarına uyar.</string>
     <string name="jail_reset">Tümünü genel ayarlara sıfırla</string>
     <string name="jail_reset_item">Genel ayara sıfırla (%1$s)</string>
     <plurals name="jail_more_items">
@@ -96,16 +95,15 @@
 
     <string name="jail_settings_subtitle">Kendi ayarları olmayan yalıtılmış uygulamalar için</string>
     <string name="jail_auto_isolate">Yeni yüklenen uygulamaları yalıt</string>
-    <string name="jail_auto_isolate_summary">Gelecekteki yüklemeler için aşağıdaki ayarları kullanın</string>
     <string name="jail_section_newly_isolated">Yeni yalıtılanlar</string>
     <string name="jail_auto_isolated_age">Otomatik yalıtıldı · %1$s</string>
     <string name="jail_summary_auto_isolate">Otomatik yalıtım açık</string>
     <string name="jail_preset_title">Varsayılan profil</string>
     <string name="jail_preset_strict">Sıkı</string>
-    <string name="jail_preset_balanced_summary">Kamera, mikrofon ve konumu yalnızca kullanım sırasında, medyayı seçilen fotoğraflar ve videolar, aşağıdaki diğer öğeleri ise yalıtılmış olarak ayarlar. Ağı engelle ayarı değişmez.</string>
-    <string name="jail_preset_balanced_summary_legacy">Kamera, mikrofon ve konumu yalnızca kullanım sırasında, aşağıdaki diğer öğeleri ise yalıtılmış olarak ayarlar. Ağı engelle ayarı değişmez.</string>
-    <string name="jail_preset_strict_summary">Aşağıdaki tüm yalıtım öğelerini en sıkı varsayılana ayarlar. Ağı engelle ayarı değişmez.</string>
-    <string name="jail_preset_custom_summary">Özel seçim. Aşağıdaki tüm öğeleri sıfırlamak için bir profil seçin.</string>
+    <string name="jail_preset_balanced_summary">Kamera, mikrofon ve konum yalnızca kullanımda; seçili medya; diğerleri yalıtılmış.</string>
+    <string name="jail_preset_balanced_summary_legacy">Kamera, mikrofon ve konum yalnızca kullanımda; diğerleri yalıtılmış.</string>
+    <string name="jail_preset_strict_summary">Aşağıdaki tüm öğeleri yalıtır. Ağı engelle değişmez.</string>
+    <string name="jail_preset_custom_summary">Özel seçim.</string>
     <string name="jail_section_status">Durum</string>
     <string name="jail_status_title">Bileşenler</string>
     <string name="jail_status_ok">Depolama yalıtımı, “Sistem Çerçevesi” kancası ve ağ filtreleme etkin</string>
@@ -141,7 +139,7 @@
     <string name="jail_cancel">İptal</string>
 
     <string name="jail_item_storage_on">Yalıtılmış depolama</string>
-    <string name="jail_item_storage_on_detail">Uygulamanın kendine ait, başlangıçta boş bir depolama alanı olur. Kaydettiği dosyalar burada kalır. Gerçek fotoğraflar, indirilenler ve belgeler görünmez. Sistem dosya seçicisinde seçilen dosyaya yalnızca o kullanım için erişilebilir.</string>
+    <string name="jail_item_storage_on_detail">Ayrı yalıtılmış depolama alanı. Sistem seçicisinde seçilenler dışında gerçek dosyalar gizlenir.</string>
     <string name="jail_item_cpu_info_on">Çip modeli gizli</string>
     <string name="jail_item_cpu_info_on_detail">Çekirdek sayısı ve talimat seti kalır; çip modeli ve diğer tanımlayıcılar kaldırılır.</string>
     <string name="jail_item_contacts_on">Boş liste</string>
@@ -162,10 +160,7 @@
     <string name="jail_contacts_replace">Kişi seçimi temizlensin mi?</string>
     <string name="jail_contacts_preset">Genel ayarı kullanan uygulamalar boş bir kişi listesi görür. Uygulamaya özel listeler korunur.</string>
     <string name="jail_contacts_title">Kişileri seç</string>
-    <string name="jail_contacts_global">Daha sonra eklenenler de dahil olmak üzere genel ayarı kullanan tüm yalıtılmış uygulamalar için geçerlidir.</string>
-    <string name="jail_contacts_pin">Kaydedildiğinde %1$s ayrı bir liste kullanır.</string>
-    <string name="jail_contacts_local">Yalnızca %1$s için</string>
-    <string name="jail_contacts_search">Ad, numara veya e-posta ara</string>
+    <string name="jail_contacts_search">Kişilerde ara</string>
     <string name="jail_contacts_clear">Seçimi temizle</string>
     <string name="jail_contacts_clear_question">Tüm alanların seçimi kaldırılsın mı?</string>
     <string name="jail_contacts_remove">Kullanılamayan alanları kaldır</string>
@@ -362,10 +357,10 @@
         <item quantity="other">%1$d tane daha</item>
     </plurals>
     <string name="jail_net_shared">Bu alan adı %1$s ile aynı adresleri kullanıyor. Bu alan adları da engellenecek.</string>
-    <string name="jail_net_own_resolver">Uygulamanın adını kendi çözümlediği bağlantılar etkilenmez. Bu bağlantılar IP adresleri altında listelenir ve oradan engellenebilir.</string>
+    <string name="jail_net_own_resolver">Kendi DNS\'ini kullanan bağlantılar burada engellenmez; IP adresleri altında engelleyin.</string>
 
     <string name="jail_net_add_title">Bir alan adını veya adresi engelle</string>
-    <string name="jail_net_add_label">Etki alanı, IP adresi veya adres:bağlantı noktası</string>
+    <string name="jail_net_add_label">Alan adı veya IP adresi</string>
     <string name="jail_net_add_supporting">Bir alan adı, alt alan adlarını içerir.</string>
     <string name="jail_net_add_invalid">Alan adı veya IP adresi değil</string>
 
@@ -465,7 +460,7 @@
     <string name="jail_import_exists">Zaten var</string>
     <string name="jail_import_uncertain">Dosya listesini kontrol edin</string>
     <string name="jail_import_done">Bitti</string>
-    <string name="jail_mode_ask_detail">Kısa düz metin okumadan veya panoya yazmadan önce sorar. Uygulama 15 saniye bekleyebilir. Süre dolunca istek reddedilir. Seçimleri silmek için tekrar dokunun. Hata durumunda Android karar verir.</string>
+    <string name="jail_mode_ask_detail">Panoyu okumadan veya yazmadan önce sorar. Yanıt verilmezse istek reddedilir.</string>
     <string name="jail_clipboard_timed_allow">Geçici olarak izin verildi</string>
     <string name="jail_clipboard_timed_deny">Geçici olarak reddedildi</string>
     <string name="jail_clipboard_always_allow">Her zaman izin ver</string>

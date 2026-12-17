@@ -60,7 +60,6 @@
     <string name="jail_release">解除隔離</string>
     <string name="jail_records">存取記錄</string>
     <string name="jail_section_items">隔離項目</string>
-    <string name="jail_items_summary">開啟的項目會提供空白或虛擬資料，或隔離儲存空間。關閉的項目依系統規則運作。</string>
     <string name="jail_reset">全部恢復為全域設定</string>
     <string name="jail_reset_item">恢復為全域設定（%1$s）</string>
     <plurals name="jail_more_items">
@@ -91,16 +90,15 @@
 
     <string name="jail_settings_subtitle">適用於未單獨設定的已隔離應用程式</string>
     <string name="jail_auto_isolate">自動隔離新安裝的應用程式</string>
-    <string name="jail_auto_isolate_summary">對之後安裝的應用程式使用以下設定</string>
     <string name="jail_section_newly_isolated">最近自動隔離</string>
     <string name="jail_auto_isolated_age">自動隔離 · %1$s</string>
     <string name="jail_summary_auto_isolate">自動隔離已開啟</string>
     <string name="jail_preset_title">預設策略</string>
     <string name="jail_preset_strict">嚴格隔離</string>
-    <string name="jail_preset_balanced_summary">將相機、麥克風與位置設為僅限使用應用程式時，媒體設為僅限選取的相片與影片，其餘項目設為隔離；禁止連網維持不變。</string>
-    <string name="jail_preset_balanced_summary_legacy">將相機、麥克風與位置設為僅限使用應用程式時，其餘項目設為隔離；禁止連網維持不變。</string>
-    <string name="jail_preset_strict_summary">將下方所有隔離項目設為最嚴格預設值；禁止連網維持不變。</string>
-    <string name="jail_preset_custom_summary">目前為自訂組合；選擇預設可一鍵重設下方隔離項目。</string>
+    <string name="jail_preset_balanced_summary">相機、麥克風與位置僅限使用時允許，媒體僅限選取項目，其餘隔離。</string>
+    <string name="jail_preset_balanced_summary_legacy">相機、麥克風與位置僅限使用時允許，其餘項目隔離。</string>
+    <string name="jail_preset_strict_summary">隔離下方所有項目，禁止連網維持不變。</string>
+    <string name="jail_preset_custom_summary">自訂設定。</string>
     <string name="jail_section_status">狀態</string>
     <string name="jail_status_title">元件</string>
     <string name="jail_status_ok">儲存空間隔離、「系統框架」掛鉤及網路篩選已生效</string>
@@ -131,7 +129,7 @@
     <string name="jail_cancel">取消</string>
 
     <string name="jail_item_storage_on">隔離儲存空間</string>
-    <string name="jail_item_storage_on_detail">應用程式有獨立且初始為空的儲存空間，儲存的檔案會留在其中。應用程式看不到真實的相片、下載項目與文件。透過系統檔案選擇器選取的檔案僅供該次使用。</string>
+    <string name="jail_item_storage_on_detail">使用獨立的隔離儲存空間，真實檔案不可見；系統選擇器選取的檔案仍可讀取。</string>
     <string name="jail_item_cpu_info_on">隱藏晶片型號</string>
     <string name="jail_item_cpu_info_on_detail">保留核心數量和指令集，移除晶片型號及其他識別碼。</string>
     <string name="jail_item_contacts_on">空清單</string>
@@ -152,10 +150,7 @@
     <string name="jail_contacts_replace">清除已選聯絡人？</string>
     <string name="jail_contacts_preset">採用全域設定的應用程式將看到空清單，個別設定的清單不變。</string>
     <string name="jail_contacts_title">選取聯絡人</string>
-    <string name="jail_contacts_global">適用於採用全域設定的所有隔離應用程式，包括日後加入的應用程式。</string>
-    <string name="jail_contacts_pin">儲存後，%1$s 將使用獨立清單。</string>
-    <string name="jail_contacts_local">僅適用於 %1$s</string>
-    <string name="jail_contacts_search">搜尋姓名、號碼或電子郵件</string>
+    <string name="jail_contacts_search">搜尋聯絡人</string>
     <string name="jail_contacts_clear">清除選取項目</string>
     <string name="jail_contacts_clear_question">清除所有已選資料？</string>
     <string name="jail_contacts_remove">移除失效項目</string>
@@ -340,10 +335,10 @@
         <item quantity="other">另有 %1$d 個</item>
     </plurals>
     <string name="jail_net_shared">這個網域名稱和 %1$s 共用位址，因此這些網域也會一併封鎖。</string>
-    <string name="jail_net_own_resolver">應用程式自行解析名稱的連線不受影響。這些連線會列在「IP 位址」下方，可在該處封鎖。</string>
+    <string name="jail_net_own_resolver">應用程式自行解析網域的連線不受影響，可在「IP 位址」中封鎖。</string>
 
     <string name="jail_net_add_title">封鎖網域名稱或位址</string>
-    <string name="jail_net_add_label">網域名稱、IP 位址或位址:連接埠</string>
+    <string name="jail_net_add_label">網域或 IP 位址</string>
     <string name="jail_net_add_supporting">網域名稱封鎖規則也適用於其子網域。</string>
     <string name="jail_net_add_invalid">並非網域名稱或 IP 位址</string>
 
@@ -430,7 +425,7 @@
     <string name="jail_import_exists">檔案已存在</string>
     <string name="jail_import_uncertain">請檢查檔案清單</string>
     <string name="jail_import_done">完成</string>
-    <string name="jail_mode_ask_detail">讀取短純文字或寫入剪貼簿前先詢問。應用程式可能暫停 15 秒，逾時拒絕這次請求。再次點選「每次詢問」可清除選擇。模組失效時由系統決定。</string>
+    <string name="jail_mode_ask_detail">讀寫剪貼簿前先詢問，逾時未回應則拒絕。</string>
     <string name="jail_clipboard_timed_allow">暫時允許</string>
     <string name="jail_clipboard_timed_deny">暫時拒絕</string>
     <string name="jail_clipboard_always_allow">一律允許</string>

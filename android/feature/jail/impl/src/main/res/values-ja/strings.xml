@@ -60,7 +60,6 @@
     <string name="jail_release">隔離を解除</string>
     <string name="jail_records">アクセス記録</string>
     <string name="jail_section_items">隔離項目</string>
-    <string name="jail_items_summary">オンの項目では、空のデータ、仮想データ、または隔離ストレージが提供されます。オフの項目はシステムの設定に従います。</string>
     <string name="jail_reset">すべて共通設定に戻す</string>
     <string name="jail_reset_item">共通設定に戻す（%1$s）</string>
     <plurals name="jail_more_items">
@@ -91,16 +90,15 @@
 
     <string name="jail_settings_subtitle">個別の設定がない隔離済みアプリが対象</string>
     <string name="jail_auto_isolate">新しくインストールしたアプリを隔離</string>
-    <string name="jail_auto_isolate_summary">今後インストールするアプリには以下の設定を適用します</string>
     <string name="jail_section_newly_isolated">最近自動隔離されたアプリ</string>
     <string name="jail_auto_isolated_age">自動隔離 · %1$s</string>
     <string name="jail_summary_auto_isolate">自動隔離オン</string>
     <string name="jail_preset_title">デフォルトプリセット</string>
     <string name="jail_preset_strict">厳格</string>
-    <string name="jail_preset_balanced_summary">カメラ・マイク・位置情報を使用中のみ、メディアを選択した写真と動画のみ、その他の下記項目を隔離に設定します。「ネットワークをブロック」は変更されません。</string>
-    <string name="jail_preset_balanced_summary_legacy">カメラ・マイク・位置情報を使用中のみ、その他の下記項目を隔離に設定します。「ネットワークをブロック」は変更されません。</string>
-    <string name="jail_preset_strict_summary">以下のすべての隔離項目を最も厳格な既定値に設定します。「ネットワークをブロック」は変更されません。</string>
-    <string name="jail_preset_custom_summary">カスタム設定です。プリセットを選ぶと下の項目をまとめてリセットできます。</string>
+    <string name="jail_preset_balanced_summary">カメラ・マイク・位置情報は使用中のみ、メディアは選択項目のみ、他は隔離します。</string>
+    <string name="jail_preset_balanced_summary_legacy">カメラ・マイク・位置情報は使用中のみ、他は隔離します。</string>
+    <string name="jail_preset_strict_summary">下の項目をすべて隔離します。ネットワークのブロックは維持されます。</string>
+    <string name="jail_preset_custom_summary">カスタム設定。</string>
     <string name="jail_section_status">ステータス</string>
     <string name="jail_status_title">コンポーネント</string>
     <string name="jail_status_ok">ストレージの隔離、「システムフレームワーク」のフック、ネットワークフィルタリングが有効です</string>
@@ -131,7 +129,7 @@
     <string name="jail_cancel">キャンセル</string>
 
     <string name="jail_item_storage_on">隔離ストレージ</string>
-    <string name="jail_item_storage_on_detail">アプリ専用のストレージです。最初は空で、アプリが保存したファイルはここに残ります。実際の写真、ダウンロード、ドキュメントは見えません。システムのファイル選択画面で選んだファイルに限り、その操作中だけアクセスできます。</string>
+    <string name="jail_item_storage_on_detail">専用の隔離ストレージを使用します。システムピッカーで選んだ以外の実ファイルは見えません。</string>
     <string name="jail_item_cpu_info_on">チップモデル非表示</string>
     <string name="jail_item_cpu_info_on_detail">コア数と命令セットはそのままです。チップモデルやその他の識別子は除かれます。</string>
     <string name="jail_item_contacts_on">空のリスト</string>
@@ -152,10 +150,7 @@
     <string name="jail_contacts_replace">連絡先の選択を解除しますか？</string>
     <string name="jail_contacts_preset">共通設定を使うアプリには空のリストが表示されます。個別のリストは変わりません。</string>
     <string name="jail_contacts_title">連絡先を選択</string>
-    <string name="jail_contacts_global">共通設定を使うすべての隔離アプリに適用されます。今後追加するアプリも対象です。</string>
-    <string name="jail_contacts_pin">保存すると %1$s は個別のリストを使います。</string>
-    <string name="jail_contacts_local">%1$s のみ</string>
-    <string name="jail_contacts_search">名前、電話番号、メールで検索</string>
+    <string name="jail_contacts_search">連絡先を検索</string>
     <string name="jail_contacts_clear">選択を解除</string>
     <string name="jail_contacts_clear_question">すべての項目の選択を解除しますか？</string>
     <string name="jail_contacts_remove">無効な項目を削除</string>
@@ -340,10 +335,10 @@
         <item quantity="other">ほか%1$d件</item>
     </plurals>
     <string name="jail_net_shared">このドメインとアドレスを共有する%1$sもブロックされます。</string>
-    <string name="jail_net_own_resolver">アプリが独自に名前解決した接続には適用されません。その接続は「IPアドレス」に表示され、そこでブロックできます。</string>
+    <string name="jail_net_own_resolver">独自 DNS の通信はここでは遮断されません。「IP アドレス」からブロックできます。</string>
 
     <string name="jail_net_add_title">ドメインまたはアドレスをブロック</string>
-    <string name="jail_net_add_label">ドメイン、IPアドレス、またはアドレス:ポート</string>
+    <string name="jail_net_add_label">ドメインまたは IP アドレス</string>
     <string name="jail_net_add_supporting">ドメインを指定すると、サブドメインも対象になります。</string>
     <string name="jail_net_add_invalid">ドメインまたはIPアドレスではありません</string>
 
@@ -430,7 +425,7 @@
     <string name="jail_import_exists">すでに存在します</string>
     <string name="jail_import_uncertain">ファイル一覧を確認してください</string>
     <string name="jail_import_done">完了</string>
-    <string name="jail_mode_ask_detail">短いプレーンテキストの読み取りやクリップボードへの書き込み前に確認します。アプリは最大 15 秒待機し、時間切れで今回のリクエストを拒否します。再度タップすると選択を解除します。機能しない場合は Android が判断します。</string>
+    <string name="jail_mode_ask_detail">クリップボードの読み書き前に確認します。応答がない場合は拒否されます。</string>
     <string name="jail_clipboard_timed_allow">一時的に許可</string>
     <string name="jail_clipboard_timed_deny">一時的に拒否</string>
     <string name="jail_clipboard_always_allow">常に許可</string>

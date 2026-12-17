@@ -68,7 +68,6 @@
     <string name="jail_release">Quitar aislamiento</string>
     <string name="jail_records">Registros de acceso</string>
     <string name="jail_section_items">Aislamiento</string>
-    <string name="jail_items_summary">Las opciones activadas proporcionan datos vacíos o virtuales, o almacenamiento aislado. Las desactivadas siguen las reglas del sistema.</string>
     <string name="jail_reset">Restablecer todo a los ajustes globales</string>
     <string name="jail_reset_item">Restablecer al ajuste global (%1$s)</string>
     <plurals name="jail_more_items">
@@ -101,16 +100,15 @@
 
     <string name="jail_settings_subtitle">Para aplicaciones aisladas sin configuración propia</string>
     <string name="jail_auto_isolate">Aislar aplicaciones recién instaladas</string>
-    <string name="jail_auto_isolate_summary">Utilice la configuración siguiente para futuras instalaciones</string>
     <string name="jail_section_newly_isolated">Aisladas recientemente</string>
     <string name="jail_auto_isolated_age">Aislada automáticamente · %1$s</string>
     <string name="jail_summary_auto_isolate">Aislamiento automático activo</string>
     <string name="jail_preset_title">Ajuste predeterminado</string>
     <string name="jail_preset_strict">Estricto</string>
-    <string name="jail_preset_balanced_summary">Configura cámara, micrófono y ubicación solo en uso, multimedia en fotos y videos seleccionados y el resto de elementos de abajo como aislados. «Bloquear red» no cambia.</string>
-    <string name="jail_preset_balanced_summary_legacy">Configura cámara, micrófono y ubicación solo en uso y el resto de elementos de abajo como aislados. «Bloquear red» no cambia.</string>
-    <string name="jail_preset_strict_summary">Configura todos los elementos de abajo con su valor predeterminado más estricto. «Bloquear red» no cambia.</string>
-    <string name="jail_preset_custom_summary">Selección personalizada. Elige un ajuste preestablecido para restablecer todos los elementos de abajo.</string>
+    <string name="jail_preset_balanced_summary">Cámara, micrófono y ubicación solo en uso; medios seleccionados; el resto aislado.</string>
+    <string name="jail_preset_balanced_summary_legacy">Cámara, micrófono y ubicación solo en uso; el resto aislado.</string>
+    <string name="jail_preset_strict_summary">Aísla todos los elementos de abajo. «Bloquear red» no cambia.</string>
+    <string name="jail_preset_custom_summary">Selección personalizada.</string>
     <string name="jail_section_status">Estado</string>
     <string name="jail_status_title">Componentes</string>
     <string name="jail_status_ok">El aislamiento del almacenamiento, la conexión con «Framework del sistema» y el filtrado de red están en vigor</string>
@@ -151,7 +149,7 @@
     <string name="jail_cancel">Cancelar</string>
 
     <string name="jail_item_storage_on">Almacenamiento aislado</string>
-    <string name="jail_item_storage_on_detail">La aplicación dispone de un espacio de almacenamiento propio, inicialmente vacío. Los archivos que guarde permanecen allí. No puede ver fotos, descargas ni documentos reales. Si se elige un archivo en el selector del sistema, solo puede usarlo en esa ocasión.</string>
+    <string name="jail_item_storage_on_detail">Almacenamiento propio aislado. Los archivos reales se ocultan salvo los elegidos en el selector del sistema.</string>
     <string name="jail_item_cpu_info_on">Modelo de chip oculto</string>
     <string name="jail_item_cpu_info_on_detail">Se conservan el número de núcleos y el conjunto de instrucciones. Se eliminan el modelo del chip y otros identificadores.</string>
     <string name="jail_item_contacts_on">Lista vacía</string>
@@ -172,10 +170,7 @@
     <string name="jail_contacts_replace">¿Borrar la selección de contactos?</string>
     <string name="jail_contacts_preset">Las aplicaciones que usan el ajuste global verán una lista vacía. Se conservarán las listas individuales.</string>
     <string name="jail_contacts_title">Elegir contactos</string>
-    <string name="jail_contacts_global">Se aplica a todas las aplicaciones aisladas que usan el ajuste global, incluidas las que se añadan después.</string>
-    <string name="jail_contacts_pin">Al guardar, %1$s usará su propia lista.</string>
-    <string name="jail_contacts_local">Solo para %1$s</string>
-    <string name="jail_contacts_search">Buscar nombre, número o correo</string>
+    <string name="jail_contacts_search">Buscar contactos</string>
     <string name="jail_contacts_clear">Borrar selección</string>
     <string name="jail_contacts_clear_question">¿Desmarcar todos los campos?</string>
     <string name="jail_contacts_remove">Quitar campos no disponibles</string>
@@ -384,10 +379,10 @@
         <item quantity="other">%1$d más</item>
     </plurals>
     <string name="jail_net_shared">Este dominio comparte direcciones con %1$s. El bloqueo también afectará a esos dominios.</string>
-    <string name="jail_net_own_resolver">La regla no afecta a las conexiones que la aplicación resuelve por su cuenta. Se muestran en «Direcciones IP» y se pueden bloquear allí.</string>
+    <string name="jail_net_own_resolver">No afecta a conexiones con DNS propio; bloquéalas en «Direcciones IP».</string>
 
     <string name="jail_net_add_title">Bloquear un dominio o dirección</string>
-    <string name="jail_net_add_label">Dominio, dirección IP o dirección:puerto</string>
+    <string name="jail_net_add_label">Dominio o dirección IP</string>
     <string name="jail_net_add_supporting">Un dominio incluye sus subdominios.</string>
     <string name="jail_net_add_invalid">No es un dominio ni una dirección IP</string>
 
@@ -500,7 +495,7 @@
     <string name="jail_import_exists">Ya existe</string>
     <string name="jail_import_uncertain">Comprueba la lista de archivos</string>
     <string name="jail_import_done">Listo</string>
-    <string name="jail_mode_ask_detail">Pregunta antes de leer texto breve sin formato o escribir en el portapapeles. La app puede esperar 15 segundos. Al vencer el plazo, se deniega la solicitud. Toca de nuevo para borrar las elecciones. Si falla, Android decide.</string>
+    <string name="jail_mode_ask_detail">Pregunta antes de leer o escribir en el portapapeles. Sin respuesta, se deniega.</string>
     <string name="jail_clipboard_timed_allow">Permitido temporalmente</string>
     <string name="jail_clipboard_timed_deny">Denegado temporalmente</string>
     <string name="jail_clipboard_always_allow">Permitir siempre</string>

@@ -60,7 +60,6 @@
     <string name="jail_release">격리 해제</string>
     <string name="jail_records">접근 기록</string>
     <string name="jail_section_items">격리 항목</string>
-    <string name="jail_items_summary">켜진 항목은 빈 데이터, 가상 데이터 또는 격리 저장공간을 제공합니다. 꺼진 항목은 시스템 동작을 따릅니다.</string>
     <string name="jail_reset">모두 전역 설정으로 재설정</string>
     <string name="jail_reset_item">전역 설정으로 재설정(%1$s)</string>
     <plurals name="jail_more_items">
@@ -91,16 +90,15 @@
 
     <string name="jail_settings_subtitle">자체 설정이 없는 격리된 앱의 경우</string>
     <string name="jail_auto_isolate">새로 설치된 앱 격리</string>
-    <string name="jail_auto_isolate_summary">향후 설치에는 아래 설정을 사용하세요</string>
     <string name="jail_section_newly_isolated">최근 자동 격리됨</string>
     <string name="jail_auto_isolated_age">자동 격리 · %1$s</string>
     <string name="jail_summary_auto_isolate">자동 격리 켜짐</string>
     <string name="jail_preset_title">기본 프리셋</string>
     <string name="jail_preset_strict">엄격</string>
-    <string name="jail_preset_balanced_summary">카메라, 마이크, 위치는 사용 중에만, 미디어는 선택한 사진 및 동영상, 아래의 나머지 항목은 격리로 설정합니다. 네트워크 차단 설정은 변경되지 않습니다.</string>
-    <string name="jail_preset_balanced_summary_legacy">카메라, 마이크, 위치는 사용 중에만, 아래의 나머지 항목은 격리로 설정합니다. 네트워크 차단 설정은 변경되지 않습니다.</string>
-    <string name="jail_preset_strict_summary">아래의 모든 격리 항목을 가장 엄격한 기본값으로 설정합니다. 네트워크 차단 설정은 변경되지 않습니다.</string>
-    <string name="jail_preset_custom_summary">사용자 지정 조합입니다. 프리셋을 선택하면 아래 항목을 한 번에 재설정합니다.</string>
+    <string name="jail_preset_balanced_summary">카메라·마이크·위치는 사용 중에만, 미디어는 선택한 항목만 허용하고 나머지는 격리합니다.</string>
+    <string name="jail_preset_balanced_summary_legacy">카메라·마이크·위치는 사용 중에만 허용하고 나머지는 격리합니다.</string>
+    <string name="jail_preset_strict_summary">아래 항목을 모두 격리합니다. 네트워크 차단은 유지됩니다.</string>
+    <string name="jail_preset_custom_summary">사용자 지정.</string>
     <string name="jail_section_status">상태</string>
     <string name="jail_status_title">구성요소</string>
     <string name="jail_status_ok">저장공간 격리, ‘시스템 프레임워크’ 후크, 네트워크 필터링이 적용 중</string>
@@ -131,7 +129,7 @@
     <string name="jail_cancel">취소</string>
 
     <string name="jail_item_storage_on">격리 저장공간</string>
-    <string name="jail_item_storage_on_detail">앱 전용 저장공간은 처음에 비어 있으며, 앱이 저장한 파일은 이곳에 남습니다. 실제 사진, 다운로드 파일, 문서는 표시되지 않습니다. 시스템 파일 선택 도구로 선택한 파일에는 해당 작업에서만 접근할 수 있습니다.</string>
+    <string name="jail_item_storage_on_detail">별도의 격리 저장공간을 사용합니다. 시스템 선택기로 고른 파일 외 실제 파일은 숨겨집니다.</string>
     <string name="jail_item_cpu_info_on">칩 모델 숨김</string>
     <string name="jail_item_cpu_info_on_detail">코어 수와 명령어 세트는 그대로 유지됩니다. 칩 모델 및 기타 식별자가 제거됩니다.</string>
     <string name="jail_item_contacts_on">빈 목록</string>
@@ -152,10 +150,7 @@
     <string name="jail_contacts_replace">연락처 선택을 해제할까요?</string>
     <string name="jail_contacts_preset">전체 설정을 따르는 앱에는 빈 목록이 표시됩니다. 개별 목록은 유지됩니다.</string>
     <string name="jail_contacts_title">연락처 선택</string>
-    <string name="jail_contacts_global">전체 설정을 따르는 모든 격리된 앱에 적용됩니다. 나중에 추가하는 앱도 포함됩니다.</string>
-    <string name="jail_contacts_pin">저장하면 %1$s 앱은 별도 목록을 사용합니다.</string>
-    <string name="jail_contacts_local">%1$s 앱에만 적용</string>
-    <string name="jail_contacts_search">이름, 번호 또는 이메일 검색</string>
+    <string name="jail_contacts_search">연락처 검색</string>
     <string name="jail_contacts_clear">선택 해제</string>
     <string name="jail_contacts_clear_question">모든 항목의 선택을 해제할까요?</string>
     <string name="jail_contacts_remove">사용할 수 없는 항목 삭제</string>
@@ -340,10 +335,10 @@
         <item quantity="other">%1$d개 더</item>
     </plurals>
     <string name="jail_net_shared">이 도메인은 %1$s와 주소를 공유합니다. 해당 도메인도 차단됩니다.</string>
-    <string name="jail_net_own_resolver">앱이 자체적으로 이름을 조회하는 연결에는 영향을 주지 않습니다. IP 주소 목록에서 확인하고 차단할 수 있습니다.</string>
+    <string name="jail_net_own_resolver">자체 DNS 연결은 여기서 차단되지 않습니다. IP 주소에서 차단하세요.</string>
 
     <string name="jail_net_add_title">도메인 또는 주소 차단</string>
-    <string name="jail_net_add_label">도메인, IP 주소 또는 주소:포트</string>
+    <string name="jail_net_add_label">도메인 또는 IP 주소</string>
     <string name="jail_net_add_supporting">도메인에는 하위 도메인이 포함됩니다.</string>
     <string name="jail_net_add_invalid">도메인이나 IP 주소가 아닙니다</string>
 
@@ -430,7 +425,7 @@
     <string name="jail_import_exists">이미 존재함</string>
     <string name="jail_import_uncertain">파일 목록을 확인하세요</string>
     <string name="jail_import_done">완료</string>
-    <string name="jail_mode_ask_detail">짧은 일반 텍스트를 읽거나 클립보드에 쓰기 전에 확인합니다. 앱이 15초간 대기할 수 있으며 시간 초과 시 이번 요청을 거부합니다. 다시 탭하면 저장된 선택이 지워집니다. 작동하지 않으면 Android가 결정합니다.</string>
+    <string name="jail_mode_ask_detail">클립보드를 읽거나 쓰기 전에 묻습니다. 응답이 없으면 거부됩니다.</string>
     <string name="jail_clipboard_timed_allow">일시 허용</string>
     <string name="jail_clipboard_timed_deny">일시 거부</string>
     <string name="jail_clipboard_always_allow">항상 허용</string>

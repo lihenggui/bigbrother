@@ -382,7 +382,6 @@ private fun LazyListScope.displaySection(
         SegmentedSwitchRow(
             leadingContent = { Icon(Icons.Outlined.Palette, contentDescription = null) },
             title = stringResource(R.string.dynamic_color),
-            summary = stringResource(R.string.dynamic_color_summary),
             checked = state.userData.useDynamicColor,
             onCheckedChange = onUseDynamicColor,
             modifier = Modifier.animatedRow(this, MaterialTheme.motionScheme),
