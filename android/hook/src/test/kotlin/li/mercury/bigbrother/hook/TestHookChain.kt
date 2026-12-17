@@ -21,6 +21,7 @@ import java.lang.reflect.Executable
 
 internal class TestHookChain(
     private val arguments: List<Any?> = emptyList(),
+    private val receiver: Any? = null,
     private val original: () -> Any?,
 ) : XposedInterface.Chain {
     var originalCalls = 0
@@ -29,7 +30,7 @@ internal class TestHookChain(
         private set
 
     override fun getExecutable(): Executable = error("no executable in test")
-    override fun getThisObject(): Any? = null
+    override fun getThisObject(): Any? = receiver
     override fun getArgs(): List<Any?> {
         argumentReads++
         return arguments

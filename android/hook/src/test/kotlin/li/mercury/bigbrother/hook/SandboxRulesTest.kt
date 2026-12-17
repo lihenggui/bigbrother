@@ -31,7 +31,7 @@ class SandboxRulesTest {
             "com.android.server.pm.PackageSetting",
             "int",
         )
-        assertEquals(FilterArguments(callingUid = 0, target = 2), locateFilterArguments(HookSignature("boolean", types)))
+        assertEquals(FilterArguments(callingUid = 0, target = 2, userId = 3), locateFilterArguments(HookSignature("boolean", types)))
     }
 
     @Test
@@ -43,7 +43,7 @@ class SandboxRulesTest {
             "com.android.server.pm.pkg.PackageStateInternal",
             "int",
         )
-        assertEquals(FilterArguments(callingUid = 1, target = 3), locateFilterArguments(HookSignature("boolean", types)))
+        assertEquals(FilterArguments(callingUid = 1, target = 3, userId = 4), locateFilterArguments(HookSignature("boolean", types)))
     }
 
     @Test
@@ -54,7 +54,7 @@ class SandboxRulesTest {
             "com.android.server.pm.PackageSetting",
             "int",
         )
-        assertEquals(FilterArguments(callingUid = 0, target = 2), locateFilterArguments(HookSignature("boolean", types)))
+        assertEquals(FilterArguments(callingUid = 0, target = 2, userId = 3), locateFilterArguments(HookSignature("boolean", types)))
     }
 
     @Test

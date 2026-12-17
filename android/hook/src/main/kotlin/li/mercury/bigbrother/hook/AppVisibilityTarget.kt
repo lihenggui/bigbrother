@@ -25,16 +25,38 @@ internal class AppVisibilityTarget private constructor(
     private val packageName: Method?,
     private val visibleApps: SandboxHook.Health,
 ) {
-    fun hidden(callingUid: Int, target: Any, exceptions: Set<String>): Boolean = hideFromSandboxed(
-        callingUid,
-        appId.invoke(target) as Int,
-        isSystem.invoke(target) as Boolean,
-        exceptions,
-    ) {
-        if (!visibleApps.active) return@hideFromSandboxed null
-        val name = runCatching { packageName?.invoke(target) as? String }.getOrNull()
-        if (name == null) visibleApps.degrade("sandbox cannot identify visible apps")
-        name
+    fun hidden(
+        callingUid: Int,
+        target: Any,
+        exceptions: Set<String>,
+        userId: Int = -1,
+        modulePackage: String? = null,
+        interacted: (callingUid: Int, targetUid: Int) -> Boolean = { _, _ -> false },
+    ): Boolean {
+        val targetAppId = appId.invoke(target) as Int
+        val targetIsSystem = isSystem.invoke(target) as Boolean
+        var cachedName: String? = null
+        var nameRead = false
+        val readName = {
+            if (!nameRead) {
+                nameRead = true
+                if (visibleApps.active) {
+                    cachedName = runCatching { packageName?.invoke(target) as? String }.getOrNull()
+                    if (cachedName == null) visibleApps.degrade("sandbox cannot identify visible apps")
+                }
+            }
+            cachedName
+        }
+        val filtered = hideFromSandboxed(callingUid, targetAppId, targetIsSystem, exceptions, readName)
+        if (!filtered || userId < 0 || targetAppId < FIRST_APPLICATION_UID) return filtered
+        val targetUid = userId * PER_USER_RANGE + targetAppId
+        if (!interacted(callingUid, targetUid)) return true
+        // Never leak Big Brother itself via an implicit interaction grant unless explicitly whitelisted.
+        if (modulePackage != null) {
+            val targetName = if (nameRead) cachedName else runCatching { packageName?.invoke(target) as? String }.getOrNull()
+            if (targetName == null || targetName == modulePackage) return true
+        }
+        return false
     }
 
     companion object {

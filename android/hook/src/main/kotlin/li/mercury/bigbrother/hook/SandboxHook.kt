@@ -211,11 +211,13 @@ internal class SandboxHook(private val module: XposedInterface) {
             filter.declaredMethods.filter { it.name == "shouldFilterApplication" && !Modifier.isAbstract(it.modifiers) }
         }
         if (methods.isEmpty()) return false
+        val modulePackage = runCatching { module.moduleApplicationInfo.packageName }.getOrNull()
         val hooks = methods.map { method ->
             if (Modifier.isStatic(method.modifiers)) return false
             val arguments = locateFilterArguments(method.signature()) ?: return false
             val access = AppVisibilityTarget.resolve(method.parameterTypes[arguments.target], visibleApps) ?: return false
-            method to AppListHooker(appList, list, arguments, access)
+            val interactions = AppInteractions.resolve(method.declaringClass)
+            method to AppListHooker(appList, list, arguments, access, modulePackage, interactions)
         }
         for ((method, hooker) in hooks) hookProtective(method, hooker)
         return true
@@ -269,9 +271,20 @@ internal class SandboxHook(private val module: XposedInterface) {
         val byUid = service.declaredMethods.asList().targets("checkUidPermission") { locateUidPermission(it) != null } ?: return false
         val packages = PackageManagerMethods.find() ?: return false
         val packageUid = packageLookup(packages.type, "getPackageUid", "int") ?: return false
+        val uidCache = PackageUidCache(
+            resolveUid = { packageName, userId ->
+                val identity = Binder.clearCallingIdentity()
+                try {
+                    val flags: Any = if (packageUid.parameterTypes[1] == Long::class.javaPrimitiveType) 0L else 0
+                    packageUid.invoke(packages.manager(), packageName, flags, userId) as Int
+                } finally {
+                    Binder.restoreCallingIdentity(identity)
+                }
+            },
+        )
         for (method in byPackage) {
             val args = checkNotNull(locatePackagePermission(method.signature()))
-            hookProtective(method, PackagePermissionHooker(permissions, list, args, packages.getter, packageUid))
+            hookProtective(method, PackagePermissionHooker(permissions, list, args, uidCache))
         }
         for (method in byUid) {
             val args = checkNotNull(locateUidPermission(method.signature()))
@@ -328,6 +341,11 @@ internal class SandboxHook(private val module: XposedInterface) {
 
     /** `IPackageManager` and `AppGlobals.getPackageManager`, which gives system_server's. */
     private class PackageManagerMethods(val type: Class<*>, val getter: Method) {
+        @Volatile
+        private var cached: Any? = null
+
+        fun manager(): Any? = cached ?: getter.invoke(null)?.also { cached = it }
+
         companion object {
             @SuppressLint("PrivateApi")
             fun find(): PackageManagerMethods? {
@@ -440,6 +458,46 @@ internal class SandboxHook(private val module: XposedInterface) {
     }
 
     /**
+     * Checks whether Android already granted [callingUid] implicit visibility
+     * to [targetUid] (e.g. a share, chooser or callback initiated by the user).
+     * Missing or failing methods fall back to false so hiding stays intact.
+     */
+    internal class AppInteractions(
+        private val implicitlyQueryable: Method?,
+        private val retainedImplicitlyQueryable: Method?,
+    ) {
+        fun interacted(filter: Any?, callingUid: Int, targetUid: Int): Boolean {
+            if (filter == null) return false
+            if (check(implicitlyQueryable, filter, callingUid, targetUid)) return true
+            return check(retainedImplicitlyQueryable, filter, callingUid, targetUid)
+        }
+
+        private fun check(method: Method?, filter: Any, callingUid: Int, targetUid: Int): Boolean {
+            method ?: return false
+            return runCatching { method.invoke(filter, callingUid, targetUid) == true }.getOrDefault(false)
+        }
+
+        companion object {
+            val NONE = AppInteractions(null, null)
+
+            fun resolve(type: Class<*>): AppInteractions = AppInteractions(
+                findPredicate(type, "isImplicitlyQueryable"),
+                findPredicate(type, "isRetainedImplicitlyQueryable"),
+            )
+
+            private fun findPredicate(type: Class<*>, name: String): Method? = generateSequence(type) { it.superclass }
+                .flatMap { it.declaredMethods.asSequence() }
+                .firstOrNull { method ->
+                    method.name == name &&
+                        !Modifier.isStatic(method.modifiers) &&
+                        method.returnType == java.lang.Boolean.TYPE &&
+                        method.parameterTypes.contentEquals(arrayOf(Integer.TYPE, Integer.TYPE))
+                }
+                ?.apply { isAccessible = true }
+        }
+    }
+
+    /**
      * Reports another installed app as filtered when a sandboxed app asks
      * about it. Named class, not a lambda: see `ProviderHook.RecordingHooker`.
      */
@@ -448,13 +506,19 @@ internal class SandboxHook(private val module: XposedInterface) {
         private val list: SandboxList,
         private val arguments: FilterArguments,
         private val access: AppVisibilityTarget,
+        private val modulePackage: String? = null,
+        private val interactions: AppInteractions = AppInteractions.NONE,
     ) : FailSafeHooker(health, "app list") {
         override fun replacement(chain: XposedInterface.Chain): Any? {
             val callingUid = chain.getArg(arguments.callingUid) as Int
             val exceptions = list.visibleExceptions(callingUid) ?: return null
             val target = chain.getArg(arguments.target) ?: return null
-            // An exception only removes our restriction. Android still decides visibility.
-            return if (access.hidden(callingUid, target, exceptions)) true else null
+            val userId = chain.getArg(arguments.userId) as Int
+            // An exception or implicit user interaction only removes our restriction. Android still decides visibility.
+            val hidden = access.hidden(callingUid, target, exceptions, userId, modulePackage) { caller, targetUid ->
+                interactions.interacted(chain.thisObject, caller, targetUid)
+            }
+            return if (hidden) true else null
         }
     }
 
@@ -490,26 +554,15 @@ internal class SandboxHook(private val module: XposedInterface) {
         health: Health,
         private val list: SandboxList,
         private val arguments: PermissionArguments,
-        private val packageManager: Method,
-        private val packageUid: Method,
+        private val uidCache: PackageUidCache,
     ) : FailSafeHooker(health, "permissions") {
-        private val flags: Any = if (packageUid.parameterTypes[1] == Long::class.javaPrimitiveType) 0L else 0
-
         override fun replacement(chain: XposedInterface.Chain): Any? {
             val snapshot = list.snapshot
             val permission = chain.getArg(arguments.permission) as String? ?: return null
             if (permission !in snapshot.withheld) return null
             val packageName = chain.getArg(arguments.subject) as String? ?: return null
             val userId = chain.getArg(arguments.user) as Int
-            // As system_server, not as the caller: what the caller may see
-            // is beside the point, and the caller is often another app,
-            // such as Play services.
-            val identity = Binder.clearCallingIdentity()
-            val uid = try {
-                packageUid.invoke(packageManager.invoke(null), packageName, flags, userId) as Int
-            } finally {
-                Binder.restoreCallingIdentity(identity)
-            }
+            val uid = uidCache.lookup(snapshot.revision, packageName, userId)
             return if (uid >= 0 && snapshot.withholds(uid, permission)) PackageManager.PERMISSION_DENIED else null
         }
     }

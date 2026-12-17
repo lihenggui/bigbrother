@@ -86,10 +86,10 @@ class SandboxHookTest {
         list.reload()
         val base = SandboxHook.Health {}
         val access = requireNotNull(AppVisibilityTarget.resolve(TestTarget::class.java, SandboxHook.Health {}))
-        val hooker = SandboxHook.AppListHooker(base, list, FilterArguments(0, 1), access)
-        val allowed = TestHookChain(listOf(10_205, TestTarget("com.example.one"))) { false }
-        val denied = TestHookChain(listOf(10_205, TestTarget("com.example.one"))) { true }
-        val other = TestHookChain(listOf(10_205, TestTarget("com.example.other"))) { false }
+        val hooker = SandboxHook.AppListHooker(base, list, FilterArguments(0, 1, 2), access)
+        val allowed = TestHookChain(listOf(10_205, TestTarget("com.example.one"), 0)) { false }
+        val denied = TestHookChain(listOf(10_205, TestTarget("com.example.one"), 0)) { true }
+        val other = TestHookChain(listOf(10_205, TestTarget("com.example.other"), 0)) { false }
         assertEquals(false, hooker.intercept(allowed))
         assertEquals(true, hooker.intercept(denied))
         assertEquals(true, hooker.intercept(other))
@@ -109,11 +109,54 @@ class SandboxHookTest {
         val list = SandboxList(file, { error("unreadable") }, { _, _ -> }).apply { reload() }
         val base = SandboxHook.Health {}
         val access = requireNotNull(AppVisibilityTarget.resolve(TestTarget::class.java, SandboxHook.Health {}))
-        val hooker = SandboxHook.AppListHooker(base, list, FilterArguments(0, 1), access)
-        val chain = TestHookChain(listOf(10_205, TestTarget("com.example.one", broken = true))) { false }
+        val hooker = SandboxHook.AppListHooker(base, list, FilterArguments(0, 1, 2), access)
+        val chain = TestHookChain(listOf(10_205, TestTarget("com.example.one", broken = true), 0)) { false }
         assertEquals(false, hooker.intercept(chain))
         assertEquals(1, chain.originalCalls)
         assertEquals(HookState.DEGRADED, base.state)
+    }
+
+    open class FakeAppsFilter(private val allowedPairs: Set<Pair<Int, Int>>, private val retainedPairs: Set<Pair<Int, Int>> = emptySet()) {
+        protected fun isImplicitlyQueryable(callingUid: Int, targetUid: Int): Boolean = (callingUid to targetUid) in allowedPairs
+        protected fun isRetainedImplicitlyQueryable(callingUid: Int, targetUid: Int): Boolean = (callingUid to targetUid) in retainedPairs
+    }
+
+    class FakeAppsFilterSubclass(allowedPairs: Set<Pair<Int, Int>>, retainedPairs: Set<Pair<Int, Int>> = emptySet()) : FakeAppsFilter(allowedPairs, retainedPairs)
+
+    @Test
+    fun givenImplicitlyQueryableTarget_whenIntercepting_thenInteractionPassesThroughExceptForModuleItself() {
+        val file = temporary.newFile().apply { writeText("10205 0000000000000001\n") }
+        val list = SandboxList(file, { error("unreadable") }, { _, _ -> }).apply { reload() }
+        val base = SandboxHook.Health {}
+        val access = requireNotNull(AppVisibilityTarget.resolve(TestTarget::class.java, SandboxHook.Health {}))
+        val interactions = SandboxHook.AppInteractions.resolve(FakeAppsFilterSubclass::class.java)
+        val filter = FakeAppsFilterSubclass(
+            allowedPairs = setOf(10_205 to 10_150),
+            retainedPairs = setOf(10_205 to 1_010_150),
+        )
+        val hooker = SandboxHook.AppListHooker(
+            base,
+            list,
+            FilterArguments(0, 1, 2),
+            access,
+            modulePackage = "li.mercury.bigbrother",
+            interactions = interactions,
+        )
+
+        val sharedApp = TestHookChain(listOf(10_205, TestTarget("com.example.partner"), 0), receiver = filter) { false }
+        val retainedApp = TestHookChain(listOf(10_205, TestTarget("com.example.partner"), 10), receiver = filter) { false }
+        val unrelatedApp = TestHookChain(listOf(10_205, TestTarget("com.example.unrelated"), 1), receiver = filter) { false }
+        val selfModule = TestHookChain(listOf(10_205, TestTarget("li.mercury.bigbrother"), 0), receiver = filter) { false }
+
+        assertEquals(false, hooker.intercept(sharedApp))
+        assertEquals(1, sharedApp.originalCalls)
+        assertEquals(false, hooker.intercept(retainedApp))
+        assertEquals(1, retainedApp.originalCalls)
+        assertEquals(true, hooker.intercept(unrelatedApp))
+        assertEquals(0, unrelatedApp.originalCalls)
+        assertEquals(true, hooker.intercept(selfModule))
+        assertEquals(0, selfModule.originalCalls)
+        assertTrue(base.active)
     }
 
     @Test

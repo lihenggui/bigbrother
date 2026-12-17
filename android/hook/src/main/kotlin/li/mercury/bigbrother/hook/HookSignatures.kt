@@ -21,13 +21,13 @@ internal data class HookSignature(val returns: String, val parameters: List<Stri
     fun matches(returns: String, vararg parameters: String): Boolean = this.returns == returns && this.parameters == parameters.asList()
 }
 
-internal data class FilterArguments(val callingUid: Int, val target: Int)
+internal data class FilterArguments(val callingUid: Int, val target: Int, val userId: Int)
 
 internal fun locateFilterArguments(signature: HookSignature): FilterArguments? = when {
     signature.matches("boolean", "int", "com.android.server.pm.SettingBase", "com.android.server.pm.PackageSetting", "int") ||
-        signature.matches("boolean", "int", "com.android.server.pm.PackageSetting", "com.android.server.pm.PackageSetting", "int") -> FilterArguments(0, 2)
+        signature.matches("boolean", "int", "com.android.server.pm.PackageSetting", "com.android.server.pm.PackageSetting", "int") -> FilterArguments(0, 2, 3)
 
-    signature.matches("boolean", "com.android.server.pm.snapshot.PackageDataSnapshot", "int", "java.lang.Object", "com.android.server.pm.pkg.PackageStateInternal", "int") -> FilterArguments(1, 3)
+    signature.matches("boolean", "com.android.server.pm.snapshot.PackageDataSnapshot", "int", "java.lang.Object", "com.android.server.pm.pkg.PackageStateInternal", "int") -> FilterArguments(1, 3, 4)
 
     else -> null
 }
