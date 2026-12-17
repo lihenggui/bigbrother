@@ -54,6 +54,10 @@ pub const ENABLE_DISABLE: &str = "enableDisable";
 const SET_EVENT_RATE: &str = "setEventRate";
 /// `destroy()`, sent when the app lets go of the connection.
 const DESTROY: &str = "destroy";
+/// The AIDL MediaDrm plugin HAL interface.
+const DRM_PLUGIN: &str = "android.hardware.drm.IDrmPlugin";
+/// `getPropertyByteArray(propertyName)` on `IDrmPlugin`.
+const GET_PROPERTY_BYTE_ARRAY: &str = "getPropertyByteArray";
 
 /// Put before the sensor's type in a stored call.
 pub const SENSOR_MARK: char = '@';
@@ -107,6 +111,8 @@ enum Rule {
     /// A request to be told of changes in the telephony state, stored only
     /// when it asks for the cell towers around the device.
     CellLocationEvents,
+    /// A MediaDrm property lookup, stored only when it asks for `deviceUniqueId`.
+    DrmDeviceId,
 }
 
 /// A topic, the rule for its methods' arguments, and the methods.
@@ -410,6 +416,12 @@ const WATCHED: &[(&str, &[MethodGroup])] = &[
             ),
         ],
     ),
+    // MediaDrm AIDL HAL (hardware/interfaces/drm/aidl/.../IDrmPlugin.aidl).
+    // Only reads of `deviceUniqueId` are recorded.
+    (
+        DRM_PLUGIN,
+        &[(topic::DRM_ID, Rule::DrmDeviceId, &[GET_PROPERTY_BYTE_ARRAY])],
+    ),
 ];
 
 /// Interfaces written in C++, which the device can't be asked about: their
@@ -428,6 +440,9 @@ const FIXED: &[(&str, &str, u32, Rule)] = &[
     // from Android 11 to 16.
     (CONNECTION, ENABLE_DISABLE, 2, Rule::Sensor),
     (CONNECTION, SET_EVENT_RATE, 3, Rule::Sensor),
+    // Frozen v1 VINTF AIDL transaction code
+    // (hardware/interfaces/drm/aidl/aidl_api/android.hardware.drm/1/.../IDrmPlugin.aidl).
+    (DRM_PLUGIN, GET_PROPERTY_BYTE_ARRAY, 11, Rule::DrmDeviceId),
 ];
 
 /// The one call watched although it carries no interface name: closing a
@@ -726,6 +741,7 @@ impl Catalog {
             Rule::SettingRead => arguments::setting_read(args),
             Rule::Sensor => None,
             Rule::CellLocationEvents => arguments::listens_to_cell_location(args).then(call),
+            Rule::DrmDeviceId => arguments::is_drm_device_id(args).then(call),
         }
     }
 }

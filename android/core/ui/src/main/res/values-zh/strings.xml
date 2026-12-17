@@ -75,6 +75,7 @@
     <string name="topic_enabled_services_title">已启用的输入法与无障碍服务</string>
     <string name="topic_sensors_title">传感器</string>
     <string name="topic_android_id_title">Android ID</string>
+    <string name="topic_drm_id_title">DRM 设备 ID</string>
     <string name="topic_device_name_title">设备名称</string>
     <string name="topic_camera_title">相机</string>
     <string name="topic_microphone_title">麦克风</string>

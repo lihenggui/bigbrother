@@ -74,6 +74,7 @@
     <string name="topic_enabled_services_title">Metode masukan dan layanan aksesibilitas diaktifkan</string>
     <string name="topic_sensors_title">Sensor</string>
     <string name="topic_android_id_title">Android ID</string>
+    <string name="topic_drm_id_title">ID perangkat DRM</string>
     <string name="topic_device_name_title">Nama perangkat</string>
     <string name="topic_camera_title">Kamera</string>
     <string name="topic_microphone_title">Mikrofon</string>

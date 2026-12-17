@@ -95,6 +95,8 @@ pub const ENABLED_SERVICES: &str = "enabled_services";
 pub const SENSORS: &str = "sensors";
 /// The identifier Android gives each app for this device.
 pub const ANDROID_ID: &str = "android_id";
+/// Device unique identifier returned by Android's MediaDrm HAL.
+pub const DRM_ID: &str = "drm_id";
 /// The name the user gave the device.
 pub const DEVICE_NAME: &str = "device_name";
 

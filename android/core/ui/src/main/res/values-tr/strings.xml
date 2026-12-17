@@ -74,6 +74,7 @@
     <string name="topic_enabled_services_title">Etkin giriş yöntemleri ve erişilebilirlik hizmetleri</string>
     <string name="topic_sensors_title">Sensörler</string>
     <string name="topic_android_id_title">Android ID</string>
+    <string name="topic_drm_id_title">DRM cihaz kimliği</string>
     <string name="topic_device_name_title">Cihaz adı</string>
     <string name="topic_camera_title">Kamera</string>
     <string name="topic_microphone_title">Mikrofon</string>

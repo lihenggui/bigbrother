@@ -74,6 +74,7 @@
     <string name="topic_enabled_services_title">활성화된 입력 방식 및 접근성 서비스</string>
     <string name="topic_sensors_title">센서</string>
     <string name="topic_android_id_title">Android ID</string>
+    <string name="topic_drm_id_title">DRM 기기 ID</string>
     <string name="topic_device_name_title">기기 이름</string>
     <string name="topic_camera_title">카메라</string>
     <string name="topic_microphone_title">마이크</string>

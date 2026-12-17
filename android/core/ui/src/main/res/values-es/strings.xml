@@ -74,6 +74,7 @@
     <string name="topic_enabled_services_title">Métodos de entrada habilitados y servicios de accesibilidad</string>
     <string name="topic_sensors_title">Sensores</string>
     <string name="topic_android_id_title">Android ID</string>
+    <string name="topic_drm_id_title">ID de dispositivo DRM</string>
     <string name="topic_device_name_title">Nombre del dispositivo</string>
     <string name="topic_camera_title">Cámara</string>
     <string name="topic_microphone_title">Micrófono</string>

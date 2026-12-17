@@ -74,6 +74,7 @@
     <string name="topic_enabled_services_title">Aktivierte Eingabemethoden und Barrierefreiheitsdienste</string>
     <string name="topic_sensors_title">Sensoren</string>
     <string name="topic_android_id_title">Android ID</string>
+    <string name="topic_drm_id_title">DRM-Geräte-ID</string>
     <string name="topic_device_name_title">Gerätename</string>
     <string name="topic_camera_title">Kamera</string>
     <string name="topic_microphone_title">Mikrofon</string>

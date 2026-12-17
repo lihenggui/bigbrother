@@ -114,6 +114,7 @@ private val TOPICS: Map<String, TopicInfo> = mapOf(
     "enabled_services" to TopicInfo(R.string.topic_enabled_services_title, DataCategory.APP_ACTIVITY, Icons.Outlined.Accessibility, Tier.TRACKING),
     "sensors" to TopicInfo(R.string.topic_sensors_title, DataCategory.SENSORS, Icons.Outlined.Sensors, Tier.DEVICE),
     "android_id" to TopicInfo(R.string.topic_android_id_title, DataCategory.DEVICE_IDS, Icons.Outlined.Fingerprint, Tier.TRACKING),
+    "drm_id" to TopicInfo(R.string.topic_drm_id_title, DataCategory.DEVICE_IDS, Icons.Outlined.Fingerprint, Tier.TRACKING),
     "device_name" to TopicInfo(R.string.topic_device_name_title, DataCategory.PERSONAL_INFO, Icons.Outlined.Smartphone, Tier.TRACKING),
     "screen_capture" to TopicInfo(R.string.topic_screen_capture_title, DataCategory.SCREEN, Icons.Outlined.Screenshot, Tier.PERSONAL),
     "screen_reading" to TopicInfo(R.string.topic_screen_reading_title, DataCategory.SCREEN, Icons.Outlined.ScreenSearchDesktop, Tier.PERSONAL),

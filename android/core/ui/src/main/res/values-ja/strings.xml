@@ -74,6 +74,7 @@
     <string name="topic_enabled_services_title">有効な入力方法とユーザー補助サービス</string>
     <string name="topic_sensors_title">センサー</string>
     <string name="topic_android_id_title">Android ID</string>
+    <string name="topic_drm_id_title">DRM デバイス ID</string>
     <string name="topic_device_name_title">デバイス名</string>
     <string name="topic_camera_title">カメラ</string>
     <string name="topic_microphone_title">マイク</string>

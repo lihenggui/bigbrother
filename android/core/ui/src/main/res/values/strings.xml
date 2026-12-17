@@ -88,6 +88,7 @@
     <string name="topic_enabled_services_title">Enabled input methods and accessibility services</string>
     <string name="topic_sensors_title">Sensors</string>
     <string name="topic_android_id_title">Android ID</string>
+    <string name="topic_drm_id_title">DRM device ID</string>
     <string name="topic_device_name_title">Device name</string>
     <string name="topic_camera_title">Camera</string>
     <string name="topic_microphone_title">Microphone</string>

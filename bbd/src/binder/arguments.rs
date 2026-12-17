@@ -43,6 +43,8 @@ const BINDER_OBJECT_REST: usize = 4 + 8 + 8 + 4;
 /// around the device: `EVENT_CELL_LOCATION_CHANGED` and
 /// `EVENT_CELL_INFO_CHANGED`, the same since Android 12.
 const CELL_LOCATION_EVENTS: [i32; 2] = [5, 11];
+/// Property name of `MediaDrm.PROPERTY_DEVICE_UNIQUE_ID`.
+const DRM_DEVICE_UNIQUE_ID: &str = "deviceUniqueId";
 
 /// Values a caller wrote to a parcel, read back in the order it wrote
 /// them. A read past the end of the capture fails.
@@ -229,6 +231,18 @@ pub(super) fn setting_read(args: &[u8]) -> Option<String> {
             contains_string(args, &format!("GET_{table}")) && contains_string(args, name)
         })
         .map(|(table, name, _)| format!("{SETTING_SCHEME}{table}/{name}"))
+}
+
+/// Whether `IDrmPlugin.getPropertyByteArray` asks for `deviceUniqueId`.
+pub(super) fn is_drm_device_id(args: &[u8]) -> bool {
+    let Some(Some(bytes)) = ParcelReader::new(args).string16(CAPTURED_CHARS) else {
+        return false;
+    };
+    bytes.len() == DRM_DEVICE_UNIQUE_ID.len() * 2
+        && bytes
+            .chunks_exact(2)
+            .zip(DRM_DEVICE_UNIQUE_ID.bytes())
+            .all(|(pair, ch)| pair == [ch, 0])
 }
 
 /// Whether `bytes` holds `text` as a whole parcel string: its length in

@@ -74,6 +74,7 @@
     <string name="topic_enabled_services_title">Méthodes de saisie et services d\'accessibilité activés</string>
     <string name="topic_sensors_title">Capteurs</string>
     <string name="topic_android_id_title">Android ID</string>
+    <string name="topic_drm_id_title">Identifiant d’appareil DRM</string>
     <string name="topic_device_name_title">Nom de l\'appareil</string>
     <string name="topic_camera_title">Appareil photo</string>
     <string name="topic_microphone_title">Micro</string>

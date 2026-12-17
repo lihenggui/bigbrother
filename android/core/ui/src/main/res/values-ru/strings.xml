@@ -74,6 +74,7 @@
     <string name="topic_enabled_services_title">Включенные методы ввода и службы доступности</string>
     <string name="topic_sensors_title">Датчики</string>
     <string name="topic_android_id_title">Android ID</string>
+    <string name="topic_drm_id_title">Идентификатор устройства DRM</string>
     <string name="topic_device_name_title">Имя устройства</string>
     <string name="topic_camera_title">Камера</string>
     <string name="topic_microphone_title">Микрофон</string>

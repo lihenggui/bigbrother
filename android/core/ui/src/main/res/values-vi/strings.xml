@@ -74,6 +74,7 @@
     <string name="topic_enabled_services_title">Các phương thức nhập liệu và dịch vụ trợ năng đã được kích hoạt</string>
     <string name="topic_sensors_title">Cảm biến</string>
     <string name="topic_android_id_title">Android ID</string>
+    <string name="topic_drm_id_title">ID thiết bị DRM</string>
     <string name="topic_device_name_title">Tên thiết bị</string>
     <string name="topic_camera_title">Camera</string>
     <string name="topic_microphone_title">Micrô</string>

@@ -91,9 +91,9 @@ fn calls_about_the_callers_own_uid_are_skipped() {
 #[test]
 fn the_kernel_map_has_a_bit_per_code() {
     let entries = Catalog::parse(CATALOG).map_entries();
-    // Four interfaces from the catalog, two fixed ones, and the calls
+    // Four interfaces from the catalog, three fixed ones, and the calls
     // without a name.
-    assert_eq!(entries.len(), 6);
+    assert_eq!(entries.len(), 7);
     let unnamed: Vec<_> = entries
         .iter()
         .filter(|(key, _)| *key == BINDER_UNNAMED_KEY)
@@ -119,6 +119,12 @@ fn the_kernel_map_has_a_bit_per_code() {
             .count(),
         1
     );
+    let drm = WATCHED
+        .iter()
+        .position(|(name, _)| *name == DRM_PLUGIN)
+        .unwrap() as u64;
+    let drm_entry = entries.iter().find(|(_, value)| value[0] == drm).unwrap();
+    assert_eq!(drm_entry.1[1], 1 << 11);
     let packages = entries.iter().find(|(_, value)| value[0] == 0).unwrap();
     assert_eq!(
         packages.0,
@@ -127,6 +133,26 @@ fn the_kernel_map_has_a_bit_per_code() {
     assert_eq!(packages.1[1], 1 << 3);
     assert_eq!(packages.1[2], 1 << (70 - 64));
     assert!(packages.1[3..].iter().all(|word| *word == 0));
+}
+
+#[test]
+fn drm_property_reads_record_only_device_unique_id() {
+    let catalog = Catalog::parse(CATALOG);
+    let drm = WATCHED
+        .iter()
+        .position(|(name, _)| *name == DRM_PLUGIN)
+        .unwrap() as u32;
+    let recorded = catalog.subject(drm, 11, &string16("deviceUniqueId"), &[10100], &[]);
+    assert_eq!(
+        recorded.as_deref(),
+        Some("binder:android.hardware.drm.IDrmPlugin/getPropertyByteArray")
+    );
+    assert_eq!(topic_of(recorded.as_deref().unwrap()), Some(topic::DRM_ID));
+    assert_eq!(
+        catalog.subject(drm, 11, &string16("metrics"), &[10100], &[]),
+        None
+    );
+    assert_eq!(catalog.subject(drm, 11, &[], &[10100], &[]), None);
 }
 
 #[test]
