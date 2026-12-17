@@ -35,6 +35,7 @@ class HookSafetyDetectorTest {
 import android.os.HandlerThread
 import java.util.concurrent.Executors
 import kotlin.concurrent.thread
+import kotlin.concurrent.thread as bgThread
 
 class Builder {
     fun setExceptionMode(mode: Int): Builder = this
@@ -50,6 +51,7 @@ class Module {
         HandlerThread("bad").start()
         android.os.HandlerThread("qualified").start()
         thread { println(required) }
+        bgThread { println(required) }
         kotlin.concurrent.thread { println(required) }
         Executors.newSingleThreadExecutor()
         hook("target").intercept { }
@@ -61,7 +63,7 @@ class Module {
             .allowMissingSdk()
             .testModes(TestMode.DEFAULT)
             .run()
-            .expectErrorCount(9)
+            .expectErrorCount(10)
             .expectContains("Avoid non-null assertion (!!) in hook code")
             .expectContains("Use HookThreads to create background threads in hook code")
             .expectContains("Explicitly call setExceptionMode(...) before intercept(...) in hook code")
@@ -93,6 +95,8 @@ object HookThreads {
                     "src/li/mercury/bigbrother/hook/SafeHook.kt",
                     """package li.mercury.bigbrother.hook
 
+import li.mercury.bigbrother.hook.HookThreads.thread
+
 class Builder {
     fun setExceptionMode(mode: Int): Builder = this
     fun intercept(block: () -> Unit) = Unit
@@ -103,6 +107,7 @@ class Module {
     fun install(value: String?) {
         val safe = value ?: return
         HookThreads.thread("safe") { }.start()
+        thread("imported-safe") { }.start()
         hook(safe).setExceptionMode(1).intercept { }
     }
 }

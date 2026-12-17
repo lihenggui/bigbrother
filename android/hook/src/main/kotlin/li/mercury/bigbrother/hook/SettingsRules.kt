@@ -98,7 +98,11 @@ internal fun settingsKeyAction(
 ): SettingsAction {
     if (key.isNullOrEmpty()) return SettingsAction.Pass
     if (androidId != null) {
-        if (table == SettingsTable.SECURE && key == "android_id") return SettingsAction.Replace(androidId)
+        // Android's SettingsProvider redirects `android_id` from System to Secure
+        // (Settings.System.MOVED_TO_SECURE), so both tables return the real ID.
+        if ((table == SettingsTable.SECURE || table == SettingsTable.SYSTEM) && key == "android_id") {
+            return SettingsAction.Replace(androidId)
+        }
         if (key in DEVICE_NAME_KEYS) return SettingsAction.MaskIfPresent(neutralName)
         if (isHiddenIdentifierSetting(key)) return SettingsAction.Hide
     }

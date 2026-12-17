@@ -18,6 +18,7 @@ package li.mercury.bigbrother.hook
 
 import android.os.SystemClock
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Short-lived, bounded `(userId, packageName) -> uid` cache for
@@ -36,7 +37,10 @@ internal class PackageUidCache(
 ) {
     private data class Key(val userId: Int, val packageName: String)
     private data class Entry(val uid: Int, val expiresAt: Long)
-    private class Bucket(val revision: String, val entries: ConcurrentHashMap<Key, Entry> = ConcurrentHashMap())
+    private class Bucket(val revision: String) {
+        val entries = ConcurrentHashMap<Key, Entry>()
+        val nextSweepAt = AtomicLong(0L)
+    }
 
     @Volatile
     private var bucket = Bucket("none")
@@ -56,13 +60,33 @@ internal class PackageUidCache(
         val uid = resolveUid(packageName, userId)
         if (uid >= 0) {
             if (current.entries.size >= maxEntries && !current.entries.containsKey(key)) {
-                current.entries.entries.removeIf { (_, entry) -> now >= entry.expiresAt }
+                sweepExpired(current, now)
             }
             if (current.entries.containsKey(key) || current.entries.size < maxEntries) {
-                current.entries[key] = Entry(uid, now + ttlMs)
+                val expiresAt = now + ttlMs
+                current.entries[key] = Entry(uid, expiresAt)
+                current.nextSweepAt.accumulateAndGet(expiresAt) { prev, next ->
+                    if (prev == 0L || next < prev) next else prev
+                }
             }
         }
         return uid
+    }
+
+    private fun sweepExpired(current: Bucket, now: Long) {
+        val scheduled = current.nextSweepAt.get()
+        if (scheduled != 0L && now < scheduled) return
+        var earliest = Long.MAX_VALUE
+        val iterator = current.entries.entries.iterator()
+        while (iterator.hasNext()) {
+            val entry = iterator.next().value
+            if (now >= entry.expiresAt) {
+                iterator.remove()
+            } else if (entry.expiresAt < earliest) {
+                earliest = entry.expiresAt
+            }
+        }
+        current.nextSweepAt.set(if (earliest == Long.MAX_VALUE) 0L else earliest)
     }
 
     private companion object {

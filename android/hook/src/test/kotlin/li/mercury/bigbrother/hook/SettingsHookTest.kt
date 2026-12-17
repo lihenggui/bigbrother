@@ -228,4 +228,53 @@ class SettingsHookTest {
         }
         assertTrue(original.isClosed)
     }
+
+    @Test
+    fun givenRedirectedSystemAndroidIdQuery_whenIntercepted_thenReplacesWithVirtualAndroidId() {
+        ShadowBinder.setCallingUid(10_205)
+        val list = sandboxList("10205 00000000000000aa\nitems 10205 device_ids\n")
+        val hooker = SettingsQueryHooker(SandboxHook.Health {}, list, neutralName = "Pixel 9")
+        val uri = Uri.parse("content://settings/system")
+        val chain = TestHookChain(listOf(null, uri, arrayOf("value"), null, null)) { error("expected augmented proceed") }
+        chain.substituted = { args ->
+            @Suppress("UNCHECKED_CAST")
+            val projection = args[2] as Array<String>
+            MatrixCursor(projection).apply {
+                addRow(arrayOf("real_android_id", "android_id"))
+            }
+        }
+
+        val cursor = hooker.intercept(chain) as android.database.Cursor
+        cursor.use { copy ->
+            assertEquals(listOf("value"), copy.columnNames.toList())
+            assertTrue(copy.moveToFirst())
+            assertEquals("00000000000000aa", copy.getString(0))
+        }
+    }
+
+    @Test
+    fun givenFailingRewriteOfAugmentedQuery_whenIntercepted_thenClosesAugmentedCursorAndReturnsOriginalProjection() {
+        ShadowBinder.setCallingUid(10_205)
+        val list = sandboxList("10205 00000000000000aa\nitems 10205 device_ids\n")
+        val health = SandboxHook.Health {}
+        val hooker = SettingsQueryHooker(health, list, neutralName = "Pixel 9")
+        val uri = Uri.parse("content://settings/global")
+        val fallback = MatrixCursor(arrayOf("value")).apply { addRow(arrayOf("128")) }
+        val augmented = object : MatrixCursor(arrayOf("value", "name")) {
+            init {
+                addRow(arrayOf("128", "screen_brightness"))
+            }
+
+            override fun getType(column: Int): Int = if (column == 1) error("corrupt column") else super.getType(column)
+        }
+        val chain = TestHookChain(listOf(null, uri, arrayOf("value"), null, null)) { fallback }
+        chain.substituted = { augmented }
+
+        val result = hooker.intercept(chain) as android.database.Cursor
+        assertSame(fallback, result)
+        assertEquals(listOf("value"), result.columnNames.toList())
+        assertTrue(augmented.isClosed)
+        assertEquals(1, chain.originalCalls)
+        assertEquals(HookState.DEGRADED, health.state)
+    }
 }

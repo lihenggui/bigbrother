@@ -141,7 +141,7 @@ internal class SettingsQueryHooker(
         val pending = guarded { resolve(chain) }
         val result = if (pending?.augmentedArgs != null) chain.proceed(pending.augmentedArgs) else chain.proceed()
         if (pending == null || result !is Cursor) return result
-        return guarded {
+        val rewritten = guarded {
             val position = result.position
             try {
                 rewriteCursor(result, pending.query, pending.androidId, pending.hidesApps, pending.originalProjectionSize)
@@ -149,7 +149,17 @@ internal class SettingsQueryHooker(
                 result.moveToPosition(position)
                 throw e
             }
-        } ?: result
+        }
+        if (rewritten != null) return rewritten
+        if (pending.augmentedArgs != null) {
+            try {
+                result.close()
+            } catch (_: Throwable) {
+                // Best-effort cleanup before retrying with the caller's original projection.
+            }
+            return chain.proceed()
+        }
+        return result
     }
 
     private fun resolve(chain: XposedInterface.Chain): Pending? {

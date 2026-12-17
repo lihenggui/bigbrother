@@ -78,9 +78,10 @@ class HookSafetyDetector :
 
     private fun checkCalls(context: JavaContext, file: KtFile) {
         val allowRawThreads = file.name == HOOK_THREADS_FILE
+        val threadImports = importedKotlinThreadNames(file)
         for (call in PsiTreeUtil.findChildrenOfType(file, KtCallExpression::class.java)) {
             val callee = call.calleeExpression?.text ?: continue
-            if (!allowRawThreads && isRawThreadCreation(call, callee)) {
+            if (!allowRawThreads && isRawThreadCreation(call, callee, threadImports)) {
                 context.report(
                     ISSUE,
                     call,
@@ -99,13 +100,35 @@ class HookSafetyDetector :
         }
     }
 
-    private fun isRawThreadCreation(call: KtCallExpression, callee: String): Boolean {
+    private fun importedKotlinThreadNames(file: KtFile): Set<String> {
+        val names = HashSet<String>()
+        var hasWildcard = false
+        var hasOtherThreadImport = false
+        for (directive in file.importDirectives) {
+            val fqName = directive.importedFqName?.asString() ?: continue
+            if (directive.isAllUnder) {
+                if (fqName == "kotlin.concurrent") hasWildcard = true
+                continue
+            }
+            val localName = directive.aliasName ?: fqName.substringAfterLast('.')
+            if (fqName == "kotlin.concurrent.thread") {
+                names += localName
+            } else if (localName == "thread") {
+                hasOtherThreadImport = true
+            }
+        }
+        if (hasWildcard && !hasOtherThreadImport) names += "thread"
+        return names
+    }
+
+    private fun isRawThreadCreation(call: KtCallExpression, callee: String, threadImports: Set<String>): Boolean {
         val dot = call.parent as? KtDotQualifiedExpression
         val receiver = if (dot != null && dot.selectorExpression === call) dot.receiverExpression.text else null
         return when {
             callee == "Thread" -> receiver == null || receiver == "java.lang"
             callee == "HandlerThread" -> receiver == null || receiver == "android.os"
-            callee == "thread" -> receiver == null || receiver == "kotlin.concurrent"
+            callee == "thread" -> receiver == "kotlin.concurrent" || (receiver == null && callee in threadImports)
+            callee in threadImports -> receiver == null
             callee in RAW_EXECUTORS -> receiver != null && receiver.endsWith("Executors")
             else -> false
         }
