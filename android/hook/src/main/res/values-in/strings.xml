@@ -14,7 +14,7 @@
      along with this program. If not, see <https://www.gnu.org/licenses/>.
 -->
 <resources>
-    <string name="clipboard_request">Bagikan papan klip dengan %1$s?</string>
+    <string name="clipboard_request">%1$s ingin membaca papan klip</string>
     <string name="clipboard_deny">Tolak</string>
     <string name="clipboard_allow">Izinkan</string>
     <string name="clipboard_once">Sekali</string>
@@ -22,8 +22,8 @@
     <string name="clipboard_hour">1 jam</string>
     <string name="clipboard_always">Selalu</string>
     <string name="clipboard_countdown">Tolak (%1$d dtk)</string>
-    <string name="clipboard_write_request">Izinkan %1$s menulis ke papan klip?</string>
-    <string name="clipboard_clear_request">Izinkan %1$s menghapus papan klip?</string>
+    <string name="clipboard_write_request">%1$s ingin menulis ke papan klip</string>
+    <string name="clipboard_clear_request">%1$s ingin menghapus papan klip</string>
     <string name="clipboard_write_sensitive">Konten sensitif</string>
     <string name="clipboard_write_non_text">Konten non-teks</string>
 </resources>

@@ -14,7 +14,7 @@
      along with this program. If not, see <https://www.gnu.org/licenses/>.
 -->
 <resources>
-    <string name="clipboard_request">¿Compartir el portapapeles con %1$s?</string>
+    <string name="clipboard_request">%1$s quiere leer el portapapeles</string>
     <string name="clipboard_deny">Denegar</string>
     <string name="clipboard_allow">Permitir</string>
     <string name="clipboard_once">1 vez</string>
@@ -22,8 +22,8 @@
     <string name="clipboard_hour">1 h</string>
     <string name="clipboard_always">Siempre</string>
     <string name="clipboard_countdown">Denegar (%1$ds)</string>
-    <string name="clipboard_write_request">¿Permitir que %1$s escriba en el portapapeles?</string>
-    <string name="clipboard_clear_request">¿Permitir que %1$s borre el portapapeles?</string>
+    <string name="clipboard_write_request">%1$s quiere escribir en el portapapeles</string>
+    <string name="clipboard_clear_request">%1$s quiere borrar el portapapeles</string>
     <string name="clipboard_write_sensitive">Contenido sensible</string>
     <string name="clipboard_write_non_text">Contenido que no es texto</string>
 </resources>

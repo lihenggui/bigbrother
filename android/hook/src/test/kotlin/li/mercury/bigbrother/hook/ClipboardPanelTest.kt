@@ -39,7 +39,7 @@ import kotlin.test.assertTrue
 class ClipboardPanelTest {
     private val copy = ClipboardLabels(
         appName = "Reader",
-        title = "Share clipboard with Reader?",
+        title = "Reader wants to read the clipboard",
         allow = "Allow",
         deny = "Deny",
         duration = { it.name },

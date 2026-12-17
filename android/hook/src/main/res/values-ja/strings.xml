@@ -14,7 +14,7 @@
      along with this program. If not, see <https://www.gnu.org/licenses/>.
 -->
 <resources>
-    <string name="clipboard_request">%1$s にクリップボードの読み取りを許可しますか？</string>
+    <string name="clipboard_request">%1$s がクリップボードを読み取ろうとしています</string>
     <string name="clipboard_deny">拒否</string>
     <string name="clipboard_allow">許可</string>
     <string name="clipboard_once">今回のみ</string>
@@ -22,8 +22,8 @@
     <string name="clipboard_hour">1 時間</string>
     <string name="clipboard_always">常時</string>
     <string name="clipboard_countdown">拒否 (%1$d秒)</string>
-    <string name="clipboard_write_request">%1$s にクリップボードへの書き込みを許可しますか？</string>
-    <string name="clipboard_clear_request">%1$s にクリップボードの消去を許可しますか？</string>
+    <string name="clipboard_write_request">%1$s がクリップボードに書き込もうとしています</string>
+    <string name="clipboard_clear_request">%1$s がクリップボードを消去しようとしています</string>
     <string name="clipboard_write_sensitive">機密コンテンツ</string>
     <string name="clipboard_write_non_text">テキスト以外のコンテンツ</string>
 </resources>

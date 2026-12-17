@@ -14,7 +14,7 @@
      along with this program. If not, see <https://www.gnu.org/licenses/>.
 -->
 <resources>
-    <string name="clipboard_request">Partager le presse-papiers avec %1$s ?</string>
+    <string name="clipboard_request">%1$s veut lire le presse-papiers</string>
     <string name="clipboard_deny">Refuser</string>
     <string name="clipboard_allow">Autoriser</string>
     <string name="clipboard_once">1 fois</string>
@@ -22,8 +22,8 @@
     <string name="clipboard_hour">1 h</string>
     <string name="clipboard_always">Toujours</string>
     <string name="clipboard_countdown">Refuser (%1$ds)</string>
-    <string name="clipboard_write_request">Autoriser %1$s à écrire dans le presse-papiers ?</string>
-    <string name="clipboard_clear_request">Autoriser %1$s à effacer le presse-papiers ?</string>
+    <string name="clipboard_write_request">%1$s veut écrire dans le presse-papiers</string>
+    <string name="clipboard_clear_request">%1$s veut effacer le presse-papiers</string>
     <string name="clipboard_write_sensitive">Contenu sensible</string>
     <string name="clipboard_write_non_text">Contenu non textuel</string>
 </resources>

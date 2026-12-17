@@ -14,7 +14,7 @@
      along with this program. If not, see <https://www.gnu.org/licenses/>.
 -->
 <resources>
-    <string name="clipboard_request">Share clipboard with %1$s?</string>
+    <string name="clipboard_request">%1$s wants to read the clipboard</string>
     <string name="clipboard_deny">Deny</string>
     <string name="clipboard_allow">Allow</string>
     <string name="clipboard_once">Once</string>
@@ -22,8 +22,8 @@
     <string name="clipboard_hour">1 hr</string>
     <string name="clipboard_always">Always</string>
     <string name="clipboard_countdown">Deny (%1$ds)</string>
-    <string name="clipboard_write_request">Allow %1$s to write to clipboard?</string>
-    <string name="clipboard_clear_request">Allow %1$s to clear clipboard?</string>
+    <string name="clipboard_write_request">%1$s wants to write to the clipboard</string>
+    <string name="clipboard_clear_request">%1$s wants to clear the clipboard</string>
     <string name="clipboard_write_sensitive">Sensitive content</string>
     <string name="clipboard_write_non_text">Non-text content</string>
 </resources>

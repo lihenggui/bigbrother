@@ -14,7 +14,7 @@
      along with this program. If not, see <https://www.gnu.org/licenses/>.
 -->
 <resources>
-    <string name="clipboard_request">Compartilhar a área de transferência com %1$s?</string>
+    <string name="clipboard_request">%1$s quer ler a área de transferência</string>
     <string name="clipboard_deny">Negar</string>
     <string name="clipboard_allow">Permitir</string>
     <string name="clipboard_once">1 vez</string>
@@ -22,8 +22,8 @@
     <string name="clipboard_hour">1 h</string>
     <string name="clipboard_always">Sempre</string>
     <string name="clipboard_countdown">Negar (%1$ds)</string>
-    <string name="clipboard_write_request">Permitir que %1$s escreva na área de transferência?</string>
-    <string name="clipboard_clear_request">Permitir que %1$s limpe a área de transferência?</string>
+    <string name="clipboard_write_request">%1$s quer gravar na área de transferência</string>
+    <string name="clipboard_clear_request">%1$s quer limpar a área de transferência</string>
     <string name="clipboard_write_sensitive">Conteúdo sensível</string>
     <string name="clipboard_write_non_text">Conteúdo não textual</string>
 </resources>

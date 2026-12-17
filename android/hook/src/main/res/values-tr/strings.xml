@@ -14,7 +14,7 @@
      along with this program. If not, see <https://www.gnu.org/licenses/>.
 -->
 <resources>
-    <string name="clipboard_request">Pano %1$s ile paylaşılsın mı?</string>
+    <string name="clipboard_request">%1$s panoyu okumak istiyor</string>
     <string name="clipboard_deny">Reddet</string>
     <string name="clipboard_allow">İzin ver</string>
     <string name="clipboard_once">1 kez</string>
@@ -22,8 +22,8 @@
     <string name="clipboard_hour">1 sa</string>
     <string name="clipboard_always">Her zaman</string>
     <string name="clipboard_countdown">Reddet (%1$d sn)</string>
-    <string name="clipboard_write_request">%1$s uygulamasının panoya yazmasına izin verilsin mi?</string>
-    <string name="clipboard_clear_request">%1$s uygulamasının panoyu temizlemesine izin verilsin mi?</string>
+    <string name="clipboard_write_request">%1$s panoya yazmak istiyor</string>
+    <string name="clipboard_clear_request">%1$s panoyu temizlemek istiyor</string>
     <string name="clipboard_write_sensitive">Hassas içerik</string>
     <string name="clipboard_write_non_text">Metin dışı içerik</string>
 </resources>

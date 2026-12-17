@@ -14,7 +14,7 @@
      along with this program. If not, see <https://www.gnu.org/licenses/>.
 -->
 <resources>
-    <string name="clipboard_request">Zwischenablage mit %1$s teilen?</string>
+    <string name="clipboard_request">%1$s möchte die Zwischenablage lesen</string>
     <string name="clipboard_deny">Ablehnen</string>
     <string name="clipboard_allow">Zulassen</string>
     <string name="clipboard_once">Einmal</string>
@@ -22,8 +22,8 @@
     <string name="clipboard_hour">1 Std.</string>
     <string name="clipboard_always">Immer</string>
     <string name="clipboard_countdown">Ablehnen (%1$ds)</string>
-    <string name="clipboard_write_request">%1$s das Schreiben in die Zwischenablage erlauben?</string>
-    <string name="clipboard_clear_request">%1$s das Leeren der Zwischenablage erlauben?</string>
+    <string name="clipboard_write_request">%1$s möchte in die Zwischenablage schreiben</string>
+    <string name="clipboard_clear_request">%1$s möchte die Zwischenablage leeren</string>
     <string name="clipboard_write_sensitive">Sensibler Inhalt</string>
     <string name="clipboard_write_non_text">Nicht-Text-Inhalt</string>
 </resources>

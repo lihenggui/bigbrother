@@ -14,7 +14,7 @@
      along with this program. If not, see <https://www.gnu.org/licenses/>.
 -->
 <resources>
-    <string name="clipboard_request">Открыть %1$s доступ к буферу обмена?</string>
+    <string name="clipboard_request">%1$s хочет прочитать буфер обмена</string>
     <string name="clipboard_deny">Запретить</string>
     <string name="clipboard_allow">Разрешить</string>
     <string name="clipboard_once">1 раз</string>
@@ -22,8 +22,8 @@
     <string name="clipboard_hour">1 ч</string>
     <string name="clipboard_always">Всегда</string>
     <string name="clipboard_countdown">Запретить (%1$dс)</string>
-    <string name="clipboard_write_request">Разрешить %1$s запись в буфер обмена?</string>
-    <string name="clipboard_clear_request">Разрешить %1$s очистку буфера обмена?</string>
+    <string name="clipboard_write_request">%1$s хочет записать в буфер обмена</string>
+    <string name="clipboard_clear_request">%1$s хочет очистить буфер обмена</string>
     <string name="clipboard_write_sensitive">Конфиденциальное содержимое</string>
     <string name="clipboard_write_non_text">Нетекстовое содержимое</string>
 </resources>
