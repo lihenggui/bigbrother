@@ -20,12 +20,8 @@ import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
-import android.database.Cursor
-import android.database.MatrixCursor
-import android.net.Uri
 import android.os.Binder
 import android.os.Build
-import android.os.Bundle
 import android.util.Log
 import io.github.libxposed.api.XposedInterface
 import org.lsposed.hiddenapibypass.HiddenApiBypass
@@ -200,8 +196,8 @@ internal class SandboxHook(private val module: XposedInterface) {
         val methods = HiddenApiBypass.getDeclaredMethods(transport).filterIsInstance<Method>()
         val calls = methods.targets("call", ::isSettingsCall) ?: return false
         val queries = methods.targets("query", ::isSettingsQuery) ?: return false
-        for (method in calls) hookProtective(method, AndroidIdHooker(androidId, list))
-        for (method in queries) hookProtective(method, AndroidIdQueryHooker(androidId, list))
+        for (method in calls) hookProtective(method, SettingsCallHooker(androidId, list))
+        for (method in queries) hookProtective(method, SettingsQueryHooker(androidId, list))
         return true
     }
 
@@ -440,109 +436,6 @@ internal class SandboxHook(private val module: XposedInterface) {
                 // A failed diagnostic must never keep a hook from calling the original method.
                 runCatching { onDegraded(message) }
             }
-        }
-    }
-
-    /**
-     * Answers a sandboxed app's read of ANDROID_ID with its own id. Named
-     * class, not a lambda: see `ProviderHook.RecordingHooker`.
-     */
-    private class AndroidIdHooker(
-        health: Health,
-        private val list: SandboxList,
-    ) : FailSafeHooker(health, "ANDROID_ID") {
-        override fun replacement(chain: XposedInterface.Chain): Any? {
-            if (!isAndroidIdRequest(chain.getArg(1) as String?, chain.getArg(2) as String?, chain.getArg(3) as String?)) return null
-            val androidId = list.androidIdOf(Binder.getCallingUid()) ?: return null
-            return Bundle().apply { putString("value", androidId) }
-        }
-    }
-
-    /**
-     * Puts a sandboxed app's own id in what a query of the secure settings
-     * returns to it. Unlike the others this works on the result, so it does
-     * not go through [FailSafeHooker]: the query always runs, and its cursor
-     * is returned as it is whenever anything here fails. Named class, not a
-     * lambda: see `ProviderHook.RecordingHooker`.
-     */
-    internal class AndroidIdQueryHooker(
-        private val health: Health,
-        private val list: SandboxList,
-    ) : XposedInterface.Hooker {
-        override fun intercept(chain: XposedInterface.Chain): Any? {
-            if (!health.active) return chain.proceed()
-            // Every provider in system_server comes through here: the
-            // authority is looked at first, and little else for the others.
-            val replacement = guarded {
-                val uri = chain.getArg(1) as Uri?
-                if (uri == null || !isSettingsAuthority(uri.authority)) return@guarded null
-                val query = androidIdQuery(uri.pathSegments) ?: return@guarded null
-                list.androidIdOf(Binder.getCallingUid())?.let { query to it }
-            }
-            val result = chain.proceed()
-            if (replacement == null || result !is Cursor) return result
-            val (query, androidId) = replacement
-            return guarded {
-                val position = result.position
-                try {
-                    withAndroidId(result, query, androidId)
-                } catch (e: Throwable) {
-                    result.moveToPosition(position)
-                    throw e
-                }
-            } ?: result
-        }
-
-        /** A copy of [cursor] in which the ANDROID_ID row has [androidId] as its value. */
-        internal fun withAndroidId(cursor: Cursor, query: AndroidIdQuery, androidId: String): Cursor {
-            val columns = cursor.columnNames
-            val name = columns.indexOf("name")
-            val value = columns.indexOf("value")
-            // The caller did not ask for the values: there is none to replace.
-            if (value < 0) return cursor
-            val copy = object : MatrixCursor(columns, cursor.count) {
-                override fun close() {
-                    try {
-                        cursor.close()
-                    } finally {
-                        super.close()
-                    }
-                }
-            }
-            cursor.moveToPosition(-1)
-            // Values of the whole table without their names: which of them
-            // is the id cannot be told, so none is returned.
-            while (!(query == AndroidIdQuery.TABLE && name < 0) && cursor.moveToNext()) {
-                val rowName = if (query == AndroidIdQuery.TABLE) cursor.readValue(name) else null
-                val replaceValue = query == AndroidIdQuery.ROW || rowName == "android_id"
-                copy.addRow(
-                    Array(columns.size) { column ->
-                        when {
-                            column == value && replaceValue -> androidId
-                            column == name && query == AndroidIdQuery.TABLE -> rowName
-                            else -> cursor.readValue(column)
-                        }
-                    },
-                )
-            }
-            copy.extras = cursor.extras
-            return copy
-        }
-
-        private fun Cursor.readValue(column: Int): Any? = when (getType(column)) {
-            Cursor.FIELD_TYPE_NULL -> null
-            Cursor.FIELD_TYPE_INTEGER -> getLong(column)
-            Cursor.FIELD_TYPE_FLOAT -> getDouble(column)
-            Cursor.FIELD_TYPE_STRING -> getString(column)
-            Cursor.FIELD_TYPE_BLOB -> getBlob(column)
-            else -> error("unknown cursor field type")
-        }
-
-        private inline fun <T> guarded(block: () -> T): T? = try {
-            block()
-        } catch (_: Throwable) {
-            health.degrade("sandbox ANDROID_ID query hook failed; passing results through")
-            null
         }
     }
 

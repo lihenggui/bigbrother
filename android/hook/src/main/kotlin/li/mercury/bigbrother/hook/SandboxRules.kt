@@ -194,40 +194,6 @@ internal fun strengthOfTheMoment(modeFlags: Int, ownedModeFlags: Int, globalMode
 }
 
 /**
- * Whether the arguments of a `ContentProvider.Transport.call` are a read of
- * `Settings.Secure.ANDROID_ID`. The settings client asks for it with the
- * method `GET_secure` and the setting name as the argument.
- */
-internal fun isAndroidIdRequest(authority: String?, method: String?, arg: String?): Boolean = isSettingsAuthority(authority) && method == "GET_secure" && arg == "android_id"
-
-/**
- * Whether a content URI's authority is the settings provider's. A caller may
- * name the user in it (`0@settings`).
- */
-internal fun isSettingsAuthority(authority: String?): Boolean = authority?.substringAfterLast('@') == "settings"
-
-/** What a query of the settings provider that returns ANDROID_ID asks for. */
-internal enum class AndroidIdQuery {
-    /** That one setting: `content://settings/secure/android_id`. */
-    ROW,
-
-    /** The secure table as a whole, which has it among its rows. */
-    TABLE,
-}
-
-/**
- * Whether a query of the settings provider with this path returns
- * ANDROID_ID, and how. This is the other way to the value, past
- * `Settings.Secure.getString`.
- */
-internal fun androidIdQuery(pathSegments: List<String>): AndroidIdQuery? = when {
-    pathSegments.firstOrNull() != "secure" -> null
-    pathSegments.size == 1 -> AndroidIdQuery.TABLE
-    pathSegments.size == 2 && pathSegments[1] == "android_id" -> AndroidIdQuery.ROW
-    else -> null
-}
-
-/**
  * Android checks visibility both when listing apps and when accessing a
  * provider or service. Filtering system packages here could break WebView,
  * the media and contacts providers, the file picker or Google Play services.

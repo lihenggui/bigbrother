@@ -49,9 +49,9 @@ class SandboxHookTest {
             addRow(arrayOf("another_setting", "preserved", null, 1L, 2.5, "sample", blob))
         }
         val list = SandboxList(File(temporary.root, "sandbox"), {}, { _, _ -> })
-        val hooker = SandboxHook.AndroidIdQueryHooker(SandboxHook.Health {}, list)
+        val hooker = SettingsQueryHooker(SandboxHook.Health {}, list, neutralName = "Pixel")
 
-        hooker.withAndroidId(original, AndroidIdQuery.TABLE, "replacement").use { copy ->
+        hooker.rewriteCursor(original, SettingsQuery.Table(SettingsTable.SECURE), "replacement", hidesApps = false).use { copy ->
             assertContentEquals(columns, copy.columnNames)
             assertTrue(copy.moveToFirst())
             assertEquals("replacement", copy.getString(1))

@@ -230,7 +230,9 @@ fn classify(cat: Category, path: &str) -> Option<Item> {
         topic::MICROPHONE => Some(Item::Microphone),
         // Motion sensors such as the accelerometer are not governed by body_sensors.
         topic::SENSORS => is_body_sensor(path).then_some(Item::BodySensors),
-        topic::ANDROID_ID | topic::PHONE_IDENTITY | topic::SIM_INFO => Some(Item::DeviceIds),
+        topic::ANDROID_ID | topic::DEVICE_NAME | topic::PHONE_IDENTITY | topic::SIM_INFO => {
+            Some(Item::DeviceIds)
+        }
         topic::INSTALLED_APPS | topic::APP_PROBE | topic::USAGE_STATS => Some(Item::InstalledApps),
         // Binder package lookups targeting root managers are filtered by Installed apps.
         topic::ROOT_CHECK if cat == Category::Service => Some(Item::InstalledApps),
@@ -343,6 +345,18 @@ mod tests {
         fn drop(&mut self) {
             let _ = std::fs::remove_dir_all(&self.dir);
         }
+    }
+
+    #[test]
+    fn device_name_setting_maps_to_device_ids_item() {
+        assert_eq!(
+            classify(Category::Service, "setting:global/device_name"),
+            Some(Item::DeviceIds)
+        );
+        assert_eq!(
+            classify(Category::Service, "setting:secure/bluetooth_name"),
+            Some(Item::DeviceIds)
+        );
     }
 
     #[test]

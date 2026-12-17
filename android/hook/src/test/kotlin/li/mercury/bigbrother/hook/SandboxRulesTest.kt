@@ -120,13 +120,14 @@ class SandboxRulesTest {
     }
 
     @Test
-    fun givenSettingsUri_whenItReturnsAndroidId_thenRecognised() {
-        assertEquals(AndroidIdQuery.TABLE, androidIdQuery(listOf("secure")))
-        assertEquals(AndroidIdQuery.ROW, androidIdQuery(listOf("secure", "android_id")))
-        assertNull(androidIdQuery(listOf("secure", "bluetooth_name")))
-        assertNull(androidIdQuery(listOf("global", "android_id")))
-        assertNull(androidIdQuery(listOf("secure", "android_id", "x")))
-        assertNull(androidIdQuery(emptyList()))
+    fun givenSettingsUri_whenParsed_thenRecognisesTablesAndRows() {
+        assertEquals(SettingsQuery.Table(SettingsTable.SECURE), parseSettingsQuery(listOf("secure")))
+        assertEquals(SettingsQuery.Row(SettingsTable.SECURE, "android_id"), parseSettingsQuery(listOf("secure", "android_id")))
+        assertEquals(SettingsQuery.Row(SettingsTable.GLOBAL, "device_name"), parseSettingsQuery(listOf("global", "device_name")))
+        assertEquals(SettingsQuery.Row(SettingsTable.SYSTEM, "bluetooth_name"), parseSettingsQuery(listOf("system", "bluetooth_name")))
+        assertNull(parseSettingsQuery(listOf("other", "android_id")))
+        assertNull(parseSettingsQuery(listOf("secure", "android_id", "x")))
+        assertNull(parseSettingsQuery(emptyList()))
     }
 
     @Test
@@ -149,11 +150,45 @@ class SandboxRulesTest {
     }
 
     @Test
-    fun givenSettingsCallArguments_whenAndroidIdRead_thenRecognised() {
-        assertTrue(isAndroidIdRequest("settings", "GET_secure", "android_id"))
-        assertFalse(isAndroidIdRequest("settings", "GET_secure", "bluetooth_name"))
-        assertFalse(isAndroidIdRequest("settings", "GET_global", "android_id"))
-        assertFalse(isAndroidIdRequest("other", "GET_secure", "android_id"))
+    fun givenSettingsCallArguments_whenEvaluated_thenAppliesPerItemPolicy() {
+        assertEquals(
+            SettingsAction.Replace("0123456789abcdef"),
+            settingsCallAction("settings", "GET_secure", "android_id", "0123456789abcdef", hidesApps = false, neutralName = "Pixel"),
+        )
+        assertEquals(
+            SettingsAction.Pass,
+            settingsCallAction("settings", "GET_global", "android_id", "0123456789abcdef", hidesApps = false, neutralName = "Pixel"),
+        )
+        assertEquals(
+            SettingsAction.MaskIfPresent("Pixel"),
+            settingsCallAction("0@settings", "GET_global", "device_name", "0123456789abcdef", hidesApps = false, neutralName = "Pixel"),
+        )
+        assertEquals(
+            SettingsAction.MaskIfPresent("Pixel"),
+            settingsCallAction("settings", "GET_secure", "bluetooth_name", "0123456789abcdef", hidesApps = false, neutralName = "Pixel"),
+        )
+        assertEquals(
+            SettingsAction.Hide,
+            settingsCallAction("settings", "GET_secure", "ad_aaid", "0123456789abcdef", hidesApps = false, neutralName = "Pixel"),
+        )
+        assertEquals(
+            SettingsAction.Hide,
+            settingsCallAction("settings", "GET_global", "virtualsim_account_rule_123", "0123456789abcdef", hidesApps = false, neutralName = "Pixel"),
+        )
+        assertEquals(
+            SettingsAction.Hide,
+            settingsCallAction("settings", "GET_secure", "miui_home_hide_app_list", androidId = null, hidesApps = true, neutralName = "Pixel"),
+        )
+        assertEquals(
+            SettingsAction.Pass,
+            settingsCallAction("settings", "GET_secure", "miui_home_hide_app_list", "0123456789abcdef", hidesApps = false, neutralName = "Pixel"),
+        )
+        assertEquals(
+            SettingsAction.Pass,
+            settingsCallAction("other", "GET_secure", "android_id", "0123456789abcdef", hidesApps = true, neutralName = "Pixel"),
+        )
+        assertEquals("Android", neutralDeviceName("  "))
+        assertEquals("Pixel 9", neutralDeviceName(" Pixel 9 "))
     }
 
     @Test
