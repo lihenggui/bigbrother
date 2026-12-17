@@ -19,11 +19,9 @@ updates:
       actions:
         patterns: ["*"]
 
-  # The app. Kotlin, its compiler plugins and KSP move together.
+  # The app and build-logic share android/gradle/libs.versions.toml; Kotlin, its compiler plugins and KSP move together.
   - package-ecosystem: gradle
-    directories:
-      - /android
-      - /android/build-logic
+    directory: /android
     registries:
       - google
       - jitpack
