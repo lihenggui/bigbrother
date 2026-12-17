@@ -33,7 +33,6 @@ import java.io.File
 import java.lang.reflect.Field
 import java.lang.reflect.Method
 import java.lang.reflect.Modifier
-import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
@@ -73,7 +72,7 @@ import java.util.concurrent.atomic.AtomicReference
  */
 internal class SandboxHook(private val module: XposedInterface) {
     private val listErrorLogged = AtomicBoolean(false)
-    private val worker = Executors.newSingleThreadExecutor { task -> Thread(task, "BigBrother sandbox") }
+    private val worker = HookThreads.singleThreadExecutor("BigBrother sandbox")
     private val file = File(LIST_PATH)
     private val list = SandboxList(file, ::onListError, HookInstallations(File(BOOT_ID_PATH))::replace)
     private val watcher = SandboxListWatcher(file.toPath(), list, worker, ::onListReloaded, ::onWatchLost)
@@ -141,7 +140,7 @@ internal class SandboxHook(private val module: XposedInterface) {
         attach("kept answers", keptAnswers) { hookKeptAnswers(classLoader) }
         worker.execute {
             try {
-                Thread({ watcher.watch() }, "BigBrother sandbox events").start()
+                HookThreads.thread("BigBrother sandbox events", onUncaught = { onWatchLost() }) { watcher.watch() }.start()
             } catch (_: Throwable) {
                 onWatchLost()
             }
@@ -201,8 +200,8 @@ internal class SandboxHook(private val module: XposedInterface) {
         val methods = HiddenApiBypass.getDeclaredMethods(transport).filterIsInstance<Method>()
         val calls = methods.targets("call", ::isSettingsCall) ?: return false
         val queries = methods.targets("query", ::isSettingsQuery) ?: return false
-        for (method in calls) module.hook(method).intercept(AndroidIdHooker(androidId, list))
-        for (method in queries) module.hook(method).intercept(AndroidIdQueryHooker(androidId, list))
+        for (method in calls) hookProtective(method, AndroidIdHooker(androidId, list))
+        for (method in queries) hookProtective(method, AndroidIdQueryHooker(androidId, list))
         return true
     }
 
@@ -222,7 +221,7 @@ internal class SandboxHook(private val module: XposedInterface) {
             val access = AppVisibilityTarget.resolve(method.parameterTypes[arguments.target], visibleApps) ?: return false
             method to AppListHooker(appList, list, arguments, access)
         }
-        for ((method, hooker) in hooks) module.hook(method).intercept(hooker)
+        for ((method, hooker) in hooks) hookProtective(method, hooker)
         return true
     }
 
@@ -243,7 +242,7 @@ internal class SandboxHook(private val module: XposedInterface) {
             ownedModeFlags = field("ownedModeFlags"),
             globalModeFlags = field("globalModeFlags"),
         )
-        module.hook(method).intercept(hooker)
+        hookProtective(method, hooker)
         return true
     }
 
@@ -258,8 +257,8 @@ internal class SandboxHook(private val module: XposedInterface) {
         val packagesForUid = packages.type.getMethod("getPackagesForUid", Int::class.javaPrimitiveType)
         if (packagesForUid.returnType != Array<String>::class.java) return false
         val targets = TargetSdks(packages.getter, packagesForUid, applicationInfo)
-        for (method in binds) module.hook(method).intercept(IdServiceHooker(adId, list, targets))
-        for (method in providers) module.hook(method).intercept(IdProviderHooker(adId, list))
+        for (method in binds) hookProtective(method, IdServiceHooker(adId, list, targets))
+        for (method in providers) hookProtective(method, IdProviderHooker(adId, list))
         return true
     }
 
@@ -276,24 +275,24 @@ internal class SandboxHook(private val module: XposedInterface) {
         val packageUid = packageLookup(packages.type, "getPackageUid", "int") ?: return false
         for (method in byPackage) {
             val args = checkNotNull(locatePackagePermission(method.signature()))
-            module.hook(method).intercept(PackagePermissionHooker(permissions, list, args, packages.getter, packageUid))
+            hookProtective(method, PackagePermissionHooker(permissions, list, args, packages.getter, packageUid))
         }
         for (method in byUid) {
             val args = checkNotNull(locateUidPermission(method.signature()))
-            module.hook(method).intercept(UidPermissionHooker(permissions, list, args))
+            hookProtective(method, UidPermissionHooker(permissions, list, args))
         }
         return true
     }
 
     private fun hookLegacyAccess(classLoader: ClassLoader): Boolean {
         val legacy = LegacyAccessChecks.find(classLoader) ?: return false
-        for ((method, refusal) in legacy) module.hook(method).intercept(LegacyAccessHooker(legacyAccess, list, refusal))
+        for ((method, refusal) in legacy) hookProtective(method, LegacyAccessHooker(legacyAccess, list, refusal))
         return true
     }
 
     private fun hookProjection(classLoader: ClassLoader): Boolean {
         val checks = ProjectionChecks.find(classLoader) ?: return false
-        for (method in checks) module.hook(method).intercept(ProjectionPermissionHooker(projection, list))
+        for (method in checks) hookProtective(method, ProjectionPermissionHooker(projection, list))
         return true
     }
 
@@ -316,15 +315,19 @@ internal class SandboxHook(private val module: XposedInterface) {
                 }
             },
         )
-        for (method in computations) module.hook(method).intercept(hooker)
+        for (method in computations) hookProtective(method, hooker)
         return true
     }
 
     private fun hookKeptAnswers(classLoader: ClassLoader): Boolean {
         val checks = NativePermissionChecks.find(classLoader) ?: return false
         val hooker = KeptAnswerHooker(keptAnswers, kept) { worker.execute(::writeStatus) }
-        for (method in checks) module.hook(method).intercept(hooker)
+        for (method in checks) hookProtective(method, hooker)
         return true
+    }
+
+    private fun hookProtective(method: Method, hooker: XposedInterface.Hooker) {
+        module.hook(method).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(hooker)
     }
 
     /** `IPackageManager` and `AppGlobals.getPackageManager`, which gives system_server's. */

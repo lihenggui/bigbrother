@@ -172,10 +172,10 @@ internal class KeptAnswerHooker(
         try {
             val permission = chain.getArg(0) as String?
             val uid = chain.getArg(2) as Int
-            if (permission in KEPT_PERMISSIONS && uid % PER_USER_RANGE >= Process.FIRST_APPLICATION_UID) {
+            if (permission != null && permission in KEPT_PERMISSIONS && uid % PER_USER_RANGE >= Process.FIRST_APPLICATION_UID) {
                 val calling = Binder.getCallingPid()
                 val caller = if (calling == chain.getArg(1) as Int) Process.myPid() else calling
-                if (result == true && answers.granted(uid, permission!!, caller)) onChanged()
+                if (result == true && answers.granted(uid, permission, caller)) onChanged()
             }
         } catch (_: Throwable) {
             health.degrade("sandbox kept answers hook failed; passing calls through")

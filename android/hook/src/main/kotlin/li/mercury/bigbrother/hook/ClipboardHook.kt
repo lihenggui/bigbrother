@@ -43,18 +43,18 @@ internal class ClipboardHook(
 
     fun install(module: XposedInterface, loader: ClassLoader): Boolean {
         api = ClipboardApi(loader)
-        module.hook(api.write).intercept(Callback(::changed))
+        module.hook(api.write).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(Callback(::changed))
         // An exception before the framework grants URIs must reach our own synchronous caller.
         module.hook(api.owner).setExceptionMode(XposedInterface.ExceptionMode.PASSTHROUGH).intercept(Callback(::owner))
-        for (method in api.probes) module.hook(method).intercept(Callback(::probe))
+        for (method in api.probes) module.hook(method).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(Callback(::probe))
         module.hook(api.read).setExceptionMode(XposedInterface.ExceptionMode.PASSTHROUGH).intercept(Callback(::read))
         module.hook(api.setClip).setExceptionMode(XposedInterface.ExceptionMode.PASSTHROUGH).intercept(Callback(::writeClip))
         module.hook(api.clearClip).setExceptionMode(XposedInterface.ExceptionMode.PASSTHROUGH).intercept(Callback(::clearClip))
-        installBack(module) { module.hook(api.backNavigation()).intercept(Callback { back(it) }) }
+        installBack(module) { module.hook(api.backNavigation()).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(Callback { back(it) }) }
         installBack(module) {
             // Only observe actions Android has already classified as Back.
             val (method, gesture) = api.backKey()
-            module.hook(method).intercept(Callback { back(it, gesture) })
+            module.hook(method).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(Callback { back(it, gesture) })
         }
         prompt = ClipboardPrompt(gate, module.moduleApplicationInfo.packageName) { fail() }
         return true
@@ -80,9 +80,22 @@ internal class ClipboardHook(
 
     // Let Android handle Back first. A late callback may only cancel its original question.
     private fun back(chain: Chain, gesture: Int? = null): Any? {
-        val request = gate.current() ?: return chain.proceed()
-        if (gesture != null && chain.getArg(1) != gesture) return chain.proceed()
-        return chain.proceed().also { gate.interruptWait(request) }
+        val request = try {
+            val current = gate.current()
+            if (current != null && (gesture == null || chain.getArg(1) == gesture)) current else null
+        } catch (_: Throwable) {
+            fail()
+            null
+        }
+        val result = chain.proceed()
+        if (request != null) {
+            try {
+                gate.interruptWait(request)
+            } catch (_: Throwable) {
+                fail()
+            }
+        }
+        return result
     }
 
     private fun changed(chain: Chain): Any? {

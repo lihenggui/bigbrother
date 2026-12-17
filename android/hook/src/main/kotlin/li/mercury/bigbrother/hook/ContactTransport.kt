@@ -29,7 +29,6 @@ import android.provider.ContactsContract
 import android.util.Log
 import io.github.libxposed.api.XposedInterface
 import java.lang.reflect.Method
-import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** Loaded only in the contacts provider. Control messages never cross an app's process. */
@@ -50,7 +49,7 @@ internal class ContactTransport(private val provider: Method?) {
     }
 
     private val notifying = AtomicBoolean()
-    private val notifications by lazy { Executors.newSingleThreadExecutor() }
+    private val notifications by lazy { HookThreads.singleThreadExecutor("BigBrother contacts") { warn() } }
 
     // A notification can synchronously call back into the provider. Never send it under the policy lock.
     private fun notifyChanged() {
@@ -91,28 +90,58 @@ internal class ContactTransport(private val provider: Method?) {
     }
 
     fun intercept(operation: String, chain: XposedInterface.Chain): Any? {
+        val action = try {
+            classify(operation, chain)
+        } catch (_: Throwable) {
+            warn()
+            null
+        } ?: return chain.proceed()
+        return when (action) {
+            is Action.Control -> handleControl(chain)
+            is Action.Enforce -> enforce(operation, chain, action.arg, action.uid, action.rule)
+        }
+    }
+
+    private sealed interface Action {
+        data object Control : Action
+        class Enforce(val arg: Any?, val uid: Int, val rule: ContactPolicies.Rule) : Action
+    }
+
+    private fun classify(operation: String, chain: XposedInterface.Chain): Action? {
         val arg = chain.args.getOrNull(1)
         val authority = ((arg as? Uri)?.authority ?: arg as? String)?.substringAfterLast('@')
-        if (authority != ContactsContract.AUTHORITY && authority != "contacts") return chain.proceed()
+        if (authority != ContactsContract.AUTHORITY && authority != "contacts") return null
         val uid = Binder.getCallingUid()
         if (uid == 0 && operation == "call" && chain.args.getOrNull(2) == "big_brother.contacts.v1") {
-            if (!installed) return Bundle()
-            return try {
-                control(chain)
-            } catch (_: Throwable) {
-                warn()
-                Bundle().apply { putString("value", "error") }
-            }
+            return Action.Control
         }
-        if (!installed) return chain.proceed()
-        val rule = policies.active(uid) ?: return chain.proceed()
-        return when (operation) {
-            "query" -> query(chain, arg as? Uri ?: return null, uid, rule)
-            "update", "delete", "bulkInsert" -> 0
-            "applyBatch" -> Array((chain.args.getOrNull(2) as? List<*>)?.size ?: 0) { ContentProviderResult(0) }
-            "call" -> emptyCall(chain.args.getOrNull(2))
-            else -> null
+        if (!installed) return null
+        val rule = policies.active(uid) ?: return null
+        return Action.Enforce(arg, uid, rule)
+    }
+
+    private fun handleControl(chain: XposedInterface.Chain): Bundle {
+        if (!installed) return Bundle()
+        return try {
+            control(chain)
+        } catch (_: Throwable) {
+            warn()
+            Bundle().apply { putString("value", "error") }
         }
+    }
+
+    private fun enforce(
+        operation: String,
+        chain: XposedInterface.Chain,
+        arg: Any?,
+        uid: Int,
+        rule: ContactPolicies.Rule,
+    ): Any? = when (operation) {
+        "query" -> query(chain, arg as? Uri ?: return null, uid, rule)
+        "update", "delete", "bulkInsert" -> 0
+        "applyBatch" -> Array((chain.args.getOrNull(2) as? List<*>)?.size ?: 0) { ContentProviderResult(0) }
+        "call" -> emptyCall(chain.args.getOrNull(2))
+        else -> null
     }
 
     /** An empty Bundle is an invalid account state on Android 16. */

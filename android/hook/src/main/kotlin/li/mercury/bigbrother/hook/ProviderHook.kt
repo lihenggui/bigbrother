@@ -121,7 +121,16 @@ class ProviderHook : XposedModule() {
                 else -> if (contacts != null && ContactTransport.covers(method.name)) null else continue
             }
             val handler = if (contacts == null) checkNotNull(hooker) else ScopedHooker(contacts, method.name, hooker)
-            hook(method).intercept(handler)
+            // ContactTransport.query intentionally rethrows SecurityException,
+            // IllegalArgumentException and OperationCanceledException from the
+            // rewritten query; PASSTHROUGH prevents LSPosed from re-invoking
+            // the original unfiltered query on those caller errors.
+            val mode = if (contacts == null) {
+                XposedInterface.ExceptionMode.PROTECTIVE
+            } else {
+                XposedInterface.ExceptionMode.PASSTHROUGH
+            }
+            hook(method).setExceptionMode(mode).intercept(handler)
             hooked++
         }
         // Never activate a partially installed transport.

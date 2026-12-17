@@ -53,7 +53,7 @@ private fun Lint.configure(structureOnly: Boolean) {
     checkDependencies = !structureOnly
     if (structureOnly) {
         checkTestSources = true
-        checkOnly += listOf("TestMethodName", "LongFunction", "LongComposeFile", "LongSourceFile")
+        checkOnly += listOf("TestMethodName", "LongFunction", "LongComposeFile", "LongSourceFile", "HookSafety")
         checkOnly += translationIssues
     }
     error += translationIssues

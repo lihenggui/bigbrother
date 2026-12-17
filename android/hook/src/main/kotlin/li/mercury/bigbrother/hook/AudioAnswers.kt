@@ -27,7 +27,6 @@ import java.io.File
 import java.lang.reflect.Field
 import java.lang.reflect.InvocationTargetException
 import java.util.concurrent.CompletableFuture
-import java.util.concurrent.Executors
 import java.util.concurrent.Future
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit.MILLISECONDS
@@ -48,7 +47,7 @@ internal class AudioAnswers(
     private val forgetNow: () -> Boolean,
     private val wait: Long = WAIT_MS,
     private val retries: List<Long> = RETRY_MS,
-    private val executor: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor { task -> Thread(task, "BigBrother audio") },
+    private val executor: ScheduledExecutorService = HookThreads.singleThreadScheduledExecutor("BigBrother audio"),
 ) {
     private val requested = AtomicLong()
     private val settled = AtomicLong()

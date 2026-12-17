@@ -38,10 +38,7 @@ internal class EventSpool(private val directory: File) {
     private val queue = LinkedBlockingQueue<String>(QUEUE_CAPACITY)
 
     init {
-        Thread(::writeLoop, "big-brother-spool").apply {
-            isDaemon = true
-            start()
-        }
+        HookThreads.thread("big-brother-spool", daemon = true, block = ::writeLoop).start()
     }
 
     fun addQuery(uid: Int, uri: String, items: Int) = add(queryLine(now(), uid, uri, items))

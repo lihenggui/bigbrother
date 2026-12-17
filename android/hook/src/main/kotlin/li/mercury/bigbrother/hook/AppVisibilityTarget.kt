@@ -39,8 +39,8 @@ internal class AppVisibilityTarget private constructor(
 
     companion object {
         fun resolve(type: Class<*>, visibleApps: SandboxHook.Health): AppVisibilityTarget? {
-            val appId = findGetter(type, "getAppId", Int::class.javaPrimitiveType!!) ?: return null
-            val isSystem = findGetter(type, "isSystem", Boolean::class.javaPrimitiveType!!) ?: return null
+            val appId = findGetter(type, "getAppId", Integer.TYPE) ?: return null
+            val isSystem = findGetter(type, "isSystem", java.lang.Boolean.TYPE) ?: return null
             // Android 12 exposes PackageSettingBase.getName() instead.
             val packageName = runCatching {
                 findGetter(type, "getPackageName", String::class.java)

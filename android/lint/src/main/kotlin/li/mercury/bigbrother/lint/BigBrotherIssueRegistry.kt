@@ -28,6 +28,7 @@ class BigBrotherIssueRegistry : IssueRegistry() {
         LongFunctionDetector.ISSUE,
         LongSourceFileDetector.COMPOSE_ISSUE,
         LongSourceFileDetector.SOURCE_ISSUE,
+        HookSafetyDetector.ISSUE,
     )
     override val vendor = Vendor(vendorName = "Big Brother")
 }
