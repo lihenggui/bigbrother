@@ -34,12 +34,14 @@ internal class PackageUidCache(
     private val clock: () -> Long = SystemClock::uptimeMillis,
     private val ttlMs: Long = DEFAULT_TTL_MS,
     private val maxEntries: Int = MAX_ENTRIES,
+    private val onSweepStep: (() -> Unit)? = null,
 ) {
     private data class Key(val userId: Int, val packageName: String)
     private data class Entry(val uid: Int, val expiresAt: Long)
     private class Bucket(val revision: String) {
         val entries = ConcurrentHashMap<Key, Entry>()
-        val nextSweepAt = AtomicLong(0L)
+        val nextSweepAt = AtomicLong(Long.MAX_VALUE)
+        val insertSeq = AtomicLong(0L)
     }
 
     @Volatile
@@ -65,28 +67,44 @@ internal class PackageUidCache(
             if (current.entries.containsKey(key) || current.entries.size < maxEntries) {
                 val expiresAt = now + ttlMs
                 current.entries[key] = Entry(uid, expiresAt)
-                current.nextSweepAt.accumulateAndGet(expiresAt) { prev, next ->
-                    if (prev == 0L || next < prev) next else prev
-                }
+                current.insertSeq.incrementAndGet()
+                publishExpiry(current, expiresAt)
             }
         }
         return uid
     }
 
     private fun sweepExpired(current: Bucket, now: Long) {
-        val scheduled = current.nextSweepAt.get()
-        if (scheduled != 0L && now < scheduled) return
-        var earliest = Long.MAX_VALUE
-        val iterator = current.entries.entries.iterator()
-        while (iterator.hasNext()) {
-            val entry = iterator.next().value
-            if (now >= entry.expiresAt) {
-                iterator.remove()
-            } else if (entry.expiresAt < earliest) {
-                earliest = entry.expiresAt
+        if (now < current.nextSweepAt.get()) return
+        synchronized(current) {
+            if (now < current.nextSweepAt.get()) return
+            // Reset before reading insertSeq: any concurrent insert either ordered
+            // before insertSeq.get() (visible to the scan) or publishes its expiry
+            // after this reset (preserved by publishExpiry's minOf).
+            current.nextSweepAt.set(Long.MAX_VALUE)
+            current.insertSeq.get()
+            var earliest = Long.MAX_VALUE
+            val iterator = current.entries.entries.iterator()
+            while (iterator.hasNext()) {
+                val mapEntry = iterator.next()
+                onSweepStep?.invoke()
+                val entry = mapEntry.value
+                if (now >= entry.expiresAt) {
+                    if (!current.entries.remove(mapEntry.key, entry)) {
+                        current.entries[mapEntry.key]?.let { replacement ->
+                            if (replacement.expiresAt < earliest) earliest = replacement.expiresAt
+                        }
+                    }
+                } else if (entry.expiresAt < earliest) {
+                    earliest = entry.expiresAt
+                }
             }
+            if (earliest != Long.MAX_VALUE) publishExpiry(current, earliest)
         }
-        current.nextSweepAt.set(if (earliest == Long.MAX_VALUE) 0L else earliest)
+    }
+
+    private fun publishExpiry(current: Bucket, expiresAt: Long) {
+        current.nextSweepAt.accumulateAndGet(expiresAt, ::minOf)
     }
 
     private companion object {

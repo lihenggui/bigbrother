@@ -121,6 +121,43 @@ class Module {
     }
 
     @Test
+    fun givenMixedWildcardAndSafeThreadImport_whenLintChecksHookPackage_thenFlagsOnlyKotlinConcurrentOverload() {
+        lint().issues(HookSafetyDetector.ISSUE)
+            .files(
+                kotlinThreadStub,
+                kotlin(
+                    "src/li/mercury/bigbrother/hook/HookThreads.kt",
+                    """package li.mercury.bigbrother.hook
+
+object HookThreads {
+    fun thread(name: String, block: () -> Unit): Thread = Thread(block, name)
+}
+""",
+                ),
+                kotlin(
+                    "src/li/mercury/bigbrother/hook/MixedImportHook.kt",
+                    """package li.mercury.bigbrother.hook
+
+import kotlin.concurrent.*
+import li.mercury.bigbrother.hook.HookThreads.thread
+
+class MixedImportHook {
+    fun run() {
+        thread("safe") { }
+        thread { }
+    }
+}
+""",
+                ),
+            )
+            .allowMissingSdk()
+            .testModes(TestMode.DEFAULT)
+            .run()
+            .expectErrorCount(1)
+            .expectContains("MixedImportHook.kt:9: Error: Use HookThreads to create background threads in hook code")
+    }
+
+    @Test
     fun givenNonHookPackageOrTests_whenLintChecksHookSafety_thenIgnored() {
         lint().issues(HookSafetyDetector.ISSUE)
             .files(

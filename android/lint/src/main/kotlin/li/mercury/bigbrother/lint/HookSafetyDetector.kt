@@ -32,7 +32,9 @@ import org.jetbrains.kotlin.psi.KtDotQualifiedExpression
 import org.jetbrains.kotlin.psi.KtExpression
 import org.jetbrains.kotlin.psi.KtFile
 import org.jetbrains.kotlin.psi.KtPostfixExpression
+import org.jetbrains.uast.UCallExpression
 import org.jetbrains.uast.UFile
+import org.jetbrains.uast.toUElementOfType
 
 /**
  * Guards invariants in `li.mercury.bigbrother.hook` production code, which runs
@@ -102,26 +104,30 @@ class HookSafetyDetector :
 
     private fun importedKotlinThreadNames(file: KtFile): Set<String> {
         val names = HashSet<String>()
-        var hasWildcard = false
-        var hasOtherThreadImport = false
         for (directive in file.importDirectives) {
             val fqName = directive.importedFqName?.asString() ?: continue
             if (directive.isAllUnder) {
-                if (fqName == "kotlin.concurrent") hasWildcard = true
+                if (fqName == "kotlin.concurrent") names += "thread"
                 continue
             }
-            val localName = directive.aliasName ?: fqName.substringAfterLast('.')
             if (fqName == "kotlin.concurrent.thread") {
-                names += localName
-            } else if (localName == "thread") {
-                hasOtherThreadImport = true
+                names += directive.aliasName ?: "thread"
             }
         }
-        if (hasWildcard && !hasOtherThreadImport) names += "thread"
         return names
     }
 
     private fun isRawThreadCreation(call: KtCallExpression, callee: String, threadImports: Set<String>): Boolean {
+        val resolved = call.toUElementOfType<UCallExpression>()?.resolve()
+        if (resolved != null) {
+            val owner = resolved.containingClass?.qualifiedName ?: return false
+            return when {
+                resolved.isConstructor -> owner == "java.lang.Thread" || owner == "android.os.HandlerThread"
+                resolved.name == "thread" -> owner.startsWith("kotlin.concurrent.")
+                resolved.name in RAW_EXECUTORS -> owner == "java.util.concurrent.Executors"
+                else -> false
+            }
+        }
         val dot = call.parent as? KtDotQualifiedExpression
         val receiver = if (dot != null && dot.selectorExpression === call) dot.receiverExpression.text else null
         return when {

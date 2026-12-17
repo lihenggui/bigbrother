@@ -98,10 +98,16 @@ internal fun settingsKeyAction(
 ): SettingsAction {
     if (key.isNullOrEmpty()) return SettingsAction.Pass
     if (androidId != null) {
-        // Android's SettingsProvider redirects `android_id` from System to Secure
-        // (Settings.System.MOVED_TO_SECURE), so both tables return the real ID.
-        if ((table == SettingsTable.SECURE || table == SettingsTable.SYSTEM) && key == "android_id") {
+        if (table == SettingsTable.SECURE && key == "android_id") {
             return SettingsAction.Replace(androidId)
+        }
+        if (table == SettingsTable.SYSTEM && key == "android_id") {
+            // AOSP SettingsProvider redirects System queries for android_id to
+            // Secure (MOVED_TO_SECURE), while direct GET_system calls read the
+            // System table directly. Mask only when the provider returns a value
+            // so redirected queries are replaced without fabricating a value for
+            // absent or rejected direct System calls.
+            return SettingsAction.MaskIfPresent(androidId)
         }
         if (key in DEVICE_NAME_KEYS) return SettingsAction.MaskIfPresent(neutralName)
         if (isHiddenIdentifierSetting(key)) return SettingsAction.Hide

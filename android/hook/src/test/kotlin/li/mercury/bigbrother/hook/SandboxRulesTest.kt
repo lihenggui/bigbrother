@@ -156,7 +156,7 @@ class SandboxRulesTest {
             settingsCallAction("settings", "GET_secure", "android_id", "0123456789abcdef", hidesApps = false, neutralName = "Pixel"),
         )
         assertEquals(
-            SettingsAction.Replace("0123456789abcdef"),
+            SettingsAction.MaskIfPresent("0123456789abcdef"),
             settingsCallAction("settings", "GET_system", "android_id", "0123456789abcdef", hidesApps = false, neutralName = "Pixel"),
         )
         assertEquals(

@@ -28,6 +28,7 @@ import org.robolectric.shadows.ShadowBinder
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotSame
 import kotlin.test.assertNull
@@ -276,5 +277,30 @@ class SettingsHookTest {
         assertTrue(augmented.isClosed)
         assertEquals(1, chain.originalCalls)
         assertEquals(HookState.DEGRADED, health.state)
+    }
+
+    @Test
+    fun givenDirectSystemAndroidIdCall_whenIntercepted_thenInvokesProviderPreservesAbsentAndMasksPresent() {
+        ShadowBinder.setCallingUid(10_205)
+        val list = sandboxList("10205 00000000000000aa\nitems 10205 device_ids\n")
+        val hooker = SettingsCallHooker(SandboxHook.Health {}, list, neutralName = "Pixel 9")
+
+        val absent = Bundle().apply { putString("value", null) }
+        val absentChain = TestHookChain(listOf(null, "settings", "GET_system", "android_id", null)) { absent }
+        assertSame(absent, hooker.intercept(absentChain))
+        assertEquals(1, absentChain.originalCalls)
+
+        val present = Bundle().apply { putString("value", "real_android_id") }
+        val presentChain = TestHookChain(listOf(null, "settings", "GET_system", "android_id", null)) { present }
+        val masked = hooker.intercept(presentChain) as Bundle
+        assertEquals(1, presentChain.originalCalls)
+        assertNotSame(present, masked)
+        assertEquals("00000000000000aa", masked.getString("value"))
+
+        val rejectedChain = TestHookChain(listOf(null, "settings", "GET_system", "android_id", null)) {
+            throw SecurityException("denied")
+        }
+        assertFailsWith<SecurityException> { hooker.intercept(rejectedChain) }
+        assertEquals(1, rejectedChain.originalCalls)
     }
 }
