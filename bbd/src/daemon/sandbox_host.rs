@@ -54,10 +54,6 @@ const MAX_PENDING_COMMANDS: usize = 8;
 /// One look at the package list deals with all of them; a uid that finds no
 /// room is reported again by its next start.
 const NEW_STARTS_QUEUE: usize = 16;
-/// Where every user's apps keep the data they can reach before the user
-/// unlocks the device, a directory per user and package: there for every
-/// installed app from the start.
-const USER_DATA: &str = "/data/user_de";
 
 pub(super) fn start(
     opts: &Options<'_>,
@@ -117,6 +113,13 @@ pub(super) fn start(
         .inspect_err(|e| eprintln!("bbd: warning: the sandbox is off: {e:#}"))
         .ok()
     });
+    if opts.sandbox && sandbox.is_none() {
+        // Clear any sandbox coverage left from an earlier daemon run when the
+        // sandbox was enabled in config but did not come up in this session.
+        tracer.write_coverage(&format!("coverage_{}", syscalls::GATE.name), 0);
+        tracer.write_coverage("coverage_net_names", 0);
+        tracer.write_coverage("coverage_net_traffic", 0);
+    }
     (sandbox, net_cleared)
 }
 
@@ -148,7 +151,7 @@ fn open_loaded_sandbox(db: &Path) -> Option<(SandboxStore, Sandbox)> {
             return None;
         }
     };
-    let sandbox = match Sandbox::load(&store, Vec::new(), Some(Path::new(USER_DATA))) {
+    let sandbox = match Sandbox::load(&store, Vec::new(), Some(crate::dir::user_de_root())) {
         Ok(sandbox) => sandbox,
         Err(e) => {
             eprintln!("bbd: warning: the sandbox is off: {e:#}");
@@ -174,16 +177,7 @@ fn start_sandbox(context: SandboxStart<'_>) -> Option<(LiveSandbox, SandboxStore
     } = context;
     let (store, mut sandbox) = open_loaded_sandbox(db)?;
     let relay = Serving::default();
-    let storage = Storage::recover(Some(&sandbox)).and_then(|()| {
-        attach_gate(
-            probes,
-            tracer,
-            db,
-            sandbox.book(),
-            relay.clone(),
-            storage_ready,
-        )
-    });
+    let storage = attach_gate(probes, tracer, db, &sandbox, relay.clone(), storage_ready);
     let restart = storage
         .as_ref()
         .map(|gate| sandbox::sweep::Restart::new(gate.mount_readiness()))
@@ -258,29 +252,32 @@ fn attach_gate(
     probes: &mut Probes,
     tracer: &mut Tracer,
     db: &Path,
-    book: sandbox::destinations::Book,
+    sandbox: &Sandbox,
     relay: Serving,
     storage_ready: Arc<Notify>,
 ) -> anyhow::Result<Storage> {
     // Attached while no uid is listed for it, so it holds nothing yet. The
     // uids are listed next, and what started in between is ended last
     // (`sweep`): no start falls between the two.
-    let storage = attach_feature(
-        &mut probes.ebpf,
-        &syscalls::GATE,
-        &probes.symbols,
-        probes.selinux,
-        &probes.offsets,
-    )
-    .and_then(|_| {
-        Storage::start(
-            &mut probes.ebpf,
-            &db.with_file_name("scratch"),
-            book,
-            relay,
-            storage_ready,
-        )
-    });
+    let storage = Storage::recover(Some(sandbox))
+        .and_then(|()| {
+            attach_feature(
+                &mut probes.ebpf,
+                &syscalls::GATE,
+                &probes.symbols,
+                probes.selinux,
+                &probes.offsets,
+            )
+        })
+        .and_then(|_| {
+            Storage::start(
+                &mut probes.ebpf,
+                &db.with_file_name("scratch"),
+                sandbox.book(),
+                relay,
+                storage_ready,
+            )
+        });
     if storage.is_ok()
         && let Err(e) = Storage::watch_unlock(&mut probes.ebpf)
     {
@@ -557,7 +554,9 @@ async fn run_sandbox(
             }
         }
     }
-    stop_relay(&mut live, &db);
+    // Stop the relay and detach recording covers without marking `net_names`
+    // unsupported on this device: the daemon is shutting down normally.
+    live.stop_relay();
     control::unlisten_commands(&db);
     live.sandbox.keep_found(&store);
 }
@@ -602,7 +601,7 @@ fn watch_package_updates(
     if watch.arm(
         auto || sandbox.watches_package_updates(),
         Path::new(auto::watch::PACKAGE_DIR),
-        auto.then_some(Path::new(USER_DATA)),
+        auto.then(crate::dir::user_de_root),
     ) {
         // Read changes that happened before inotify could report them.
         sandbox.package_list_changed(store, packages, versions);

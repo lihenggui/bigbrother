@@ -119,7 +119,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenScopes: () -> Unit, viewModel: Sett
 }
 
 /** Name of a kind of activity the daemon reports as `coverage_<id>`. */
-private fun featureLabel(id: String): Int? = when (id) {
+internal fun featureLabel(id: String): Int? = when (id) {
     "files" -> R.string.feature_files
     "exec" -> R.string.feature_exec
     "network" -> R.string.feature_network
@@ -128,6 +128,9 @@ private fun featureLabel(id: String): Int? = when (id) {
     "binder" -> R.string.feature_binder
     "appops" -> R.string.feature_appops
     "screen" -> R.string.feature_screen
+    "sandbox" -> R.string.feature_sandbox
+    "net_names" -> R.string.feature_net_names
+    "net_traffic" -> R.string.feature_net_traffic
     else -> null
 }
 

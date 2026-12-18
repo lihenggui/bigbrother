@@ -115,6 +115,13 @@ pub fn matches_install(root: &Path, package: &str, uid: u32, expected: &str) -> 
     }
 }
 
+/// Whether the Android user's DE directory under `root` is reachable.
+pub fn user_dir_exists(root: &Path, uid: u32) -> bool {
+    Dir::open(root)
+        .and_then(|top| top.open_child(&user_of(uid).to_string()))
+        .is_ok()
+}
+
 /// An installation cookie on the package's DE directory. Android controls the
 /// parent directory and only a privileged caller can change a trusted xattr.
 pub fn install_id(root: &Path, package: &str, uid: u32, create: bool) -> io::Result<String> {

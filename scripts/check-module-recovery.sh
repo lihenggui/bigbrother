@@ -437,6 +437,117 @@ versionCode=
 ' >/dev/null; then return 1; fi
 )
 
+upgrade_refreshes_pending_recovery_worker_and_helper() (
+    fixture upgrade-recovery
+    worker="${hook%/*}/big_brother_recover.sh"
+    pending="$state/data/adb/big_brother_recovery/pending.old"
+    mkdir -p "${worker%/*}" "$pending" "$batch"
+    cat >"$worker" <<'SH'
+#!/bin/sh
+echo old-worker >>"$state/events"
+SH
+    chmod 700 "$worker"
+    printf 'old-helper\n' >"$pending/helper.apk"
+    printf 'old-helper\n' >"$batch/helper.apk"
+    printf 'bound com.example.pending aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa restore 10100 android:camera=4\n' >"$pending/uid.10100"
+    printf 'android:read_contacts\n' >"$pending/done.10100"
+    printf 'bound com.example.disabled bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb restore 10101 android:camera=4\n' >"$batch/uid.10101"
+    printf 'new-helper\n' >"$mod/helper.apk"
+    cat >"$state/system/bin/app_process" <<'SH'
+#!/bin/sh
+[ "$(cat "$state/boot")" = 1 ] || exit 2
+read -r _ _ _ _ uid _
+# Pause on the first request until the caller removes MODDIR to prove
+# recovery reads the durable batch APK rather than $MODDIR/helper.apk.
+if [ -f "$state/wait-for-mod-removal" ]; then
+    touch "$state/helper-started"
+    while [ -e "$state/wait-for-mod-removal" ]; do sleep 0.025; done
+fi
+cat "$CLASSPATH" >"$state/used-helper.$uid"
+printf 'restored %s\n' "$uid"
+SH
+    chmod +x "$state/system/bin/app_process"
+
+    # Installing the updated module refreshes the existing worker and batch APKs.
+    sh "$mod/uninstall.sh" --register-disable-hook
+    cmp -s "$mod/uninstall.sh" "$worker"
+    cmp -s "$mod/helper.apk" "$pending/helper.apk"
+    cmp -s "$mod/helper.apk" "$batch/helper.apk"
+    [[ "$(cat "$pending/done.10100")" = "android:read_contacts" ]]
+
+    # Promoting a disabled batch with an older APK refreshes it before uninstall,
+    # and deleting MODDIR mid-recovery does not break CLASSPATH loading.
+    printf 'stale-helper\n' >"$batch/helper.apk"
+    printf '1\n' >"$state/boot"
+    touch "$state/wait-for-mod-removal"
+    sh "$mod/uninstall.sh"
+    check="recovery helper to start before module removal"
+    await test -f "$state/helper-started"
+    rm -rf "$mod" "$state/wait-for-mod-removal"
+    check="upgraded worker to recover both batches with the new helper after module removal"
+    await test ! -e "$worker"
+    [[ "$(cat "$state/used-helper.10100")" = "new-helper" ]]
+    [[ "$(cat "$state/used-helper.10101")" = "new-helper" ]]
+)
+
+recover_after_boot_refreshes_old_pending_helper_without_prior_hook_registration() (
+    fixture recover-after-boot-refresh
+    pending="$state/data/adb/big_brother_recovery/pending.old"
+    mkdir -p "$pending"
+    printf 'old-helper\n' >"$pending/helper.apk"
+    printf 'bound com.example.pending aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa restore 10100 android:camera=4\n' >"$pending/uid.10100"
+    printf 'new-helper\n' >"$mod/helper.apk"
+    printf '1\n' >"$state/boot"
+    cat >"$state/system/bin/app_process" <<'SH'
+#!/bin/sh
+[ "$(cat "$state/boot")" = 1 ] || exit 2
+read -r _ _ _ _ uid _
+cat "$CLASSPATH" >"$state/used-helper.$uid"
+printf 'restored %s\n' "$uid"
+SH
+    chmod +x "$state/system/bin/app_process"
+
+    # Simulate sync.sh -> service.sh -> uninstall.sh --recover-after-boot directly.
+    sh "$mod/uninstall.sh" --recover-after-boot
+    [[ ! -d "$pending" ]]
+    [[ "$(cat "$state/used-helper.10100")" = "new-helper" ]]
+)
+
+worker_preserves_request_when_helper_refresh_fails() (
+    fixture worker-refresh-fail
+    worker="${hook%/*}/big_brother_recover.sh"
+    pending="$state/data/adb/big_brother_recovery/pending.stale"
+    mkdir -p "${worker%/*}" "$pending"
+    cp "$mod/uninstall.sh" "$worker"
+    chmod 700 "$worker"
+    printf 'old-helper\n' >"$pending/helper.apk"
+    printf 'bound com.example.pending aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa restore 10100 android:camera=4\n' >"$pending/uid.10100"
+    printf 'new-helper\n' >"$mod/helper.apk"
+    printf '1\n' >"$state/boot"
+    cat >"$state/system/bin/app_process" <<'SH'
+#!/bin/sh
+read -r _ _ _ _ uid _
+cat "$CLASSPATH" >"$state/used-helper.$uid"
+printf 'restored %s\n' "$uid"
+SH
+    chmod +x "$state/system/bin/app_process"
+    # Make helper.apk unreadable so refresh_batch_helper fails while MODDIR exists.
+    chmod 000 "$mod/helper.apk"
+    if sh "$mod/uninstall.sh" --recover; then
+        chmod 644 "$mod/helper.apk"
+        return 1
+    fi
+    chmod 644 "$mod/helper.apk"
+    [[ -f "$pending/uid.10100" ]]
+    [[ ! -e "$state/used-helper.10100" ]]
+
+    # Once readable, the standalone worker refreshes the stale batch APK and runs it.
+    sh "$worker"
+    check="standalone worker to refresh stale batch APK and complete recovery"
+    await test ! -e "$worker"
+    [[ "$(cat "$state/used-helper.10100")" = "new-helper" ]]
+)
+
 case "${1:-all}" in
 guard)
     boot_guard_restores_after_boot
@@ -466,6 +577,9 @@ all)
     relative_service_start_keeps_direct_install_intact
     watchdog_kills_hung_recovery_helper_ignoring_sigterm
     sync_version_code_rejects_malformed_duplicates_and_overflow
+    upgrade_refreshes_pending_recovery_worker_and_helper
+    recover_after_boot_refreshes_old_pending_helper_without_prior_hook_registration
+    worker_preserves_request_when_helper_refresh_fails
     ;;
 *) exit 2 ;;
 esac

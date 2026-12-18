@@ -27,7 +27,7 @@ DISABLE_WORKER_NAME=${DISABLE_WORKER##*/}
 MODDIR=${0%/*}
 [ "$MODDIR" != "$0" ] || MODDIR=.
 MODDIR=$(CDPATH='' cd -- "$MODDIR" && pwd -P) || exit 1
-if [ "$SCRIPT_NAME" = "$DISABLE_WORKER_NAME" ]; then
+if [ "$SCRIPT_NAME" = "$DISABLE_WORKER_NAME" ] || [ "$SCRIPT_NAME" = "$WORKER_NAME" ]; then
     # The module in the root manager, or else the one the app installed.
     MODDIR=/data/adb/modules/big_brother
     [ -e "$MODDIR/bin/bbd" ] || MODDIR=/data/adb/big_brother_direct
@@ -66,9 +66,35 @@ publish_worker() (
     cp "$0" "$copy" && chmod 700 "$copy" && mv -f "$copy" "$1"
 )
 
+refresh_batch_helper() (
+    batch=$1
+    [ -d "$batch" ] || exit 0
+    [ -f "$MODDIR/helper.apk" ] || exit 0
+    set -- "$batch"/uid.*
+    [ -f "$1" ] || exit 0
+    if [ ! -f "$batch/helper.apk" ] || ! cmp -s "$MODDIR/helper.apk" "$batch/helper.apk"; then
+        copy=$(mktemp "$batch/helper.XXXXXX") || exit 1
+        trap 'rm -f "$copy"' 0
+        cp "$MODDIR/helper.apk" "$copy" && chmod 600 "$copy" && mv -f "$copy" "$batch/helper.apk" && sync
+    fi
+)
+
+refresh_recovery() {
+    # Refresh batch APKs before publishing updated workers so an interrupted
+    # upgrade never leaves a new worker running an older helper APK.
+    for batch in "$DISABLED" "$RECOVERY"/pending.*; do
+        [ -d "$batch" ] || continue
+        refresh_batch_helper "$batch" || return 1
+    done
+    if [ -e "$WORKER" ] && { [ ! -x "$WORKER" ] || ! cmp -s "$0" "$WORKER"; }; then
+        publish_worker "$WORKER" && sync || return 1
+    fi
+}
+
 register_disable_worker() {
     # A module-local script is skipped by both managers when disabled.
     # Keep the general hook independent of module directory replacement.
+    refresh_recovery || return 1
     if [ ! -x "$DISABLE_WORKER" ] || ! cmp -s "$0" "$DISABLE_WORKER"; then
         publish_worker "$DISABLE_WORKER" && sync
     fi
@@ -165,8 +191,14 @@ recover_batch() (
 )
 
 recover_uninstall() {
+    # Refresh pending batch APKs under the lock whenever the installed helper
+    # is available (including when invoked as WORKER after an interrupted upgrade).
+    if [ "$SCRIPT_NAME" != "$WORKER_NAME" ] && [ "$SCRIPT_NAME" != "$DISABLE_WORKER_NAME" ]; then
+        refresh_recovery || return 1
+    fi
     for batch in "$RECOVERY"/pending.*; do
         [ -d "$batch" ] || continue
+        refresh_batch_helper "$batch" || return 1
         if recover_batch "$batch"; then rm -rf "$batch"; fi
     done
     set -- "$RECOVERY"/pending.*
@@ -178,6 +210,9 @@ recover_uninstall() {
 recover_disabled() {
     module_disabled || return 0
     rm -f "$DATA/boot_pending"
+    if [ -d "$DISABLED" ]; then
+        refresh_batch_helper "$DISABLED" || return 1
+    fi
     # A completed batch marks this disable period too: do not replay saved
     # grants over choices the user makes on later boots while disabled.
     [ -d "$DISABLED" ] || stage_restore "$DISABLED" || return 1
@@ -248,6 +283,7 @@ stage_uninstall() {
     # Carry over any completed work and journals when uninstalling during or
     # after a disable period, and always inspect on-disk restore and undo
     # journals after stopping the daemon so interrupted enables are never lost.
+    refresh_recovery || return 1
     if [ -d "$DISABLED" ]; then
         publish_worker "$WORKER" || return 1
         slot=$(mktemp -d "$RECOVERY/stage.XXXXXX") || return 1

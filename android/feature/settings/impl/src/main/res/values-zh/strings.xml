@@ -30,6 +30,9 @@
     <string name="feature_binder">系统服务调用</string>
     <string name="feature_appops">权限使用记录</string>
     <string name="feature_screen">录屏与虚拟屏幕</string>
+    <string name="feature_sandbox">监狱隔离</string>
+    <string name="feature_net_names">域名查询</string>
+    <string name="feature_net_traffic">网络流量统计</string>
     <string name="remove_module">移除记录功能</string>
     <string name="remove_module_summary">停止记录并删除所有记录</string>
     <string name="remove_module_removing">正在移除记录功能…</string>

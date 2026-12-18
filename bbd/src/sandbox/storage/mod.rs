@@ -46,7 +46,15 @@ pub use export::ExportResult;
 pub use import::import_command;
 pub use scan::StorageFile;
 
-const USER_DE_ROOT: &str = "/data/user_de";
+/// Map the default `/data/user_de` path to PID 1's view so CLI commands run
+/// from an app's mount namespace still see other packages.
+fn system_user_de(root: &Path) -> &Path {
+    if root == Path::new(crate::dir::USER_DE) {
+        Path::new(crate::dir::SYSTEM_USER_DE)
+    } else {
+        root
+    }
+}
 
 /// Which files an export or clear command operates on.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -154,7 +162,7 @@ pub fn list_command(
         install_id,
         &default_media,
         &Dir::is_fscrypt_locked,
-        Some(Path::new(USER_DE_ROOT)),
+        Some(Path::new(crate::dir::USER_DE)),
         0,
     )?;
     if json {
@@ -196,7 +204,7 @@ pub fn export_command(
         move_files,
         &default_media,
         &Dir::is_fscrypt_locked,
-        Some(Path::new(USER_DE_ROOT)),
+        Some(Path::new(crate::dir::USER_DE)),
         0,
     )?;
     if json {
@@ -241,7 +249,7 @@ pub fn clear_command(
         selection,
         &default_media,
         &Dir::is_fscrypt_locked,
-        Some(Path::new(USER_DE_ROOT)),
+        Some(Path::new(crate::dir::USER_DE)),
         0,
     )?;
     if json {
@@ -437,13 +445,8 @@ pub(crate) fn list(
     let can_import = entry.package == package
         && import::available(reader, &entry)?
         && user_data.is_some_and(|root| {
-            let installation = if root == Path::new(USER_DE_ROOT) {
-                Path::new(import::INSTALL_ROOT)
-            } else {
-                root
-            };
             // A missing or unreadable cookie makes this a read-only listing.
-            dirs::matches_install(installation, package, entry.uid, &entry.install_id)
+            dirs::matches_install(system_user_de(root), package, entry.uid, &entry.install_id)
                 .unwrap_or(false)
         });
     Ok(StorageListing {
@@ -565,12 +568,11 @@ fn resolve_entry(
         let matches = if entry.package == package {
             true
         } else if reader.sandbox_packages(entry.uid)?.contains(package) {
-            // Verify alias against live installation cookie when DE storage is present
-            // so a stale alias cannot target a newly installed UID owner's files.
+            // Verify alias against live installation cookie so a stale alias or
+            // an unreadable DE root never targets another UID owner's files.
             user_data.is_none_or(|root| {
-                !root.exists()
-                    || dirs::matches_install(root, package, entry.uid, &entry.install_id)
-                        .unwrap_or(false)
+                dirs::matches_install(system_user_de(root), package, entry.uid, &entry.install_id)
+                    .unwrap_or(false)
             })
         } else {
             false

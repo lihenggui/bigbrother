@@ -218,6 +218,22 @@ pub fn path_spreads(mountinfo: &str, target: &str) -> Option<bool> {
     holder.map(|(_, shared)| shared)
 }
 
+struct Target {
+    entry: Entry,
+    siblings: Vec<String>,
+    change: Change,
+}
+
+impl Target {
+    fn single(entry: Entry, change: Change) -> Self {
+        Self {
+            entry,
+            siblings: Vec::new(),
+            change,
+        }
+    }
+}
+
 /// Have every process the app of `entry` has find `cover` at the socket.
 ///
 /// On a thread of its own, which ends with the change: a thread can move
@@ -225,18 +241,24 @@ pub fn path_spreads(mountinfo: &str, target: &str) -> Option<bool> {
 /// directory with no other, and one that cannot come back is left behind
 /// rather than returned to the daemon.
 pub fn set(entry: &Entry, cover: Cover) -> anyhow::Result<()> {
-    change(vec![(entry.clone(), Change::Set(cover))]).map(|_| ())
+    change(vec![Target::single(entry.clone(), Change::Set(cover))]).map(|_| ())
 }
 
 /// A failed optional bind leaves Android's socket in place. Failure to
 /// remove the previous cover is returned to the caller separately.
 pub(super) fn record(entry: &Entry, relay: &Serving) -> anyhow::Result<bool> {
-    change(vec![(entry.clone(), Change::Record(relay.clone()))])
+    change(vec![Target::single(
+        entry.clone(),
+        Change::Record(relay.clone()),
+    )])
 }
 
 pub(super) fn serve_names(entry: &Entry, relay: &Serving) -> anyhow::Result<bool> {
-    change(vec![(entry.clone(), Change::Names(relay.clone()))])
-        .map(|covered| covered && relay.alive())
+    change(vec![Target::single(
+        entry.clone(),
+        Change::Names(relay.clone()),
+    )])
+    .map(|covered| covered && relay.alive())
 }
 
 pub(super) fn optional_cover(items: &Settings, has_name_rules: bool) -> bool {
@@ -255,10 +277,10 @@ pub fn detach_recording_covers(db: &Path) -> anyhow::Result<()> {
     if !has_sandbox_policy(db)? {
         return Ok(());
     }
-    let entries = offline_recording_covers(db).map_err(|_| {
+    let targets = offline_recording_covers(db).map_err(|_| {
         anyhow::anyhow!("cannot read committed sandbox policy for resolver cleanup")
     })?;
-    remove_old_relays(entries.into_iter())
+    change(targets).map(|_| ())
 }
 
 /// The daemon is stopped before uninstall. Include disabled entries because
@@ -267,37 +289,122 @@ pub fn detach_all_covers(db: &Path) -> anyhow::Result<()> {
     if !has_sandbox_policy(db)? {
         return Ok(());
     }
-    let entries = SandboxReader::open(db)
-        .and_then(|reader| reader.sandbox_entries())
+    let targets = offline_all_covers(db)
         .map_err(|_| anyhow::anyhow!("cannot read sandbox policy for resolver cleanup"))?;
-    change(
-        entries
-            .into_iter()
-            .map(|entry| (entry, Change::RemoveCovers))
-            .collect(),
-    )?;
+    change(targets)?;
     Ok(())
 }
 
-fn offline_recording_covers(db: &Path) -> anyhow::Result<Vec<Entry>> {
+fn candidate_siblings(
+    reader: &SandboxReader,
+    packages: &crate::packages::Packages,
+    uid: u32,
+) -> anyhow::Result<Vec<String>> {
+    let mut siblings = reader.sandbox_packages(uid)?;
+    siblings.extend(
+        packages
+            .packages_of(crate::packages::app_id_of(uid))
+            .iter()
+            .cloned(),
+    );
+    Ok(siblings.into_iter().collect())
+}
+
+fn offline_all_covers(db: &Path) -> anyhow::Result<Vec<Target>> {
     let reader = SandboxReader::open(db)?;
+    let packages = crate::packages::Packages::new(crate::packages::PACKAGES_LIST);
+    let mut seen = HashSet::new();
+    let mut targets = Vec::new();
+    for entry in reader.sandbox_entries()? {
+        seen.insert((entry.uid, entry.install_id.clone()));
+        let siblings = candidate_siblings(&reader, &packages, entry.uid)?;
+        targets.push(Target {
+            entry,
+            siblings,
+            change: Change::RemoveCovers,
+        });
+    }
+    // An enable interrupted after mounting a cover and before committing leaves
+    // only its undo journal; include those installations in offline cleanup too.
+    for undo in reader.appops_undo()? {
+        if !seen.insert((undo.uid, undo.install_id.clone())) {
+            continue;
+        }
+        let siblings = candidate_siblings(&reader, &packages, undo.uid)?;
+        targets.push(Target {
+            entry: Entry {
+                uid: undo.uid,
+                package: undo.package,
+                enabled: false,
+                android_id: String::new(),
+                saved_ops: String::new(),
+                saved_permissions: String::new(),
+                created: 0,
+                settings: String::new(),
+                install_id: undo.install_id,
+            },
+            siblings,
+            change: Change::RemoveCovers,
+        });
+    }
+    Ok(targets)
+}
+
+fn offline_recording_covers(db: &Path) -> anyhow::Result<Vec<Target>> {
+    let reader = SandboxReader::open(db)?;
+    let packages = crate::packages::Packages::new(crate::packages::PACKAGES_LIST);
     let global = Settings::parse(&reader.sandbox_global()?);
     let protected = reader.net_uids_with_non_address_rules()?;
-    Ok(reader
-        .sandbox_entries()?
-        .into_iter()
-        .filter(|entry| {
-            entry.enabled
-                && optional_cover(&items_of(entry, &global), protected.contains(&entry.uid))
-        })
-        .collect())
+    let mut committed_enabled = HashSet::new();
+    let mut targets = Vec::new();
+    for entry in reader.sandbox_entries()? {
+        if entry.enabled {
+            committed_enabled.insert((entry.uid, entry.install_id.clone()));
+            if optional_cover(&items_of(&entry, &global), protected.contains(&entry.uid)) {
+                let siblings = candidate_siblings(&reader, &packages, entry.uid)?;
+                targets.push(Target {
+                    entry,
+                    siblings,
+                    change: Change::RemoveRelay,
+                });
+            }
+        }
+    }
+    // Detach stale relay covers left by an enable interrupted before commit.
+    for undo in reader.appops_undo()? {
+        if !committed_enabled.insert((undo.uid, undo.install_id.clone())) {
+            continue;
+        }
+        let siblings = candidate_siblings(&reader, &packages, undo.uid)?;
+        targets.push(Target {
+            entry: Entry {
+                uid: undo.uid,
+                package: undo.package,
+                enabled: false,
+                android_id: String::new(),
+                saved_ops: String::new(),
+                saved_permissions: String::new(),
+                created: 0,
+                settings: String::new(),
+                install_id: undo.install_id,
+            },
+            siblings,
+            change: Change::RemoveRelay,
+        });
+    }
+    Ok(targets)
 }
 
 pub(super) fn remove_old_relays(entries: impl Iterator<Item = Entry>) -> anyhow::Result<()> {
-    change(entries.map(|entry| (entry, Change::RemoveRelay)).collect()).map(|_| ())
+    change(
+        entries
+            .map(|entry| Target::single(entry, Change::RemoveRelay))
+            .collect(),
+    )
+    .map(|_| ())
 }
 
-fn change(entries: Vec<(Entry, Change)>) -> anyhow::Result<bool> {
+fn change(entries: Vec<Target>) -> anyhow::Result<bool> {
     if entries.is_empty() {
         return Ok(true);
     }
@@ -315,7 +422,7 @@ fn identity(namespace: &File) -> io::Result<(u64, u64)> {
     Ok((meta.dev(), meta.ino()))
 }
 
-fn in_namespaces(entries: Vec<(Entry, Change)>) -> anyhow::Result<bool> {
+fn in_namespaces(entries: Vec<Target>) -> anyhow::Result<bool> {
     if unsafe { libc::unshare(libc::CLONE_FS) } != 0 {
         return Err(io::Error::last_os_error()).context("unshare(CLONE_FS)");
     }
@@ -327,20 +434,116 @@ fn in_namespaces(entries: Vec<(Entry, Change)>) -> anyhow::Result<bool> {
         identity(&home)?,
         identity(&File::open("/proc/1/ns/mnt").context("opening the first namespace")?)?,
     ];
+    // Always verify through PID 1's root rather than falling back to a
+    // potentially filtered per-app mount view.
+    let (changes, verify_error) = verify_entries(
+        Path::new(crate::dir::SYSTEM_USER_DE),
+        entries,
+        has_running_process,
+    )?;
+    if changes.is_empty() {
+        return verify_error.map_or(Ok(false), |e| Err(e.into()));
+    }
+    let mut complete = true;
+    let mut relay_skips = 0u32;
+    for pass in 0..PASSES {
+        if pass > 0 {
+            std::thread::sleep(PASS_PAUSE);
+        }
+        // Twice at least: what was just about to take the uid is not seen
+        // the first time.
+        let (changed, recorded) = pass_once(&changes, &home, &kept, &mut relay_skips)?;
+        complete &= recorded;
+        if changed == 0 && pass > 0 {
+            break;
+        }
+    }
+    if relay_skips > 0 {
+        eprintln!(
+            "bbd: sandbox: skipped {relay_skips} unreadable process(es) during relay cleanup"
+        );
+    }
+    verify_error.map_or(Ok(complete), |e| Err(e.into()))
+}
+
+fn verify_entries(
+    user_data: &Path,
+    entries: Vec<Target>,
+    has_process: impl Fn(u32) -> bool,
+) -> anyhow::Result<(HashMap<u32, Change>, Option<io::Error>)> {
+    verify_entries_with(
+        user_data,
+        entries,
+        |package, uid, expected| dirs::matches_install(user_data, package, uid, expected),
+        has_process,
+    )
+}
+
+fn verify_target(
+    entry: &Entry,
+    siblings: &[String],
+    matches_install: &impl Fn(&str, u32, &str) -> io::Result<bool>,
+) -> io::Result<bool> {
+    let mut primary_mismatch = false;
+    let mut first_error: Option<io::Error> = None;
+    for package in std::iter::once(entry.package.as_str()).chain(
+        siblings
+            .iter()
+            .map(String::as_str)
+            .filter(|p| *p != entry.package),
+    ) {
+        // The uid may have gone to another app since.
+        match matches_install(package, entry.uid, &entry.install_id) {
+            Ok(true) => return Ok(true),
+            Ok(false) if package == entry.package => primary_mismatch = true,
+            Ok(false) => {}
+            Err(e) => {
+                // Any non-NotFound error takes precedence so a broken sibling
+                // is never masked by a missing primary package.
+                if first_error
+                    .as_ref()
+                    .is_none_or(|prev| prev.kind() == io::ErrorKind::NotFound)
+                    && e.kind() != io::ErrorKind::NotFound
+                {
+                    first_error = Some(e);
+                } else {
+                    first_error.get_or_insert(e);
+                }
+            }
+        }
+    }
+    match first_error {
+        // A confirmed primary replacement is not overridden by an uninstalled sibling,
+        // whereas a stale sibling mismatch must not mask a missing primary installation.
+        Some(e) if e.kind() == io::ErrorKind::NotFound && primary_mismatch => Ok(false),
+        Some(e) => Err(e),
+        None => Ok(false),
+    }
+}
+
+fn verify_entries_with(
+    user_data: &Path,
+    entries: Vec<Target>,
+    matches_install: impl Fn(&str, u32, &str) -> io::Result<bool>,
+    has_process: impl Fn(u32) -> bool,
+) -> anyhow::Result<(HashMap<u32, Change>, Option<io::Error>)> {
     let mut changes = HashMap::new();
     let mut verify_error = None;
-    for (entry, change) in entries {
-        // The uid may have gone to another app since.
-        match dirs::matches_install(
-            Path::new("/data/user_de"),
-            &entry.package,
-            entry.uid,
-            &entry.install_id,
-        ) {
+    for target in entries {
+        let Target {
+            entry,
+            siblings,
+            change,
+        } = target;
+        match verify_target(&entry, &siblings, &matches_install) {
             Ok(true) => {
                 changes.insert(entry.uid, change);
             }
             Ok(false) => {}
+            Err(e)
+                if matches!(change, Change::RemoveCovers)
+                    && e.kind() == io::ErrorKind::NotFound
+                    && removable_without_entry(user_data, entry.uid, &has_process) => {}
             Err(e) if matches!(change, Change::RemoveRelay) => {
                 eprintln!("bbd: sandbox: cannot verify installation for resolver cleanup: {e}");
             }
@@ -350,52 +553,55 @@ fn in_namespaces(entries: Vec<(Entry, Change)>) -> anyhow::Result<bool> {
             Err(e) => return Err(e.into()),
         }
     }
-    if changes.is_empty() {
-        return verify_error.map_or(Ok(false), |e| Err(e.into()));
-    }
-    let mut complete = true;
-    for pass in 0..PASSES {
-        if pass > 0 {
-            std::thread::sleep(PASS_PAUSE);
-        }
-        // Twice at least: what was just about to take the uid is not seen
-        // the first time.
-        let (changed, recorded) = pass_once(&changes, &home, &kept)?;
-        complete &= recorded;
-        if changed == 0 && pass > 0 {
-            break;
-        }
-    }
-    verify_error.map_or(Ok(complete), |e| Err(e.into()))
+    Ok((changes, verify_error))
 }
 
-/// One pass over the processes of the selected UIDs. A process that
-/// cannot be looked at has ended.
+/// During offline removal, a missing package directory is safe to skip only
+/// when no process of `uid` is running to hold a cover, and either the user's
+/// DE directory exists (the app was uninstalled for that user) or a secondary
+/// profile is gone while user 0 is reachable.
+fn removable_without_entry(user_data: &Path, uid: u32, has_process: &impl Fn(u32) -> bool) -> bool {
+    if has_process(uid) {
+        return false;
+    }
+    if dirs::user_dir_exists(user_data, uid) {
+        return true;
+    }
+    crate::packages::user_of(uid) != 0 && dirs::user_dir_exists(user_data, 0)
+}
+
+/// One pass over the processes of the selected UIDs. Exited processes are
+/// skipped; operational `/proc` errors propagate unless the sweep is only
+/// best-effort relay cleanup.
 fn pass_once(
     changes: &HashMap<u32, Change>,
     home: &File,
     kept: &[(u64, u64)],
+    relay_skips: &mut u32,
 ) -> anyhow::Result<(u32, bool)> {
     let mut seen = HashSet::new();
     let mut changed = 0;
     let mut complete = true;
     let mut sweep_error = None;
-    for process in fs::read_dir("/proc")
-        .context("listing the processes")?
-        .flatten()
-    {
-        let Some((pid, held, change)) = open_selected_process(&process, changes) else {
-            continue;
+    let strict = changes.values().any(|c| !matches!(c, Change::RemoveRelay));
+    for entry in fs::read_dir("/proc").context("listing the processes")? {
+        let process = match entry {
+            Ok(process) => process,
+            Err(e) if strict => {
+                sweep_error.get_or_insert(e.into());
+                break;
+            }
+            Err(_) => continue,
         };
-        let Ok(theirs) = File::open(format!("/proc/{pid}/ns/mnt")) else {
-            continue;
-        };
-        let Ok(mountinfo) = fs::read_to_string(format!("/proc/{pid}/mountinfo")) else {
-            continue;
-        };
-        if held.signal(0).is_err() {
-            continue;
-        }
+        let (theirs, mountinfo, change) =
+            match inspect_selected_process(&process, changes, strict, relay_skips) {
+                Ok(Some(selected)) => selected,
+                Ok(None) => continue,
+                Err(e) => {
+                    sweep_error.get_or_insert(e);
+                    continue;
+                }
+            };
         let namespace = identity(&theirs).context("looking at a namespace")?;
         // Not an app's process (a shell run as the app), or one that
         // shares the namespace of another already gone through.
@@ -416,34 +622,15 @@ fn pass_once(
             };
             Some(plan)
         };
-        let enter_target = || -> anyhow::Result<()> {
-            anyhow::ensure!(
-                spreads(&mountinfo) == Some(false),
-                "a process of the app shares its mounts with others"
-            );
-            enter(&theirs).context("entering a namespace")
-        };
-        let done = match enter_target() {
-            Ok(()) => {
-                let mounted = if let Some(relay) = relay {
-                    change_relay_here(change, relay, mounted, &mut complete)
-                } else {
-                    (|| {
-                        if let Some((detach, cover)) = plan {
-                            if detach {
-                                uncover_here()?;
-                            }
-                            cover_here(cover)?;
-                        }
-                        Ok(true)
-                    })()
-                };
-                // A thread that cannot come back must stop visiting namespaces.
-                enter(home).context("returning from a namespace")?;
-                mounted.context("changing what is at the resolver's socket")
-            }
-            Err(e) => Err(e),
-        };
+        let done = apply_in_namespace(
+            &theirs,
+            home,
+            &mountinfo,
+            change,
+            mounted,
+            plan,
+            &mut complete,
+        )?;
         match done {
             Ok(used) => changed += u32::from(used),
             Err(e) if relay.is_some() || matches!(change, Change::RemoveCovers) => {
@@ -458,26 +645,196 @@ fn pass_once(
     sweep_error.map_or(Ok((changed, complete)), Err)
 }
 
-/// A process that cannot be looked at has ended for the purposes of the sweep.
-fn open_selected_process<'a>(
+fn apply_in_namespace(
+    theirs: &File,
+    home: &File,
+    mountinfo: &str,
+    change: &Change,
+    mounted: Mounted,
+    plan: Option<(bool, Cover)>,
+    complete: &mut bool,
+) -> anyhow::Result<anyhow::Result<bool>> {
+    if spreads(mountinfo) != Some(false) {
+        return Ok(Err(anyhow::anyhow!(
+            "a process of the app shares its mounts with others"
+        )));
+    }
+    if let Err(e) = enter(theirs).context("entering a namespace") {
+        return Ok(Err(e));
+    }
+    let mounted = match change {
+        Change::Record(relay) | Change::Names(relay) => {
+            change_relay_here(change, relay, mounted, complete)
+        }
+        _ => (|| {
+            if let Some((detach, cover)) = plan {
+                if detach {
+                    uncover_here()?;
+                }
+                cover_here(cover)?;
+            }
+            Ok(true)
+        })(),
+    };
+    // A thread that cannot come back must stop visiting namespaces.
+    enter(home).context("returning from a namespace")?;
+    Ok(mounted.context("changing what is at the resolver's socket"))
+}
+
+fn is_exited_error(err: &io::Error) -> bool {
+    err.kind() == io::ErrorKind::NotFound || err.raw_os_error() == Some(libc::ESRCH)
+}
+
+fn parse_pid(process: &fs::DirEntry) -> Option<i32> {
+    // Non-numeric `/proc` entries such as `self` and `net` are not PIDs.
+    process.file_name().to_str()?.parse::<i32>().ok()
+}
+
+/// Real UID of a `/proc/<pid>` entry. Non-dumpable app processes can have
+/// root-owned proc directories, so fall back to `/proc/<pid>/status`.
+fn process_uid(proc_root: &Path, process: &fs::DirEntry, pid: i32) -> io::Result<Option<u32>> {
+    let uid = match process.metadata() {
+        Ok(meta) => meta.uid(),
+        Err(e) if is_exited_error(&e) => return Ok(None),
+        Err(e) => return Err(e),
+    };
+    if uid != 0 {
+        return Ok(Some(uid));
+    }
+    let status = match fs::read(proc_root.join(pid.to_string()).join("status")) {
+        Ok(status) => status,
+        Err(e) if is_exited_error(&e) => return Ok(None),
+        Err(e) => return Err(e),
+    };
+    crate::proc::real_uid(&status)
+        .map(Some)
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "missing real uid in status"))
+}
+
+fn has_running_process(uid: u32) -> bool {
+    has_running_process_in(Path::new("/proc"), uid)
+}
+
+/// Fail closed on any `/proc` scan or read error other than a process exiting
+/// mid-scan, so offline cleanup never skips an entry whose processes could not
+/// be inspected.
+fn has_running_process_in(proc_root: &Path, uid: u32) -> bool {
+    let Ok(entries) = fs::read_dir(proc_root) else {
+        // An unreadable `/proc` cannot rule out running processes.
+        return true;
+    };
+    for entry in entries {
+        let Ok(process) = entry else {
+            // A directory read error leaves the scan incomplete.
+            return true;
+        };
+        let Some(pid) = parse_pid(&process) else {
+            continue;
+        };
+        match process_uid(proc_root, &process, pid) {
+            Ok(Some(owner)) if owner == uid => return true,
+            Ok(_) => {}
+            Err(_) => return true,
+        }
+    }
+    false
+}
+
+fn inspect_step<T>(
+    result: io::Result<T>,
+    strict: bool,
+    context: &'static str,
+    relay_skips: &mut u32,
+) -> anyhow::Result<Option<T>> {
+    match result {
+        Ok(value) => Ok(Some(value)),
+        Err(e) if is_exited_error(&e) => Ok(None),
+        Err(e) if strict => Err(e).context(context),
+        Err(_) => {
+            *relay_skips = relay_skips.saturating_add(1);
+            Ok(None)
+        }
+    }
+}
+
+/// Inspect a `/proc/<pid>` entry for a selected UID. Exited processes return
+/// `Ok(None)`; operational read errors propagate unless the target only asks
+/// for best-effort relay cleanup.
+fn inspect_selected_process<'a>(
     process: &fs::DirEntry,
     changes: &'a HashMap<u32, Change>,
-) -> Option<(i32, Process, &'a Change)> {
-    let pid = process.file_name().to_str()?.parse::<i32>().ok()?;
-    // Non-dumpable app processes can have root-owned proc directories.
-    let owner = || {
-        let uid = process.metadata().ok()?.uid();
-        if uid != 0 {
-            return Some(uid);
-        }
-        crate::proc::real_uid(&fs::read(format!("/proc/{pid}/status")).ok()?)
+    strict: bool,
+    relay_skips: &mut u32,
+) -> anyhow::Result<Option<(File, String, &'a Change)>> {
+    let Some(pid) = parse_pid(process) else {
+        return Ok(None);
     };
-    let uid = owner()?;
-    let change = changes.get(&uid)?;
+    let proc_root = Path::new("/proc");
+    let uid = match process_uid(proc_root, process, pid) {
+        Ok(Some(uid)) => uid,
+        Ok(None) => return Ok(None),
+        Err(e) if strict => return Err(e).context("reading process owner"),
+        Err(_) => {
+            *relay_skips = relay_skips.saturating_add(1);
+            return Ok(None);
+        }
+    };
+    let Some(change) = changes.get(&uid) else {
+        return Ok(None);
+    };
+    let strict_entry = !matches!(change, Change::RemoveRelay);
     // Held open, then looked at again: what is read of the pid from
     // here on is of this process, or it has ended.
-    let held = Process::open(pid).ok()?;
-    (owner() == Some(uid)).then_some((pid, held, change))
+    let Some(held) = inspect_step(
+        Process::open(pid),
+        strict_entry,
+        "opening process",
+        relay_skips,
+    )?
+    else {
+        return Ok(None);
+    };
+    let Some(Some(owner)) = inspect_step(
+        process_uid(proc_root, process, pid),
+        strict_entry,
+        "re-checking process owner",
+        relay_skips,
+    )?
+    else {
+        return Ok(None);
+    };
+    if owner != uid {
+        return Ok(None);
+    }
+    let Some(theirs) = inspect_step(
+        File::open(format!("/proc/{pid}/ns/mnt")),
+        strict_entry,
+        "opening process mount namespace",
+        relay_skips,
+    )?
+    else {
+        return Ok(None);
+    };
+    let Some(mountinfo) = inspect_step(
+        fs::read_to_string(format!("/proc/{pid}/mountinfo")),
+        strict_entry,
+        "reading process mountinfo",
+        relay_skips,
+    )?
+    else {
+        return Ok(None);
+    };
+    if inspect_step(
+        held.signal(0),
+        strict_entry,
+        "checking process liveness",
+        relay_skips,
+    )?
+    .is_none()
+    {
+        return Ok(None);
+    }
+    Ok(Some((theirs, mountinfo, change)))
 }
 
 fn change_relay_here(
@@ -699,7 +1056,10 @@ mod tests {
 
         let selected = offline_recording_covers(&fixture.dir.join("bb.db")).unwrap();
         assert_eq!(
-            selected.iter().map(|entry| entry.uid).collect::<Vec<_>>(),
+            selected
+                .iter()
+                .map(|target| target.entry.uid)
+                .collect::<Vec<_>>(),
             [10100, 10103, 10107]
         );
         assert_eq!(
@@ -801,5 +1161,352 @@ mod tests {
         );
         assert_eq!(spreads(""), None);
         assert_eq!(spreads("not a line of mounts\n"), None);
+    }
+
+    fn test_entry(uid: u32, package: &str) -> Entry {
+        Entry {
+            uid,
+            package: package.into(),
+            enabled: false,
+            android_id: "0123456789abcdef".into(),
+            saved_ops: String::new(),
+            saved_permissions: String::new(),
+            created: 0,
+            settings: String::new(),
+            install_id: "0123456789abcdef0123456789abcdef".into(),
+        }
+    }
+
+    #[test]
+    fn offline_removal_skips_uninstalled_package_under_reachable_user_dir() {
+        let root =
+            std::env::temp_dir().join(format!("bbd-resolver-uninstalled-{}", std::process::id()));
+        if root.exists() {
+            fs::remove_dir_all(&root).unwrap();
+        }
+        fs::create_dir_all(root.join("0")).unwrap();
+        let entry = test_entry(10_412, "com.example.removed");
+
+        let (changes, error) = verify_entries(
+            &root,
+            vec![Target::single(entry.clone(), Change::RemoveCovers)],
+            |_| false,
+        )
+        .unwrap();
+        assert!(changes.is_empty());
+        assert!(error.is_none());
+
+        let (changes, error) = verify_entries(
+            &root,
+            vec![Target::single(entry, Change::RemoveCovers)],
+            |uid| uid == 10_412,
+        )
+        .unwrap();
+        assert!(changes.is_empty());
+        assert_eq!(error.unwrap().kind(), io::ErrorKind::NotFound);
+
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn offline_removal_keeps_error_when_user_dir_is_missing_or_entry_is_not_a_dir() {
+        let root =
+            std::env::temp_dir().join(format!("bbd-resolver-missing-user-{}", std::process::id()));
+        if root.exists() {
+            fs::remove_dir_all(&root).unwrap();
+        }
+        fs::create_dir_all(&root).unwrap();
+        let missing_user = test_entry(10_412, "com.example.app");
+
+        let (changes, error) = verify_entries(
+            &root,
+            vec![Target::single(missing_user, Change::RemoveCovers)],
+            |_| false,
+        )
+        .unwrap();
+        assert!(changes.is_empty());
+        assert_eq!(error.unwrap().kind(), io::ErrorKind::NotFound);
+
+        fs::create_dir_all(root.join("0")).unwrap();
+        fs::write(root.join("0/com.example.file"), "").unwrap();
+        let not_a_dir = test_entry(10_413, "com.example.file");
+
+        let (changes, error) = verify_entries(
+            &root,
+            vec![Target::single(not_a_dir, Change::RemoveCovers)],
+            |_| false,
+        )
+        .unwrap();
+        assert!(changes.is_empty());
+        assert!(error.is_some());
+
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn offline_removal_matches_surviving_shared_uid_sibling_and_preserves_sibling_errors() {
+        let root =
+            std::env::temp_dir().join(format!("bbd-resolver-sibling-{}", std::process::id()));
+        if root.exists() {
+            fs::remove_dir_all(&root).unwrap();
+        }
+        fs::create_dir_all(root.join("0")).unwrap();
+
+        let target = Target {
+            entry: test_entry(10_412, "com.example.primary"),
+            siblings: vec!["com.example.primary".into(), "com.example.sibling".into()],
+            change: Change::RemoveCovers,
+        };
+        let (changes, error) = verify_entries_with(
+            &root,
+            vec![target],
+            |pkg, _, _| match pkg {
+                "com.example.primary" => Err(io::Error::from(io::ErrorKind::NotFound)),
+                "com.example.sibling" => Ok(true),
+                _ => Ok(false),
+            },
+            |_| false,
+        )
+        .unwrap();
+        assert!(changes.contains_key(&10_412));
+        assert!(error.is_none());
+
+        let target = Target {
+            entry: test_entry(10_412, "com.example.primary"),
+            siblings: vec!["com.example.sibling".into()],
+            change: Change::RemoveCovers,
+        };
+        let (changes, error) = verify_entries_with(
+            &root,
+            vec![target],
+            |pkg, _, _| match pkg {
+                "com.example.primary" => Err(io::Error::from(io::ErrorKind::NotFound)),
+                _ => Err(io::Error::from(io::ErrorKind::PermissionDenied)),
+            },
+            |_| false,
+        )
+        .unwrap();
+        assert!(changes.is_empty());
+        assert_eq!(error.unwrap().kind(), io::ErrorKind::PermissionDenied);
+
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn offline_removal_skips_absent_secondary_profile_only_when_no_process_runs() {
+        let root = std::env::temp_dir().join(format!(
+            "bbd-resolver-secondary-profile-{}",
+            std::process::id()
+        ));
+        if root.exists() {
+            fs::remove_dir_all(&root).unwrap();
+        }
+        fs::create_dir_all(root.join("0")).unwrap();
+        let uid = 10 * bb_common::PER_USER_RANGE + 10_412;
+
+        let (changes, error) = verify_entries(
+            &root,
+            vec![Target::single(
+                test_entry(uid, "com.example.work"),
+                Change::RemoveCovers,
+            )],
+            |_| false,
+        )
+        .unwrap();
+        assert!(changes.is_empty());
+        assert!(error.is_none());
+
+        let (changes, error) = verify_entries(
+            &root,
+            vec![Target::single(
+                test_entry(uid, "com.example.work"),
+                Change::RemoveCovers,
+            )],
+            |running_uid| running_uid == uid,
+        )
+        .unwrap();
+        assert!(changes.is_empty());
+        assert_eq!(error.unwrap().kind(), io::ErrorKind::NotFound);
+
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn running_process_scan_fails_closed_on_unreadable_proc() {
+        let missing =
+            std::env::temp_dir().join(format!("bbd-resolver-missing-proc-{}", std::process::id()));
+        if missing.exists() {
+            fs::remove_dir_all(&missing).unwrap();
+        }
+        assert!(has_running_process_in(&missing, 10_412));
+
+        let empty =
+            std::env::temp_dir().join(format!("bbd-resolver-empty-proc-{}", std::process::id()));
+        if empty.exists() {
+            fs::remove_dir_all(&empty).unwrap();
+        }
+        fs::create_dir_all(empty.join("self")).unwrap();
+        assert!(!has_running_process_in(&empty, 10_412));
+        fs::remove_dir_all(empty).unwrap();
+    }
+
+    #[test]
+    fn replaced_primary_is_not_blocked_by_missing_old_sibling() {
+        let root =
+            std::env::temp_dir().join(format!("bbd-resolver-replaced-{}", std::process::id()));
+        if root.exists() {
+            fs::remove_dir_all(&root).unwrap();
+        }
+        fs::create_dir_all(root.join("0")).unwrap();
+
+        let target = Target {
+            entry: test_entry(10_412, "com.example.primary"),
+            siblings: vec!["com.example.old_sibling".into()],
+            change: Change::RemoveCovers,
+        };
+        let (changes, error) = verify_entries_with(
+            &root,
+            vec![target],
+            |pkg, _, _| match pkg {
+                "com.example.primary" => Ok(false),
+                _ => Err(io::Error::from(io::ErrorKind::NotFound)),
+            },
+            |uid| uid == 10_412,
+        )
+        .unwrap();
+        assert!(changes.is_empty());
+        assert!(error.is_none());
+
+        // Inverse: a mismatched stale sibling must not mask a missing primary
+        // while a process of the UID is still running.
+        let inverse = Target {
+            entry: test_entry(10_412, "com.example.primary"),
+            siblings: vec!["com.example.stale_sibling".into()],
+            change: Change::RemoveCovers,
+        };
+        let (changes, error) = verify_entries_with(
+            &root,
+            vec![inverse],
+            |pkg, _, _| match pkg {
+                "com.example.stale_sibling" => Ok(false),
+                _ => Err(io::Error::from(io::ErrorKind::NotFound)),
+            },
+            |uid| uid == 10_412,
+        )
+        .unwrap();
+        assert!(changes.is_empty());
+        assert_eq!(error.unwrap().kind(), io::ErrorKind::NotFound);
+
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn offline_all_covers_includes_uncommitted_undo_journals() {
+        let dir = std::env::temp_dir().join(format!("bbd-resolver-undo-{}", std::process::id()));
+        if dir.exists() {
+            fs::remove_dir_all(&dir).unwrap();
+        }
+        fs::create_dir_all(&dir).unwrap();
+        let db = dir.join("bb.db");
+        let store = crate::store::SandboxStore::open(&db).unwrap();
+        store
+            .stage_appops(&crate::store::AppOpsUndo {
+                uid: 10_412,
+                package: "com.example.pending".into(),
+                install_id: "d".repeat(32),
+                preimage: "android:camera=4".into(),
+                attempts: 0,
+            })
+            .unwrap();
+        drop(store);
+
+        let targets = offline_all_covers(&db).unwrap();
+        assert_eq!(targets.len(), 1);
+        assert_eq!(targets[0].entry.uid, 10_412);
+        assert_eq!(targets[0].entry.package, "com.example.pending");
+
+        // An older disabled entry for the same UID must not mask a newer undo journal.
+        let store = crate::store::SandboxStore::open(&db).unwrap();
+        store
+            .put_sandbox(&test_entry(10_412, "com.example.previous"))
+            .unwrap();
+        drop(store);
+        let targets = offline_all_covers(&db).unwrap();
+        assert_eq!(targets.len(), 2);
+        assert!(targets.iter().any(|t| t.entry.install_id == "d".repeat(32)));
+
+        let recording = offline_recording_covers(&db).unwrap();
+        assert_eq!(recording.len(), 1);
+        assert_eq!(recording[0].entry.install_id, "d".repeat(32));
+
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn process_inspection_propagates_operational_errors_while_skipping_exits() {
+        let mut skips = 0;
+        assert!(
+            inspect_step::<()>(
+                Err(io::Error::from(io::ErrorKind::NotFound)),
+                true,
+                "opening process",
+                &mut skips,
+            )
+            .unwrap()
+            .is_none()
+        );
+        assert!(
+            inspect_step::<()>(
+                Err(io::Error::from_raw_os_error(libc::ESRCH)),
+                true,
+                "checking process liveness",
+                &mut skips,
+            )
+            .unwrap()
+            .is_none()
+        );
+        assert!(
+            inspect_step::<()>(
+                Err(io::Error::from_raw_os_error(libc::EACCES)),
+                true,
+                "opening process mount namespace",
+                &mut skips,
+            )
+            .is_err()
+        );
+        assert_eq!(skips, 0);
+        assert!(
+            inspect_step::<()>(
+                Err(io::Error::from_raw_os_error(libc::EACCES)),
+                false,
+                "opening process mount namespace",
+                &mut skips,
+            )
+            .unwrap()
+            .is_none()
+        );
+        assert_eq!(skips, 1);
+    }
+
+    #[test]
+    fn remove_covers_leaves_foreign_resolver_mounts_untouched() {
+        assert_eq!(
+            Change::RemoveCovers
+                .plan(Mounted::Other, None, None)
+                .unwrap(),
+            None
+        );
+        assert_eq!(
+            Change::RemoveCovers
+                .plan(Mounted::Known(Cover::Null), None, None)
+                .unwrap(),
+            Some((true, Cover::None))
+        );
+        assert_eq!(
+            Change::RemoveCovers
+                .plan(Mounted::StaleRelay, None, None)
+                .unwrap(),
+            Some((true, Cover::None))
+        );
     }
 }

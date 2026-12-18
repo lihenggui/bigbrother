@@ -151,3 +151,100 @@ fn relay_loss_and_shutdown_start_the_recording_cover_cleanup_once() {
     drop(live());
     assert_eq!(cleanups.load(Ordering::Relaxed), 2);
 }
+
+fn run_sandbox_once(db: &Path, cleanups: &Arc<AtomicUsize>, lose_relay: bool) {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let store = SandboxStore::open(db).unwrap();
+    let sandbox = Sandbox::load(
+        &store,
+        vec![Box::new(RecordingGate(cleanups.clone()))],
+        None,
+    )
+    .unwrap();
+    let names_stopped = Arc::new(Notify::new());
+    let (_new_starts_tx, new_starts) = tokio::sync::mpsc::channel(1);
+    let parts = SandboxParts {
+        sandbox: LiveSandbox {
+            sandbox,
+            relay: Serving::default(),
+            recording_covers: true,
+        },
+        store,
+        db: db.to_path_buf(),
+        packages_list: "/dev/null".into(),
+        new_starts,
+        found: Arc::new(Notify::new()),
+        helper_restarted: Arc::new(Notify::new()),
+        contacts_changed: Arc::new(Notify::new()),
+        names_stopped: names_stopped.clone(),
+        storage_ready: Arc::new(Notify::new()),
+    };
+    let (stop_tx, stop_rx) = tokio::sync::oneshot::channel();
+    let (listening_tx, listening_rx) = mpsc::channel();
+    let seen = cleanups.clone();
+    let local = tokio::task::LocalSet::new();
+    rt.block_on(local.run_until(async move {
+        let task = tokio::task::spawn_local(run_sandbox(parts, stop_rx, listening_tx));
+        tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                match listening_rx.try_recv() {
+                    Ok(()) => break,
+                    Err(mpsc::TryRecvError::Empty) => tokio::task::yield_now().await,
+                    Err(mpsc::TryRecvError::Disconnected) => {
+                        panic!("sandbox stopped before signaling readiness")
+                    }
+                }
+            }
+        })
+        .await
+        .expect("timed out waiting for sandbox readiness");
+        if lose_relay {
+            let before = seen.load(Ordering::Relaxed);
+            names_stopped.notify_one();
+            tokio::time::timeout(Duration::from_secs(5), async {
+                while seen.load(Ordering::Relaxed) == before {
+                    tokio::task::yield_now().await;
+                }
+            })
+            .await
+            .expect("timed out waiting for relay-loss cleanup");
+        }
+        stop_tx.send(()).unwrap();
+        tokio::time::timeout(Duration::from_secs(5), task)
+            .await
+            .expect("timed out waiting for sandbox shutdown")
+            .unwrap();
+    }));
+}
+
+#[test]
+fn clean_shutdown_preserves_net_names_coverage_while_relay_loss_clears_it() {
+    let dir =
+        std::env::temp_dir().join(format!("bbd-sandbox-host-net-names-{}", std::process::id()));
+    if dir.exists() {
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+    std::fs::create_dir_all(&dir).unwrap();
+    let db = dir.join("bb.db");
+    let writer = crate::store::Writer::open(&db).unwrap();
+    writer.set_meta("coverage_net_names", 1).unwrap();
+    drop(writer);
+
+    let cleanups = Arc::new(AtomicUsize::new(0));
+    run_sandbox_once(&db, &cleanups, false);
+    assert_eq!(cleanups.load(Ordering::Relaxed), 1);
+    let reader = crate::store::Reader::open(&db).unwrap();
+    assert_eq!(reader.meta().unwrap().get("coverage_net_names"), Some(&1));
+    drop(reader);
+
+    run_sandbox_once(&db, &cleanups, true);
+    assert_eq!(cleanups.load(Ordering::Relaxed), 2);
+    let reader = crate::store::Reader::open(&db).unwrap();
+    assert_eq!(reader.meta().unwrap().get("coverage_net_names"), Some(&0));
+    drop(reader);
+
+    std::fs::remove_dir_all(&dir).unwrap();
+}

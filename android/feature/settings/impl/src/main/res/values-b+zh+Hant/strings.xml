@@ -30,6 +30,9 @@
     <string name="feature_binder">系統服務呼叫</string>
     <string name="feature_appops">權限使用記錄</string>
     <string name="feature_screen">螢幕錄製與虛擬螢幕</string>
+    <string name="feature_sandbox">監獄隔離</string>
+    <string name="feature_net_names">網域名稱查詢</string>
+    <string name="feature_net_traffic">網路流量統計</string>
     <string name="remove_module">移除記錄功能</string>
     <string name="remove_module_summary">停止記錄並刪除所有記錄</string>
     <string name="remove_module_removing">正在移除記錄功能…</string>

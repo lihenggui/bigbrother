@@ -12,10 +12,15 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
-use std::{collections::BTreeMap, io::Write as _, path::Path};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    io::Write as _,
+    path::Path,
+};
 
 use crate::{
     control::{self, Request},
+    packages::{PACKAGES_LIST, Packages, app_id_of},
     sandbox_item::{Item, Mode},
 };
 
@@ -32,6 +37,25 @@ use super::{
 /// which may run before the daemon has started, or after it failed to take
 /// every app out.
 pub fn restore_lines(db: &Path) -> anyhow::Result<Vec<String>> {
+    let user_data = crate::dir::user_de_root();
+    let packages = Packages::new(PACKAGES_LIST);
+    restore_lines_with(
+        db,
+        |uid| packages.packages_of(app_id_of(uid)),
+        |package, uid, token| {
+            matches!(
+                super::dirs::matches_install(user_data, package, uid, token),
+                Ok(true)
+            )
+        },
+    )
+}
+
+fn restore_lines_with<'a>(
+    db: &Path,
+    live_packages: impl Fn(u32) -> &'a [String],
+    owns: impl Fn(&str, u32, &str) -> bool,
+) -> anyhow::Result<Vec<String>> {
     let reader = crate::store::SandboxReader::open(db)?;
     let global = Settings::parse(&reader.sandbox_global()?);
     let mut pending: BTreeMap<_, _> = reader
@@ -54,13 +78,46 @@ pub fn restore_lines(db: &Path) -> anyhow::Result<Vec<String>> {
             .remove(&entry.uid)
             .filter(|undo| undo.install_id == entry.install_id);
         if let Some(command) = appops::offline_restore(entry, &items, undo.as_ref()) {
-            push(&entry.package, &entry.install_id, &command)?;
+            let mut siblings = reader.sandbox_packages(entry.uid)?;
+            siblings.extend(live_packages(entry.uid).iter().cloned());
+            let package = live_owner_package(
+                &entry.package,
+                entry.uid,
+                &entry.install_id,
+                &siblings,
+                &owns,
+            );
+            push(&package, &entry.install_id, &command)?;
         }
     }
     for undo in pending.values() {
-        push(&undo.package, &undo.install_id, &appops::undo_line(undo))?;
+        let mut siblings = reader.sandbox_packages(undo.uid)?;
+        siblings.extend(live_packages(undo.uid).iter().cloned());
+        let package =
+            live_owner_package(&undo.package, undo.uid, &undo.install_id, &siblings, &owns);
+        push(&package, &undo.install_id, &appops::undo_line(undo))?;
     }
     Ok(lines)
+}
+
+/// Prefer the recorded primary package, falling back to a recorded sibling
+/// sharing the same UID and installation cookie if the primary is gone.
+fn live_owner_package(
+    primary: &str,
+    uid: u32,
+    install_id: &str,
+    siblings: &BTreeSet<String>,
+    owns: &impl Fn(&str, u32, &str) -> bool,
+) -> String {
+    if owns(primary, uid, install_id) {
+        return primary.to_owned();
+    }
+    for sibling in siblings.iter().filter(|pkg| pkg.as_str() != primary) {
+        if owns(sibling, uid, install_id) {
+            return sibling.clone();
+        }
+    }
+    primary.to_owned()
 }
 
 /// Remove live networking effects even when Jail cannot answer commands.
@@ -338,6 +395,75 @@ mod tests {
                     "bound com.app aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa restore 10200 android:camera=4,{fine}=default"
                 ),
             ]
+        );
+    }
+
+    #[test]
+    fn restore_lines_bind_to_a_surviving_shared_uid_sibling() {
+        let f = Fixture::new("sandbox-restore-lines-sibling");
+        let token = "b".repeat(32);
+        let off: String = Item::ALL
+            .iter()
+            .map(|item| format!("{}=off", item.name()))
+            .collect::<Vec<_>>()
+            .join(",");
+        f.writer
+            .put_sandbox(&Entry {
+                uid: 10100,
+                package: "com.primary".into(),
+                enabled: true,
+                android_id: "0123456789abcdef".into(),
+                saved_ops: "android:camera=4".into(),
+                install_id: token.clone(),
+                saved_permissions: String::new(),
+                created: 1000,
+                settings: format!("{off},camera=on"),
+            })
+            .unwrap();
+        f.writer
+            .put_sandbox_packages(10100, &["com.primary".into(), "com.sibling".into()])
+            .unwrap();
+
+        let lines = restore_lines_with(
+            &f.dir.join("bb.db"),
+            |_| &[],
+            |pkg, uid, id| pkg == "com.sibling" && uid == 10100 && id == token,
+        )
+        .unwrap();
+        assert_eq!(
+            lines,
+            [format!(
+                "bound com.sibling {token} restore 10100 android:camera=4"
+            )]
+        );
+    }
+
+    #[test]
+    fn uncommitted_undo_binds_to_a_live_shared_uid_sibling() {
+        let f = Fixture::new("sandbox-undo-live-sibling");
+        let token = "c".repeat(32);
+        f.writer
+            .stage_appops(&crate::store::AppOpsUndo {
+                uid: 10100,
+                package: "com.primary".into(),
+                install_id: token.clone(),
+                preimage: "android:camera=4".into(),
+                attempts: 0,
+            })
+            .unwrap();
+        let live = vec!["com.sibling".to_string()];
+
+        let lines = restore_lines_with(
+            &f.dir.join("bb.db"),
+            |uid| if uid == 10100 { &live } else { &[] },
+            |pkg, uid, id| pkg == "com.sibling" && uid == 10100 && id == token,
+        )
+        .unwrap();
+        assert_eq!(
+            lines,
+            [format!(
+                "bound com.sibling {token} undo 10100 android:camera=4"
+            )]
         );
     }
 

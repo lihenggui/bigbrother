@@ -30,6 +30,9 @@
     <string name="feature_binder">Llamadas de servicio del sistema</string>
     <string name="feature_appops">Uso de permisos</string>
     <string name="feature_screen">Grabación de pantalla y pantallas virtuales</string>
+    <string name="feature_sandbox">Aislamiento de la cárcel</string>
+    <string name="feature_net_names">Consultas de nombres de dominio</string>
+    <string name="feature_net_traffic">Tráfico de red</string>
     <string name="remove_module">Eliminar registro</string>
     <string name="remove_module_summary">Detiene el registro y elimina los registros</string>
     <string name="remove_module_removing">Eliminando registro…</string>

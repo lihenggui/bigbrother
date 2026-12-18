@@ -348,10 +348,10 @@ fn end_once(
         let can_end = || {
             matches!(
                 dirs::matches_install(
-                    Path::new("/data/user_de"),
+                    crate::dir::user_de_root(),
                     &entry.package,
                     uid,
-                    &entry.install_id
+                    &entry.install_id,
                 ),
                 Ok(true)
             ) && ready()

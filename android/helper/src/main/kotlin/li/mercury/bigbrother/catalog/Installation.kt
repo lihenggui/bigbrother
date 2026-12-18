@@ -36,28 +36,92 @@ private const val MATCH_STATIC_SHARED_AND_SDK_LIBRARIES = 0x04000000
 /** `PackageManager.MATCH_UNINSTALLED_PACKAGES`. */
 private const val MATCH_UNINSTALLED_PACKAGES = 0x00002000
 
+private const val SYSTEM_USER_DE_ROOT = "/proc/1/root/data/user_de"
 private const val USER_DE_ROOT = "/data/user_de"
 
-internal data class Installation(val packageName: String, val token: String) {
-    fun matches(uid: Int): Boolean {
-        val directory = "$USER_DE_ROOT/${userOf(uid)}/$packageName"
-        val stat = Os.lstat(directory)
-        return OsConstants.S_ISDIR(stat.st_mode) && stat.st_uid == uid &&
-            Os.getxattr(directory, "trusted.big_brother.install").joinToString("") { "%02x".format(it) } == token
-    }
+/** Use PID 1's mount view when available so offline recovery run from an app's root shell sees every package. */
+private fun userDeRoot(): String = if (File(SYSTEM_USER_DE_ROOT).isDirectory) SYSTEM_USER_DE_ROOT else USER_DE_ROOT
 
-    /** Absence of the binding can retire a recovery entry once the user's directory is available. */
-    fun isCurrent(uid: Int): Boolean = try {
-        matches(uid)
-    } catch (e: ErrnoException) {
-        if (e.errno == OsConstants.ENODATA ||
-            (e.errno == OsConstants.ENOENT && File("$USER_DE_ROOT/${userOf(uid)}").isDirectory && packageName !in Framework.packagesOf(uid))
-        ) {
-            false
-        } else {
+internal sealed interface InstallCheck {
+    data object Match : InstallCheck
+
+    data object Mismatch : InstallCheck
+
+    data class Missing(val cause: ErrnoException) : InstallCheck
+}
+
+internal data class Installation(val packageName: String, val token: String) {
+    fun check(uid: Int): InstallCheck {
+        val directory = "${userDeRoot()}/${userOf(uid)}/$packageName"
+        val stat = try {
+            Os.lstat(directory)
+        } catch (e: ErrnoException) {
+            if (e.errno == OsConstants.ENOENT) return InstallCheck.Missing(e)
             throw e
         }
+        if (!OsConstants.S_ISDIR(stat.st_mode) || stat.st_uid != uid) return InstallCheck.Mismatch
+        val raw = try {
+            Os.getxattr(directory, "trusted.big_brother.install")
+        } catch (e: ErrnoException) {
+            return when (e.errno) {
+                OsConstants.ENODATA -> InstallCheck.Mismatch
+                OsConstants.ENOENT -> InstallCheck.Missing(e)
+                else -> throw e
+            }
+        }
+        return if (raw.joinToString("") { "%02x".format(it) } == token) InstallCheck.Match else InstallCheck.Mismatch
     }
+
+    fun matches(uid: Int): Boolean = check(uid) == InstallCheck.Match
+
+    /**
+     * Returns the live installation owning [uid] under [token] (this package or a
+     * surviving shared-UID sibling), or `null` once absence is confirmed.
+     */
+    fun resolveCurrent(uid: Int): Installation? = resolveCurrentInstallation(
+        uid = uid,
+        owner = this,
+        userDirExists = { user -> File("${userDeRoot()}/$user").isDirectory },
+        checkPackage = { pkg -> Installation(pkg, token).check(uid) },
+        packagesOfUid = { Framework.packagesOf(uid) },
+        allUserIds = { Framework.userIds(includeIncomplete = true) },
+    )
+}
+
+internal fun resolveCurrentInstallation(
+    uid: Int,
+    owner: Installation,
+    userDirExists: (Int) -> Boolean,
+    checkPackage: (String) -> InstallCheck,
+    packagesOfUid: () -> List<String>,
+    allUserIds: () -> List<Int>,
+): Installation? {
+    val primaryError = when (val primary = checkPackage(owner.packageName)) {
+        InstallCheck.Match -> return owner
+        InstallCheck.Mismatch -> null
+        is InstallCheck.Missing -> primary.cause
+    }
+    val user = userOf(uid)
+    if (!userDirExists(user)) {
+        // A secondary user absent from UserManager was permanently removed.
+        if (primaryError != null && user != 0 && user !in allUserIds()) return null
+        if (primaryError != null) throw primaryError
+        return null
+    }
+    // The primary package may have been uninstalled while a shared-UID sibling still owns this installation.
+    val livePackages = packagesOfUid()
+    var missingSiblingError: ErrnoException? = null
+    for (sibling in livePackages) {
+        if (sibling == owner.packageName) continue
+        when (val result = checkPackage(sibling)) {
+            InstallCheck.Match -> return Installation(sibling, owner.token)
+            InstallCheck.Mismatch -> Unit
+            is InstallCheck.Missing -> if (missingSiblingError == null) missingSiblingError = result.cause
+        }
+    }
+    if (primaryError != null && owner.packageName in livePackages) throw primaryError
+    if (missingSiblingError != null) throw missingSiblingError
+    return null
 }
 
 /**

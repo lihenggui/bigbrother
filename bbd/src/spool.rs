@@ -80,9 +80,6 @@ pub const PERSONAL_PACKAGES: &[&str] = &[
     "com.android.phone",
 ];
 
-/// Device-encrypted app storage: `<root>/<user>/<package>`. Available before
-/// the first unlock, unlike `/data/user`.
-const DATA_ROOT: &str = "/data/user_de";
 const SPOOL_DIR: &str = "big_brother";
 #[cfg(test)]
 const SPOOL_FILE: &str = "events.log";
@@ -184,7 +181,7 @@ pub struct Spool {
 
 impl Spool {
     pub fn new() -> Self {
-        Self::at(DATA_ROOT)
+        Self::at(crate::dir::user_de_root())
     }
 
     fn at(data_root: impl Into<PathBuf>) -> Self {

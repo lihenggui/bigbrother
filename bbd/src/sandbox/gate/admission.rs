@@ -258,7 +258,7 @@ impl Keeper {
         let result = (|| {
             check_credentials(process, pid, uid)?;
             match dirs::matches_install(
-                Path::new("/data/user_de"),
+                crate::dir::user_de_root(),
                 &gated.package,
                 uid,
                 &gated.install_id,

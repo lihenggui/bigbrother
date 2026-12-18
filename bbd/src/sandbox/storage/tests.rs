@@ -1102,3 +1102,35 @@ fn imports_require_the_active_generation_and_isolated_storage_at_publication() {
     f.add_entry("com.example.app", true, "other");
     assert!(target.active(&read).is_err());
 }
+
+#[test]
+fn alias_resolution_fails_closed_when_user_de_root_is_unavailable() {
+    let f = StorageFixture::new("alias-fail-closed");
+    f.add_entry("com.example.primary", true, "a".repeat(32).as_str());
+    let store = SandboxStore::open(&f.db).unwrap();
+    store
+        .put_sandbox_packages(
+            f.uid,
+            &["com.example.primary".into(), "com.example.alias".into()],
+        )
+        .unwrap();
+    let missing_root = f.dir.join("missing_user_de");
+    let media_fn = f.media_fn();
+    let user = user_of(f.uid);
+
+    // Without a verifiable DE root, alias lookup must not fail open.
+    assert!(
+        list(
+            &f.reader(),
+            "com.example.alias",
+            user,
+            None,
+            None,
+            &media_fn,
+            &Dir::is_fscrypt_locked,
+            Some(&missing_root),
+            f.uid,
+        )
+        .is_err()
+    );
+}

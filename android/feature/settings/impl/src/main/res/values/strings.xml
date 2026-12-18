@@ -36,6 +36,12 @@
     <string name="feature_appops">Permission usage</string>
     <!-- Screen recordings and virtual displays that apps make. -->
     <string name="feature_screen">Screen recording and virtual displays</string>
+    <!-- Kernel mount gate that isolates apps placed in Jail. -->
+    <string name="feature_sandbox">Jail isolation</string>
+    <!-- Domain name lookups read from the resolver relay for network recording. -->
+    <string name="feature_net_names">Domain name lookups</string>
+    <!-- Byte counts recorded for network connections. -->
+    <string name="feature_net_traffic">Network traffic</string>
     <!-- Action to uninstall the root recording component. -->
     <string name="remove_module">Remove recording</string>
     <!-- Security: Removal stops recording and deletes the records. -->

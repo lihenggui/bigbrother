@@ -84,7 +84,7 @@ class AppOpsGuardTest {
         val system = object : AppOpsSystem by FakeAndroid() {
             override fun emit(line: String) = guard.emit(line)
         }
-        guard = AppOpsGuard(system, isCurrent = { _, _ -> true }, printLine = { output += it })
+        guard = AppOpsGuard(system, resolveOwner = { owner, _ -> owner }, printLine = { output += it })
 
         guard.handleLine("$BINDING verify $UID android:camera=1")
         guard.handleLine("$BINDING request 7 capture $UID 8 android:camera=1")
@@ -105,7 +105,7 @@ class AppOpsGuardTest {
         val system = object : AppOpsSystem by android {
             override fun emit(line: String) = guard.emit(line)
         }
-        guard = AppOpsGuard(system, isCurrent = { _, _ -> true }, printLine = output::add)
+        guard = AppOpsGuard(system, resolveOwner = { owner, _ -> owner }, printLine = output::add)
         android.pmGrant(FakeAndroid.CAMERA, deferPolicy = true)
         guard.handleLine("$BINDING request 1 capture $UID 1 android:camera=1")
         android.settle()
@@ -145,7 +145,7 @@ class AppOpsGuardTest {
                 return android.uidModes(uid, switchCodes)
             }
         }
-        guard = AppOpsGuard(system, isCurrent = { _, _ -> true }, printLine = { output.add(it) })
+        guard = AppOpsGuard(system, resolveOwner = { owner, _ -> owner }, printLine = { output.add(it) })
         guard.handleLine("$BINDING verify $UID android:camera=1")
         output.clear()
         blocking.set(true)
@@ -170,6 +170,113 @@ class AppOpsGuardTest {
             resumeCheck.countDown()
             executor.shutdownNow()
         }
+    }
+
+    @Test
+    fun givenAMissingPrimaryPackageWithASurvivingSibling_whenRestoring_thenRequireOwnerChecksTheResolvedSibling() {
+        val output = mutableListOf<String>()
+        val checked = mutableListOf<Installation>()
+        val sibling = Installation("com.example.sibling", TOKEN)
+        val android = FakeAndroid()
+        android.pmGrant(FakeAndroid.CONTACTS)
+        android.setUidMode(android.resolve("android:read_contacts")!!.code, UID, AppOpsGuardProtocol.MODE_IGNORED)
+        lateinit var guard: AppOpsGuard
+        val system = object : AppOpsSystem by android {
+            override fun emit(line: String) = guard.emit(line)
+
+            override fun requireOwner(uid: Int) = guard.requireOwner(uid)
+        }
+        guard = AppOpsGuard(
+            system = system,
+            journal = File(temporary.root, "restore"),
+            resolveOwner = { _, _ -> sibling },
+            matchesOwner = { owner, uid ->
+                checked += owner
+                owner == sibling && uid == UID
+            },
+            printLine = output::add,
+        )
+
+        guard.handleLine("$BINDING restore $UID android:read_contacts=0")
+
+        assertEquals(listOf("restored $UID"), output)
+        assertTrue(checked.isNotEmpty())
+        assertTrue(checked.all { it == sibling })
+    }
+
+    @Test
+    fun givenASiblingTakesOverBetweenCaptureAndSet_whenSetting_thenThePreparedTransactionCompletes() {
+        val output = mutableListOf<String>()
+        val checked = mutableListOf<Installation>()
+        val primary = Installation("com.example.first", TOKEN)
+        val sibling = Installation("com.example.sibling", TOKEN)
+        var active = primary
+        val android = FakeAndroid()
+        lateinit var guard: AppOpsGuard
+        val system = object : AppOpsSystem by android {
+            override fun emit(line: String) = guard.emit(line)
+
+            override fun requireOwner(uid: Int) = guard.requireOwner(uid)
+        }
+        guard = AppOpsGuard(
+            system = system,
+            resolveOwner = { _, _ -> active },
+            matchesOwner = { owner, uid ->
+                checked += owner
+                owner == active && uid == UID
+            },
+            printLine = output::add,
+        )
+        android.pmGrant(FakeAndroid.CAMERA)
+
+        guard.handleLine("$BINDING request 1 capture $UID 1 android:camera=1")
+        active = sibling
+        guard.handleLine("$BINDING request 2 set $UID android:camera=1")
+
+        assertTrue(output.last().startsWith("reply 2 $TOKEN saved $UID "))
+        assertTrue(checked.isNotEmpty())
+        assertTrue(checked.all { it == sibling })
+    }
+
+    @Test
+    fun givenDestructiveRetriesExhausted_whenASiblingTakesOver_thenTheRetryBudgetIsNotReset() {
+        val output = mutableListOf<String>()
+        val primary = Installation("com.example.first", TOKEN)
+        val sibling = Installation("com.example.sibling", TOKEN)
+        var active = primary
+        val android = FakeAndroid()
+        android.requestsAllFiles = true
+        android.resetOpsAfterWrite[FakeAndroid.ALL_FILES_OP_NAME] = AppOpsGuardProtocol.MODE_DEFAULT
+        lateinit var guard: AppOpsGuard
+        val system = object : AppOpsSystem by android {
+            override fun emit(line: String) = guard.emit(line)
+
+            override fun requireOwner(uid: Int) = guard.requireOwner(uid)
+        }
+        guard = AppOpsGuard(
+            system = system,
+            resolveOwner = { _, _ -> active },
+            matchesOwner = { owner, uid -> owner == active && uid == UID },
+            printLine = output::add,
+        )
+        val targets = "${FakeAndroid.ALL_FILES_OP_NAME}=1"
+
+        guard.handleLine("$BINDING set $UID $targets")
+        repeat(6) {
+            android.settleExternalChanges()
+            guard.checkAll()
+        }
+        assertEquals(4, android.helperWrites[FakeAndroid.ALL_FILES_OP_NAME])
+
+        active = sibling
+        guard.handleLine("$BINDING verify $UID $targets")
+        repeat(4) {
+            android.settleExternalChanges()
+            guard.checkAll()
+        }
+
+        assertEquals(4, android.helperWrites[FakeAndroid.ALL_FILES_OP_NAME])
+        assertEquals(8, android.allFilesChanges)
     }
 
     private companion object {

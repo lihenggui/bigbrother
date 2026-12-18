@@ -30,6 +30,25 @@ use rustix::{
     io::{Errno, fcntl_dupfd_cloexec},
 };
 
+/// Device-encrypted app data directories.
+pub const USER_DE: &str = "/data/user_de";
+
+/// Device-encrypted app data directories through PID 1's mount namespace.
+/// A root command started by the app inherits Android's per-app mounts, where
+/// `/data/user_de` hides other packages.
+pub const SYSTEM_USER_DE: &str = "/proc/1/root/data/user_de";
+
+/// System `/data/user_de` root, using PID 1's view when reachable so a root
+/// process running in an app's mount namespace still sees other packages.
+pub fn user_de_root() -> &'static Path {
+    // Environments without access to `/proc/1/root` fall back to local `/data/user_de`.
+    if Dir::open(Path::new(SYSTEM_USER_DE)).is_ok() {
+        Path::new(SYSTEM_USER_DE)
+    } else {
+        Path::new(USER_DE)
+    }
+}
+
 /// One entry inside an open [`Dir`], classified without following symlinks.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Entry {

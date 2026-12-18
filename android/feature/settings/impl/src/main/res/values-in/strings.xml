@@ -30,6 +30,9 @@
     <string name="feature_binder">Panggilan layanan sistem</string>
     <string name="feature_appops">Penggunaan izin</string>
     <string name="feature_screen">Rekaman layar dan layar virtual</string>
+    <string name="feature_sandbox">Isolasi Penjara</string>
+    <string name="feature_net_names">Pencarian nama domain</string>
+    <string name="feature_net_traffic">Lalu lintas jaringan</string>
     <string name="remove_module">Hapus rekaman</string>
     <string name="remove_module_summary">Berhenti merekam dan menghapus catatan</string>
     <string name="remove_module_removing">Menghapus rekaman…</string>

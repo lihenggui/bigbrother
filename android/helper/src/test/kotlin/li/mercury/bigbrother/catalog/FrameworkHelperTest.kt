@@ -129,7 +129,7 @@ class FrameworkHelperTest {
     fun givenNoGuardedUids_whenTheFirstUidIsGuarded_thenAnUntimedWaitWakes() {
         val changes = GuardChanges()
         val token = "0123456789abcdef0123456789abcdef"
-        val guard = AppOpsGuard(FakeAndroid(), isCurrent = { _, _ -> true }, printLine = {}, guardingChanged = changes::signal)
+        val guard = AppOpsGuard(FakeAndroid(), resolveOwner = { owner, _ -> owner }, printLine = {}, guardingChanged = changes::signal)
         val started = CountDownLatch(1)
         val woke = CountDownLatch(1)
         val worker = thread(isDaemon = true) {
@@ -160,7 +160,7 @@ class FrameworkHelperTest {
         lateinit var guard: AppOpsGuard
         guard = AppOpsGuard(
             FakeAndroid(),
-            isCurrent = { _, _ -> true },
+            resolveOwner = { owner, _ -> owner },
             printLine = output::add,
             guardingChanged = { changes.add(guard.hasGuarded()) },
         )

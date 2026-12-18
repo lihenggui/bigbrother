@@ -30,6 +30,9 @@
     <string name="feature_binder">Systemdienstaufrufe</string>
     <string name="feature_appops">Berechtigungsnutzung</string>
     <string name="feature_screen">Bildschirmaufnahmen und virtuelle Bildschirme</string>
+    <string name="feature_sandbox">Gefängnis-Isolierung</string>
+    <string name="feature_net_names">Domainnamen-Abfragen</string>
+    <string name="feature_net_traffic">Netzwerkdatenverkehr</string>
     <string name="remove_module">Aufnahme entfernen</string>
     <string name="remove_module_summary">Stoppt die Aufzeichnung und löscht die Aufzeichnungen</string>
     <string name="remove_module_removing">Aufnahme wird entfernt…</string>

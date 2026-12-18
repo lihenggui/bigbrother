@@ -57,7 +57,11 @@ mod test_sync;
 mod topic;
 mod tracer;
 
-use std::path::{Path, PathBuf};
+use std::{
+    fs, io,
+    os::{fd::AsRawFd as _, unix::fs::MetadataExt as _},
+    path::{Path, PathBuf},
+};
 
 use clap::{Parser, Subcommand};
 use clock::now;
@@ -661,10 +665,23 @@ impl Command {
             _ => true,
         }
     }
+    fn needs_system_mount_namespace(&self, db: &Path) -> bool {
+        if !db.is_absolute() {
+            return false;
+        }
+        match self {
+            Command::Run { packages_list, .. } => Path::new(packages_list).is_absolute(),
+            Command::SandboxDetachCovers | Command::SandboxRemoveNetwork => true,
+            _ => false,
+        }
+    }
 }
 
 fn main() -> anyhow::Result<()> {
     let cli = Cli::parse();
+    if cli.command.needs_system_mount_namespace(&cli.db) {
+        enter_system_mount_namespace();
+    }
     if cli.command.needs_flush() {
         control::request_flush(&cli.db);
     }
@@ -794,6 +811,34 @@ fn read_stats(db: &Path, status_only: bool) -> anyhow::Result<StatsOutput> {
         daemon_running: control::daemon_running(db),
         recording_pause: pause.map(store::PauseReason::as_str),
     })
+}
+
+/// Join PID 1's mount namespace when started from an app's root shell, where
+/// `/data/user_de` hides other packages. Must run while single-threaded.
+fn enter_system_mount_namespace() {
+    if rustix::process::geteuid().as_raw() != 0 {
+        return;
+    }
+    if let Err(err) = enter_system_mount_namespace_paths(
+        Path::new("/proc/self/ns/mnt"),
+        Path::new("/proc/1/ns/mnt"),
+    ) {
+        eprintln!("bbd: warning: could not enter the system mount namespace: {err}");
+    }
+}
+
+fn enter_system_mount_namespace_paths(own_path: &Path, init_path: &Path) -> io::Result<bool> {
+    let own = fs::File::open(own_path)?;
+    let init = fs::File::open(init_path)?;
+    let own_meta = own.metadata()?;
+    let init_meta = init.metadata()?;
+    if (own_meta.dev(), own_meta.ino()) == (init_meta.dev(), init_meta.ino()) {
+        return Ok(false);
+    }
+    if unsafe { libc::setns(init.as_raw_fd(), libc::CLONE_NEWNS) } != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(true)
 }
 
 fn run_daemon(options: daemon::Options<'_>) -> anyhow::Result<()> {
@@ -986,5 +1031,30 @@ mod tests {
         ] {
             assert_eq!(parse_global_setting(text).unwrap_err(), error);
         }
+    }
+
+    #[test]
+    fn mount_namespace_entry_skips_matching_and_reports_failures() {
+        let dir = std::env::temp_dir().join(format!("bbd-mntns-{}", std::process::id()));
+        if dir.exists() {
+            fs::remove_dir_all(&dir).unwrap();
+        }
+        fs::create_dir_all(&dir).unwrap();
+        let own = dir.join("own");
+        let other = dir.join("other");
+        fs::write(&own, "").unwrap();
+        fs::write(&other, "").unwrap();
+
+        assert!(!enter_system_mount_namespace_paths(&own, &own).unwrap());
+        assert_eq!(
+            enter_system_mount_namespace_paths(&own, &dir.join("missing"))
+                .unwrap_err()
+                .kind(),
+            io::ErrorKind::NotFound
+        );
+        // Two distinct non-namespace descriptors reach `setns`, which rejects them.
+        assert!(enter_system_mount_namespace_paths(&own, &other).is_err());
+
+        fs::remove_dir_all(dir).unwrap();
     }
 }

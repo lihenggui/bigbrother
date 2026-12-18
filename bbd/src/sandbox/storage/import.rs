@@ -35,7 +35,7 @@ use crate::{
 
 // A root command started by the app inherits Android's per-app mounts.
 // Verify the same installation cookie as the boot daemon in the system view.
-pub(super) const INSTALL_ROOT: &str = "/proc/1/root/data/user_de";
+const INSTALL_ROOT: &str = crate::dir::SYSTEM_USER_DE;
 
 const LIMIT: u64 = 2 * 1024 * 1024 * 1024;
 const CHUNK: usize = 64 * 1024;

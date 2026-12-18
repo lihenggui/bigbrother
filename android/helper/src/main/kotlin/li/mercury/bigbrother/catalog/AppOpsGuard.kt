@@ -134,7 +134,8 @@ import kotlin.system.exitProcess
 class AppOpsGuard internal constructor(
     system: AppOpsSystem,
     private val journal: File? = null,
-    private val isCurrent: (Installation, Int) -> Boolean = Installation::isCurrent,
+    private val resolveOwner: (Installation, Int) -> Installation? = Installation::resolveCurrent,
+    private val matchesOwner: (Installation, Int) -> Boolean = Installation::matches,
     private val printLine: (String) -> Unit = { line ->
         val out = System.out
         out.println(line)
@@ -167,7 +168,7 @@ class AppOpsGuard internal constructor(
     }
 
     internal fun requireOwner(uid: Int) {
-        check(owners[uid]?.matches(uid) == true) { "installation changed" }
+        check(owners[uid]?.let { matchesOwner(it, uid) } == true) { "installation changed" }
     }
 
     internal fun hasGuarded() = handler.hasGuarded()
@@ -249,13 +250,15 @@ class AppOpsGuard internal constructor(
         val uid = command.uid
         try {
             if (command is Command.Verify) emit("checking $uid")
-            val current = isCurrent(owner, uid)
-            if (!current && journal != null && (command is Command.Restore || command is Command.Undo)) {
+            val active = resolveOwner(owner, uid)
+            if (active == null && journal != null && (command is Command.Restore || command is Command.Undo)) {
                 emit("retired $uid")
                 return
             }
-            check(current) { "installation changed" }
-            if (owners.put(uid, owner) != owner) handler.forget(uid)
+            check(active != null) { "installation changed" }
+            val previous = owners.put(uid, active)
+            // Keep handler state across shared-UID sibling handoffs with the same install token.
+            if (previous?.token != active.token) handler.forget(uid)
             handler.handle(command, transaction)
             if (!handler.needsOwner(uid)) owners.remove(uid)
         } catch (e: Throwable) {

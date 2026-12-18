@@ -149,7 +149,7 @@ impl Identity {
             .collect();
         Self {
             listed,
-            user_data: Some("/data/user_de".into()),
+            user_data: Some(crate::dir::user_de_root().to_path_buf()),
             pins: Default::default(),
             revision: String::new(),
             updates: None,
