@@ -32,8 +32,19 @@ val keystoreProperties = rootProject.file("keystore.properties")
     .takeIf { it.isFile }
     ?.let { file -> Properties().apply { file.inputStream().use(::load) } }
 
+// Without a release key the release build stays unsigned so F-Droid can build
+// app-release-unsigned.apk directly; scripts/build.sh passes -PdebugSignRelease
+// for local and CI test builds.
+val debugSignRelease = providers.gradleProperty("debugSignRelease").isPresent
+
 android {
     namespace = "li.mercury.bigbrother"
+
+    // Omit the Google Play encrypted dependency block for F-Droid and reproducible builds.
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
 
     signingConfigs {
         if (keystoreProperties != null) {
@@ -60,13 +71,14 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            // Omit META-INF/version-control-info.textproto so builds do not vary with VCS state.
+            vcsInfo.include = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
-            // Without a release key the build is signed with the debug key,
-            // which is enough to install it but differs between machines.
-            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release")
+                ?: if (debugSignRelease) signingConfigs.getByName("debug") else null
         }
         // Keep the release key out of the plugin's profiling builds.
         create("benchmarkRelease") {

@@ -1,0 +1,5 @@
+- Record MediaDrm deviceUniqueId queries alongside other device identifiers.
+- Mask device_name and bluetooth_name with Build.MODEL and hide vendor identifier and app-list Settings keys in Jail.
+- State requested clipboard actions in prompts, simplify the visible-apps picker, and respect implicit interaction grants in Jail.
+- Harden system_server hooks, eBPF filters, daemon /proc parsing, and module scripts.
+- Fix an App detail Timeline crash on empty periods and storage/AppOps edge cases.

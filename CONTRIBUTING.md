@@ -8,11 +8,13 @@ details that help.
 
 Prerequisites:
 
-- Rust stable with `llvm-tools` (or `llvm-objcopy` available in PATH), and
-  nightly with `rust-src`; targets `aarch64-linux-android`
-  and `x86_64-linux-android`
-- [bpf-linker](https://github.com/aya-rs/bpf-linker)
-- Android SDK (platform 37) and NDK
+- The Rust toolchains and Android NDK pinned in `Cargo.toml`
+  (`[workspace.metadata.toolchain]`): stable with `llvm-tools` (or
+  `llvm-objcopy` available in PATH) and targets `aarch64-linux-android`
+  and `x86_64-linux-android`, plus the pinned nightly with `rust-src`
+- [bpf-linker](https://github.com/aya-rs/bpf-linker) (pinned version in
+  `Cargo.toml`)
+- Android SDK (platform 37) and pinned NDK
 - JDK 21
 
 ```sh
@@ -25,6 +27,10 @@ app, and writes `out/big_brother-<version>.apk` and
 the R8 mapping. The file is both the app's APK and the flashable module. It
 is signed with the debug key unless `android/keystore.properties` exists,
 with the keys `storeFile`, `storePassword`, `keyAlias` and `keyPassword`.
+For reproducible unsigned builds (such as F-Droid), run
+`./scripts/build.sh --daemons-only` and then `(cd android && ./gradlew :app:assembleRelease)`
+without `android/keystore.properties`, which produces
+`android/app/build/outputs/apk/release/app-release-unsigned.apk`.
 
 ## Testing
 
@@ -251,7 +257,9 @@ that a supported release wrote, test the upgrade from that release and
 verify that records and Jail state survive, including the saved grants.
 Keep the installation and upgrade steps in both READMEs current.
 
-Set `version` and increase `versionCode` in `module/module.prop`. Update
+Set `version` and increase `versionCode` in `module/module.prop`, and add
+the matching Fastlane release notes (`fastlane/metadata/android/en-US/changelogs/<versionCode>.txt`
+and `zh-CN/changelogs/<versionCode>.txt`, at most 500 characters each). Update
 the app's badging baseline if it changes. After the release commit passes
 CI, push a tag that matches `version`.
 `release.yml` builds and attests the signed `.apk` and `.apk.zip`, then

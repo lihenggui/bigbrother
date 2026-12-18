@@ -23,11 +23,10 @@ serde_json = "1.0.154"
 
 [build-dependencies]
 anyhow = { workspace = true, default-features = true }
-aya-build = { workspace = true }
 cargo_metadata = { workspace = true }
 which = { workspace = true }
-# Not a real code dependency: aya-build compiles this crate for the BPF target
-# from build.rs. Listing it here makes cargo rebuild bbd when it changes.
+# Not a real code dependency: build.rs compiles this crate for the BPF target.
+# Listing it here makes cargo rebuild bbd when it changes.
 bb-ebpf = { path = "../bb-ebpf" }
 
 [dev-dependencies]

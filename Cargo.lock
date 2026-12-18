@@ -130,7 +130,6 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "aya",
- "aya-build",
  "aya-obj",
  "base64",
  "bb-common",

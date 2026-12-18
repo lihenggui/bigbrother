@@ -1,0 +1,5 @@
+- 新增记录 MediaDrm deviceUniqueId 查询（归类于 drm_id）。
+- 在隔离（Jail）中使用 Build.MODEL 伪装 device_name 和 bluetooth_name，并隐藏厂商设备标识与应用列表相关的 Settings 键值。
+- 剪贴板确认弹窗直接说明应用请求的操作，简化可见应用选择器，并保留系统隐式交互授权以兼容分享和回调。
+- 加固 system_server Hook、eBPF 过滤规则、守护进程 /proc 解析与模块生命周期脚本。
+- 修复应用详情时间线选中空时段崩溃以及存储刷新、AppOps 处理边界问题。

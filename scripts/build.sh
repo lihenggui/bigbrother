@@ -18,12 +18,23 @@
 # the module supports, then build the APK, which is both the app and the
 # flashable root module.
 #
-# Requires: rustup targets aarch64-linux-android and x86_64-linux-android,
-# nightly toolchain with rust-src, bpf-linker in PATH, an Android NDK, a JDK
-# and the Android SDK.
+# Usage: scripts/build.sh [--daemons-only] [cargo-build-args...]
+#
+# Requires: the Rust toolchains and Android NDK pinned in Cargo.toml
+# [workspace.metadata.toolchain], targets aarch64-linux-android and
+# x86_64-linux-android, bpf-linker in PATH, a JDK and the Android SDK.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
+
+daemons_only=false
+cargo_args=()
+for arg in "$@"; do
+    case "$arg" in
+    --daemons-only) daemons_only=true ;;
+    *) cargo_args+=("$arg") ;;
+    esac
+done
 
 # The architectures the module supports, and the one place they are listed:
 # Gradle packages every out/bbd-<arch>, and the installer accepts a device
@@ -47,19 +58,57 @@ die() {
     exit 1
 }
 
+toolchain_value() {
+    sed -n "/^\[workspace\.metadata\.toolchain\]/,/^\[/s/^$1 = \"\(.*\)\"$/\1/p" Cargo.toml
+}
+
+rust_toolchain="$(toolchain_value rust)"
+if [[ -z "${RUSTUP_TOOLCHAIN:-}" && -n "$rust_toolchain" ]] && command -v rustup >/dev/null; then
+    export RUSTUP_TOOLCHAIN="$rust_toolchain"
+fi
+
 # The Android SDK, for Gradle and as the default place to look for the NDK.
 export ANDROID_HOME="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}"
 [[ -d "$ANDROID_HOME" ]] || die "Android SDK not found at $ANDROID_HOME; set ANDROID_HOME"
 
-# The NDK: $ANDROID_NDK_HOME if set, else the newest one in the SDK.
+# The NDK: $ANDROID_NDK_HOME if set, else the pinned version if installed, else the newest.
+ndk_version="$(toolchain_value android-ndk)"
 if [[ -z "${ANDROID_NDK_HOME:-}" ]]; then
-    ANDROID_NDK_HOME="$(find "$ANDROID_HOME/ndk" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | sort -V | tail -1)"
+    if [[ -n "$ndk_version" && -d "$ANDROID_HOME/ndk/$ndk_version" ]]; then
+        ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$ndk_version"
+    else
+        ANDROID_NDK_HOME="$(find "$ANDROID_HOME/ndk" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | sort -V | tail -1)"
+    fi
 fi
 [[ -d "${ANDROID_NDK_HOME:-}" ]] || die "Android NDK not found; set ANDROID_NDK_HOME"
 
 host_tag="$(uname -s | tr '[:upper:]' '[:lower:]')-x86_64"
 bin="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/$host_tag/bin"
 command -v bpf-linker >/dev/null || die "bpf-linker not found; install it with: cargo install bpf-linker"
+
+# Remap host paths in Rust panic locations and bundled C sources (sqlite3) so
+# daemons built on different machines or directories are byte-identical.
+workspace="$(pwd -P)"
+cargo_home="${CARGO_HOME:-$HOME/.cargo}"
+sysroot="$(rustc --print sysroot)"
+sep=$'\x1f'
+if [[ -n "${CARGO_ENCODED_RUSTFLAGS:-}" ]]; then
+    encoded_rustflags="$CARGO_ENCODED_RUSTFLAGS"
+elif [[ -n "${RUSTFLAGS:-}" ]]; then
+    encoded_rustflags="${RUSTFLAGS// /$sep}"
+else
+    encoded_rustflags=""
+fi
+for flag in \
+    "--remap-path-prefix=$workspace=/src" \
+    "--remap-path-prefix=$cargo_home=/cargo" \
+    "--remap-path-prefix=$sysroot=/rustc"; do
+    encoded_rustflags="${encoded_rustflags:+$encoded_rustflags$sep}$flag"
+done
+export CARGO_ENCODED_RUSTFLAGS="$encoded_rustflags"
+export CARGO_INCREMENTAL=0
+
+cflags_remap="-ffile-prefix-map=$workspace=/src -ffile-prefix-map=$cargo_home=/cargo"
 
 target_args=()
 for target in "${TARGETS[@]}"; do
@@ -71,11 +120,13 @@ for target in "${TARGETS[@]}"; do
     export "CARGO_TARGET_$(echo "$target_env" | tr '[:lower:]' '[:upper:]')_LINKER=$clang"
     export "CC_${target_env}=$clang"
     export "AR_${target_env}=$bin/llvm-ar"
+    cflags_var="CFLAGS_${target_env}"
+    export "${cflags_var}=${!cflags_var:+${!cflags_var} }$cflags_remap"
     target_args+=(--target "$target")
 done
 
 # One cargo run builds every target, sharing the host-side work.
-cargo build --locked --release --package bbd "${target_args[@]}" "$@"
+cargo build --locked --release --package bbd "${target_args[@]}" "${cargo_args[@]}"
 
 mkdir -p out
 # Gradle packages every out/bbd-*, so clear stale architecture builds first.
@@ -86,10 +137,18 @@ for target in "${TARGETS[@]}"; do
     echo "built: $daemon ($(du -h "$daemon" | cut -f1))"
 done
 
+if [[ "$daemons_only" == true ]]; then
+    exit 0
+fi
+
 # ---- build the app, which carries the module --------------------------------
 # The APK is also the flashable root module: Gradle packages module/ and
 # the daemons in out/ into the root of the archive.
-(cd android && ./gradlew --quiet :app:assembleRelease)
+gradle_args=(--quiet :app:assembleRelease)
+if [[ ! -f android/keystore.properties ]]; then
+    gradle_args+=(-PdebugSignRelease)
+fi
+(cd android && ./gradlew "${gradle_args[@]}")
 version="$(sed -n 's/^version=//p' module/module.prop)"
 # The same signed bytes under both names: .apk for direct installation and
 # app stores, and .apk.zip for root managers that filter on .zip.

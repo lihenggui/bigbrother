@@ -9,9 +9,16 @@ authors = ["Mercury Li"]
 license = "GPL-3.0-only"
 edition = "2024"
 
+[workspace.metadata.toolchain]
+# Pinned so CI and F-Droid produce byte-identical daemons and eBPF objects.
+rust = "1.100.1"
+ebpf-nightly = "nightly-2026-11-16"
+bpf-linker = "0.13.0"
+bpf-linker-sha256 = "0e9b2b30f68898177f1cb6f0ecbfa909a82479473a49a0ef66529fd088e3e410"
+android-ndk = "29.0.14206865"
+
 [workspace.dependencies]
 aya = { version = "0.16.0", default-features = false }
-aya-build = { version = "0.2.1", default-features = false }
 aya-ebpf = { version = "0.3.0", default-features = false }
 
 anyhow = { version = "1.0.104", default-features = false }

@@ -1,7 +1,8 @@
 # AGENTS.md: eBPF programs
 
 `no_std` programs built with aya-ebpf, nightly Rust and bpf-linker; `bbd/build.rs`
-builds them through `aya-build`, and `./scripts/build.sh` builds everything.
+builds them with path remapping for reproducible builds, and `./scripts/build.sh`
+builds everything.
 The programs and `bb-common/` are GPL-2.0-or-later; the `license` section must
 stay `GPL`, which the GPL-only helpers require.
 

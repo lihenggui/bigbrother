@@ -12,24 +12,39 @@ inputs:
 runs:
   using: composite
   steps:
-    # No rust-toolchain file pins these: stable builds the daemon, and nightly
-    # builds the eBPF programs (aya-build asks for it by name).
-    - name: Install the Rust toolchains
+    # Versions are pinned once in Cargo.toml [workspace.metadata.toolchain] so
+    # CI and F-Droid build with the same toolchains.
+    - name: Read pinned toolchain versions
+      id: toolchain
       shell: bash
       run: |
-        rustup toolchain install stable --profile minimal \
+        python3 - <<'PY' >>"$GITHUB_OUTPUT"
+        import tomllib
+        with open("Cargo.toml", "rb") as f:
+            t = tomllib.load(f)["workspace"]["metadata"]["toolchain"]
+        for key in ("rust", "ebpf-nightly", "bpf-linker", "bpf-linker-sha256", "android-ndk"):
+            print(f"{key.replace('-', '_')}={t[key]}")
+        PY
+
+    - name: Install the Rust toolchains
+      shell: bash
+      env:
+        RUST_TOOLCHAIN: ${{ steps.toolchain.outputs.rust }}
+        EBPF_NIGHTLY: ${{ steps.toolchain.outputs.ebpf_nightly }}
+      run: |
+        rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal \
           --component rustfmt,clippy,llvm-tools \
           --target aarch64-linux-android --target x86_64-linux-android
-        rustup default stable
-        rustup toolchain install nightly --profile minimal --component rust-src,clippy
+        rustup default "$RUST_TOOLCHAIN"
+        rustup toolchain install "$EBPF_NIGHTLY" --profile minimal --component rust-src,clippy
 
     # The release binary links LLVM statically, so it does not depend on the
     # LLVM version of the image.
     - name: Install bpf-linker
       shell: bash
       env:
-        BPF_LINKER_VERSION: v0.13.0
-        BPF_LINKER_SHA256: 0e9b2b30f68898177f1cb6f0ecbfa909a82479473a49a0ef66529fd088e3e410
+        BPF_LINKER_VERSION: v${{ steps.toolchain.outputs.bpf_linker }}
+        BPF_LINKER_SHA256: ${{ steps.toolchain.outputs.bpf_linker_sha256 }}
       run: |
         archive="$RUNNER_TEMP/bpf-linker.tar.zst"
         curl --fail --silent --show-error --location --output "$archive" \
@@ -45,11 +60,19 @@ runs:
     - name: Cache Rust build output
       uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
-    # scripts/build.sh uses $ANDROID_NDK_HOME as it is; the image points it at
-    # an older NDK than the newest one it carries.
-    - name: Select the newest NDK
+    # Pin the NDK because its version is embedded in bbd's ELF notes.
+    - name: Select the pinned NDK
       shell: bash
-      run: echo "ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME" >>"$GITHUB_ENV"
+      env:
+        ANDROID_NDK_VERSION: ${{ steps.toolchain.outputs.android_ndk }}
+      run: |
+        ndk="$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION"
+        if [ ! -d "$ndk" ]; then
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$sdkmanager" --licenses >/dev/null || true
+          "$sdkmanager" --install "ndk;$ANDROID_NDK_VERSION" >/dev/null
+        fi
+        echo "ANDROID_NDK_HOME=$ndk" >>"$GITHUB_ENV"
 
     - name: Set up the JDK and Gradle
       if: inputs.gradle == 'true'
