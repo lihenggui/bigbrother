@@ -2,6 +2,28 @@
 
 ## [Unreleased]
 
+## [v0.7.2] - 2026-12-18
+
+### Changed
+
+- Pin Rust, eBPF nightly, `bpf-linker` and Android NDK toolchain versions in
+  `Cargo.toml`, strip host build paths from eBPF and daemon binaries, disable
+  release `dependenciesInfo`/`vcsInfo` blocks, and add Fastlane store assets
+  and changelog checks for reproducible F-Droid builds.
+- Refresh pending recovery workers and batch helper APKs under the recovery
+  lock during module upgrades and offline recovery, and resolve surviving
+  shared-UID siblings without resetting same-token AppOps retry budgets.
+
+### Fixed
+
+- Fix "Remove recording" failing on KernelSU and Android 16 when commands run
+  inside the app's mount namespace by entering PID 1's mount namespace and
+  reading app directories through `/proc/1/root/data/user_de`.
+- Keep `coverage_net_names` intact on clean daemon shutdown so Settings does
+  not report `net_names` as unsupported after stopping the daemon, clear
+  sandbox coverage consistently when sandbox startup fails, and add localized
+  Settings labels for Jail isolation, domain name lookups and network traffic.
+
 ## [v0.7.1] - 2026-12-17
 
 ### Added
@@ -382,7 +404,8 @@
   as an APK.
 - Update the installed module from the app without rebooting.
 
-[Unreleased]: https://github.com/lihenggui/bigbrother/compare/v0.7.1...main
+[Unreleased]: https://github.com/lihenggui/bigbrother/compare/v0.7.2...main
+[v0.7.2]: https://github.com/lihenggui/bigbrother/compare/v0.7.1...v0.7.2
 [v0.7.1]: https://github.com/lihenggui/bigbrother/compare/v0.7.0...v0.7.1
 [v0.7.0]: https://github.com/lihenggui/bigbrother/compare/v0.6.3...v0.7.0
 [v0.6.3]: https://github.com/lihenggui/bigbrother/compare/v0.6.2...v0.6.3

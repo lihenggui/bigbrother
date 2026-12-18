@@ -1,0 +1,4 @@
+- Fix "Remove recording" failing on KernelSU and Android 16 by reading app directories through PID 1's mount namespace.
+- Preserve domain lookup coverage on clean daemon shutdown and add localized Settings labels for Jail isolation, domain name lookups, and network traffic.
+- Refresh recovery workers and helper APKs on upgrade and handle shared-UID siblings during offline recovery.
+- Prepare reproducible builds and Fastlane store metadata for F-Droid.
