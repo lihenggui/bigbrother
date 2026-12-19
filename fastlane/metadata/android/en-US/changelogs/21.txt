@@ -1,0 +1,2 @@
+- Add a Photos and videos mode to Jail's storage isolation on Android 13+, allowing isolated apps to read photos and videos through MediaStore while shared storage, audio, media location, and broad file access stay isolated.
+- Fix stale runtime-permission app op modes on Android 15–17 breaking Jail disable, apply, undo, and baseline restoration.

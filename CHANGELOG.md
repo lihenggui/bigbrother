@@ -2,6 +2,26 @@
 
 ## [Unreleased]
 
+## [v0.7.3] - 2026-12-19
+
+### Added
+
+- Add a photos mode (`storage=photos`) to Jail's storage isolation on
+  Android 13+ so isolated apps can read photos and videos through MediaStore
+  under Android's permissions while shared storage mounts, audio, media
+  location and broad file ops remain isolated. On Android 12, keep the option
+  hidden unless already selected and report it as unavailable while keeping
+  storage isolated.
+
+### Fixed
+
+- Reconcile stale persisted runtime-permission app op modes on Android 15+
+  (where permission-backed `AppOpService` is active, including Android 16 and
+  17) so stale `ignore` entries no longer break Jail disable, apply and undo
+  readback, corrupt captured permission baselines, or skip enforcement; also
+  restore denied/restricted runtime-permission baselines accurately and clear
+  coarse-location compat state consistently.
+
 ## [v0.7.2] - 2026-12-18
 
 ### Changed
@@ -404,7 +424,8 @@
   as an APK.
 - Update the installed module from the app without rebooting.
 
-[Unreleased]: https://github.com/lihenggui/bigbrother/compare/v0.7.2...main
+[Unreleased]: https://github.com/lihenggui/bigbrother/compare/v0.7.3...main
+[v0.7.3]: https://github.com/lihenggui/bigbrother/compare/v0.7.2...v0.7.3
 [v0.7.2]: https://github.com/lihenggui/bigbrother/compare/v0.7.1...v0.7.2
 [v0.7.1]: https://github.com/lihenggui/bigbrother/compare/v0.7.0...v0.7.1
 [v0.7.0]: https://github.com/lihenggui/bigbrother/compare/v0.6.3...v0.7.0
