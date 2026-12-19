@@ -16,6 +16,8 @@
 
 package li.mercury.bigbrother.catalog
 
+import li.mercury.bigbrother.catalog.AppOpsGuardProtocol.FLAG_APPLY_RESTRICTION
+import li.mercury.bigbrother.catalog.AppOpsGuardProtocol.FLAG_APP_OP_BLOCKED
 import li.mercury.bigbrother.catalog.AppOpsGuardProtocol.FLAG_REVOKED_COMPAT
 import li.mercury.bigbrother.catalog.AppOpsGuardProtocol.FLAG_USER_FIXED
 import li.mercury.bigbrother.catalog.AppOpsGuardProtocol.FLAG_USER_SET
@@ -27,20 +29,20 @@ import li.mercury.bigbrother.catalog.AppOpsGuardProtocol.PermissionState
 import li.mercury.bigbrother.catalog.Taking.HoldResult
 
 /**
- * One app, as Android 15 and later keep its runtime permissions and the
- * uid modes of their app ops, for [AppOpsGuardHandler] to work on, and as
- * the user changes them, through the settings or through `pm`:
+ * One app, as Android keeps its runtime permissions and the uid modes of
+ * their app ops, for [AppOpsGuardHandler] to work on, and as the user changes
+ * them, through the settings or through `pm`:
  *
- * - The permission policy sets the uid mode of each permission's op from
- *   the permission whenever a permission or its flags change: allowed, or
- *   in the foreground only while the background permission is not
- *   granted, for one granted and not marked `REVOKED_COMPAT`; ignored
- *   otherwise (`PermissionPolicyService`).
- * - A uid mode set from outside the policy (by the helper, `appops`, the
- *   settings) marks a granted permission `REVOKED_COMPAT` when the mode
- *   keeps it from the app, and a granted background permission when the
- *   mode is not allowed; a background permission not granted is left as
- *   it is (`AppOpsService.updatePermissionRevokedCompat`).
+ * - In legacy mode ([permissionBackedRuntimeOps] = `false`), the permission
+ *   policy syncs uid modes into [modes] (`PermissionPolicyService`), and
+ *   `setUidMode` writes to [modes] directly.
+ * - In permission-backed mode ([permissionBackedRuntimeOps] = `true`,
+ *   modeling Android 15–17 `AppOpService`), runtime-permission op modes are
+ *   derived from permission flags (`isPermissionGranted` and neither
+ *   `REVOKED_COMPAT` nor `APPLY_RESTRICTION`), `setUidMode` still updates
+ *   `REVOKED_COMPAT` via `updatePermissionRevokedCompat` but blocks writing
+ *   to persisted [modes], and `getNonDefaultUidModes` skips deleting stale
+ *   persisted entries when the derived mode equals `opToDefaultMode`.
  * - Setting an op's default mode removes its uid mode; ops switched
  *   together share one.
  * - The settings take a permission marked `REVOKED_COMPAT` for one not
@@ -53,8 +55,10 @@ import li.mercury.bigbrother.catalog.Taking.HoldResult
  *   [allFilesChanges]: the system ends the app's processes on each.
  * - An app uninstalled loses its grants, flags and uid modes.
  */
-internal class FakeAndroid(wifiScanSharesCoarseLocation: Boolean = true) :
-    AppOpsSystem,
+internal class FakeAndroid(
+    wifiScanSharesCoarseLocation: Boolean = true,
+    val permissionBackedRuntimeOps: Boolean = false,
+) : AppOpsSystem,
     RuntimePermissions {
     /** What the helper printed, in order. */
     val printed = mutableListOf<String>()
@@ -85,6 +89,33 @@ internal class FakeAndroid(wifiScanSharesCoarseLocation: Boolean = true) :
             field = value
             if (!value) store(ALL_FILES_OP, MODE_DEFAULT)
         }
+
+    /** Override reported mapping capability (e.g. API 35 flag disabled or unknown). */
+    var runtimeAppOpMappingOverride: RuntimeAppOpMapping? = null
+
+    override val runtimeAppOpMapping: RuntimeAppOpMapping
+        get() = runtimeAppOpMappingOverride ?: if (permissionBackedRuntimeOps) RuntimeAppOpMapping.ENABLED else RuntimeAppOpMapping.DISABLED
+
+    /** Whether `AppOpsService.getUidStateLocked(uid, false)` finds an initialized state. */
+    var uidStateInitialized = true
+
+    /** Model Android 15 returning framework default from `checkOperationRaw` when UidState is absent. */
+    var rawReturnsDefaultWithoutUidState = false
+
+    /** Packages sharing [UID]. */
+    var packages: List<String> = listOf(PACKAGE)
+
+    /** Simulate `updatePermissionRevokedCompat` silently failing to update `REVOKED_COMPAT`. */
+    var refuseCompatFlagChange = false
+
+    /** Ops restricted via app suspension or system restriction (affecting `rawOperationMode`). */
+    val suspendedOps = mutableSetOf<String>()
+
+    /** Independent package-level app op overrides `(packageName, switchCode) -> mode`. */
+    val packageModes = mutableMapOf<Pair<String, Int>, Int>()
+
+    /** Runtime op writes blocked by inner `AppOpService.setUidMode`. */
+    val blockedRuntimeUidModeWrites = mutableMapOf<String, Int>()
 
     var permissionServiceAvailable = true
     var packageInfoAvailable = true
@@ -128,6 +159,8 @@ internal class FakeAndroid(wifiScanSharesCoarseLocation: Boolean = true) :
         GuardedOp(CLIPBOARD_OP_NAME, 29, 29, MODE_ALLOWED, permission = null),
         GuardedOp(ACCOUNTS_OP_NAME, 62, 62, MODE_ALLOWED, permission = null),
         GuardedOp("android:camera", CAMERA_OP, CAMERA_OP, MODE_ALLOWED, CAMERA),
+        GuardedOp(READ_EXTERNAL_STORAGE_OP_NAME, READ_EXTERNAL_STORAGE_OP, READ_EXTERNAL_STORAGE_OP, MODE_ALLOWED, READ_EXTERNAL_STORAGE),
+        GuardedOp(WRITE_EXTERNAL_STORAGE_OP_NAME, WRITE_EXTERNAL_STORAGE_OP, WRITE_EXTERNAL_STORAGE_OP, MODE_ALLOWED, WRITE_EXTERNAL_STORAGE),
         GuardedOp(READ_MEDIA_IMAGES_OP_NAME, READ_MEDIA_IMAGES_OP, READ_MEDIA_IMAGES_OP, MODE_ALLOWED, READ_MEDIA_IMAGES),
         GuardedOp(READ_MEDIA_VIDEO_OP_NAME, READ_MEDIA_VIDEO_OP, READ_MEDIA_VIDEO_OP, MODE_ALLOWED, READ_MEDIA_VIDEO),
         GuardedOp(READ_MEDIA_AUDIO_OP_NAME, READ_MEDIA_AUDIO_OP, READ_MEDIA_AUDIO_OP, MODE_ALLOWED, READ_MEDIA_AUDIO),
@@ -180,15 +213,69 @@ internal class FakeAndroid(wifiScanSharesCoarseLocation: Boolean = true) :
 
     var uidModesUnavailable = false
 
-    override fun uidModes(uid: Int, switchCodes: IntArray): Map<Int, Int> {
+    override fun uidModes(uid: Int, switchCodes: IntArray): Map<Int, Int> = uidModeListing(uid, switchCodes).orEmpty()
+
+    override fun uidModeListing(uid: Int, switchCodes: IntArray): Map<Int, Int>? {
         check(!uidModesUnavailable)
-        return modes.filterKeys { it in switchCodes }
+        if (!installed || !uidStateInitialized) return null
+        if (!permissionBackedRuntimeOps) {
+            val filtered = modes.filterKeys { it in switchCodes }
+            return filtered.takeIf { it.isNotEmpty() }
+        }
+        // Mirror Android 15–17 AppOpService.getNonDefaultUidModes: start with
+        // persisted AppIdAppOpPolicy modes, then overwrite runtime ops ONLY
+        // when the derived mode differs from opToDefaultMode (missing delete).
+        val combined = modes.toMutableMap()
+        for ((switch, _) in PERMISSION_OF_SWITCH) {
+            val defaultMode = ops.first { it.switchCode == switch }.defaultMode!!
+            val derived = derivedRuntimeMode(switch)
+            if (derived != defaultMode) combined[switch] = derived
+        }
+        val filtered = combined.filterKeys { it in switchCodes }
+        return filtered.takeIf { it.isNotEmpty() }
+    }
+
+    override fun rawOperationMode(code: Int, uid: Int, packageName: String): Int? {
+        if (!installed || packageName !in packages) return null
+        val op = ops.firstOrNull { it.code == code || it.switchCode == code } ?: return null
+        if (op.name in suspendedOps) return MODE_IGNORED
+        val defaultMode = op.defaultMode ?: MODE_DEFAULT
+        if (!uidStateInitialized && rawReturnsDefaultWithoutUidState) return defaultMode
+        val uidMode = mode(op.name)
+        if (uidMode != defaultMode) return uidMode
+        return packageModes[packageName to op.switchCode] ?: defaultMode
     }
 
     fun services(name: String): Set<String> = enabledServices[name].orEmpty()
 
+    /** Seed a stale entry in persisted `appIdPolicy` (e.g. left over from an earlier Android version). */
+    fun seedPersistedMode(op: String, mode: Int) {
+        val known = ops.first { it.name == op }
+        if (mode == known.defaultMode) modes.remove(known.switchCode) else modes[known.switchCode] = mode
+    }
+
+    /** Set an independent package-level app op mode for [pkg]. */
+    fun setPackageMode(pkg: String, op: String, mode: Int) {
+        val known = ops.first { it.name == op }
+        if (mode == known.defaultMode) packageModes.remove(pkg to known.switchCode) else packageModes[pkg to known.switchCode] = mode
+    }
+
+    /** Mark [permission] with `FLAG_PERMISSION_APPLY_RESTRICTION` (or clear it). */
+    fun setApplyRestriction(permission: String, restricted: Boolean) {
+        changeFlags(permission, FLAG_APPLY_RESTRICTION, if (restricted) FLAG_APPLY_RESTRICTION else 0)
+        if (!permissionBackedRuntimeOps) syncOps()
+    }
+
+    /** Mark [permission] with a raw API flag directly (for setting up pre-existing state). */
+    fun seedFlag(permission: String, mask: Int, values: Int) {
+        val before = flags(PACKAGE, permission, UID)
+        permissionFlags[permission] = (before and mask.inv()) or (values and mask)
+        if (!permissionBackedRuntimeOps) syncOps()
+    }
+
     override fun setUidMode(code: Int, uid: Int, mode: Int) {
         val op = ops.first { it.code == code }
+        uidStateInitialized = true
         helperWrites.countChange(op.name)
         setModeFromOutside(op.switchCode, mode)
         resetOpsAfterWrite[op.name]?.let { pendingOpResets[op.name] = it }
@@ -214,13 +301,26 @@ internal class FakeAndroid(wifiScanSharesCoarseLocation: Boolean = true) :
 
     override fun describe(e: Throwable): String = e.toString()
 
+    override fun packagesOrNull(uid: Int): List<String>? = when {
+        !installed -> emptyList()
+        !packageInfoAvailable -> null
+        else -> packages
+    }
+
     override fun requesting(uid: Int, permission: String): RuntimePermissions.Requests {
         val requested = permission in REQUESTED || (permission == ALL_FILES && requestsAllFiles)
-        val names = if (installed && packageInfoAvailable && requested) listOf(PACKAGE) else emptyList()
+        val names = if (installed && packageInfoAvailable && requested) packages else emptyList()
         return RuntimePermissions.Requests(names, complete = !installed || packageInfoAvailable)
     }
 
-    override fun isGranted(uid: Int, permission: String): Boolean = installed && granted[permission] == true && permission !in hookWithholds
+    private fun isDirectlyGranted(permission: String): Boolean = installed && granted[permission] == true && permission !in hookWithholds
+
+    override fun isGranted(uid: Int, permission: String): Boolean {
+        if (isDirectlyGranted(permission)) return true
+        // PermissionService.isPermissionGranted applies FULLER_PERMISSIONS fallback.
+        if (permissionBackedRuntimeOps && permission == COARSE && isDirectlyGranted(FINE)) return true
+        return false
+    }
 
     /** The ops whose mode, the uid's or a package's, allows the app. */
     val allowedOps = mutableSetOf<String>()
@@ -233,8 +333,16 @@ internal class FakeAndroid(wifiScanSharesCoarseLocation: Boolean = true) :
 
     override fun grantedTo(uid: Int): Set<String>? = when {
         !installed -> emptySet()
+
         !packageInfoAvailable -> null
-        else -> granted.filterValues { it }.keys.toSet()
+
+        else -> {
+            val result = granted.filterValues { it }.keys.toMutableSet()
+            if (permissionBackedRuntimeOps && FINE in result && (COARSE in granted || COARSE in permissionFlags)) {
+                result += COARSE
+            }
+            result
+        }
     }
 
     override fun flags(pkg: String, permission: String, uid: Int): Int = permissionFlags[permission] ?: 0
@@ -321,14 +429,38 @@ internal class FakeAndroid(wifiScanSharesCoarseLocation: Boolean = true) :
 
     fun hasFlag(permission: String, flag: Int) = flags(PACKAGE, permission, UID) and flag != 0
 
-    /** The mode that applies to [op]: its uid mode, or its default. */
+    /** The mode that applies to [op]: its effective uid mode, or its default. */
     fun mode(op: String): Int {
         val known = ops.first { it.name == op }
+        if (permissionBackedRuntimeOps && known.switchCode in PERMISSION_OF_SWITCH) {
+            return if (installed) derivedRuntimeMode(known.switchCode) else known.defaultMode!!
+        }
         return modes[known.switchCode] ?: known.defaultMode!!
     }
 
+    private fun isDirectAppOpGranted(permission: String): Boolean = isDirectlyGranted(permission) && (flags(PACKAGE, permission, UID) and FLAG_APP_OP_BLOCKED) == 0
+
+    /** Mirrors Android 15–17 `AppOpService.getUidModeFromPermissionState`. */
+    private fun derivedRuntimeMode(switch: Int): Int {
+        val permission = PERMISSION_OF_SWITCH.getValue(switch)
+        return derivedModeForPermission(permission)
+    }
+
+    private fun derivedModeForPermission(permission: String): Int {
+        val background = BACKGROUND_OF[permission]
+        val mode = when {
+            !isDirectAppOpGranted(permission) -> MODE_IGNORED
+            background == null || isDirectAppOpGranted(background) -> MODE_ALLOWED
+            else -> MODE_FOREGROUND
+        }
+        if (mode == MODE_IGNORED && permission == COARSE) {
+            return derivedModeForPermission(FINE)
+        }
+        return mode
+    }
+
     /** What the settings show: granted, and not marked `REVOKED_COMPAT`. */
-    private fun isGrantedToTheSettings(permission: String) = isGranted(permission) && !hasFlag(permission, FLAG_REVOKED_COMPAT)
+    private fun isGrantedToTheSettings(permission: String) = isDirectlyGranted(permission) && !hasFlag(permission, FLAG_REVOKED_COMPAT)
 
     /** `allowAppOp` of the permission controller. */
     private fun allowOp(permission: String) {
@@ -348,7 +480,8 @@ internal class FakeAndroid(wifiScanSharesCoarseLocation: Boolean = true) :
     /** Only if it is another, as the permission controller does. */
     private fun setOpFromTheSettings(permission: String, mode: Int) {
         val switch = SWITCH_OF.getValue(permission)
-        if ((modes[switch] ?: MODE_ALLOWED) != mode) setModeFromOutside(switch, mode)
+        val current = if (permissionBackedRuntimeOps) derivedRuntimeMode(switch) else (modes[switch] ?: MODE_ALLOWED)
+        if (current != mode) setModeFromOutside(switch, mode)
     }
 
     /** `AppOpsService.setUidMode` called from outside the permission policy. */
@@ -356,6 +489,20 @@ internal class FakeAndroid(wifiScanSharesCoarseLocation: Boolean = true) :
         if (switch == ALL_FILES_OP) {
             store(switch, mode)
             if (!requestsAllFiles) store(switch, MODE_DEFAULT)
+            return
+        }
+        if (permissionBackedRuntimeOps && switch in PERMISSION_OF_SWITCH) {
+            val before = derivedRuntimeMode(switch)
+            if (!refuseCompatFlagChange) updateRevokedCompat(switch, mode)
+            val after = derivedRuntimeMode(switch)
+            if (before != after) {
+                ops.filter { it.switchCode == switch }.forEach { effectiveChanges.countChange(it.name) }
+            }
+            // Inner AppOpService.setUidMode blocks runtime op writes to appIdPolicy.
+            val affected = ops.first { it.switchCode == switch }
+            if ((modes[switch] ?: affected.defaultMode) != mode) {
+                blockedRuntimeUidModeWrites.countChange(affected.name)
+            }
             return
         }
         updateRevokedCompat(switch, mode)
@@ -376,19 +523,19 @@ internal class FakeAndroid(wifiScanSharesCoarseLocation: Boolean = true) :
     /** `AppOpsService.updatePermissionRevokedCompat`. */
     private fun updateRevokedCompat(switch: Int, mode: Int) {
         val permission = PERMISSION_OF_SWITCH[switch] ?: return
-        if (!isGranted(permission)) return
+        if (!isGranted(UID, permission)) return
         val background = BACKGROUND_OF[permission]
         if (background == null) {
             changeFlags(permission, FLAG_REVOKED_COMPAT, if (mode != MODE_ALLOWED) FLAG_REVOKED_COMPAT else 0)
             return
         }
-        if (isGranted(background)) changeFlags(background, FLAG_REVOKED_COMPAT, if (mode != MODE_ALLOWED) FLAG_REVOKED_COMPAT else 0)
+        if (isGranted(UID, background)) changeFlags(background, FLAG_REVOKED_COMPAT, if (mode != MODE_ALLOWED) FLAG_REVOKED_COMPAT else 0)
         changeFlags(permission, FLAG_REVOKED_COMPAT, if (mode != MODE_ALLOWED && mode != MODE_FOREGROUND) FLAG_REVOKED_COMPAT else 0)
     }
 
     /** The permission policy's sync of every permission's op. */
     private fun syncOps() {
-        if (installed) apply(synced())
+        if (installed && !permissionBackedRuntimeOps) apply(synced())
     }
 
     /** The mode the policy gives each permission's op now. */
@@ -440,6 +587,10 @@ internal class FakeAndroid(wifiScanSharesCoarseLocation: Boolean = true) :
         const val CLIPBOARD_OP_NAME = "android:read_clipboard"
         const val ACCOUNTS_OP_NAME = "android:get_accounts"
         const val CAMERA = "android.permission.CAMERA"
+        const val READ_EXTERNAL_STORAGE = "android.permission.READ_EXTERNAL_STORAGE"
+        const val READ_EXTERNAL_STORAGE_OP_NAME = "android:read_external_storage"
+        const val WRITE_EXTERNAL_STORAGE = "android.permission.WRITE_EXTERNAL_STORAGE"
+        const val WRITE_EXTERNAL_STORAGE_OP_NAME = "android:write_external_storage"
         const val READ_MEDIA_IMAGES = "android.permission.READ_MEDIA_IMAGES"
         const val READ_MEDIA_IMAGES_OP_NAME = "android:read_media_images"
         const val READ_MEDIA_VIDEO = "android.permission.READ_MEDIA_VIDEO"
@@ -469,6 +620,8 @@ internal class FakeAndroid(wifiScanSharesCoarseLocation: Boolean = true) :
             COARSE,
             BACKGROUND,
             CAMERA,
+            READ_EXTERNAL_STORAGE,
+            WRITE_EXTERNAL_STORAGE,
             READ_MEDIA_IMAGES,
             READ_MEDIA_VIDEO,
             READ_MEDIA_AUDIO,
@@ -487,6 +640,8 @@ internal class FakeAndroid(wifiScanSharesCoarseLocation: Boolean = true) :
         private const val CAMERA_OP = 26
         private const val ALL_FILES_OP = 92
         private const val USAGE_OP = 43
+        private const val READ_EXTERNAL_STORAGE_OP = 59
+        private const val WRITE_EXTERNAL_STORAGE_OP = 60
         private const val READ_MEDIA_IMAGES_OP = 123
         private const val READ_MEDIA_VIDEO_OP = 124
         private const val READ_MEDIA_AUDIO_OP = 125
@@ -500,6 +655,8 @@ internal class FakeAndroid(wifiScanSharesCoarseLocation: Boolean = true) :
             READ_CONTACTS_OP to CONTACTS,
             READ_CALENDAR_OP to CALENDAR,
             CAMERA_OP to CAMERA,
+            READ_EXTERNAL_STORAGE_OP to READ_EXTERNAL_STORAGE,
+            WRITE_EXTERNAL_STORAGE_OP to WRITE_EXTERNAL_STORAGE,
             READ_MEDIA_IMAGES_OP to READ_MEDIA_IMAGES,
             READ_MEDIA_VIDEO_OP to READ_MEDIA_VIDEO,
             READ_MEDIA_AUDIO_OP to READ_MEDIA_AUDIO,

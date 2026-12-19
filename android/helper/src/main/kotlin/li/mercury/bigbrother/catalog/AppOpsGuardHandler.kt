@@ -18,13 +18,13 @@ package li.mercury.bigbrother.catalog
 
 import li.mercury.bigbrother.catalog.AppOpsGuardProtocol.Command
 import li.mercury.bigbrother.catalog.AppOpsGuardProtocol.MODE_DEFAULT
+import li.mercury.bigbrother.catalog.AppOpsGuardProtocol.MODE_IGNORED
 import li.mercury.bigbrother.catalog.AppOpsGuardProtocol.OpState
 import li.mercury.bigbrother.catalog.AppOpsGuardProtocol.PermissionState
 import li.mercury.bigbrother.catalog.AppOpsGuardProtocol.Targets
 import li.mercury.bigbrother.catalog.AppOpsGuardProtocol.Values
 import li.mercury.bigbrother.catalog.Taking.HoldResult
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.TimeUnit
 
 /**
  * Carries out [AppOpsGuard]'s commands and checks on what [system] reports
@@ -35,87 +35,8 @@ internal class AppOpsGuardHandler(
     private val supervised: Boolean = false,
     private val now: () -> Long = System::nanoTime,
 ) {
-    /**
-     * What a guarded uid is held to, the modes saved for it when known with
-     * the grants they were saved at, and the states of the permissions this
-     * program took from it itself, of which those [chosen] were found
-     * changed by the user since. [held] are the permissions it is known
-     * to have held revoked and fixed, and not given back since. [reported]
-     * has the state last reported for each permission found changed.
-     */
-    private data class Guard(
-        val saved: List<Pair<String, Int?>>?,
-        val targets: Targets,
-        val tookPermissions: Map<String, PermissionState> = emptyMap(),
-        val savedGrants: Map<String, Int> = emptyMap(),
-        val chosen: Set<String> = emptySet(),
-        val held: Set<String> = emptySet(),
-        val reported: Map<String, PermissionState> = emptyMap(),
-        val persisted: Map<String, PermissionState> = emptyMap(),
-        val retries: Retries = Retries(),
-    ) {
-        /** What to give [permission] back as, the daemon having sent [sent]. */
-        fun toGiveBack(permission: String, sent: PermissionState?): PermissionState? {
-            val local = tookPermissions[permission]
-            val changedHere = permission in chosen
-            // A replacement helper may only know the services granted since it started.
-            if (changedHere && sent != null && local != null && AppOpsGuardProtocol.isSpecialAccess(permission)) {
-                return PermissionState.ofServices(sent.services + local.services)
-            }
-            return AppOpsGuardProtocol.stateToGiveBack(sent, local, changedHere)
-        }
-
-        fun savedValues(): Values = Values(checkNotNull(saved), tookPermissions.toList(), savedGrants)
-
-        fun retriesFor(next: Targets): Retries = if (targets.ops == next.ops && targets.permissions == next.permissions) retries else Retries()
-
-        fun findChoice(permission: String, found: PermissionState?): PermissionState? {
-            val runtime = !AppOpsGuardProtocol.isSpecialAccess(permission)
-            if (runtime && found?.granted == true) retries.noteSuspendedGrant(permission)
-            val wasHeld = runtime && (permission in held || retries.wasGrantedWhileSuspended(permission))
-            return AppOpsGuardProtocol.chosenWhileHeld(found, wasHeld)
-        }
-    }
-
-    private class Retries {
-        private val attempts = mutableMapOf<String, ArrayDeque<Long>>()
-        private val suspended = mutableMapOf<String, Boolean>()
-
-        fun suspended(name: String): Boolean = name in suspended
-
-        // After suspension only a revocation from a known grant can be
-        // distinguished from an earlier partial hold by this helper.
-        fun noteSuspendedGrant(name: String) {
-            if (suspended(name)) suspended[name] = true
-        }
-
-        fun wasGrantedWhileSuspended(name: String): Boolean = suspended[name] == true
-
-        fun observedHeld(name: String) {
-            attempts.getOrPut(name) { ArrayDeque() }
-        }
-
-        fun mayWrite(name: String, now: Long): Boolean {
-            if (suspended(name)) return false
-            val previous = attempts[name]
-            if (previous == null) {
-                observedHeld(name)
-                return true
-            }
-            while (previous.firstOrNull()?.let { now - it >= RETRY_WINDOW } == true) previous.removeFirst()
-            // Allow brief policy syncs, but do not periodically resume writes
-            // once they have been killing processes or unbinding services.
-            if (previous.size == RETRY_LIMIT) {
-                suspended[name] = false
-                return false
-            }
-            previous.addLast(now)
-            return true
-        }
-    }
-
     /** The guarded uids. */
-    private val guarded = ConcurrentHashMap<Int, Guard>()
+    private val guarded = ConcurrentHashMap<Int, GuardState>()
 
     private data class Prepared(val targets: Targets, val values: Values)
 
@@ -128,6 +49,8 @@ internal class AppOpsGuardHandler(
 
     private val runtimePermissions = RuntimePermissionChanges(system)
 
+    private val modeReader = UidModeReader(system, runtimePermissions)
+
     /** The permissions a check reports unheld for a uid the system grants them ([watch]). */
     @Volatile
     private var watched: Set<String> = emptySet()
@@ -135,11 +58,11 @@ internal class AppOpsGuardHandler(
     /** What takes [name] from an app and gives it back. */
     private fun taking(name: String): Taking = if (AppOpsGuardProtocol.isSpecialAccess(name)) system.specialAccess() else runtimePermissions
 
-    private fun beforeSet(uid: Int, targets: Targets): Guard {
+    private fun beforeSet(uid: Int, targets: Targets): GuardState {
         val guard = guarded[uid]
         // A uid taken over with verify already has recovery values at the daemon.
         check(guard == null || guard.saved != null) { "already guarded, with nothing saved" }
-        return Guard(
+        return GuardState(
             saved = guard?.saved ?: AppOpsGuardProtocol.savedModes(states(uid)),
             targets = targets,
             tookPermissions = statesBefore(uid, targets.permissions, guard?.tookPermissions.orEmpty()),
@@ -147,7 +70,7 @@ internal class AppOpsGuardHandler(
             chosen = guard?.chosen.orEmpty(),
             held = guard?.held.orEmpty() intersect targets.permissions,
             reported = guard?.reported.orEmpty(),
-            retries = guard?.retriesFor(targets) ?: Retries(),
+            retries = guard?.retriesFor(targets) ?: GuardRetries(),
         )
     }
 
@@ -190,13 +113,30 @@ internal class AppOpsGuardHandler(
 
     private fun captureValues(uid: Int, targets: Targets): Values {
         // Changing a precise-location grant can also make Android update its location switches.
-        val location = "android.permission.ACCESS_FINE_LOCATION" in targets.permissions
+        val location = FINE_LOCATION in targets.permissions
         val related = ops.filter { it.name in targets.ops || (location && it.name in LOCATION_OPS) }
-        val modes = system.uidModes(uid, related.map { it.switchCode }.distinct().toIntArray())
+        val modes = modeReader.readStrict(uid, related)
+        val requireRuntimeGrants = system.runtimeAppOpMapping != RuntimeAppOpMapping.DISABLED
+        val grants = related.mapNotNull { op ->
+            if (!requireRuntimeGrants) {
+                return@mapNotNull runtimePermissions.grantMode(op, uid)?.let { op.name to it }
+            }
+            when (runtimePermissions.classifyRuntime(op.permission)) {
+                RuntimePermissionChanges.RuntimeLookup.NotRuntime -> null
+
+                RuntimePermissionChanges.RuntimeLookup.Unavailable -> error("runtime permission grants are unavailable")
+
+                is RuntimePermissionChanges.RuntimeLookup.Runtime -> {
+                    val mode = runtimePermissions.grantMode(op, uid)
+                        ?: error("runtime permission grants are unavailable")
+                    op.name to mode
+                }
+            }
+        }.toMap()
         return Values(
             related.map { it.name to modes[it.switchCode] },
             statesBefore(uid, targets.permissions, emptyMap()).toList(),
-            related.mapNotNull { op -> runtimePermissions.grantMode(op, uid)?.let { op.name to it } }.toMap(),
+            grants,
         )
     }
 
@@ -215,7 +155,7 @@ internal class AppOpsGuardHandler(
         // Stop the failed policy before restoring, even if readback fails.
         guarded.remove(uid)
         reported.remove(uid)
-        val modes = command.values.ops.mapNotNull { (name, mode) ->
+        val modes = orderOpsForRestore(command.values.ops).mapNotNull { (name, mode) ->
             val op = ops.find { it.name == name } ?: system.resolve(name) ?: return@mapNotNull null
             op to mode
         }.distinctBy { (op, _) -> op.switchCode }
@@ -225,7 +165,7 @@ internal class AppOpsGuardHandler(
             }
             for ((op, mode) in modes) {
                 system.restoreItem(op.name) {
-                    check(setBack(op, uid, mode, null, emptySet())) { "app op recovery incomplete" }
+                    check(setBack(op, uid, mode, null, emptySet(), exactPreimage = true)) { "app op recovery incomplete" }
                 }
             }
         }
@@ -249,7 +189,7 @@ internal class AppOpsGuardHandler(
         val guard = if (captured == null) {
             beforeSet(uid, targets)
         } else {
-            Guard(
+            GuardState(
                 saved = captured.ops,
                 targets = targets,
                 tookPermissions = captured.permissions.mapNotNull { (name, state) -> state?.let { name to it } }.toMap(),
@@ -263,29 +203,31 @@ internal class AppOpsGuardHandler(
         // Reported first, as the check does: holding can fail.
         reportChosen(uid, chosen)
         val unheld = holdPermissions(uid, observeChoices = false)
-        reportUnheld(uid, holdOps(uid) + unheld, always = true)
+        val opsResult = holdOps(uid)
+        check(!opsResult.unresolved) { "runtime app op modes cannot be verified" }
+        reportUnheld(uid, opsResult.unheld + unheld, always = true)
         system.emit(AppOpsGuardProtocol.savedLine(uid, guard.savedValues()))
     }
 
     private fun handleApply(command: Command.Apply, transaction: Boolean) {
         val uid = command.uid
         val chosen = takeChosen(uid)
-        val guard = guarded[uid] ?: if (transaction) Guard(null, Targets.NONE) else error("not guarded")
+        val guard = guarded[uid] ?: if (transaction) GuardState(null, Targets.NONE) else error("not guarded")
+        val returning = command.resets.permissions.map { it.first }.toSet()
         // Permissions taken only below are still as the user has them.
-        val held = AppOpsGuardProtocol.heldWhileSettingBack(guard.heldPermissions(), command.resets)
-        val restored = command.resets.ops.count { (name, mode) ->
-            val op = ops.find { it.name == name } ?: return@count false
-            check(setBack(op, uid, mode, command.resets.grants[name], held)) { "app op restore incomplete" }
-            true
-        }
+        val heldBefore = AppOpsGuardProtocol.heldWhileSettingBack(guard.heldPermissions(), command.resets)
+        val heldAfter = guard.heldPermissions() - returning
+        val (dependentOps, independentOps) = partitionDependentOps(command.resets.ops, returning)
+        var restored = applyResetOps(uid, independentOps, command.resets.grants, heldBefore)
         for ((permission, state) in command.resets.permissions) {
             taking(permission).putBack(uid, permission, guard.toGiveBack(permission, state))
         }
+        restored += applyResetOps(uid, dependentOps, command.resets.grants, heldAfter)
         val targets = command.targets
         // Found before they are taken; one held already was taken
         // by this program, and is as it left it.
         val found = statesBefore(uid, targets.permissions - guard.targets.permissions, emptyMap())
-        val givenBack = command.resets.permissions.map { it.first }.toSet()
+        val givenBack = returning
         guarded[uid] = guard.copy(
             targets = targets,
             tookPermissions = guard.tookPermissions - givenBack + found,
@@ -298,7 +240,9 @@ internal class AppOpsGuardHandler(
         // Reported first, as the check does: holding can fail.
         reportChosen(uid, chosen)
         val unheld = holdPermissions(uid, observeChoices = false)
-        reportUnheld(uid, holdOps(uid) + unheld, always = true)
+        val opsResult = holdOps(uid)
+        check(!opsResult.unresolved) { "runtime app op modes cannot be verified" }
+        reportUnheld(uid, opsResult.unheld + unheld, always = true)
         system.emit(AppOpsGuardProtocol.appliedLine(uid, found.toList()))
     }
 
@@ -306,25 +250,24 @@ internal class AppOpsGuardHandler(
         val uid = command.uid
         takeChosen(uid)
         val guard = guarded[uid]
-        // Nothing saved: every guarded op goes back to having no uid
-        // mode, which is how the system has them before it is asked.
-        val values = if (command.values.isEmpty()) Values(ops.map { it.name to null }, emptyList()) else command.values
-        // Given back below, after the ops: their grants now are
-        // this program's doing.
-        val held = AppOpsGuardProtocol.heldWhileSettingBack(guard.heldPermissions(), values)
-        for ((name, mode) in values.ops) {
-            val op = ops.find { it.name == name } ?: system.resolve(name)
-            if (op == null) {
-                system.warn("restore $uid: app op unavailable")
-                continue
-            }
-            system.restoreItem(name) { check(setBack(op, uid, mode, values.grants[name], held)) { "app op restore incomplete" } }
+        // Nothing saved: every guarded op goes back to its attainable default,
+        // and any permission baseline still owned by this guard stays protected.
+        val values = if (command.values.isEmpty()) {
+            Values(ops.map { it.name to null }, guard?.tookPermissions?.toList().orEmpty())
+        } else {
+            command.values
         }
+        val returning = values.permissions.map { it.first }.toSet()
+        val heldBefore = AppOpsGuardProtocol.heldWhileSettingBack(guard.heldPermissions(), values)
+        val heldAfter = guard.heldPermissions() - returning
+        val (dependentOps, independentOps) = partitionDependentOps(values.ops, returning)
+        restoreOps(uid, independentOps, values.grants, heldBefore)
         // Still guarded if it fails: the daemon then keeps the app
         // sandboxed, and its ops must stay as they are held.
         for ((permission, state) in values.permissions) {
             system.restoreItem(permission) { taking(permission).putBack(uid, permission, guard?.toGiveBack(permission, state) ?: state) }
         }
+        restoreOps(uid, dependentOps, values.grants, heldAfter)
         forget(uid)
         system.emit(AppOpsGuardProtocol.restoredLine(uid))
     }
@@ -335,15 +278,79 @@ internal class AppOpsGuardHandler(
         // The daemon gave up on a `set` it got no answer to, and does
         // not have what was saved: put that back from here.
         val guard = guarded[uid]
-        for ((name, mode) in guard?.saved.orEmpty()) {
+        val returning = guard?.tookPermissions?.keys.orEmpty()
+        val (dependentOps, independentOps) = partitionDependentOps(guard?.saved.orEmpty(), returning)
+        for ((name, mode) in orderOpsForRestore(independentOps)) {
             val op = ops.find { it.name == name } ?: continue
             check(setBack(op, uid, mode, guard?.savedGrants?.get(name), guard.heldPermissions()))
         }
         for ((permission, state) in guard?.tookPermissions.orEmpty()) {
             taking(permission).putBack(uid, permission, state)
         }
+        val heldAfter = guard.heldPermissions() - returning
+        for ((name, mode) in orderOpsForRestore(dependentOps)) {
+            val op = ops.find { it.name == name } ?: continue
+            check(setBack(op, uid, mode, guard?.savedGrants?.get(name), heldAfter))
+        }
         forget(uid)
         system.emit(AppOpsGuardProtocol.restoredLine(uid))
+    }
+
+    private fun partitionDependentOps(
+        items: List<Pair<String, Int?>>,
+        returning: Set<String>,
+    ): Pair<List<Pair<String, Int?>>, List<Pair<String, Int?>>> {
+        if (returning.isEmpty()) return emptyList<Pair<String, Int?>>() to items
+        return items.partition { (name, _) ->
+            val op = ops.find { it.name == name } ?: system.resolve(name)
+            op != null && dependsOnReturningPermission(op, returning)
+        }
+    }
+
+    private fun dependsOnReturningPermission(op: GuardedOp, returning: Set<String>): Boolean {
+        val permission = op.permission ?: return false
+        return permission in returning || (permission == COARSE_LOCATION && FINE_LOCATION in returning)
+    }
+
+    /**
+     * Restore `ACCESS_FINE_LOCATION` ops before `ACCESS_COARSE_LOCATION` ops:
+     * while fine location is still `REVOKED_COMPAT`, coarse readback hits
+     * Android's fuller-permission ambiguity.
+     */
+    private fun orderOpsForRestore(items: List<Pair<String, Int?>>): List<Pair<String, Int?>> {
+        val hasFine = items.any { (name, _) -> resolveOp(name)?.permission == FINE_LOCATION }
+        if (!hasFine) return items
+        val (coarse, other) = items.partition { (name, _) -> resolveOp(name)?.permission == COARSE_LOCATION }
+        return other + coarse
+    }
+
+    private fun resolveOp(name: String): GuardedOp? = ops.find { it.name == name } ?: system.resolve(name)
+
+    private fun applyResetOps(
+        uid: Int,
+        items: List<Pair<String, Int?>>,
+        grants: Map<String, Int>,
+        held: Set<String>,
+    ): Int = orderOpsForRestore(items).count { (name, mode) ->
+        val op = ops.find { it.name == name } ?: return@count false
+        check(setBack(op, uid, mode, grants[name], held)) { "app op restore incomplete" }
+        true
+    }
+
+    private fun restoreOps(
+        uid: Int,
+        items: List<Pair<String, Int?>>,
+        grants: Map<String, Int>,
+        held: Set<String>,
+    ) {
+        for ((name, mode) in orderOpsForRestore(items)) {
+            val op = resolveOp(name)
+            if (op == null) {
+                system.warn("restore $uid: app op unavailable")
+                continue
+            }
+            system.restoreItem(name) { check(setBack(op, uid, mode, grants[name], held)) { "app op restore incomplete" } }
+        }
     }
 
     private fun handleVerify(command: Command.Verify) {
@@ -357,7 +364,7 @@ internal class AppOpsGuardHandler(
         // last heard was unheld, which that program may have left
         // half taken.
         guarded[uid] = guard?.copy(targets = command.targets, retries = guard.retriesFor(command.targets))
-            ?: Guard(null, command.targets, held = command.targets.permissions - command.targets.unheld)
+            ?: GuardState(null, command.targets, held = command.targets.permissions - command.targets.unheld)
         reportUnheld(uid, verify(uid), always = true)
         system.emit(AppOpsGuardProtocol.verifiedLine(uid))
     }
@@ -477,14 +484,30 @@ internal class AppOpsGuardHandler(
      * Set [op] back for [uid] to [saved], or to the mode the system gives
      * it for its permission now if the grant is no longer [grantThen]
      * ([AppOpsGuardProtocol.modeToRestore]), unless the permission is among
-     * those this program [held]; whether it was set.
+     * those this program [held]; whether it was set. When [exactPreimage] is
+     * `false` and a runtime op has neither a saved mode nor a saved grant
+     * (bare `default`), restore the mode attainable under its current grant
+     * and restriction state instead of forcing the framework default.
      */
-    private fun setBack(op: GuardedOp, uid: Int, saved: Int?, grantThen: Int?, held: Set<String>): Boolean {
+    private fun setBack(
+        op: GuardedOp,
+        uid: Int,
+        saved: Int?,
+        grantThen: Int?,
+        held: Set<String>,
+        exactPreimage: Boolean = false,
+    ): Boolean {
         val compared = grantThen != null && AppOpsGuardProtocol.comparesGrant(op.permission, held)
+        val bareRuntimeDefault = !exactPreimage &&
+            system.runtimeAppOpMapping != RuntimeAppOpMapping.DISABLED &&
+            saved == null &&
+            grantThen == null &&
+            AppOpsGuardProtocol.comparesGrant(op.permission, held)
         val destructive = op.name in DESTRUCTIVE_OPS
         // Setting an op's default mode removes the uid mode.
         val default = op.defaultMode ?: MODE_DEFAULT
         var unrequested: Boolean? = null
+        var unavailable = false
         val restored = AppOpsGuardProtocol.restoreUidMode(
             desiredMode = {
                 if (destructive || (saved != null && saved != default)) {
@@ -494,13 +517,25 @@ internal class AppOpsGuardHandler(
                 // last request for its app-op permission.
                 if (unrequested == true) {
                     default
+                } else if (bareRuntimeDefault) {
+                    val attainable = runtimePermissions.attainableDefaultMode(op, uid)
+                    if (attainable != null) {
+                        attainable
+                    } else if (readMode(op, uid) == default) {
+                        default
+                    } else {
+                        unavailable = true
+                        default
+                    }
                 } else {
                     val grantNow = if (compared) runtimePermissions.grantMode(op, uid) else null
                     AppOpsGuardProtocol.modeToRestore(saved, grantThen, grantNow) ?: default
                 }
             },
             writeMode = { mode ->
-                if (destructive && unrequested == null) {
+                if (unavailable) {
+                    false
+                } else if (destructive && unrequested == null) {
                     val unheld = reported[uid].orEmpty()
                     if (op.name !in unheld) reportUnheld(uid, unheld + op.name, always = false)
                     false
@@ -508,16 +543,26 @@ internal class AppOpsGuardHandler(
                     (!destructive || system.canChangeAllFilesAccess(uid)) && setUidMode(op, uid, mode)
                 }
             },
-            readMode = { readMode(op, uid) ?: default },
+            readMode = {
+                val actual = if (unavailable) -1 else readMode(op, uid) ?: default
+                if (system.runtimeAppOpMapping != RuntimeAppOpMapping.DISABLED &&
+                    actual != MODE_IGNORED &&
+                    runtimePermissions.hasCoarseRevokedCompat(op, uid)
+                ) {
+                    MODE_IGNORED
+                } else {
+                    actual
+                }
+            },
         )
         // The marks can need restoring even if the mode was already right.
         val grantNow = if (restored && compared) runtimePermissions.grantMode(op, uid) else null
         if (grantThen != null && grantNow != null && grantNow != grantThen) runtimePermissions.unmarkRevoked(op, uid, saved, grantThen)
-        return restored
+        return restored && !unavailable
     }
 
     /** The permissions this program holds revoked for a guarded uid, or took and has not given back. */
-    private fun Guard?.heldPermissions(): Set<String> = if (this == null) emptySet() else targets.permissions + tookPermissions.keys
+    private fun GuardState?.heldPermissions(): Set<String> = if (this == null) emptySet() else targets.permissions + tookPermissions.keys
 
     /** The mode the system gives each guarded op of a runtime permission for its grant to [uid]. */
     private fun grantModes(uid: Int): Map<String, Int> = ops.mapNotNull { op -> runtimePermissions.grantMode(op, uid)?.let { op.name to it } }.toMap()
@@ -528,9 +573,16 @@ internal class AppOpsGuardHandler(
      * mode, the permissions it did not keep revoked, and the [watched]
      * ones it grants the uid.
      */
+    private class HoldOpsResult(val unheld: List<String>, val unresolved: Boolean = false)
+
     private fun verify(uid: Int): List<String> {
         system.requireOwner(uid)
-        return holdOps(uid) + holdPermissions(uid, observeChoices = true) + grantedWatched(uid)
+        val opsResult = holdOps(uid)
+        // Enforce independent permissions (and observe/persist user choices)
+        // even when a runtime op's readback is unresolved.
+        val unheldPermissions = holdPermissions(uid, observeChoices = true)
+        check(!opsResult.unresolved) { "runtime app op modes cannot be verified" }
+        return opsResult.unheld + unheldPermissions + grantedWatched(uid)
     }
 
     /**
@@ -556,10 +608,10 @@ internal class AppOpsGuardHandler(
     /** An op's name has a colon (`android:project_media`), a permission's none. */
     private fun isOp(name: String): Boolean = ':' in name
 
-    private fun holdOps(uid: Int, initial: Boolean = false, requireAccepted: Boolean = false): List<String> {
+    private fun holdOps(uid: Int, initial: Boolean = false, requireAccepted: Boolean = false): HoldOpsResult {
         val guard = guarded.getValue(uid)
         val unheld = mutableListOf<String>()
-        val holding = ops.filter { op ->
+        val holdingOps = ops.filter { op ->
             if (op.name !in guard.targets.ops) return@filter false
             // Check again after a package update, which can change requests.
             when (runtimePermissions.isUnrequestedAppOp(op, uid)) {
@@ -572,18 +624,19 @@ internal class AppOpsGuardHandler(
 
                 else -> true
             }
-        }.groupBy { it.switchCode }
-        if (holding.isEmpty()) return unheld
-        val switches = holding.keys.toIntArray()
-        val modes = system.uidModes(uid, switches)
+        }
+        val holding = holdingOps.groupBy { it.switchCode }
+        if (holding.isEmpty()) return HoldOpsResult(unheld)
+        val read = modeReader.read(uid, holdingOps)
         var attempted = false
         var accepted = false
         // Aliases share the switch's mode and any retry budget.
         for ((switch, aliases) in holding) {
+            if (switch in read.unresolved) continue
             val op = aliases.first()
             val destructive = op.name in DESTRUCTIVE_OPS
             val mode = guard.targets.ops.getValue(op.name)
-            val current = modes[switch] ?: op.defaultMode
+            val current = read.modes[switch] ?: op.defaultMode
             if (current == mode || (attempted && readMode(op, uid) == mode)) {
                 if (destructive) guard.retries.observedHeld(op.name)
                 accepted = true
@@ -598,18 +651,20 @@ internal class AppOpsGuardHandler(
             }
         }
         if (initial) {
+            check(read.unresolved.isEmpty()) { "runtime app op modes cannot be verified" }
             check(!requireAccepted || !attempted || accepted) { "the system took none of the modes" }
-            return unheld
+            return HoldOpsResult(unheld)
         }
-        val readback = if (attempted) system.uidModes(uid, switches) else modes
+        val readback = if (attempted) modeReader.read(uid, holdingOps) else read
+        if (readback.unresolved.isNotEmpty()) return HoldOpsResult(unheld, unresolved = true)
         for ((switch, aliases) in holding) {
             val op = aliases.first()
-            val actual = readback[switch] ?: op.defaultMode
+            val actual = readback.modes[switch] ?: op.defaultMode
             for (alias in aliases) {
                 if (guard.retries.suspended(op.name) || actual != guard.targets.ops.getValue(alias.name)) unheld += alias.name
             }
         }
-        return unheld
+        return HoldOpsResult(unheld)
     }
 
     private fun holdPermissions(uid: Int, observeChoices: Boolean): List<String> = guarded.getValue(uid).targets.permissions.filter { permission ->
@@ -653,11 +708,11 @@ internal class AppOpsGuardHandler(
 
     /** The guarded ops' uid modes for [uid], as the service reports them. */
     private fun states(uid: Int): List<OpState> {
-        val modes = system.uidModes(uid, ops.map { it.switchCode }.distinct().toIntArray())
+        val modes = modeReader.readStrict(uid, ops)
         return ops.map { OpState(it.name, modes[it.switchCode], it.defaultMode) }
     }
 
-    private fun readMode(op: GuardedOp, uid: Int): Int? = system.uidModes(uid, intArrayOf(op.switchCode))[op.switchCode] ?: op.defaultMode
+    private fun readMode(op: GuardedOp, uid: Int): Int? = modeReader.readMode(uid, op)
 
     /** Whether the mode was set; a failure is reported and the rest carries on. */
     private fun setUidMode(op: GuardedOp, uid: Int, mode: Int): Boolean = try {
@@ -693,12 +748,12 @@ internal class AppOpsGuardHandler(
     }
 
     private companion object {
+        const val COARSE_LOCATION = "android.permission.ACCESS_COARSE_LOCATION"
+        const val FINE_LOCATION = "android.permission.ACCESS_FINE_LOCATION"
         val LOCATION_OPS = setOf("android:coarse_location", "android:fine_location", "android:wifi_scan")
         val DESTRUCTIVE_OPS = setOf(
             // StorageManagerService can end this app ID's processes across users.
             "android:manage_external_storage",
         )
-        const val RETRY_LIMIT = 3
-        val RETRY_WINDOW = TimeUnit.MINUTES.toNanos(10)
     }
 }

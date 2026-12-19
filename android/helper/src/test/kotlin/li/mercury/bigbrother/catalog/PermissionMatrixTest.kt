@@ -40,10 +40,10 @@ import kotlin.test.assertEquals
  * the daemon would tell it ([DaemonDouble]).
  */
 @RunWith(Parameterized::class)
-class PermissionMatrixTest(private val case: Case) {
+class PermissionMatrixTest(private val case: Case, private val permissionBacked: Boolean) {
     @Test
     fun givenPermissionState_whenSandboxedChangedAndLeft_thenEndsAsTheMatrixSays() {
-        val android = FakeAndroid()
+        val android = FakeAndroid(permissionBackedRuntimeOps = permissionBacked)
         val daemon = DaemonDouble(android)
         val subject = SUBJECTS.getValue(case.subject)
         before(android, subject, case.before)
@@ -208,15 +208,24 @@ class PermissionMatrixTest(private val case: Case) {
         )
 
         @JvmStatic
-        @Parameterized.Parameters(name = "{0}")
-        fun cases(): List<Case> = matrix().readLines()
-            .filter { it.isNotBlank() && !it.startsWith("#") }
-            .map { line ->
-                val columns = line.split('\t')
-                require(columns.size == 9) { "not nine columns: $line" }
-                Case(columns[0], columns[1], columns[2], columns[3], columns[4], columns[5], columns[6], columns[7], columns[8])
+        @Parameterized.Parameters(name = "{0} [permissionBacked={1}]")
+        fun cases(): List<Array<Any>> {
+            val base = matrix().readLines()
+                .filter { it.isNotBlank() && !it.startsWith("#") }
+                .map { line ->
+                    val columns = line.split('\t')
+                    require(columns.size == 9) { "not nine columns: $line" }
+                    Case(columns[0], columns[1], columns[2], columns[3], columns[4], columns[5], columns[6], columns[7], columns[8])
+                }
+                .filter { it.where == "both" || it.where == "jvm" }
+            return base.flatMap { case ->
+                buildList {
+                    add(arrayOf<Any>(case, false))
+                    // `late:sync` specifically simulates older Android 13 delayed policy sync.
+                    if ("late:sync" !in case.steps) add(arrayOf<Any>(case, true))
+                }
             }
-            .filter { it.where == "both" || it.where == "jvm" }
+        }
 
         /** The matrix, found from the module's directory, where the tests run, upwards. */
         private fun matrix(): File = generateSequence(File("").absoluteFile) { it.parentFile }

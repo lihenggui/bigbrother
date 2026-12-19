@@ -16,7 +16,10 @@
 
 package li.mercury.bigbrother.catalog
 
+import li.mercury.bigbrother.catalog.AppOpsGuardProtocol.FLAG_APPLY_RESTRICTION
 import li.mercury.bigbrother.catalog.AppOpsGuardProtocol.FLAG_USER_FIXED
+import li.mercury.bigbrother.catalog.AppOpsGuardProtocol.MODE_DEFAULT
+import li.mercury.bigbrother.catalog.AppOpsGuardProtocol.MODE_IGNORED
 import li.mercury.bigbrother.catalog.AppOpsGuardProtocol.PermissionState
 import li.mercury.bigbrother.catalog.AppOpsGuardProtocol.USER_FLAGS
 import li.mercury.bigbrother.catalog.Taking.HoldResult
@@ -24,6 +27,14 @@ import java.util.Optional
 import java.util.concurrent.ConcurrentHashMap
 
 internal class RuntimePermissionChanges(private val system: AppOpsSystem) : Taking {
+    sealed interface RuntimeLookup {
+        data object NotRuntime : RuntimeLookup
+
+        data class Runtime(val background: String?) : RuntimeLookup
+
+        data object Unavailable : RuntimeLookup
+    }
+
     private fun permissions(): RuntimePermissions = system.permissions ?: error("runtime permissions cannot be reached: ${system.permissionsMissing}")
 
     /**
@@ -45,6 +56,80 @@ internal class RuntimePermissionChanges(private val system: AppOpsSystem) : Taki
     }
 
     private fun runtimeOf(connected: RuntimePermissions, permission: String): RuntimePermissions.Runtime? = runtime.computeIfAbsent(permission) { Optional.ofNullable(connected.runtime(it)) }.orElse(null)
+
+    /**
+     * Classify [permission] without caching transient service failures as
+     * non-runtime.
+     */
+    fun classifyRuntime(permission: String?): RuntimeLookup {
+        if (permission == null) return RuntimeLookup.NotRuntime
+        runtime[permission]?.let { cached ->
+            return cached.orElse(null)?.let { RuntimeLookup.Runtime(it.background) } ?: RuntimeLookup.NotRuntime
+        }
+        val connected = system.permissions ?: return RuntimeLookup.Unavailable
+        return try {
+            runtimeOf(connected, permission)?.let { RuntimeLookup.Runtime(it.background) } ?: RuntimeLookup.NotRuntime
+        } catch (e: Throwable) {
+            system.warn("runtime info of $permission: ${system.describe(e)}")
+            RuntimeLookup.Unavailable
+        }
+    }
+
+    /**
+     * The mode [op] can attain for [uid] when restoring a missing saved
+     * baseline (bare `default` with no saved grant). Honors both the current
+     * grant and [FLAG_APPLY_RESTRICTION], while ignoring `REVOKED_COMPAT` so
+     * Jail's own compatibility hold can be released. Returns `null` if the
+     * permission state cannot be read.
+     */
+    fun attainableDefaultMode(op: GuardedOp, uid: Int): Int? {
+        val permission = op.permission ?: return op.defaultMode ?: MODE_DEFAULT
+        val info = when (val lookup = classifyRuntime(permission)) {
+            RuntimeLookup.NotRuntime -> return op.defaultMode ?: MODE_DEFAULT
+            RuntimeLookup.Unavailable -> return null
+            is RuntimeLookup.Runtime -> lookup
+        }
+        val connected = system.permissions ?: return null
+        return try {
+            val packages = connected.packagesOrNull(uid) ?: return null
+            val pkg = packages.firstOrNull() ?: return op.defaultMode ?: MODE_DEFAULT
+            attainablePermissionMode(connected, pkg, uid, permission, info.background)
+        } catch (e: Throwable) {
+            system.warn("attainable mode of ${op.name} for $uid: ${system.describe(e)}")
+            null
+        }
+    }
+
+    private fun attainablePermissionMode(
+        connected: RuntimePermissions,
+        pkg: String,
+        uid: Int,
+        permission: String,
+        background: String?,
+    ): Int {
+        fun isAttainable(name: String): Boolean = connected.isGranted(uid, name) && (connected.flags(pkg, name, uid) and FLAG_APPLY_RESTRICTION) == 0
+
+        val mode = AppOpsGuardProtocol.grantMode(isAttainable(permission), background?.let(::isAttainable))
+        if (mode == MODE_IGNORED && permission == COARSE_LOCATION) {
+            val fine = runtimeOf(connected, FINE_LOCATION)
+            if (fine != null) return attainablePermissionMode(connected, pkg, uid, FINE_LOCATION, fine.background)
+        }
+        return mode
+    }
+
+    /**
+     * Whether `ACCESS_COARSE_LOCATION` still carries `FLAG_REVOKED_COMPAT`:
+     * after `ACCESS_FINE_LOCATION` is restored first, Android's fuller-permission
+     * fallback reports coarse as allowed even while coarse itself stays marked.
+     */
+    fun hasCoarseRevokedCompat(op: GuardedOp, uid: Int): Boolean {
+        if (op.permission != COARSE_LOCATION) return false
+        val connected = system.permissions ?: return false
+        val pkg = runCatching { connected.packagesOrNull(uid)?.firstOrNull() }.getOrNull() ?: return false
+        return runCatching {
+            connected.flags(pkg, COARSE_LOCATION, uid) and AppOpsGuardProtocol.FLAG_REVOKED_COMPAT != 0
+        }.getOrDefault(false)
+    }
 
     /**
      * The mode the system gives [op] for its permission's grant to [uid],
@@ -184,5 +269,10 @@ internal class RuntimePermissionChanges(private val system: AppOpsSystem) : Taki
         check(requesting.all { AppOpsGuardProtocol.isPutBack(state, connected.isGranted(uid, name), connected.flags(it, name, uid)) }) {
             "the system did not give $name back"
         }
+    }
+
+    private companion object {
+        const val COARSE_LOCATION = "android.permission.ACCESS_COARSE_LOCATION"
+        const val FINE_LOCATION = "android.permission.ACCESS_FINE_LOCATION"
     }
 }
