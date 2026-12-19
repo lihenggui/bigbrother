@@ -1,4 +1,4 @@
-package: name='li.mercury.bigbrother' versionCode='20' versionName='0.7.2' platformBuildVersionName='17' platformBuildVersionCode='37' compileSdkVersion='37' compileSdkVersionCodename='17'
+package: name='li.mercury.bigbrother' versionCode='21' versionName='0.7.3' platformBuildVersionName='17' platformBuildVersionCode='37' compileSdkVersion='37' compileSdkVersionCodename='17'
 minSdkVersion:'31'
 targetSdkVersion:'37'
 uses-permission: name='android.permission.QUERY_ALL_PACKAGES'
