@@ -225,6 +225,8 @@
     <string name="jail_mode_foreground_detail">Khả dụng khi ứng dụng đang được sử dụng, không phải ở chế độ nền.</string>
     <string name="jail_mode_selected_photos_detail">Bộ nhớ cách ly; ảnh và video do bạn chọn trong trình chọn quyền của Android vẫn có thể đọc được.</string>
     <string name="jail_mode_selected_photos_unsupported">Ảnh đã chọn yêu cầu Android 14+; bộ nhớ vẫn được cách ly</string>
+    <string name="jail_mode_photos_detail">Giữ các tệp khác được cách ly; cho phép đọc thư viện ảnh và video.</string>
+    <string name="jail_mode_photos_unsupported">Cho phép ảnh và video yêu cầu Android 13+; bộ nhớ vẫn được cách ly</string>
     <string name="jail_mode_off">Dữ liệu thực</string>
     <string name="jail_list_separator">", "</string>
     <string name="jail_select">Chọn một ứng dụng bị cách ly hoặc cài đặt chung</string>

@@ -129,6 +129,9 @@ internal class FakeAndroid(wifiScanSharesCoarseLocation: Boolean = true) :
         GuardedOp(ACCOUNTS_OP_NAME, 62, 62, MODE_ALLOWED, permission = null),
         GuardedOp("android:camera", CAMERA_OP, CAMERA_OP, MODE_ALLOWED, CAMERA),
         GuardedOp(READ_MEDIA_IMAGES_OP_NAME, READ_MEDIA_IMAGES_OP, READ_MEDIA_IMAGES_OP, MODE_ALLOWED, READ_MEDIA_IMAGES),
+        GuardedOp(READ_MEDIA_VIDEO_OP_NAME, READ_MEDIA_VIDEO_OP, READ_MEDIA_VIDEO_OP, MODE_ALLOWED, READ_MEDIA_VIDEO),
+        GuardedOp(READ_MEDIA_AUDIO_OP_NAME, READ_MEDIA_AUDIO_OP, READ_MEDIA_AUDIO_OP, MODE_ALLOWED, READ_MEDIA_AUDIO),
+        GuardedOp(ACCESS_MEDIA_LOCATION_OP_NAME, ACCESS_MEDIA_LOCATION_OP, ACCESS_MEDIA_LOCATION_OP, MODE_ALLOWED, ACCESS_MEDIA_LOCATION),
         GuardedOp(
             READ_MEDIA_VISUAL_USER_SELECTED_OP_NAME,
             READ_MEDIA_VISUAL_USER_SELECTED_OP,
@@ -439,6 +442,12 @@ internal class FakeAndroid(wifiScanSharesCoarseLocation: Boolean = true) :
         const val CAMERA = "android.permission.CAMERA"
         const val READ_MEDIA_IMAGES = "android.permission.READ_MEDIA_IMAGES"
         const val READ_MEDIA_IMAGES_OP_NAME = "android:read_media_images"
+        const val READ_MEDIA_VIDEO = "android.permission.READ_MEDIA_VIDEO"
+        const val READ_MEDIA_VIDEO_OP_NAME = "android:read_media_video"
+        const val READ_MEDIA_AUDIO = "android.permission.READ_MEDIA_AUDIO"
+        const val READ_MEDIA_AUDIO_OP_NAME = "android:read_media_audio"
+        const val ACCESS_MEDIA_LOCATION = "android.permission.ACCESS_MEDIA_LOCATION"
+        const val ACCESS_MEDIA_LOCATION_OP_NAME = "android:access_media_location"
         const val READ_MEDIA_VISUAL_USER_SELECTED = "android.permission.READ_MEDIA_VISUAL_USER_SELECTED"
         const val READ_MEDIA_VISUAL_USER_SELECTED_OP_NAME = "android:read_media_visual_user_selected"
 
@@ -461,6 +470,9 @@ internal class FakeAndroid(wifiScanSharesCoarseLocation: Boolean = true) :
             BACKGROUND,
             CAMERA,
             READ_MEDIA_IMAGES,
+            READ_MEDIA_VIDEO,
+            READ_MEDIA_AUDIO,
+            ACCESS_MEDIA_LOCATION,
             READ_MEDIA_VISUAL_USER_SELECTED,
         )
         private val RUNTIME = REQUESTED + BACKGROUND_CAMERA
@@ -476,6 +488,9 @@ internal class FakeAndroid(wifiScanSharesCoarseLocation: Boolean = true) :
         private const val ALL_FILES_OP = 92
         private const val USAGE_OP = 43
         private const val READ_MEDIA_IMAGES_OP = 123
+        private const val READ_MEDIA_VIDEO_OP = 124
+        private const val READ_MEDIA_AUDIO_OP = 125
+        private const val ACCESS_MEDIA_LOCATION_OP = 90
         private const val READ_MEDIA_VISUAL_USER_SELECTED_OP = 127
 
         /** The permission each switch op stands for (`AppOpsManager.opToPermission`). */
@@ -486,6 +501,9 @@ internal class FakeAndroid(wifiScanSharesCoarseLocation: Boolean = true) :
             READ_CALENDAR_OP to CALENDAR,
             CAMERA_OP to CAMERA,
             READ_MEDIA_IMAGES_OP to READ_MEDIA_IMAGES,
+            READ_MEDIA_VIDEO_OP to READ_MEDIA_VIDEO,
+            READ_MEDIA_AUDIO_OP to READ_MEDIA_AUDIO,
+            ACCESS_MEDIA_LOCATION_OP to ACCESS_MEDIA_LOCATION,
             READ_MEDIA_VISUAL_USER_SELECTED_OP to READ_MEDIA_VISUAL_USER_SELECTED,
         )
         private val SWITCH_OF = PERMISSION_OF_SWITCH.entries.associate { (switch, permission) -> permission to switch }

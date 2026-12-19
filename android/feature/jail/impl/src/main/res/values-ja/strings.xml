@@ -225,6 +225,8 @@
     <string name="jail_mode_foreground_detail">アプリの使用中のみ利用できます。バックグラウンドでは利用できません。</string>
     <string name="jail_mode_selected_photos_detail">独立したストレージを維持しつつ、Android の権限ピッカーで手動選択した写真と動画のみ読み取れます。</string>
     <string name="jail_mode_selected_photos_unsupported">選択した写真機能は Android 14 以降が必要です（ストレージは隔離維持）</string>
+    <string name="jail_mode_photos_detail">他のファイルは隔離したまま、写真と動画のライブラリを読み取れます。</string>
+    <string name="jail_mode_photos_unsupported">写真と動画の許可には Android 13 以降が必要です（ストレージは隔離維持）</string>
     <string name="jail_mode_off">実際のデータ</string>
     <string name="jail_list_separator">"、"</string>
     <string name="jail_select">隔離されたアプリか共通設定を選択してください</string>

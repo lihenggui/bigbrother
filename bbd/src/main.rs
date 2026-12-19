@@ -1016,6 +1016,10 @@ mod tests {
             parse_global_setting("storage=selected_photos"),
             Ok((Item::Storage, Mode::SelectedPhotos))
         );
+        assert_eq!(
+            parse_global_setting("storage=photos"),
+            Ok((Item::Storage, Mode::Photos))
+        );
     }
 
     #[test]

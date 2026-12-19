@@ -20,6 +20,7 @@ import li.mercury.bigbrother.core.model.SandboxMode.COARSE
 import li.mercury.bigbrother.core.model.SandboxMode.FOREGROUND
 import li.mercury.bigbrother.core.model.SandboxMode.OFF
 import li.mercury.bigbrother.core.model.SandboxMode.ON
+import li.mercury.bigbrother.core.model.SandboxMode.PHOTOS
 import li.mercury.bigbrother.core.model.SandboxMode.SELECTED_PHOTOS
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -30,7 +31,7 @@ import kotlin.test.assertTrue
 class SandboxTest {
     @Test
     fun givenEachItem_whenModesListed_thenOnlyWhileInUseForLocationCameraAndMicrophone() {
-        assertEquals(listOf(ON, SELECTED_PHOTOS, OFF), SandboxItem.STORAGE.modes)
+        assertEquals(listOf(ON, SELECTED_PHOTOS, PHOTOS, OFF), SandboxItem.STORAGE.modes)
         assertEquals(listOf(ON, COARSE, FOREGROUND, OFF), SandboxItem.LOCATION.modes)
         assertEquals(listOf(ON, FOREGROUND, OFF), SandboxItem.CAMERA.modes)
         assertEquals(listOf(ON, FOREGROUND, OFF), SandboxItem.MICROPHONE.modes)
@@ -64,6 +65,7 @@ class SandboxTest {
         SandboxItem.entries.flatMap { it.modes }.distinct().forEach { assertEquals(it, SandboxMode.fromId(it.id)) }
         assertEquals(FOREGROUND, SandboxMode.fromId("foreground"))
         assertEquals(SELECTED_PHOTOS, SandboxMode.fromId("selected_photos"))
+        assertEquals(PHOTOS, SandboxMode.fromId("photos"))
         assertNull(SandboxMode.fromId("deny"))
     }
 
@@ -99,5 +101,6 @@ class SandboxTest {
         assertTrue(FOREGROUND.isOn)
         assertTrue(COARSE.isOn)
         assertTrue(SELECTED_PHOTOS.isOn)
+        assertTrue(PHOTOS.isOn)
     }
 }

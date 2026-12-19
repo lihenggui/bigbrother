@@ -79,8 +79,12 @@ val SandboxItem.title: Int
         SandboxItem.NETWORK_RECORD -> R.string.jail_network_record
     }
 
-/** Clipboard consent depends on the installed hook. Only selected photos require a specific Android API. */
-fun isModeSupported(mode: SandboxMode, sdkInt: Int = Build.VERSION.SDK_INT): Boolean = mode != SandboxMode.SELECTED_PHOTOS || sdkInt >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+/** Clipboard consent depends on the installed hook. Storage media modes require the matching Android media APIs. */
+fun isModeSupported(mode: SandboxMode, sdkInt: Int = Build.VERSION.SDK_INT): Boolean = when (mode) {
+    SandboxMode.SELECTED_PHOTOS -> sdkInt >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+    SandboxMode.PHOTOS -> sdkInt >= Build.VERSION_CODES.TIRAMISU
+    else -> true
+}
 
 /**
  * Built-in global isolation presets for items in [ITEM_ORDER].
@@ -134,11 +138,15 @@ fun itemsSummary(items: Map<SandboxItem, SandboxMode>): String {
         off.size == ITEM_ORDER.size -> stringResource(R.string.jail_no_items_on)
         else -> stringResource(R.string.jail_items_off, off.map { stringResource(it.title) }.joinToString(stringResource(R.string.summary_separator)))
     }
-    val selectedPhotos = !balanced &&
-        items[SandboxItem.STORAGE] == SandboxMode.SELECTED_PHOTOS &&
-        isModeSupported(SandboxMode.SELECTED_PHOTOS)
+    val storageMode = items[SandboxItem.STORAGE]
+    val storageExtra = when {
+        balanced -> null
+        storageMode == SandboxMode.SELECTED_PHOTOS && isModeSupported(SandboxMode.SELECTED_PHOTOS) -> R.string.jail_mode_selected_photos
+        storageMode == SandboxMode.PHOTOS && isModeSupported(SandboxMode.PHOTOS) -> R.string.jail_mode_photos
+        else -> null
+    }
     val extras = listOfNotNull(
-        stringResource(R.string.jail_mode_selected_photos).takeIf { selectedPhotos },
+        storageExtra?.let { stringResource(it) },
         stringResource(R.string.jail_summary_no_network).takeIf { items[SandboxItem.NETWORK]?.isOn == true },
         stringResource(R.string.jail_summary_recording).takeIf { items[SandboxItem.NETWORK_RECORD]?.isOn == true },
     )

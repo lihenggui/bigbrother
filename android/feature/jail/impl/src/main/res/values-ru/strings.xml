@@ -264,6 +264,8 @@
     <string name="jail_mode_foreground_detail">Доступно, пока приложение используется, а не в фоновом режиме.</string>
     <string name="jail_mode_selected_photos_detail">Изолированное хранилище; фото и видео, выбранные вручную в окне разрешений Android, остаются доступными для чтения.</string>
     <string name="jail_mode_selected_photos_unsupported">Выбранные фото доступны с Android 14+; хранилище остаётся изолированным</string>
+    <string name="jail_mode_photos_detail">Остальные файлы остаются изолированными; доступ к чтению фото и видео разрешён.</string>
+    <string name="jail_mode_photos_unsupported">Доступ к фото и видео требует Android 13+; хранилище остаётся изолированным</string>
     <string name="jail_mode_off">Реальные данные</string>
     <string name="jail_list_separator">", "</string>
     <string name="jail_select">Выберите изолированное приложение или глобальные настройки</string>

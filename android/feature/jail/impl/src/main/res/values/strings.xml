@@ -360,6 +360,9 @@
     <string name="jail_mode_selected_photos_detail">Isolated storage, while photos and videos chosen in Android’s permission picker remain readable.</string>
     <!-- Security: Selected-photo access requires Android 14+; storage remains isolated on older Android versions. -->
     <string name="jail_mode_selected_photos_unsupported">Selected photos require Android 14+; storage stays isolated</string>
+    <string name="jail_mode_photos_detail">Keeps other files isolated; allows reading your photo and video library.</string>
+    <!-- Security: Allowing photos and videos requires Android 13+; storage remains isolated on older Android versions. -->
+    <string name="jail_mode_photos_unsupported">Allowing photos and videos requires Android 13+; storage stays isolated</string>
     <!-- Security: Jail leaves this item to Android’s normal access rules. -->
     <string name="jail_mode_off">Real data</string>
     <string name="jail_list_separator">", "</string>

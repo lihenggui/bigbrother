@@ -174,6 +174,14 @@ class JailSettingsViewModelTest {
     }
 
     @Test
+    fun givenStorageOn_whenPhotosChosen_thenGlobalModeFollows() = runTest {
+        val viewModel = viewModel()
+
+        viewModel.choose(SandboxItem.STORAGE, SandboxMode.PHOTOS)
+        assertEquals(SandboxMode.PHOTOS, viewModel.uiState.value.global?.get(SandboxItem.STORAGE))
+    }
+
+    @Test
     fun givenNetworkAllowed_whenBlockNetworkSwitchedOn_thenGlobalNetworkIsBlocked() = runTest {
         val viewModel = viewModel()
 

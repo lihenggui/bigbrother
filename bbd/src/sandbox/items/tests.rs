@@ -674,6 +674,8 @@ fn items_and_modes_have_stable_names() {
         serde_json::to_string(&Mode::SelectedPhotos).unwrap(),
         "\"selected_photos\""
     );
+    assert_eq!(Mode::parse("photos"), Some(Mode::Photos));
+    assert_eq!(serde_json::to_string(&Mode::Photos).unwrap(), "\"photos\"");
 }
 
 #[test]
@@ -718,6 +720,56 @@ fn selected_photos_is_storage_only_and_leaves_user_selected_op_unheld() {
             .is_empty()
     );
     let unmet = selected.unmet(&in_place, |op| op != "android:read_media_images");
+    assert_eq!(unmet[&Item::Storage], [Part::AppOps]);
+}
+
+#[test]
+fn photos_mode_is_storage_only_and_releases_only_visual_media_ops() {
+    for item in Item::ALL {
+        assert_eq!(item.allows(&Mode::Photos), item == Item::Storage);
+    }
+    assert_eq!(
+        Settings::parse("storage=photos,camera=photos").to_text(),
+        "storage=photos"
+    );
+
+    let mut own = Settings::default();
+    for item in Item::ALL {
+        own.set(item, Some(Mode::Off)).unwrap();
+    }
+    own.set(Item::Storage, Some(Mode::Photos)).unwrap();
+    let photos = own.over(&Settings::default());
+    assert!(photos.mounts().storage);
+    assert!(photos.any_held_by_a_process());
+    assert!(photos.taken_permissions().is_empty());
+
+    let targets = photos.op_targets();
+    assert_eq!(targets.len(), Item::Storage.ops().len() - PHOTOS_OPS.len());
+    for released in PHOTOS_OPS {
+        assert!(
+            !targets.iter().any(|(op, _)| *op == released),
+            "unexpectedly held {released}"
+        );
+    }
+    for op in Item::Storage.ops() {
+        if !PHOTOS_OPS.contains(op) {
+            assert!(targets.contains(&(*op, OpMode::Ignored)), "missing {op}");
+        }
+    }
+
+    let in_place = InPlace {
+        mounts: true,
+        uri_grants_hook: true,
+        contacts_hook: true,
+        clipboard_hook: true,
+        ..InPlace::default()
+    };
+    assert!(
+        photos
+            .unmet(&in_place, |op| !PHOTOS_OPS.contains(&op))
+            .is_empty()
+    );
+    let unmet = photos.unmet(&in_place, |op| op != "android:read_media_audio");
     assert_eq!(unmet[&Item::Storage], [Part::AppOps]);
 }
 

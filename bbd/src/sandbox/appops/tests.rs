@@ -141,6 +141,89 @@ fn storage_selected_photos_releases_and_reholds_only_the_user_selected_op() {
 }
 
 #[test]
+fn storage_photos_releases_and_reholds_only_visual_media_ops() {
+    use crate::sandbox_item::{Item, Mode};
+    let mut appops = AppOps {
+        shared: Arc::new(Shared::default()),
+    };
+    let (input, sent) = stand_in(&appops.shared, |_, _| {});
+    appops.shared.state().input = Some(input);
+    let on = only(&[(Item::Storage, Mode::On)]);
+    let photos = only(&[(Item::Storage, Mode::Photos)]);
+    let mut entry = Entry {
+        saved_ops: format!(
+            "android:read_media_images=0/0,android:read_media_video=0/0,android:read_media_audio=0/0,{}=0/0",
+            items::SELECTED_PHOTOS_OP
+        ),
+        ..sandboxed(10100)
+    };
+    appops.resume(&[Resumed {
+        entry: entry.clone(),
+        packages: vec![],
+        items: on.clone(),
+    }]);
+
+    appops.update(&mut entry, &[], &on, &photos).unwrap();
+    appops.update(&mut entry, &[], &photos, &on).unwrap();
+    appops.disable(&mut entry, &[], &on).unwrap();
+    assert!(appops.shared.state().input.take().is_some());
+
+    let photos_targets = targets_of(&photos);
+    let full_targets = targets_of(&on);
+    let commands = sent.join().unwrap();
+    assert_eq!(commands.len(), 4);
+    assert_eq!(commands[0], format!("verify 10100 {full_targets}"));
+    assert!(commands[1].starts_with(&format!("apply 10100 {photos_targets} ")));
+    assert!(commands[1].contains("android:read_media_images=0/0"));
+    assert!(commands[1].contains("android:read_media_video=0/0"));
+    assert!(commands[1].contains(&format!("{}=0/0", items::SELECTED_PHOTOS_OP)));
+    assert!(!commands[1].contains("android:read_media_audio=0/0"));
+    assert_eq!(commands[2], format!("apply 10100 {full_targets} -"));
+    assert!(commands[3].starts_with("restore 10100 "));
+    assert!(commands[3].contains("android:read_media_audio=0/0"));
+}
+
+#[test]
+fn storage_transitions_between_selected_photos_and_photos_only_touch_images_and_video() {
+    use crate::sandbox_item::{Item, Mode};
+    let mut appops = AppOps {
+        shared: Arc::new(Shared::default()),
+    };
+    let (input, sent) = stand_in(&appops.shared, |_, _| {});
+    appops.shared.state().input = Some(input);
+    let selected = only(&[(Item::Storage, Mode::SelectedPhotos)]);
+    let photos = only(&[(Item::Storage, Mode::Photos)]);
+    let mut entry = Entry {
+        saved_ops: format!(
+            "android:read_media_images=0/0,android:read_media_video=0/0,android:read_media_audio=0/0,{}=0/0",
+            items::SELECTED_PHOTOS_OP
+        ),
+        ..sandboxed(10100)
+    };
+    appops.resume(&[Resumed {
+        entry: entry.clone(),
+        packages: vec![],
+        items: selected.clone(),
+    }]);
+
+    appops.update(&mut entry, &[], &selected, &photos).unwrap();
+    appops.update(&mut entry, &[], &photos, &selected).unwrap();
+    assert!(appops.shared.state().input.take().is_some());
+
+    let selected_targets = targets_of(&selected);
+    let photos_targets = targets_of(&photos);
+    let commands = sent.join().unwrap();
+    assert_eq!(commands.len(), 3);
+    assert_eq!(commands[0], format!("verify 10100 {selected_targets}"));
+    assert!(commands[1].starts_with(&format!("apply 10100 {photos_targets} ")));
+    assert!(commands[1].contains("android:read_media_images=0/0"));
+    assert!(commands[1].contains("android:read_media_video=0/0"));
+    assert!(!commands[1].contains(items::SELECTED_PHOTOS_OP));
+    assert!(!commands[1].contains("android:read_media_audio=0/0"));
+    assert_eq!(commands[2], format!("apply 10100 {selected_targets} -"));
+}
+
+#[test]
 fn keeps_the_first_saved_state_of_a_permission() {
     // What the helper finds is kept only where nothing was named: for
     // a permission named already, it is the helper's own doing.

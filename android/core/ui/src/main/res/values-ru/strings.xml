@@ -268,6 +268,7 @@
     <string name="jail_items_not_in_effect">Не действует: %1$s</string>
     <string name="jail_checking_app_ops">Проверка ограничений Android…</string>
     <string name="jail_mode_selected_photos">Выбранные фото и видео</string>
+    <string name="jail_mode_photos">Разрешить фото и видео</string>
     <string name="jail_summary_no_network">Нет сети</string>
     <string name="jail_summary_recording">Идёт запись соединений</string>
     <string name="scopes_missing">Не выбрано областей · %1$d</string>

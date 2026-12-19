@@ -393,6 +393,16 @@ class JailAppViewModelTest {
     }
 
     @Test
+    fun givenStorageOnGlobally_whenPhotosChosen_thenAppHasPhotosAndRemainsOn() = runTest {
+        val viewModel = viewModel()
+
+        viewModel.choose(SandboxItem.STORAGE, SandboxMode.PHOTOS)
+
+        assertEquals(mapOf(SandboxItem.STORAGE to SandboxMode.PHOTOS), viewModel.app().settings)
+        assertTrue(viewModel.app().modeOf(SandboxItem.STORAGE).isOn)
+    }
+
+    @Test
     fun givenOwnSettings_whenReset_thenEveryItemFollowsGlobalSettings() = runTest {
         val viewModel = viewModel()
         viewModel.choose(SandboxItem.LOCATION, SandboxMode.FOREGROUND)

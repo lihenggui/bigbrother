@@ -299,7 +299,7 @@ private fun RowScope.ItemRowHeader(
             val checking = appOpsChecking && unmet == setOf(SandboxPart.APP_OPS) && mode.isOn
             val unsupportedMode = inEffect && !isModeSupported(mode)
             val status = when {
-                unsupportedMode -> stringResource(R.string.jail_mode_selected_photos_unsupported)
+                unsupportedMode -> stringResource(unsupportedModeReason(mode))
 
                 inEffect && mode == SandboxMode.ASK && !decisions.isEmpty -> clipboardStatus(decisions)
 

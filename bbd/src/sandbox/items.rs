@@ -190,7 +190,7 @@ impl Item {
             Mode::SelectedContacts(_) => self == Item::Contacts,
             Mode::Ask => self == Item::Clipboard,
             Mode::Allow(_) => self == Item::InstalledApps,
-            Mode::SelectedPhotos => self == Item::Storage,
+            Mode::SelectedPhotos | Mode::Photos => self == Item::Storage,
         }
     }
 
@@ -312,6 +312,15 @@ impl Item {
 /// is in [`Mode::SelectedPhotos`], while all broad storage and media ops stay
 /// ignored and the isolated storage mount stays in place.
 pub const SELECTED_PHOTOS_OP: &str = "android:read_media_visual_user_selected";
+
+/// The app ops left unheld when [`Item::Storage`] is in [`Mode::Photos`]:
+/// visual media library reads follow Android's permissions while shared
+/// storage mounts, audio, media location and broad storage ops stay held.
+pub const PHOTOS_OPS: [&str; 3] = [
+    "android:read_media_images",
+    "android:read_media_video",
+    SELECTED_PHOTOS_OP,
+];
 
 /// The runtime permission location made coarse takes from the app. The
 /// system's own "approximate location" is this permission revoked with the
@@ -719,6 +728,13 @@ impl Settings {
                 .iter()
                 .copied()
                 .filter(|op| *op != SELECTED_PHOTOS_OP)
+                .map(|op| (op, OpMode::Ignored))
+                .collect(),
+            Mode::Photos => item
+                .ops()
+                .iter()
+                .copied()
+                .filter(|op| !PHOTOS_OPS.contains(op))
                 .map(|op| (op, OpMode::Ignored))
                 .collect(),
             Mode::Off | Mode::Coarse | Mode::Ask | Mode::SelectedContacts(_) => Vec::new(),

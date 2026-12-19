@@ -243,6 +243,7 @@
     <string name="jail_items_not_in_effect">未生效：%1$s</string>
     <string name="jail_checking_app_ops">正在验证 Android 限制…</string>
     <string name="jail_mode_selected_photos">仅选定照片和视频</string>
+    <string name="jail_mode_photos">允许照片和视频</string>
     <string name="jail_summary_no_network">禁止联网</string>
     <string name="jail_summary_recording">正在记录连接</string>
     <string name="scopes_missing">还有 %1$d 项作用域未勾选</string>

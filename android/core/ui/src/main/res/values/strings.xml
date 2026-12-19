@@ -319,6 +319,8 @@
     <string name="jail_checking_app_ops">Checking Android restriction…</string>
     <!-- Security: Android 14+ allows reading only user-selected photos and videos. Use the system Settings term. -->
     <string name="jail_mode_selected_photos">Selected photos and videos</string>
+    <!-- Security: Android 13+ allows reading the photo and video library while keeping other files isolated. -->
+    <string name="jail_mode_photos">Allow photos and videos</string>
     <!-- Security: Compact app summary for an app whose network is blocked. -->
     <string name="jail_summary_no_network">No network</string>
     <!-- Security: Compact app summary for connection recording being on. -->

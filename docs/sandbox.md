@@ -99,14 +99,19 @@ clears previous photo selections while `storage=on` holds the selected-media op
 ignored, so photos picked before full isolation must be selected again after
 switching to `selected_photos`. On Android 13 and earlier, where the
 selected-media permission does not exist, `selected_photos` keeps storage
-isolated with no selected-photo access. Location can also be made coarse, and
+isolated with no selected-photo access. On Android 13+, `photos` leaves photo
+and video reads through `MediaStore` to Android's permissions while keeping
+shared storage isolated and audio, media location and broad storage ops
+ignored. Apps targeting Android 12 or earlier still read `MediaStore` through
+`READ_EXTERNAL_STORAGE` and remain without media library access; on Android 12,
+`photos` keeps storage isolated. Location can also be made coarse, and
 location, the camera and the microphone can be left to the app while it is in
 use and kept from it in the background (foreground), as Android's "only while
 using the app" does:
 
 | Item | On | Modes |
 | --- | --- | --- |
-| `storage` | Shared storage of its own; an empty media library; picked files for that use only | off, on, selected_photos |
+| `storage` | Shared storage of its own; an empty media library; picked files for that use only | off, on, selected_photos, photos |
 | `cpu_info` | `/proc/cpuinfo` without what names the chip | off, on |
 | `contacts` | No contacts by default, or read-only access to selected details | off, on, [selected](#selected-contacts) |
 | `messages` | No messages or call log | off, on |
@@ -143,6 +148,7 @@ non-network item in a single `bbd sandbox global` update without changing
 $bbd sandbox global camera=off microphone=off
 $bbd sandbox set com.example.app camera=on location=coarse
 $bbd sandbox set com.example.app storage=selected_photos
+$bbd sandbox set com.example.app storage=photos
 $bbd sandbox set com.example.app microphone=foreground
 $bbd sandbox set com.example.app camera=global   # follows the global settings again
 $bbd sandbox set com.example.app network=on      # no network

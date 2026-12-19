@@ -242,6 +242,7 @@
     <string name="jail_items_not_in_effect">Tidak berlaku: %1$s</string>
     <string name="jail_checking_app_ops">Memeriksa batasan Android…</string>
     <string name="jail_mode_selected_photos">Foto dan video terpilih</string>
+    <string name="jail_mode_photos">Izinkan foto dan video</string>
     <string name="jail_summary_no_network">Tidak ada jaringan</string>
     <string name="jail_summary_recording">Merekam koneksi</string>
     <string name="scopes_missing">Cakupan belum dipilih · %1$d</string>

@@ -229,6 +229,8 @@
     <string name="jail_mode_foreground_detail">应用使用期间可用，在后台时不可用。</string>
     <string name="jail_mode_selected_photos_detail">保持独立存储；在系统权限弹窗中手动选定的照片和视频仍可读取。</string>
     <string name="jail_mode_selected_photos_unsupported">选定照片需要 Android 14 及以上；存储保持隔离</string>
+    <string name="jail_mode_photos_detail">隔离其他文件，允许读取相册里的照片和视频。</string>
+    <string name="jail_mode_photos_unsupported">允许照片和视频需要 Android 13 及以上；存储保持隔离</string>
     <string name="jail_mode_off">使用真实数据</string>
     <string name="jail_list_separator">、</string>
     <string name="jail_select">选择已隔离的应用或全局设置</string>

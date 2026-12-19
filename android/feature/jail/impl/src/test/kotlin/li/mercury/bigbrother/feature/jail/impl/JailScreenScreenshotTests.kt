@@ -232,6 +232,15 @@ class JailScreenScreenshotTests {
     }
 
     @Test
+    fun givenIsolatedAppWithPhotos_whenStorageExpanded_thenShowsPhotosChoice() {
+        capturePhone("JailAppPhotos") {
+            JailApp(expanded = SandboxItem.STORAGE) { state ->
+                state.withSettings(checkNotNull(state.app).settings + (SandboxItem.STORAGE to SandboxMode.PHOTOS))
+            }
+        }
+    }
+
+    @Test
     fun givenItemWithOneWayToBeOn_whenOpened_thenExplainsWhatItDoes() {
         capturePhone("JailAppOneWayOpened") {
             JailApp(expanded = SandboxItem.ACCOUNTS) { it.withSettings(emptyMap()) }

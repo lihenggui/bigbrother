@@ -259,8 +259,25 @@ internal class DaemonDouble(private val android: FakeAndroid) {
         if (items["accounts"] == "on") ops += "${FakeAndroid.ACCOUNTS_OP_NAME}=1"
         if (items["clipboard"] == "on") ops += "${FakeAndroid.CLIPBOARD_OP_NAME}=1"
         when (items["storage"]) {
-            "on" -> ops += listOf("${FakeAndroid.READ_MEDIA_IMAGES_OP_NAME}=1", "${FakeAndroid.READ_MEDIA_VISUAL_USER_SELECTED_OP_NAME}=1")
-            "selected_photos" -> ops += "${FakeAndroid.READ_MEDIA_IMAGES_OP_NAME}=1"
+            "on" -> ops += listOf(
+                "${FakeAndroid.READ_MEDIA_IMAGES_OP_NAME}=1",
+                "${FakeAndroid.READ_MEDIA_VIDEO_OP_NAME}=1",
+                "${FakeAndroid.READ_MEDIA_AUDIO_OP_NAME}=1",
+                "${FakeAndroid.ACCESS_MEDIA_LOCATION_OP_NAME}=1",
+                "${FakeAndroid.READ_MEDIA_VISUAL_USER_SELECTED_OP_NAME}=1",
+            )
+
+            "selected_photos" -> ops += listOf(
+                "${FakeAndroid.READ_MEDIA_IMAGES_OP_NAME}=1",
+                "${FakeAndroid.READ_MEDIA_VIDEO_OP_NAME}=1",
+                "${FakeAndroid.READ_MEDIA_AUDIO_OP_NAME}=1",
+                "${FakeAndroid.ACCESS_MEDIA_LOCATION_OP_NAME}=1",
+            )
+
+            "photos" -> ops += listOf(
+                "${FakeAndroid.READ_MEDIA_AUDIO_OP_NAME}=1",
+                "${FakeAndroid.ACCESS_MEDIA_LOCATION_OP_NAME}=1",
+            )
         }
         if (items["notification_content"] == "on") permissions += "android.permission.BIND_NOTIFICATION_LISTENER_SERVICE=revoked"
         if (items["screen_content"] == "on") permissions += "android.permission.BIND_ACCESSIBILITY_SERVICE=revoked"

@@ -96,7 +96,7 @@ declare -A ITEM_OPS=(
 ALL_OPS="$(echo "${ITEM_OPS[*]}" | tr -s ' ' ',')"
 # Granted to the canary, so that what it gets is up to the sandbox.
 PERMISSIONS="READ_CONTACTS READ_CALENDAR READ_SMS READ_CALL_LOG READ_MEDIA_IMAGES
-READ_MEDIA_VISUAL_USER_SELECTED ACCESS_FINE_LOCATION
+READ_MEDIA_VIDEO READ_MEDIA_VISUAL_USER_SELECTED ACCESS_FINE_LOCATION
 ACCESS_COARSE_LOCATION CAMERA RECORD_AUDIO BODY_SENSORS ACTIVITY_RECOGNITION READ_PHONE_STATE READ_PHONE_NUMBERS
 BLUETOOTH_SCAN BLUETOOTH_CONNECT NEARBY_WIFI_DEVICES"
 # What the check puts on the device for the canary to find outside the
@@ -717,6 +717,48 @@ if [[ "$selected_outside" != none ]]; then
     run_canary
     check "switching storage back to on re-ignores selected-photos op" \
         [ "$(op_mode "$view" android:read_media_visual_user_selected)" = 1 ]
+fi
+
+# Photos mode keeps isolated storage, audio and media location restrictions in
+# place while releasing visual media ops to Android on Android 13+.
+echo "with storage in photos mode:"
+pids="$(adb shell pidof "$PACKAGE" | tr -d '\r')"
+as_root "$BBD sandbox set $PACKAGE storage=photos" >/dev/null
+check "switching storage to photos keeps the app running" [ "$(adb shell pidof "$PACKAGE" | tr -d '\r')" = "$pids" ]
+run_canary
+photos_view="$view"
+check "isolated storage mount stays in place in photos mode" has_sandbox_settled
+check "real files stay hidden in photos mode ($(seen "$photos_view" marker))" \
+    grep -q '^refused' <<<"$(seen "$photos_view" marker)"
+images_outside="$(op_mode "$outside" android:read_media_images)"
+video_outside="$(op_mode "$outside" android:read_media_video)"
+if [[ "$images_outside" != none ]]; then
+    check "image access op is released ($(op_mode "$photos_view" android:read_media_images), outside $images_outside)" \
+        [ "$(op_mode "$photos_view" android:read_media_images)" = "$images_outside" ]
+    check "video access op is released ($(op_mode "$photos_view" android:read_media_video), outside $video_outside)" \
+        [ "$(op_mode "$photos_view" android:read_media_video)" = "$video_outside" ]
+    if [[ "$selected_outside" != none ]]; then
+        check "selected-photos op is released in photos mode ($(op_mode "$photos_view" android:read_media_visual_user_selected), outside $selected_outside)" \
+            [ "$(op_mode "$photos_view" android:read_media_visual_user_selected)" = "$selected_outside" ]
+    fi
+    check "audio access op stays ignored ($(op_mode "$photos_view" android:read_media_audio))" \
+        [ "$(op_mode "$photos_view" android:read_media_audio)" = 1 ]
+    check "media location op stays ignored ($(op_mode "$photos_view" android:access_media_location))" \
+        [ "$(op_mode "$photos_view" android:access_media_location)" = 1 ]
+else
+    skip "photos mode ops: Android version does not have read_media_images"
+fi
+as_root "$BBD sandbox set $PACKAGE storage=on" >/dev/null
+if [[ "$images_outside" != none ]]; then
+    run_canary
+    check "switching storage from photos back to on re-ignores image access op" \
+        [ "$(op_mode "$view" android:read_media_images)" = 1 ]
+    check "switching storage from photos back to on re-ignores video access op" \
+        [ "$(op_mode "$view" android:read_media_video)" = 1 ]
+    if [[ "$selected_outside" != none ]]; then
+        check "switching storage from photos back to on re-ignores selected-photos op" \
+            [ "$(op_mode "$view" android:read_media_visual_user_selected)" = 1 ]
+    fi
 fi
 
 echo "with the network kept from the app:"

@@ -39,21 +39,33 @@ class ItemsTest {
     }
 
     @Test
-    fun givenAndroidVersion_whenStorageModesListed_thenSelectedPhotosOfferedFromAndroid14OrWhenExplicitlyChosen() {
+    fun givenAndroidVersion_whenStorageModesListed_thenMediaModesMatchPlatformSupportOrCurrentSelection() {
         assertEquals(
-            listOf(SandboxMode.ON, SandboxMode.SELECTED_PHOTOS, SandboxMode.OFF),
+            listOf(SandboxMode.ON, SandboxMode.SELECTED_PHOTOS, SandboxMode.PHOTOS, SandboxMode.OFF),
             SandboxItem.STORAGE.availableModes(current = null, sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE),
         )
         assertEquals(
-            listOf(SandboxMode.ON, SandboxMode.OFF),
+            listOf(SandboxMode.ON, SandboxMode.PHOTOS, SandboxMode.OFF),
             SandboxItem.STORAGE.availableModes(current = null, sdkInt = Build.VERSION_CODES.TIRAMISU),
         )
         assertEquals(
-            listOf(SandboxMode.ON, SandboxMode.SELECTED_PHOTOS, SandboxMode.OFF),
+            listOf(SandboxMode.ON, SandboxMode.OFF),
+            SandboxItem.STORAGE.availableModes(current = null, sdkInt = Build.VERSION_CODES.S_V2),
+        )
+        assertEquals(
+            listOf(SandboxMode.ON, SandboxMode.SELECTED_PHOTOS, SandboxMode.PHOTOS, SandboxMode.OFF),
             SandboxItem.STORAGE.availableModes(current = SandboxMode.SELECTED_PHOTOS, sdkInt = Build.VERSION_CODES.TIRAMISU),
+        )
+        assertEquals(
+            listOf(SandboxMode.ON, SandboxMode.PHOTOS, SandboxMode.OFF),
+            SandboxItem.STORAGE.availableModes(current = SandboxMode.PHOTOS, sdkInt = Build.VERSION_CODES.S_V2),
         )
         assertEquals(false, isModeSupported(SandboxMode.SELECTED_PHOTOS, sdkInt = Build.VERSION_CODES.TIRAMISU))
         assertEquals(true, isModeSupported(SandboxMode.SELECTED_PHOTOS, sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE))
+        assertEquals(false, isModeSupported(SandboxMode.PHOTOS, sdkInt = Build.VERSION_CODES.S_V2))
+        assertEquals(true, isModeSupported(SandboxMode.PHOTOS, sdkInt = Build.VERSION_CODES.TIRAMISU))
+        assertEquals(R.string.jail_mode_photos_unsupported, unsupportedModeReason(SandboxMode.PHOTOS))
+        assertEquals(R.string.jail_mode_selected_photos_unsupported, unsupportedModeReason(SandboxMode.SELECTED_PHOTOS))
     }
 
     @Test

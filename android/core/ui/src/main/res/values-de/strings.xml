@@ -250,6 +250,7 @@
     <string name="jail_items_not_in_effect">Nicht aktiv: %1$s</string>
     <string name="jail_checking_app_ops">Android-Einschränkung wird überprüft…</string>
     <string name="jail_mode_selected_photos">Ausgewählte Fotos und Videos</string>
+    <string name="jail_mode_photos">Fotos und Videos zulassen</string>
     <string name="jail_summary_no_network">Kein Netzwerk</string>
     <string name="jail_summary_recording">Verbindungen werden aufgezeichnet</string>
     <string name="scopes_missing">Nicht ausgewählte Bereiche · %1$d</string>

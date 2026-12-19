@@ -215,6 +215,42 @@ class JailPresetsScreenshotTests {
         composeTestRule.onNodeWithText("All items on · Selected photos and videos").assertIsDisplayed()
     }
 
+    @Test
+    @Config(qualifiers = "w412dp-h915dp")
+    fun givenCustomPhotosOnly_whenJailRowRendered_thenSummaryNamesPhotos() {
+        val strict = SandboxItem.entries.associateWith { it.default }
+        val customPhotos = strict + (SandboxItem.STORAGE to SandboxMode.PHOTOS)
+        val app = IsolatedApp(
+            app = SandboxedApp(
+                uid = DemoApp.CHAT.uid,
+                packageName = DemoApp.CHAT.packageName,
+                enabled = true,
+                created = 1_700_000_000L,
+                settings = mapOf(SandboxItem.STORAGE to SandboxMode.PHOTOS),
+                items = customPhotos,
+            ),
+            info = DemoApp.CHAT.appInfo(Locale.US),
+        )
+        composeTestRule.setContent {
+            BigBrotherTheme {
+                SearchScaffold {
+                    JailScreen(
+                        state = JailUiState(apps = listOf(app), global = strict, status = FULL_STATUS),
+                        selectedUid = null,
+                        settingsSelected = false,
+                        onRefresh = {},
+                        onOpenApp = {},
+                        onOpenSettings = {},
+                        onAdd = {},
+                        onUndo = {},
+                        onMessageDismiss = {},
+                    )
+                }
+            }
+        }
+        composeTestRule.onNodeWithText("All items on · Allow photos and videos").assertIsDisplayed()
+    }
+
     @androidx.compose.runtime.Composable
     private fun BalancedSettings() {
         val balanced = SandboxItem.entries.associateWith { it.default } + GlobalPreset.BALANCED.modes(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)

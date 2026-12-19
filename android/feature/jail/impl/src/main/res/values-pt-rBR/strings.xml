@@ -251,6 +251,8 @@
     <string name="jail_mode_foreground_detail">Disponível enquanto o app está em uso, não em segundo plano.</string>
     <string name="jail_mode_selected_photos_detail">Armazenamento isolado; fotos e vídeos escolhidos no seletor de permissões do Android continuam legíveis.</string>
     <string name="jail_mode_selected_photos_unsupported">Fotos selecionadas exigem Android 14+; o armazenamento segue isolado</string>
+    <string name="jail_mode_photos_detail">Mantém outros arquivos isolados; permite ler sua biblioteca de fotos e vídeos.</string>
+    <string name="jail_mode_photos_unsupported">Permitir fotos e vídeos exige Android 13+; o armazenamento segue isolado</string>
     <string name="jail_mode_off">Dados reais</string>
     <string name="jail_list_separator">", "</string>
     <string name="jail_select">Selecione um app isolado ou as configurações globais</string>

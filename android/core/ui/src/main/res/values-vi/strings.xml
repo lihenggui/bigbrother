@@ -242,6 +242,7 @@
     <string name="jail_items_not_in_effect">Không có hiệu lực: %1$s</string>
     <string name="jail_checking_app_ops">Đang kiểm tra hạn chế của Android…</string>
     <string name="jail_mode_selected_photos">Ảnh và video đã chọn</string>
+    <string name="jail_mode_photos">Cho phép ảnh và video</string>
     <string name="jail_summary_no_network">Không có mạng</string>
     <string name="jail_summary_recording">Đang ghi nhật ký kết nối</string>
     <string name="scopes_missing">Phạm vi chưa chọn · %1$d</string>

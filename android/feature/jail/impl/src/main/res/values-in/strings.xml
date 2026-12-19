@@ -225,6 +225,8 @@
     <string name="jail_mode_foreground_detail">Tersedia saat aplikasi sedang digunakan, bukan di latar belakang.</string>
     <string name="jail_mode_selected_photos_detail">Penyimpanan terisolasi; foto dan video yang dipilih melalui pemilih izin Android tetap dapat dibaca.</string>
     <string name="jail_mode_selected_photos_unsupported">Foto terpilih memerlukan Android 14+; penyimpanan tetap terisolasi</string>
+    <string name="jail_mode_photos_detail">File lain tetap terisolasi; mengizinkan membaca pustaka foto dan video.</string>
+    <string name="jail_mode_photos_unsupported">Mengizinkan foto dan video memerlukan Android 13+; penyimpanan tetap terisolasi</string>
     <string name="jail_mode_off">Data asli</string>
     <string name="jail_list_separator">", "</string>
     <string name="jail_select">Pilih aplikasi yang terisolasi atau setelan global</string>

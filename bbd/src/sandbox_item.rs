@@ -77,6 +77,10 @@ pub enum Mode {
     /// permissions ignored, while photos and videos the user chose in
     /// Android's permission picker remain readable via `MediaStore`.
     SelectedPhotos,
+    /// For storage on Android 13+: isolated shared storage while photos and
+    /// videos remain governed by Android's media permissions via `MediaStore`,
+    /// keeping audio, media location and broad file ops ignored.
+    Photos,
     /// Ask about each plain-text clipboard read.
     Ask,
     /// Installed apps only. The exceptions are part of the mode so an override
@@ -169,6 +173,7 @@ impl Mode {
             "coarse" => Self::Coarse,
             "foreground" => Self::Foreground,
             "selected_photos" => Self::SelectedPhotos,
+            "photos" => Self::Photos,
             "ask" => Self::Ask,
             _ if value.starts_with("selected:") => {
                 Self::SelectedContacts(ContactSelection::parse(value.strip_prefix("selected:")?)?)
@@ -186,6 +191,7 @@ impl std::fmt::Display for Mode {
             Self::Coarse => "coarse",
             Self::Foreground => "foreground",
             Self::SelectedPhotos => "selected_photos",
+            Self::Photos => "photos",
             Self::Ask => "ask",
             Self::SelectedContacts(rows) => return write!(f, "selected:{}", rows.0),
             Self::Allow(apps) => return write!(f, "allow:{}", apps.names()),

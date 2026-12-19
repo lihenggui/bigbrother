@@ -238,6 +238,8 @@
     <string name="jail_mode_foreground_detail">Arka planda değil, uygulama kullanımdayken kullanılabilir.</string>
     <string name="jail_mode_selected_photos_detail">Yalıtılmış depolama; Android izin seçicisinde seçilen fotoğraflar ve videolar okunabilir kalır.</string>
     <string name="jail_mode_selected_photos_unsupported">Seçilen fotoğraflar için Android 14+ gerekir; depolama yalıtılmış kalır</string>
+    <string name="jail_mode_photos_detail">Diğer dosyalar yalıtılmış kalır; fotoğraf ve video kitaplığını okumaya izin verir.</string>
+    <string name="jail_mode_photos_unsupported">Fotoğraflara ve videolara izin vermek için Android 13+ gerekir; depolama yalıtılmış kalır</string>
     <string name="jail_mode_off">Gerçek veriler</string>
     <string name="jail_list_separator">", "</string>
     <string name="jail_select">Yalıtılmış bir uygulamayı veya genel ayarları seçin</string>

@@ -242,6 +242,7 @@
     <string name="jail_items_not_in_effect">적용되지 않음: %1$s</string>
     <string name="jail_checking_app_ops">Android 제한사항 확인 중…</string>
     <string name="jail_mode_selected_photos">선택한 사진 및 동영상</string>
+    <string name="jail_mode_photos">사진 및 동영상 허용</string>
     <string name="jail_summary_no_network">네트워크 없음</string>
     <string name="jail_summary_recording">연결 기록 중</string>
     <string name="scopes_missing">선택하지 않은 범위 · %1$d</string>

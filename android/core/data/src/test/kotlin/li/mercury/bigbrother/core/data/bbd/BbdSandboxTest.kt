@@ -260,7 +260,7 @@ class BbdSandboxTest {
                 SandboxItem.STORAGE to SandboxMode.SELECTED_PHOTOS,
             ),
         )
-        source.setSandboxGlobal(mapOf(SandboxItem.CAMERA to SandboxMode.OFF, SandboxItem.STORAGE to SandboxMode.SELECTED_PHOTOS))
+        source.setSandboxGlobal(mapOf(SandboxItem.CAMERA to SandboxMode.OFF, SandboxItem.STORAGE to SandboxMode.PHOTOS))
         source.setSandboxAuto(true)
         source.setSandboxAuto(false)
 
@@ -270,7 +270,7 @@ class BbdSandboxTest {
                 "enable $quoted --user 10",
                 "disable $quoted --user 10",
                 "set $quoted camera=global location=coarse storage=selected_photos --user 10",
-                "global camera=off storage=selected_photos",
+                "global camera=off storage=photos",
                 "auto on",
                 "auto off",
             ),

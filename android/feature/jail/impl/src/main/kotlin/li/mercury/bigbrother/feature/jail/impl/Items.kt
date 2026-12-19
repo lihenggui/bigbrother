@@ -148,6 +148,8 @@ internal fun modeLabel(item: SandboxItem, mode: SandboxMode): String = when (mod
 
     SandboxMode.SELECTED_PHOTOS -> stringResource(UiR.string.jail_mode_selected_photos)
 
+    SandboxMode.PHOTOS -> stringResource(UiR.string.jail_mode_photos)
+
     SandboxMode.OFF -> stringResource(
         when (item) {
             SandboxItem.NETWORK -> R.string.jail_network_allowed_detail
@@ -159,8 +161,9 @@ internal fun modeLabel(item: SandboxItem, mode: SandboxMode): String = when (mod
 
 /**
  * Modes offered in the UI for this item on [sdkInt]. Android 14 introduced
- * `READ_MEDIA_VISUAL_USER_SELECTED`, so older releases omit [SandboxMode.SELECTED_PHOTOS]
- * unless it is the [current] mode (so the user can change away from it).
+ * `READ_MEDIA_VISUAL_USER_SELECTED` and Android 13 introduced separate
+ * photo/video media permissions, so older releases omit unsupported storage
+ * modes unless already selected as [current].
  */
 internal fun SandboxItem.availableModes(
     current: SandboxMode?,
@@ -332,6 +335,13 @@ internal fun modeDetail(item: SandboxItem, mode: SandboxMode): String = stringRe
         SandboxMode.FOREGROUND -> R.string.jail_mode_foreground_detail
         SandboxMode.ASK -> R.string.jail_mode_ask_detail
         SandboxMode.SELECTED_PHOTOS -> R.string.jail_mode_selected_photos_detail
+        SandboxMode.PHOTOS -> R.string.jail_mode_photos_detail
         SandboxMode.OFF -> error("Off is chosen with the switch")
     },
 )
+
+@StringRes
+internal fun unsupportedModeReason(mode: SandboxMode): Int = when (mode) {
+    SandboxMode.PHOTOS -> R.string.jail_mode_photos_unsupported
+    else -> R.string.jail_mode_selected_photos_unsupported
+}

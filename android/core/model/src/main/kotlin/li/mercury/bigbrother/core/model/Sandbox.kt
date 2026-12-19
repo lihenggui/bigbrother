@@ -56,7 +56,7 @@ enum class SandboxItem(val id: String) {
     val modes: List<SandboxMode>
         get() = when (this) {
             CLIPBOARD -> listOf(SandboxMode.ON, SandboxMode.ASK, SandboxMode.OFF)
-            STORAGE -> listOf(SandboxMode.ON, SandboxMode.SELECTED_PHOTOS, SandboxMode.OFF)
+            STORAGE -> listOf(SandboxMode.ON, SandboxMode.SELECTED_PHOTOS, SandboxMode.PHOTOS, SandboxMode.OFF)
             LOCATION -> listOf(SandboxMode.ON, SandboxMode.COARSE, SandboxMode.FOREGROUND, SandboxMode.OFF)
             CAMERA, MICROPHONE -> listOf(SandboxMode.ON, SandboxMode.FOREGROUND, SandboxMode.OFF)
             NETWORK, NETWORK_RECORD -> listOf(SandboxMode.OFF, SandboxMode.ON)
@@ -288,6 +288,9 @@ sealed class SandboxMode(val id: String) {
     /** For storage on Android 14+: isolated storage with user-selected photos readable. */
     @Suppress("ktlint:standard:class-naming") // Keep the fixed modes named like the original enum constants.
     data object SELECTED_PHOTOS : SandboxMode("selected_photos")
+
+    /** For storage on Android 13+: isolated storage with photos and videos governed by Android. */
+    data object PHOTOS : SandboxMode("photos")
     data object ASK : SandboxMode("ask")
 
     /** Only these additional package names pass through to Android's visibility check. */
@@ -342,6 +345,7 @@ sealed class SandboxMode(val id: String) {
             COARSE.id -> COARSE
             FOREGROUND.id -> FOREGROUND
             SELECTED_PHOTOS.id -> SELECTED_PHOTOS
+            PHOTOS.id -> PHOTOS
             ASK.id -> ASK
             else -> parseAllow(id) ?: SelectedContacts.parse(id)
         }

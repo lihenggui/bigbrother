@@ -259,6 +259,7 @@
     <string name="jail_items_not_in_effect">Sem efeito: %1$s</string>
     <string name="jail_checking_app_ops">Verificando restrição do Android…</string>
     <string name="jail_mode_selected_photos">Fotos e vídeos selecionados</string>
+    <string name="jail_mode_photos">Permitir fotos e vídeos</string>
     <string name="jail_summary_no_network">Sem rede</string>
     <string name="jail_summary_recording">Registrando conexões</string>
     <string name="scopes_missing">Escopos não selecionados · %1$d</string>
