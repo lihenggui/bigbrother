@@ -37,6 +37,17 @@ internal class GuardedOp(
 )
 
 /**
+ * Whether the platform's `AppOpService` derives runtime-permission app op
+ * modes directly from permission state (Android 15+ with the runtime
+ * permission app-op mapping enabled) instead of storing them in `appIdPolicy`.
+ */
+internal enum class RuntimeAppOpMapping {
+    DISABLED,
+    ENABLED,
+    UNKNOWN,
+}
+
+/**
  * What [AppOpsGuardHandler] needs of the framework: the app ops service and
  * the runtime permissions. [Framework] reaches them by reflection; the
  * tests stand in for them with a model of how Android keeps them.
@@ -44,6 +55,9 @@ internal class GuardedOp(
 internal interface AppOpsSystem {
     /** The guarded ops this device knows. */
     val ops: List<GuardedOp>
+
+    /** Whether runtime-permission app ops are derived from permission state. */
+    val runtimeAppOpMapping: RuntimeAppOpMapping get() = RuntimeAppOpMapping.DISABLED
 
     /**
      * Throw unless [uid] is still the installation the daemon bound it to:
@@ -65,6 +79,19 @@ internal interface AppOpsSystem {
 
     /** The uid modes of [uid], by switch op, for those of [switchCodes] that have one. */
     fun uidModes(uid: Int, switchCodes: IntArray): Map<Int, Int>
+
+    /**
+     * The raw Binder listing from `getUidOps`, preserving `null` (which the
+     * framework returns both for an empty filtered listing and when the uid
+     * state is not yet initialized).
+     */
+    fun uidModeListing(uid: Int, switchCodes: IntArray): Map<Int, Int>? = uidModes(uid, switchCodes)
+
+    /**
+     * Raw mode from `checkOperationRaw` for [code], [uid] and [packageName],
+     * without evaluating foreground state; `null` when unavailable.
+     */
+    fun rawOperationMode(code: Int, uid: Int, packageName: String): Int? = null
 
     /** Set the uid mode of the op [code]; throws if the service refuses. */
     fun setUidMode(code: Int, uid: Int, mode: Int)
@@ -117,6 +144,9 @@ internal interface Taking {
 
 /** The calls on runtime permissions [AppOpsGuardHandler] makes. */
 internal interface RuntimePermissions {
+    /** The packages of [uid], or `null` if they cannot be read. */
+    fun packagesOrNull(uid: Int): List<String>?
+
     /** The packages of [uid] that request [permission], and whether every package could be read. */
     fun requesting(uid: Int, permission: String): Requests
 

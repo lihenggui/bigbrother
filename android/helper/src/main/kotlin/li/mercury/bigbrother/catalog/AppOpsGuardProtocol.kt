@@ -112,6 +112,16 @@ internal object AppOpsGuardProtocol {
     const val FLAG_REVOKED_COMPAT = 8
 
     /**
+     * `PackageManager.FLAG_PERMISSION_APPLY_RESTRICTION`: a hard- or
+     * soft-restricted permission whose restriction is active, so its app op
+     * stays ignored even while granted.
+     */
+    const val FLAG_APPLY_RESTRICTION = 0x4000
+
+    /** Permission flags that suppress a granted permission's app op. */
+    const val FLAG_APP_OP_BLOCKED = FLAG_REVOKED_COMPAT or FLAG_APPLY_RESTRICTION
+
+    /**
      * Whether Android had a runtime permission marked [FLAG_REVOKED_COMPAT]
      * before its uid was held, by the uid mode [saved] then and the mode
      * the system gave the op for its grant ([grantThen], as [grantMode]

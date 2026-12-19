@@ -19,6 +19,7 @@
 package li.mercury.bigbrother.catalog
 
 import android.annotation.SuppressLint
+import android.os.Build
 import android.os.IBinder
 import li.mercury.bigbrother.catalog.AppOpsGuardProtocol.GUARDED_OPS
 import li.mercury.bigbrother.catalog.AppOpsGuardProtocol.MODE_ALLOWED
@@ -56,21 +57,35 @@ internal object Framework : AppOpsSystem {
     private val getUidOps by lazy { appOpsServiceType.getMethod("getUidOps", INT, IntArray::class.java) }
 
     /**
+     * Raw mode of an op for a uid's package, without evaluating foreground
+     * state, or `null` when the framework exposes no raw check.
+     */
+    private val rawModeAsSet: ((Int, Int, String) -> Int)? by lazy {
+        val withTag = appOpsServiceType.optionalMethod("checkOperationRaw", INT, INT, STRING, STRING)
+        val withoutTag = appOpsServiceType.optionalMethod("checkOperationRaw", INT, INT, STRING)
+        when {
+            withTag != null -> { code, uid, pkg -> withTag.call(service, code, uid, pkg, null) as Int }
+            withoutTag != null -> { code, uid, pkg -> withoutTag.call(service, code, uid, pkg) as Int }
+            else -> null
+        }
+    }
+
+    /**
      * The mode of an op for a uid's package as set, the uid's if it has one,
      * else the package's: not yet weighed against whether the app is in the
      * foreground, which a check does.
      */
     private val modeAsSet: (Int, Int, String) -> Int by lazy {
-        val withTag = appOpsServiceType.optionalMethod("checkOperationRaw", INT, INT, STRING, STRING)
-        val withoutTag = appOpsServiceType.optionalMethod("checkOperationRaw", INT, INT, STRING)
-        // Before both, a check, which finds the mode while the app is where it is.
-        val check by lazy { appOpsServiceType.getMethod("checkOperation", INT, INT, STRING) }
-        when {
-            withTag != null -> { code, uid, pkg -> withTag.call(service, code, uid, pkg, null) as Int }
-            withoutTag != null -> { code, uid, pkg -> withoutTag.call(service, code, uid, pkg) as Int }
-            else -> { code, uid, pkg -> check.call(service, code, uid, pkg) as Int }
-        }
+        rawModeAsSet ?: fallbackCheckOperation()
     }
+
+    private fun fallbackCheckOperation(): (Int, Int, String) -> Int {
+        // Before both, a check, which finds the mode while the app is where it is.
+        val method = appOpsServiceType.getMethod("checkOperation", INT, INT, STRING)
+        return { code, uid, pkg -> method.call(service, code, uid, pkg) as Int }
+    }
+
+    override val runtimeAppOpMapping: RuntimeAppOpMapping by lazy { detectRuntimeAppOpMapping() }
 
     /** The ops whose mode changes are reported, by switch op. */
     private val watchedCodes = mutableSetOf<Int>()
@@ -227,6 +242,12 @@ internal object Framework : AppOpsSystem {
 
     override fun uidModes(uid: Int, switchCodes: IntArray): Map<Int, Int> = uidModes(service, uid, switchCodes)
 
+    override fun uidModeListing(uid: Int, switchCodes: IntArray): Map<Int, Int>? = uidModeListing(service, uid, switchCodes)
+
+    override fun rawOperationMode(code: Int, uid: Int, packageName: String): Int? = rawModeAsSet?.let { check ->
+        runCatching { check(code, uid, packageName) }.getOrNull()
+    }
+
     override fun allowedTo(uid: Int, names: Collection<String>): Set<String>? {
         val connected = permissions ?: error("runtime permissions cannot be reached: $permissionsMissing")
         val packages = connected.packagesOrNull(uid) ?: return null
@@ -236,12 +257,14 @@ internal object Framework : AppOpsSystem {
 
     override fun watchOps(names: Collection<String>) = watchCodes(resolve(names.toList()).map { it.switchCode })
 
-    fun uidModes(appOps: Any, uid: Int, switchCodes: IntArray): Map<Int, Int> {
+    fun uidModes(appOps: Any, uid: Int, switchCodes: IntArray): Map<Int, Int> = uidModeListing(appOps, uid, switchCodes).orEmpty()
+
+    fun uidModeListing(appOps: Any, uid: Int, switchCodes: IntArray): Map<Int, Int>? {
         // Only ops with a uid mode of their own are listed, under their
-        // switch op; `null` if there are none.
-        val packages = getUidOps.call(appOps, uid, switchCodes) as List<*>?
+        // switch op; `null` if there are none or the uid state is absent.
+        val packages = getUidOps.call(appOps, uid, switchCodes) as List<*>? ?: return null
         val modes = mutableMapOf<Int, Int>()
-        for (pkg in packages.orEmpty()) {
+        for (pkg in packages) {
             pkg ?: continue
             for (entry in packageOps.invoke(pkg) as List<*>? ?: continue) {
                 entry ?: continue
@@ -358,4 +381,26 @@ internal object Framework : AppOpsSystem {
     private fun changed() {
         if (guard.hasGuarded()) changes.signal()
     }
+
+    private fun detectRuntimeAppOpMapping(): RuntimeAppOpMapping {
+        val sdk = Build.VERSION.SDK_INT
+        if (sdk < 35) return RuntimeAppOpMapping.DISABLED
+        if (sdk >= 36) return RuntimeAppOpMapping.ENABLED
+        for (className in RUNTIME_APP_OP_FLAG_CLASSES) {
+            val enabled = runCatching {
+                Class.forName(className)
+                    .getMethod("runtimePermissionAppopsMappingEnabled")
+                    .invoke(null) as? Boolean
+            }.getOrNull()
+            if (enabled != null) {
+                return if (enabled) RuntimeAppOpMapping.ENABLED else RuntimeAppOpMapping.DISABLED
+            }
+        }
+        return RuntimeAppOpMapping.UNKNOWN
+    }
+
+    private val RUNTIME_APP_OP_FLAG_CLASSES = listOf(
+        "com.android.internal.hidden_from_bootclasspath.android.permission.flags.Flags",
+        "android.permission.flags.Flags",
+    )
 }
