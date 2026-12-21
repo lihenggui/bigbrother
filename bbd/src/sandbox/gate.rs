@@ -45,7 +45,7 @@ use super::{
     auto_admission::Admission,
     destinations::{Book, has_name_rules},
     dirs::{self, MEDIA_RW},
-    items::{Mounts, Settings},
+    items::{Mounts, Settings, StorageMount},
     items_of, mounts,
     names::Serving,
     resolver::{self, Cover},
@@ -94,7 +94,7 @@ fn recording_only((mounts, resolver): Hold) -> bool {
 /// Starts that are not held.
 const NOT_HELD: Hold = (
     Mounts {
-        storage: false,
+        storage: StorageMount::None,
         cpu_info: false,
     },
     Resolver::None,
@@ -102,7 +102,8 @@ const NOT_HELD: Hold = (
 
 /// Whether starts are held at all for this.
 fn adds_mounts(before: Mounts, after: Mounts) -> bool {
-    (!before.storage && after.storage) || (!before.cpu_info && after.cpu_info)
+    (before.storage != after.storage && after.storage.is_active())
+        || (!before.cpu_info && after.cpu_info)
 }
 
 fn held(hold: Hold) -> bool {
@@ -462,7 +463,7 @@ impl Storage {
                 .release(entry.uid)
                 .context("removing the uid from the gate");
         }
-        if mounts.storage {
+        if mounts.storage.is_active() {
             dirs::prepare(
                 Path::new(&mounts::media_of(entry.uid)),
                 entry.uid,
@@ -678,7 +679,7 @@ impl Effect for Storage {
             let Some(policy) = policy.filter(|policy| lock(&policy.health).refuses_start()) else {
                 continue;
             };
-            if !policy.mounts.storage
+            if !policy.mounts.storage.is_active()
                 || dirs::open_sandbox(
                     Path::new(&mounts::media_of(uid)),
                     uid,
@@ -795,7 +796,7 @@ mod tests {
     #[test]
     fn a_closed_gate_allows_removing_required_mounts() {
         let files = Mounts {
-            storage: true,
+            storage: StorageMount::Isolated,
             cpu_info: false,
         };
         let record = (NOT_HELD.0, Resolver::Record);

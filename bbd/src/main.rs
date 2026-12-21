@@ -251,6 +251,12 @@ enum Command {
     /// Remove sandbox networking from the running device after stopping the daemon.
     #[command(hide = true)]
     SandboxRemoveNetwork,
+    /// Detach all pre-mounted storage=photos FUSE instances during module removal.
+    #[command(hide = true)]
+    SandboxTeardownMediafs,
+    /// Serve a detached dual-source FUSE filesystem for one storage=photos sandbox.
+    #[command(hide = true)]
+    Mediafs(sandbox::mediafs::MediaFsArgs),
     /// Check the database before replacing the installed module.
     #[command(hide = true)]
     ModuleCheckDb,
@@ -661,6 +667,8 @@ impl Command {
             | Command::SandboxRestoreLines
             | Command::SandboxDetachCovers
             | Command::SandboxRemoveNetwork
+            | Command::SandboxTeardownMediafs
+            | Command::Mediafs(_)
             | Command::Selftest { .. } => false,
             _ => true,
         }
@@ -671,7 +679,9 @@ impl Command {
         }
         match self {
             Command::Run { packages_list, .. } => Path::new(packages_list).is_absolute(),
-            Command::SandboxDetachCovers | Command::SandboxRemoveNetwork => true,
+            Command::SandboxDetachCovers
+            | Command::SandboxRemoveNetwork
+            | Command::SandboxTeardownMediafs => true,
             _ => false,
         }
     }
@@ -754,7 +764,13 @@ fn main() -> anyhow::Result<()> {
         Command::SandboxRestoreLines => print_restore_lines(&cli.db),
         Command::SandboxDetachCovers => sandbox::resolver::detach_recording_covers(&cli.db),
         Command::SandboxRemoveNetwork => sandbox::remove_network(&cli.db),
+        Command::SandboxTeardownMediafs => teardown_mediafs(&cli.db),
+        Command::Mediafs(args) => sandbox::mediafs::run(args),
     }
+}
+
+fn teardown_mediafs(db: &Path) -> anyhow::Result<()> {
+    sandbox::mediafs::teardown_all(&sandbox::mediafs::mediafs_root(db))
 }
 
 fn print_app_timeline(db: &Path, args: AppTimelineArgs) -> anyhow::Result<()> {

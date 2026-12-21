@@ -251,6 +251,9 @@ const TMPFS_LABEL: &str = "context=u:object_r:fuse:s0";
 /// thread.
 pub struct Kernel {
     pub generation: String,
+    /// Optional pre-cloned detached `mediafs` FUSE mount taken from the host
+    /// namespace before entering the app's namespace (`storage=photos`).
+    pub mediafs_tree: Option<OwnedFd>,
     /// An empty directory of the daemon's, where the replaced files are
     /// assembled before each is mounted in its place.
     scratch: PathBuf,
@@ -260,6 +263,7 @@ impl Kernel {
     pub fn new(scratch: &Path) -> Self {
         Self {
             generation: String::new(),
+            mediafs_tree: None,
             scratch: scratch.to_path_buf(),
         }
     }
@@ -334,6 +338,20 @@ impl Sys for Kernel {
     }
 
     fn bind_sandbox(&mut self, uid: u32, onto: &str) -> io::Result<()> {
+        if let Some(tree) = self.mediafs_tree.take() {
+            let target = c(onto)?;
+            return checked(unsafe {
+                libc::syscall(
+                    libc::SYS_move_mount,
+                    tree.as_raw_fd(),
+                    c"".as_ptr(),
+                    libc::AT_FDCWD,
+                    target.as_ptr(),
+                    MOVE_MOUNT_F_EMPTY_PATH,
+                )
+            })
+            .map(drop);
+        }
         // Opened and checked first, then mounted by its descriptor: what is
         // mounted is what was checked, whatever is done to the path since.
         let (_, media) = storage_of(user_of(uid));

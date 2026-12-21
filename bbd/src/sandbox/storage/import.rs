@@ -90,7 +90,8 @@ pub(super) fn available(reader: &SandboxReader, entry: &SandboxEntry) -> anyhow:
         && Settings::parse(&entry.settings)
             .over(&global)
             .mounts()
-            .storage)
+            .storage
+            .is_active())
 }
 
 pub(super) fn validate_name(name: &str) -> anyhow::Result<()> {

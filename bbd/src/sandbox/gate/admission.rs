@@ -18,7 +18,7 @@ use std::{
     fs::{self, File},
     io,
     os::{fd::AsRawFd, unix::fs::MetadataExt as _},
-    path::Path,
+    path::{Path, PathBuf},
     sync::{Arc, atomic::Ordering, mpsc},
     time::{Duration, Instant},
 };
@@ -33,6 +33,7 @@ use crate::{
     sandbox::{
         dirs,
         items::Part,
+        mediafs,
         mounts::{self, Kernel},
         names::{Serving, SocketId},
         resolver::{self, Cover},
@@ -162,6 +163,7 @@ fn setup() -> anyhow::Result<(File, String)> {
 pub(super) struct Keeper {
     shared: Arc<Shared>,
     kernel: Kernel,
+    mediafs_root: PathBuf,
 }
 
 pub(super) enum Held {
@@ -177,6 +179,7 @@ impl Keeper {
         Self {
             shared,
             kernel: Kernel::new(scratch),
+            mediafs_root: scratch.with_file_name("mediafs"),
         }
     }
 
@@ -323,12 +326,22 @@ impl Keeper {
                 );
             }
         }
+        self.kernel.mediafs_tree = if !recording && gated.mounts.storage.is_photos() {
+            let generation = format!("{}-{}", event.uid, gated.install_id);
+            // Fall back to the isolated sandbox directory if mediafs is unavailable.
+            mediafs::clone_mounted_tree(&self.mediafs_root, event.uid, &generation)
+                .ok()
+                .flatten()
+        } else {
+            None
+        };
         enter(theirs).context("entering its namespace")?;
         let mounted = if recording {
             self.record_resolver(event.uid, gated)
         } else {
             self.mount_required(event.uid, gated, cpuinfo, required)
         };
+        self.kernel.mediafs_tree = None;
         if let Err(e) = enter(home) {
             *lost = true;
             return Err(e).context("returning from its namespace");
@@ -353,7 +366,7 @@ impl Keeper {
             uid,
             &gated.packages,
             files,
-            gated.mounts.storage,
+            gated.mounts.storage.is_active(),
             required,
         )?;
         Ok(required == Cover::Relay)
@@ -716,7 +729,7 @@ pub(super) mod tests {
             install_id: "install".into(),
             packages: Vec::new(),
             mounts: Mounts {
-                storage: true,
+                storage: crate::sandbox::items::StorageMount::Isolated,
                 cpu_info: false,
             },
             resolver: Resolver::None,

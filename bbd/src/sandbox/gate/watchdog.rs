@@ -680,10 +680,13 @@ mod tests {
     fn a_mount_policy_is_resumed_only_after_a_complete_sweep() {
         let (_, shared, _) = keeper(Path::new("/unused"));
         let (app, _) = register_mount_policy(&shared, new_app_start(0).uid);
-        let mut restart = Restart::new(super::super::MountReadiness {
-            shared,
-            journal: None,
-        });
+        let mut restart = Restart::new(
+            super::super::MountReadiness {
+                shared,
+                journal: None,
+            },
+            std::path::PathBuf::from("/unused"),
+        );
         let mut sweeps = 0;
         for complete in [false, true, true] {
             restart.resume_with(std::slice::from_ref(&app), |_, _| {
@@ -712,10 +715,13 @@ mod tests {
         let event = new_app_start(0);
         let (app, gated) = register_mount_policy(&shared, event.uid);
         let completion = Completion::new(shared.clone());
-        let mut restart = Restart::new(super::super::MountReadiness {
-            shared: shared.clone(),
-            journal: None,
-        });
+        let mut restart = Restart::new(
+            super::super::MountReadiness {
+                shared: shared.clone(),
+                journal: None,
+            },
+            std::path::PathBuf::from("/unused"),
+        );
         let mut sweeps = 0;
         let apps = std::slice::from_ref(&app);
         let decision = |cause| {

@@ -313,9 +313,12 @@ rm -rf /data/system/big_brother_sandbox /data/system/big_brother_sandbox.status 
     /data/system/big_brother_sandbox.new /data/system/big_brother_hook
 
 # An interrupted daemon can leave rules and mounts even after it has stopped.
+mediafs_torn_down=false
+"$BBD" sandbox-teardown-mediafs && mediafs_torn_down=true
 network_removed=false
 "$BBD" sandbox-remove-network && network_removed=true
 with_recovery_lock stage_uninstall || exit 1
 "$network_removed" || exit 1
+"$mediafs_torn_down" || exit 1
 rm -rf "$DATA"
 # Sandboxed apps keep their files on shared storage.

@@ -180,7 +180,9 @@ fn start_sandbox(context: SandboxStart<'_>) -> Option<(LiveSandbox, SandboxStore
     let storage = attach_gate(probes, tracer, db, &sandbox, relay.clone(), storage_ready);
     let restart = storage
         .as_ref()
-        .map(|gate| sandbox::sweep::Restart::new(gate.mount_readiness()))
+        .map(|gate| {
+            sandbox::sweep::Restart::new(gate.mount_readiness(), sandbox::mediafs::mediafs_root(db))
+        })
         .unwrap_or_default();
     // Whether an app is kept from single destinations: what the one effect
     // finds out and the other needs the packet filter's rules for.
@@ -225,6 +227,8 @@ fn start_sandbox(context: SandboxStart<'_>) -> Option<(LiveSandbox, SandboxStore
         network,
         names,
     );
+    // Pre-mount visual media FUSE views before adding UIDs to the storage gate.
+    sandbox.add_effect(Box::new(sandbox::mediafs::MediaFs::new(db)));
     // Adding the UID to the storage gate lets a held start proceed. Its
     // other policies must already be in place at that point.
     sandbox.add_effect(storage);

@@ -1,0 +1,197 @@
+// Copyright (C) 2026 Mercury Li
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License version 3 as
+// published by the Free Software Foundation.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+//! Independent `bbd mediafs` FUSE process entry point.
+//!
+//! Double-forks while single-threaded so the spawning daemon immediately reaps
+//! the intermediate process (no zombies) while the grandchild is reparented to
+//! PID 1 and survives `bbd run` restarts without disconnecting active mounts.
+
+use std::{
+    ffi::CString,
+    fs,
+    io::{self, Write as _},
+    os::fd::{AsFd as _, AsRawFd as _, FromRawFd as _, OwnedFd},
+    path::{Path, PathBuf},
+    sync::Arc,
+    thread,
+};
+
+use anyhow::Context as _;
+
+use super::ops::{FsState, handle_request};
+use crate::sandbox::{dirs, mounts};
+
+const WORKER_THREADS: usize = 4;
+const READ_BUFFER_BYTES: usize = 256 * 1024 + 4096;
+
+#[derive(clap::Args, Debug)]
+pub struct MediaFsArgs {
+    /// Mount point under `<db_dir>/mediafs/<uid>-<install_id>`.
+    #[arg(long)]
+    pub mount_point: PathBuf,
+    /// Sandbox generation directory name (`<uid>-<install_id>`).
+    #[arg(long)]
+    pub generation: String,
+    /// Target application UID.
+    #[arg(long)]
+    pub uid: u32,
+    /// Target package name (read from environment if omitted).
+    #[arg(long, env = "BB_MEDIAFS_PACKAGE")]
+    pub package: String,
+    /// Root-only media broker Unix domain socket path.
+    #[arg(long)]
+    pub broker: PathBuf,
+}
+
+pub fn run(args: MediaFsArgs) -> anyhow::Result<()> {
+    // Double-fork before spawning any threads so the spawning daemon can reap
+    // its direct child immediately while PID 1 adopts the serving grandchild.
+    daemonize_to_init()?;
+
+    let media = mounts::media_of(args.uid);
+    let sandbox = dirs::open_sandbox(Path::new(&media), args.uid, &args.generation)
+        .context("opening the app sandbox directory")?;
+    let upper_fd = sandbox
+        .as_fd()
+        .try_clone_to_owned()
+        .context("cloning sandbox directory descriptor")?;
+
+    fs::create_dir_all(&args.mount_point).context("creating mediafs mount point")?;
+    let fuse_fd = open_fuse_device()?;
+    mount_fuse(&args.mount_point, fuse_fd.as_raw_fd())?;
+
+    let state = Arc::new(FsState::new(args.package, args.uid, args.broker, upper_fd));
+    let refresh_handle = state
+        .start_refresh_worker()
+        .context("starting mediafs refresh worker")?;
+    state.trigger_refresh_if_stale();
+
+    let dev = fuse_fd.as_raw_fd();
+    let workers = spawn_workers(dev, &state)?;
+
+    // Signal readiness only after the mount, refresh worker, and FUSE worker
+    // pool are all live, then detach stdio so the daemon pipe closes cleanly.
+    {
+        let mut stdout = io::stdout().lock();
+        writeln!(stdout, "READY").context("writing mediafs readiness line")?;
+        stdout.flush().context("flushing mediafs readiness line")?;
+    }
+    redirect_stdio_to_null();
+
+    for handle in workers {
+        // Ignore worker panics on teardown so all threads finish cleanly.
+        let _ = handle.join();
+    }
+    state.stop_refresh_worker();
+    let _ = refresh_handle.join();
+    drop(fuse_fd);
+    Ok(())
+}
+
+fn daemonize_to_init() -> anyhow::Result<()> {
+    // Start a new session so the grandchild is completely decoupled from `bbd run`.
+    let rc = unsafe { libc::setsid() };
+    if rc < 0 {
+        let err = io::Error::last_os_error();
+        if err.raw_os_error() != Some(libc::EPERM) {
+            return Err(err).context("setsid failed");
+        }
+    }
+    let pid = unsafe { libc::fork() };
+    anyhow::ensure!(pid >= 0, "fork failed: {}", io::Error::last_os_error());
+    if pid > 0 {
+        // Exit immediately without flushing or closing the child's stdout pipe.
+        unsafe { libc::_exit(0) };
+    }
+    Ok(())
+}
+
+fn open_fuse_device() -> anyhow::Result<OwnedFd> {
+    let raw = unsafe { libc::open(c"/dev/fuse".as_ptr(), libc::O_RDWR | libc::O_CLOEXEC) };
+    anyhow::ensure!(
+        raw >= 0,
+        "open /dev/fuse failed: {}",
+        io::Error::last_os_error()
+    );
+    Ok(unsafe { OwnedFd::from_raw_fd(raw) })
+}
+
+fn mount_fuse(mount_point: &Path, fuse_raw_fd: i32) -> anyhow::Result<()> {
+    let target = CString::new(mount_point.as_os_str().as_encoded_bytes())
+        .context("invalid mount point path")?;
+    // Do NOT pass `context=`: Android SELinux MLS requires genfscon default
+    // labeling so untrusted apps inherit their own MLS categories on file create.
+    let opts = format!(
+        "fd={fuse_raw_fd},rootmode=40000,user_id=0,group_id=0,allow_other,default_permissions"
+    );
+    let c_opts = CString::new(opts).context("invalid fuse mount options")?;
+    let rc = unsafe {
+        libc::mount(
+            c"fuse".as_ptr(),
+            target.as_ptr(),
+            c"fuse".as_ptr(),
+            (libc::MS_NOSUID | libc::MS_NODEV) as libc::c_ulong,
+            c_opts.as_ptr().cast(),
+        )
+    };
+    anyhow::ensure!(
+        rc == 0,
+        "mounting fuse failed: {}",
+        io::Error::last_os_error()
+    );
+    Ok(())
+}
+
+fn spawn_workers(dev: i32, state: &Arc<FsState>) -> anyhow::Result<Vec<thread::JoinHandle<()>>> {
+    let mut threads = Vec::with_capacity(WORKER_THREADS);
+    for idx in 0..WORKER_THREADS {
+        let st = state.clone();
+        let handle = thread::Builder::new()
+            .name(format!("mediafs-{idx}"))
+            .spawn(move || worker_loop(dev, &st))
+            .context("spawning mediafs worker thread")?;
+        threads.push(handle);
+    }
+    Ok(threads)
+}
+
+fn worker_loop(dev: i32, state: &FsState) {
+    let mut buf = vec![0u8; READ_BUFFER_BYTES];
+    loop {
+        let n = unsafe { libc::read(dev, buf.as_mut_ptr().cast(), buf.len()) };
+        if n < 0 {
+            let err = io::Error::last_os_error().raw_os_error().unwrap_or(0);
+            if matches!(err, libc::EINTR | libc::ENOENT | libc::EAGAIN) {
+                continue;
+            }
+            break;
+        }
+        if n == 0 {
+            break;
+        }
+        handle_request(dev, state, &buf[..n as usize]);
+    }
+}
+
+fn redirect_stdio_to_null() {
+    let null_fd = unsafe { libc::open(c"/dev/null".as_ptr(), libc::O_RDWR) };
+    if null_fd >= 0 {
+        let _ = unsafe { libc::dup2(null_fd, libc::STDIN_FILENO) };
+        let _ = unsafe { libc::dup2(null_fd, libc::STDOUT_FILENO) };
+        if null_fd > 2 {
+            unsafe { libc::close(null_fd) };
+        }
+    }
+}
