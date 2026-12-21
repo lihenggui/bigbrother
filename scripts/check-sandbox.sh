@@ -273,6 +273,31 @@ has_sandbox_settled() {
     return 1
 }
 
+# Whether every process of the canary has either the mediafs FUSE mount or its
+# isolated sandbox directory mounted as shared storage in photos mode.
+has_photos_mount() {
+    local pid mounts looked=0
+    unmounted_pid=
+    for pid in $(adb shell pidof "$PACKAGE" | tr -d '\r'); do
+        mounts="$(as_root "cat /proc/$pid/mountinfo 2>/dev/null")"
+        [[ -n "$mounts" ]] || continue
+        looked=$((looked + 1))
+        grep -qE " (/[^ ]+/$uid-[0-9a-f]{32} /storage/emulated/0 |/ /storage/emulated/0 .* - fuse fuse )" <<<"$mounts" || {
+            unmounted_pid=$pid
+            return 1
+        }
+    done
+    ((looked > 0))
+}
+
+has_photos_mount_settled() {
+    has_photos_mount && return 0
+    sleep 1
+    has_photos_mount && return 0
+    echo "  note    pid $unmounted_pid has no photos-mode storage mount"
+    return 1
+}
+
 # Whether the mounts of the canary's processes leave the project unnamed: an
 # app can read its own mounts. (The canary's package name has "bigbrother"
 # in it, and its own directories are mounted under that name.)
@@ -719,17 +744,20 @@ if [[ "$selected_outside" != none ]]; then
         [ "$(op_mode "$view" android:read_media_visual_user_selected)" = 1 ]
 fi
 
-# Photos mode keeps isolated storage, audio and media location restrictions in
-# place while releasing visual media ops to Android on Android 13+.
+# Photos mode projects authorized photos and videos read-only at their original
+# paths while keeping other files hidden, writes isolated, and audio/media
+# location restrictions in place on Android 13+.
 echo "with storage in photos mode:"
-pids="$(adb shell pidof "$PACKAGE" | tr -d '\r')"
 as_root "$BBD sandbox set $PACKAGE storage=photos" >/dev/null
-check "switching storage to photos keeps the app running" [ "$(adb shell pidof "$PACKAGE" | tr -d '\r')" = "$pids" ]
+as_root "rm -f /data/media/0/Download/bb_canary.txt"
 run_canary
 photos_view="$view"
-check "isolated storage mount stays in place in photos mode" has_sandbox_settled
+check "photos-mode storage mount is in place" has_photos_mount_settled
+check "photos-mode mounts name nothing" names_nothing
 check "real files stay hidden in photos mode ($(seen "$photos_view" marker))" \
     grep -q '^refused' <<<"$(seen "$photos_view" marker)"
+check "writes stay isolated in photos mode" \
+    as_root "[ ! -e /data/media/0/Download/bb_canary.txt ]"
 images_outside="$(op_mode "$outside" android:read_media_images)"
 video_outside="$(op_mode "$outside" android:read_media_video)"
 if [[ "$images_outside" != none ]]; then
@@ -745,12 +773,18 @@ if [[ "$images_outside" != none ]]; then
         [ "$(op_mode "$photos_view" android:read_media_audio)" = 1 ]
     check "media location op stays ignored ($(op_mode "$photos_view" android:access_media_location))" \
         [ "$(op_mode "$photos_view" android:access_media_location)" = 1 ]
+    photos_images="$(seen "$photos_view" images)"
+    if [[ "$photos_images" =~ ^[0-9]+$ ]] && ((photos_images > 0)); then
+        check "direct-path image read succeeds in photos mode ($(seen "$photos_view" media_direct))" \
+            grep -qE '^[1-9][0-9]*$' <<<"$(seen "$photos_view" media_direct)"
+    fi
 else
     skip "photos mode ops: Android version does not have read_media_images"
 fi
 as_root "$BBD sandbox set $PACKAGE storage=on" >/dev/null
+run_canary
+check "switching storage from photos back to on restores isolated bind mount" has_sandbox_settled
 if [[ "$images_outside" != none ]]; then
-    run_canary
     check "switching storage from photos back to on re-ignores image access op" \
         [ "$(op_mode "$view" android:read_media_images)" = 1 ]
     check "switching storage from photos back to on re-ignores video access op" \
