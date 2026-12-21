@@ -242,26 +242,34 @@ impl NodeTable {
         }
     }
 
-    /// Update pathname bindings for a renamed node and all cached descendants.
+    /// Update pathname bindings for a renamed private node and its private
+    /// descendants, detaching any lower-layer nodes under either path.
     pub fn rename_path(&mut self, old_rel: &str, new_rel: &str) {
         if old_rel == new_rel {
             return;
         }
-        // Detach any node currently bound to `new_rel` so it stays intact for open fds.
-        self.detach_path(new_rel);
+        // Detach any node currently bound to `new_rel` or beneath it.
+        self.detach_subtree(new_rel);
 
         let prefix = format!("{old_rel}/");
-        let affected: Vec<(String, u64)> = self
+        let affected: Vec<(String, u64, Origin)> = self
             .by_path
             .iter()
             .filter(|(p, _)| *p == old_rel || p.starts_with(&prefix))
-            .map(|(p, &ino)| (p.clone(), ino))
+            .filter_map(|(p, &ino)| {
+                let origin = self.nodes.get(&ino)?.origin;
+                Some((p.clone(), ino, origin))
+            })
             .collect();
 
-        for (old_p, _) in &affected {
+        for (old_p, _, _) in &affected {
             self.by_path.remove(old_p);
         }
-        for (old_p, ino) in affected {
+        for (old_p, ino, origin) in affected {
+            if origin != Origin::Private {
+                self.detach_node(ino);
+                continue;
+            }
             let updated = if old_p == old_rel {
                 new_rel.to_owned()
             } else {
@@ -271,6 +279,20 @@ impl NodeTable {
                 node.rel = Some(updated.clone());
             }
             self.by_path.insert(updated, ino);
+        }
+    }
+
+    fn detach_subtree(&mut self, root: &str) {
+        let prefix = format!("{root}/");
+        let victims: Vec<(String, u64)> = self
+            .by_path
+            .iter()
+            .filter(|(p, _)| *p == root || p.starts_with(&prefix))
+            .map(|(p, &ino)| (p.clone(), ino))
+            .collect();
+        for (path, ino) in victims {
+            self.by_path.remove(&path);
+            self.detach_node(ino);
         }
     }
 

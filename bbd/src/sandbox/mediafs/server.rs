@@ -33,8 +33,8 @@ use anyhow::Context as _;
 use super::ops::{FsState, handle_request};
 use crate::sandbox::{dirs, mounts};
 
-const WORKER_THREADS: usize = 4;
-const READ_BUFFER_BYTES: usize = 256 * 1024 + 4096;
+const WORKER_THREADS: usize = 2;
+const READ_BUFFER_BYTES: usize = 128 * 1024 + 4096;
 
 #[derive(clap::Args, Debug)]
 pub struct MediaFsArgs {
@@ -71,47 +71,60 @@ pub fn run(args: MediaFsArgs) -> anyhow::Result<()> {
     fs::create_dir_all(&args.mount_point).context("creating mediafs mount point")?;
     let fuse_fd = open_fuse_device()?;
     mount_fuse(&args.mount_point, fuse_fd.as_raw_fd())?;
+    let mut mount_guard = MountGuard {
+        path: &args.mount_point,
+        active: true,
+    };
 
     let state = Arc::new(FsState::new(args.package, args.uid, args.broker, upper_fd));
+    state.enable_open_pool();
     let refresh_handle = state
         .start_refresh_worker()
         .context("starting mediafs refresh worker")?;
-    let open_workers = state
-        .start_open_pool()
-        .context("starting mediafs broker open pool")?;
     state.trigger_refresh_if_stale();
 
     let dev = fuse_fd.as_raw_fd();
     let workers = spawn_workers(dev, &state)?;
 
-    // Signal readiness only after the mount, refresh worker, open pool, and FUSE
-    // worker pool are all live. If the spawner timed out and closed the pipe
-    // (EPIPE), detach the mount immediately instead of leaving an orphaned mount.
+    // Signal readiness only after the mount, refresh worker, and FUSE worker
+    // pool are live. Any error or EPIPE before disarming detaches the mount.
     let signaled = {
         let mut stdout = io::stdout().lock();
         writeln!(stdout, "READY").and_then(|()| stdout.flush())
     };
     if let Err(err) = signaled {
-        detach_self(&args.mount_point);
-        state.stop_open_pool();
+        state.shutdown_open_pool();
         state.stop_refresh_worker();
+        drop(mount_guard);
         drop(fuse_fd);
+        let _ = refresh_handle.join();
         return Err(err).context("signaling mediafs readiness (spawner gone)");
     }
+    mount_guard.active = false;
     redirect_stdio_to_null();
 
     for handle in workers {
-        // Ignore worker panics on teardown so all threads finish cleanly.
+        // Join all workers even if one panicked during shutdown.
         let _ = handle.join();
     }
-    state.stop_open_pool();
-    for handle in open_workers {
-        let _ = handle.join();
-    }
+    state.shutdown_open_pool();
     state.stop_refresh_worker();
     let _ = refresh_handle.join();
     drop(fuse_fd);
     Ok(())
+}
+
+struct MountGuard<'a> {
+    path: &'a Path,
+    active: bool,
+}
+
+impl Drop for MountGuard<'_> {
+    fn drop(&mut self) {
+        if self.active {
+            detach_self(self.path);
+        }
+    }
 }
 
 fn detach_self(mount_point: &Path) {
@@ -121,7 +134,7 @@ fn detach_self(mount_point: &Path) {
 }
 
 fn daemonize_to_init() -> anyhow::Result<()> {
-    // Start a new session so the grandchild is completely decoupled from `bbd run`.
+    // Detach into a new session so signals to `bbd run` do not reach mediafs.
     let rc = unsafe { libc::setsid() };
     if rc < 0 {
         let err = io::Error::last_os_error();
@@ -187,7 +200,7 @@ fn spawn_workers(dev: i32, state: &Arc<FsState>) -> anyhow::Result<Vec<thread::J
     Ok(threads)
 }
 
-fn worker_loop(dev: i32, state: &FsState) {
+fn worker_loop(dev: i32, state: &Arc<FsState>) {
     let mut buf = vec![0u8; READ_BUFFER_BYTES];
     loop {
         let n = unsafe { libc::read(dev, buf.as_mut_ptr().cast(), buf.len()) };

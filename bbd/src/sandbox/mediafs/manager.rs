@@ -24,16 +24,20 @@ use std::{
     collections::{HashMap, HashSet},
     ffi::CString,
     fs,
-    io::{self, BufRead as _, BufReader},
+    io::{self, Read as _},
     os::{
-        fd::{FromRawFd as _, OwnedFd},
+        fd::{AsRawFd as _, FromRawFd as _, OwnedFd},
         unix::fs::PermissionsExt as _,
     },
     path::{Path, PathBuf},
     process::{Command, Stdio},
-    sync::{Arc, RwLock, mpsc},
+    sync::{
+        Arc, RwLock,
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use anyhow::Context as _;
@@ -44,29 +48,45 @@ use crate::{
 };
 
 const READY_TIMEOUT: Duration = Duration::from_secs(3);
+const PROBE_TIMEOUT: Duration = Duration::from_millis(150);
+const ADOPT_PROBE_TIMEOUT: Duration = Duration::from_millis(250);
 const OPEN_TREE_CLONE: libc::c_uint = 1;
 
 /// Live set of kernel `dev_t` values (`(major << 20) | minor`) belonging to
 /// active `bbd mediafs` FUSE mounts, shared with the event tracer so newly
-/// mounted or reused devices are classified immediately without mountinfo lag.
+/// mounted or reused devices are classified immediately without waiting for
+/// mountinfo refresh.
 #[derive(Clone, Default)]
-pub struct MediaFsDevs(Arc<RwLock<HashSet<u32>>>);
+pub struct MediaFsDevs {
+    devs: Arc<RwLock<HashSet<u32>>>,
+    stale_mounts: Arc<AtomicBool>,
+}
 
 impl MediaFsDevs {
     pub fn contains(&self, dev: u32) -> bool {
-        read(&self.0).contains(&dev)
+        read(&self.devs).contains(&dev)
     }
 
     pub fn insert(&self, dev: u32) {
-        write(&self.0).insert(dev);
+        write(&self.devs).insert(dev);
     }
 
     pub fn remove(&self, dev: u32) {
-        write(&self.0).remove(&dev);
+        if write(&self.devs).remove(&dev) {
+            self.stale_mounts.store(true, Ordering::Release);
+        }
+    }
+
+    pub fn take_stale(&self) -> bool {
+        self.stale_mounts.swap(false, Ordering::AcqRel)
     }
 
     fn replace_all(&self, devs: HashSet<u32>) {
-        *write(&self.0) = devs;
+        let mut guard = write(&self.devs);
+        if guard.iter().any(|dev| !devs.contains(dev)) {
+            self.stale_mounts.store(true, Ordering::Release);
+        }
+        *guard = devs;
     }
 }
 
@@ -121,14 +141,18 @@ pub(super) fn mounted_dev_from(mountinfo: &str, target: &Path) -> Option<(u32, u
     })
 }
 
-/// Clone an active, verified `mediafs` FUSE mount in the caller's namespace via
-/// `open_tree(OPEN_TREE_CLONE)` so `mount-gate` can `move_mount` it into an
+/// Clone an active, responsive `mediafs` FUSE mount in the caller's namespace
+/// via `open_tree(OPEN_TREE_CLONE)` so `mount-gate` can `move_mount` it into an
 /// app's mount namespace without path lookups inside that namespace.
 pub fn clone_mounted_tree(root: &Path, uid: u32, generation: &str) -> io::Result<Option<OwnedFd>> {
     if mounted_dev(root, uid, generation).is_none() {
         return Ok(None);
     }
     let target = root.join(generation);
+    if !probe_healthy(&target, PROBE_TIMEOUT) {
+        detach_mount_best_effort(&target);
+        return Ok(None);
+    }
     let c_target = CString::new(target.as_os_str().as_encoded_bytes())
         .map_err(|_| io::Error::from(io::ErrorKind::InvalidInput))?;
     let flags = OPEN_TREE_CLONE
@@ -262,11 +286,11 @@ impl MediaFs {
         self.ensure_private_root()?;
         let generation = generation_of(entry);
         let target = self.root.join(&generation);
-        // Adopt an already healthy FUSE mount only if its owning package still matches
-        // and the mount responds cleanly (not ENOTCONN).
+        // Adopt an existing FUSE mount only if its owning package still matches
+        // and a bounded stat probe succeeds (not ENOTCONN or stalled).
         if let Some((maj, min)) = mounted_dev(&self.root, entry.uid, &generation)
             && meta_matches(&self.root, &generation, &entry.package)
-            && fs::metadata(&target).is_ok()
+            && probe_healthy(&target, ADOPT_PROBE_TIMEOUT)
         {
             let kdev = kernel_dev(maj, min);
             self.devs.insert(kdev);
@@ -364,7 +388,7 @@ impl Effect for MediaFs {
         if items.mounts().storage.is_photos()
             && let Err(e) = self.ensure_mounted(entry)
         {
-            // Fail soft: gate falls back to isolated bind mount, never exposing real storage.
+            // Leave unmounted; gate falls back to the isolated bind mount.
             eprintln!(
                 "bbd: sandbox: mediafs unavailable for uid {}: {e:#}",
                 entry.uid
@@ -460,33 +484,89 @@ fn spawn_mediafs(
         .spawn()
         .context("spawning bbd mediafs")?;
 
-    let stdout = child
+    let mut stdout = child
         .stdout
         .take()
         .context("missing stdout pipe on bbd mediafs")?;
-    let (tx, rx) = mpsc::channel();
-    thread::spawn(move || {
-        let mut line = String::new();
-        let res = BufReader::new(stdout).read_line(&mut line).map(|_| line);
-        // Receiver may have timed out already.
-        let _ = tx.send(res);
-    });
-    match rx.recv_timeout(READY_TIMEOUT) {
-        Ok(Ok(line)) if line.trim() == "READY" => {
+    let ready = read_ready_line(&mut stdout, READY_TIMEOUT);
+    // Close the read end immediately so a late grandchild writing READY receives EPIPE.
+    drop(stdout);
+    match ready {
+        Ok(true) => {
             // Reap the immediate child that double-forked into PID 1 (no zombies).
             let _ = child.wait();
             Ok(())
         }
         other => {
+            detach_mount_best_effort(mount_point);
             let _ = child.kill();
             let _ = child.wait();
             match other {
-                Ok(Ok(_)) => anyhow::bail!("bbd mediafs exited before reporting READY"),
-                Ok(Err(e)) => Err(e).context("reading bbd mediafs readiness"),
-                Err(_) => anyhow::bail!("timed out waiting for bbd mediafs readiness"),
+                Ok(false) => anyhow::bail!("bbd mediafs exited before reporting READY"),
+                Err(e) => Err(e),
+                Ok(true) => unreachable!(),
             }
         }
     }
+}
+
+fn read_ready_line(
+    stdout: &mut std::process::ChildStdout,
+    timeout: Duration,
+) -> anyhow::Result<bool> {
+    let deadline = Instant::now() + timeout;
+    let mut buf = Vec::with_capacity(32);
+    let mut chunk = [0u8; 32];
+    loop {
+        let Some(rem) = deadline.checked_duration_since(Instant::now()) else {
+            anyhow::bail!("timed out waiting for bbd mediafs readiness");
+        };
+        let timeout_ms = rem.as_millis().min(i32::MAX as u128) as i32;
+        let mut pfd = libc::pollfd {
+            fd: stdout.as_raw_fd(),
+            events: libc::POLLIN,
+            revents: 0,
+        };
+        let rc = unsafe { libc::poll(&raw mut pfd, 1, timeout_ms) };
+        if rc == 0 {
+            anyhow::bail!("timed out waiting for bbd mediafs readiness");
+        }
+        if rc < 0 {
+            let err = io::Error::last_os_error();
+            if err.kind() == io::ErrorKind::Interrupted {
+                continue;
+            }
+            return Err(err).context("polling bbd mediafs readiness");
+        }
+        let n = stdout
+            .read(&mut chunk)
+            .context("reading bbd mediafs readiness")?;
+        if n == 0 {
+            return Ok(buf.trim_ascii() == b"READY");
+        }
+        buf.extend_from_slice(&chunk[..n]);
+        if let Some(pos) = buf.iter().position(|&b| b == b'\n') {
+            return Ok(buf[..pos].trim_ascii() == b"READY");
+        }
+        if buf.len() > 64 {
+            return Ok(false);
+        }
+    }
+}
+
+fn probe_healthy(target: &Path, timeout: Duration) -> bool {
+    let path = target.to_path_buf();
+    let (tx, rx) = mpsc::channel();
+    if thread::Builder::new()
+        .name("mediafs-probe".into())
+        .spawn(move || {
+            let _ = tx.send(fs::symlink_metadata(&path).is_ok());
+        })
+        .is_err()
+    {
+        return false;
+    }
+    rx.recv_timeout(timeout).unwrap_or(false)
 }
 
 fn write_meta(root: &Path, generation: &str, package: &str) -> anyhow::Result<()> {

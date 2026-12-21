@@ -48,19 +48,21 @@ use crate::{
     sync::{lock, read, write},
 };
 
-/// Minimum interval between asynchronous MediaStore refreshes.
+/// Minimum interval between MediaStore refreshes for cached snapshots.
 const TREE_REFRESH_TTL: Duration = Duration::from_secs(5);
-/// If the broker stays unreachable past this window, expire cached media metadata
-/// rather than displaying stale entries indefinitely.
+/// Shorter retry interval when an app looks up a path against an empty snapshot
+/// (e.g. immediately after granting photo permission).
+const EMPTY_MISS_TTL: Duration = Duration::from_millis(500);
+/// Expire cached media metadata if the broker stays unreachable past this window.
 const STALE_EXPIRY: Duration = Duration::from_secs(30);
-/// Bounded wait on the very first non-root directory listing before the initial
-/// snapshot has arrived; `mount-gate` (uid 0) never waits.
-const INITIAL_OPENDIR_WAIT: Duration = Duration::from_millis(500);
+/// Bounded wait for non-root lookups and directory opens when the snapshot is
+/// uninitialized or stale; `mount-gate` (`uid == 0`) never waits.
+const REFRESH_WAIT: Duration = Duration::from_millis(500);
 
-/// Bounded queue for asynchronous broker `OPEN` requests so slow MediaProvider
-/// calls can never saturate the main FUSE metadata/I/O worker threads.
-const OPEN_POOL_WORKERS: usize = 4;
-const OPEN_POOL_QUEUE: usize = 32;
+/// Bounded lazy worker pool for broker `OPEN` calls so slow MediaProvider
+/// IPC cannot saturate FUSE dispatch workers serving metadata/admission.
+const OPEN_POOL_WORKERS: usize = 2;
+const OPEN_POOL_QUEUE: usize = 16;
 
 pub(super) struct BrokerOpenJob {
     pub dev: i32,
@@ -85,8 +87,16 @@ struct RefreshState {
     requested: bool,
     stopped: bool,
     loaded_once: bool,
+    completed_seq: u64,
     last_attempt: Option<Instant>,
     last_success: Option<Instant>,
+}
+
+#[derive(Default)]
+struct OpenPool {
+    enabled: bool,
+    tx: Option<mpsc::SyncSender<BrokerOpenJob>>,
+    workers: Vec<thread::JoinHandle<()>>,
 }
 
 pub struct FsState {
@@ -94,14 +104,14 @@ pub struct FsState {
     pub(super) app_uid: u32,
     pub(super) broker_sock: PathBuf,
     pub(super) upper_fd: OwnedFd,
-    pub(super) media: RwLock<MediaTree>,
+    media: RwLock<Arc<MediaTree>>,
     refresh_state: Mutex<RefreshState>,
     refresh_cv: Condvar,
     pub(super) nodes: Mutex<NodeTable>,
     pub(super) next_fh: AtomicU64,
     pub(super) handles: Mutex<HashMap<u64, FileHandle>>,
     pub(super) dir_handles: Mutex<HashMap<u64, DirHandle>>,
-    pub(super) open_tx: Mutex<Option<mpsc::SyncSender<BrokerOpenJob>>>,
+    open_pool: Mutex<OpenPool>,
 }
 
 impl FsState {
@@ -111,11 +121,12 @@ impl FsState {
             app_uid,
             broker_sock,
             upper_fd,
-            media: RwLock::new(MediaTree::default()),
+            media: RwLock::new(Arc::new(MediaTree::default())),
             refresh_state: Mutex::new(RefreshState {
                 requested: false,
                 stopped: false,
                 loaded_once: false,
+                completed_seq: 0,
                 last_attempt: None,
                 last_success: None,
             }),
@@ -124,43 +135,77 @@ impl FsState {
             next_fh: AtomicU64::new(1),
             handles: Mutex::new(HashMap::new()),
             dir_handles: Mutex::new(HashMap::new()),
-            open_tx: Mutex::new(None),
+            open_pool: Mutex::new(OpenPool::default()),
         }
     }
 
-    /// Spawn a dedicated worker pool for broker `OPEN` calls so slow MediaProvider
-    /// IPC cannot saturate the FUSE dispatch workers serving metadata/admission.
-    pub fn start_open_pool(self: &Arc<Self>) -> std::io::Result<Vec<thread::JoinHandle<()>>> {
-        let (tx, rx) = mpsc::sync_channel::<BrokerOpenJob>(OPEN_POOL_QUEUE);
-        let rx = Arc::new(Mutex::new(rx));
-        *lock(&self.open_tx) = Some(tx);
-        let mut handles = Vec::with_capacity(OPEN_POOL_WORKERS);
-        for idx in 0..OPEN_POOL_WORKERS {
-            let state = self.clone();
-            let rx = rx.clone();
-            let h = thread::Builder::new()
-                .name(format!("mediafs-open-{idx}"))
-                .spawn(move || {
-                    loop {
-                        let job = match lock(&rx).recv() {
-                            Ok(job) => job,
-                            Err(_) => break,
-                        };
-                        file::complete_media_open(&state, job);
+    pub fn enable_open_pool(&self) {
+        lock(&self.open_pool).enabled = true;
+    }
+
+    pub fn shutdown_open_pool(&self) {
+        let workers = {
+            let mut pool = lock(&self.open_pool);
+            pool.enabled = false;
+            pool.tx = None;
+            std::mem::take(&mut pool.workers)
+        };
+        for handle in workers {
+            let _ = handle.join();
+        }
+    }
+
+    /// Dispatch a lower-layer media `OPEN` onto the lazy worker pool when
+    /// enabled, or run inline in unit tests.
+    pub(super) fn dispatch_media_open(self: &Arc<Self>, job: BrokerOpenJob) {
+        let sender = {
+            let mut pool = lock(&self.open_pool);
+            if !pool.enabled {
+                None
+            } else {
+                if pool.tx.is_none() {
+                    let (tx, rx) = mpsc::sync_channel::<BrokerOpenJob>(OPEN_POOL_QUEUE);
+                    let rx = Arc::new(Mutex::new(rx));
+                    let mut workers = Vec::with_capacity(OPEN_POOL_WORKERS);
+                    for idx in 0..OPEN_POOL_WORKERS {
+                        let state = self.clone();
+                        let rx = rx.clone();
+                        if let Ok(h) = thread::Builder::new()
+                            .name(format!("mediafs-open-{idx}"))
+                            .spawn(move || {
+                                loop {
+                                    let job = match lock(&rx).recv() {
+                                        Ok(job) => job,
+                                        Err(_) => break,
+                                    };
+                                    file::complete_media_open(&state, job);
+                                }
+                            })
+                        {
+                            workers.push(h);
+                        }
                     }
-                })?;
-            handles.push(h);
+                    if !workers.is_empty() {
+                        pool.tx = Some(tx);
+                        pool.workers = workers;
+                    }
+                }
+                pool.tx.clone()
+            }
+        };
+        if let Some(tx) = sender {
+            let (dev, unique) = (job.dev, job.unique);
+            if tx.try_send(job).is_err() {
+                // Reply EAGAIN if the bounded queue is saturated.
+                reply_err(dev, unique, libc::EAGAIN);
+            }
+        } else {
+            file::complete_media_open(self, job);
         }
-        Ok(handles)
     }
 
-    pub fn stop_open_pool(&self) {
-        *lock(&self.open_tx) = None;
-    }
-
-    /// Spawn the single event-driven background refresh thread. It sleeps on a
-    /// condition variable when idle (zero periodic polling or timers) and keeps
-    /// all broker I/O off the FUSE admission and lookup hot paths.
+    /// Spawn the background refresh thread. It waits on a condition variable when
+    /// idle (no polling timers) and keeps broker I/O off lookup and admission paths.
     pub fn start_refresh_worker(self: &Arc<Self>) -> std::io::Result<thread::JoinHandle<()>> {
         let state = self.clone();
         thread::Builder::new()
@@ -185,20 +230,51 @@ impl FsState {
         }
     }
 
-    /// Non-blocking refresh trigger for root (`mount-gate`), or a brief bounded
-    /// wait on the very first non-root directory open so galleries see media on
-    /// first launch without ever stalling admission.
-    pub(super) fn trigger_and_wait_initial(&self, caller_uid: u32) {
-        self.trigger_refresh_if_stale();
+    /// Return the current media tree, expiring it immediately if `last_success`
+    /// is older than `STALE_EXPIRY` so stale metadata is never served.
+    pub(super) fn current_media(&self) -> Arc<MediaTree> {
+        let expired = {
+            let st = lock(&self.refresh_state);
+            st.last_success.is_some_and(|t| t.elapsed() >= STALE_EXPIRY)
+        };
+        if expired && !read(&self.media).files.is_empty() {
+            let empty = Arc::new(MediaTree::default());
+            *write(&self.media) = empty.clone();
+            lock(&self.nodes).sync_with_media(&empty);
+            return empty;
+        }
+        Arc::clone(&*read(&self.media))
+    }
+
+    /// Refresh the media tree when uninitialized or stale. Root (`mount-gate`)
+    /// never waits; non-root callers wait up to `REFRESH_WAIT` for the in-flight
+    /// broker listing to finish so first direct-path opens and revocations take
+    /// effect immediately.
+    pub(super) fn ensure_fresh(&self, caller_uid: u32, on_empty_miss: bool) {
         if caller_uid == 0 {
+            self.trigger_refresh_if_stale();
             return;
         }
+        let ttl = if on_empty_miss && read(&self.media).files.is_empty() {
+            EMPTY_MISS_TTL
+        } else {
+            TREE_REFRESH_TTL
+        };
         let mut st = lock(&self.refresh_state);
-        if st.loaded_once || st.stopped {
+        if st.stopped {
             return;
         }
-        let deadline = Instant::now() + INITIAL_OPENDIR_WAIT;
-        while !st.loaded_once && !st.stopped {
+        let due = !st.loaded_once || st.last_attempt.is_none_or(|t| t.elapsed() >= ttl);
+        if !due {
+            return;
+        }
+        let target_seq = st.completed_seq.saturating_add(1);
+        if !st.requested {
+            st.requested = true;
+            self.refresh_cv.notify_one();
+        }
+        let deadline = Instant::now() + REFRESH_WAIT;
+        while st.completed_seq < target_seq && !st.stopped {
             let Some(rem) = deadline.checked_duration_since(Instant::now()) else {
                 break;
             };
@@ -229,23 +305,25 @@ impl FsState {
             let fetched = broker::list(&self.broker_sock, self.app_uid, &self.pkg);
             match fetched {
                 Ok(tree) => {
+                    let tree = Arc::new(tree);
                     *write(&self.media) = tree.clone();
                     lock(&self.nodes).sync_with_media(&tree);
                     let mut st = lock(&self.refresh_state);
                     st.loaded_once = true;
+                    st.completed_seq = st.completed_seq.saturating_add(1);
                     st.last_success = Some(Instant::now());
                     self.refresh_cv.notify_all();
                 }
                 Err(_) => {
                     let expired = {
                         let mut st = lock(&self.refresh_state);
-                        st.loaded_once = true;
+                        st.completed_seq = st.completed_seq.saturating_add(1);
                         let exp = st.last_success.is_some_and(|t| t.elapsed() >= STALE_EXPIRY);
                         self.refresh_cv.notify_all();
                         exp
                     };
                     if expired {
-                        let empty = MediaTree::default();
+                        let empty = Arc::new(MediaTree::default());
                         *write(&self.media) = empty.clone();
                         lock(&self.nodes).sync_with_media(&empty);
                     }
@@ -256,12 +334,21 @@ impl FsState {
 
     #[cfg(test)]
     pub(crate) fn set_media_for_test(&self, tree: MediaTree) {
+        let tree = Arc::new(tree);
         *write(&self.media) = tree.clone();
         lock(&self.nodes).sync_with_media(&tree);
         let mut st = lock(&self.refresh_state);
         st.loaded_once = true;
         st.last_attempt = Some(Instant::now());
         st.last_success = Some(Instant::now());
+    }
+
+    #[cfg(test)]
+    pub(crate) fn age_media_for_test(&self, age: Duration) {
+        let past = Instant::now().checked_sub(age).unwrap_or_else(Instant::now);
+        let mut st = lock(&self.refresh_state);
+        st.last_attempt = Some(past);
+        st.last_success = Some(past);
     }
 
     pub(super) fn node_of(&self, ino: u64) -> Option<Node> {
@@ -353,7 +440,7 @@ impl FsState {
             };
             return Ok(Some((ino, self.attr_from_stat(ino, &st))));
         }
-        let media = read(&self.media);
+        let media = self.current_media();
         if let Some(item) = media.files.get(rel) {
             let key = NodeKey::Media {
                 kind: item.kind,
@@ -382,7 +469,7 @@ impl FsState {
     }
 }
 
-pub fn handle_request(dev: i32, state: &FsState, buf: &[u8]) {
+pub fn handle_request(dev: i32, state: &Arc<FsState>, buf: &[u8]) {
     let Some(hdr) = read_struct::<FuseInHeader>(buf) else {
         return;
     };

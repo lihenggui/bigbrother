@@ -18,10 +18,13 @@ use std::{
     mem::{size_of, zeroed},
     os::{
         fd::{AsRawFd as _, OwnedFd},
-        unix::net::UnixStream,
+        unix::net::{UnixListener, UnixStream},
     },
     path::{Path, PathBuf},
-    sync::atomic::{AtomicU64, Ordering},
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
     thread,
     time::Duration,
 };
@@ -47,7 +50,7 @@ static NEXT_UNIQUE: AtomicU64 = AtomicU64::new(1);
 
 struct TempUpper {
     dir: PathBuf,
-    state: FsState,
+    state: Arc<FsState>,
 }
 
 impl TempUpper {
@@ -61,12 +64,12 @@ impl TempUpper {
         fs::create_dir_all(&dir).unwrap();
         let file = fs::File::open(&dir).unwrap();
         let upper_fd = OwnedFd::from(file);
-        let state = FsState::new(
+        let state = Arc::new(FsState::new(
             "com.example.test".into(),
             10214,
             PathBuf::from("/nonexistent/media_broker.sock"),
             upper_fd,
-        );
+        ));
         state.set_media_for_test(MediaTree::default());
         Self { dir, state }
     }
@@ -78,7 +81,7 @@ impl Drop for TempUpper {
     }
 }
 
-fn call_fuse(state: &FsState, opcode: u32, nodeid: u64, body: &[u8]) -> (i32, Vec<u8>) {
+fn call_fuse(state: &Arc<FsState>, opcode: u32, nodeid: u64, body: &[u8]) -> (i32, Vec<u8>) {
     let (mut reader, writer) = UnixStream::pair().unwrap();
     reader
         .set_read_timeout(Some(Duration::from_secs(2)))
@@ -107,7 +110,7 @@ fn call_fuse(state: &FsState, opcode: u32, nodeid: u64, body: &[u8]) -> (i32, Ve
     (out_hdr.error, resp[size_of::<FuseOutHeader>()..].to_vec())
 }
 
-fn call_fuse_noreply(state: &FsState, opcode: u32, nodeid: u64, body: &[u8]) {
+fn call_fuse_noreply(state: &Arc<FsState>, opcode: u32, nodeid: u64, body: &[u8]) {
     let (_reader, writer) = UnixStream::pair().unwrap();
     let hdr = FuseInHeader {
         len: (size_of::<FuseInHeader>() + body.len()) as u32,
@@ -178,7 +181,7 @@ fn rename_over_open_file_then_ftruncate_truncates_original_not_replacement() {
     let attr_out = read_struct::<FuseAttrOut>(&payload).unwrap();
     assert_eq!(attr_out.attr.size, 0);
 
-    // The replacement file at "destination" MUST NOT have been truncated.
+    // The replacement file at "destination" must remain untouched.
     assert_eq!(
         fs::read(env.dir.join("destination")).unwrap(),
         b"replacement-data-must-stay"
@@ -244,7 +247,7 @@ fn open_unlink_read_getattr_and_release_preserves_unlinked_inode_until_release()
     assert_eq!(err, 0);
     assert_eq!(read_struct::<FuseAttrOut>(&payload).unwrap().attr.size, 14);
 
-    // Release and forget -> node is reclaimed cleanly.
+    // Releasing and forgetting reclaims the node.
     let rel_in = FuseReleaseIn {
         fh: open_out.fh,
         flags: 0,
@@ -609,6 +612,148 @@ fn mountinfo_helpers_identify_private_root_and_nested_mounts() {
     );
     assert_eq!(mounted_dev_from(mountinfo, root), None);
     assert_eq!(align8(9), 16);
+}
+
+#[test]
+fn stale_media_cache_expires_on_read_without_serving_old_metadata() {
+    let env = TempUpper::new("stale_expiry");
+    let mut tree = MediaTree::default();
+    tree.insert(
+        "DCIM/photo.jpg".into(),
+        MediaItem {
+            kind: 'I',
+            id: 101,
+            size: 1234,
+            mtime: 1_700_000_000,
+        },
+    );
+    env.state.set_media_for_test(tree);
+
+    let (err, payload) = call_fuse(&env.state, FUSE_LOOKUP, 1, &cstr_body("DCIM"));
+    assert_eq!(err, 0);
+    let dcim_ino = read_struct::<FuseEntryOut>(&payload).unwrap().nodeid;
+    let (err, payload) = call_fuse(&env.state, FUSE_LOOKUP, dcim_ino, &cstr_body("photo.jpg"));
+    assert_eq!(err, 0);
+    let photo_ino = read_struct::<FuseEntryOut>(&payload).unwrap().nodeid;
+
+    // Age cached snapshot past STALE_EXPIRY (30s). Even with no refresh worker running,
+    // subsequent GETATTR and LOOKUP must expire the cache instead of serving old metadata.
+    env.state.age_media_for_test(Duration::from_secs(60));
+    let ga_in = FuseGetattrIn {
+        getattr_flags: 0,
+        dummy: 0,
+        fh: 0,
+    };
+    let (err, _) = call_fuse(&env.state, FUSE_GETATTR, photo_ino, as_bytes(&ga_in));
+    assert_eq!(err, -libc::ENOENT);
+    let (err, _) = call_fuse(&env.state, FUSE_LOOKUP, 1, &cstr_body("DCIM"));
+    assert_eq!(err, -libc::ENOENT);
+}
+
+#[test]
+fn direct_lookup_waits_for_initial_broker_snapshot() {
+    let dir = std::env::temp_dir().join(format!(
+        "bb_mediafs_init_lookup_{}_{}",
+        std::process::id(),
+        NEXT_UNIQUE.fetch_add(1, Ordering::Relaxed)
+    ));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    let sock_path = dir.join("broker.sock");
+    let listener = UnixListener::bind(&sock_path).unwrap();
+    let server = thread::spawn(move || {
+        let (mut conn, _) = listener.accept().unwrap();
+        let mut req = [0u8; 128];
+        let _ = conn.read(&mut req);
+        conn.write_all(b"MEDIA\tI\t55\t4096\t1700000000\tDCIM/first.jpg\nEND\n")
+            .unwrap();
+    });
+
+    let upper_fd = OwnedFd::from(fs::File::open(&dir).unwrap());
+    let state = Arc::new(FsState::new(
+        "com.example.test".into(),
+        10214,
+        sock_path,
+        upper_fd,
+    ));
+    let refresh = state.start_refresh_worker().unwrap();
+
+    // Direct LOOKUP before any OPENDIR must wait briefly for the initial snapshot.
+    let (err, payload) = call_fuse(&state, FUSE_LOOKUP, 1, &cstr_body("DCIM"));
+    assert_eq!(err, 0);
+    let dcim_ino = read_struct::<FuseEntryOut>(&payload).unwrap().nodeid;
+    let (err, payload) = call_fuse(&state, FUSE_LOOKUP, dcim_ino, &cstr_body("first.jpg"));
+    assert_eq!(err, 0);
+    let photo = read_struct::<FuseEntryOut>(&payload).unwrap();
+    assert_eq!(photo.attr.size, 4096);
+
+    state.stop_refresh_worker();
+    refresh.join().unwrap();
+    server.join().unwrap();
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn renaming_merged_directory_moves_private_entries_without_corrupting_media() {
+    let env = TempUpper::new("merged_rename");
+    fs::create_dir_all(env.dir.join("Album")).unwrap();
+    fs::write(env.dir.join("Album/note.txt"), b"private").unwrap();
+
+    let mut tree = MediaTree::default();
+    tree.insert(
+        "Album/shot.jpg".into(),
+        MediaItem {
+            kind: 'I',
+            id: 77,
+            size: 800,
+            mtime: 1_700_000_000,
+        },
+    );
+    env.state.set_media_for_test(tree);
+
+    let (err, payload) = call_fuse(&env.state, FUSE_LOOKUP, 1, &cstr_body("Album"));
+    assert_eq!(err, 0);
+    let album_ino = read_struct::<FuseEntryOut>(&payload).unwrap().nodeid;
+    let (err, payload) = call_fuse(&env.state, FUSE_LOOKUP, album_ino, &cstr_body("note.txt"));
+    assert_eq!(err, 0);
+    let note_ino = read_struct::<FuseEntryOut>(&payload).unwrap().nodeid;
+    let (err, payload) = call_fuse(&env.state, FUSE_LOOKUP, album_ino, &cstr_body("shot.jpg"));
+    assert_eq!(err, 0);
+    let shot_ino = read_struct::<FuseEntryOut>(&payload).unwrap().nodeid;
+
+    let ren = FuseRenameIn { newdir: 1 };
+    let mut ren_body = as_bytes(&ren).to_vec();
+    ren_body.extend_from_slice(b"Album\0AlbumMoved\0");
+    assert_eq!(call_fuse(&env.state, FUSE_RENAME, 1, &ren_body).0, 0);
+
+    // Private descendant moved with the renamed private directory.
+    let ga_in = FuseGetattrIn {
+        getattr_flags: 0,
+        dummy: 0,
+        fh: 0,
+    };
+    let (err, payload) = call_fuse(&env.state, FUSE_GETATTR, note_ino, as_bytes(&ga_in));
+    assert_eq!(err, 0);
+    assert_eq!(read_struct::<FuseAttrOut>(&payload).unwrap().attr.size, 7);
+
+    // Old cached media inode was detached rather than rewritten to "AlbumMoved/shot.jpg".
+    let (err, _) = call_fuse(&env.state, FUSE_GETATTR, shot_ino, as_bytes(&ga_in));
+    assert_eq!(err, -libc::ENOENT);
+    // Original lower-layer media path still resolves cleanly under "Album/shot.jpg".
+    let (err, payload) = call_fuse(&env.state, FUSE_LOOKUP, 1, &cstr_body("Album"));
+    assert_eq!(err, 0);
+    let new_album_ino = read_struct::<FuseEntryOut>(&payload).unwrap().nodeid;
+    let (err, payload) = call_fuse(
+        &env.state,
+        FUSE_LOOKUP,
+        new_album_ino,
+        &cstr_body("shot.jpg"),
+    );
+    assert_eq!(err, 0);
+    assert_eq!(
+        read_struct::<FuseEntryOut>(&payload).unwrap().attr.size,
+        800
+    );
 }
 
 fn parse_dirent_names(buf: &[u8]) -> Vec<String> {

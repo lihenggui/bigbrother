@@ -85,6 +85,22 @@ pub fn open_parent(upper_fd: i32, rel: &str) -> Result<(OwnedFd, CString), i32> 
     Ok((cur, leaf_c))
 }
 
+/// Apply shared-storage mode and ownership to a newly created upper-layer
+/// descriptor. Propagates ownership errors when running as root; non-root unit
+/// tests ignore `EPERM` from `fchown`.
+pub fn apply_owner_mode(fd: i32, app_uid: u32, mode: u32) -> Result<(), i32> {
+    if unsafe { libc::fchmod(fd, mode as libc::mode_t) } != 0 {
+        return Err(last_errno());
+    }
+    if unsafe { libc::fchown(fd, app_uid, MEDIA_RW) } != 0 {
+        let err = last_errno();
+        if unsafe { libc::geteuid() } == 0 || err != libc::EPERM {
+            return Err(err);
+        }
+    }
+    Ok(())
+}
+
 pub fn ensure_dirs(upper_fd: i32, rel: &str, app_uid: u32) -> Result<OwnedFd, i32> {
     let mut cur = dup_fd(upper_fd)?;
     for part in rel.split('/').filter(|p| !p.is_empty()) {
@@ -97,12 +113,13 @@ pub fn ensure_dirs(upper_fd: i32, rel: &str, app_uid: u32) -> Result<OwnedFd, i3
                 return Err(err);
             }
         }
-        cur = open_child_dir(cur.as_raw_fd(), part)?;
-        if created {
-            // Explicit chmod/chown avoids inheriting the daemon's restrictive umask.
-            let _ = unsafe { libc::fchmod(cur.as_raw_fd(), 0o2770) };
-            let _ = unsafe { libc::fchown(cur.as_raw_fd(), app_uid, MEDIA_RW) };
+        let child = open_child_dir(cur.as_raw_fd(), part)?;
+        if created && let Err(e) = apply_owner_mode(child.as_raw_fd(), app_uid, 0o2770) {
+            drop(child);
+            let _ = unsafe { libc::unlinkat(cur.as_raw_fd(), c.as_ptr(), libc::AT_REMOVEDIR) };
+            return Err(e);
         }
+        cur = child;
     }
     Ok(cur)
 }

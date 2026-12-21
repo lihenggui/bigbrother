@@ -89,7 +89,7 @@ internal class ProviderHolderCache<T : Any, H : Any>(
         try {
             release(userId, token)
         } catch (_: Throwable) {
-            // Releasing a dead or replaced provider token cannot be retried meaningfully.
+            // Best-effort release for a dead or replaced provider token.
         }
     }
 }

@@ -26,23 +26,20 @@ use std::{
 use super::{
     DirHandle, FsState,
     upper::{
-        dup_fd, ensure_dirs, last_errno, open_child_dir, open_dir_fresh, open_parent, stat_rel,
+        apply_owner_mode, dup_fd, ensure_dirs, last_errno, open_child_dir, open_dir_fresh,
+        open_parent, stat_rel,
     },
 };
 use crate::{
-    sandbox::{
-        dirs::MEDIA_RW,
-        mediafs::{
-            protocol::{
-                FUSE_READDIRPLUS, FUSE_RENAME, FuseDirent, FuseDirentPlus, FuseFsyncIn,
-                FuseInHeader, FuseMkdirIn, FuseOpenOut, FuseReadIn, FuseReleaseIn, FuseRename2In,
-                FuseRenameIn, align8, as_bytes, cstr_from_slice, entry_out_for, read_struct,
-                reply_bytes, reply_err,
-            },
-            tree::join_rel,
+    sandbox::mediafs::{
+        protocol::{
+            FUSE_READDIRPLUS, FUSE_RENAME, FuseDirent, FuseDirentPlus, FuseFsyncIn, FuseInHeader,
+            FuseMkdirIn, FuseOpenOut, FuseReadIn, FuseReleaseIn, FuseRename2In, FuseRenameIn,
+            align8, as_bytes, cstr_from_slice, entry_out_for, read_struct, reply_bytes, reply_err,
         },
+        tree::join_rel,
     },
-    sync::{lock, read},
+    sync::lock,
 };
 
 pub(super) fn handle_mkdir(dev: i32, state: &FsState, hdr: &FuseInHeader, body: &[u8]) {
@@ -81,9 +78,20 @@ pub(super) fn handle_mkdir(dev: i32, state: &FsState, hdr: &FuseInHeader, body: 
         reply_err(dev, hdr.unique, last_errno());
         return;
     }
-    if let Ok(created) = open_child_dir(dir_fd.as_raw_fd(), &name) {
-        let _ = unsafe { libc::fchmod(created.as_raw_fd(), 0o2770) };
-        let _ = unsafe { libc::fchown(created.as_raw_fd(), state.app_uid, MEDIA_RW) };
+    let created = match open_child_dir(dir_fd.as_raw_fd(), &name) {
+        Ok(fd) => fd,
+        Err(e) => {
+            let _ =
+                unsafe { libc::unlinkat(dir_fd.as_raw_fd(), leaf.as_ptr(), libc::AT_REMOVEDIR) };
+            reply_err(dev, hdr.unique, e);
+            return;
+        }
+    };
+    if let Err(e) = apply_owner_mode(created.as_raw_fd(), state.app_uid, 0o2770) {
+        drop(created);
+        let _ = unsafe { libc::unlinkat(dir_fd.as_raw_fd(), leaf.as_ptr(), libc::AT_REMOVEDIR) };
+        reply_err(dev, hdr.unique, e);
+        return;
     }
     match state.resolve_rel(&rel, true) {
         Ok(Some((ino, attr))) => {
@@ -116,7 +124,7 @@ pub(super) fn handle_unlink(dev: i32, state: &FsState, hdr: &FuseInHeader, body:
     match stat_rel(state.upper_fd.as_raw_fd(), &rel) {
         Ok(Some(_)) => {}
         Ok(None) => {
-            let err = if read(&state.media).files.contains_key(&rel) {
+            let err = if state.current_media().files.contains_key(&rel) {
                 libc::EROFS
             } else {
                 libc::ENOENT
@@ -162,15 +170,13 @@ pub(super) fn handle_rmdir(dev: i32, state: &FsState, hdr: &FuseInHeader, body: 
         reply_err(dev, hdr.unique, libc::EINVAL);
         return;
     };
-    let has_media_children = read(&state.media)
-        .dirs
-        .get(&rel)
-        .is_some_and(|set| !set.is_empty());
+    let media = state.current_media();
+    let has_media_children = media.dirs.get(&rel).is_some_and(|set| !set.is_empty());
     if has_media_children {
         reply_err(dev, hdr.unique, libc::ENOTEMPTY);
         return;
     }
-    if read(&state.media).dirs.contains_key(&rel) {
+    if media.dirs.contains_key(&rel) {
         reply_err(dev, hdr.unique, libc::EROFS);
         return;
     }
@@ -267,7 +273,7 @@ fn parse_rename(opcode: u32, body: &[u8]) -> Option<(u64, String, String)> {
 
 fn validate_rename_targets(state: &FsState, old_rel: &str, new_rel: &str) -> Result<(), i32> {
     if stat_rel(state.upper_fd.as_raw_fd(), old_rel)?.is_none() {
-        let media = read(&state.media);
+        let media = state.current_media();
         return Err(
             if media.files.contains_key(old_rel) || media.dirs.contains_key(old_rel) {
                 libc::EROFS
@@ -278,7 +284,7 @@ fn validate_rename_targets(state: &FsState, old_rel: &str, new_rel: &str) -> Res
     }
     let dst_upper_exists = stat_rel(state.upper_fd.as_raw_fd(), new_rel)?.is_some();
     if !dst_upper_exists {
-        let media = read(&state.media);
+        let media = state.current_media();
         if media.files.contains_key(new_rel) || media.dirs.contains_key(new_rel) {
             return Err(libc::EROFS);
         }
@@ -295,7 +301,7 @@ pub(super) fn handle_opendir(dev: i32, state: &FsState, hdr: &FuseInHeader) {
         reply_err(dev, hdr.unique, libc::ENOENT);
         return;
     };
-    state.trigger_and_wait_initial(hdr.uid);
+    state.ensure_fresh(hdr.uid, false);
 
     let mut names = Vec::new();
     let mut seen = HashSet::new();
@@ -312,7 +318,7 @@ pub(super) fn handle_opendir(dev: i32, state: &FsState, hdr: &FuseInHeader) {
             return;
         }
     };
-    if let Some(media_set) = read(&state.media).dirs.get(&parent_rel) {
+    if let Some(media_set) = state.current_media().dirs.get(&parent_rel) {
         for name in media_set {
             if seen.insert(name.clone()) {
                 names.push(name.clone());

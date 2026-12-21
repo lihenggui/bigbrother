@@ -21,14 +21,12 @@ import li.mercury.bigbrother.catalog.AppOpsGuardProtocol.MODE_ALLOWED
 import java.io.Closeable
 
 /**
- * Policy engine for `storage=photos` media projection.
+ * Authorizes `LIST` and `OPEN` requests for `storage=photos` sandboxes.
  *
- * Big Brother sandboxes at UID scope, and each MediaFS instance is scoped to a
- * single UID and its primary package name. A media category (images or video) is
- * exposed only when the requested package belongs to [uid], holds a full runtime
- * grant without `FLAG_REVOKED_COMPAT`, and its raw AppOp mode is `MODE_ALLOWED`.
- * Partial Android 14+ grants (`READ_MEDIA_VISUAL_USER_SELECTED` only) therefore
- * expose nothing here.
+ * Each `mediafs` instance is scoped to one UID and its primary package. Images
+ * or videos are exposed only when that package belongs to the UID, holds the
+ * full runtime grant without `FLAG_REVOKED_COMPAT`, and has raw AppOp mode
+ * `MODE_ALLOWED`. Partial Android 14+ grants expose nothing here.
  */
 internal class MediaBrokerHandler<FD : Closeable>(
     private val system: MediaAccessSystem<FD>,

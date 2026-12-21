@@ -174,7 +174,8 @@ pub(super) struct Tracer {
     ingest_provider_events: bool,
     /// Prefix of pre-mounted `storage=photos` FUSE views (`/data/adb/big_brother/mediafs/`).
     pub(super) mediafs_prefix: Option<String>,
-    /// Live kernel device IDs of active `mediafs` FUSE mounts (zero mountinfo lag).
+    /// Live kernel device IDs of active `mediafs` FUSE mounts for immediate
+    /// classification without waiting for mountinfo refresh.
     pub(super) mediafs_devs: sandbox::mediafs::MediaFsDevs,
     /// The self-check's events (see `selftest`), which are not recorded.
     pub(super) selftest: selftest::Seen,

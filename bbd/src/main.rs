@@ -773,8 +773,14 @@ fn teardown_mediafs(db: &Path) -> anyhow::Result<()> {
     // will subsequently run `rm -rf`), then enter PID 1's mount namespace so no
     // system-namespace mounts survive either.
     sandbox::mediafs::teardown_all(&root)?;
-    if db.is_absolute() {
-        enter_system_mount_namespace();
+    if db.is_absolute() && rustix::process::geteuid().as_raw() == 0 {
+        enter_system_mount_namespace_paths(
+            Path::new("/proc/self/ns/mnt"),
+            Path::new("/proc/1/ns/mnt"),
+        )
+        .map_err(|e| {
+            anyhow::anyhow!("entering the system mount namespace for mediafs teardown: {e}")
+        })?;
         sandbox::mediafs::teardown_all(&root)?;
     }
     Ok(())

@@ -36,11 +36,8 @@ private const val GET_REDACTED_MEDIA_URI = "get_redacted_media_uri"
 internal class IncompleteCursorException : IOException("media cursor ended before expected row count")
 
 /**
- * Android framework bridge for [MediaBrokerHandler].
- *
- * Streams primary-volume MediaStore rows and opens redacted read-only descriptors
- * through MediaProvider's Binder interface (`IContentProvider`), verifying per-item
- * authorization and enforcing location redaction before handing back any FD.
+ * Streams primary-volume MediaStore rows and opens read-only, location-redacted
+ * file descriptors through `IContentProvider` for [MediaBrokerHandler].
  */
 @SuppressLint("PrivateApi")
 internal class FrameworkMediaClient(

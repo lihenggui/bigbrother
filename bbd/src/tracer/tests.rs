@@ -289,7 +289,7 @@ fn live_mediafs_devs_classify_immediately_and_ignore_truncated_private_opens() {
     assert_eq!(fixture.tracer.counters.unresolved, 0);
     assert_eq!(fixture.tracer.counters.kept, 0);
 
-    // Truncated media open bumps unresolved; complete media open is recorded cleanly.
+    // Truncated media open increments unresolved; complete media open is recorded.
     emit(&mut fixture.tracer, b"photo.jpg\0Camera\0", 41, 1);
     assert_eq!(fixture.tracer.counters.unresolved, 1);
     emit(&mut fixture.tracer, b"video.mp4\0OPPO\0Download\0", 45, 0);
@@ -299,6 +299,42 @@ fn live_mediafs_devs_classify_immediately_and_ignore_truncated_private_opens() {
     let rows = fixture.rows(Category::Storage);
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].path, "/storage/emulated/0/Download/OPPO/video.mp4");
+}
+
+#[test]
+fn removed_mediafs_device_invalidates_mounts_cache_for_reused_fuse_dev() {
+    let mut fixture = Fixture::new("mediafs_dev_reuse");
+    let mediafs_root = fixture.dir.join("mediafs");
+    fixture.tracer.set_mediafs_root(&mediafs_root);
+    let dev = 88;
+    fixture.tracer.mediafs_devs().insert(dev);
+    fixture
+        .tracer
+        .mounts
+        .insert_for_test(dev, format!("{}/10100-install", mediafs_root.display()));
+
+    // Removing the device marks the mount cache stale so a subsequent ordinary FUSE
+    // volume reusing `dev` is not misclassified via the old mediafs mountinfo entry.
+    fixture.tracer.mediafs_devs().remove(dev);
+    let components = b"doc.pdf\0Download\x000\0";
+    let ev = FileEvent {
+        hdr: header(EV_FILE),
+        call: bb_common::CallId::new(0),
+        flags: libc::O_RDONLY as u32,
+        mode: libc::S_IFREG,
+        magic: bb_common::FUSE_SUPER_MAGIC,
+        dev,
+        ino_low: 12,
+        truncated: 0,
+        data_len: components.len() as u32,
+    };
+    let mut bytes = selftest::event_bytes(&ev).to_vec();
+    bytes.extend_from_slice(components);
+    fixture.tracer.on_event(&bytes, &EVENT_CLOCK);
+
+    let rows = fixture.rows(Category::Storage);
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].path, "/storage/emulated/0/Download/doc.pdf");
 }
 
 #[test]

@@ -50,14 +50,14 @@ internal class MediaBrokerServer(
 ) {
     private val lastErrorLogNanos = AtomicLong(0L)
     private val workers = ThreadPoolExecutor(
-        0,
+        WORKER_THREADS,
         WORKER_THREADS,
         30L,
         TimeUnit.SECONDS,
         ArrayBlockingQueue(WORKER_QUEUE_CAPACITY),
     ) { runnable ->
         Thread(runnable, "media-broker-worker").apply { isDaemon = true }
-    }
+    }.apply { allowCoreThreadTimeOut(true) }
 
     fun run(onReady: () -> Unit = {}) {
         val (server, ownedFd) = bindFilesystemSocket(socketPath)

@@ -28,7 +28,7 @@ use crate::{
         },
         tree::{Origin, join_rel},
     },
-    sync::{lock, read},
+    sync::lock,
 };
 
 pub(super) fn handle_lookup(dev: i32, state: &FsState, hdr: &FuseInHeader, body: &[u8]) {
@@ -48,12 +48,14 @@ pub(super) fn handle_lookup(dev: i32, state: &FsState, hdr: &FuseInHeader, body:
         reply_err(dev, hdr.unique, libc::EINVAL);
         return;
     };
-    // Keep refresh completely asynchronous so admission (`uid == 0`) and
-    // positive lookups never stall on broker I/O, while stale trees still update.
-    if hdr.uid != 0 {
-        state.trigger_refresh_if_stale();
+    // Refresh stale or uninitialized snapshots (bounded for non-root; non-blocking for uid 0).
+    state.ensure_fresh(hdr.uid, false);
+    let mut resolved = state.resolve_rel(&rel, true);
+    if matches!(resolved, Ok(None)) && hdr.uid != 0 {
+        state.ensure_fresh(hdr.uid, true);
+        resolved = state.resolve_rel(&rel, true);
     }
-    match state.resolve_rel(&rel, true) {
+    match resolved {
         Ok(Some((ino, attr))) => {
             if reply_bytes(dev, hdr.unique, as_bytes(&entry_out_for(ino, attr))).is_err() {
                 lock(&state.nodes).forget(ino, 1);
@@ -107,20 +109,24 @@ pub(super) fn handle_getattr(dev: i32, state: &FsState, hdr: &FuseInHeader, body
     match node.origin {
         Origin::Private => getattr_private(dev, state, hdr.nodeid, hdr.unique, node.rel.as_deref()),
         Origin::Media => {
+            state.ensure_fresh(hdr.uid, false);
             let Some(rel) = node.rel.as_deref() else {
                 reply_err(dev, hdr.unique, libc::ENOENT);
                 return;
             };
-            match read(&state.media).files.get(rel) {
+            let media = state.current_media();
+            match media.files.get(rel) {
                 Some(item) => reply_attr(dev, hdr.unique, state.attr_for_media(hdr.nodeid, item)),
                 None => reply_err(dev, hdr.unique, libc::ENOENT),
             }
         }
         Origin::Synthetic => {
+            state.ensure_fresh(hdr.uid, false);
+            let media = state.current_media();
             if node
                 .rel
                 .as_deref()
-                .is_some_and(|rel| read(&state.media).dirs.contains_key(rel))
+                .is_some_and(|rel| media.dirs.contains_key(rel))
             {
                 reply_attr(dev, hdr.unique, state.attr_for_synthetic_dir(hdr.nodeid));
             } else {

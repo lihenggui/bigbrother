@@ -70,6 +70,12 @@ impl Mounts {
         self.by_dev.get(&dev).map(String::as_str)
     }
 
+    /// Drop cached device mappings so subsequent lookups re-read mountinfo.
+    pub fn clear(&mut self) {
+        self.by_dev.clear();
+        self.loaded_at = None;
+    }
+
     #[cfg(test)]
     pub fn insert_for_test(&mut self, dev: u32, mount_point: impl Into<String>) {
         self.by_dev.insert(dev, mount_point.into());

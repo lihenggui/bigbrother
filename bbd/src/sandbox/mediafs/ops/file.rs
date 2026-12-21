@@ -18,31 +18,28 @@ use std::{
     ffi::CString,
     mem::size_of,
     os::fd::{AsRawFd as _, FromRawFd as _, OwnedFd},
-    sync::atomic::Ordering,
+    sync::{Arc, atomic::Ordering},
 };
 
 use super::{
     BrokerOpenJob, FileHandle, FsState,
-    upper::{dup_fd, ensure_dirs, fstat_fd, last_errno, open_parent, stat_rel},
+    upper::{apply_owner_mode, dup_fd, ensure_dirs, fstat_fd, last_errno, open_parent, stat_rel},
 };
 use crate::{
-    sandbox::{
-        dirs::MEDIA_RW,
-        mediafs::{
-            broker,
-            protocol::{
-                FUSE_FSYNC_FDATASYNC, FuseCreateIn, FuseFsyncIn, FuseInHeader, FuseLseekIn,
-                FuseLseekOut, FuseOpenIn, FuseOpenOut, FuseReadIn, FuseReleaseIn, FuseWriteIn,
-                FuseWriteOut, as_bytes, cstr_from_slice, entry_out_for, read_struct, reply_bytes,
-                reply_err, reply_two,
-            },
-            tree::{NodeKey, Origin, join_rel},
+    sandbox::mediafs::{
+        broker,
+        protocol::{
+            FUSE_FSYNC_FDATASYNC, FuseCreateIn, FuseFsyncIn, FuseInHeader, FuseLseekIn,
+            FuseLseekOut, FuseOpenIn, FuseOpenOut, FuseReadIn, FuseReleaseIn, FuseWriteIn,
+            FuseWriteOut, as_bytes, cstr_from_slice, entry_out_for, read_struct, reply_bytes,
+            reply_err, reply_two,
         },
+        tree::{NodeKey, Origin, join_rel},
     },
-    sync::{lock, read},
+    sync::lock,
 };
 
-pub(super) fn handle_open(dev: i32, state: &FsState, hdr: &FuseInHeader, body: &[u8]) {
+pub(super) fn handle_open(dev: i32, state: &Arc<FsState>, hdr: &FuseInHeader, body: &[u8]) {
     let Some(node) = state.node_of(hdr.nodeid) else {
         reply_err(dev, hdr.unique, libc::ENOENT);
         return;
@@ -62,32 +59,24 @@ pub(super) fn handle_open(dev: i32, state: &FsState, hdr: &FuseInHeader, body: &
     }
 }
 
-fn open_media_node(dev: i32, state: &FsState, ino: u64, unique: u64, rel: &str, flags: u32) {
+fn open_media_node(dev: i32, state: &Arc<FsState>, ino: u64, unique: u64, rel: &str, flags: u32) {
     let f = flags as i32;
     let acc = f & libc::O_ACCMODE;
     if acc != libc::O_RDONLY || (f & (libc::O_TRUNC | libc::O_APPEND | libc::O_CREAT)) != 0 {
         reply_err(dev, unique, libc::EROFS);
         return;
     }
-    let item = read(&state.media).files.get(rel).cloned();
+    let item = state.current_media().files.get(rel).cloned();
     let Some(item) = item else {
         reply_err(dev, unique, libc::ENOENT);
         return;
     };
-    let job = BrokerOpenJob {
+    state.dispatch_media_open(BrokerOpenJob {
         dev,
         unique,
         ino,
         item,
-    };
-    let sender = lock(&state.open_tx).clone();
-    if let Some(tx) = sender {
-        if tx.try_send(job).is_err() {
-            reply_err(dev, unique, libc::EAGAIN);
-        }
-    } else {
-        complete_media_open(state, job);
-    }
+    });
 }
 
 pub(super) fn complete_media_open(state: &FsState, job: BrokerOpenJob) {
@@ -209,7 +198,7 @@ fn create_upper_file(
 ) -> Result<(OwnedFd, libc::stat), i32> {
     // Upper layer wins if a private entry already exists; only an unshadowed lower media entry is EROFS.
     let upper_exists = stat_rel(state.upper_fd.as_raw_fd(), rel)?.is_some();
-    if !upper_exists && read(&state.media).files.contains_key(rel) {
+    if !upper_exists && state.current_media().files.contains_key(rel) {
         return Err(libc::EROFS);
     }
     let dir_fd = ensure_dirs(state.upper_fd.as_raw_fd(), parent_rel, state.app_uid)?;
@@ -221,10 +210,10 @@ fn create_upper_file(
         return Err(last_errno());
     }
     let owned = unsafe { OwnedFd::from_raw_fd(raw) };
-    if !upper_exists {
-        // Explicit shared-storage mode independent of the daemon's umask.
-        let _ = unsafe { libc::fchmod(owned.as_raw_fd(), 0o660) };
-        let _ = unsafe { libc::fchown(owned.as_raw_fd(), state.app_uid, MEDIA_RW) };
+    if !upper_exists && let Err(e) = apply_owner_mode(owned.as_raw_fd(), state.app_uid, 0o660) {
+        drop(owned);
+        let _ = unsafe { libc::unlinkat(dir_fd.as_raw_fd(), leaf.as_ptr(), 0) };
+        return Err(e);
     }
     let st = fstat_fd(owned.as_raw_fd())?;
     Ok((owned, st))

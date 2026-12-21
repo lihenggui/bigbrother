@@ -50,6 +50,9 @@ impl Tracer {
             return;
         };
         self.counters.seen += 1;
+        if self.mediafs_devs.take_stale() {
+            self.mounts.clear();
+        }
         // Classify live mediafs FUSE devices before checking truncation or
         // mountinfo cache so private/synthetic opens never inflate unresolved.
         if ev.magic == FUSE_SUPER_MAGIC && self.mediafs_devs.contains(ev.dev) {
@@ -388,9 +391,8 @@ impl Tracer {
                         .as_deref()
                         .is_some_and(|prefix| mount_point.starts_with(prefix)) =>
                 {
-                    // Inside a storage=photos FUSE mount, only Origin::Media inodes
-                    // represent real device media; private sandbox files and synthetic
-                    // directories are ignored so they never pollute real storage records.
+                    // Inside a storage=photos FUSE mount, only Origin::Media inodes are real
+                    // device media; ignore private sandbox files and synthetic directories.
                     if ev.ino_low != 1 && Origin::from_ino(u64::from(ev.ino_low)) == Origin::Media {
                         return FilePath::Resolved(format!(
                             "/storage/emulated/{}/{relative}",
