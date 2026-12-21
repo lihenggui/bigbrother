@@ -59,6 +59,9 @@ pub fn run(args: MediaFsArgs) -> anyhow::Result<()> {
     // Double-fork before spawning any threads so the spawning daemon can reap
     // its direct child immediately while PID 1 adopts the serving grandchild.
     daemonize_to_init()?;
+    // Isolate the FUSE mount in a private slave mount namespace so nothing under
+    // `<db_dir>/mediafs` ever propagates to PID 1, zygote, or app mountinfo.
+    isolate_mount_namespace()?;
 
     let media = mounts::media_of(args.uid);
     let sandbox = dirs::open_sandbox(Path::new(&media), args.uid, &args.generation)
@@ -148,6 +151,30 @@ fn daemonize_to_init() -> anyhow::Result<()> {
         // Exit immediately without flushing or closing the child's stdout pipe.
         unsafe { libc::_exit(0) };
     }
+    Ok(())
+}
+
+fn isolate_mount_namespace() -> anyhow::Result<()> {
+    let rc = unsafe { libc::unshare(libc::CLONE_NEWNS) };
+    anyhow::ensure!(
+        rc == 0,
+        "unshare(CLONE_NEWNS) failed: {}",
+        io::Error::last_os_error()
+    );
+    let rc = unsafe {
+        libc::mount(
+            std::ptr::null(),
+            c"/".as_ptr(),
+            std::ptr::null(),
+            (libc::MS_REC | libc::MS_SLAVE) as libc::c_ulong,
+            std::ptr::null(),
+        )
+    };
+    anyhow::ensure!(
+        rc == 0,
+        "making mediafs mount namespace slave failed: {}",
+        io::Error::last_os_error()
+    );
     Ok(())
 }
 

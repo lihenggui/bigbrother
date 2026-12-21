@@ -12,18 +12,19 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
-//! Lifecycle manager for per-app `bbd mediafs` pre-mounts inside `bbd run`.
+//! Lifecycle manager for per-app `bbd mediafs` FUSE servers inside `bbd run`.
 //!
-//! Each `storage=photos` app gets a pre-mounted FUSE instance under
-//! `<db_dir>/mediafs/<uid>-<install_id>` (in a private mount subtree so mounts
-//! never propagate to `/mnt/pass_through`). Because `bbd mediafs` double-forks
-//! into PID 1 without `PR_SET_PDEATHSIG`, active mounts survive `bbd run`
-//! restarts without zombies or `ENOTCONN` and are adopted on `resume()`.
+//! Each `storage=photos` app runs a detached `bbd mediafs` process reparented
+//! to PID 1 in its own `MS_SLAVE` mount namespace. No mounts are created in
+//! PID 1's namespace, so nothing under `<db_dir>/mediafs` ever propagates into
+//! `zygote`, `/mnt/pass_through`, or app `/proc/<pid>/mountinfo`. Active
+//! servers survive `bbd run` restarts without zombies or `ENOTCONN` and are
+//! adopted on `resume()`.
 
 use std::{
     collections::{HashMap, HashSet},
     ffi::CString,
-    fs,
+    fs::{self, File},
     io::{self, Read as _},
     os::{
         fd::{AsRawFd as _, FromRawFd as _, OwnedFd},
@@ -34,7 +35,6 @@ use std::{
     sync::{
         Arc, RwLock,
         atomic::{AtomicBool, Ordering},
-        mpsc,
     },
     thread,
     time::{Duration, Instant},
@@ -48,7 +48,7 @@ use crate::{
 };
 
 const READY_TIMEOUT: Duration = Duration::from_secs(3);
-const ADOPT_PROBE_TIMEOUT: Duration = Duration::from_millis(250);
+const STOP_WAIT: Duration = Duration::from_millis(250);
 const OPEN_TREE_CLONE: libc::c_uint = 1;
 
 /// Live set of kernel `dev_t` values (`(major << 20) | minor`) belonging to
@@ -112,11 +112,19 @@ fn meta_path(root: &Path, generation: &str) -> PathBuf {
 }
 
 /// Return the `(major, minor)` device numbers of an active `mediafs` FUSE mount
-/// for `generation` by reading `/proc/self/mountinfo` (never sending a blocking
-/// `stat`/`statfs` request into the FUSE daemon during gate admission).
+/// for `generation` by reading its server's `/proc/<pid>/mountinfo` (never
+/// sending a blocking request into FUSE during admission or sweep).
 pub fn mounted_dev(root: &Path, _uid: u32, generation: &str) -> Option<(u32, u32)> {
-    let mountinfo = fs::read_to_string("/proc/self/mountinfo").ok()?;
-    mounted_dev_from(&mountinfo, &root.join(generation))
+    let (pid, _) = read_meta(root, generation)?;
+    if !server_pid_alive(pid) {
+        return None;
+    }
+    mounted_dev_in_pid(pid, &root.join(generation))
+}
+
+fn mounted_dev_in_pid(pid: u32, target: &Path) -> Option<(u32, u32)> {
+    let mountinfo = fs::read_to_string(format!("/proc/{pid}/mountinfo")).ok()?;
+    mounted_dev_from(&mountinfo, target)
 }
 
 pub(super) fn mounted_dev_from(mountinfo: &str, target: &Path) -> Option<(u32, u32)> {
@@ -140,23 +148,34 @@ pub(super) fn mounted_dev_from(mountinfo: &str, target: &Path) -> Option<(u32, u
     })
 }
 
-/// Clone an active `mediafs` FUSE mount in the caller's namespace via
-/// `open_tree(OPEN_TREE_CLONE)` so `mount-gate` can `move_mount` it into an
-/// app's mount namespace without path lookups inside that namespace.
+/// Clone an active `mediafs` FUSE mount from its server's private mount
+/// namespace via `setns` + `open_tree(OPEN_TREE_CLONE)` and return to `home`
+/// so `mount-gate` can `move_mount` it into the app's namespace.
 ///
-/// Verifies liveness via `/proc/<pid>` without spawning threads (a spawned
-/// thread would share `CLONE_FS` with `mount-gate` and break `setns`).
-pub fn clone_mounted_tree(root: &Path, uid: u32, generation: &str) -> io::Result<Option<OwnedFd>> {
-    if mounted_dev(root, uid, generation).is_none() {
+/// Sets `*lost = true` if returning to `home` fails. Never spawns threads (a
+/// spawned thread would share `CLONE_FS` with `mount-gate` and break `setns`).
+pub fn clone_mounted_tree(
+    root: &Path,
+    _uid: u32,
+    generation: &str,
+    home: &File,
+    lost: &mut bool,
+) -> io::Result<Option<OwnedFd>> {
+    let Some((pid, _)) = read_meta(root, generation) else {
         return Ok(None);
-    }
+    };
     let target = root.join(generation);
-    if !read_meta(root, generation).is_some_and(|(pid, _)| server_pid_alive(pid)) {
-        detach_mount_best_effort(&target);
+    if !server_pid_alive(pid) || mounted_dev_in_pid(pid, &target).is_none() {
         return Ok(None);
     }
+    let Ok(ns_file) = File::open(format!("/proc/{pid}/ns/mnt")) else {
+        return Ok(None);
+    };
     let c_target = CString::new(target.as_os_str().as_encoded_bytes())
         .map_err(|_| io::Error::from(io::ErrorKind::InvalidInput))?;
+    if unsafe { libc::setns(ns_file.as_raw_fd(), libc::CLONE_NEWNS) } != 0 {
+        return Ok(None);
+    }
     let flags = OPEN_TREE_CLONE
         | libc::AT_SYMLINK_NOFOLLOW as libc::c_uint
         | libc::O_CLOEXEC as libc::c_uint;
@@ -168,8 +187,20 @@ pub fn clone_mounted_tree(root: &Path, uid: u32, generation: &str) -> io::Result
             flags,
         )
     };
-    if fd < 0 {
-        let err = io::Error::last_os_error();
+    let open_err = if fd < 0 {
+        Some(io::Error::last_os_error())
+    } else {
+        None
+    };
+    if unsafe { libc::setns(home.as_raw_fd(), libc::CLONE_NEWNS) } != 0 {
+        let return_err = io::Error::last_os_error();
+        if fd >= 0 {
+            unsafe { libc::close(fd as i32) };
+        }
+        *lost = true;
+        return Err(return_err);
+    }
+    if let Some(err) = open_err {
         if matches!(
             err.raw_os_error(),
             Some(libc::ENOENT | libc::ENOTCONN | libc::EIO)
@@ -181,17 +212,16 @@ pub fn clone_mounted_tree(root: &Path, uid: u32, generation: &str) -> io::Result
     Ok(Some(unsafe { OwnedFd::from_raw_fd(fd as i32) }))
 }
 
-/// Detach every mount at or beneath `root` (including disconnected `ENOTCONN`
-/// mounts and the private self-bind on `root`), verifying via `mountinfo` that
-/// zero mounts remain before returning `Ok(())`.
+/// Stop every `bbd mediafs` server serving under `root`, detach any legacy
+/// mounts at or beneath `root`, and remove `root`.
 ///
 /// Used by `module/uninstall.sh` before removing `/data/adb/big_brother` so
-/// recursive deletion can never descend into a surviving writable FUSE mount.
+/// no mediafs server or writable FUSE mount can survive uninstall.
 pub fn teardown_all(root: &Path) -> anyhow::Result<()> {
+    stop_all_servers_under(root)?;
     let mountinfo = fs::read_to_string("/proc/self/mountinfo")
         .context("reading mountinfo for mediafs teardown")?;
     let mut targets = mounts_at_or_under(&mountinfo, root);
-    // Unmount deepest child mounts before the private self-bind on `root`.
     targets.sort_by_key(|p| std::cmp::Reverse(p.len()));
     for target in &targets {
         detach_mount_checked(Path::new(target))?;
@@ -226,7 +256,6 @@ pub struct MediaFs {
     broker: PathBuf,
     devs: MediaFsDevs,
     active: HashMap<u32, (String, u32)>,
-    private_ready: bool,
 }
 
 impl MediaFs {
@@ -236,69 +265,32 @@ impl MediaFs {
             broker: broker_socket_path(db),
             devs,
             active: HashMap::new(),
-            private_ready: false,
         }
     }
 
-    fn ensure_private_root(&mut self) -> anyhow::Result<()> {
-        if self.private_ready {
-            return Ok(());
-        }
+    fn ensure_root_dir(&self) -> anyhow::Result<()> {
         fs::create_dir_all(&self.root)
             .and_then(|()| fs::set_permissions(&self.root, fs::Permissions::from_mode(0o700)))
-            .context("creating private mediafs root")?;
-        let mountinfo = fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
-        if !is_private_mount_point(&mountinfo, &self.root) {
-            let c_root = CString::new(self.root.as_os_str().as_encoded_bytes())
-                .context("invalid mediafs root path")?;
-            let rc_bind = unsafe {
-                libc::mount(
-                    c_root.as_ptr(),
-                    c_root.as_ptr(),
-                    std::ptr::null(),
-                    libc::MS_BIND as libc::c_ulong,
-                    std::ptr::null(),
-                )
-            };
-            anyhow::ensure!(
-                rc_bind == 0,
-                "binding mediafs root failed: {}",
-                io::Error::last_os_error()
-            );
-            let rc_priv = unsafe {
-                libc::mount(
-                    std::ptr::null(),
-                    c_root.as_ptr(),
-                    std::ptr::null(),
-                    libc::MS_PRIVATE as libc::c_ulong,
-                    std::ptr::null(),
-                )
-            };
-            anyhow::ensure!(
-                rc_priv == 0,
-                "making mediafs root private failed: {}",
-                io::Error::last_os_error()
-            );
-        }
-        self.private_ready = true;
-        Ok(())
+            .context("creating mediafs root directory")
     }
 
     fn ensure_mounted(&mut self, entry: &Entry) -> anyhow::Result<()> {
-        self.ensure_private_root()?;
+        self.ensure_root_dir()?;
         let generation = generation_of(entry);
         let target = self.root.join(&generation);
-        // Adopt an existing FUSE mount only if its server process and owning
-        // package still match and a bounded stat probe succeeds.
-        if let Some((maj, min)) = mounted_dev(&self.root, entry.uid, &generation)
-            && read_meta(&self.root, &generation)
-                .is_some_and(|(pid, pkg)| pkg == entry.package && server_pid_alive(pid))
-            && probe_healthy(&target, ADOPT_PROBE_TIMEOUT)
-        {
-            let kdev = kernel_dev(maj, min);
-            self.devs.insert(kdev);
-            self.active.insert(entry.uid, (generation, kdev));
-            return Ok(());
+        // Adopt an existing FUSE server only if its PID, owning package, and
+        // mountinfo device inside its own namespace still match.
+        if let Some((pid, pkg)) = read_meta(&self.root, &generation) {
+            if pkg == entry.package
+                && server_pid_alive(pid)
+                && let Some((maj, min)) = mounted_dev_in_pid(pid, &target)
+            {
+                let kdev = kernel_dev(maj, min);
+                self.devs.insert(kdev);
+                self.active.insert(entry.uid, (generation, kdev));
+                return Ok(());
+            }
+            stop_server_pid(pid);
         }
         // Make sure the underlying sandbox directory exists before starting mediafs.
         dirs::prepare(
@@ -309,7 +301,7 @@ impl MediaFs {
         )
         .context("preparing sandbox directory for mediafs")?;
 
-        // Detach any stale, ENOTCONN, or owner-mismatched mount before mounting fresh.
+        // Detach any legacy host-namespace mount left by an older build.
         detach_mount_best_effort(&target);
         fs::create_dir_all(&target).context("creating app mediafs mount point")?;
         let pid = spawn_mediafs(
@@ -320,7 +312,7 @@ impl MediaFs {
             &self.broker,
         )?;
         write_meta(&self.root, &generation, pid, &entry.package)?;
-        if let Some((maj, min)) = mounted_dev(&self.root, entry.uid, &generation) {
+        if let Some((maj, min)) = mounted_dev_in_pid(pid, &target) {
             let kdev = kernel_dev(maj, min);
             self.devs.insert(kdev);
             self.active.insert(entry.uid, (generation, kdev));
@@ -341,8 +333,11 @@ impl MediaFs {
             return;
         };
         let target = self.root.join(&generation);
-        if let Some((maj, min)) = mounted_dev(&self.root, uid, &generation) {
-            self.devs.remove(kernel_dev(maj, min));
+        if let Some((pid, _)) = read_meta(&self.root, &generation) {
+            if let Some((maj, min)) = mounted_dev_in_pid(pid, &target) {
+                self.devs.remove(kernel_dev(maj, min));
+            }
+            stop_server_pid(pid);
         }
         detach_mount_best_effort(&target);
         let _ = fs::remove_file(meta_path(&self.root, &generation));
@@ -350,16 +345,13 @@ impl MediaFs {
     }
 
     fn reap_stale_mounts(&self, wanted: &HashSet<String>) {
-        // Enumerate via mountinfo first so disconnected ENOTCONN mounts are always found.
-        if let Ok(mountinfo) = fs::read_to_string("/proc/self/mountinfo") {
-            let root_prefix = format!("{}/", self.root.to_string_lossy());
-            for mp in mounts_at_or_under(&mountinfo, &self.root) {
-                let Some(rel) = mp.strip_prefix(&root_prefix) else {
-                    continue;
-                };
-                if !wanted.contains(rel) {
-                    detach_mount_best_effort(Path::new(&mp));
-                }
+        for (pid, mp) in find_servers_under(&self.root) {
+            let keep = mp
+                .file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|generation| wanted.contains(generation));
+            if !keep {
+                stop_server_pid(pid);
             }
         }
         let Ok(entries) = fs::read_dir(&self.root) else {
@@ -373,6 +365,9 @@ impl MediaFs {
             }
             let path = entry.path();
             if name.ends_with(".meta") {
+                if let Some((pid, _)) = read_meta(&self.root, key) {
+                    stop_server_pid(pid);
+                }
                 let _ = fs::remove_file(&path);
             } else {
                 detach_mount_best_effort(&path);
@@ -563,21 +558,6 @@ fn parse_ready_pid(line: &[u8]) -> Option<u32> {
     pid_str.trim().parse::<u32>().ok().filter(|&pid| pid > 0)
 }
 
-fn probe_healthy(target: &Path, timeout: Duration) -> bool {
-    let path = target.to_path_buf();
-    let (tx, rx) = mpsc::channel();
-    if thread::Builder::new()
-        .name("mediafs-probe".into())
-        .spawn(move || {
-            let _ = tx.send(fs::symlink_metadata(&path).is_ok());
-        })
-        .is_err()
-    {
-        return false;
-    }
-    rx.recv_timeout(timeout).unwrap_or(false)
-}
-
 fn server_pid_alive(pid: u32) -> bool {
     let Ok(stat) = fs::read_to_string(format!("/proc/{pid}/stat")) else {
         return false;
@@ -595,6 +575,82 @@ fn server_pid_alive(pid: u32) -> bool {
         return false;
     };
     cmdline.split(|&b| b == 0).any(|arg| arg == b"mediafs")
+}
+
+fn stop_server_pid(pid: u32) {
+    if !server_pid_alive(pid) {
+        return;
+    }
+    let _ = unsafe { libc::kill(pid as libc::pid_t, libc::SIGTERM) };
+    let deadline = Instant::now() + STOP_WAIT;
+    while server_pid_alive(pid) && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(10));
+    }
+    if server_pid_alive(pid) {
+        let _ = unsafe { libc::kill(pid as libc::pid_t, libc::SIGKILL) };
+        let kill_deadline = Instant::now() + STOP_WAIT;
+        while server_pid_alive(pid) && Instant::now() < kill_deadline {
+            thread::sleep(Duration::from_millis(10));
+        }
+    }
+}
+
+fn find_servers_under(root: &Path) -> Vec<(u32, PathBuf)> {
+    let prefix = format!("{}/", root.to_string_lossy().trim_end_matches('/'));
+    let mut found = Vec::new();
+    let Ok(entries) = fs::read_dir("/proc") else {
+        return found;
+    };
+    for entry in entries.flatten() {
+        let Ok(pid) = entry.file_name().to_string_lossy().parse::<u32>() else {
+            continue;
+        };
+        let Ok(cmdline) = fs::read(format!("/proc/{pid}/cmdline")) else {
+            continue;
+        };
+        let args: Vec<&[u8]> = cmdline.split(|&b| b == 0).collect();
+        if !args.contains(&b"mediafs".as_slice()) {
+            continue;
+        }
+        let Some(pos) = args.iter().position(|a| *a == b"--mount-point") else {
+            continue;
+        };
+        let Some(mp_bytes) = args.get(pos + 1) else {
+            continue;
+        };
+        let mp = String::from_utf8_lossy(mp_bytes);
+        if mp.starts_with(&prefix) && server_pid_alive(pid) {
+            found.push((pid, PathBuf::from(mp.as_ref())));
+        }
+    }
+    found
+}
+
+fn stop_all_servers_under(root: &Path) -> anyhow::Result<()> {
+    let mut pids = HashSet::new();
+    if let Ok(entries) = fs::read_dir(root) {
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if let Some(generation) = name.strip_suffix(".meta")
+                && let Some((pid, _)) = read_meta(root, generation)
+            {
+                pids.insert(pid);
+            }
+        }
+    }
+    for (pid, _) in find_servers_under(root) {
+        pids.insert(pid);
+    }
+    for pid in pids {
+        stop_server_pid(pid);
+    }
+    let remaining = find_servers_under(root);
+    anyhow::ensure!(
+        remaining.is_empty(),
+        "mediafs servers still running after teardown (count={})",
+        remaining.len()
+    );
+    Ok(())
 }
 
 fn write_meta(root: &Path, generation: &str, pid: u32, package: &str) -> anyhow::Result<()> {
@@ -643,19 +699,4 @@ pub(super) fn mounts_at_or_under(mountinfo: &str, root: &Path) -> Vec<String> {
         }
     }
     out
-}
-
-pub(super) fn is_private_mount_point(mountinfo: &str, path: &Path) -> bool {
-    let target = path.to_string_lossy();
-    mountinfo.lines().any(|line| {
-        let mut fields = line.split(' ');
-        let mount_point = fields.nth(4);
-        if mount_point != Some(target.as_ref()) {
-            return false;
-        }
-        let optional: Vec<&str> = fields.skip(1).take_while(|field| *field != "-").collect();
-        !optional
-            .iter()
-            .any(|tag| tag.starts_with("shared:") || tag.starts_with("master:"))
-    })
 }

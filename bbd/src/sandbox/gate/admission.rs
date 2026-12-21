@@ -329,12 +329,15 @@ impl Keeper {
         self.kernel.mediafs_tree = if !recording && gated.mounts.storage.is_photos() {
             let generation = format!("{}-{}", event.uid, gated.install_id);
             // Fall back to the isolated sandbox directory if mediafs is unavailable.
-            mediafs::clone_mounted_tree(&self.mediafs_root, event.uid, &generation)
+            mediafs::clone_mounted_tree(&self.mediafs_root, event.uid, &generation, home, lost)
                 .ok()
                 .flatten()
         } else {
             None
         };
+        if *lost {
+            anyhow::bail!("returning from mediafs namespace");
+        }
         enter(theirs).context("entering its namespace")?;
         let mounted = if recording {
             self.record_resolver(event.uid, gated)

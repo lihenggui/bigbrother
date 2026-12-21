@@ -31,7 +31,7 @@ use std::{
 
 use super::{
     broker::{list_over, open_fd_over},
-    manager::{is_private_mount_point, mounted_dev_from, mounts_at_or_under},
+    manager::{mounted_dev_from, mounts_at_or_under},
     ops::{FsState, handle_request},
     protocol::{
         FATTR_FH, FATTR_SIZE, FUSE_BATCH_FORGET, FUSE_CREATE, FUSE_FORGET, FUSE_GETATTR,
@@ -587,17 +587,12 @@ fn broker_open_fd_handles_split_reply_and_rejects_multiple_fds() {
 }
 
 #[test]
-fn mountinfo_helpers_identify_private_root_and_nested_mounts() {
+fn mountinfo_helpers_identify_nested_mounts_and_fuse_device() {
     let mountinfo = "\
 100 25 254:1 /adb/big_brother/mediafs /data/adb/big_brother/mediafs rw,relatime - f2fs /dev/dm-1 rw\n\
 101 100 0:142 / /data/adb/big_brother/mediafs/10214-abc rw,nosuid,nodev - fuse fuse rw\n\
 102 25 254:1 /other /data/adb/big_brother/mediafs_other rw,relatime shared:5 - f2fs /dev/dm-1 rw\n";
     let root = Path::new("/data/adb/big_brother/mediafs");
-    assert!(is_private_mount_point(mountinfo, root));
-    assert!(!is_private_mount_point(
-        mountinfo,
-        Path::new("/data/adb/big_brother/mediafs_other")
-    ));
     let found = mounts_at_or_under(mountinfo, root);
     assert_eq!(
         found,

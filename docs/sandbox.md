@@ -393,10 +393,10 @@ armed only while a start is held.
 
 ### Photo and video projection
 
-For `storage=photos` on Android 13+, the daemon pre-mounts a per-app FUSE
-filesystem (`bbd mediafs`) under a private mount subtree at
-`/data/adb/big_brother/mediafs/<uid>-<installation>`. When the app starts, the
-gate clones that mount with `open_tree` and moves it onto
+For `storage=photos` on Android 13+, the daemon runs a per-app FUSE server
+(`bbd mediafs`) in its own isolated `MS_SLAVE` mount namespace, so no pre-mounts
+appear in `zygote` or app mount tables. When the app starts, the gate enters
+that namespace to clone the mount with `open_tree`, then moves it onto
 `/storage/emulated/<user>` in the app's mount namespace. If the FUSE mount is
 unavailable, the gate falls back to the isolated sandbox directory.
 
