@@ -172,6 +172,8 @@ pub(super) struct Tracer {
     verbose: bool,
     explain_discards: bool,
     ingest_provider_events: bool,
+    /// Prefix of pre-mounted `storage=photos` FUSE views (`/data/adb/big_brother/mediafs/`).
+    pub(super) mediafs_prefix: Option<String>,
     /// The self-check's events (see `selftest`), which are not recorded.
     pub(super) selftest: selftest::Seen,
 }
@@ -211,8 +213,13 @@ impl Tracer {
             verbose,
             explain_discards,
             ingest_provider_events,
+            mediafs_prefix: None,
             selftest: selftest::Seen::default(),
         }
+    }
+
+    pub(super) fn set_mediafs_root(&mut self, root: &std::path::Path) {
+        self.mediafs_prefix = Some(format!("{}/", root.to_string_lossy().trim_end_matches('/')));
     }
 
     pub(super) fn write_coverage(&mut self, key: &str, covered: i64) -> bool {

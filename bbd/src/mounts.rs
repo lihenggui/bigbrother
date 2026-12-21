@@ -69,6 +69,11 @@ impl Mounts {
         }
         self.by_dev.get(&dev).map(String::as_str)
     }
+
+    #[cfg(test)]
+    pub fn insert_for_test(&mut self, dev: u32, mount_point: impl Into<String>) {
+        self.by_dev.insert(dev, mount_point.into());
+    }
 }
 
 fn parse(text: &str) -> HashMap<u32, String> {

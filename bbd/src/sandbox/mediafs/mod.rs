@@ -33,3 +33,4 @@ pub use manager::{
     MediaFs, broker_socket_path, clone_mounted_tree, mediafs_root, mounted_dev, teardown_all,
 };
 pub use server::{MediaFsArgs, run};
+pub use tree::Origin;

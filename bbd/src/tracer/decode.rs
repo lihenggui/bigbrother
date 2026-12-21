@@ -32,8 +32,16 @@ use crate::{
         Category, MODE_CALL, MODE_DIR, MODE_EXEC, MODE_PROBE, MODE_READ, MODE_WATCH, MODE_WRITE,
         Mode,
     },
-    rules, sensors,
+    rules,
+    sandbox::mediafs::Origin,
+    sensors,
 };
+
+enum FilePath {
+    Resolved(String),
+    Ignored,
+    Unresolved,
+}
 
 impl Tracer {
     #[inline]
@@ -50,10 +58,17 @@ impl Tracer {
             self.explain("file");
             return;
         }
-        let Some(path) = self.file_path(&ev, components) else {
-            self.counters.unresolved += 1;
-            self.explain("file");
-            return;
+        let path = match self.file_path(&ev, components) {
+            FilePath::Resolved(path) => path,
+            FilePath::Ignored => {
+                self.explain("file");
+                return;
+            }
+            FilePath::Unresolved => {
+                self.counters.unresolved += 1;
+                self.explain("file");
+                return;
+            }
         };
         let opened = Opened {
             uid: hdr.uid,
@@ -333,23 +348,40 @@ impl Tracer {
     }
 
     /// Absolute path of the file a `FileEvent` describes.
-    fn file_path(&mut self, ev: &FileEvent, components: &[u8]) -> Option<String> {
+    fn file_path(&mut self, ev: &FileEvent, components: &[u8]) -> FilePath {
         let relative = join_components(components);
         let base = match ev.magic {
             PROC_SUPER_MAGIC => "/proc",
             SYSFS_MAGIC => "/sys",
             SELINUX_MAGIC => "/sys/fs/selinux",
             FUSE_SUPER_MAGIC => match self.mounts.mount_point(ev.dev) {
+                Some(mount_point)
+                    if self
+                        .mediafs_prefix
+                        .as_deref()
+                        .is_some_and(|prefix| mount_point.starts_with(prefix)) =>
+                {
+                    // Inside a storage=photos FUSE mount, only Origin::Media inodes
+                    // represent real device media; private sandbox files and synthetic
+                    // directories are ignored so they never pollute real storage records.
+                    if ev.ino_low != 1 && Origin::from_ino(u64::from(ev.ino_low)) == Origin::Media {
+                        return FilePath::Resolved(format!(
+                            "/storage/emulated/{}/{relative}",
+                            user_of(ev.hdr.uid)
+                        ));
+                    }
+                    return FilePath::Ignored;
+                }
                 Some(mount_point) => mount_point,
                 // Mount not visible from the daemon's namespace. Emulated
                 // storage is rooted one level above the per-user directories.
                 None if relative.split('/').next().is_some_and(is_number) => "/storage/emulated",
-                None => return None,
+                None => return FilePath::Unresolved,
             },
             // A block device node; these live in /dev.
             _ => "/dev",
         };
-        Some(format!("{base}/{relative}"))
+        FilePath::Resolved(format!("{base}/{relative}"))
     }
 
     /// Decide whether an access seen by the kernel is worth keeping, and

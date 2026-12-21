@@ -29,7 +29,6 @@ pub enum Origin {
     Synthetic = 2,
 }
 
-#[cfg(test)]
 impl Origin {
     pub fn from_ino(ino: u64) -> Self {
         match ino & 3 {

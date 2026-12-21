@@ -466,6 +466,7 @@ fn stage_file(tracer: &mut Tracer, at: i64, stamp: u32) {
         magic: PROC_SUPER_MAGIC,
         dev: 0,
         mode: libc::S_IFREG | 0o444,
+        ino_low: 0,
         call: bb_common::CallId::new((1 << 32) | at as u64),
         truncated: 0,
         data_len: components.len() as u32,

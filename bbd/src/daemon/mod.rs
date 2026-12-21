@@ -147,6 +147,7 @@ pub async fn run(opts: Options<'_>) -> anyhow::Result<()> {
         opts.explain_discards,
         opts.ingest_provider_events,
     );
+    tracer.set_mediafs_root(&crate::sandbox::mediafs::mediafs_root(opts.db));
     run_probe_selfcheck(&mut tracer, &mut events, &probes)?;
     watch_fixed_services(&mut tracer, binder.watch.as_mut());
     let (sandbox, net_cleared) =

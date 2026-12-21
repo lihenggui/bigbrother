@@ -195,6 +195,7 @@ fn truncated_file_paths_are_unresolved() {
         magic: PROC_SUPER_MAGIC,
         dev: 0,
         mode: libc::S_IFREG | 0o444,
+        ino_low: 0,
         call: bb_common::CallId::new(0),
         truncated: 1,
         data_len: components.len() as u32,
@@ -211,6 +212,51 @@ fn truncated_file_paths_are_unresolved() {
     fixture.tracer.on_event(&bytes, &EVENT_CLOCK);
     assert_eq!(fixture.tracer.counters.unresolved, 1);
     assert_eq!(fixture.tracer.counters.kept, 1);
+}
+
+#[test]
+fn mediafs_fuse_events_record_only_media_inodes_under_storage() {
+    let mut fixture = Fixture::new("mediafs_origin");
+    let mediafs_root = fixture.dir.join("mediafs");
+    fixture.tracer.set_mediafs_root(&mediafs_root);
+    let dev = 42;
+    fixture
+        .tracer
+        .mounts
+        .insert_for_test(dev, format!("{}/10100-install", mediafs_root.display()));
+
+    let emit = |tracer: &mut Tracer, components: &[u8], ino_low: u32| {
+        let ev = FileEvent {
+            hdr: header(EV_FILE),
+            flags: libc::O_RDONLY as u32,
+            magic: bb_common::FUSE_SUPER_MAGIC,
+            dev,
+            mode: libc::S_IFREG | 0o444,
+            ino_low,
+            call: bb_common::CallId::new(0),
+            truncated: 0,
+            data_len: components.len() as u32,
+        };
+        let mut bytes = selftest::event_bytes(&ev).to_vec();
+        bytes.extend_from_slice(components);
+        tracer.on_event(&bytes, &EVENT_CLOCK);
+    };
+
+    // Origin::Private (low2 == 0), Origin::Synthetic (low2 == 2), and root (ino == 1) are ignored.
+    emit(&mut fixture.tracer, b"note.txt\0Pictures\0", 12);
+    emit(&mut fixture.tracer, b"OPPO\0Download\0", 14);
+    emit(&mut fixture.tracer, b"", 1);
+    assert_eq!(fixture.tracer.counters.unresolved, 0);
+    assert_eq!(fixture.tracer.counters.kept, 0);
+
+    // Origin::Media (low2 == 1, ino != 1) is recorded under canonical /storage/emulated/0/...
+    emit(&mut fixture.tracer, b"photo.jpg\0Camera\0DCIM\0", 41);
+    assert_eq!(fixture.tracer.counters.unresolved, 0);
+    assert_eq!(fixture.tracer.counters.kept, 1);
+
+    let rows = fixture.rows(Category::Storage);
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].path, "/storage/emulated/0/DCIM/Camera/photo.jpg");
 }
 
 #[test]

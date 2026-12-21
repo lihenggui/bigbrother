@@ -97,7 +97,8 @@ pub const OFF_SK_UID: usize = 16; //      struct sock     -> sk_uid
 pub const OFF_TCP_ACKED: usize = 17; //   struct tcp_sock -> bytes_acked
 pub const OFF_TCP_RECEIVED: usize = 18; // struct tcp_sock -> bytes_received
 pub const OFF_SKB_LEN: usize = 19; //     struct sk_buff  -> len
-pub const OFF_COUNT: usize = 20;
+pub const OFF_INODE_INO: usize = 20; //   struct inode    -> i_ino
+pub const OFF_COUNT: usize = 21;
 
 /// Stands in for an offset the running kernel's BTF does not have. Only the
 /// offsets of optional probes may be missing; such a probe is not attached.
@@ -225,6 +226,8 @@ pub struct FileEvent {
     pub dev: u32,
     /// `inode->i_mode`.
     pub mode: u32,
+    /// Low 32 bits of `inode->i_ino` (used to distinguish mediafs inode origin).
+    pub ino_low: u32,
     pub call: CallId,
     /// 1 if the path was too deep or too long and `data` is incomplete.
     pub truncated: u32,
@@ -238,6 +241,7 @@ assert_no_padding!(FileEvent {
     magic,
     dev,
     mode,
+    ino_low,
     call,
     truncated,
     data_len
