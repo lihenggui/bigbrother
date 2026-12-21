@@ -49,12 +49,12 @@ use crate::{
 };
 
 /// Minimum interval between MediaStore refreshes for cached snapshots.
-const TREE_REFRESH_TTL: Duration = Duration::from_secs(5);
-/// Shorter retry interval when an app looks up a path against an empty snapshot
-/// (e.g. immediately after granting photo permission).
-const EMPTY_MISS_TTL: Duration = Duration::from_millis(500);
+const TREE_REFRESH_TTL: Duration = Duration::from_secs(2);
+/// Coalescing interval when a non-root lookup misses so newly granted
+/// permissions or newly created photos appear promptly without flooding IPC.
+const MISS_REFRESH_COOLDOWN: Duration = Duration::from_millis(100);
 /// Expire cached media metadata if the broker stays unreachable past this window.
-const STALE_EXPIRY: Duration = Duration::from_secs(30);
+const STALE_EXPIRY: Duration = Duration::from_secs(5);
 /// Bounded wait for non-root lookups and directory opens when the snapshot is
 /// uninitialized or stale; `mount-gate` (`uid == 0`) never waits.
 const REFRESH_WAIT: Duration = Duration::from_millis(500);
@@ -250,13 +250,13 @@ impl FsState {
     /// never waits; non-root callers wait up to `REFRESH_WAIT` for the in-flight
     /// broker listing to finish so first direct-path opens and revocations take
     /// effect immediately.
-    pub(super) fn ensure_fresh(&self, caller_uid: u32, on_empty_miss: bool) {
+    pub(super) fn ensure_fresh(&self, caller_uid: u32, on_miss: bool) {
         if caller_uid == 0 {
             self.trigger_refresh_if_stale();
             return;
         }
-        let ttl = if on_empty_miss && read(&self.media).files.is_empty() {
-            EMPTY_MISS_TTL
+        let ttl = if on_miss {
+            MISS_REFRESH_COOLDOWN
         } else {
             TREE_REFRESH_TTL
         };

@@ -48,7 +48,6 @@ use crate::{
 };
 
 const READY_TIMEOUT: Duration = Duration::from_secs(3);
-const PROBE_TIMEOUT: Duration = Duration::from_millis(150);
 const ADOPT_PROBE_TIMEOUT: Duration = Duration::from_millis(250);
 const OPEN_TREE_CLONE: libc::c_uint = 1;
 
@@ -141,15 +140,18 @@ pub(super) fn mounted_dev_from(mountinfo: &str, target: &Path) -> Option<(u32, u
     })
 }
 
-/// Clone an active, responsive `mediafs` FUSE mount in the caller's namespace
-/// via `open_tree(OPEN_TREE_CLONE)` so `mount-gate` can `move_mount` it into an
+/// Clone an active `mediafs` FUSE mount in the caller's namespace via
+/// `open_tree(OPEN_TREE_CLONE)` so `mount-gate` can `move_mount` it into an
 /// app's mount namespace without path lookups inside that namespace.
+///
+/// Verifies liveness via `/proc/<pid>` without spawning threads (a spawned
+/// thread would share `CLONE_FS` with `mount-gate` and break `setns`).
 pub fn clone_mounted_tree(root: &Path, uid: u32, generation: &str) -> io::Result<Option<OwnedFd>> {
     if mounted_dev(root, uid, generation).is_none() {
         return Ok(None);
     }
     let target = root.join(generation);
-    if !probe_healthy(&target, PROBE_TIMEOUT) {
+    if !read_meta(root, generation).is_some_and(|(pid, _)| server_pid_alive(pid)) {
         detach_mount_best_effort(&target);
         return Ok(None);
     }
@@ -286,10 +288,11 @@ impl MediaFs {
         self.ensure_private_root()?;
         let generation = generation_of(entry);
         let target = self.root.join(&generation);
-        // Adopt an existing FUSE mount only if its owning package still matches
-        // and a bounded stat probe succeeds (not ENOTCONN or stalled).
+        // Adopt an existing FUSE mount only if its server process and owning
+        // package still match and a bounded stat probe succeeds.
         if let Some((maj, min)) = mounted_dev(&self.root, entry.uid, &generation)
-            && meta_matches(&self.root, &generation, &entry.package)
+            && read_meta(&self.root, &generation)
+                .is_some_and(|(pid, pkg)| pkg == entry.package && server_pid_alive(pid))
             && probe_healthy(&target, ADOPT_PROBE_TIMEOUT)
         {
             let kdev = kernel_dev(maj, min);
@@ -309,14 +312,14 @@ impl MediaFs {
         // Detach any stale, ENOTCONN, or owner-mismatched mount before mounting fresh.
         detach_mount_best_effort(&target);
         fs::create_dir_all(&target).context("creating app mediafs mount point")?;
-        spawn_mediafs(
+        let pid = spawn_mediafs(
             &target,
             &generation,
             entry.uid,
             &entry.package,
             &self.broker,
         )?;
-        write_meta(&self.root, &generation, &entry.package)?;
+        write_meta(&self.root, &generation, pid, &entry.package)?;
         if let Some((maj, min)) = mounted_dev(&self.root, entry.uid, &generation) {
             let kdev = kernel_dev(maj, min);
             self.devs.insert(kdev);
@@ -468,7 +471,7 @@ fn spawn_mediafs(
     uid: u32,
     package: &str,
     broker: &Path,
-) -> anyhow::Result<()> {
+) -> anyhow::Result<u32> {
     let exe = std::env::current_exe().context("locating bbd executable")?;
     let mut child = Command::new(exe)
         .args(["mediafs", "--mount-point"])
@@ -488,32 +491,32 @@ fn spawn_mediafs(
         .stdout
         .take()
         .context("missing stdout pipe on bbd mediafs")?;
-    let ready = read_ready_line(&mut stdout, READY_TIMEOUT);
+    let ready = read_ready_pid(&mut stdout, READY_TIMEOUT);
     // Close the read end immediately so a late grandchild writing READY receives EPIPE.
     drop(stdout);
     match ready {
-        Ok(true) => {
+        Ok(Some(pid)) => {
             // Reap the immediate child that double-forked into PID 1 (no zombies).
             let _ = child.wait();
-            Ok(())
+            Ok(pid)
         }
         other => {
             detach_mount_best_effort(mount_point);
             let _ = child.kill();
             let _ = child.wait();
             match other {
-                Ok(false) => anyhow::bail!("bbd mediafs exited before reporting READY"),
+                Ok(None) => anyhow::bail!("bbd mediafs exited before reporting READY"),
                 Err(e) => Err(e),
-                Ok(true) => unreachable!(),
+                Ok(Some(_)) => unreachable!(),
             }
         }
     }
 }
 
-fn read_ready_line(
+fn read_ready_pid(
     stdout: &mut std::process::ChildStdout,
     timeout: Duration,
-) -> anyhow::Result<bool> {
+) -> anyhow::Result<Option<u32>> {
     let deadline = Instant::now() + timeout;
     let mut buf = Vec::with_capacity(32);
     let mut chunk = [0u8; 32];
@@ -542,16 +545,22 @@ fn read_ready_line(
             .read(&mut chunk)
             .context("reading bbd mediafs readiness")?;
         if n == 0 {
-            return Ok(buf.trim_ascii() == b"READY");
+            return Ok(parse_ready_pid(&buf));
         }
         buf.extend_from_slice(&chunk[..n]);
         if let Some(pos) = buf.iter().position(|&b| b == b'\n') {
-            return Ok(buf[..pos].trim_ascii() == b"READY");
+            return Ok(parse_ready_pid(&buf[..pos]));
         }
         if buf.len() > 64 {
-            return Ok(false);
+            return Ok(None);
         }
     }
+}
+
+fn parse_ready_pid(line: &[u8]) -> Option<u32> {
+    let text = std::str::from_utf8(line).ok()?.trim();
+    let pid_str = text.strip_prefix("READY ")?;
+    pid_str.trim().parse::<u32>().ok().filter(|&pid| pid > 0)
 }
 
 fn probe_healthy(target: &Path, timeout: Duration) -> bool {
@@ -569,16 +578,38 @@ fn probe_healthy(target: &Path, timeout: Duration) -> bool {
     rx.recv_timeout(timeout).unwrap_or(false)
 }
 
-fn write_meta(root: &Path, generation: &str, package: &str) -> anyhow::Result<()> {
+fn server_pid_alive(pid: u32) -> bool {
+    let Ok(stat) = fs::read_to_string(format!("/proc/{pid}/stat")) else {
+        return false;
+    };
+    let Some(after_comm) = stat.rsplit_once(") ").map(|(_, rest)| rest) else {
+        return false;
+    };
+    let Some(state) = after_comm.bytes().next() else {
+        return false;
+    };
+    if matches!(state, b'Z' | b'X' | b'x') {
+        return false;
+    }
+    let Ok(cmdline) = fs::read(format!("/proc/{pid}/cmdline")) else {
+        return false;
+    };
+    cmdline.split(|&b| b == 0).any(|arg| arg == b"mediafs")
+}
+
+fn write_meta(root: &Path, generation: &str, pid: u32, package: &str) -> anyhow::Result<()> {
     let path = meta_path(root, generation);
-    fs::write(&path, package.as_bytes())
+    let content = format!("{pid}\n{package}");
+    fs::write(&path, content.as_bytes())
         .and_then(|()| fs::set_permissions(&path, fs::Permissions::from_mode(0o600)))
         .context("writing mediafs owner metadata")
 }
 
-fn meta_matches(root: &Path, generation: &str, expected_pkg: &str) -> bool {
-    fs::read_to_string(meta_path(root, generation))
-        .is_ok_and(|stored| stored.trim() == expected_pkg)
+fn read_meta(root: &Path, generation: &str) -> Option<(u32, String)> {
+    let stored = fs::read_to_string(meta_path(root, generation)).ok()?;
+    let (pid_str, pkg) = stored.split_once('\n')?;
+    let pid = pid_str.trim().parse::<u32>().ok().filter(|&p| p > 0)?;
+    Some((pid, pkg.trim().to_owned()))
 }
 
 fn detach_mount_best_effort(path: &Path) {

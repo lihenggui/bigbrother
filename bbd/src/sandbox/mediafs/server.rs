@@ -90,7 +90,7 @@ pub fn run(args: MediaFsArgs) -> anyhow::Result<()> {
     // pool are live. Any error or EPIPE before disarming detaches the mount.
     let signaled = {
         let mut stdout = io::stdout().lock();
-        writeln!(stdout, "READY").and_then(|()| stdout.flush())
+        writeln!(stdout, "READY {}", std::process::id()).and_then(|()| stdout.flush())
     };
     if let Err(err) = signaled {
         state.shutdown_open_pool();
