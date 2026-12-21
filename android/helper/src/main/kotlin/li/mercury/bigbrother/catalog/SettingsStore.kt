@@ -74,19 +74,15 @@ internal object FrameworkSettingsClient : BinderSettingsClient {
         AttributionSource.Builder(Process.myUid()).setPackageName("root").build()
     }
 
-    fun binder(holder: Any) = (methods.provider.get(holder) as android.os.IInterface).asBinder()
+    fun binder(holder: Any) = (providerInterface(holder) as android.os.IInterface).asBinder()
 
-    fun query(holder: Any, uri: Uri, columns: Array<String>, args: Bundle): Cursor {
-        val method = Class.forName("android.content.IContentProvider").getMethod(
-            "query",
-            AttributionSource::class.java,
-            Uri::class.java,
-            Array<String>::class.java,
-            Bundle::class.java,
-            Class.forName("android.os.ICancellationSignal"),
-        )
-        return method.call(checkNotNull(methods.provider.get(holder)), attribution, uri, columns, args, null) as Cursor
-    }
+    fun providerInterface(holder: Any): Any = checkNotNull(methods.provider.get(holder)) { "no content provider interface" }
+
+    fun callerAttribution(): AttributionSource = attribution
+
+    fun query(holder: Any, uri: Uri, columns: Array<String>, args: Bundle): Cursor = methods.query.call(providerInterface(holder), attribution, uri, columns, args, null) as Cursor
+
+    fun callBundle(holder: Any, authority: String, method: String, arg: String?, extras: Bundle): Bundle? = methods.call.call(providerInterface(holder), attribution, authority, method, arg, extras) as Bundle?
 
     override fun newToken(): Any = Binder()
 
@@ -121,12 +117,20 @@ internal object FrameworkSettingsClient : BinderSettingsClient {
     private class ProviderMethods {
         private val managerType = Class.forName("android.app.IActivityManager")
         private val binderType = IBinder::class.java
+        private val providerType = Class.forName("android.content.IContentProvider")
         val acquire = managerType.getMethod("getContentProviderExternal", STRING, INT, binderType, STRING)
         val releaseAsUser = managerType.optionalMethod("removeContentProviderExternalAsUser", STRING, binderType, INT)
         val release = if (releaseAsUser == null) managerType.getMethod("removeContentProviderExternal", STRING, binderType) else null
         val provider = Class.forName("android.app.ContentProviderHolder").getField("provider")
-        val call = Class.forName("android.content.IContentProvider")
-            .getMethod("call", AttributionSource::class.java, STRING, STRING, STRING, Bundle::class.java)
+        val call = providerType.getMethod("call", AttributionSource::class.java, STRING, STRING, STRING, Bundle::class.java)
+        val query = providerType.getMethod(
+            "query",
+            AttributionSource::class.java,
+            Uri::class.java,
+            Array<String>::class.java,
+            Bundle::class.java,
+            Class.forName("android.os.ICancellationSignal"),
+        )
     }
 }
 
