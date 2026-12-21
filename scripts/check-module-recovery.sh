@@ -88,6 +88,14 @@ sandbox-remove-network)
     [ -f "$state/stopped" ] && { [ -f "$state/data/adb/big_brother/sandbox.db" ] || [ -f "$state/data/adb/big_brother/bb.db" ]; } || exit 2
     touch "$state/network-removed"
     ;;
+sandbox-teardown-mediafs)
+    [ -f "$state/stopped" ] || exit 2
+    if [ -e "$state/mediafs-teardown-fails" ]; then
+        exit 1
+    fi
+    rm -rf "$state/data/adb/big_brother/mediafs"
+    touch "$state/mediafs-torn-down"
+    ;;
 sandbox-restore-lines)
     if [ -f "$state/restore-lines" ]; then
         cat "$state/restore-lines"
@@ -548,6 +556,20 @@ SH
     [[ "$(cat "$state/used-helper.10100")" = "new-helper" ]]
 )
 
+uninstall_preserves_data_when_mediafs_teardown_fails() (
+    fixture mediafs-teardown-fail
+    : >"$data/sandbox.db"
+    mkdir -p "$data/mediafs/10100-inst"
+    printf 'precious\n' >"$data/mediafs/10100-inst/keep.txt"
+    touch "$state/mediafs-teardown-fails"
+    if sh "$mod/uninstall.sh"; then
+        return 1
+    fi
+    # Data directory and surviving mount contents must remain untouched on teardown failure.
+    [[ -f "$data/mediafs/10100-inst/keep.txt" ]]
+    [[ -f "$data/sandbox.db" ]]
+)
+
 case "${1:-all}" in
 guard)
     boot_guard_restores_after_boot
@@ -580,6 +602,7 @@ all)
     upgrade_refreshes_pending_recovery_worker_and_helper
     recover_after_boot_refreshes_old_pending_helper_without_prior_hook_registration
     worker_preserves_request_when_helper_refresh_fails
+    uninstall_preserves_data_when_mediafs_teardown_fails
     ;;
 *) exit 2 ;;
 esac
