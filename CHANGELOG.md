@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [v0.7.4] - 2026-12-21
+
+### Fixed
+
+- Project authorized photos and videos read-only (with location metadata
+  redacted) at their original shared-storage paths in Jail's `storage=photos`
+  mode on Android 13+, fixing apps that query `MediaStore` and then read
+  `_data` paths directly while keeping other device files hidden and app
+  writes isolated in the sandbox.
+
 ## [v0.7.3] - 2026-12-19
 
 ### Added
@@ -424,7 +434,8 @@
   as an APK.
 - Update the installed module from the app without rebooting.
 
-[Unreleased]: https://github.com/lihenggui/bigbrother/compare/v0.7.3...main
+[Unreleased]: https://github.com/lihenggui/bigbrother/compare/v0.7.4...main
+[v0.7.4]: https://github.com/lihenggui/bigbrother/compare/v0.7.3...v0.7.4
 [v0.7.3]: https://github.com/lihenggui/bigbrother/compare/v0.7.2...v0.7.3
 [v0.7.2]: https://github.com/lihenggui/bigbrother/compare/v0.7.1...v0.7.2
 [v0.7.1]: https://github.com/lihenggui/bigbrother/compare/v0.7.0...v0.7.1
