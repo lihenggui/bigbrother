@@ -1,0 +1,1 @@
+- Project authorized photos and videos read-only (with location metadata redacted) at their original shared-storage paths in Jail's Photos and videos mode on Android 13+, fixing apps that read MediaStore file paths directly while keeping other files hidden and writes isolated.
