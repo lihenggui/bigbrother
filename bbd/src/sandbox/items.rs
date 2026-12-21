@@ -480,16 +480,37 @@ impl InPlace {
     }
 }
 
+/// What the sandbox mounts over `/storage/emulated/<user>` for an app.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum StorageMount {
+    #[default]
+    None,
+    /// Bind-mounted isolated sandbox directory (`storage=on` and `storage=selected_photos`).
+    Isolated,
+    /// Pre-mounted dual-source visual media FUSE (`storage=photos`), falling back to `Isolated`.
+    Photos,
+}
+
+impl StorageMount {
+    pub fn is_active(self) -> bool {
+        self != Self::None
+    }
+
+    pub fn is_photos(self) -> bool {
+        self == Self::Photos
+    }
+}
+
 /// What the sandbox mounts in an app's namespace as it starts.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Mounts {
-    pub storage: bool,
+    pub storage: StorageMount,
     pub cpu_info: bool,
 }
 
 impl Mounts {
     pub fn any(self) -> bool {
-        self.storage || self.cpu_info
+        self.storage.is_active() || self.cpu_info
     }
 }
 
@@ -657,8 +678,13 @@ impl Settings {
     }
 
     pub fn mounts(&self) -> Mounts {
+        let storage = match self.mode(Item::Storage) {
+            Mode::Off => StorageMount::None,
+            Mode::Photos => StorageMount::Photos,
+            _ => StorageMount::Isolated,
+        };
         Mounts {
-            storage: self.mode(Item::Storage) != Mode::Off,
+            storage,
             cpu_info: self.mode(Item::CpuInfo) != Mode::Off,
         }
     }

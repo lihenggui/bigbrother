@@ -42,13 +42,18 @@
 //! and leaves the app in the stopped state, where it gets no broadcasts
 //! until the user opens it.
 
-use std::{collections::HashMap, fs, os::unix::fs::MetadataExt as _, path::Path};
+use std::{
+    collections::HashMap,
+    fs,
+    os::unix::fs::MetadataExt as _,
+    path::{Path, PathBuf},
+};
 
 use super::{
     Effect, Entry, Resumed, dirs,
     gate::MountReadiness,
-    items::{Mounts, Settings},
-    mounts,
+    items::{Mounts, Settings, StorageMount},
+    mediafs, mounts,
 };
 use crate::{
     proc::{self, Process, process_start, uid_of_pid},
@@ -60,14 +65,16 @@ use crate::{
 #[derive(Default)]
 pub struct Restart {
     gate: Option<MountReadiness>,
+    mediafs_root: Option<PathBuf>,
     resumed: HashMap<u32, (String, Mounts)>,
     updates: Option<Vec<(Entry, Mounts)>>,
 }
 
 impl Restart {
-    pub fn new(gate: MountReadiness) -> Self {
+    pub fn new(gate: MountReadiness, mediafs_root: PathBuf) -> Self {
         Self {
             gate: Some(gate),
+            mediafs_root: Some(mediafs_root),
             ..Self::default()
         }
     }
@@ -80,9 +87,13 @@ impl Restart {
 
     fn restart_updated(&mut self, entry: &Entry, mounts: Mounts) {
         if (!mounts.any() || self.ready(entry, mounts))
-            && end(entry, Which::All, None, || {
-                !mounts.any() || self.ready(entry, mounts)
-            })
+            && end(
+                entry,
+                Which::All,
+                None,
+                self.mediafs_root.as_deref(),
+                || !mounts.any() || self.ready(entry, mounts),
+            )
         {
             self.resumed
                 .insert(entry.uid, (entry.install_id.clone(), mounts));
@@ -119,15 +130,25 @@ impl Effect for Restart {
         let mounts = items.mounts();
         if mounts.any() {
             if self.ready(entry, mounts)
-                && end(entry, Which::Lacking(mounts), self.gate.as_ref(), || {
-                    self.ready(entry, mounts)
-                })
+                && end(
+                    entry,
+                    Which::Lacking(mounts),
+                    self.gate.as_ref(),
+                    self.mediafs_root.as_deref(),
+                    || self.ready(entry, mounts),
+                )
             {
                 self.resumed
                     .insert(entry.uid, (entry.install_id.clone(), mounts));
             }
         } else if items.any_held_by_a_process() {
-            end(entry, Which::All, None, || true);
+            end(
+                entry,
+                Which::All,
+                None,
+                self.mediafs_root.as_deref(),
+                || true,
+            );
         }
         Ok(())
     }
@@ -135,7 +156,13 @@ impl Effect for Restart {
     fn disable(&mut self, entry: &mut Entry, _: &[String], items: &Settings) -> anyhow::Result<()> {
         self.resumed.remove(&entry.uid);
         if items.any_held_by_a_process() {
-            end(entry, Which::All, None, || true);
+            end(
+                entry,
+                Which::All,
+                None,
+                self.mediafs_root.as_deref(),
+                || true,
+            );
         }
         Ok(())
     }
@@ -181,20 +208,29 @@ impl Effect for Restart {
 
     fn resume(&mut self, apps: &[Resumed]) {
         let gate = self.gate.clone();
+        let mediafs_root = self.mediafs_root.clone();
         self.resume_with(apps, |entry, mounts| {
-            end(entry, Which::Lacking(mounts), gate.as_ref(), || {
-                gate.as_ref().is_some_and(|gate| gate.ready(entry, mounts))
-            })
+            end(
+                entry,
+                Which::Lacking(mounts),
+                gate.as_ref(),
+                mediafs_root.as_deref(),
+                || gate.as_ref().is_some_and(|gate| gate.ready(entry, mounts)),
+            )
         });
     }
 
     fn storage_ready(&mut self, apps: &[Resumed]) {
         for app in apps {
             let mounts = app.items.mounts();
-            if mounts.storage && self.ready(&app.entry, mounts) {
-                end(&app.entry, Which::StandIn, None, || {
-                    self.ready(&app.entry, mounts)
-                });
+            if mounts.storage.is_active() && self.ready(&app.entry, mounts) {
+                end(
+                    &app.entry,
+                    Which::StandIn,
+                    None,
+                    self.mediafs_root.as_deref(),
+                    || self.ready(&app.entry, mounts),
+                );
             }
         }
     }
@@ -206,7 +242,7 @@ impl Effect for Restart {
 
 /// End the processes of the app that have one of `groups`.
 pub(super) fn end_grouped(entry: &Entry, groups: &[u32]) -> bool {
-    end(entry, Which::Grouped(groups), None, || true)
+    end(entry, Which::Grouped(groups), None, None, || true)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -231,26 +267,36 @@ fn end(
     entry: &Entry,
     which: Which<'_>,
     gate: Option<&MountReadiness>,
+    mediafs_root: Option<&Path>,
     ready: impl Fn() -> bool,
 ) -> bool {
     let uid = entry.uid;
     let media = mounts::media_of(uid);
     let media = Path::new(&media);
-    let real_storage = matches!(
+    let generation = format!("{uid}-{}", entry.install_id);
+    let wants_storage = matches!(
         which,
-        Which::StandIn | Which::Lacking(Mounts { storage: true, .. })
-    ) && dirs::open_sandbox(media, uid, &format!("{uid}-{}", entry.install_id))
-        .is_ok();
+        Which::Lacking(Mounts { storage, .. }) if storage.is_active()
+    );
+    let real_storage = (which == Which::StandIn || wants_storage)
+        && dirs::open_sandbox(media, uid, &generation).is_ok();
     if which == Which::StandIn && !real_storage {
         return false;
     }
-    let sandboxes = if matches!(which, Which::Lacking(Mounts { storage: true, .. })) {
+    let sandboxes = if wants_storage {
         dirs::sandboxes_name(media).unwrap_or_else(|e| {
             eprintln!("bbd: warning: looking up the sandbox directory: {e}");
             None
         })
     } else {
         None
+    };
+    let expected_mediafs = match which {
+        Which::Lacking(Mounts {
+            storage: StorageMount::Photos,
+            ..
+        }) => mediafs_root.and_then(|root| mediafs::mounted_dev(root, uid, &generation)),
+        _ => None,
     };
     let passes = if which == Which::StandIn { 1 } else { PASSES };
     let mut completed = false;
@@ -267,6 +313,7 @@ fn end(
             entry,
             which,
             sandboxes.as_deref(),
+            expected_mediafs,
             real_storage,
             gate,
             &ready,
@@ -300,6 +347,7 @@ fn end_once(
     entry: &Entry,
     which: Which<'_>,
     sandboxes: Option<&str>,
+    expected_mediafs: Option<(u32, u32)>,
     real_storage: bool,
     gate: Option<&MountReadiness>,
     ready: &impl Fn() -> bool,
@@ -342,7 +390,14 @@ fn end_once(
                     .any(|group| groups.contains(group))
             }),
             _ => fs::read_to_string(format!("/proc/{pid}/mountinfo")).is_ok_and(|mountinfo| {
-                needs_restart(&mountinfo, entry, which, sandboxes, real_storage)
+                needs_restart(
+                    &mountinfo,
+                    entry,
+                    which,
+                    sandboxes,
+                    expected_mediafs,
+                    real_storage,
+                )
             }),
         };
         let can_end = || {
@@ -392,23 +447,25 @@ fn needs_restart(
     entry: &Entry,
     which: Which<'_>,
     sandboxes: Option<&str>,
+    expected_mediafs: Option<(u32, u32)>,
     real_storage: bool,
 ) -> bool {
     match which {
         Which::All => true,
         Which::Lacking(wanted) => {
-            (wanted.storage
+            (wanted.storage.is_active()
                 && !has_sandbox(
                     mountinfo,
                     entry.uid,
                     sandboxes,
                     &entry.install_id,
+                    expected_mediafs,
                     !real_storage,
                 ))
                 || (wanted.cpu_info && !has_cpu_info(mountinfo))
         }
         Which::StandIn => {
-            real_storage && has_sandbox(mountinfo, entry.uid, None, &entry.install_id, true)
+            real_storage && has_sandbox(mountinfo, entry.uid, None, &entry.install_id, None, true)
         }
         // Told by the groups, not the mounts.
         Which::Grouped(_) => false,
@@ -438,17 +495,19 @@ fn has_sandbox(
     uid: u32,
     sandboxes: Option<&str>,
     installation: &str,
+    expected_mediafs: Option<(u32, u32)>,
     allow_stand_in: bool,
 ) -> bool {
     let storage = mounts::storage_root_of(uid);
     let directory = sandboxes.map(|name| format!("/{name}/{uid}-{installation}"));
+    let expected_dev = expected_mediafs.map(|(maj, min)| format!("{maj}:{min}"));
     mountinfo
         .lines()
         .rev()
         .find_map(|line| {
             let mut fields = line.split(' ');
-            let (Some(root), Some(mount_point), Some(options)) =
-                (fields.nth(3), fields.next(), fields.next())
+            let (Some(dev), Some(root), Some(mount_point), Some(options)) =
+                (fields.nth(2), fields.next(), fields.next(), fields.next())
             else {
                 return None;
             };
@@ -465,6 +524,10 @@ fn has_sandbox(
                         .split(',')
                         .any(|option| option == mounts::STAND_IN_SIZE)
                 });
+            if let Some(expected_dev) = expected_dev.as_deref() {
+                let mediafs_ok = root == "/" && fstype == Some("fuse") && dev == expected_dev;
+                return Some((allow_stand_in && stand_in) || mediafs_ok);
+            }
             Some(
                 (allow_stand_in && stand_in)
                     || directory
@@ -485,7 +548,7 @@ mod tests {
         2102 2101 254:48 /media/0/Android/data/com.app /storage/emulated/0/Android/data/com.app rw,nosuid,nodev,noatime master:1 - ext4 /dev/block/dm-48 rw,seclabel\n";
 
     fn has_sandbox(mountinfo: &str, uid: u32, sandboxes: Option<&str>, installation: &str) -> bool {
-        super::has_sandbox(mountinfo, uid, sandboxes, installation, true)
+        super::has_sandbox(mountinfo, uid, sandboxes, installation, None, true)
     }
 
     fn has_mounts(
@@ -495,7 +558,7 @@ mod tests {
         installation: &str,
         wanted: Mounts,
     ) -> bool {
-        (!wanted.storage || has_sandbox(mountinfo, uid, sandboxes, installation))
+        (!wanted.storage.is_active() || has_sandbox(mountinfo, uid, sandboxes, installation))
             && (!wanted.cpu_info || has_cpu_info(mountinfo))
     }
 
@@ -546,7 +609,7 @@ mod tests {
                 pid as i32,
                 &process,
                 which,
-                || needs_restart(ZYGOTE_MOUNTS, &app.entry, which, None, false),
+                || needs_restart(ZYGOTE_MOUNTS, &app.entry, which, None, None, false),
                 || true,
                 |actual| actual == start + u64::from(!gate_holds),
             );
@@ -589,18 +652,23 @@ mod tests {
         let real = format!(
             "{ZYGOTE_MOUNTS}2200 2101 254:48 /media/0/.5f0c9a2e/10100-{INSTALLATION} /storage/emulated/0 rw - ext4 /dev/block/dm-48 rw\n"
         );
-        let needed =
-            |mountinfo, ready| needs_restart(mountinfo, &entry, Which::StandIn, SANDBOXES, ready);
+        let needed = |mountinfo, ready| {
+            needs_restart(mountinfo, &entry, Which::StandIn, SANDBOXES, None, ready)
+        };
         assert!(!needed(&stand_in, false));
         assert!(needed(&stand_in, true));
         assert!(!needed(&real, true));
         assert!(!needed(ZYGOTE_MOUNTS, true));
         let startup = Which::Lacking(Mounts {
-            storage: true,
+            storage: StorageMount::Isolated,
             cpu_info: false,
         });
-        assert!(!needs_restart(&stand_in, &entry, startup, None, false));
-        assert!(needs_restart(&stand_in, &entry, startup, SANDBOXES, true));
+        assert!(!needs_restart(
+            &stand_in, &entry, startup, None, None, false
+        ));
+        assert!(needs_restart(
+            &stand_in, &entry, startup, SANDBOXES, None, true
+        ));
     }
 
     #[test]
@@ -648,7 +716,14 @@ mod tests {
         let storage = "2200 2101 254:48 /media/0/.5f0c9a2e/10100-a03066efd0d34a02991a2cc106c71680 /storage/emulated/0 rw - ext4 /dev/block/dm-48 rw\n";
         let both = format!("{ZYGOTE_MOUNTS}{storage}{cpu}");
         let only_cpu = format!("{ZYGOTE_MOUNTS}{cpu}");
-        let wanted = |storage, cpu_info| Mounts { storage, cpu_info };
+        let wanted = |storage, cpu_info| Mounts {
+            storage: if storage {
+                StorageMount::Isolated
+            } else {
+                StorageMount::None
+            },
+            cpu_info,
+        };
         assert!(has_mounts(
             &both,
             10100,
@@ -715,5 +790,59 @@ mod tests {
             "{ZYGOTE_MOUNTS}2200 2100 0:120 / /storage/1A2B-3C4D ro,relatime - tmpfs tmpfs ro\n"
         );
         assert!(!has_sandbox(&volume, 10100, None, INSTALLATION));
+    }
+
+    #[test]
+    fn photos_mediafs_mount_matches_by_fuse_device_and_restarts_mismatches() {
+        let mediafs_mount = format!(
+            "{ZYGOTE_MOUNTS}2200 2101 0:142 / /storage/emulated/0 rw,nosuid,nodev - fuse fuse rw,user_id=0,group_id=0,default_permissions,allow_other\n"
+        );
+        let isolated_mount = format!(
+            "{ZYGOTE_MOUNTS}2200 2101 254:48 /media/0/.5f0c9a2e/10100-{INSTALLATION} /storage/emulated/0 rw - ext4 /dev/block/dm-48 rw\n"
+        );
+        let entry = storage_app().entry;
+        let photos = Which::Lacking(Mounts {
+            storage: StorageMount::Photos,
+            cpu_info: false,
+        });
+        let isolated = Which::Lacking(Mounts {
+            storage: StorageMount::Isolated,
+            cpu_info: false,
+        });
+        // Matching FUSE device is kept alive (e.g., across bbd run restarts).
+        assert!(!needs_restart(
+            &mediafs_mount,
+            &entry,
+            photos,
+            SANDBOXES,
+            Some((0, 142)),
+            true
+        ));
+        // Wrong FUSE device or plain isolated bind mount triggers restart when Photos mediafs is active.
+        assert!(needs_restart(
+            &mediafs_mount,
+            &entry,
+            photos,
+            SANDBOXES,
+            Some((0, 999)),
+            true
+        ));
+        assert!(needs_restart(
+            &isolated_mount,
+            &entry,
+            photos,
+            SANDBOXES,
+            Some((0, 142)),
+            true
+        ));
+        // Switching back to Isolated restarts an app still mounted on FUSE.
+        assert!(needs_restart(
+            &mediafs_mount,
+            &entry,
+            isolated,
+            SANDBOXES,
+            None,
+            true
+        ));
     }
 }

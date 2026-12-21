@@ -694,7 +694,7 @@ fn selected_photos_is_storage_only_and_leaves_user_selected_op_unheld() {
     }
     own.set(Item::Storage, Some(Mode::SelectedPhotos)).unwrap();
     let selected = own.over(&Settings::default());
-    assert!(selected.mounts().storage);
+    assert_eq!(selected.mounts().storage, StorageMount::Isolated);
     assert!(selected.any_held_by_a_process());
     assert!(selected.taken_permissions().is_empty());
 
@@ -739,7 +739,7 @@ fn photos_mode_is_storage_only_and_releases_only_visual_media_ops() {
     }
     own.set(Item::Storage, Some(Mode::Photos)).unwrap();
     let photos = own.over(&Settings::default());
-    assert!(photos.mounts().storage);
+    assert_eq!(photos.mounts().storage, StorageMount::Photos);
     assert!(photos.any_held_by_a_process());
     assert!(photos.taken_permissions().is_empty());
 

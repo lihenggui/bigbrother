@@ -51,7 +51,7 @@ fn mount_policy(resolver: Resolver) -> Arc<Gated> {
         install_id: "install".into(),
         packages: Vec::new(),
         mounts: Mounts {
-            storage: true,
+            storage: crate::sandbox::items::StorageMount::Isolated,
             cpu_info: false,
         },
         resolver,

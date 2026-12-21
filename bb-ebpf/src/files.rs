@@ -23,7 +23,8 @@ use bb_common::filter::{own_proc_entry_matters, proc_entry_matters, sysfs_entry_
 use bb_common::{
     DATA_CAP, DATA_START_LIMIT, EV_FILE, FUSE_SUPER_MAGIC, FileEvent, NAME_CAP, OFF_DENTRY_INODE,
     OFF_DENTRY_NAME, OFF_DENTRY_PARENT, OFF_DENTRY_SB, OFF_FILE_DENTRY, OFF_FILE_FLAGS,
-    OFF_INODE_MODE, OFF_SB_DEV, OFF_SB_MAGIC, PROC_SUPER_MAGIC, SELINUX_MAGIC, SYSFS_MAGIC,
+    OFF_INODE_INO, OFF_INODE_MODE, OFF_SB_DEV, OFF_SB_MAGIC, PROC_SUPER_MAGIC, SELINUX_MAGIC,
+    SYSFS_MAGIC,
 };
 
 use crate::{
@@ -66,7 +67,7 @@ fn try_file_open(ctx: &ProbeContext) -> Result<(), i32> {
     let off = OFFSETS.load();
     let file: *const u8 = ctx.arg(0).ok_or(-1)?;
 
-    let (dentry, sb, magic, mode) = file_metadata(file, &off)?;
+    let (dentry, sb, magic, mode, ino_low) = file_metadata(file, &off)?;
 
     // Shared storage is the only FUSE filesystem apps can reach; procfs,
     // sysfs and selinuxfs carry device/system/process information; a raw
@@ -150,6 +151,7 @@ fn try_file_open(ctx: &ProbeContext) -> Result<(), i32> {
         (*ev).event.magic = magic;
         (*ev).event.dev = read_at::<u32>(sb, off[OFF_SB_DEV]).unwrap_or(0);
         (*ev).event.mode = mode;
+        (*ev).event.ino_low = ino_low;
         (*ev).event.call = bb_common::CallId::new(call_ns);
         (*ev).event.truncated = truncated;
     }
@@ -169,7 +171,7 @@ fn try_file_open(ctx: &ProbeContext) -> Result<(), i32> {
 fn file_metadata(
     file: *const u8,
     off: &[u32; bb_common::OFF_COUNT],
-) -> Result<(*const u8, *const u8, u32, u32), i32> {
+) -> Result<(*const u8, *const u8, u32, u32, u32), i32> {
     let (dentry, sb, inode): (*const u8, *const u8, *const u8) = unsafe {
         let dentry: *const u8 = read_at(file, off[OFF_FILE_DENTRY])?;
         (
@@ -178,10 +180,11 @@ fn file_metadata(
             read_at(dentry, off[OFF_DENTRY_INODE])?,
         )
     };
-    // s_magic is `unsigned long`; every magic we care about fits in 32 bits.
+    // s_magic and i_ino are `unsigned long`; low 32 bits suffice for magic and origin tagging.
     let magic = unsafe { read_at::<u64>(sb, off[OFF_SB_MAGIC])? } as u32;
     let mode = unsafe { read_at::<u16>(inode, off[OFF_INODE_MODE])? } as u32;
-    Ok((dentry, sb, magic, mode))
+    let ino_low = unsafe { read_at::<u64>(inode, off[OFF_INODE_INO])? } as u32;
+    Ok((dentry, sb, magic, mode, ino_low))
 }
 
 // Keep unknown paths for the daemon to judge. Most procfs entries need

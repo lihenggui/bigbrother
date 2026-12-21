@@ -32,8 +32,16 @@ use crate::{
         Category, MODE_CALL, MODE_DIR, MODE_EXEC, MODE_PROBE, MODE_READ, MODE_WATCH, MODE_WRITE,
         Mode,
     },
-    rules, sensors,
+    rules,
+    sandbox::mediafs::Origin,
+    sensors,
 };
+
+enum FilePath {
+    Resolved(String),
+    Ignored,
+    Unresolved,
+}
 
 impl Tracer {
     #[inline]
@@ -42,6 +50,36 @@ impl Tracer {
             return;
         };
         self.counters.seen += 1;
+        if self.mediafs_devs.take_stale() {
+            self.mounts.clear();
+        }
+        // Classify live mediafs FUSE devices before checking truncation or
+        // mountinfo cache so private/synthetic opens never inflate unresolved.
+        if ev.magic == FUSE_SUPER_MAGIC && self.mediafs_devs.contains(ev.dev) {
+            if ev.ino_low == 1 || Origin::from_ino(u64::from(ev.ino_low)) != Origin::Media {
+                self.explain("file");
+                return;
+            }
+            if ev.truncated != 0 {
+                self.counters.unresolved += 1;
+                self.explain("file");
+                return;
+            }
+            let relative = join_components(components);
+            let opened = Opened {
+                uid: hdr.uid,
+                pid: hdr.pid,
+                path: format!("/storage/emulated/{}/{relative}", user_of(hdr.uid)),
+                mode: access_mode(ev.flags, ev.mode),
+                ts,
+            };
+            if ev.call != bb_common::CallId::new(0) {
+                self.hold_result(hdr, ev.call, Held::File(opened));
+            } else {
+                self.record(&opened, true);
+            }
+            return;
+        }
         // A path that didn't fit is missing its outermost
         // components; joined to the mount point it would name a
         // different, wrong file.
@@ -50,10 +88,17 @@ impl Tracer {
             self.explain("file");
             return;
         }
-        let Some(path) = self.file_path(&ev, components) else {
-            self.counters.unresolved += 1;
-            self.explain("file");
-            return;
+        let path = match self.file_path(&ev, components) {
+            FilePath::Resolved(path) => path,
+            FilePath::Ignored => {
+                self.explain("file");
+                return;
+            }
+            FilePath::Unresolved => {
+                self.counters.unresolved += 1;
+                self.explain("file");
+                return;
+            }
         };
         let opened = Opened {
             uid: hdr.uid,
@@ -333,23 +378,39 @@ impl Tracer {
     }
 
     /// Absolute path of the file a `FileEvent` describes.
-    fn file_path(&mut self, ev: &FileEvent, components: &[u8]) -> Option<String> {
+    fn file_path(&mut self, ev: &FileEvent, components: &[u8]) -> FilePath {
         let relative = join_components(components);
         let base = match ev.magic {
             PROC_SUPER_MAGIC => "/proc",
             SYSFS_MAGIC => "/sys",
             SELINUX_MAGIC => "/sys/fs/selinux",
             FUSE_SUPER_MAGIC => match self.mounts.mount_point(ev.dev) {
+                Some(mount_point)
+                    if self
+                        .mediafs_prefix
+                        .as_deref()
+                        .is_some_and(|prefix| mount_point.starts_with(prefix)) =>
+                {
+                    // Inside a storage=photos FUSE mount, only Origin::Media inodes are real
+                    // device media; ignore private sandbox files and synthetic directories.
+                    if ev.ino_low != 1 && Origin::from_ino(u64::from(ev.ino_low)) == Origin::Media {
+                        return FilePath::Resolved(format!(
+                            "/storage/emulated/{}/{relative}",
+                            user_of(ev.hdr.uid)
+                        ));
+                    }
+                    return FilePath::Ignored;
+                }
                 Some(mount_point) => mount_point,
                 // Mount not visible from the daemon's namespace. Emulated
                 // storage is rooted one level above the per-user directories.
                 None if relative.split('/').next().is_some_and(is_number) => "/storage/emulated",
-                None => return None,
+                None => return FilePath::Unresolved,
             },
             // A block device node; these live in /dev.
             _ => "/dev",
         };
-        Some(format!("{base}/{relative}"))
+        FilePath::Resolved(format!("{base}/{relative}"))
     }
 
     /// Decide whether an access seen by the kernel is worth keeping, and

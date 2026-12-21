@@ -111,8 +111,13 @@ pub(crate) struct Supervisor {
 }
 
 impl Supervisor {
-    pub(crate) fn start(guard: Option<Arc<dyn Guard>>) -> (Self, Bridge, InitialUsage) {
-        Self::start_with(guard, RESTART_BACKOFF, process::spawn)
+    pub(crate) fn start(
+        guard: Option<Arc<dyn Guard>>,
+        media_broker_socket: Option<std::path::PathBuf>,
+    ) -> (Self, Bridge, InitialUsage) {
+        Self::start_with(guard, RESTART_BACKOFF, move || {
+            process::spawn(media_broker_socket.as_deref())
+        })
     }
 
     fn start_with(

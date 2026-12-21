@@ -124,7 +124,11 @@ pub async fn run(opts: Options<'_>) -> anyhow::Result<()> {
         .count();
 
     let appops = AppOps::new();
-    let (_helper, bridge, initial_usage) = Supervisor::start(opts.sandbox.then(|| appops.guard()));
+    let media_broker = opts
+        .sandbox
+        .then(|| crate::sandbox::mediafs::broker_socket_path(opts.db));
+    let (_helper, bridge, initial_usage) =
+        Supervisor::start(opts.sandbox.then(|| appops.guard()), media_broker);
     let permissions = PermissionUses::start(&writer, bridge.clone(), initial_usage)?;
     let mut binder = BinderCatalog::start(&mut probes.ebpf, &writer, bridge.clone())?;
     let mut events = KernelEvents::open(&mut probes.ebpf)?;
@@ -143,6 +147,7 @@ pub async fn run(opts: Options<'_>) -> anyhow::Result<()> {
         opts.explain_discards,
         opts.ingest_provider_events,
     );
+    tracer.set_mediafs_root(&crate::sandbox::mediafs::mediafs_root(opts.db));
     run_probe_selfcheck(&mut tracer, &mut events, &probes)?;
     watch_fixed_services(&mut tracer, binder.watch.as_mut());
     let (sandbox, net_cleared) =

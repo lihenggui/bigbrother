@@ -100,9 +100,11 @@ ignored, so photos picked before full isolation must be selected again after
 switching to `selected_photos`. On Android 13 and earlier, where the
 selected-media permission does not exist, `selected_photos` keeps storage
 isolated with no selected-photo access. On Android 13+, `photos` leaves photo
-and video reads through `MediaStore` to Android's permissions while keeping
-shared storage isolated and audio, media location and broad storage ops
-ignored. Apps targeting Android 12 or earlier still read `MediaStore` through
+and video reads to Android's permissions while keeping audio, media location and
+broad storage ops ignored. Authorized photos and videos are also projected
+read-only (with location metadata redacted) at their original shared-storage
+paths, while other device files remain hidden and writes go to the app's sandbox
+directory. Apps targeting Android 12 or earlier still read `MediaStore` through
 `READ_EXTERNAL_STORAGE` and remain without media library access; on Android 12,
 `photos` keeps storage isolated. Location can also be made coarse, and
 location, the camera and the microphone can be left to the app while it is in
@@ -388,6 +390,31 @@ daemon starts, or storage becomes accessible at unlock. A recorded
 failure keeps the daemon from restarting the running app on its own.
 A recording cover by itself never holds the app. The deadline timer is
 armed only while a start is held.
+
+### Photo and video projection
+
+For `storage=photos` on Android 13+, the daemon runs a per-app FUSE server
+(`bbd mediafs`) in its own isolated `MS_SLAVE` mount namespace, so no pre-mounts
+appear in `zygote` or app mount tables. When the app starts, the gate enters
+that namespace to clone the mount with `open_tree`, then moves it onto
+`/storage/emulated/<user>` in the app's mount namespace. If the FUSE mount is
+unavailable, the gate falls back to the isolated sandbox directory.
+
+Each FUSE instance merges two layers: the app's writable sandbox directory on
+top, and a read-only view of authorized photos and videos beneath it at their
+original relative paths (excluding `Android/data`, `obb` and `media`). A
+root-only Unix socket in the resident framework helper lists `MediaStore` rows
+and opens descriptors only when the package belongs to the UID, holds the full
+runtime photo or video grant without `FLAG_REVOKED_COMPAT`, and has raw app op
+`MODE_ALLOWED`. Every opened file descriptor is redacted through
+`MediaProvider` so location metadata stays stripped regardless of file
+ownership.
+
+`bbd mediafs` double-forks into PID 1 so active mounts stay connected across
+`bbd run` restarts, and is detached before `uninstall.sh` removes module data.
+Non-root inode numbers encode the backing layer in their low two bits so the
+tracer records opens of real device media under `/storage/emulated/<user>/...`
+and ignores sandbox-private files and synthetic directories.
 
 ### App ops
 

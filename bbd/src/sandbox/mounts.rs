@@ -71,6 +71,15 @@ pub trait Sys {
     /// Mount the sandbox directory of `uid` over `onto`. `NotFound` if
     /// there is none.
     fn bind_sandbox(&mut self, uid: u32, onto: &str) -> io::Result<()>;
+    /// Attach a pre-cloned `mediafs` FUSE mount over `onto`, returning `true`
+    /// when mounted and `false` when unavailable.
+    fn mount_mediafs(&mut self, _onto: &str) -> io::Result<bool> {
+        Ok(false)
+    }
+    /// Detach a mount previously attached at `path` (used on mediafs fallback).
+    fn detach_mount(&mut self, _path: &str) -> io::Result<()> {
+        Ok(())
+    }
     /// An empty, read-only directory in place of `onto`.
     fn empty(&mut self, onto: &str) -> io::Result<()>;
     fn open_dir(&mut self, path: &str) -> io::Result<Self::Dir>;
@@ -163,9 +172,46 @@ fn replace_storage<S: Sys>(sys: &mut S, uid: u32, packages: &[String]) -> anyhow
         }
     }
 
-    match sys.bind_sandbox(uid, &root) {
+    let mediafs_targets = if sys.mount_mediafs(&root).unwrap_or(false) {
+        match prepare_own_dirs(sys, &root, uid, &own) {
+            Ok(targets) => Some(targets),
+            Err(_) => {
+                // FUSE server disconnected or failed mid-admission; detach it
+                // and fall back to the isolated sandbox directory.
+                let _ = sys.detach_mount(&root);
+                None
+            }
+        }
+    } else {
+        None
+    };
+    if let Some(targets) = mediafs_targets {
+        for ((kind, _, tree), dir) in own.into_iter().zip(targets) {
+            sys.attach(tree, &dir)
+                .with_context(|| format!("mounting the app's own {kind} directory"))?;
+        }
+    } else {
+        bind_isolated_storage(sys, uid, &root, own)?;
+    }
+
+    for name in sys.storage_entries().context("listing /storage")? {
+        if !NOT_VOLUMES.contains(&name.as_str()) {
+            sys.empty(&format!("/storage/{name}"))
+                .context("hiding a storage volume")?;
+        }
+    }
+    Ok(())
+}
+
+fn bind_isolated_storage<S: Sys>(
+    sys: &mut S,
+    uid: u32,
+    root: &str,
+    own: Vec<(&str, &str, S::Tree)>,
+) -> anyhow::Result<()> {
+    match sys.bind_sandbox(uid, root) {
         Ok(()) => {
-            let top = sys.open_dir(&root).context("opening the sandbox")?;
+            let top = sys.open_dir(root).context("opening the sandbox")?;
             for (kind, package, tree) in own {
                 let mut dir = sys
                     .make_dir(&top, "Android", uid)
@@ -184,7 +230,7 @@ fn replace_storage<S: Sys>(sys: &mut S, uid: u32, packages: &[String]) -> anyhow
         // or the directory was removed. The app gets nothing rather than
         // the real storage.
         Err(e) if e.kind() == io::ErrorKind::NotFound || e.raw_os_error() == Some(libc::ENOKEY) => {
-            match sys.empty(&root) {
+            match sys.empty(root) {
                 // Nor is there any storage to hide.
                 Err(e) if e.kind() == io::ErrorKind::NotFound => {}
                 done => done.context("hiding shared storage")?,
@@ -192,14 +238,25 @@ fn replace_storage<S: Sys>(sys: &mut S, uid: u32, packages: &[String]) -> anyhow
         }
         Err(e) => return Err(e).context("mounting the sandbox"),
     }
-
-    for name in sys.storage_entries().context("listing /storage")? {
-        if !NOT_VOLUMES.contains(&name.as_str()) {
-            sys.empty(&format!("/storage/{name}"))
-                .context("hiding a storage volume")?;
-        }
-    }
     Ok(())
+}
+
+fn prepare_own_dirs<S: Sys>(
+    sys: &mut S,
+    root: &str,
+    uid: u32,
+    own: &[(&str, &str, S::Tree)],
+) -> io::Result<Vec<S::Dir>> {
+    let top = sys.open_dir(root)?;
+    let mut dirs = Vec::with_capacity(own.len());
+    for (kind, package, _) in own {
+        let mut dir = sys.make_dir(&top, "Android", uid)?;
+        for name in [*kind, *package] {
+            dir = sys.make_dir(&dir, name, uid)?;
+        }
+        dirs.push(dir);
+    }
+    Ok(dirs)
 }
 
 // ---- kernel information ----------------------------------------------------
@@ -251,6 +308,9 @@ const TMPFS_LABEL: &str = "context=u:object_r:fuse:s0";
 /// thread.
 pub struct Kernel {
     pub generation: String,
+    /// Optional pre-cloned detached `mediafs` FUSE mount taken from the host
+    /// namespace before entering the app's namespace (`storage=photos`).
+    pub mediafs_tree: Option<OwnedFd>,
     /// An empty directory of the daemon's, where the replaced files are
     /// assembled before each is mounted in its place.
     scratch: PathBuf,
@@ -260,6 +320,7 @@ impl Kernel {
     pub fn new(scratch: &Path) -> Self {
         Self {
             generation: String::new(),
+            mediafs_tree: None,
             scratch: scratch.to_path_buf(),
         }
     }
@@ -331,6 +392,30 @@ impl Sys for Kernel {
             Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
             Err(e) => Err(e),
         }
+    }
+
+    fn mount_mediafs(&mut self, onto: &str) -> io::Result<bool> {
+        let Some(tree) = self.mediafs_tree.take() else {
+            return Ok(false);
+        };
+        let target = c(onto)?;
+        checked(unsafe {
+            libc::syscall(
+                libc::SYS_move_mount,
+                tree.as_raw_fd(),
+                c"".as_ptr(),
+                libc::AT_FDCWD,
+                target.as_ptr(),
+                MOVE_MOUNT_F_EMPTY_PATH,
+            )
+        })?;
+        Ok(true)
+    }
+
+    fn detach_mount(&mut self, path: &str) -> io::Result<()> {
+        let target = c(path)?;
+        checked(unsafe { libc::umount2(target.as_ptr(), libc::MNT_DETACH) } as libc::c_long)
+            .map(drop)
     }
 
     fn bind_sandbox(&mut self, uid: u32, onto: &str) -> io::Result<()> {
@@ -452,6 +537,8 @@ mod tests {
         bind_error: Option<i32>,
         relay_error: Option<i32>,
         symlink_at: Option<&'static str>,
+        mediafs_available: bool,
+        fail_first_open_dir: bool,
     }
 
     impl Sys for Recorder {
@@ -490,12 +577,29 @@ mod tests {
             Ok(())
         }
 
+        fn mount_mediafs(&mut self, onto: &str) -> io::Result<bool> {
+            if !self.mediafs_available {
+                return Ok(false);
+            }
+            self.steps.push(format!("mount mediafs on {onto}"));
+            Ok(true)
+        }
+
+        fn detach_mount(&mut self, path: &str) -> io::Result<()> {
+            self.steps.push(format!("detach {path}"));
+            Ok(())
+        }
+
         fn empty(&mut self, onto: &str) -> io::Result<()> {
             self.steps.push(format!("empty {onto}"));
             Ok(())
         }
 
         fn open_dir(&mut self, path: &str) -> io::Result<String> {
+            if self.fail_first_open_dir {
+                self.fail_first_open_dir = false;
+                return Err(io::Error::from_raw_os_error(libc::ENOTCONN));
+            }
             Ok(path.to_string())
         }
 
@@ -648,6 +752,39 @@ mod tests {
         assert_eq!(
             sys.steps,
             ["cover the resolver: Relay", "cover the resolver: Relay"]
+        );
+    }
+
+    #[test]
+    fn broken_mediafs_mount_falls_back_to_isolated_storage() {
+        let mut sys = Recorder {
+            existing: vec!["/data/media/0/Android/data/com.a"],
+            mediafs_available: true,
+            fail_first_open_dir: true,
+            ..Default::default()
+        };
+        apply(
+            &mut sys,
+            10100,
+            &["com.a".to_string()],
+            &[],
+            true,
+            Cover::None,
+        )
+        .unwrap();
+        assert_eq!(
+            sys.steps,
+            [
+                "private /storage",
+                "clone /data/media/0/Android/data/com.a",
+                "mount mediafs on /storage/emulated/0",
+                "detach /storage/emulated/0",
+                "bind the sandbox of 10100 to /storage/emulated/0",
+                "mkdir /storage/emulated/0/Android 10100",
+                "mkdir /storage/emulated/0/Android/data 10100",
+                "mkdir /storage/emulated/0/Android/data/com.a 10100",
+                "attach /data/media/0/Android/data/com.a /storage/emulated/0/Android/data/com.a",
+            ]
         );
     }
 

@@ -112,6 +112,22 @@ internal fun Activity.reportPersonalData(view: (String, () -> Any?) -> Unit) {
     view("images") {
         contentResolver.query(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, arrayOf("_id"), null, null, null)?.use { it.count }
     }
+    view("media_direct") {
+        contentResolver.query(
+            MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+            arrayOf(MediaStore.MediaColumns.DATA),
+            null,
+            null,
+            null,
+        )?.use { cursor ->
+            if (!cursor.moveToFirst()) return@use "empty"
+            val path = cursor.getString(0) ?: return@use "empty"
+            File(path).inputStream().use { input ->
+                val buf = ByteArray(4)
+                input.read(buf)
+            }
+        }
+    }
     view("sms") { contentResolver.query(Telephony.Sms.CONTENT_URI, null, null, null, null)?.use { it.count } }
     view("call_log") { contentResolver.query(CallLog.Calls.CONTENT_URI, null, null, null, null)?.use { it.count } }
     view("calendar") {

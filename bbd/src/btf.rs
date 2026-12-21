@@ -27,8 +27,8 @@
 use anyhow::{Context as _, anyhow, bail};
 use bb_common::{
     OFF_COUNT, OFF_DENTRY_INODE, OFF_DENTRY_NAME, OFF_DENTRY_PARENT, OFF_DENTRY_SB,
-    OFF_FILE_DENTRY, OFF_FILE_FLAGS, OFF_INODE_MODE, OFF_MISSING, OFF_SB_DEV, OFF_SB_MAGIC,
-    OFF_SKB_DATA, OFF_SKB_LEN, OFF_SOCK_PROTOCOL,
+    OFF_FILE_DENTRY, OFF_FILE_FLAGS, OFF_INODE_INO, OFF_INODE_MODE, OFF_MISSING, OFF_SB_DEV,
+    OFF_SB_MAGIC, OFF_SKB_DATA, OFF_SKB_LEN, OFF_SOCK_PROTOCOL,
 };
 
 pub const VMLINUX_BTF: &str = "/sys/kernel/btf/vmlinux";
@@ -342,6 +342,7 @@ impl Btf {
             (OFF_DENTRY_SB, "dentry", &["d_sb"], ptr),
             (OFF_DENTRY_INODE, "dentry", &["d_inode"], ptr),
             (OFF_INODE_MODE, "inode", &["i_mode"], 2),
+            (OFF_INODE_INO, "inode", &["i_ino"], ptr),
             (OFF_SB_MAGIC, "super_block", &["s_magic"], ptr),
             (OFF_SB_DEV, "super_block", &["s_dev"], 4),
         ] {

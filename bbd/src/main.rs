@@ -251,6 +251,12 @@ enum Command {
     /// Remove sandbox networking from the running device after stopping the daemon.
     #[command(hide = true)]
     SandboxRemoveNetwork,
+    /// Detach all pre-mounted storage=photos FUSE instances during module removal.
+    #[command(hide = true)]
+    SandboxTeardownMediafs,
+    /// Serve a detached dual-source FUSE filesystem for one storage=photos sandbox.
+    #[command(hide = true)]
+    Mediafs(sandbox::mediafs::MediaFsArgs),
     /// Check the database before replacing the installed module.
     #[command(hide = true)]
     ModuleCheckDb,
@@ -661,6 +667,8 @@ impl Command {
             | Command::SandboxRestoreLines
             | Command::SandboxDetachCovers
             | Command::SandboxRemoveNetwork
+            | Command::SandboxTeardownMediafs
+            | Command::Mediafs(_)
             | Command::Selftest { .. } => false,
             _ => true,
         }
@@ -754,7 +762,28 @@ fn main() -> anyhow::Result<()> {
         Command::SandboxRestoreLines => print_restore_lines(&cli.db),
         Command::SandboxDetachCovers => sandbox::resolver::detach_recording_covers(&cli.db),
         Command::SandboxRemoveNetwork => sandbox::remove_network(&cli.db),
+        Command::SandboxTeardownMediafs => teardown_mediafs(&cli.db),
+        Command::Mediafs(args) => sandbox::mediafs::run(args),
     }
+}
+
+fn teardown_mediafs(db: &Path) -> anyhow::Result<()> {
+    let root = sandbox::mediafs::mediafs_root(db);
+    // Tear down mounts visible in the caller's namespace first (where uninstall.sh
+    // will subsequently run `rm -rf`), then enter PID 1's mount namespace so no
+    // system-namespace mounts survive either.
+    sandbox::mediafs::teardown_all(&root)?;
+    if db.is_absolute() && rustix::process::geteuid().as_raw() == 0 {
+        enter_system_mount_namespace_paths(
+            Path::new("/proc/self/ns/mnt"),
+            Path::new("/proc/1/ns/mnt"),
+        )
+        .map_err(|e| {
+            anyhow::anyhow!("entering the system mount namespace for mediafs teardown: {e}")
+        })?;
+        sandbox::mediafs::teardown_all(&root)?;
+    }
+    Ok(())
 }
 
 fn print_app_timeline(db: &Path, args: AppTimelineArgs) -> anyhow::Result<()> {

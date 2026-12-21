@@ -218,7 +218,10 @@ device identifiers. Unselected apps are unaffected.
   initially empty shared storage while keeping its private `Android/data`,
   `obb`, and `media` directories. On Android 14+, **Selected photos and
   videos** lets the app read media you pick in Android's permission picker
-  while keeping the rest of shared storage isolated. Inside **Jail**, you can
+  while keeping the rest of shared storage isolated. On Android 13+, **Allow
+  photos and videos** exposes authorized photos and videos read-only (with
+  location metadata redacted) at their original paths while keeping other files
+  hidden and writes isolated. Inside **Jail**, you can
   browse files an isolated app saved, export or move them to `BigBrother/`
   folders in `Pictures`, `DCIM`, `Movies`, `Music`, or `Download`, or clear
   them. Released apps with leftover files remain accessible under **Jail ›
@@ -448,7 +451,7 @@ require the running daemon. Run `bbd --help` for full option lists.
 | `bbd sandbox enable <package> [--user <n>]` | Isolate an app (and any packages sharing its UID). |
 | `bbd sandbox disable <package>\|--all [--user <n>]` | End isolation for one app or every app (keeps isolated files and virtual identity). |
 | `bbd sandbox global [<item>=<mode> ...]` | Show or update global Jail item modes. |
-| `bbd sandbox set <package> <item>=<mode>... [--user <n>]` | Override item modes for one app (`off`, `on`, `selected_photos`, `coarse`, `foreground`, or `global`). |
+| `bbd sandbox set <package> <item>=<mode>... [--user <n>]` | Override item modes for one app (`off`, `on`, `selected_photos`, `photos`, `coarse`, `foreground`, or `global`). |
 | `bbd sandbox auto [on\|off]` | Show or toggle automatic isolation for newly installed apps. |
 | `bbd sandbox recent <package> [--hours <n>] [--user <n>]` | Show the latest recorded access per sandbox item for one app. |
 | `bbd sandbox storage summary [--user <n>]` | Show file counts and sizes in isolated storage. |

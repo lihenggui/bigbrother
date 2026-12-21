@@ -75,6 +75,7 @@ mod engine;
 pub mod gate;
 pub mod identity;
 pub mod items;
+pub mod mediafs;
 mod mounts;
 pub mod names;
 mod net_rules;

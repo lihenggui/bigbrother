@@ -40,7 +40,7 @@ fn helper_apk() -> anyhow::Result<PathBuf> {
     Ok(apk)
 }
 
-pub(super) fn spawn() -> anyhow::Result<Child> {
+pub(super) fn spawn(media_broker_socket: Option<&Path>) -> anyhow::Result<Child> {
     let mut command = Command::new(APP_PROCESS);
     command.env("CLASSPATH", helper_apk()?).args([
         "-Xms4m",
@@ -48,6 +48,9 @@ pub(super) fn spawn() -> anyhow::Result<Child> {
         "/system/bin",
         "li.mercury.bigbrother.catalog.FrameworkHelper",
     ]);
+    if let Some(socket) = media_broker_socket {
+        command.env("BB_MEDIA_BROKER_SOCKET", socket);
+    }
     command.process_group(0);
     let parent = std::process::id();
     // A former daemon's child must never finish a queued mutation after restart.

@@ -71,8 +71,25 @@ object FrameworkHelper {
             return
         }
         thread(name = "check", isDaemon = true) { Framework.checkLoop() }
+        startMediaBroker(frames)
         frames.ready("guard")
         while (true) guard.handleLine(queries.guard.take())
+    }
+
+    private fun startMediaBroker(frames: HelperFrames) {
+        val socketPath = System.getenv(MediaBrokerProtocol.SOCKET_ENV)?.trim().orEmpty()
+        if (socketPath.isEmpty()) return
+        val client = FrameworkMediaClient()
+        val server = MediaBrokerServer(socketPath, MediaBrokerHandler(client))
+        thread(name = "media-broker", isDaemon = true) {
+            try {
+                server.run(onReady = { frames.ready("media") })
+            } catch (e: Throwable) {
+                System.err.println("media broker stopped: ${describeFailure(e)}")
+            } finally {
+                client.releaseAll()
+            }
+        }
     }
 }
 
