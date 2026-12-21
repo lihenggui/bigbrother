@@ -663,10 +663,12 @@ fn direct_lookup_waits_for_initial_broker_snapshot() {
     let listener = UnixListener::bind(&sock_path).unwrap();
     let server = thread::spawn(move || {
         let (mut conn, _) = listener.accept().unwrap();
-        let mut req = [0u8; 128];
-        let _ = conn.read(&mut req);
+        let mut line = String::new();
+        let _ = BufReader::new(&conn).read_line(&mut line);
+        assert_eq!(line.trim(), "LIST 10214 com.example.test");
         conn.write_all(b"MEDIA\tI\t55\t4096\t1700000000\tDCIM/first.jpg\nEND\n")
             .unwrap();
+        let _ = conn.shutdown(std::net::Shutdown::Write);
     });
 
     let upper_fd = OwnedFd::from(fs::File::open(&dir).unwrap());

@@ -67,7 +67,8 @@ pub fn list(sock_path: &Path, uid: u32, pkg: &str) -> io::Result<MediaTree> {
 }
 
 pub(super) fn list_over(mut stream: UnixStream, uid: u32, pkg: &str) -> io::Result<MediaTree> {
-    writeln!(stream, "LIST {uid} {pkg}")?;
+    let req = format!("LIST {uid} {pkg}\n");
+    stream.write_all(req.as_bytes())?;
     stream.flush()?;
     let reader = BufReader::new(stream);
     let mut tree = MediaTree::default();
@@ -127,7 +128,8 @@ pub(super) fn open_fd_over(
     kind: char,
     id: u64,
 ) -> io::Result<OwnedFd> {
-    writeln!(stream, "OPEN {uid} {pkg} {kind} {id}")?;
+    let req = format!("OPEN {uid} {pkg} {kind} {id}\n");
+    stream.write_all(req.as_bytes())?;
     stream.flush()?;
     recv_fd(stream.as_raw_fd())
 }
