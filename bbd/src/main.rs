@@ -679,9 +679,7 @@ impl Command {
         }
         match self {
             Command::Run { packages_list, .. } => Path::new(packages_list).is_absolute(),
-            Command::SandboxDetachCovers
-            | Command::SandboxRemoveNetwork
-            | Command::SandboxTeardownMediafs => true,
+            Command::SandboxDetachCovers | Command::SandboxRemoveNetwork => true,
             _ => false,
         }
     }
@@ -770,7 +768,16 @@ fn main() -> anyhow::Result<()> {
 }
 
 fn teardown_mediafs(db: &Path) -> anyhow::Result<()> {
-    sandbox::mediafs::teardown_all(&sandbox::mediafs::mediafs_root(db))
+    let root = sandbox::mediafs::mediafs_root(db);
+    // Tear down mounts visible in the caller's namespace first (where uninstall.sh
+    // will subsequently run `rm -rf`), then enter PID 1's mount namespace so no
+    // system-namespace mounts survive either.
+    sandbox::mediafs::teardown_all(&root)?;
+    if db.is_absolute() {
+        enter_system_mount_namespace();
+        sandbox::mediafs::teardown_all(&root)?;
+    }
+    Ok(())
 }
 
 fn print_app_timeline(db: &Path, args: AppTimelineArgs) -> anyhow::Result<()> {

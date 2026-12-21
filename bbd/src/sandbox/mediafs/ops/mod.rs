@@ -24,7 +24,7 @@ use std::{
     mem::{size_of, zeroed},
     os::fd::{AsRawFd as _, OwnedFd},
     path::PathBuf,
-    sync::{Arc, Condvar, Mutex, RwLock, atomic::AtomicU64},
+    sync::{Arc, Condvar, Mutex, RwLock, atomic::AtomicU64, mpsc},
     thread,
     time::{Duration, Instant},
 };
@@ -56,6 +56,18 @@ const STALE_EXPIRY: Duration = Duration::from_secs(30);
 /// Bounded wait on the very first non-root directory listing before the initial
 /// snapshot has arrived; `mount-gate` (uid 0) never waits.
 const INITIAL_OPENDIR_WAIT: Duration = Duration::from_millis(500);
+
+/// Bounded queue for asynchronous broker `OPEN` requests so slow MediaProvider
+/// calls can never saturate the main FUSE metadata/I/O worker threads.
+const OPEN_POOL_WORKERS: usize = 4;
+const OPEN_POOL_QUEUE: usize = 32;
+
+pub(super) struct BrokerOpenJob {
+    pub dev: i32,
+    pub unique: u64,
+    pub ino: u64,
+    pub item: MediaItem,
+}
 
 pub(super) struct FileHandle {
     pub ino: u64,
@@ -89,6 +101,7 @@ pub struct FsState {
     pub(super) next_fh: AtomicU64,
     pub(super) handles: Mutex<HashMap<u64, FileHandle>>,
     pub(super) dir_handles: Mutex<HashMap<u64, DirHandle>>,
+    pub(super) open_tx: Mutex<Option<mpsc::SyncSender<BrokerOpenJob>>>,
 }
 
 impl FsState {
@@ -111,7 +124,38 @@ impl FsState {
             next_fh: AtomicU64::new(1),
             handles: Mutex::new(HashMap::new()),
             dir_handles: Mutex::new(HashMap::new()),
+            open_tx: Mutex::new(None),
         }
+    }
+
+    /// Spawn a dedicated worker pool for broker `OPEN` calls so slow MediaProvider
+    /// IPC cannot saturate the FUSE dispatch workers serving metadata/admission.
+    pub fn start_open_pool(self: &Arc<Self>) -> std::io::Result<Vec<thread::JoinHandle<()>>> {
+        let (tx, rx) = mpsc::sync_channel::<BrokerOpenJob>(OPEN_POOL_QUEUE);
+        let rx = Arc::new(Mutex::new(rx));
+        *lock(&self.open_tx) = Some(tx);
+        let mut handles = Vec::with_capacity(OPEN_POOL_WORKERS);
+        for idx in 0..OPEN_POOL_WORKERS {
+            let state = self.clone();
+            let rx = rx.clone();
+            let h = thread::Builder::new()
+                .name(format!("mediafs-open-{idx}"))
+                .spawn(move || {
+                    loop {
+                        let job = match lock(&rx).recv() {
+                            Ok(job) => job,
+                            Err(_) => break,
+                        };
+                        file::complete_media_open(&state, job);
+                    }
+                })?;
+            handles.push(h);
+        }
+        Ok(handles)
+    }
+
+    pub fn stop_open_pool(&self) {
+        *lock(&self.open_tx) = None;
     }
 
     /// Spawn the single event-driven background refresh thread. It sleeps on a
@@ -288,7 +332,8 @@ impl FsState {
     }
 
     /// Resolve `rel` across upper (private) then lower (media/synthetic).
-    /// Increments `nlookup` only when `inc_lookup` is true.
+    /// Increments `nlookup` only when `inc_lookup` is true; plain `READDIR`
+    /// (`inc_lookup == false`) never allocates unreferenced nodes into `NodeTable`.
     pub(super) fn resolve_rel(
         &self,
         rel: &str,
@@ -302,7 +347,9 @@ impl FsState {
             let ino = if inc_lookup {
                 lock(&self.nodes).lookup_or_alloc(rel, Origin::Private, key)
             } else {
-                lock(&self.nodes).peek_or_alloc(rel, Origin::Private, key)
+                lock(&self.nodes)
+                    .peek_existing(rel, Origin::Private, key)
+                    .unwrap_or(((st.st_ino & 0x3fff_ffff) << 2) | (Origin::Private as u64))
             };
             return Ok(Some((ino, self.attr_from_stat(ino, &st))));
         }
@@ -315,7 +362,9 @@ impl FsState {
             let ino = if inc_lookup {
                 lock(&self.nodes).lookup_or_alloc(rel, Origin::Media, key)
             } else {
-                lock(&self.nodes).peek_or_alloc(rel, Origin::Media, key)
+                lock(&self.nodes)
+                    .peek_existing(rel, Origin::Media, key)
+                    .unwrap_or(((item.id & 0x3fff_ffff) << 2) | (Origin::Media as u64))
             };
             return Ok(Some((ino, self.attr_for_media(ino, item))));
         }
@@ -323,7 +372,9 @@ impl FsState {
             let ino = if inc_lookup {
                 lock(&self.nodes).lookup_or_alloc(rel, Origin::Synthetic, NodeKey::Synthetic)
             } else {
-                lock(&self.nodes).peek_or_alloc(rel, Origin::Synthetic, NodeKey::Synthetic)
+                lock(&self.nodes)
+                    .peek_existing(rel, Origin::Synthetic, NodeKey::Synthetic)
+                    .unwrap_or(2 | (Origin::Synthetic as u64))
             };
             return Ok(Some((ino, self.attr_for_synthetic_dir(ino))));
         }

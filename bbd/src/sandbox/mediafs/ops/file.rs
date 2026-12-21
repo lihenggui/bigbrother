@@ -22,7 +22,7 @@ use std::{
 };
 
 use super::{
-    FileHandle, FsState,
+    BrokerOpenJob, FileHandle, FsState,
     upper::{dup_fd, ensure_dirs, fstat_fd, last_errno, open_parent, stat_rel},
 };
 use crate::{
@@ -74,15 +74,36 @@ fn open_media_node(dev: i32, state: &FsState, ino: u64, unique: u64, rel: &str, 
         reply_err(dev, unique, libc::ENOENT);
         return;
     };
+    let job = BrokerOpenJob {
+        dev,
+        unique,
+        ino,
+        item,
+    };
+    let sender = lock(&state.open_tx).clone();
+    if let Some(tx) = sender {
+        if tx.try_send(job).is_err() {
+            reply_err(dev, unique, libc::EAGAIN);
+        }
+    } else {
+        complete_media_open(state, job);
+    }
+}
+
+pub(super) fn complete_media_open(state: &FsState, job: BrokerOpenJob) {
     match broker::open_fd(
         &state.broker_sock,
         state.app_uid,
         &state.pkg,
-        item.kind,
-        item.id,
+        job.item.kind,
+        job.item.id,
     ) {
-        Ok(fd) => publish_handle(dev, state, unique, ino, fd, Origin::Media),
-        Err(e) => reply_err(dev, unique, e.raw_os_error().unwrap_or(libc::EACCES)),
+        Ok(fd) => publish_handle(job.dev, state, job.unique, job.ino, fd, Origin::Media),
+        Err(e) => reply_err(
+            job.dev,
+            job.unique,
+            e.raw_os_error().unwrap_or(libc::EACCES),
+        ),
     }
 }
 

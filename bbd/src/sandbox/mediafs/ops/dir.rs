@@ -367,6 +367,14 @@ pub(super) fn handle_readdir(dev: i32, state: &FsState, hdr: &FuseInHeader, body
         return;
     };
     let plus = hdr.opcode == FUSE_READDIRPLUS;
+    let max_size = (inp.size as usize).min(1024 * 1024);
+    let header_len = if plus {
+        size_of::<FuseDirentPlus>()
+    } else {
+        size_of::<FuseDirent>()
+    };
+    let min_entry_bytes = align8(header_len + 1);
+    let max_entries = (max_size / min_entry_bytes).saturating_add(1);
     let (parent_rel, slice) = {
         let map = lock(&state.dir_handles);
         let Some(dh) = map.get(&inp.fh) else {
@@ -374,16 +382,10 @@ pub(super) fn handle_readdir(dev: i32, state: &FsState, hdr: &FuseInHeader, body
             return;
         };
         let start = (inp.offset as usize).min(dh.names.len());
-        (dh.parent_rel.clone(), dh.names[start..].to_vec())
+        let end = start.saturating_add(max_entries).min(dh.names.len());
+        (dh.parent_rel.clone(), dh.names[start..end].to_vec())
     };
-
-    let max_size = (inp.size as usize).min(1024 * 1024);
     let mut out = Vec::with_capacity(max_size.min(64 * 1024));
-    let header_len = if plus {
-        size_of::<FuseDirentPlus>()
-    } else {
-        size_of::<FuseDirent>()
-    };
     let mut looked_up_inos = Vec::new();
     let base_idx = inp.offset as usize;
 
@@ -439,17 +441,37 @@ pub(super) fn handle_fsyncdir(dev: i32, state: &FsState, hdr: &FuseInHeader, bod
         reply_err(dev, hdr.unique, libc::EINVAL);
         return;
     };
-    let dir_fd = {
+    let (dir_fd, parent_rel) = {
         let map = lock(&state.dir_handles);
-        match map.get(&inp.fh) {
-            Some(dh) => dh.dir_fd.as_ref().and_then(|f| dup_fd(f.as_raw_fd()).ok()),
-            None => {
-                reply_err(dev, hdr.unique, libc::EBADF);
+        let Some(dh) = map.get(&inp.fh) else {
+            reply_err(dev, hdr.unique, libc::EBADF);
+            return;
+        };
+        let duped = match dh.dir_fd.as_ref() {
+            Some(f) => match dup_fd(f.as_raw_fd()) {
+                Ok(fd) => Some(fd),
+                Err(e) => {
+                    reply_err(dev, hdr.unique, e);
+                    return;
+                }
+            },
+            None => None,
+        };
+        (duped, dh.parent_rel.clone())
+    };
+    // If opened while synthetic and later materialized in upper, sync the backing dir now.
+    let to_sync = match dir_fd {
+        Some(fd) => Some(fd),
+        None => match open_dir_fresh(state.upper_fd.as_raw_fd(), &parent_rel) {
+            Ok(fd) => Some(fd),
+            Err(libc::ENOENT | libc::ENOTDIR) => None,
+            Err(e) => {
+                reply_err(dev, hdr.unique, e);
                 return;
             }
-        }
+        },
     };
-    if let Some(fd) = dir_fd
+    if let Some(fd) = to_sync
         && unsafe { libc::fsync(fd.as_raw_fd()) } != 0
     {
         reply_err(dev, hdr.unique, last_errno());

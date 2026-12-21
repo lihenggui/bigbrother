@@ -28,7 +28,7 @@ use std::{
 
 use super::{
     broker::{list_over, open_fd_over},
-    manager::{is_private_mount_point, mounts_at_or_under},
+    manager::{is_private_mount_point, mounted_dev_from, mounts_at_or_under},
     ops::{FsState, handle_request},
     protocol::{
         FATTR_FH, FATTR_SIZE, FUSE_BATCH_FORGET, FUSE_CREATE, FUSE_FORGET, FUSE_GETATTR,
@@ -329,6 +329,8 @@ fn repeated_root_opendir_always_returns_all_private_entries() {
             0
         );
     }
+    // Plain READDIR must not retain zero-reference nodes in NodeTable.
+    assert_eq!(lock(&env.state.nodes).node_count(), 1);
 }
 
 #[test]
@@ -601,6 +603,11 @@ fn mountinfo_helpers_identify_private_root_and_nested_mounts() {
             "/data/adb/big_brother/mediafs/10214-abc".to_owned()
         ]
     );
+    assert_eq!(
+        mounted_dev_from(mountinfo, &root.join("10214-abc")),
+        Some((0, 142))
+    );
+    assert_eq!(mounted_dev_from(mountinfo, root), None);
     assert_eq!(align8(9), 16);
 }
 

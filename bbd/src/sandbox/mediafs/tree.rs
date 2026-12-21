@@ -162,13 +162,21 @@ impl NodeTable {
         self.nodes.get(&ino).cloned()
     }
 
-    /// Look up or allocate an inode for `rel` without changing its lookup count.
-    /// Used for `READDIR` (not `READDIRPLUS`) which only reports `d_ino`.
-    pub fn peek_or_alloc(&mut self, rel: &str, origin: Origin, key: NodeKey) -> u64 {
+    /// Look up an already-tracked inode for `rel` without allocating or retaining
+    /// a zero-reference entry. Returns `None` if not currently tracked.
+    pub fn peek_existing(&self, rel: &str, origin: Origin, key: NodeKey) -> Option<u64> {
+        let &ino = self.by_path.get(rel)?;
+        let existing = self.nodes.get(&ino)?;
+        (existing.origin == origin && existing.key == key).then_some(ino)
+    }
+
+    /// Look up or allocate an inode and increment its kernel lookup refcount by 1.
+    pub fn lookup_or_alloc(&mut self, rel: &str, origin: Origin, key: NodeKey) -> u64 {
         if let Some(&ino) = self.by_path.get(rel)
-            && let Some(existing) = self.nodes.get(&ino)
+            && let Some(existing) = self.nodes.get_mut(&ino)
         {
             if existing.origin == origin && existing.key == key {
+                existing.nlookup = existing.nlookup.saturating_add(1);
                 return ino;
             }
             self.detach_node(ino);
@@ -183,19 +191,10 @@ impl NodeTable {
                 rel: Some(rel.to_owned()),
                 origin,
                 key,
-                nlookup: 0,
+                nlookup: 1,
                 open_handles: 0,
             },
         );
-        ino
-    }
-
-    /// Look up or allocate an inode and increment its kernel lookup refcount by 1.
-    pub fn lookup_or_alloc(&mut self, rel: &str, origin: Origin, key: NodeKey) -> u64 {
-        let ino = self.peek_or_alloc(rel, origin, key);
-        if let Some(node) = self.nodes.get_mut(&ino) {
-            node.nlookup = node.nlookup.saturating_add(1);
-        }
         ino
     }
 

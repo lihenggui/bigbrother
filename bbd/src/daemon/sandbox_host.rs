@@ -228,7 +228,10 @@ fn start_sandbox(context: SandboxStart<'_>) -> Option<(LiveSandbox, SandboxStore
         names,
     );
     // Pre-mount visual media FUSE views before adding UIDs to the storage gate.
-    sandbox.add_effect(Box::new(sandbox::mediafs::MediaFs::new(db)));
+    sandbox.add_effect(Box::new(sandbox::mediafs::MediaFs::new(
+        db,
+        tracer.mediafs_devs(),
+    )));
     // Adding the UID to the storage gate lets a held start proceed. Its
     // other policies must already be in place at that point.
     sandbox.add_effect(storage);

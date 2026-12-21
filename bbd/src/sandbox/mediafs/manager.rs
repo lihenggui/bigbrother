@@ -27,22 +27,52 @@ use std::{
     io::{self, BufRead as _, BufReader},
     os::{
         fd::{FromRawFd as _, OwnedFd},
-        unix::fs::{MetadataExt as _, PermissionsExt as _},
+        unix::fs::PermissionsExt as _,
     },
     path::{Path, PathBuf},
     process::{Command, Stdio},
-    sync::mpsc,
+    sync::{Arc, RwLock, mpsc},
     thread,
     time::Duration,
 };
 
 use anyhow::Context as _;
-use bb_common::FUSE_SUPER_MAGIC;
 
-use crate::sandbox::{Effect, Entry, Resumed, dirs, items::Settings, mounts};
+use crate::{
+    sandbox::{Effect, Entry, Resumed, dirs, items::Settings, mounts},
+    sync::{read, write},
+};
 
 const READY_TIMEOUT: Duration = Duration::from_secs(3);
 const OPEN_TREE_CLONE: libc::c_uint = 1;
+
+/// Live set of kernel `dev_t` values (`(major << 20) | minor`) belonging to
+/// active `bbd mediafs` FUSE mounts, shared with the event tracer so newly
+/// mounted or reused devices are classified immediately without mountinfo lag.
+#[derive(Clone, Default)]
+pub struct MediaFsDevs(Arc<RwLock<HashSet<u32>>>);
+
+impl MediaFsDevs {
+    pub fn contains(&self, dev: u32) -> bool {
+        read(&self.0).contains(&dev)
+    }
+
+    pub fn insert(&self, dev: u32) {
+        write(&self.0).insert(dev);
+    }
+
+    pub fn remove(&self, dev: u32) {
+        write(&self.0).remove(&dev);
+    }
+
+    fn replace_all(&self, devs: HashSet<u32>) {
+        *write(&self.0) = devs;
+    }
+}
+
+pub fn kernel_dev(major: u32, minor: u32) -> u32 {
+    (major << 20) | minor
+}
 
 /// Directory holding all pre-mounted `bbd mediafs` mount points.
 pub fn mediafs_root(db: &Path) -> PathBuf {
@@ -62,20 +92,33 @@ fn meta_path(root: &Path, generation: &str) -> PathBuf {
     root.join(format!("{generation}.meta"))
 }
 
-/// Return the `(major, minor)` device numbers of an active, healthy `mediafs`
-/// FUSE mount for `(uid, generation)`, or `None` if not mounted or disconnected.
-pub fn mounted_dev(root: &Path, uid: u32, generation: &str) -> Option<(u32, u32)> {
-    let parent_meta = fs::metadata(root).ok()?;
-    let target = root.join(generation);
-    let meta = fs::metadata(&target).ok()?;
-    if meta.dev() == parent_meta.dev() || meta.uid() != uid {
-        return None;
-    }
-    if !is_fuse_path(&target) {
-        return None;
-    }
-    let dev = meta.dev();
-    Some((libc::major(dev) as u32, libc::minor(dev) as u32))
+/// Return the `(major, minor)` device numbers of an active `mediafs` FUSE mount
+/// for `generation` by reading `/proc/self/mountinfo` (never sending a blocking
+/// `stat`/`statfs` request into the FUSE daemon during gate admission).
+pub fn mounted_dev(root: &Path, _uid: u32, generation: &str) -> Option<(u32, u32)> {
+    let mountinfo = fs::read_to_string("/proc/self/mountinfo").ok()?;
+    mounted_dev_from(&mountinfo, &root.join(generation))
+}
+
+pub(super) fn mounted_dev_from(mountinfo: &str, target: &Path) -> Option<(u32, u32)> {
+    let target_str = target.to_string_lossy();
+    mountinfo.lines().rev().find_map(|line| {
+        let mut fields = line.split(' ');
+        let (Some(dev), Some(root_field), Some(mount_point)) =
+            (fields.nth(2), fields.next(), fields.next())
+        else {
+            return None;
+        };
+        if mount_point != target_str.as_ref() || root_field != "/" {
+            return None;
+        }
+        let fstype = fields.skip_while(|f| *f != "-").nth(1);
+        if fstype != Some("fuse") {
+            return None;
+        }
+        let (maj, min) = dev.split_once(':')?;
+        Some((maj.parse().ok()?, min.parse().ok()?))
+    })
 }
 
 /// Clone an active, verified `mediafs` FUSE mount in the caller's namespace via
@@ -139,28 +182,33 @@ pub fn teardown_all(root: &Path) -> anyhow::Result<()> {
         for entry in entries.flatten() {
             let path = entry.path();
             if path.is_file() {
-                let _ = fs::remove_file(&path);
+                fs::remove_file(&path).context("removing mediafs metadata file")?;
             } else {
-                let _ = fs::remove_dir(&path);
+                fs::remove_dir(&path).context("removing mediafs mount point directory")?;
             }
         }
     }
-    let _ = fs::remove_dir(root);
-    Ok(())
+    match fs::remove_dir(root) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(e).context("removing mediafs root directory"),
+    }
 }
 
 pub struct MediaFs {
     root: PathBuf,
     broker: PathBuf,
-    active: HashMap<u32, String>,
+    devs: MediaFsDevs,
+    active: HashMap<u32, (String, u32)>,
     private_ready: bool,
 }
 
 impl MediaFs {
-    pub fn new(db: &Path) -> Self {
+    pub fn new(db: &Path, devs: MediaFsDevs) -> Self {
         Self {
             root: mediafs_root(db),
             broker: broker_socket_path(db),
+            devs,
             active: HashMap::new(),
             private_ready: false,
         }
@@ -213,11 +261,16 @@ impl MediaFs {
     fn ensure_mounted(&mut self, entry: &Entry) -> anyhow::Result<()> {
         self.ensure_private_root()?;
         let generation = generation_of(entry);
-        // Adopt an already healthy FUSE mount only if its owning package still matches.
-        if mounted_dev(&self.root, entry.uid, &generation).is_some()
+        let target = self.root.join(&generation);
+        // Adopt an already healthy FUSE mount only if its owning package still matches
+        // and the mount responds cleanly (not ENOTCONN).
+        if let Some((maj, min)) = mounted_dev(&self.root, entry.uid, &generation)
             && meta_matches(&self.root, &generation, &entry.package)
+            && fs::metadata(&target).is_ok()
         {
-            self.active.insert(entry.uid, generation);
+            let kdev = kernel_dev(maj, min);
+            self.devs.insert(kdev);
+            self.active.insert(entry.uid, (generation, kdev));
             return Ok(());
         }
         // Make sure the underlying sandbox directory exists before starting mediafs.
@@ -229,7 +282,6 @@ impl MediaFs {
         )
         .context("preparing sandbox directory for mediafs")?;
 
-        let target = self.root.join(&generation);
         // Detach any stale, ENOTCONN, or owner-mismatched mount before mounting fresh.
         detach_mount_best_effort(&target);
         fs::create_dir_all(&target).context("creating app mediafs mount point")?;
@@ -241,19 +293,30 @@ impl MediaFs {
             &self.broker,
         )?;
         write_meta(&self.root, &generation, &entry.package)?;
-        self.active.insert(entry.uid, generation);
+        if let Some((maj, min)) = mounted_dev(&self.root, entry.uid, &generation) {
+            let kdev = kernel_dev(maj, min);
+            self.devs.insert(kdev);
+            self.active.insert(entry.uid, (generation, kdev));
+        }
         Ok(())
     }
 
     fn stop_uid(&mut self, uid: u32, fallback_gen: Option<&str>) {
-        let generation = self
-            .active
-            .remove(&uid)
+        let prev = self.active.remove(&uid);
+        let generation = prev
+            .as_ref()
+            .map(|(g, _)| g.clone())
             .or_else(|| fallback_gen.map(str::to_owned));
+        if let Some((_, kdev)) = prev {
+            self.devs.remove(kdev);
+        }
         let Some(generation) = generation else {
             return;
         };
         let target = self.root.join(&generation);
+        if let Some((maj, min)) = mounted_dev(&self.root, uid, &generation) {
+            self.devs.remove(kernel_dev(maj, min));
+        }
         detach_mount_best_effort(&target);
         let _ = fs::remove_file(meta_path(&self.root, &generation));
         let _ = fs::remove_dir(&target);
@@ -353,6 +416,8 @@ impl Effect for MediaFs {
             }
         }
         self.reap_stale_mounts(&wanted);
+        let live: HashSet<u32> = self.active.values().map(|(_, dev)| *dev).collect();
+        self.devs.replace_all(live);
     }
 
     fn storage_ready(&mut self, apps: &[Resumed]) {
@@ -452,15 +517,6 @@ fn detach_mount_checked(path: &Path) -> anyhow::Result<()> {
         return Ok(());
     }
     Err(err).context("detaching mediafs mount")
-}
-
-fn is_fuse_path(path: &Path) -> bool {
-    let Ok(c_path) = CString::new(path.as_os_str().as_encoded_bytes()) else {
-        return false;
-    };
-    let mut stfs: libc::statfs = unsafe { std::mem::zeroed() };
-    let rc = unsafe { libc::statfs(c_path.as_ptr(), &raw mut stfs) };
-    rc == 0 && stfs.f_type as u64 == u64::from(FUSE_SUPER_MAGIC)
 }
 
 pub(super) fn mounts_at_or_under(mountinfo: &str, root: &Path) -> Vec<String> {

@@ -260,6 +260,48 @@ fn mediafs_fuse_events_record_only_media_inodes_under_storage() {
 }
 
 #[test]
+fn live_mediafs_devs_classify_immediately_and_ignore_truncated_private_opens() {
+    let mut fixture = Fixture::new("mediafs_live_devs");
+    // No mountinfo entry at all: live device registration alone must classify immediately.
+    let dev = 77;
+    fixture.tracer.mediafs_devs().insert(dev);
+
+    let emit = |tracer: &mut Tracer, components: &[u8], ino_low: u32, truncated: u32| {
+        let ev = FileEvent {
+            hdr: header(EV_FILE),
+            flags: libc::O_RDONLY as u32,
+            magic: bb_common::FUSE_SUPER_MAGIC,
+            dev,
+            mode: libc::S_IFREG | 0o444,
+            ino_low,
+            call: bb_common::CallId::new(0),
+            truncated,
+            data_len: components.len() as u32,
+        };
+        let mut bytes = selftest::event_bytes(&ev).to_vec();
+        bytes.extend_from_slice(components);
+        tracer.on_event(&bytes, &EVENT_CLOCK);
+    };
+
+    // Truncated private & numeric-prefixed private opens are ignored without bumping unresolved.
+    emit(&mut fixture.tracer, b"secret.txt\x000\0", 12, 0);
+    emit(&mut fixture.tracer, b"deep.txt\0Pictures\0", 16, 1);
+    assert_eq!(fixture.tracer.counters.unresolved, 0);
+    assert_eq!(fixture.tracer.counters.kept, 0);
+
+    // Truncated media open bumps unresolved; complete media open is recorded cleanly.
+    emit(&mut fixture.tracer, b"photo.jpg\0Camera\0", 41, 1);
+    assert_eq!(fixture.tracer.counters.unresolved, 1);
+    emit(&mut fixture.tracer, b"video.mp4\0OPPO\0Download\0", 45, 0);
+    assert_eq!(fixture.tracer.counters.unresolved, 1);
+    assert_eq!(fixture.tracer.counters.kept, 1);
+
+    let rows = fixture.rows(Category::Storage);
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].path, "/storage/emulated/0/Download/OPPO/video.mp4");
+}
+
+#[test]
 fn exec_arguments_are_recorded_with_the_syscall_result() {
     let mut fixture = Fixture::new("exec");
     let path = b"/system/bin/getprop\0";

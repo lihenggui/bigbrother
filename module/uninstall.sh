@@ -320,5 +320,6 @@ network_removed=false
 with_recovery_lock stage_uninstall || exit 1
 "$network_removed" || exit 1
 "$mediafs_torn_down" || exit 1
+[ ! -e "$DATA/mediafs" ] || exit 1
 rm -rf "$DATA"
 # Sandboxed apps keep their files on shared storage.

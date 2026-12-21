@@ -76,17 +76,27 @@ pub fn run(args: MediaFsArgs) -> anyhow::Result<()> {
     let refresh_handle = state
         .start_refresh_worker()
         .context("starting mediafs refresh worker")?;
+    let open_workers = state
+        .start_open_pool()
+        .context("starting mediafs broker open pool")?;
     state.trigger_refresh_if_stale();
 
     let dev = fuse_fd.as_raw_fd();
     let workers = spawn_workers(dev, &state)?;
 
-    // Signal readiness only after the mount, refresh worker, and FUSE worker
-    // pool are all live, then detach stdio so the daemon pipe closes cleanly.
-    {
+    // Signal readiness only after the mount, refresh worker, open pool, and FUSE
+    // worker pool are all live. If the spawner timed out and closed the pipe
+    // (EPIPE), detach the mount immediately instead of leaving an orphaned mount.
+    let signaled = {
         let mut stdout = io::stdout().lock();
-        writeln!(stdout, "READY").context("writing mediafs readiness line")?;
-        stdout.flush().context("flushing mediafs readiness line")?;
+        writeln!(stdout, "READY").and_then(|()| stdout.flush())
+    };
+    if let Err(err) = signaled {
+        detach_self(&args.mount_point);
+        state.stop_open_pool();
+        state.stop_refresh_worker();
+        drop(fuse_fd);
+        return Err(err).context("signaling mediafs readiness (spawner gone)");
     }
     redirect_stdio_to_null();
 
@@ -94,10 +104,20 @@ pub fn run(args: MediaFsArgs) -> anyhow::Result<()> {
         // Ignore worker panics on teardown so all threads finish cleanly.
         let _ = handle.join();
     }
+    state.stop_open_pool();
+    for handle in open_workers {
+        let _ = handle.join();
+    }
     state.stop_refresh_worker();
     let _ = refresh_handle.join();
     drop(fuse_fd);
     Ok(())
+}
+
+fn detach_self(mount_point: &Path) {
+    if let Ok(c_path) = CString::new(mount_point.as_os_str().as_encoded_bytes()) {
+        let _ = unsafe { libc::umount2(c_path.as_ptr(), libc::MNT_DETACH) };
+    }
 }
 
 fn daemonize_to_init() -> anyhow::Result<()> {

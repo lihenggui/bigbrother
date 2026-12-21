@@ -50,6 +50,33 @@ impl Tracer {
             return;
         };
         self.counters.seen += 1;
+        // Classify live mediafs FUSE devices before checking truncation or
+        // mountinfo cache so private/synthetic opens never inflate unresolved.
+        if ev.magic == FUSE_SUPER_MAGIC && self.mediafs_devs.contains(ev.dev) {
+            if ev.ino_low == 1 || Origin::from_ino(u64::from(ev.ino_low)) != Origin::Media {
+                self.explain("file");
+                return;
+            }
+            if ev.truncated != 0 {
+                self.counters.unresolved += 1;
+                self.explain("file");
+                return;
+            }
+            let relative = join_components(components);
+            let opened = Opened {
+                uid: hdr.uid,
+                pid: hdr.pid,
+                path: format!("/storage/emulated/{}/{relative}", user_of(hdr.uid)),
+                mode: access_mode(ev.flags, ev.mode),
+                ts,
+            };
+            if ev.call != bb_common::CallId::new(0) {
+                self.hold_result(hdr, ev.call, Held::File(opened));
+            } else {
+                self.record(&opened, true);
+            }
+            return;
+        }
         // A path that didn't fit is missing its outermost
         // components; joined to the mount point it would name a
         // different, wrong file.
