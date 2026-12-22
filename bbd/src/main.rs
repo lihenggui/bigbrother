@@ -187,7 +187,7 @@ enum Command {
         /// `next_before` of the previous page.
         #[arg(long)]
         before: Option<i64>,
-        /// Entries after which the page ends (at the end of a day of records).
+        /// Entries after which the page ends, once its last hour is complete.
         #[arg(long, default_value_t = 300)]
         limit: usize,
     },

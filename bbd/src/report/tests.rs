@@ -310,12 +310,17 @@ fn timeline_groups_by_hour_app_and_kind() {
     );
     w.flush(&Counters::default(), t + 3700).unwrap();
     let first = timeline(&r, 0, t + 7200, 1).unwrap();
-    assert_eq!(first.entries.len(), 3);
-    let next = first.next_before.expect("an older page");
-    let second = timeline(&r, 0, next, 1).unwrap();
-    assert_eq!(second.entries.len(), 1);
-    assert_eq!(second.entries[0].hour_ts, old - old.rem_euclid(3600));
-    assert!(second.next_before.is_none());
+    assert_eq!(first.entries.len(), 1);
+    assert_eq!(first.next_before, Some(t + 3600));
+    // The rest of an hour comes with it, even past the limit.
+    let second = timeline(&r, 0, t + 3600, 1).unwrap();
+    assert_eq!(second.entries.len(), 2);
+    assert_eq!(second.next_before, Some(t));
+    // Hours without records are passed over.
+    let third = timeline(&r, 0, t, 1).unwrap();
+    assert_eq!(third.entries.len(), 1);
+    assert_eq!(third.entries[0].hour_ts, old - old.rem_euclid(3600));
+    assert!(third.next_before.is_none());
 
     // An empty range is an empty page.
     assert!(

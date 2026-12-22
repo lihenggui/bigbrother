@@ -34,9 +34,6 @@ use crate::{
 /// How many of an app's folders the per-app summary names.
 const TOP_FOLDERS: usize = 3;
 
-/// Hours of records the timeline reads per query while it collects a page.
-const TIMELINE_WINDOW_HOURS: i64 = 24;
-
 /// Topics whose records each say something of their own (whether the
 /// clipboard was read or written, which sensor was turned on); the timeline
 /// lists them for these, where there are a handful per entry.
@@ -605,9 +602,8 @@ fn files_query(
 
 /// Each app's activity per hour and kind (category and topic), most
 /// recent hour first, for hours that start before `before` and end after
-/// `since`. Records are read a day at a time; reading stops after the
-/// day in which `limit` entries are reached, so an hour is never split
-/// across pages.
+/// `since`. Records are read an hour at a time, up to and including the
+/// hour that reaches `limit`, so an hour is never split across pages.
 pub fn timeline(
     reader: &Reader,
     since: i64,
@@ -615,7 +611,9 @@ pub fn timeline(
     limit: usize,
 ) -> anyhow::Result<Timeline> {
     reader.require_split_schema()?;
-    let oldest: Option<i64> = reader.connection().query_row(
+    // Read the whole page from one snapshot, even if the daemon flushes meanwhile.
+    let tx = reader.connection().unchecked_transaction()?;
+    let oldest: Option<i64> = tx.query_row(
         "SELECT min(hour) FROM access WHERE last_ts >= ?1",
         params![since],
         |r| r.get(0),
@@ -633,32 +631,33 @@ pub fn timeline(
     let mut entries = Vec::new();
     let timeline_sql = |source: &str| {
         format!(
-            "SELECT access.hour, access.uid, pkg.name, access.cat, path.path, access.mode,
+            "SELECT access.uid, pkg.name, access.cat, path.path, access.mode,
                     access.ok, access.fail, access.first_ts, access.last_ts, access.items
                  FROM {source}
                  CROSS JOIN package pkg ON pkg.id = access.pkg_id
                  JOIN path ON path.id = access.path_id
-                 WHERE access.hour >= ?2 AND access.hour < ?3 AND access.last_ts >= ?1"
+                 WHERE access.hour = ?2 AND access.last_ts >= ?1"
         )
     };
-    let mut direct_stmt = reader.connection().prepare(&timeline_sql("access"))?;
+    let mut direct_stmt = tx.prepare(&timeline_sql("access"))?;
     let mut clipped_stmt = None;
+    // After a clock jump, years can lie between two recorded hours.
+    let mut newest_stmt = tx.prepare("SELECT max(hour) FROM access WHERE hour < ?1")?;
     while end > floor {
-        let start = (end - TIMELINE_WINDOW_HOURS).max(floor);
-        let stmt = if since > 0 && start <= since_hour {
+        let newest: Option<i64> = newest_stmt.query_row(params![end], |r| r.get(0))?;
+        let Some(hour) = newest.filter(|&hour| hour >= floor) else {
+            break;
+        };
+        let stmt = if since > 0 && hour == since_hour {
             match clipped_stmt {
                 Some(ref mut s) => s,
-                None => clipped_stmt.insert(
-                    reader
-                        .connection()
-                        .prepare(&timeline_sql(&access_window(since)))?,
-                ),
+                None => clipped_stmt.insert(tx.prepare(&timeline_sql(&access_window(since)))?),
             }
         } else {
             &mut direct_stmt
         };
-        entries.extend(timeline_rows(stmt, start, end, since)?);
-        end = start;
+        entries.extend(timeline_rows(stmt, hour, since)?);
+        end = hour;
         if entries.len() >= limit && end > floor {
             return Ok(Timeline {
                 entries,
@@ -674,14 +673,13 @@ pub fn timeline(
 
 fn timeline_rows(
     stmt: &mut Statement<'_>,
-    start: i64,
-    end: i64,
+    hour: i64,
     since: i64,
 ) -> anyhow::Result<Vec<TimelineRow>> {
-    let mut rows = stmt.query(params![since, start, end])?;
-    let mut window: Vec<TimelineRow> = group_hours(&mut rows)?
+    let mut rows = stmt.query(params![since, hour])?;
+    let mut entries: Vec<TimelineRow> = group_kinds(&mut rows)?
         .into_iter()
-        .map(|((hour, uid, cat, topic), acc)| {
+        .map(|((uid, cat, topic), acc)| {
             let folder = if cat == Category::Storage.as_str() {
                 most_common_folder(if acc.read.is_empty() {
                     &acc.paths
@@ -717,46 +715,40 @@ fn timeline_rows(
             }
         })
         .collect();
-    // Most recent hour first; within it, most recent activity first,
-    // with a fixed order for ties so pages are stable.
-    window.sort_by(|a, b| {
-        b.hour_ts
-            .cmp(&a.hour_ts)
-            .then_with(|| b.last_ts.cmp(&a.last_ts))
+    // Most recent activity first, with a fixed order for ties so pages
+    // are stable.
+    entries.sort_by(|a, b| {
+        b.last_ts
+            .cmp(&a.last_ts)
             .then_with(|| a.uid.cmp(&b.uid))
             .then_with(|| a.cat.cmp(&b.cat))
             .then_with(|| a.topic.cmp(&b.topic))
     });
-    Ok(window)
+    Ok(entries)
 }
 
-type HourGroups = HashMap<(i64, u32, String, Option<&'static str>), TimelineAcc>;
+type KindGroups = HashMap<(u32, String, Option<&'static str>), TimelineAcc>;
 
-fn group_hours(rows: &mut Rows<'_>) -> rusqlite::Result<HourGroups> {
-    let mut found: HourGroups = HashMap::new();
+fn group_kinds(rows: &mut Rows<'_>) -> rusqlite::Result<KindGroups> {
+    let mut found: KindGroups = HashMap::new();
     while let Some(row) = rows.next()? {
-        let (hour, uid, pkg, cat_code, path): (i64, u32, String, u8, String) = (
-            row.get(0)?,
-            row.get(1)?,
-            row.get(2)?,
-            row.get(3)?,
-            row.get(4)?,
-        );
+        let (uid, pkg, cat_code, path): (u32, String, u8, String) =
+            (row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?);
         let cat = Category::from_code(cat_code)
             .map_or("storage", Category::as_str)
             .to_owned();
         let (mode, ok, fail, first_ts, last_ts, items): (Mode, i64, i64, i64, i64, i64) = (
+            row.get(4)?,
             row.get(5)?,
             row.get(6)?,
             row.get(7)?,
             row.get(8)?,
             row.get(9)?,
-            row.get(10)?,
         );
         let topic = rules::topic_of(&path);
         let is_storage = cat == Category::Storage.as_str();
         let acc = found
-            .entry((hour, uid, cat, topic))
+            .entry((uid, cat, topic))
             .or_insert_with(|| TimelineAcc {
                 first_ts,
                 last_ts,
