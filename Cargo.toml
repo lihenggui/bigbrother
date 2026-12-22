@@ -36,6 +36,10 @@ strip = true
 opt-level = "s"
 codegen-units = 1
 
+[profile.release.package.libsqlite3-sys]
+# Most of the time a report takes is spent in SQLite.
+opt-level = 3
+
 [profile.release.package.bb-ebpf]
 # Keep the existing optimization level for programs that run on kernel hot paths.
 opt-level = 3
