@@ -202,8 +202,6 @@ pub(super) enum Command<'a> {
     Capture(u32, u64, &'a str),
     Set(u32, &'a str),
     Verify(u32, &'a str),
-    #[cfg(test)]
-    Release(u32),
     Undo(u32, &'a str),
     CheckUndo(u32, &'a str),
     Restore(u32, &'a str),
@@ -218,8 +216,6 @@ impl std::fmt::Display for Command<'_> {
             Self::Capture(uid, request, targets) => write!(f, "capture {uid} {request} {targets}"),
             Self::Set(uid, targets) => write!(f, "set {uid} {targets}"),
             Self::Verify(uid, targets) => write!(f, "verify {uid} {targets}"),
-            #[cfg(test)]
-            Self::Release(uid) => write!(f, "release {uid}"),
             Self::Undo(uid, values) | Self::CheckUndo(uid, values) => {
                 let verb = if matches!(self, Self::Undo(..)) {
                     "undo"
@@ -367,7 +363,6 @@ mod tests {
                 }
                 "set" => Command::Set(uid, &targets),
                 "verify" => Command::Verify(uid, &targets),
-                "release" => Command::Release(uid),
                 "restore" => Command::Restore(uid, &saved),
                 "apply" => Command::Apply(uid, &targets, &saved),
                 "kind" => Command::Kind(

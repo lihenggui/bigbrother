@@ -513,7 +513,7 @@ class AppOpsGuardHandlerTest {
     }
 
     @Test
-    fun givenMatchingOpModes_whenSetAppliedVerifiedAndReleased_thenNoModeIsWritten() {
+    fun givenMatchingOpModes_whenSetAppliedVerifiedAndRestored_thenNoModeIsWritten() {
         val android = FakeAndroid()
         android.requestsAllFiles = true
         android.userSetsMode(ALL_FILES_OP_NAME, MODE_IGNORED)
@@ -523,7 +523,6 @@ class AppOpsGuardHandlerTest {
         handler.send("set $UID $targets")
         handler.send("apply $UID $targets -")
         handler.send("verify $UID $targets")
-        handler.send("release $UID")
         handler.send("restore $UID $ALL_FILES_OP_NAME=1")
 
         assertTrue(android.helperWrites.isEmpty(), android.helperWrites.toString())
@@ -553,7 +552,7 @@ class AppOpsGuardHandlerTest {
         val targets = "android:coarse_location=1,android:wifi_scan=1"
 
         handler.send("set $UID $targets")
-        handler.send("release $UID")
+        handler.send("restore $UID ${android.saved()}")
 
         assertEquals(mapOf("android:coarse_location" to 2), android.helperWrites)
     }
@@ -666,22 +665,20 @@ class AppOpsGuardHandlerTest {
     }
 
     @Test
-    fun givenUpdateThatDropsAllFilesPermission_whenRestoredOrReleased_thenTheSavedModeIsNotRewritten() {
-        for (restore in listOf("restore $UID $ALL_FILES_OP_NAME=0", "release $UID")) {
-            val android = FakeAndroid()
-            android.requestsAllFiles = true
-            android.userSetsMode(ALL_FILES_OP_NAME, MODE_ALLOWED)
-            val handler = AppOpsGuardHandler(android)
-            handler.send("set $UID $ALL_FILES_OP_NAME=1")
-            android.requestsAllFiles = false
+    fun givenUpdateThatDropsAllFilesPermission_whenRestored_thenTheSavedModeIsNotRewritten() {
+        val android = FakeAndroid()
+        android.requestsAllFiles = true
+        android.userSetsMode(ALL_FILES_OP_NAME, MODE_ALLOWED)
+        val handler = AppOpsGuardHandler(android)
+        handler.send("set $UID $ALL_FILES_OP_NAME=1")
+        android.requestsAllFiles = false
 
-            handler.send(restore)
+        handler.send("restore $UID $ALL_FILES_OP_NAME=0")
 
-            assertEquals(1, android.helperWrites[ALL_FILES_OP_NAME])
-            assertEquals(MODE_DEFAULT, android.mode(ALL_FILES_OP_NAME))
-            assertEquals("restored $UID", android.printed.last())
-            assertFalse(handler.isGuarded(UID))
-        }
+        assertEquals(1, android.helperWrites[ALL_FILES_OP_NAME])
+        assertEquals(MODE_DEFAULT, android.mode(ALL_FILES_OP_NAME))
+        assertEquals("restored $UID", android.printed.last())
+        assertFalse(handler.isGuarded(UID))
     }
 
     @Test
@@ -735,14 +732,15 @@ class AppOpsGuardHandlerTest {
         val handler = AppOpsGuardHandler(android)
         handler.send("set $UID $ALL_FILES_OP_NAME=1")
         android.packageInfoAvailable = false
+        val restore = "restore $UID ${android.saved()}"
 
-        assertFailsWith<IllegalStateException> { handler.send("release $UID") }
+        assertFailsWith<IllegalStateException> { handler.send(restore) }
         assertEquals(1, android.helperWrites[ALL_FILES_OP_NAME])
         assertEquals("unheld $UID $ALL_FILES_OP_NAME", android.printed.last())
         assertTrue(handler.isGuarded(UID))
 
         android.packageInfoAvailable = true
-        handler.send("release $UID")
+        handler.send(restore)
         assertEquals(2, android.helperWrites[ALL_FILES_OP_NAME])
         assertEquals(MODE_DEFAULT, android.mode(ALL_FILES_OP_NAME))
         assertEquals("restored $UID", android.printed.last())
@@ -751,7 +749,7 @@ class AppOpsGuardHandlerTest {
     @Test
     fun givenAContestedOp_whenTargetsChangeOrTheGuardIsForgotten_thenItCanBeHeldAgain() {
         val targets = "$ALL_FILES_OP_NAME=1"
-        for (retry in listOf("set", "apply", "verify", "release", "new installation")) {
+        for (retry in listOf("set", "apply", "verify", "restore", "new installation")) {
             val android = FakeAndroid()
             android.requestsAllFiles = true
             android.resetOpsAfterWrite[ALL_FILES_OP_NAME] = MODE_DEFAULT
@@ -769,8 +767,8 @@ class AppOpsGuardHandlerTest {
 
                 "apply" -> handler.send("apply $UID $targets,android:read_contacts=1 -")
 
-                "release" -> {
-                    handler.send("release $UID")
+                "restore" -> {
+                    handler.send("restore $UID ${android.saved()}")
                     handler.send("set $UID $targets")
                 }
 
@@ -816,6 +814,9 @@ class AppOpsGuardHandlerTest {
         assertEquals(9, android.helperWrites[ALL_FILES_OP_NAME])
         assertEquals("unheld $UID $ALL_FILES_OP_NAME", android.printed.last { it.startsWith("unheld ") })
     }
+
+    /** The values the last `set` saved, as the daemon keeps them to give back. */
+    private fun FakeAndroid.saved(): String = printed.last { it.startsWith("saved $UID ") }.removePrefix("saved $UID ")
 
     private fun AppOpsGuardHandler.send(line: String) = handle(checkNotNull(AppOpsGuardProtocol.parseCommand(line)))
 }

@@ -235,8 +235,6 @@ internal object AppOpsGuardProtocol {
         /** As [Set]. */
         data class Verify(override val uid: Int, val targets: Targets) : Command
 
-        data class Release(override val uid: Int) : Command
-
         data class Undo(override val uid: Int, val values: Values, val mayWrite: Boolean = true) : Command
 
         data class Persisted(override val uid: Int, val permission: String, val state: PermissionState) : Command
@@ -330,8 +328,6 @@ internal object AppOpsGuardProtocol {
                 if (!isPermission(name)) return null
                 Command.Persisted(uid, name, decodeState(state) ?: return null)
             }
-
-            "release" -> if (words.size == 2) Command.Release(uid) else null
 
             "kind" -> {
                 if (words.size != 4 || !isPackageName(words[3])) return null

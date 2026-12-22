@@ -93,8 +93,6 @@ internal class AppOpsGuardHandler(
 
             is Command.Restore -> handleRestore(command)
 
-            is Command.Release -> handleRelease(command)
-
             is Command.Verify -> handleVerify(command)
 
             is Command.Undo -> handleUndo(command)
@@ -196,8 +194,8 @@ internal class AppOpsGuardHandler(
                 savedGrants = captured.grants,
             )
         }
-        // Written down first, so that a `release` after a failure
-        // below puts back whatever was done.
+        // Recorded first: a failure below leaves the uid guarded until it
+        // is given back.
         guarded[uid] = guard
         holdOps(uid, initial = true, requireAccepted = true)
         // Reported first, as the check does: holding can fail.
@@ -268,30 +266,6 @@ internal class AppOpsGuardHandler(
             system.restoreItem(permission) { taking(permission).putBack(uid, permission, guard?.toGiveBack(permission, state) ?: state) }
         }
         restoreOps(uid, dependentOps, values.grants, heldAfter)
-        forget(uid)
-        system.emit(AppOpsGuardProtocol.restoredLine(uid))
-    }
-
-    private fun handleRelease(command: Command.Release) {
-        val uid = command.uid
-        takeChosen(uid)
-        // The daemon gave up on a `set` it got no answer to, and does
-        // not have what was saved: put that back from here.
-        val guard = guarded[uid]
-        val returning = guard?.tookPermissions?.keys.orEmpty()
-        val (dependentOps, independentOps) = partitionDependentOps(guard?.saved.orEmpty(), returning)
-        for ((name, mode) in orderOpsForRestore(independentOps)) {
-            val op = ops.find { it.name == name } ?: continue
-            check(setBack(op, uid, mode, guard?.savedGrants?.get(name), guard.heldPermissions()))
-        }
-        for ((permission, state) in guard?.tookPermissions.orEmpty()) {
-            taking(permission).putBack(uid, permission, state)
-        }
-        val heldAfter = guard.heldPermissions() - returning
-        for ((name, mode) in orderOpsForRestore(dependentOps)) {
-            val op = ops.find { it.name == name } ?: continue
-            check(setBack(op, uid, mode, guard?.savedGrants?.get(name), heldAfter))
-        }
         forget(uid)
         system.emit(AppOpsGuardProtocol.restoredLine(uid))
     }
