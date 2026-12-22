@@ -14,38 +14,44 @@
 
 //! FUSE `LOOKUP`, `GETATTR`, and `SETATTR` handlers.
 
-use std::os::fd::AsRawFd as _;
+use std::os::fd::OwnedFd;
+
+use rustix::{
+    fs::fstat,
+    io::{Errno, fcntl_dupfd_cloexec},
+};
 
 use super::{
     FsState,
-    upper::{apply_setattr_fd, apply_setattr_rel, dup_fd, fstat_fd, stat_rel},
+    upper::{apply_setattr_fd, apply_setattr_rel, stat_rel},
 };
 use crate::{
     sandbox::mediafs::{
         protocol::{
-            FATTR_FH, FUSE_GETATTR_FH, FuseAttrOut, FuseGetattrIn, FuseInHeader, FuseSetattrIn,
-            as_bytes, cstr_from_slice, entry_out_for, read_struct, reply_bytes, reply_err,
+            Device, FATTR_FH, FUSE_GETATTR_FH, FuseAttr, FuseAttrOut, FuseGetattrIn, FuseInHeader,
+            FuseSetattrIn, as_bytes, cstr_from_slice, entry_out_for, read_struct, reply_bytes,
+            reply_err,
         },
         tree::{Origin, join_rel},
     },
     sync::lock,
 };
 
-pub(super) fn handle_lookup(dev: i32, state: &FsState, hdr: &FuseInHeader, body: &[u8]) {
+pub(super) fn handle_lookup(dev: &Device, state: &FsState, hdr: &FuseInHeader, body: &[u8]) {
     let Some(parent) = state.node_of(hdr.nodeid) else {
-        reply_err(dev, hdr.unique, libc::ENOENT);
+        reply_err(dev, hdr.unique, Errno::NOENT);
         return;
     };
     let Some(parent_rel) = parent.rel.as_deref() else {
-        reply_err(dev, hdr.unique, libc::ENOENT);
+        reply_err(dev, hdr.unique, Errno::NOENT);
         return;
     };
     let Some(name) = cstr_from_slice(body) else {
-        reply_err(dev, hdr.unique, libc::EINVAL);
+        reply_err(dev, hdr.unique, Errno::INVAL);
         return;
     };
     let Some(rel) = join_rel(parent_rel, &name) else {
-        reply_err(dev, hdr.unique, libc::EINVAL);
+        reply_err(dev, hdr.unique, Errno::INVAL);
         return;
     };
     // The app's own files come before media of the same name, so finding one
@@ -66,14 +72,14 @@ pub(super) fn handle_lookup(dev: i32, state: &FsState, hdr: &FuseInHeader, body:
                 lock(&state.nodes).forget(ino, 1);
             }
         }
-        Ok(None) => reply_err(dev, hdr.unique, libc::ENOENT),
+        Ok(None) => reply_err(dev, hdr.unique, Errno::NOENT),
         Err(e) => reply_err(dev, hdr.unique, e),
     }
 }
 
-pub(super) fn handle_getattr(dev: i32, state: &FsState, hdr: &FuseInHeader, body: &[u8]) {
+pub(super) fn handle_getattr(dev: &Device, state: &FsState, hdr: &FuseInHeader, body: &[u8]) {
     let Some(node) = state.node_of(hdr.nodeid) else {
-        reply_err(dev, hdr.unique, libc::ENOENT);
+        reply_err(dev, hdr.unique, Errno::NOENT);
         return;
     };
     let fh_opt = read_struct::<FuseGetattrIn>(body)
@@ -85,7 +91,7 @@ pub(super) fn handle_getattr(dev: i32, state: &FsState, hdr: &FuseInHeader, body
     if let Some(fh) = fh_opt
         && let Some(fd) = dup_handle_fd(state, fh)
     {
-        match fstat_fd(fd.as_raw_fd()) {
+        match fstat(&fd) {
             Ok(st) => {
                 let attr = state.attr_from_stat(hdr.nodeid, &st);
                 reply_attr(dev, hdr.unique, attr);
@@ -99,7 +105,7 @@ pub(super) fn handle_getattr(dev: i32, state: &FsState, hdr: &FuseInHeader, body
     }
 
     if hdr.nodeid == 1 {
-        let attr = match stat_rel(state.upper_fd.as_raw_fd(), "") {
+        let attr = match stat_rel(&state.upper, "") {
             Ok(Some(st)) => state.attr_from_stat(1, &st),
             Ok(None) => state.attr_for_synthetic_dir(1),
             Err(e) => {
@@ -116,13 +122,13 @@ pub(super) fn handle_getattr(dev: i32, state: &FsState, hdr: &FuseInHeader, body
         Origin::Media => {
             state.ensure_fresh(hdr.uid, false);
             let Some(rel) = node.rel.as_deref() else {
-                reply_err(dev, hdr.unique, libc::ENOENT);
+                reply_err(dev, hdr.unique, Errno::NOENT);
                 return;
             };
             let media = state.current_media();
             match media.files.get(rel) {
                 Some(item) => reply_attr(dev, hdr.unique, state.attr_for_media(hdr.nodeid, item)),
-                None => reply_err(dev, hdr.unique, libc::ENOENT),
+                None => reply_err(dev, hdr.unique, Errno::NOENT),
             }
         }
         Origin::Synthetic => {
@@ -135,15 +141,15 @@ pub(super) fn handle_getattr(dev: i32, state: &FsState, hdr: &FuseInHeader, body
             {
                 reply_attr(dev, hdr.unique, state.attr_for_synthetic_dir(hdr.nodeid));
             } else {
-                reply_err(dev, hdr.unique, libc::ENOENT);
+                reply_err(dev, hdr.unique, Errno::NOENT);
             }
         }
     }
 }
 
-fn getattr_private(dev: i32, state: &FsState, ino: u64, unique: u64, rel: Option<&str>) {
+fn getattr_private(dev: &Device, state: &FsState, ino: u64, unique: u64, rel: Option<&str>) {
     if let Some(rel) = rel {
-        match stat_rel(state.upper_fd.as_raw_fd(), rel) {
+        match stat_rel(&state.upper, rel) {
             Ok(Some(st)) => {
                 reply_attr(dev, unique, state.attr_from_stat(ino, &st));
                 return;
@@ -157,26 +163,26 @@ fn getattr_private(dev: i32, state: &FsState, ino: u64, unique: u64, rel: Option
     }
     // Fall back to any live open descriptor for an unlinked private inode.
     if let Some(fd) = dup_any_handle_for_ino(state, ino) {
-        match fstat_fd(fd.as_raw_fd()) {
+        match fstat(&fd) {
             Ok(st) => reply_attr(dev, unique, state.attr_from_stat(ino, &st)),
             Err(e) => reply_err(dev, unique, e),
         }
     } else {
-        reply_err(dev, unique, libc::ENOENT);
+        reply_err(dev, unique, Errno::NOENT);
     }
 }
 
-pub(super) fn handle_setattr(dev: i32, state: &FsState, hdr: &FuseInHeader, body: &[u8]) {
+pub(super) fn handle_setattr(dev: &Device, state: &FsState, hdr: &FuseInHeader, body: &[u8]) {
     let Some(node) = state.node_of(hdr.nodeid) else {
-        reply_err(dev, hdr.unique, libc::ENOENT);
+        reply_err(dev, hdr.unique, Errno::NOENT);
         return;
     };
     let Some(inp) = read_struct::<FuseSetattrIn>(body) else {
-        reply_err(dev, hdr.unique, libc::EINVAL);
+        reply_err(dev, hdr.unique, Errno::INVAL);
         return;
     };
     if node.origin != Origin::Private {
-        reply_err(dev, hdr.unique, libc::EROFS);
+        reply_err(dev, hdr.unique, Errno::ROFS);
         return;
     }
 
@@ -185,15 +191,15 @@ pub(super) fn handle_setattr(dev: i32, state: &FsState, hdr: &FuseInHeader, body
     // never truncate or modify the replacement file.
     let result = if (inp.valid & FATTR_FH) != 0 {
         match dup_handle_fd(state, inp.fh) {
-            Some(fd) => apply_setattr_fd(fd.as_raw_fd(), &inp, state.app_uid),
-            None => Err(libc::EBADF),
+            Some(fd) => apply_setattr_fd(&fd, &inp, state.app_uid),
+            None => Err(Errno::BADF),
         }
     } else if let Some(rel) = node.rel.as_deref() {
-        apply_setattr_rel(state.upper_fd.as_raw_fd(), rel, &inp, state.app_uid)
+        apply_setattr_rel(&state.upper, rel, &inp, state.app_uid)
     } else if let Some(fd) = dup_any_handle_for_ino(state, hdr.nodeid) {
-        apply_setattr_fd(fd.as_raw_fd(), &inp, state.app_uid)
+        apply_setattr_fd(&fd, &inp, state.app_uid)
     } else {
-        Err(libc::ENOENT)
+        Err(Errno::NOENT)
     };
 
     match result {
@@ -202,20 +208,22 @@ pub(super) fn handle_setattr(dev: i32, state: &FsState, hdr: &FuseInHeader, body
     }
 }
 
-fn dup_handle_fd(state: &FsState, fh: u64) -> Option<std::os::fd::OwnedFd> {
+fn dup_handle_fd(state: &FsState, fh: u64) -> Option<OwnedFd> {
     let handles = lock(&state.handles);
-    handles.get(&fh).and_then(|h| dup_fd(h.fd.as_raw_fd()).ok())
+    handles
+        .get(&fh)
+        .and_then(|h| fcntl_dupfd_cloexec(&h.fd, 0).ok())
 }
 
-fn dup_any_handle_for_ino(state: &FsState, ino: u64) -> Option<std::os::fd::OwnedFd> {
+fn dup_any_handle_for_ino(state: &FsState, ino: u64) -> Option<OwnedFd> {
     let handles = lock(&state.handles);
     handles
         .values()
         .find(|h| h.ino == ino)
-        .and_then(|h| dup_fd(h.fd.as_raw_fd()).ok())
+        .and_then(|h| fcntl_dupfd_cloexec(&h.fd, 0).ok())
 }
 
-fn reply_attr(dev: i32, unique: u64, attr: crate::sandbox::mediafs::protocol::FuseAttr) {
+fn reply_attr(dev: &Device, unique: u64, attr: FuseAttr) {
     let out = FuseAttrOut {
         attr_valid: 1,
         attr_valid_nsec: 0,

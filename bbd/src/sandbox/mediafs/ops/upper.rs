@@ -17,109 +17,95 @@
 //! Every traversal opens one component at a time with `O_NOFOLLOW` so symlinks
 //! placed in the sandbox can never redirect root operations outside it.
 
-use std::{
-    ffi::CString,
-    io,
-    mem::zeroed,
-    os::fd::{AsRawFd as _, FromRawFd as _, OwnedFd},
+use std::{io, os::fd::AsFd};
+
+use rustix::{
+    fs::{
+        FileType, Gid, Mode, OFlags, Stat, Timespec, Timestamps, UTIME_NOW, UTIME_OMIT, Uid,
+        fchmod, fchown, fstat, ftruncate, futimens, mkdirat, openat,
+    },
+    io::{Errno, Result},
+    process::geteuid,
 };
 
 use super::super::protocol::{
     FATTR_ATIME, FATTR_ATIME_NOW, FATTR_GID, FATTR_MODE, FATTR_MTIME, FATTR_MTIME_NOW, FATTR_SIZE,
     FATTR_UID, FuseSetattrIn,
 };
-use crate::sandbox::dirs::MEDIA_RW;
+use crate::{dir::Dir, sandbox::dirs::MEDIA_RW};
 
-pub fn last_errno() -> i32 {
-    io::Error::last_os_error()
-        .raw_os_error()
-        .unwrap_or(libc::EIO)
+/// The modes of what is created in the upper layer, as shared storage has them.
+pub const DIR_MODE: Mode = Mode::from_raw_mode(0o2770);
+pub const FILE_MODE: Mode = Mode::from_raw_mode(0o660);
+
+/// The error to answer a request with. One that is not the system's comes
+/// from a name [`Dir`] refuses.
+pub fn errno(error: io::Error) -> Errno {
+    Errno::from_io_error(&error).unwrap_or(Errno::INVAL)
 }
 
-pub fn dup_fd(raw: i32) -> Result<OwnedFd, i32> {
-    let fd = unsafe { libc::fcntl(raw, libc::F_DUPFD_CLOEXEC, 0) };
-    if fd < 0 {
-        Err(last_errno())
-    } else {
-        Ok(unsafe { OwnedFd::from_raw_fd(fd) })
-    }
+fn components(rel: &str) -> impl Iterator<Item = &str> {
+    rel.split('/').filter(|part| !part.is_empty())
 }
 
-pub fn open_child_dir(parent_fd: i32, name: &str) -> Result<OwnedFd, i32> {
-    let c = CString::new(name).map_err(|_| libc::EINVAL)?;
-    let fd = unsafe {
-        libc::openat(
-            parent_fd,
-            c.as_ptr(),
-            libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC,
-        )
-    };
-    if fd < 0 {
-        Err(last_errno())
-    } else {
-        Ok(unsafe { OwnedFd::from_raw_fd(fd) })
-    }
-}
-
-/// Open a fresh independent directory description for `rel` under `upper_fd`.
-///
-/// For `rel == ""` this uses `openat(upper_fd, ".")` rather than `dup` so each
-/// `OPENDIR` owns an independent directory offset and never interferes with
-/// repeated or concurrent root listings.
-pub fn open_dir_fresh(upper_fd: i32, rel: &str) -> Result<OwnedFd, i32> {
-    let mut cur = open_child_dir(upper_fd, ".")?;
-    for part in rel.split('/').filter(|p| !p.is_empty()) {
-        cur = open_child_dir(cur.as_raw_fd(), part)?;
+/// Open the directory `rel` under `upper`.
+pub fn open_dir(upper: &Dir, rel: &str) -> Result<Dir> {
+    let mut cur = upper.try_clone().map_err(errno)?;
+    for part in components(rel) {
+        cur = cur.open_child(part).map_err(errno)?;
     }
     Ok(cur)
 }
 
-pub fn open_parent(upper_fd: i32, rel: &str) -> Result<(OwnedFd, CString), i32> {
-    let mut parts: Vec<&str> = rel.split('/').filter(|p| !p.is_empty()).collect();
-    let leaf = parts.pop().ok_or(libc::EINVAL)?;
-    let leaf_c = CString::new(leaf).map_err(|_| libc::EINVAL)?;
-    let mut cur = dup_fd(upper_fd)?;
-    for part in parts {
-        cur = open_child_dir(cur.as_raw_fd(), part)?;
+/// Open the directory `rel` is in, and tell its name there.
+pub fn open_parent<'a>(upper: &Dir, rel: &'a str) -> Result<(Dir, &'a str)> {
+    let (parent, leaf) = rel.rsplit_once('/').unwrap_or(("", rel));
+    if leaf.is_empty() {
+        return Err(Errno::INVAL);
     }
-    Ok((cur, leaf_c))
+    Ok((open_dir(upper, parent)?, leaf))
 }
 
 /// Apply shared-storage mode and ownership to a newly created upper-layer
 /// descriptor. Propagates ownership errors when running as root; non-root unit
 /// tests ignore `EPERM` from `fchown`.
-pub fn apply_owner_mode(fd: i32, app_uid: u32, mode: u32) -> Result<(), i32> {
-    if unsafe { libc::fchmod(fd, mode as libc::mode_t) } != 0 {
-        return Err(last_errno());
+pub fn apply_owner_mode(fd: impl AsFd, app_uid: u32, mode: Mode) -> Result<()> {
+    fchmod(&fd, mode)?;
+    match own(&fd, app_uid) {
+        Err(Errno::PERM) if !geteuid().is_root() => Ok(()),
+        result => result,
     }
-    if unsafe { libc::fchown(fd, app_uid, MEDIA_RW) } != 0 {
-        let err = last_errno();
-        if unsafe { libc::geteuid() } == 0 || err != libc::EPERM {
-            return Err(err);
-        }
-    }
-    Ok(())
 }
 
-pub fn ensure_dirs(upper_fd: i32, rel: &str, app_uid: u32) -> Result<OwnedFd, i32> {
-    let mut cur = dup_fd(upper_fd)?;
-    for part in rel.split('/').filter(|p| !p.is_empty()) {
-        let c = CString::new(part).map_err(|_| libc::EINVAL)?;
-        let rc = unsafe { libc::mkdirat(cur.as_raw_fd(), c.as_ptr(), 0o2770) };
-        let created = rc == 0;
-        if !created {
-            let err = last_errno();
-            if err != libc::EEXIST {
-                return Err(err);
-            }
-        }
-        let child = open_child_dir(cur.as_raw_fd(), part)?;
-        if created && let Err(e) = apply_owner_mode(child.as_raw_fd(), app_uid, 0o2770) {
-            drop(child);
-            let _ = unsafe { libc::unlinkat(cur.as_raw_fd(), c.as_ptr(), libc::AT_REMOVEDIR) };
-            return Err(e);
-        }
-        cur = child;
+fn own(fd: impl AsFd, app_uid: u32) -> Result<()> {
+    fchown(
+        fd,
+        Some(Uid::from_raw(app_uid)),
+        Some(Gid::from_raw(MEDIA_RW)),
+    )
+}
+
+/// Create the directory `name` in `parent`, where nothing may have that name.
+pub fn create_dir(parent: &Dir, name: &str, app_uid: u32) -> Result<Dir> {
+    mkdirat(parent, name, DIR_MODE)?;
+    let created = parent.open_child(name).map_err(errno).and_then(|dir| {
+        apply_owner_mode(&dir, app_uid, DIR_MODE)?;
+        Ok(dir)
+    });
+    if created.is_err() {
+        // The first error is the one to report.
+        let _ = parent.rmdir_child(name);
+    }
+    created
+}
+
+pub fn ensure_dirs(upper: &Dir, rel: &str, app_uid: u32) -> Result<Dir> {
+    let mut cur = upper.try_clone().map_err(errno)?;
+    for part in components(rel) {
+        cur = match create_dir(&cur, part, app_uid) {
+            Err(Errno::EXIST) => cur.open_child(part).map_err(errno)?,
+            created => created?,
+        };
     }
     Ok(cur)
 }
@@ -129,134 +115,88 @@ pub fn ensure_dirs(upper_fd: i32, rel: &str, app_uid: u32) -> Result<OwnedFd, i3
 /// Returns `Ok(None)` only for expected absence (`ENOENT`/`ENOTDIR`) or a
 /// disallowed symlink; operational failures (`EIO`, `EMFILE`, `EACCES`) are
 /// propagated so they never silently expose a lower media entry.
-pub fn stat_rel(upper_fd: i32, rel: &str) -> Result<Option<libc::stat>, i32> {
-    let mut st: libc::stat = unsafe { zeroed() };
+pub fn stat_rel(upper: &Dir, rel: &str) -> Result<Option<Stat>> {
     if rel.is_empty() {
-        return if unsafe { libc::fstat(upper_fd, &raw mut st) } == 0 {
-            Ok(Some(st))
-        } else {
-            Err(last_errno())
-        };
+        return fstat(upper).map(Some);
     }
-    let (parent, leaf) = match open_parent(upper_fd, rel) {
-        Ok(pair) => pair,
-        Err(libc::ENOENT | libc::ENOTDIR) => return Ok(None),
-        Err(e) => return Err(e),
-    };
-    if unsafe {
-        libc::fstatat(
-            parent.as_raw_fd(),
-            leaf.as_ptr(),
-            &raw mut st,
-            libc::AT_SYMLINK_NOFOLLOW,
-        )
-    } != 0
-    {
-        return match last_errno() {
-            libc::ENOENT | libc::ENOTDIR => Ok(None),
-            e => Err(e),
-        };
-    }
-    if (st.st_mode & libc::S_IFMT) == libc::S_IFLNK {
-        return Ok(None);
-    }
-    Ok(Some(st))
-}
-
-pub fn fstat_fd(fd: i32) -> Result<libc::stat, i32> {
-    let mut st: libc::stat = unsafe { zeroed() };
-    if unsafe { libc::fstat(fd, &raw mut st) } == 0 {
-        Ok(st)
-    } else {
-        Err(last_errno())
+    let stat =
+        open_parent(upper, rel).and_then(|(parent, leaf)| parent.stat_child(leaf).map_err(errno));
+    match stat {
+        Ok(st) if FileType::from_raw_mode(st.st_mode) == FileType::Symlink => Ok(None),
+        Ok(st) => Ok(Some(st)),
+        Err(Errno::NOENT | Errno::NOTDIR) => Ok(None),
+        Err(e) => Err(e),
     }
 }
 
 /// Apply `SETATTR` directly to an open descriptor (`FATTR_FH` or opened without
 /// following symlinks), returning the updated `stat` on success.
-pub fn apply_setattr_fd(fd: i32, inp: &FuseSetattrIn, app_uid: u32) -> Result<libc::stat, i32> {
-    if (inp.valid & FATTR_SIZE) != 0 && unsafe { libc::ftruncate(fd, inp.size as libc::off_t) } != 0
-    {
-        return Err(last_errno());
+pub fn apply_setattr_fd(fd: impl AsFd, inp: &FuseSetattrIn, app_uid: u32) -> Result<Stat> {
+    if (inp.valid & FATTR_SIZE) != 0 {
+        ftruncate(&fd, inp.size)?;
     }
     if (inp.valid & FATTR_MODE) != 0 {
-        let mode = (inp.mode & 0o7777) as libc::mode_t;
-        if unsafe { libc::fchmod(fd, mode) } != 0 {
-            return Err(last_errno());
-        }
+        fchmod(&fd, Mode::from_raw_mode((inp.mode & 0o7777) as _))?;
     }
     if (inp.valid & (FATTR_UID | FATTR_GID)) != 0 {
         // Ownership inside the sandbox always stays app_uid:media_rw; ignore EPERM in non-root tests.
-        let rc = unsafe { libc::fchown(fd, app_uid, MEDIA_RW) };
-        if rc != 0 && last_errno() != libc::EPERM {
-            return Err(last_errno());
+        match own(&fd, app_uid) {
+            Ok(()) | Err(Errno::PERM) => {}
+            Err(e) => return Err(e),
         }
     }
     if (inp.valid & (FATTR_ATIME | FATTR_MTIME | FATTR_ATIME_NOW | FATTR_MTIME_NOW)) != 0 {
-        let times = [
-            timespec_for(
-                inp.valid,
-                FATTR_ATIME,
-                FATTR_ATIME_NOW,
-                inp.atime,
-                inp.atimensec,
-            ),
-            timespec_for(
-                inp.valid,
-                FATTR_MTIME,
-                FATTR_MTIME_NOW,
-                inp.mtime,
-                inp.mtimensec,
-            ),
-        ];
-        if unsafe { libc::futimens(fd, times.as_ptr()) } != 0 {
-            return Err(last_errno());
-        }
+        futimens(
+            &fd,
+            &Timestamps {
+                last_access: timespec_for(
+                    inp.valid,
+                    FATTR_ATIME,
+                    FATTR_ATIME_NOW,
+                    inp.atime,
+                    inp.atimensec,
+                ),
+                last_modification: timespec_for(
+                    inp.valid,
+                    FATTR_MTIME,
+                    FATTR_MTIME_NOW,
+                    inp.mtime,
+                    inp.mtimensec,
+                ),
+            },
+        )?;
     }
-    fstat_fd(fd)
+    fstat(&fd)
 }
 
 /// Apply path-based `SETATTR` by opening the target safely with `O_NOFOLLOW`
 /// first so the final component can never follow a symlink.
 pub fn apply_setattr_rel(
-    upper_fd: i32,
+    upper: &Dir,
     rel: &str,
     inp: &FuseSetattrIn,
     app_uid: u32,
-) -> Result<libc::stat, i32> {
+) -> Result<Stat> {
     if rel.is_empty() {
-        return apply_setattr_fd(upper_fd, inp, app_uid);
+        return apply_setattr_fd(upper, inp, app_uid);
     }
-    let (parent, leaf) = open_parent(upper_fd, rel)?;
-    let needs_write = (inp.valid & FATTR_SIZE) != 0;
-    let flags = if needs_write {
-        libc::O_WRONLY | libc::O_NOFOLLOW | libc::O_CLOEXEC
+    let (parent, leaf) = open_parent(upper, rel)?;
+    let access = if (inp.valid & FATTR_SIZE) != 0 {
+        OFlags::WRONLY
     } else {
-        libc::O_RDONLY | libc::O_NONBLOCK | libc::O_NOFOLLOW | libc::O_CLOEXEC
+        OFlags::RDONLY | OFlags::NONBLOCK
     };
-    let raw = unsafe { libc::openat(parent.as_raw_fd(), leaf.as_ptr(), flags) };
-    if raw < 0 {
-        return Err(last_errno());
-    }
-    let owned = unsafe { OwnedFd::from_raw_fd(raw) };
-    apply_setattr_fd(owned.as_raw_fd(), inp, app_uid)
+    let flags = access | OFlags::NOFOLLOW | OFlags::CLOEXEC;
+    apply_setattr_fd(openat(&parent, leaf, flags, Mode::empty())?, inp, app_uid)
 }
 
-fn timespec_for(valid: u32, set_flag: u32, now_flag: u32, sec: u64, nsec: u32) -> libc::timespec {
-    if (valid & now_flag) != 0 {
-        libc::timespec {
-            tv_sec: 0,
-            tv_nsec: libc::UTIME_NOW,
-        }
+fn timespec_for(valid: u32, set_flag: u32, now_flag: u32, sec: u64, nsec: u32) -> Timespec {
+    let (tv_sec, tv_nsec) = if (valid & now_flag) != 0 {
+        (0, UTIME_NOW)
     } else if (valid & set_flag) != 0 {
-        libc::timespec {
-            tv_sec: sec as libc::time_t,
-            tv_nsec: nsec as libc::c_long,
-        }
+        (sec as _, nsec.into())
     } else {
-        libc::timespec {
-            tv_sec: 0,
-            tv_nsec: libc::UTIME_OMIT,
-        }
-    }
+        (0, UTIME_OMIT)
+    };
+    Timespec { tv_sec, tv_nsec }
 }

@@ -19,6 +19,8 @@
 //! framework helper broker (lower layer), preserving original shared-storage
 //! paths without rewriting `_data` or requiring an LSPosed hook.
 
+#![warn(clippy::undocumented_unsafe_blocks)]
+
 mod broker;
 mod manager;
 mod ops;

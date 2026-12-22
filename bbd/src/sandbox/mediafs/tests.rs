@@ -14,10 +14,10 @@
 
 use std::{
     fs,
-    io::{BufRead as _, BufReader, Read as _, Write as _},
-    mem::{size_of, zeroed},
+    io::{BufRead as _, BufReader, IoSlice, Read as _, Write as _},
+    mem::{MaybeUninit, size_of},
     os::{
-        fd::{AsRawFd as _, OwnedFd},
+        fd::{AsFd as _, BorrowedFd, OwnedFd},
         unix::net::{UnixListener, UnixStream},
     },
     path::{Path, PathBuf},
@@ -28,6 +28,8 @@ use std::{
     thread,
     time::Duration,
 };
+
+use rustix::net::{SendAncillaryBuffer, SendAncillaryMessage, SendFlags, sendmsg};
 
 use super::{
     broker::{list_over, open_fd_over},
@@ -44,7 +46,7 @@ use super::{
     },
     tree::{MediaItem, MediaTree, NodeKey, NodeTable, Origin, join_rel, sanitize_rel},
 };
-use crate::sync::lock;
+use crate::{dir::Dir, sync::lock};
 
 static NEXT_UNIQUE: AtomicU64 = AtomicU64::new(1);
 
@@ -62,13 +64,11 @@ impl TempUpper {
         ));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
-        let file = fs::File::open(&dir).unwrap();
-        let upper_fd = OwnedFd::from(file);
         let state = Arc::new(FsState::new(
             "com.example.test".into(),
             10214,
             PathBuf::from("/nonexistent/media_broker.sock"),
-            upper_fd,
+            Dir::open(&dir).unwrap(),
         ));
         state.set_media_for_test(MediaTree::default());
         Self { dir, state }
@@ -100,8 +100,9 @@ fn call_fuse(state: &Arc<FsState>, opcode: u32, nodeid: u64, body: &[u8]) -> (i3
     let mut req = Vec::with_capacity(hdr.len as usize);
     req.extend_from_slice(as_bytes(&hdr));
     req.extend_from_slice(body);
-    handle_request(writer.as_raw_fd(), state, &req);
-    drop(writer);
+    let dev = Arc::new(OwnedFd::from(writer));
+    handle_request(&dev, state, &req);
+    drop(dev);
     let mut resp = Vec::new();
     reader.read_to_end(&mut resp).unwrap();
     let out_hdr = read_struct::<FuseOutHeader>(&resp).expect("valid FuseOutHeader");
@@ -125,7 +126,7 @@ fn call_fuse_noreply(state: &Arc<FsState>, opcode: u32, nodeid: u64, body: &[u8]
     let mut req = Vec::with_capacity(hdr.len as usize);
     req.extend_from_slice(as_bytes(&hdr));
     req.extend_from_slice(body);
-    handle_request(writer.as_raw_fd(), state, &req);
+    handle_request(&Arc::new(OwnedFd::from(writer)), state, &req);
 }
 
 fn body_with_cstr<T: WireType>(val: &T, name: &str) -> Vec<u8> {
@@ -167,7 +168,7 @@ fn rename_over_open_file_then_ftruncate_truncates_original_not_replacement() {
     assert_eq!(err, 0);
 
     // 3. ftruncate(fd, 0) via FATTR_FH on the original open handle.
-    let mut set_in: FuseSetattrIn = unsafe { zeroed() };
+    let mut set_in = read_struct::<FuseSetattrIn>(&[0; size_of::<FuseSetattrIn>()]).unwrap();
     set_in.valid = FATTR_SIZE | FATTR_FH;
     set_in.fh = open_out.fh;
     set_in.size = 0;
@@ -560,7 +561,7 @@ fn broker_open_fd_handles_split_reply_and_rejects_multiple_fds() {
         let (r_end, mut w_end) = UnixStream::pair().unwrap();
         let _ = w_end.write_all(b"redacted-media-bytes");
         drop(w_end);
-        send_fds(s.as_raw_fd(), b"F", &[r_end.as_raw_fd()]);
+        send_fds(&s, b"F", &[r_end.as_fd()]);
         let _ = s.write_all(b"D\n");
     });
     let received = open_fd_over(client, 10214, "com.example.gallery", 'I', 10).unwrap();
@@ -580,7 +581,7 @@ fn broker_open_fd_handles_split_reply_and_rejects_multiple_fds() {
         let s = reader.into_inner();
         let (r1, _w1) = UnixStream::pair().unwrap();
         let (r2, _w2) = UnixStream::pair().unwrap();
-        send_fds(s.as_raw_fd(), b"FD\n", &[r1.as_raw_fd(), r2.as_raw_fd()]);
+        send_fds(&s, b"FD\n", &[r1.as_fd(), r2.as_fd()]);
     });
     assert!(open_fd_over(client2, 10214, "com.example.gallery", 'I', 10).is_err());
     handle2.join().unwrap();
@@ -694,12 +695,11 @@ fn with_broker_listing_first_photo(tag: &str, check: impl FnOnce(&Path, &Arc<FsS
         let _ = conn.shutdown(std::net::Shutdown::Write);
     });
 
-    let upper_fd = OwnedFd::from(fs::File::open(&dir).unwrap());
     let state = Arc::new(FsState::new(
         "com.example.test".into(),
         10214,
         sock_path,
-        upper_fd,
+        Dir::open(&dir).unwrap(),
     ));
     let refresh = state.start_refresh_worker().unwrap();
 
@@ -831,28 +831,15 @@ fn parse_direntplus_inos(buf: &[u8]) -> Vec<u64> {
     inos
 }
 
-fn send_fds(sock: i32, payload: &[u8], fds: &[i32]) {
-    let mut iov = libc::iovec {
-        iov_base: payload.as_ptr().cast_mut().cast(),
-        iov_len: payload.len(),
-    };
-    let mut cmsg_buf = [0u64; 16];
-    let byte_len = std::mem::size_of_val(fds) as u32;
-    let mut msg: libc::msghdr = unsafe { zeroed() };
-    msg.msg_iov = &raw mut iov;
-    msg.msg_iovlen = 1;
-    msg.msg_control = cmsg_buf.as_mut_ptr().cast();
-    msg.msg_controllen = unsafe { libc::CMSG_SPACE(byte_len) as _ };
-    unsafe {
-        let cmsg = libc::CMSG_FIRSTHDR(&raw const msg);
-        (*cmsg).cmsg_level = libc::SOL_SOCKET;
-        (*cmsg).cmsg_type = libc::SCM_RIGHTS;
-        (*cmsg).cmsg_len = libc::CMSG_LEN(byte_len) as _;
-        std::ptr::copy_nonoverlapping(
-            fds.as_ptr().cast::<u8>(),
-            libc::CMSG_DATA(cmsg),
-            byte_len as usize,
-        );
-        libc::sendmsg(sock, &raw const msg, 0);
-    }
+fn send_fds(sock: &UnixStream, payload: &[u8], fds: &[BorrowedFd<'_>]) {
+    let mut space = [MaybeUninit::uninit(); rustix::cmsg_space!(ScmRights(2))];
+    let mut control = SendAncillaryBuffer::new(&mut space);
+    assert!(control.push(SendAncillaryMessage::ScmRights(fds)));
+    let sent = sendmsg(
+        sock,
+        &[IoSlice::new(payload)],
+        &mut control,
+        SendFlags::empty(),
+    );
+    assert_eq!(sent.unwrap(), payload.len());
 }

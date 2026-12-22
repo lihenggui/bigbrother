@@ -14,7 +14,12 @@
 
 //! Linux FUSE 7.x wire protocol structures and checked reply helpers.
 
-use std::{io, mem::size_of};
+use std::{io::IoSlice, mem::size_of, os::fd::OwnedFd, sync::Arc};
+
+use rustix::io::{Errno, Result, write, writev};
+
+/// The FUSE device, shared by the workers and the opens waiting for the broker.
+pub type Device = Arc<OwnedFd>;
 
 pub const FUSE_KERNEL_VERSION: u32 = 7;
 pub const FUSE_KERNEL_MINOR_VERSION: u32 = 31;
@@ -361,66 +366,29 @@ pub fn entry_out_for(ino: u64, attr: FuseAttr) -> FuseEntryOut {
     }
 }
 
-pub fn reply_err(dev: i32, unique: u64, errno: i32) {
-    let hdr = FuseOutHeader {
-        len: size_of::<FuseOutHeader>() as u32,
+fn out_header(unique: u64, errno: i32, payload: usize) -> FuseOutHeader {
+    FuseOutHeader {
+        len: (size_of::<FuseOutHeader>() + payload) as u32,
         error: -errno,
         unique,
-    };
-    let bytes = as_bytes(&hdr);
+    }
+}
+
+pub fn reply_err(dev: &Device, unique: u64, errno: Errno) {
+    let hdr = out_header(unique, errno.raw_os_error(), 0);
     // Kernel returns ENOENT when the caller already interrupted the request.
-    let _ = unsafe { libc::write(dev, bytes.as_ptr().cast(), bytes.len()) };
+    let _ = write(dev, as_bytes(&hdr));
 }
 
-pub fn reply_bytes(dev: i32, unique: u64, payload: &[u8]) -> io::Result<()> {
-    let hdr = FuseOutHeader {
-        len: (size_of::<FuseOutHeader>() + payload.len()) as u32,
-        error: 0,
-        unique,
-    };
-    let iov = [
-        libc::iovec {
-            iov_base: (&raw const hdr).cast_mut().cast(),
-            iov_len: size_of::<FuseOutHeader>(),
-        },
-        libc::iovec {
-            iov_base: payload.as_ptr().cast_mut().cast(),
-            iov_len: payload.len(),
-        },
-    ];
+pub fn reply_bytes(dev: &Device, unique: u64, payload: &[u8]) -> Result<()> {
+    let hdr = out_header(unique, 0, payload.len());
+    let parts = [IoSlice::new(as_bytes(&hdr)), IoSlice::new(payload)];
     let count = if payload.is_empty() { 1 } else { 2 };
-    let rc = unsafe { libc::writev(dev, iov.as_ptr(), count) };
-    if rc < 0 {
-        Err(io::Error::last_os_error())
-    } else {
-        Ok(())
-    }
+    writev(dev, &parts[..count]).map(drop)
 }
 
-pub fn reply_two(dev: i32, unique: u64, p1: &[u8], p2: &[u8]) -> io::Result<()> {
-    let hdr = FuseOutHeader {
-        len: (size_of::<FuseOutHeader>() + p1.len() + p2.len()) as u32,
-        error: 0,
-        unique,
-    };
-    let iov = [
-        libc::iovec {
-            iov_base: (&raw const hdr).cast_mut().cast(),
-            iov_len: size_of::<FuseOutHeader>(),
-        },
-        libc::iovec {
-            iov_base: p1.as_ptr().cast_mut().cast(),
-            iov_len: p1.len(),
-        },
-        libc::iovec {
-            iov_base: p2.as_ptr().cast_mut().cast(),
-            iov_len: p2.len(),
-        },
-    ];
-    let rc = unsafe { libc::writev(dev, iov.as_ptr(), 3) };
-    if rc < 0 {
-        Err(io::Error::last_os_error())
-    } else {
-        Ok(())
-    }
+pub fn reply_two(dev: &Device, unique: u64, p1: &[u8], p2: &[u8]) -> Result<()> {
+    let hdr = out_header(unique, 0, p1.len() + p2.len());
+    let parts = [as_bytes(&hdr), p1, p2].map(IoSlice::new);
+    writev(dev, &parts).map(drop)
 }
