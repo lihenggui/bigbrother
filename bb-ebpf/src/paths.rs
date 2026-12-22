@@ -18,21 +18,31 @@ use aya_ebpf::{
         bpf_get_current_pid_tgid, bpf_get_current_uid_gid, bpf_probe_read_user,
         bpf_probe_read_user_str_bytes,
     },
-    macros::{kprobe, kretprobe},
+    macros::{kprobe, kretprobe, map},
+    maps::PerCpuArray,
     programs::{ProbeContext, RetProbeContext},
 };
 use bb_common::{
     EV_EXEC, EV_PATH, EV_RESULT, EXEC_ARG_CAP, EXEC_ARGS, ExecEvent, OP_OPEN, OP_PAIRED, OP_PROBE,
-    OP_WATCH, PathEvent, ResultEvent,
+    OP_WATCH, PATH_CAP, PathEvent, ResultEvent,
     filter::{HEAD_LEN, is_interesting},
 };
 
 use crate::{
-    common::{EVENTS, arch, count_drop, header, read_at, should_trace, wakeup_flags},
+    common::{EVENTS, Scratch, arch, count_drop, header, read_at, should_trace, wakeup_flags},
     pending::{self, Pending},
 };
 
 const AT_FDCWD: i32 = -100;
+
+type PathScratch = Scratch<PathEvent, PATH_CAP>;
+
+bb_common::assert_no_padding!(PathScratch { event, data });
+
+/// Where `sys_ret` assembles a path event: most paths are far shorter than
+/// `PATH_CAP`, and only the bytes used go to the ring buffer.
+#[map]
+static PATH_SCRATCH: PerCpuArray<PathScratch> = PerCpuArray::with_max_entries(1, 0);
 
 /// How a tracked syscall lays out its arguments.
 #[derive(Clone, Copy)]
@@ -304,25 +314,22 @@ fn try_sys_ret(ctx: &RetProbeContext) -> Result<(), i32> {
         pending.flags
     };
 
-    let Some(mut entry) = EVENTS.reserve::<PathEvent>(0) else {
-        count_drop();
-        return Err(-1);
-    };
-    let ev = entry.as_mut_ptr();
+    // Per CPU, and a kretprobe program does not run nested on its own CPU, so
+    // nothing else writes to it meanwhile.
+    let ev = PATH_SCRATCH.get_ptr_mut(0).ok_or(-1)?;
     unsafe {
-        (*ev).hdr = header(EV_PATH, uid, pid_tgid);
-        (*ev).op = pending.op;
-        (*ev).ret = ret;
-        (*ev).dfd = pending.dfd;
-        (*ev).flags = flags;
-        (*ev).path_len =
-            match bpf_probe_read_user_str_bytes(pending.path_ptr as *const u8, &mut (*ev).path) {
+        (*ev).event.hdr = header(EV_PATH, uid, pid_tgid);
+        (*ev).event.op = pending.op;
+        (*ev).event.ret = ret;
+        (*ev).event.dfd = pending.dfd;
+        (*ev).event.flags = flags;
+        (*ev).event.path_len =
+            match bpf_probe_read_user_str_bytes(pending.path_ptr as *const u8, &mut (*ev).data) {
                 // The helper's slice excludes the NUL; count it so userspace
                 // can tell "empty path" from "unreadable".
                 Ok(s) => s.len() as u32 + 1,
                 Err(_) => 0,
             };
+        PathScratch::output(ev, &raw const (*ev).event.path_len, wakeup_flags())
     }
-    entry.submit(wakeup_flags());
-    Ok(())
 }

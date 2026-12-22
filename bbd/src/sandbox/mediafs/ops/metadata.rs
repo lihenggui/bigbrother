@@ -48,9 +48,14 @@ pub(super) fn handle_lookup(dev: i32, state: &FsState, hdr: &FuseInHeader, body:
         reply_err(dev, hdr.unique, libc::EINVAL);
         return;
     };
-    // Refresh stale or uninitialized snapshots (bounded for non-root; non-blocking for uid 0).
-    state.ensure_fresh(hdr.uid, false);
-    let mut resolved = state.resolve_rel(&rel, true);
+    // The app's own files come before media of the same name, so finding one
+    // does not depend on the snapshot.
+    let mut resolved = state.resolve_private(&rel, true);
+    if matches!(resolved, Ok(None)) {
+        // Refresh stale or uninitialized snapshots (bounded for non-root; non-blocking for uid 0).
+        state.ensure_fresh(hdr.uid, false);
+        resolved = state.resolve_rel(&rel, true);
+    }
     if matches!(resolved, Ok(None)) && hdr.uid != 0 {
         state.ensure_fresh(hdr.uid, true);
         resolved = state.resolve_rel(&rel, true);

@@ -170,6 +170,9 @@ pub(super) fn handle_rmdir(dev: i32, state: &FsState, hdr: &FuseInHeader, body: 
         reply_err(dev, hdr.unique, libc::EINVAL);
         return;
     };
+    // The lookup before this can have found the app's own directory without a
+    // refresh; what else is in it matters here.
+    state.ensure_fresh(hdr.uid, false);
     let media = state.current_media();
     let has_media_children = media.dirs.get(&rel).is_some_and(|set| !set.is_empty());
     if has_media_children {

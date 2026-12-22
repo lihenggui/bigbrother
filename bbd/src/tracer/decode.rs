@@ -133,15 +133,14 @@ impl Tracer {
 
     #[inline]
     pub(super) fn on_path(&mut self, bytes: &[u8], hdr: EventHeader, ts: i64) {
-        let Some(ev) = read_event::<PathEvent>(bytes) else {
+        let Some((ev, path)) = PathEvent::read(bytes) else {
             return;
         };
         self.counters.seen += 1;
-        if ev.path_len == 0 {
+        let Some((_nul, path)) = path.split_last() else {
             return;
-        }
-        let len = (ev.path_len as usize - 1).min(ev.path.len());
-        let raw = String::from_utf8_lossy(&ev.path[..len]);
+        };
+        let raw = String::from_utf8_lossy(path);
         let absolute = if raw.starts_with('/') {
             raw.into_owned()
         } else {
@@ -261,12 +260,11 @@ impl Tracer {
 
     #[inline]
     pub(super) fn on_binder(&mut self, bytes: &[u8], hdr: EventHeader, ts: i64) {
-        let Some(ev) = read_event::<BinderEvent>(bytes) else {
+        let Some((ev, args)) = BinderEvent::read(bytes) else {
             return;
         };
         self.counters.seen += 1;
         let (uid, origin) = self.owner_uid(hdr.uid, hdr.pid);
-        let args = &ev.args[..(ev.args_len as usize).min(ev.args.len())];
         // Sensors turned on and off are kept as sessions, and only
         // turning one on as a call; see `sensors`.
         let request = self
