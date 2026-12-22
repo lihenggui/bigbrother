@@ -73,7 +73,7 @@ fun CategoryScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     LifecycleResumeEffect(Unit) {
-        viewModel.refresh()
+        viewModel.refreshIfStale()
         onPauseOrDispose {}
     }
     CategoryScreen(uiState, selectedUid, onBack, viewModel::refresh, onOpenApp)

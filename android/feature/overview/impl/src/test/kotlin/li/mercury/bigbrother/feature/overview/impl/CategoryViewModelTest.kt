@@ -20,6 +20,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import li.mercury.bigbrother.core.data.RecordsException
@@ -38,11 +39,16 @@ import li.mercury.bigbrother.core.testing.repository.TestAppInfoRepository
 import li.mercury.bigbrother.core.testing.repository.TestUserDataRepository
 import li.mercury.bigbrother.core.ui.DataCategory
 import org.junit.Rule
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.shadows.ShadowSystemClock
+import java.time.Duration
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 @OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
 class CategoryViewModelTest {
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
@@ -104,13 +110,66 @@ class CategoryViewModelTest {
         assertEquals(listOf(false, false, true), access.appRefreshes)
     }
 
+    @Test
+    fun givenLoadedCategory_whenShownAgain_thenReloadsOnlyOnceStale() = runTest {
+        val viewModel = collectState()
+        // The screen is resumed for the first time while its records load.
+        viewModel.refreshIfStale()
+        runCurrent()
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(9))
+        viewModel.refreshIfStale()
+        runCurrent()
+        assertEquals(listOf(false), access.appRefreshes)
+
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(1))
+        viewModel.refreshIfStale()
+        runCurrent()
+        assertEquals(listOf(false, true), access.appRefreshes)
+    }
+
+    @Test
+    fun givenFailedLoad_whenShownAgain_thenReloadsAtOnce() = runTest {
+        access.failure = RecordsException.NoRoot()
+        val viewModel = collectState()
+        runCurrent()
+
+        access.failure = null
+        viewModel.refreshIfStale()
+        runCurrent()
+
+        assertNull(viewModel.uiState.value.failure)
+        assertEquals(listOf(newerRead, olderRead, lookup), viewModel.uiState.value.apps)
+    }
+
+    @Test
+    fun givenLoadedCategory_whenCollectedAgain_thenReadsOnlyOnceStale() = runTest {
+        val viewModel = viewModel()
+        suspend fun collectBriefly() {
+            val collector = launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+            runCurrent()
+            collector.cancel()
+            // Past the time the flow outlives its last collector.
+            advanceTimeBy(6_000)
+        }
+        collectBriefly()
+        collectBriefly()
+        assertEquals(1, access.appReads)
+
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(10))
+        collectBriefly()
+        assertEquals(2, access.appReads)
+        assertEquals(listOf(newerRead, olderRead, lookup), viewModel.uiState.value.apps)
+    }
+
+    private fun viewModel() = CategoryViewModel(
+        GetAppRecordsUseCase(access, appInfo),
+        GetAppVisibilityUseCase(settings, "com.example.recorder"),
+        settings,
+        DataCategory.FILES,
+    )
+
     private fun TestScope.collectState(): CategoryViewModel {
-        val viewModel = CategoryViewModel(
-            GetAppRecordsUseCase(access, appInfo),
-            GetAppVisibilityUseCase(settings, "com.example.recorder"),
-            settings,
-            DataCategory.FILES,
-        )
+        val viewModel = viewModel()
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
         return viewModel
     }
