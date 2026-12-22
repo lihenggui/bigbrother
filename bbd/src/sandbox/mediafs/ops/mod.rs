@@ -351,6 +351,11 @@ impl FsState {
         st.last_success = Some(past);
     }
 
+    #[cfg(test)]
+    pub(crate) fn refresh_requested_for_test(&self) -> bool {
+        lock(&self.refresh_state).requested
+    }
+
     pub(super) fn node_of(&self, ino: u64) -> Option<Node> {
         lock(&self.nodes).get(ino)
     }
@@ -418,6 +423,30 @@ impl FsState {
         }
     }
 
+    /// Resolve `rel` in the upper (private) layer only. `inc_lookup` is that
+    /// of `resolve_rel`.
+    pub(super) fn resolve_private(
+        &self,
+        rel: &str,
+        inc_lookup: bool,
+    ) -> Result<Option<(u64, FuseAttr)>, i32> {
+        let Some(st) = upper::stat_rel(self.upper_fd.as_raw_fd(), rel)? else {
+            return Ok(None);
+        };
+        let key = NodeKey::Private {
+            dev: st.st_dev,
+            ino: st.st_ino,
+        };
+        let ino = if inc_lookup {
+            lock(&self.nodes).lookup_or_alloc(rel, Origin::Private, key)
+        } else {
+            lock(&self.nodes)
+                .peek_existing(rel, Origin::Private, key)
+                .unwrap_or(((st.st_ino & 0x3fff_ffff) << 2) | (Origin::Private as u64))
+        };
+        Ok(Some((ino, self.attr_from_stat(ino, &st))))
+    }
+
     /// Resolve `rel` across upper (private) then lower (media/synthetic).
     /// Increments `nlookup` only when `inc_lookup` is true; plain `READDIR`
     /// (`inc_lookup == false`) never allocates unreferenced nodes into `NodeTable`.
@@ -426,19 +455,8 @@ impl FsState {
         rel: &str,
         inc_lookup: bool,
     ) -> Result<Option<(u64, FuseAttr)>, i32> {
-        if let Some(st) = upper::stat_rel(self.upper_fd.as_raw_fd(), rel)? {
-            let key = NodeKey::Private {
-                dev: st.st_dev,
-                ino: st.st_ino,
-            };
-            let ino = if inc_lookup {
-                lock(&self.nodes).lookup_or_alloc(rel, Origin::Private, key)
-            } else {
-                lock(&self.nodes)
-                    .peek_existing(rel, Origin::Private, key)
-                    .unwrap_or(((st.st_ino & 0x3fff_ffff) << 2) | (Origin::Private as u64))
-            };
-            return Ok(Some((ino, self.attr_from_stat(ino, &st))));
+        if let Some(found) = self.resolve_private(rel, inc_lookup)? {
+            return Ok(Some(found));
         }
         let media = self.current_media();
         if let Some(item) = media.files.get(rel) {

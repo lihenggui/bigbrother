@@ -36,11 +36,11 @@ use super::{
     protocol::{
         FATTR_FH, FATTR_SIZE, FUSE_BATCH_FORGET, FUSE_CREATE, FUSE_FORGET, FUSE_GETATTR,
         FUSE_GETATTR_FH, FUSE_LOOKUP, FUSE_MKDIR, FUSE_OPEN, FUSE_OPENDIR, FUSE_READ, FUSE_READDIR,
-        FUSE_READDIRPLUS, FUSE_RELEASE, FUSE_RELEASEDIR, FUSE_RENAME, FUSE_SETATTR, FUSE_UNLINK,
-        FuseAttrOut, FuseBatchForgetIn, FuseCreateIn, FuseDirent, FuseDirentPlus, FuseEntryOut,
-        FuseForgetIn, FuseForgetOne, FuseGetattrIn, FuseInHeader, FuseOpenIn, FuseOpenOut,
-        FuseOutHeader, FuseReadIn, FuseReleaseIn, FuseRenameIn, FuseSetattrIn, WireType, align8,
-        as_bytes, read_struct,
+        FUSE_READDIRPLUS, FUSE_RELEASE, FUSE_RELEASEDIR, FUSE_RENAME, FUSE_RMDIR, FUSE_SETATTR,
+        FUSE_UNLINK, FuseAttrOut, FuseBatchForgetIn, FuseCreateIn, FuseDirent, FuseDirentPlus,
+        FuseEntryOut, FuseForgetIn, FuseForgetOne, FuseGetattrIn, FuseInHeader, FuseOpenIn,
+        FuseOpenOut, FuseOutHeader, FuseReadIn, FuseReleaseIn, FuseRenameIn, FuseSetattrIn,
+        WireType, align8, as_bytes, read_struct,
     },
     tree::{MediaItem, MediaTree, NodeKey, NodeTable, Origin, join_rel, sanitize_rel},
 };
@@ -647,8 +647,36 @@ fn stale_media_cache_expires_on_read_without_serving_old_metadata() {
 
 #[test]
 fn direct_lookup_waits_for_initial_broker_snapshot() {
+    with_broker_listing_first_photo("init_lookup", |_, state| {
+        // Direct LOOKUP before any OPENDIR must wait briefly for the initial snapshot.
+        let (err, payload) = call_fuse(state, FUSE_LOOKUP, 1, &cstr_body("DCIM"));
+        assert_eq!(err, 0);
+        let dcim_ino = read_struct::<FuseEntryOut>(&payload).unwrap().nodeid;
+        let (err, payload) = call_fuse(state, FUSE_LOOKUP, dcim_ino, &cstr_body("first.jpg"));
+        assert_eq!(err, 0);
+        let photo = read_struct::<FuseEntryOut>(&payload).unwrap();
+        assert_eq!(photo.attr.size, 4096);
+    });
+}
+
+#[test]
+fn a_private_directory_with_media_in_it_is_not_removed() {
+    with_broker_listing_first_photo("merged_rmdir", |dir, state| {
+        fs::create_dir(dir.join("DCIM")).unwrap();
+        // The private directory is found with no media listed yet.
+        let (err, _) = call_fuse(state, FUSE_LOOKUP, 1, &cstr_body("DCIM"));
+        assert_eq!(err, 0);
+        let (err, _) = call_fuse(state, FUSE_RMDIR, 1, &cstr_body("DCIM"));
+        assert_eq!(err, -libc::ENOTEMPTY);
+        assert!(dir.join("DCIM").exists());
+    });
+}
+
+/// Run `check` on an empty private directory over a broker that lists one
+/// photo, `DCIM/first.jpg`, when first asked.
+fn with_broker_listing_first_photo(tag: &str, check: impl FnOnce(&Path, &Arc<FsState>)) {
     let dir = std::env::temp_dir().join(format!(
-        "bb_mediafs_init_lookup_{}_{}",
+        "bb_mediafs_{tag}_{}_{}",
         std::process::id(),
         NEXT_UNIQUE.fetch_add(1, Ordering::Relaxed)
     ));
@@ -675,19 +703,45 @@ fn direct_lookup_waits_for_initial_broker_snapshot() {
     ));
     let refresh = state.start_refresh_worker().unwrap();
 
-    // Direct LOOKUP before any OPENDIR must wait briefly for the initial snapshot.
-    let (err, payload) = call_fuse(&state, FUSE_LOOKUP, 1, &cstr_body("DCIM"));
-    assert_eq!(err, 0);
-    let dcim_ino = read_struct::<FuseEntryOut>(&payload).unwrap().nodeid;
-    let (err, payload) = call_fuse(&state, FUSE_LOOKUP, dcim_ino, &cstr_body("first.jpg"));
-    assert_eq!(err, 0);
-    let photo = read_struct::<FuseEntryOut>(&payload).unwrap();
-    assert_eq!(photo.attr.size, 4096);
+    check(&dir, &state);
 
     state.stop_refresh_worker();
     refresh.join().unwrap();
     server.join().unwrap();
     let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn private_files_are_found_without_asking_for_a_media_listing() {
+    let env = TempUpper::new("private_lookup");
+    fs::create_dir(env.dir.join("DCIM")).unwrap();
+    fs::write(env.dir.join("DCIM/own.jpg"), b"own").unwrap();
+    let mut tree = MediaTree::default();
+    tree.insert(
+        "DCIM/own.jpg".into(),
+        MediaItem {
+            kind: 'I',
+            id: 101,
+            size: 1234,
+            mtime: 1_700_000_000,
+        },
+    );
+    env.state.set_media_for_test(tree);
+    env.state.age_media_for_test(Duration::from_secs(60));
+
+    let (err, payload) = call_fuse(&env.state, FUSE_LOOKUP, 1, &cstr_body("DCIM"));
+    assert_eq!(err, 0);
+    let dir = read_struct::<FuseEntryOut>(&payload).unwrap().nodeid;
+    let (err, payload) = call_fuse(&env.state, FUSE_LOOKUP, dir, &cstr_body("own.jpg"));
+    assert_eq!(err, 0);
+    let own = read_struct::<FuseEntryOut>(&payload).unwrap();
+    assert_eq!(own.attr.size, 3);
+    assert!(!env.state.refresh_requested_for_test());
+
+    // A name the app has no file of its own for still needs one.
+    let (err, _) = call_fuse(&env.state, FUSE_LOOKUP, dir, &cstr_body("other.jpg"));
+    assert_eq!(err, -libc::ENOENT);
+    assert!(env.state.refresh_requested_for_test());
 }
 
 #[test]
