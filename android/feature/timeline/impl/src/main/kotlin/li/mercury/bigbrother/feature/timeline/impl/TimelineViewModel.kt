@@ -123,6 +123,8 @@ class TimelineViewModel @Inject constructor(
                 previous.copy(
                     entries = if (first) page.entries else previous.entries.orEmpty() + page.entries,
                     nextBefore = page.nextBefore,
+                    loadingMore = false,
+                    refreshing = false,
                     appInfo = if (first) info else previous.appInfo + info,
                     failure = if (first) null else previous.failure,
                     loadMoreFailure = null,

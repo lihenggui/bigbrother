@@ -106,6 +106,9 @@ fun AppDetailScreen(
     LaunchedEffect(openRecord) {
         if (openRecord == null) selectedTimelineEntryId = null
     }
+    // Callbacks that captured the whole state would change, and recompose
+    // every row, with each page loaded.
+    val shownRange = uiState.range
     val focused = uiState.timeline.focusedWindow != null
     AppDetailScreen(
         presentation = presentation,
@@ -128,16 +131,16 @@ fun AppDetailScreen(
         },
         onLoadMoreTimeline = viewModel::loadMoreTimeline,
         onOpenFiles = { location, showAllAccess, targetPath, targetTimestamp, targetEndTimestamp ->
-            onOpenFiles(location, uiState.range, showAllAccess, focused, targetPath, targetTimestamp, targetEndTimestamp)
+            onOpenFiles(location, shownRange, showAllAccess, focused, targetPath, targetTimestamp, targetEndTimestamp)
         },
         onOpenFile = viewModel::ensureFileAccess,
         onOpenRecord = { topic, source ->
             selectedTimelineEntryId = null
-            onOpenRecord(topic, source, uiState.range, false, null, null, null)
+            onOpenRecord(topic, source, shownRange, false, null, null, null)
         },
         onOpenTimelineRecord = { entryId, topic, source, targetTimestamp, targetEndTimestamp ->
             selectedTimelineEntryId = entryId
-            onOpenRecord(topic, source, uiState.range, focused, entryId, targetTimestamp, targetEndTimestamp)
+            onOpenRecord(topic, source, shownRange, focused, entryId, targetTimestamp, targetEndTimestamp)
         },
         onOpenJail = onOpenJail,
         onRequestJail = viewModel::requestJail,

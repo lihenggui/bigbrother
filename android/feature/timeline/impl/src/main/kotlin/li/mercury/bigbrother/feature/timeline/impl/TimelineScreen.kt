@@ -233,7 +233,8 @@ private fun Timeline(
             }
         }
         items(items, key = { it.key }, contentType = { it.javaClass }) { item ->
-            TimelineRow(item, state.appInfo, selectedUid, onOpenEntry)
+            val info = (item as? TimelineItem.Row)?.let { state.appInfo[it.first.packageName] }
+            TimelineRow(item, info, selectedUid, onOpenEntry)
         }
         pagingFooter(state, onLoadMore)
     }
@@ -242,7 +243,7 @@ private fun Timeline(
 @Composable
 private fun LazyItemScope.TimelineRow(
     item: TimelineItem,
-    appInfo: Map<String, AppInfo>,
+    info: AppInfo?,
     selectedUid: Int?,
     onOpenEntry: (TimelineEntry, TimeRange) -> Unit,
 ) {
@@ -268,7 +269,7 @@ private fun LazyItemScope.TimelineRow(
             val first = item.first
             AppListItem(
                 app = first.toAppSummary(),
-                info = appInfo[first.packageName],
+                info = info,
                 supporting = rowSummary(item.entries),
                 trailing = timeOfDay(context, item.lastSeen),
                 index = item.index,
