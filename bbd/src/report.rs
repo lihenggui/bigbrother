@@ -39,19 +39,13 @@ const TOP_FOLDERS: usize = 3;
 /// lists them for these, where there are a handful per entry.
 const SUBJECTS_LISTED: &[&str] = &[topic::CLIPBOARD, topic::SENSORS];
 
-/// The top-level folder most of `paths` are in; a tie goes to the name that
-/// sorts first, so the result is stable.
-fn most_common_folder(paths: &std::collections::HashSet<String>) -> Option<String> {
-    let mut counts: HashMap<&str, u32> = HashMap::new();
-    for path in paths {
-        if let Some(folder) = paths::top_level_folder(path) {
-            *counts.entry(folder).or_default() += 1;
-        }
-    }
+/// The folder counted most; a tie goes to the name that sorts first, so the
+/// result is stable.
+fn most_common_folder(counts: HashMap<String, u32>) -> Option<String> {
     counts
         .into_iter()
-        .max_by(|a, b| a.1.cmp(&b.1).then_with(|| b.0.cmp(a.0)))
-        .map(|(folder, _)| folder.to_string())
+        .max_by(|a, b| a.1.cmp(&b.1).then_with(|| b.0.cmp(&a.0)))
+        .map(|(folder, _)| folder)
 }
 
 #[derive(Default, Serialize)]
@@ -128,7 +122,7 @@ pub struct TimelineRow {
     pub hour_ts: i64,
     pub uid: u32,
     pub pkg: String,
-    pub cat: String,
+    pub cat: &'static str,
     /// What the records mean (see [`topic`]); absent for user files and
     /// provider URIs.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -176,8 +170,12 @@ pub struct Timeline {
 #[derive(Default)]
 struct TimelineAcc {
     pkg: String,
-    paths: std::collections::HashSet<String>,
-    read: std::collections::HashSet<String>,
+    /// The ids of the paths touched, and of the user files read.
+    paths: std::collections::HashSet<i64>,
+    read: std::collections::HashSet<i64>,
+    /// How many of either are in each top-level folder, for user files.
+    folders_touched: HashMap<String, u32>,
+    folders_read: HashMap<String, u32>,
     ok: i64,
     fail: i64,
     modes: Mode,
@@ -645,7 +643,8 @@ pub fn timeline(
     let timeline_sql = |source: &str| {
         format!(
             "SELECT access.uid, pkg.name, access.cat, path.path, access.mode,
-                    access.ok, access.fail, access.first_ts, access.last_ts, access.items
+                    access.ok, access.fail, access.first_ts, access.last_ts, access.items,
+                    access.path_id
                  FROM {source}
                  CROSS JOIN package pkg ON pkg.id = access.pkg_id
                  JOIN path ON path.id = access.path_id
@@ -693,20 +692,16 @@ fn timeline_rows(
     let mut entries: Vec<TimelineRow> = group_kinds(&mut rows)?
         .into_iter()
         .map(|((uid, cat, topic), acc)| {
-            let folder = if cat == Category::Storage.as_str() {
-                most_common_folder(if acc.read.is_empty() {
-                    &acc.paths
-                } else {
-                    &acc.read
-                })
+            let folder = most_common_folder(if acc.read.is_empty() {
+                acc.folders_touched
             } else {
-                None
-            };
+                acc.folders_read
+            });
             TimelineRow {
                 hour_ts: hour * 3600,
                 uid,
                 pkg: acc.pkg,
-                cat,
+                cat: cat.as_str(),
                 topic,
                 paths: acc.paths.len() as i64,
                 files_read: acc.read.len() as i64,
@@ -734,22 +729,21 @@ fn timeline_rows(
         b.last_ts
             .cmp(&a.last_ts)
             .then_with(|| a.uid.cmp(&b.uid))
-            .then_with(|| a.cat.cmp(&b.cat))
+            .then_with(|| a.cat.cmp(b.cat))
             .then_with(|| a.topic.cmp(&b.topic))
     });
     Ok(entries)
 }
 
-type KindGroups = HashMap<(u32, String, Option<&'static str>), TimelineAcc>;
+type KindGroups = HashMap<(u32, Category, Option<&'static str>), TimelineAcc>;
 
 fn group_kinds(rows: &mut Rows<'_>) -> rusqlite::Result<KindGroups> {
     let mut found: KindGroups = HashMap::new();
     while let Some(row) = rows.next()? {
-        let (uid, pkg, cat_code, path): (u32, String, u8, String) =
-            (row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?);
-        let cat = Category::from_code(cat_code)
-            .map_or("storage", Category::as_str)
-            .to_owned();
+        let uid = row.get(0)?;
+        let pkg = row.get_ref(1)?.as_str()?;
+        let cat = Category::from_code(row.get(2)?).unwrap_or(Category::Storage);
+        let path = row.get_ref(3)?.as_str()?;
         let (mode, ok, fail, first_ts, last_ts, items): (Mode, i64, i64, i64, i64, i64) = (
             row.get(4)?,
             row.get(5)?,
@@ -758,8 +752,8 @@ fn group_kinds(rows: &mut Rows<'_>) -> rusqlite::Result<KindGroups> {
             row.get(8)?,
             row.get(9)?,
         );
-        let topic = rules::topic_of(&path);
-        let is_storage = cat == Category::Storage.as_str();
+        let path_id: i64 = row.get(10)?;
+        let topic = rules::topic_of(path);
         let acc = found
             .entry((uid, cat, topic))
             .or_insert_with(|| TimelineAcc {
@@ -769,18 +763,29 @@ fn group_kinds(rows: &mut Rows<'_>) -> rusqlite::Result<KindGroups> {
             });
         // Pick a deterministic representative package regardless of path_id scan order,
         // matching `max(pkg)` in `apps` and `files`.
-        if !pkg.is_empty() && (acc.pkg.is_empty() || pkg > acc.pkg) {
-            acc.pkg = pkg;
+        if pkg > acc.pkg.as_str() {
+            pkg.clone_into(&mut acc.pkg);
         }
-        if is_storage && ok > 0 && mode & NOT_FILE_OPEN == 0 && mode & FILE_OPEN != 0 {
-            acc.read.insert(path.clone());
+        let first_touch = acc.paths.insert(path_id);
+        if cat == Category::Storage {
+            let opened = ok > 0 && mode & NOT_FILE_OPEN == 0 && mode & FILE_OPEN != 0;
+            let first_read = opened && acc.read.insert(path_id);
+            if (first_touch || first_read)
+                && let Some(folder) = paths::top_level_folder(path)
+            {
+                if first_touch {
+                    count_folder(&mut acc.folders_touched, folder);
+                }
+                if first_read {
+                    count_folder(&mut acc.folders_read, folder);
+                }
+            }
         }
         if topic.is_some_and(|topic| SUBJECTS_LISTED.contains(&topic)) {
-            let counts = acc.subjects.entry(path.clone()).or_default();
+            let counts = acc.subjects.entry(path.to_owned()).or_default();
             counts.0 += ok;
             counts.1 += fail;
         }
-        acc.paths.insert(path);
         acc.ok += ok;
         acc.fail += fail;
         acc.modes |= mode;

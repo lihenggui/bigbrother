@@ -272,16 +272,7 @@ fn timeline_groups_by_hour_app_and_kind() {
     let summary: Vec<_> = page
         .entries
         .iter()
-        .map(|e| {
-            (
-                e.hour_ts,
-                e.uid,
-                e.cat.as_str(),
-                e.topic,
-                e.paths,
-                e.files_read,
-            )
-        })
+        .map(|e| (e.hour_ts, e.uid, e.cat, e.topic, e.paths, e.files_read))
         .collect();
     assert_eq!(
         summary,
