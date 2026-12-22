@@ -115,15 +115,10 @@ impl Writer {
     pub fn net_record(&mut self, key: NetKey, seen: NetSeen, ts: i64) {
         // The kernel ring and DNS queue can deliver earlier seconds after
         // the notification and even after the durable marker has gone.
-        if self
-            .net_cutoffs
-            .get_mut()
-            .get(&key.uid)
-            .is_some_and(|&end| ts <= end)
-        {
+        if self.net_cutoffs.get(&key.uid).is_some_and(|&end| ts <= end) {
             return;
         }
-        let (index, bytes) = match self.net.get_mut().get_mut(&key) {
+        let (index, bytes) = match self.net.get_mut(&key) {
             None => (0, key.sample_bytes(1)),
             Some(samples) => match samples.binary_search_by_key(&ts, |s| s.0) {
                 Ok(i) => {
@@ -138,7 +133,6 @@ impl Writer {
         };
         if bytes == 0 || self.reserve_sample(bytes) {
             self.net
-                .get_mut()
                 .entry(key)
                 .or_insert_with(|| Vec::with_capacity(2))
                 .insert(index, (ts, seen));
@@ -195,24 +189,22 @@ impl Writer {
 
     /// A retired app loses all rows. An active app keeps observations
     /// strictly after the inclusive clear cutoff.
-    pub fn net_clear(&self, uid: u32, cutoff: Option<i64>) -> rusqlite::Result<usize> {
-        let cutoff = {
-            let mut cutoffs = self.net_cutoffs.borrow_mut();
-            match cutoff {
-                Some(end) => Some(
-                    *cutoffs
-                        .entry(uid)
-                        .and_modify(|ts| *ts = (*ts).max(end))
-                        .or_insert(end),
-                ),
-                None => {
-                    cutoffs.remove(&uid);
-                    None
-                }
+    pub fn net_clear(&mut self, uid: u32, cutoff: Option<i64>) -> rusqlite::Result<usize> {
+        let cutoff = match cutoff {
+            Some(end) => Some(
+                *self
+                    .net_cutoffs
+                    .entry(uid)
+                    .and_modify(|ts| *ts = (*ts).max(end))
+                    .or_insert(end),
+            ),
+            None => {
+                self.net_cutoffs.remove(&uid);
+                None
             }
         };
         let mut released = 0;
-        self.net.borrow_mut().retain(|key, samples| {
+        self.net.retain(|key, samples| {
             if key.uid != uid {
                 return true;
             }
@@ -228,20 +220,20 @@ impl Writer {
             true
         });
         self.release_samples(released);
-        let mut retries = self.net_deletes.borrow_mut();
-        let cutoff = *retries
+        let cutoff = *self
+            .net_deletes
             .entry(uid)
             .and_modify(|prior| {
                 *prior = prior.zip(cutoff).map(|(a, b)| a.max(b));
             })
             .or_insert(cutoff);
         let deleted = delete_net(&self.conn, uid, cutoff)?;
-        retries.remove(&uid);
+        self.net_deletes.remove(&uid);
         Ok(deleted)
     }
 
     /// Leave the durable marker until the telemetry WAL has been checkpointed.
-    pub fn net_clear_durable(&self, uid: u32, cutoff: Option<i64>) -> anyhow::Result<bool> {
+    pub fn net_clear_durable(&mut self, uid: u32, cutoff: Option<i64>) -> anyhow::Result<bool> {
         self.net_clear(uid, cutoff)?;
         Ok(!super::budget::checkpoint_truncate(&self.conn).is_blocked())
     }
@@ -624,7 +616,7 @@ mod tests {
             1,
         );
         let mut total = NetSeen::default();
-        for &(_, sample) in &writer.net.get_mut()[&key] {
+        for &(_, sample) in &writer.net[&key] {
             total.add(sample);
         }
         assert_eq!(total, maximum);

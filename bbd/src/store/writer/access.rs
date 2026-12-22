@@ -32,7 +32,7 @@ impl Writer {
     /// Leave a quarter of the buffer for events still arriving. When
     /// sessions occupy most of it, avoid a transaction per access.
     pub fn flush_access_if_needed(&mut self) -> anyhow::Result<()> {
-        if self.buffered_bytes.get() < BUFFER_BYTES * 3 / 4
+        if self.buffered_bytes < BUFFER_BYTES * 3 / 4
             || self.access_bytes < BUFFER_BYTES / 4
             || self.defer_pressure
             || self.pause_reason.is_some()
@@ -423,15 +423,15 @@ mod tests {
     fn an_early_commit_publishes_once_and_leaves_network_samples_clearable() {
         let mut writer = Writer::open(Path::new(":memory:")).unwrap();
         sample(&mut writer);
-        let pending = writer.buffered_bytes.get();
+        let pending = writer.buffered_bytes;
         fill(&mut writer);
         writer.flush_access_if_needed().unwrap();
         assert_eq!(count(&writer), 1);
-        assert_eq!(writer.buffered_bytes.get(), pending);
-        assert_eq!(writer.net.get_mut().len(), 1);
+        assert_eq!(writer.buffered_bytes, pending);
+        assert_eq!(writer.net.len(), 1);
         assert_eq!(writer.meta("last_flush").unwrap(), None);
         writer.net_clear(10100, None).unwrap();
-        assert_eq!(writer.buffered_bytes.get(), 0);
+        assert_eq!(writer.buffered_bytes, 0);
         writer.flush(&Counters::default(), 40).unwrap();
         assert_eq!(writer.meta("last_flush").unwrap(), Some(40));
         writer.flush(&Counters::default(), 70).unwrap();
@@ -476,10 +476,10 @@ mod tests {
         writer.conn.execute_batch("DROP TRIGGER reject").unwrap();
         writer.flush_access_if_needed().unwrap();
         assert_eq!(count(&writer), 0);
-        assert!(writer.buffered_bytes.get() >= BUFFER_BYTES * 3 / 4);
+        assert!(writer.buffered_bytes >= BUFFER_BYTES * 3 / 4);
         writer.flush(&Counters::default(), 30).unwrap();
         assert_eq!(count(&writer), 1);
-        assert_eq!(writer.buffered_bytes.get(), 0);
+        assert_eq!(writer.buffered_bytes, 0);
         fill(&mut writer);
         writer.flush_access_if_needed().unwrap();
         assert_eq!(count(&writer), 2);
@@ -575,7 +575,7 @@ mod tests {
             }
         }
         assert_eq!(writer.dropped.buffer, 0);
-        assert!(writer.buffered_bytes.get() < BUFFER_BYTES * 3 / 4);
+        assert!(writer.buffered_bytes < BUFFER_BYTES * 3 / 4);
         writer.flush(&Counters::default(), 30).unwrap();
         assert_eq!(count(&writer), 36_000);
         let rows: (u32, u32) = writer
@@ -651,9 +651,9 @@ mod tests {
             BEGIN SELECT RAISE(ABORT, 'refused'); END;",
             )
             .unwrap();
-        let buffered = writer.buffered_bytes.get();
+        let buffered = writer.buffered_bytes;
         assert!(writer.flush(&Counters::default(), 3600).is_err());
-        assert_eq!(writer.buffered_bytes.get(), buffered);
+        assert_eq!(writer.buffered_bytes, buffered);
         assert_eq!(count(&writer), 0);
         writer.conn.execute_batch("DROP TRIGGER reject").unwrap();
         writer.flush(&Counters::default(), 3601).unwrap();
@@ -706,14 +706,14 @@ mod tests {
         };
         record(&mut writer, 1, true);
         record(&mut writer, 3, false);
-        writer.buffered_bytes.set(BUFFER_BYTES);
+        writer.buffered_bytes = BUFFER_BYTES;
         record(&mut writer, 1, false);
         record(&mut writer, 2, false);
         record(&mut writer, 3, true);
         assert_eq!(writer.dropped.buffer, 1);
         assert!(writer.discard_batch_for_space());
         assert_eq!(writer.dropped.storage, 4);
-        assert_eq!(writer.buffered_bytes.get(), 0);
+        assert_eq!(writer.buffered_bytes, 0);
         assert_eq!(writer.access_bytes, 0);
     }
 
