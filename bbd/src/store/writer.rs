@@ -1105,16 +1105,28 @@ mod tests {
         assert!(apps[1].topics.is_empty());
 
         assert_eq!(
-            report::files(r, &[10100], &[], None, None, 0, 50, 0)
+            report::files(r, &[10100], &[], None, None, None, 0, 50, 0)
                 .unwrap()
                 .len(),
             2
         );
-        let files = report::files(r, &[10100], &[Category::Storage], None, None, 0, 50, 0).unwrap();
+        let files = report::files(
+            r,
+            &[10100],
+            &[Category::Storage],
+            None,
+            None,
+            None,
+            0,
+            50,
+            0,
+        )
+        .unwrap();
         assert_eq!(files.len(), 1);
         assert_eq!(files[0].cat, "storage");
         assert_eq!(files[0].topic, None);
-        let system = report::files(r, &[10100], &[Category::System], None, None, 0, 50, 0).unwrap();
+        let system =
+            report::files(r, &[10100], &[Category::System], None, None, None, 0, 50, 0).unwrap();
         assert_eq!(system[0].topic, Some("cpu_model"));
         assert_eq!((files[0].ok, files[0].fail), (4, 1));
         assert_eq!((files[0].first_ts, files[0].last_ts), (t, t + 3600));
@@ -1124,6 +1136,7 @@ mod tests {
                 r,
                 &[],
                 &[],
+                None,
                 Some("/storage/emulated/0/Download"),
                 None,
                 0,
@@ -1135,13 +1148,13 @@ mod tests {
             1
         );
         assert_eq!(
-            report::files(r, &[], &[Category::System], None, None, 0, 50, 0)
+            report::files(r, &[], &[Category::System], None, None, None, 0, 50, 0)
                 .unwrap()
                 .len(),
             1
         );
         assert_eq!(
-            report::files(r, &[], &[], None, None, t + 3600, 50, 0)
+            report::files(r, &[], &[], None, None, None, t + 3600, 50, 0)
                 .unwrap()
                 .len(),
             1
@@ -1194,13 +1207,33 @@ mod tests {
             .unwrap();
 
         w.flush(&Counters::default(), t + 1).unwrap();
-        let files =
-            report::files(&Reader::open(&db).unwrap(), &[], &[], None, None, 0, 10, 0).unwrap();
+        let files = report::files(
+            &Reader::open(&db).unwrap(),
+            &[],
+            &[],
+            None,
+            None,
+            None,
+            0,
+            10,
+            0,
+        )
+        .unwrap();
         assert_eq!((files.len(), files[0].ok), (1, 1));
         // And they are not written a second time.
         w.flush(&Counters::default(), t + 2).unwrap();
-        let files =
-            report::files(&Reader::open(&db).unwrap(), &[], &[], None, None, 0, 10, 0).unwrap();
+        let files = report::files(
+            &Reader::open(&db).unwrap(),
+            &[],
+            &[],
+            None,
+            None,
+            None,
+            0,
+            10,
+            0,
+        )
+        .unwrap();
         assert_eq!(files[0].ok, 1);
         std::fs::remove_dir_all(dir).unwrap();
     }
@@ -1357,8 +1390,18 @@ mod tests {
         w.flush(&Counters::default(), t + 4).unwrap();
 
         let r = Reader::open(&db).unwrap();
-        let files =
-            report::files(&r, &[10100], &[Category::Provider], None, None, 0, 10, 0).unwrap();
+        let files = report::files(
+            &r,
+            &[10100],
+            &[Category::Provider],
+            None,
+            None,
+            None,
+            0,
+            10,
+            0,
+        )
+        .unwrap();
         assert_eq!((files.len(), files[0].ok, files[0].items), (1, 3, 3214));
         assert_eq!(report::apps(&r, 0).unwrap()[0].provider, 1);
         std::fs::remove_dir_all(dir).unwrap();
@@ -1396,7 +1439,7 @@ mod tests {
 
         assert_eq!(w.prune(30, now).unwrap(), 1);
         let r = Reader::open(&db).unwrap();
-        let files = report::files(&r, &[10100], &[], None, None, 0, 10, 0).unwrap();
+        let files = report::files(&r, &[10100], &[], None, None, None, 0, 10, 0).unwrap();
         assert_eq!(files.len(), 1);
         assert_eq!(files[0].path, "/storage/emulated/0/DCIM/day10.jpg");
         // Within the 30-day window, exact history is preserved when under budget.

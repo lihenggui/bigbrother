@@ -62,21 +62,29 @@ internal class RootAccessRepository @Inject constructor(
         withContext(defaultDispatcher) { bbd.getApps(range).map { it.asExternalModel() } }
     }
 
-    /** An app's page, its files and its records each read all of its records within moments; they share one read. */
+    /**
+     * Everything an app touched, as its page lists it. Its files and records
+     * are read anew, so that they are no older than the page.
+     */
     private val recentAccesses = RecentRead<AccessQuery, List<Access>>(scope, maxAgeMs = 10_000)
 
     override suspend fun getAccesses(
         uid: Int,
-        category: Category?,
         range: TimeRange,
         limit: Int,
         offset: Int,
+        categories: Set<Category>,
+        topic: String?,
         forceRefresh: Boolean,
-    ): List<Access> = recentAccesses.get(AccessQuery(uid, category, range, limit, offset), forceRefresh) {
-        withContext(defaultDispatcher) { bbd.getAccesses(uid, category, range, limit, offset).map { it.asExternalModel() } }
+    ): List<Access> {
+        suspend fun read() = withContext(defaultDispatcher) {
+            bbd.getAccesses(uid, categories, topic, range, limit, offset).map { it.asExternalModel() }
+        }
+        if (categories.isNotEmpty() || topic != null) return read()
+        return recentAccesses.get(AccessQuery(uid, range, limit, offset), forceRefresh) { read() }
     }
 
-    private data class AccessQuery(val uid: Int, val category: Category?, val range: TimeRange, val limit: Int, val offset: Int)
+    private data class AccessQuery(val uid: Int, val range: TimeRange, val limit: Int, val offset: Int)
 
     override suspend fun searchPaths(
         text: String,

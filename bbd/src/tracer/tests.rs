@@ -84,7 +84,7 @@ impl Fixture {
     }
 
     fn rows(&mut self, category: Category) -> Vec<FileRow> {
-        report::files(&self.flush(), &[], &[category], None, None, 0, 10, 0).unwrap()
+        report::files(&self.flush(), &[], &[category], None, None, None, 0, 10, 0).unwrap()
     }
 }
 

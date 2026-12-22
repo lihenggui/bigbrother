@@ -221,7 +221,7 @@ Big Brother 不具备网络访问能力：构建清单已移除 `INTERNET` 权�
 | `bbd stats` | 查看数据库、守护进程和探针覆盖率统计。 |
 | `bbd selftest` | 挂载全部探针并逐一验证触发（有未触发项时返回非零退出码）。 |
 | `bbd apps [--hours <n>]` | 按应用汇总活动，最近活跃优先。 |
-| `bbd files [--uid <uid>] [--cat <cat>] [--prefix <p>] [--contains <t>] [--hours <n>]` | 查询访问过的路径，按时间倒序。 |
+| `bbd files [--uid <uid>] [--cat <cat>] [--topic <topic>] [--prefix <p>] [--contains <t>] [--hours <n>]` | 查询访问过的路径，按时间倒序。 |
 | `bbd history --uid <uid> --path <path> [--hours <n>]` | 查看单个应用对指定路径的每次访问记录。 |
 | `bbd timeline [--hours <n>] [--before <unix>] [--limit <n>]` | 按小时分页输出各应用活动。 |
 | `bbd sensors --uid <uid> [--hours <n>]` | 查询单个应用的传感器使用时段与请求采样率。 |

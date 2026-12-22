@@ -39,13 +39,18 @@ interface AccessRepository {
     /** Every app with records in [range], most recently active first. [forceRefresh] bypasses cached reads. */
     suspend fun getApps(range: TimeRange, forceRefresh: Boolean = false): List<AppSummary>
 
-    /** Paths one app touched, most recent first. A null [category] means all. */
+    /**
+     * Paths one app touched, most recent first. Empty [categories] or a null
+     * [topic] means all; a path without a topic matches by the path itself.
+     * Only reads of all paths are cached, which [forceRefresh] bypasses.
+     */
     suspend fun getAccesses(
         uid: Int,
-        category: Category?,
         range: TimeRange,
         limit: Int,
         offset: Int,
+        categories: Set<Category> = emptySet(),
+        topic: String? = null,
         forceRefresh: Boolean = false,
     ): List<Access>
 

@@ -126,21 +126,33 @@ class TestAccessRepository(
         return apps
     }
 
-    override suspend fun getAccesses(uid: Int, category: Category?, range: TimeRange, limit: Int, offset: Int, forceRefresh: Boolean): List<Access> {
+    override suspend fun getAccesses(
+        uid: Int,
+        range: TimeRange,
+        limit: Int,
+        offset: Int,
+        categories: Set<Category>,
+        topic: String?,
+        forceRefresh: Boolean,
+    ): List<Access> {
         check()
         accessRefreshes += forceRefresh
         accessRanges += range
         beforeAccesses(range)
-        return accesses.drop(offset).take(limit)
+        return accesses
+            .filter { (categories.isEmpty() || it.category in categories) && (topic == null || topic == (it.topic ?: it.path)) }
+            .drop(offset)
+            .take(limit)
     }
 
     override suspend fun getHistory(uid: Int, paths: List<String>, range: TimeRange, isolated: Boolean?): List<AccessPeriod> {
         check()
-        return when (isolated) {
+        val read = when (isolated) {
             true -> isolatedHistory
             false -> history
             null -> (history + isolatedHistory).sortedByDescending { it.time }
         }
+        return read.filter { it.subject == null || it.subject in paths }
     }
 
     override suspend fun getSensorSessions(uid: Int, range: TimeRange): List<SensorSession> {

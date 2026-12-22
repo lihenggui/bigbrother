@@ -85,6 +85,7 @@ class RecordViewModelTest {
         topic: String,
         source: RecordSource = RecordSource.APP,
         targetTimestamp: Long? = null,
+        fromFocusedPeriod: Boolean = false,
     ) = RecordViewModel(
         defaultDispatcher = mainDispatcherRule.testDispatcher,
         accessRepository = accessRepository,
@@ -94,6 +95,7 @@ class RecordViewModelTest {
         range = TimeRange.DAY,
         topic = topic,
         source = source.name,
+        fromFocusedPeriod = fromFocusedPeriod,
         targetTimestamp = targetTimestamp,
     )
 
@@ -152,93 +154,57 @@ class RecordViewModelTest {
     }
 
     @Test
-    fun givenHistoricalRecordPastFiveThousandAccessesWithNewerSameTopic_whenLoaded_thenPaginatesToTargetTimestamp() = runTest {
-        val newerSameTopic = Access(
-            category = Category.PERSONAL,
-            path = "content://com.android.contacts/contacts",
-            action = Action.QUERY,
-            viaProvider = false,
-            items = 10,
-            allowed = 2,
-            denied = 0,
-            lastSeen = 20_000L,
-            topic = "contacts",
-        )
-        val filler = List(MAX_ACCESSES - 2) { i ->
-            Access(
-                category = Category.STORAGE,
-                path = "/storage/emulated/0/Cache/file_$i.tmp",
-                action = Action.READ,
-                viaProvider = false,
-                items = 0,
-                allowed = 1,
-                denied = 0,
-                lastSeen = 10_000L - i,
-                topic = null,
-            )
-        }
-        // Position 5,000 ties timestamp 500L with the historical contacts write at position 5,001.
-        val tiedAtBoundary = Access(
-            category = Category.STORAGE,
-            path = "/storage/emulated/0/Cache/tied.tmp",
-            action = Action.READ,
-            viaProvider = false,
-            items = 0,
-            allowed = 1,
-            denied = 0,
-            lastSeen = 500L,
-            topic = null,
-        )
-        val historicalWrite = Access(
-            category = Category.PERSONAL,
-            path = "content://com.android.contacts/raw_contacts",
-            action = Action.WRITE,
-            viaProvider = false,
-            items = 0,
-            allowed = 1,
-            denied = 0,
-            lastSeen = 500L,
-            topic = "contacts",
-        )
-        val history = listOf(
-            AccessPeriod(Action.QUERY, viaProvider = false, allowed = 2, denied = 0, time = 20_000L),
-            AccessPeriod(Action.WRITE, viaProvider = false, allowed = 1, denied = 0, time = 500L),
-        )
-        val repo = TestAccessRepository(accesses = listOf(newerSameTopic) + filler + tiedAtBoundary + historicalWrite, history = history)
-        val vmLater = RecordViewModel(
-            defaultDispatcher = mainDispatcherRule.testDispatcher,
-            accessRepository = repo,
-            appInfoRepository = TestAppInfoRepository(),
-            uid = 10100,
-            packageName = "com.example.steps",
-            range = TimeRange.DAY,
-            topic = "contacts",
-            source = RecordSource.APP.name,
-            fromFocusedPeriod = true,
-            targetTimestamp = 20_000L,
-        )
-        val vmEarlier = RecordViewModel(
-            defaultDispatcher = mainDispatcherRule.testDispatcher,
-            accessRepository = repo,
-            appInfoRepository = TestAppInfoRepository(),
-            uid = 10100,
-            packageName = "com.example.steps",
-            range = TimeRange.DAY,
-            topic = "contacts",
-            source = RecordSource.APP.name,
-            fromFocusedPeriod = true,
-            targetTimestamp = 500L,
-        )
-        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vmLater.uiState.collect {} }
-        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vmEarlier.uiState.collect {} }
+    fun givenTopicWithMorePathsThanABatch_whenOpenedAtATime_thenReadsUntilThatTimeIsReached() = runTest {
+        fun lookup(app: String, lastSeen: Long) = call("binder:android.content.pm.IPackageManager/getPackageInfo#$app", "installed_apps").copy(lastSeen = lastSeen)
+        accessRepository.accesses = List(MAX_ACCESSES - 1) { lookup("com.example.app$it", lastSeen = 10_000L - it) } +
+            // The batch ends between two records of the same second.
+            lookup("com.example.tied", lastSeen = 500) +
+            lookup("com.example.oldest", lastSeen = 500)
+        accessRepository.history = emptyList()
+        val later = viewModel("installed_apps", targetTimestamp = 10_000)
+        val earlier = viewModel("installed_apps", targetTimestamp = 500)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { later.uiState.collect {} }
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { earlier.uiState.collect {} }
         advanceUntilIdle()
 
-        val group = assertNotNull(vmEarlier.uiState.value.group)
-        assertEquals("contacts", group.topic)
-        assertEquals(setOf(Action.QUERY, Action.WRITE), group.accesses.mapTo(HashSet()) { it.action })
-        assertEquals(true, vmEarlier.uiState.value.fromFocusedPeriod)
-        assertEquals(0, vmLater.uiState.value.highlightedRunIndex)
-        assertEquals(1, vmEarlier.uiState.value.highlightedRunIndex)
+        assertEquals(MAX_ACCESSES, later.uiState.value.group?.accesses?.size)
+        assertTrue(later.uiState.value.truncated)
+        assertEquals(MAX_ACCESSES + 1, earlier.uiState.value.group?.accesses?.size)
+        assertFalse(earlier.uiState.value.truncated)
+    }
+
+    @Test
+    fun givenRecordsOfATopicAtTwoTimes_whenOpenedAtEither_thenHighlightsThatRun() = runTest {
+        val query = call("content://com.android.contacts/contacts", "contacts").copy(category = Category.PERSONAL, action = Action.QUERY, lastSeen = 20_000)
+        val write = query.copy(path = "content://com.android.contacts/raw_contacts", action = Action.WRITE, viaProvider = true, lastSeen = 500)
+        accessRepository.accesses = listOf(query, write)
+        accessRepository.history = listOf(query, write).map { period.copy(action = it.action, viaProvider = it.viaProvider, time = it.lastSeen, subject = it.path) }
+        val later = viewModel("contacts", targetTimestamp = 20_000)
+        val earlier = viewModel("contacts", targetTimestamp = 500, fromFocusedPeriod = true)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { later.uiState.collect {} }
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { earlier.uiState.collect {} }
+        advanceUntilIdle()
+
+        assertTrue(earlier.uiState.value.fromFocusedPeriod)
+        assertEquals(0, later.uiState.value.highlightedRunIndex)
+        assertEquals(1, earlier.uiState.value.highlightedRunIndex)
+    }
+
+    @Test
+    fun givenRecordOlderThanABatchOfOthers_whenLoaded_thenOneReadFindsAllOfIt() = runTest {
+        val untitled = call("/proc/unnamed", "").copy(category = Category.SYSTEM, topic = null)
+        val others = List(MAX_ACCESSES) { call("binder:android.app.IActivityManager/call$it", "other").copy(lastSeen = 200) }
+        accessRepository.accesses = others + accessRepository.accesses + untitled
+        val clipboard = viewModel("clipboard")
+        val byPath = viewModel(untitled.path)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { clipboard.uiState.collect {} }
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { byPath.uiState.collect {} }
+        advanceUntilIdle()
+
+        assertEquals(1, clipboard.uiState.value.group?.accesses?.size)
+        assertFalse(clipboard.uiState.value.truncated)
+        assertEquals(listOf(untitled), byPath.uiState.value.group?.accesses)
+        assertEquals(2, accessRepository.accessRanges.size)
     }
 
     @Test

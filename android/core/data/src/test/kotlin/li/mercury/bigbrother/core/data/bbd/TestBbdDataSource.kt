@@ -31,7 +31,7 @@ internal open class TestBbdDataSource : BbdDataSource {
     override suspend fun importSandboxFile(uid: Int, packageName: String, installId: String, document: PickedDocument, open: () -> java.io.InputStream): ImportResult = error("Unexpected import")
     override suspend fun getApps(range: TimeRange): List<BbdAppSummary> = error("Unexpected getApps call")
 
-    override suspend fun getAccesses(uid: Int, category: Category?, range: TimeRange, limit: Int, offset: Int): List<BbdAccess> = error("Unexpected getAccesses call")
+    override suspend fun getAccesses(uid: Int, categories: Set<Category>, topic: String?, range: TimeRange, limit: Int, offset: Int): List<BbdAccess> = error("Unexpected getAccesses call")
 
     override suspend fun searchPaths(
         text: String,

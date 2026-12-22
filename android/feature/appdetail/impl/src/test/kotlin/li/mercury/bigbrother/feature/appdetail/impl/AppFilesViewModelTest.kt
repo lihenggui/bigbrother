@@ -68,9 +68,6 @@ class AppFilesViewModelTest {
         assertNull(viewModel.uiState.value.browser)
         worker.runNext()
         runCurrent()
-        assertNull(viewModel.uiState.value.browser)
-        worker.runNext()
-        runCurrent()
 
         val reads = assertNotNull(viewModel.uiState.value.browser)
         assertTrue(reads.readOnly)
@@ -90,6 +87,18 @@ class AppFilesViewModelTest {
     }
 
     @Test
+    fun givenFileOlderThanABatchOfOtherRecords_whenOpened_thenItIsListed() = runTest {
+        val others = List(MAX_ACCESSES) { testAccess("/proc/$it", Action.READ, Category.SYSTEM, lastSeen = 3000) }
+        val viewModel = viewModel(others + testAccess("$FOLDER/favorite.txt", lastSeen = 2000), mainDispatcherRule.testDispatcher)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+        runCurrent()
+
+        val browser = assertNotNull(viewModel.uiState.value.browser)
+        assertEquals(listOf("favorite.txt"), browser.tree.folder(FOLDER)?.children?.map { it.name })
+        assertFalse(viewModel.uiState.value.truncated)
+    }
+
+    @Test
     fun givenPendingFilters_whenChanged_thenOnlyTheLatestTreeIsPublished() = runTest {
         val worker = QueuedDispatcher()
         val viewModel = viewModel(
@@ -97,8 +106,6 @@ class AppFilesViewModelTest {
             worker,
         )
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
-        runCurrent()
-        worker.runNext()
         runCurrent()
         worker.runNext()
         runCurrent()

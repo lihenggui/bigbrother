@@ -30,7 +30,7 @@ import java.time.ZoneId
 internal interface BbdDataSource {
     suspend fun getApps(range: TimeRange): List<BbdAppSummary>
 
-    suspend fun getAccesses(uid: Int, category: Category?, range: TimeRange, limit: Int, offset: Int): List<BbdAccess>
+    suspend fun getAccesses(uid: Int, categories: Set<Category>, topic: String?, range: TimeRange, limit: Int, offset: Int): List<BbdAccess>
 
     suspend fun searchPaths(
         text: String,

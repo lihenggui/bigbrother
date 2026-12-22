@@ -107,7 +107,7 @@ class RecordViewModel @AssistedInject constructor(
         launch {
             refreshes.collectLatest { request ->
                 if (request != completed) {
-                    load(forceRefresh = request != 0L)
+                    load()
                     completed = request
                 }
             }
@@ -119,7 +119,7 @@ class RecordViewModel @AssistedInject constructor(
         refreshes.update { it + 1 }
     }
 
-    private suspend fun load(forceRefresh: Boolean): Unit = coroutineScope {
+    private suspend fun load(): Unit = coroutineScope {
         _uiState.update { it.copy(failure = null, historyFailure = null, sensorSessionsFailure = null, screenSessionsFailure = null) }
         if (packageName.isNotEmpty()) {
             launch {
@@ -139,7 +139,7 @@ class RecordViewModel @AssistedInject constructor(
             var offset = 0
             var truncated = false
             for (page in 0 until MAX_DRILLDOWN_PAGES) {
-                val batch = accessRepository.getAccesses(uid, null, range, MAX_ACCESSES, offset, forceRefresh && page == 0)
+                val batch = accessRepository.getAccesses(uid, range, MAX_ACCESSES, offset, topic = topic)
                 collected.addAll(batch)
                 group = withContext(defaultDispatcher) {
                     groupByCategory(collected).values.asSequence().flatten()

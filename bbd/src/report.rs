@@ -17,8 +17,8 @@
 use std::collections::HashMap;
 
 use rusqlite::{
-    Connection, OptionalExtension as _, Rows, Statement, ToSql, limits::Limit, params,
-    params_from_iter, types::Value,
+    Connection, OptionalExtension as _, Rows, Statement, ToSql, functions::FunctionFlags,
+    limits::Limit, params, params_from_iter, types::Value,
 };
 use serde::Serialize;
 
@@ -421,13 +421,15 @@ mod search;
 pub use app_timeline::{AppTimelineQuery, DEFAULT_LIMIT, MAX_LIMIT, app_timeline};
 
 /// Paths, aggregated across hours, most recent first. `uids` and `cats`
-/// (any of them), `prefix` and `contains` (a substring, ignoring ASCII
-/// case) narrow the result when given.
+/// (any of them), `topic` (or the path itself, for a path without one),
+/// `prefix` and `contains` (a substring, ignoring ASCII case) narrow the
+/// result when given.
 #[allow(clippy::too_many_arguments)]
 pub fn files(
     reader: &Reader,
     uids: &[u32],
     cats: &[Category],
+    topic: Option<&str>,
     prefix: Option<&str>,
     contains: Option<&str>,
     since: i64,
@@ -438,7 +440,7 @@ pub fn files(
     let conn = reader.connection();
     let cats = cat_mask(cats);
     let global = contains.is_some() && since <= 0 && uids.len() != 1;
-    if global && search::use_page(uids, limit, offset) {
+    if global && topic.is_none() && search::use_page(uids, limit, offset) {
         let filters: [&dyn ToSql; 4] = [&since, &prefix, &cats, &contains];
         if let Some(page) = search::page(conn, uids, filters, limit, offset)? {
             return Ok(page);
@@ -446,7 +448,7 @@ pub fn files(
     }
     let (sql, uid_params) = files_query(conn, uids, since, global)?;
     let mut stmt = conn.prepare(&sql)?;
-    let filters: [&dyn ToSql; 6] = [&since, &prefix, &cats, &contains, &limit, &offset];
+    let filters: [&dyn ToSql; 7] = [&since, &prefix, &cats, &contains, &limit, &offset, &topic];
     let rows = stmt.query_map(
         params_from_iter(
             filters
@@ -537,6 +539,16 @@ fn files_query(
     since: i64,
     global: bool,
 ) -> anyhow::Result<(String, Vec<Value>)> {
+    // The topic of a path, or the path itself if it has none.
+    conn.create_scalar_function(
+        "topic_key",
+        1,
+        FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
+        |ctx| {
+            let path = ctx.get_raw(0).as_str()?;
+            Ok(rules::topic_of(path).unwrap_or(path).to_owned())
+        },
+    )?;
     // A broad search that could not fill its page from recent rows should
     // scan the table once. Disqualify the secondary indexes in GROUP BY
     // as well as WHERE or SQLite still walks access_uid_last for ordering.
@@ -552,9 +564,9 @@ fn files_query(
     } else {
         "access.last_ts"
     };
-    let (filter, params) = uid_filter(conn, uids, 6, uid)?;
+    let (filter, params) = uid_filter(conn, uids, 7, uid)?;
     let (inner_uid_filter, _) = if !scan && since > 0 && !uids.is_empty() {
-        uid_filter(conn, uids, 6, "access.uid")?
+        uid_filter(conn, uids, 7, "access.uid")?
     } else {
         (String::new(), Vec::new())
     };
@@ -591,6 +603,7 @@ fn files_query(
              FROM {} CROSS JOIN package pkg ON pkg.id = access.pkg_id {join}
              WHERE {last} >= ?1
                AND (?3 IS NULL OR ((1 << access.cat) & ?3) != 0)
+               AND (?7 IS NULL OR topic_key({path}) = ?7)
                {text} {filter}
              GROUP BY {uid}, {path_id}, access.mode
              ORDER BY max(access.last_ts) DESC, name, access.uid, access.mode

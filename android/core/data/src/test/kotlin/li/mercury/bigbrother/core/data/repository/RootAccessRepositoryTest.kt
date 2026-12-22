@@ -111,9 +111,8 @@ class RootAccessRepositoryTest {
     fun givenDifferentAccessPages_whenInterleavedAndRefreshed_thenMapsAndCachesEachQuery() = runTest {
         val offsets = mutableListOf<Int>()
         val dataSource = object : TestBbdDataSource() {
-            override suspend fun getAccesses(uid: Int, category: Category?, range: TimeRange, limit: Int, offset: Int): List<BbdAccess> {
+            override suspend fun getAccesses(uid: Int, categories: Set<Category>, topic: String?, range: TimeRange, limit: Int, offset: Int): List<BbdAccess> {
                 assertEquals(UID, uid)
-                assertEquals(Category.STORAGE, category)
                 assertEquals(TimeRange.WEEK, range)
                 assertEquals(20, limit)
                 offsets += offset
@@ -122,15 +121,34 @@ class RootAccessRepositoryTest {
         }
         val repository = RootAccessRepository(dataSource, StandardTestDispatcher(testScheduler), backgroundScope)
 
-        val first = repository.getAccesses(UID, Category.STORAGE, TimeRange.WEEK, 20, 0).single()
-        repository.getAccesses(UID, Category.STORAGE, TimeRange.WEEK, 20, 20)
-        assertSame(first, repository.getAccesses(UID, Category.STORAGE, TimeRange.WEEK, 20, 0).single())
-        val refreshed = repository.getAccesses(UID, Category.STORAGE, TimeRange.WEEK, 20, 0, forceRefresh = true).single()
+        val first = repository.getAccesses(UID, TimeRange.WEEK, 20, 0).single()
+        repository.getAccesses(UID, TimeRange.WEEK, 20, 20)
+        assertSame(first, repository.getAccesses(UID, TimeRange.WEEK, 20, 0).single())
+        val refreshed = repository.getAccesses(UID, TimeRange.WEEK, 20, 0, forceRefresh = true).single()
 
         assertEquals(PATH, first.path)
         assertEquals(Action.READ, first.action)
         assertEquals(3L, refreshed.lastSeen)
         assertEquals(listOf(0, 20, 0), offsets)
+    }
+
+    @Test
+    fun givenCategoriesOrTopic_whenReadAgain_thenReadsAnew() = runTest {
+        val queries = mutableListOf<Pair<Set<Category>, String?>>()
+        val dataSource = object : TestBbdDataSource() {
+            override suspend fun getAccesses(uid: Int, categories: Set<Category>, topic: String?, range: TimeRange, limit: Int, offset: Int): List<BbdAccess> {
+                queries += categories to topic
+                return listOf(access)
+            }
+        }
+        val repository = RootAccessRepository(dataSource, StandardTestDispatcher(testScheduler), backgroundScope)
+
+        repeat(2) { repository.getAccesses(UID, TimeRange.WEEK, 20, 0, categories = setOf(Category.STORAGE)) }
+        repeat(2) { repository.getAccesses(UID, TimeRange.WEEK, 20, 0, topic = "contacts") }
+
+        val files = setOf(Category.STORAGE) to null
+        val contacts = emptySet<Category>() to "contacts"
+        assertEquals(listOf(files, files, contacts, contacts), queries)
     }
 
     @Test
