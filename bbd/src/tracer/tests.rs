@@ -546,6 +546,53 @@ fn binder_package_queries_mark_only_absent_packages() {
 }
 
 #[test]
+fn process_owners_are_looked_up_once_per_batch() {
+    let mut fixture = Fixture::new("pid-owners");
+    let pid = std::process::id();
+    let own_uid = uid_of_pid(pid).unwrap();
+    let uid = if own_uid == APP_UID {
+        APP_UID + 1
+    } else {
+        APP_UID
+    };
+    let refused_open = |pid: u32| {
+        let path = format!("/proc/{pid}/status\0");
+        let mut event = PathEvent {
+            hdr: EventHeader {
+                uid,
+                ..header(EV_PATH)
+            },
+            op: OP_OPEN,
+            ret: -libc::EACCES,
+            dfd: libc::AT_FDCWD,
+            flags: libc::O_RDONLY as u32,
+            path_len: path.len() as u32,
+            path: [0; PATH_CAP],
+        };
+        event.path[..path.len()].copy_from_slice(path.as_bytes());
+        event
+    };
+
+    // A pid whose owner cannot be read is asked about again.
+    fixture.event(&refused_open(u32::MAX));
+    assert!(fixture.tracer.pid_owners.is_empty());
+
+    // Within a batch the owner found first is kept.
+    let event = refused_open(pid);
+    fixture.tracer.pid_owners.insert(pid, uid);
+    fixture.event(&event);
+    assert!(fixture.rows(Category::Process).is_empty());
+
+    // The next batch asks again: this process is not the app's.
+    fixture.tracer.start_batch();
+    fixture.event(&event);
+    let rows = fixture.rows(Category::Process);
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].path, "/proc/[pid]/status");
+    assert_eq!(fixture.tracer.pid_owners[&pid], own_uid);
+}
+
+#[test]
 fn loopback_to_the_callers_own_listener_is_ignored() {
     let mut fixture = Fixture::new("loopback");
     let listener = UdpSocket::bind((std::net::Ipv4Addr::LOCALHOST, 0)).unwrap();

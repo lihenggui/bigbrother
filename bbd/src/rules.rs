@@ -207,7 +207,7 @@ pub fn topic_of(path: &str) -> Option<&'static str> {
 pub fn classify(
     path: &str,
     caller_uid: u32,
-    uid_of_pid: impl Fn(u32) -> Option<u32>,
+    mut uid_of_pid: impl FnMut(u32) -> Option<u32>,
 ) -> Option<(Category, String)> {
     if under(path, "/sys") {
         return sys_topic(path).map(|_| (Category::Device, path.to_string()));

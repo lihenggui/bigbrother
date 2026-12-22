@@ -438,7 +438,14 @@ impl Tracer {
             // A process reading its own /proc entries is the one that
             // opened them, so the comparison is with its own uid, which for
             // an isolated process is not its app's.
-            None => match rules::classify(&opened.path, opened.uid, uid_of_pid) {
+            None => match rules::classify(&opened.path, opened.uid, |pid| {
+                if let Some(&owner) = self.pid_owners.get(&pid) {
+                    return Some(owner);
+                }
+                let owner = uid_of_pid(pid)?;
+                self.pid_owners.insert(pid, owner);
+                Some(owner)
+            }) {
                 Some(hit) => hit,
                 None => {
                     self.explain(source);
