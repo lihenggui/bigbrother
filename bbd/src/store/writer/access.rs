@@ -226,46 +226,26 @@ fn write_access_rows(
             })
             .optional()?;
         match existing {
-            None => insert_new_access(
-                k,
-                a,
-                path_id,
-                pkg_id,
-                &incoming,
-                &mut stmts.insert_access,
-                &mut stmts.insert_detail,
-                bucket_deltas,
-            )?,
-            Some(old) => merge_existing_access(
-                k,
-                a,
-                path_id,
-                old,
-                &incoming,
-                &mut stmts.update_access,
-                &mut stmts.lookup_detail,
-                &mut stmts.insert_detail,
-                &mut stmts.update_detail,
-                bucket_deltas,
-            )?,
+            None => insert_new_access(k, a, path_id, pkg_id, &incoming, &mut stmts, bucket_deltas)?,
+            Some(old) => {
+                merge_existing_access(k, a, path_id, old, &incoming, &mut stmts, bucket_deltas)?
+            }
         }
     }
     Ok(())
 }
 
-#[allow(clippy::too_many_arguments)]
 fn insert_new_access(
     k: &Key,
     a: &Agg,
     path_id: i64,
     pkg_id: i64,
     incoming: &[DetailObs],
-    insert_access: &mut Statement<'_>,
-    insert_detail: &mut Statement<'_>,
+    stmts: &mut AccessStatements<'_>,
     bucket_deltas: &mut HashMap<(u32, u8, i64), BucketDelta>,
 ) -> anyhow::Result<()> {
     let is_singleton = incoming.len() == 1;
-    insert_access.execute(params![
+    stmts.insert_access.execute(params![
         k.hour,
         k.uid,
         pkg_id,
@@ -284,7 +264,9 @@ fn insert_new_access(
     } else {
         let blob = detail::encode(k.hour, incoming)?;
         let charge = blob.len() as i64 + DETAIL_ROW_OVERHEAD;
-        insert_detail.execute(params![k.hour, k.uid, path_id, k.mode, blob])?;
+        stmts
+            .insert_detail
+            .execute(params![k.hour, k.uid, path_id, k.mode, blob])?;
         charge
     };
     let tier = tier_of(a.cat, k.mode);
@@ -295,21 +277,17 @@ fn insert_new_access(
     Ok(())
 }
 
-#[allow(clippy::too_many_arguments)]
 fn merge_existing_access(
     k: &Key,
     a: &Agg,
     path_id: i64,
     old: ExistingAccess,
     incoming: &[DetailObs],
-    update_access: &mut Statement<'_>,
-    lookup_detail: &mut Statement<'_>,
-    insert_detail: &mut Statement<'_>,
-    update_detail: &mut Statement<'_>,
+    stmts: &mut AccessStatements<'_>,
     bucket_deltas: &mut HashMap<(u32, u8, i64), BucketDelta>,
 ) -> anyhow::Result<()> {
     let keep_implicit = old.implicit && incoming.len() == 1 && incoming[0].ts == old.first_ts;
-    update_access.execute(params![
+    stmts.update_access.execute(params![
         k.hour,
         k.uid,
         path_id,
@@ -331,9 +309,12 @@ fn merge_existing_access(
         }];
         let blob = detail::merge(k.hour, &promoted, incoming)?;
         let charge = blob.len() as i64 + DETAIL_ROW_OVERHEAD;
-        insert_detail.execute(params![k.hour, k.uid, path_id, k.mode, blob])?;
+        stmts
+            .insert_detail
+            .execute(params![k.hour, k.uid, path_id, k.mode, blob])?;
         charge
-    } else if let Some(existing_blob) = lookup_detail
+    } else if let Some(existing_blob) = stmts
+        .lookup_detail
         .query_row(params![k.hour, k.uid, path_id, k.mode], |r| {
             r.get::<_, Vec<u8>>(0)
         })
@@ -343,13 +324,17 @@ fn merge_existing_access(
         let existing = detail::decode(k.hour, &existing_blob)?;
         let new_blob = detail::merge(k.hour, &existing, incoming)?;
         let new_charge = new_blob.len() as i64 + DETAIL_ROW_OVERHEAD;
-        update_detail.execute(params![k.hour, k.uid, path_id, k.mode, new_blob])?;
+        stmts
+            .update_detail
+            .execute(params![k.hour, k.uid, path_id, k.mode, new_blob])?;
         new_charge - old_charge
     } else {
         // Detail was previously evicted; record only the newly arrived seconds.
         let blob = detail::encode(k.hour, incoming)?;
         let charge = blob.len() as i64 + DETAIL_ROW_OVERHEAD;
-        insert_detail.execute(params![k.hour, k.uid, path_id, k.mode, blob])?;
+        stmts
+            .insert_detail
+            .execute(params![k.hour, k.uid, path_id, k.mode, blob])?;
         charge
     };
     if detail_delta != 0 {
