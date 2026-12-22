@@ -723,6 +723,46 @@ fn a_permission_granted_again_while_held_is_given_back_granted() {
 }
 
 #[test]
+fn a_permission_written_after_its_app_is_let_go_is_not_confirmed() {
+    use crate::sandbox_item::{Item, Mode};
+    let mut appops = AppOps {
+        shared: Arc::new(Shared::default()),
+    };
+    let (input, sent) = stand_in(&appops.shared, |_, _| {});
+    appops.shared.state().input = Some(input);
+    let coarse = only(&[(Item::Location, Mode::Coarse)]);
+    let entry = Entry {
+        install_id: "1234567890abcdef1234567890abcdef".into(),
+        saved_permissions: format!("{FINE}=denied+user_set"),
+        ..sandboxed(10100)
+    };
+    appops.resume(&[Resumed {
+        entry: entry.clone(),
+        packages: vec![],
+        items: coarse,
+    }]);
+    let mut entries = HashMap::from([(10100, entry.clone())]);
+    appops
+        .shared
+        .receive(&format!("reverted 10100 {FINE}=granted+user_set"));
+    assert_eq!(appops.found(&mut entries), [10100]);
+
+    // The entry could not be written before the app was let go.
+    appops.suspend(10100);
+    appops.finish_change(&entry, Some(&only(&[])));
+    appops
+        .shared
+        .receive(&format!("forgot 10100 {}", entry.install_id));
+    appops.found_written(10100);
+
+    appops.shared.state().input = None;
+    let sent = sent.join().unwrap();
+    assert_eq!(sent.len(), 2, "{sent:?}");
+    assert!(sent[0].starts_with("verify 10100 "));
+    assert!(sent[1].starts_with("forget 10100 "));
+}
+
+#[test]
 fn a_lost_set_reply_survives_helper_and_daemon_restart_until_undo_is_checked() {
     use crate::sandbox::tests::Fixture;
 

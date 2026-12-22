@@ -535,6 +535,8 @@ impl Effect for AppOps {
             state.verifying.remove(&uid);
             state.unsure.remove(&uid);
             state.pending_verifications.remove(&uid);
+            state.awaiting_write.remove(&uid);
+            state.receipts.remove(&uid);
         } else {
             state
                 .owners
