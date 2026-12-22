@@ -21,8 +21,8 @@ stay `GPL`, which the GPL-only helpers require.
   `security_*` wrapper: link-time optimization can inline the wrapper, and
   a probe on it then attaches but never fires (`bbd/src/syscalls.rs`).
 - The verifier allows 512 bytes of stack. Assemble large events in a per-CPU
-  scratch map (as `file_open` does with `FILE_SCRATCH`), bound every loop, and
-  read kernel and user memory only through the probe-read helpers.
+  scratch map (`common::Scratch`), bound every loop, and read kernel and user
+  memory only through the probe-read helpers.
 - Event layouts are shared with the daemon through `bb-common`: `#[repr(C)]`,
   4-byte fields, no padding. Change both sides together.
 - Every byte of a value passed from the stack to a helper (map keys and
@@ -38,6 +38,8 @@ These programs run on every file open and many system calls of every process.
 - Check the uid first and return for processes that are not apps.
 - Decide whether an event is wanted before writing it to the ring buffer;
   copy only kept events in.
+- Submit only the bytes an event uses: the daemon is woken by how full the
+  buffer is.
 - Submit with `wakeup_flags()`, which wakes the daemon only when the buffer is
   filling up. Never submit, output or discard with flag 0: that wakes the
   daemon for every event.

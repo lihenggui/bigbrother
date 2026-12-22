@@ -24,7 +24,7 @@ use aya_ebpf::{
         bpf_probe_read_user_buf, generated,
     },
     macros::{map, raw_tracepoint},
-    maps::HashMap,
+    maps::{HashMap, PerCpuArray},
     programs::RawTracePointContext,
 };
 use bb_common::{
@@ -32,12 +32,24 @@ use bb_common::{
     BINDER_MAX_NAME, BINDER_MIN_NAME, BINDER_WAKE, BinderEvent, BinderKey, BinderValue, EV_BINDER,
 };
 
-use crate::common::{EVENTS, count_drop, early_wakeup_flags, header, should_trace, wakeup_flags};
+use crate::common::{
+    BPF_RB_FORCE_WAKEUP, Scratch, early_wakeup_due, header, note_early_wakeup, should_trace,
+    wakeup_flags,
+};
 
 /// The service methods to report, by interface (see bb-common). Filled by
 /// the daemon once it knows the device's transaction codes; empty until then.
 #[map]
 static BINDER_WATCH: HashMap<BinderKey, BinderValue> = HashMap::with_max_entries(256, 0);
+
+type BinderScratch = Scratch<BinderEvent, BINDER_ARGS_CAP>;
+
+bb_common::assert_no_padding!(BinderScratch { event, data });
+
+/// Where `binder_ioctl` assembles its event: most calls have few arguments,
+/// and only the bytes used go to the ring buffer.
+#[map]
+static BINDER_SCRATCH: PerCpuArray<BinderScratch> = PerCpuArray::with_max_entries(1, 0);
 
 /// `BINDER_WRITE_READ`: _IOWR('b', 1, struct binder_write_read).
 const BINDER_WRITE_READ: u32 = 0xc030_6201;
@@ -132,27 +144,29 @@ fn binder_transaction(transaction: u64, uid: u32) -> Result<(), i32> {
     // The low half of the `target` union: the handle, for a call to another
     // process.
     let target: u32 = unsafe { bpf_probe_read_user(transaction as *const u32)? };
-    let Some(mut entry) = EVENTS.reserve::<BinderEvent>(0) else {
-        count_drop();
-        return Err(-1);
-    };
+    // Per CPU, and this tracepoint is only reached from the ioctl, with
+    // preemption off, so nothing else writes to it meanwhile.
+    let ev = BINDER_SCRATCH.get_ptr_mut(0).ok_or(-1)?;
     // A sensor turned on must reach the daemon while the app runs (see
-    // `BINDER_WAKE`), within the bound of `early_wakeup_flags`; everything
+    // `BINDER_WAKE`), within the bound of `early_wakeup_due`; everything
     // else waits for the next read.
-    let flags = if watched[0] & BINDER_WAKE != 0 {
-        early_wakeup_flags()
+    let early = watched[0] & BINDER_WAKE != 0 && early_wakeup_due();
+    let flags = if early {
+        BPF_RB_FORCE_WAKEUP
     } else {
         wakeup_flags()
     };
-    let ev = entry.as_mut_ptr();
     unsafe {
-        (*ev).hdr = header(EV_BINDER, uid, bpf_get_current_pid_tgid());
-        (*ev).interface = watched[0] as u32;
-        (*ev).code = code;
-        (*ev).target = target;
+        (*ev).event.hdr = header(EV_BINDER, uid, bpf_get_current_pid_tgid());
+        (*ev).event.interface = watched[0] as u32;
+        (*ev).event.code = code;
+        (*ev).event.target = target;
         read_binder_args(ev, data, size, args);
+        BinderScratch::output(ev, &raw const (*ev).event.args_len, flags)?;
     }
-    entry.submit(flags);
+    if early {
+        note_early_wakeup();
+    }
     Ok(())
 }
 
@@ -197,9 +211,9 @@ fn binder_interface(data: u64, size: u64, key: &mut BinderKey) -> Result<u64, i3
 /// Copies the arguments the parcel holds, up to `BINDER_ARGS_CAP` bytes:
 /// what follows the parcel in the caller's memory is not the call's.
 #[inline(always)]
-unsafe fn read_binder_args(ev: *mut BinderEvent, data: u64, size: u64, args: u64) {
+unsafe fn read_binder_args(ev: *mut BinderScratch, data: u64, size: u64, args: u64) {
     unsafe {
-        (*ev).args_len = 0;
+        (*ev).event.args_len = 0;
         let Some(end) = data.checked_add(size) else {
             return;
         };
@@ -213,12 +227,12 @@ unsafe fn read_binder_args(ev: *mut BinderEvent, data: u64, size: u64, args: u64
         let len = core::hint::black_box(have.min(BINDER_ARGS_CAP as u64));
         let len = ((len - 1) & (BINDER_ARGS_CAP as u64 - 1)) + 1;
         let read = generated::bpf_probe_read_user(
-            (&raw mut (*ev).args).cast::<c_void>(),
+            (&raw mut (*ev).data).cast::<c_void>(),
             len as u32,
             args as *const c_void,
         );
         if read == 0 {
-            (*ev).args_len = len as u32;
+            (*ev).event.args_len = len as u32;
         }
     }
 }

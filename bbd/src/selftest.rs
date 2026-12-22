@@ -154,9 +154,11 @@ impl Seen {
             return true;
         }
         // A failed open is an `EV_PATH` as well; only a stat-style call's
-        // shows the faccessat probe fired.
-        if hdr.kind == EV_PATH && read_event::<PathEvent>(bytes).is_none_or(|ev| ev.op != OP_PROBE)
-        {
+        // shows the faccessat probe fired, and only with the path it was given.
+        let probed = PathEvent::read(bytes).is_some_and(|(event, path)| {
+            event.op == OP_PROBE && path == PROC_VERSION.to_bytes_with_nul()
+        });
+        if hdr.kind == EV_PATH && !probed {
             return true;
         }
         self.kinds |= 1 << hdr.kind;
@@ -595,9 +597,11 @@ mod tests {
         }
         // SAFETY: PathEvent is plain data; all zeros is a valid value.
         let mut ev: PathEvent = unsafe { std::mem::zeroed() };
+        let path = PROC_VERSION.to_bytes_with_nul();
         ev.hdr = hdr;
         ev.op = op;
-        event_bytes(&ev).to_vec()
+        ev.path_len = path.len() as u32;
+        [event_bytes(&ev), path].concat()
     }
 
     fn seen(kinds: &[u32]) -> Seen {
@@ -664,6 +668,18 @@ mod tests {
         assert_eq!(states, [("files", State::Silent("selinux_file_open"))]);
         assert!(seen.claim(&event(EV_PATH, UID, CHILD, OP_PROBE)));
         assert!(seen.has(EV_PATH));
+    }
+
+    #[test]
+    fn a_probe_event_without_its_path_does_not_count() {
+        let mut seen = Seen::of(CHILD);
+        let mut bytes = event(EV_PATH, UID, CHILD, OP_PROBE);
+        assert!(seen.claim(&bytes[..size_of::<PathEvent>()]));
+        assert!(!seen.has(EV_PATH));
+        let last = bytes.len() - 2;
+        bytes[last] ^= 1;
+        assert!(seen.claim(&bytes));
+        assert!(!seen.has(EV_PATH));
     }
 
     #[test]

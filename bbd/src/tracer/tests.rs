@@ -19,9 +19,9 @@ use std::{
 };
 
 use bb_common::{
-    AF_INET, BINDER_ARGS_CAP, BinderEvent, ConnectEvent, EXEC_ARG_CAP, EXEC_ARGS, EXEC_PATH_CAP,
-    EventData, ExecEvent, FileEvent, OP_OPEN, OP_PROBE, PATH_CAP, PROC_SUPER_MAGIC, PROCESS_READ,
-    PathEvent, ProcessEvent, ResultEvent, TrafficEvent,
+    AF_INET, BinderEvent, ConnectEvent, EXEC_ARG_CAP, EXEC_ARGS, EXEC_PATH_CAP, EventData,
+    ExecEvent, FileEvent, OP_OPEN, OP_PROBE, PROC_SUPER_MAGIC, PROCESS_READ, PathEvent,
+    ProcessEvent, ResultEvent, TrafficEvent,
 };
 
 use super::{netrec::NET_DESTINATIONS_PER_HOUR, *};
@@ -71,8 +71,12 @@ impl Fixture {
     }
 
     fn event(&mut self, event: &impl EventData) {
-        self.tracer
-            .on_event(selftest::event_bytes(event), &EVENT_CLOCK);
+        self.event_with_data(event, &[]);
+    }
+
+    fn event_with_data(&mut self, event: &impl EventData, data: &[u8]) {
+        let bytes = [selftest::event_bytes(event), data].concat();
+        self.tracer.on_event(&bytes, &EVENT_CLOCK);
     }
 
     fn flush(&mut self) -> Reader {
@@ -109,17 +113,15 @@ fn header(kind: u32) -> EventHeader {
 fn complete_path_events_are_recorded_and_other_bytes_are_ignored() {
     let mut fixture = Fixture::new("path");
     let path = b"/sdcard/Documents/example.txt\0";
-    let mut event = PathEvent {
+    let event = PathEvent {
         hdr: header(EV_PATH),
         op: OP_OPEN,
         ret: 3,
         dfd: libc::AT_FDCWD,
         flags: libc::O_RDONLY as u32,
         path_len: path.len() as u32,
-        path: [0; PATH_CAP],
     };
-    event.path[..path.len()].copy_from_slice(path);
-    let bytes = selftest::event_bytes(&event);
+    let bytes = [selftest::event_bytes(&event), path].concat();
     fixture
         .tracer
         .on_event(&bytes[..size_of::<EventHeader>() - 1], &EVENT_CLOCK);
@@ -128,9 +130,9 @@ fn complete_path_events_are_recorded_and_other_bytes_are_ignored() {
         .on_event(&bytes[..bytes.len() - 1], &EVENT_CLOCK);
     let mut unknown = event;
     unknown.hdr.kind = u32::MAX;
-    fixture.event(&unknown);
+    fixture.event_with_data(&unknown, path);
     let mut unaligned = vec![0];
-    unaligned.extend_from_slice(bytes);
+    unaligned.extend_from_slice(&bytes);
     fixture.tracer.on_event(&unaligned[1..], &EVENT_CLOCK);
     let rows = fixture.rows(Category::Storage);
     assert_eq!(rows.len(), 1);
@@ -144,18 +146,32 @@ fn complete_path_events_are_recorded_and_other_bytes_are_ignored() {
     assert_eq!(fixture.tracer.counters.seen, 1);
 }
 
-fn path_event(op: u32, path: &str) -> PathEvent {
-    let mut event = PathEvent {
+#[test]
+fn a_path_that_could_not_be_read_is_seen_but_not_recorded() {
+    let mut fixture = Fixture::new("no-path");
+    fixture.event(&PathEvent {
+        hdr: header(EV_PATH),
+        op: OP_OPEN,
+        ret: -libc::ENOENT,
+        dfd: libc::AT_FDCWD,
+        flags: libc::O_RDONLY as u32,
+        path_len: 0,
+    });
+    assert_eq!(fixture.tracer.counters.seen, 1);
+    assert_eq!(fixture.tracer.counters.unresolved, 0);
+    assert_eq!(fixture.tracer.counters.kept, 0);
+}
+
+fn send_path(fixture: &mut Fixture, op: u32, path: &str) {
+    let event = PathEvent {
         hdr: header(EV_PATH),
         op,
         ret: 0,
         dfd: libc::AT_FDCWD,
         flags: libc::O_RDONLY as u32,
         path_len: path.len() as u32 + 1,
-        path: [0; PATH_CAP],
     };
-    event.path[..path.len()].copy_from_slice(path.as_bytes());
-    event
+    fixture.event_with_data(&event, format!("{path}\0").as_bytes());
 }
 
 #[test]
@@ -166,10 +182,10 @@ fn looking_at_a_folder_every_volume_has_is_not_recorded() {
         "/storage/emulated/0/Android/data",
         "/storage/emulated/999",
     ] {
-        fixture.event(&path_event(OP_PROBE, path));
+        send_path(&mut fixture, OP_PROBE, path);
     }
-    fixture.event(&path_event(OP_PROBE, "/sdcard/DCIM"));
-    fixture.event(&path_event(OP_OPEN, "/sdcard"));
+    send_path(&mut fixture, OP_PROBE, "/sdcard/DCIM");
+    send_path(&mut fixture, OP_OPEN, "/sdcard");
     let mut rows: Vec<_> = fixture
         .rows(Category::Storage)
         .into_iter()
@@ -480,16 +496,13 @@ fn binder_event(catalog: &Catalog, interface: &str, code: u32, args: &[u8]) -> B
         .into_iter()
         .find(|(entry, _)| *entry == key)
         .unwrap();
-    let mut event = BinderEvent {
+    BinderEvent {
         hdr: header(EV_BINDER),
         interface: value[0] as u32,
         code,
         target: 7,
         args_len: args.len() as u32,
-        args: [0; BINDER_ARGS_CAP],
-    };
-    event.args[..args.len()].copy_from_slice(args);
-    event
+    }
 }
 
 #[test]
@@ -504,10 +517,10 @@ fn binder_sensor_calls_open_and_close_a_session() {
     event.hdr.pid = std::process::id();
     fixture.tracer.catalog = Some(catalog);
 
-    fixture.event(&event);
+    fixture.event_with_data(&event, &args);
     assert!(fixture.tracer.sensors.any_on());
-    event.args[4..8].fill(0);
-    fixture.event(&event);
+    args[4..8].fill(0);
+    fixture.event_with_data(&event, &args);
     assert!(!fixture.tracer.sensors.any_on());
     assert_eq!(fixture.tracer.counters.seen, 2);
 }
@@ -530,7 +543,7 @@ fn binder_package_queries_mark_only_absent_packages() {
             3,
             &args,
         );
-        fixture.event(&event);
+        fixture.event_with_data(&event, &args);
     }
     let rows = fixture.rows(Category::Service);
     assert_eq!(rows.len(), 2);
@@ -555,9 +568,9 @@ fn process_owners_are_looked_up_once_per_batch() {
     } else {
         APP_UID
     };
-    let refused_open = |pid: u32| {
+    let refuse_open = |fixture: &mut Fixture, pid: u32| {
         let path = format!("/proc/{pid}/status\0");
-        let mut event = PathEvent {
+        let event = PathEvent {
             hdr: EventHeader {
                 uid,
                 ..header(EV_PATH)
@@ -567,25 +580,22 @@ fn process_owners_are_looked_up_once_per_batch() {
             dfd: libc::AT_FDCWD,
             flags: libc::O_RDONLY as u32,
             path_len: path.len() as u32,
-            path: [0; PATH_CAP],
         };
-        event.path[..path.len()].copy_from_slice(path.as_bytes());
-        event
+        fixture.event_with_data(&event, path.as_bytes());
     };
 
     // A pid whose owner cannot be read is asked about again.
-    fixture.event(&refused_open(u32::MAX));
+    refuse_open(&mut fixture, u32::MAX);
     assert!(fixture.tracer.pid_owners.is_empty());
 
     // Within a batch the owner found first is kept.
-    let event = refused_open(pid);
     fixture.tracer.pid_owners.insert(pid, uid);
-    fixture.event(&event);
+    refuse_open(&mut fixture, pid);
     assert!(fixture.rows(Category::Process).is_empty());
 
     // The next batch asks again: this process is not the app's.
     fixture.tracer.start_batch();
-    fixture.event(&event);
+    refuse_open(&mut fixture, pid);
     let rows = fixture.rows(Category::Process);
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].path, "/proc/[pid]/status");

@@ -35,7 +35,7 @@ pub(super) static EVENTS: RingBuf = RingBuf::with_byte_size(8 * 1024 * 1024, 0);
 static DROPPED: PerCpuArray<u64> = PerCpuArray::with_max_entries(1, 0);
 
 /// Slot 0: when (boot time, ns) a call asking for it last woke the daemon
-/// early (see `early_wakeup_flags`). One slot for all CPUs: two of them
+/// early (see `early_wakeup_due`). One slot for all CPUs: two of them
 /// racing can each wake it once, which keeps to the bound per CPU.
 #[map]
 static LAST_EARLY_WAKE: Array<u64> = Array::with_max_entries(1, 0);
@@ -80,28 +80,51 @@ pub(super) fn wakeup_flags() -> u64 {
 /// may not wake the daemon is still recorded, and read with the next batch.
 const EARLY_WAKE_INTERVAL_NS: u64 = 1_000_000_000;
 
-/// Flags for submitting an event that asks to wake the daemon at once:
-/// the wakeup if none was done for the last `EARLY_WAKE_INTERVAL_NS`,
-/// otherwise the usual ones.
+/// Whether an event that asks to wake the daemon at once may do so: none did
+/// for the last `EARLY_WAKE_INTERVAL_NS`.
 #[inline(always)]
-pub(super) fn early_wakeup_flags() -> u64 {
-    let Some(last) = LAST_EARLY_WAKE.get_ptr_mut(0) else {
-        return wakeup_flags();
+pub(super) fn early_wakeup_due() -> bool {
+    let Some(last) = LAST_EARLY_WAKE.get(0) else {
+        return false;
     };
     let now = unsafe { bpf_ktime_get_boot_ns() };
-    unsafe {
-        if now.wrapping_sub(*last) < EARLY_WAKE_INTERVAL_NS {
-            return wakeup_flags();
-        }
-        *last = now;
+    // Another CPU can have set a later time since.
+    now.saturating_sub(*last) >= EARLY_WAKE_INTERVAL_NS
+}
+
+/// Start the interval anew, once an event has woken the daemon early.
+#[inline(always)]
+pub(super) fn note_early_wakeup() {
+    if let Some(last) = LAST_EARLY_WAKE.get_ptr_mut(0) {
+        unsafe { *last = bpf_ktime_get_boot_ns() };
     }
-    BPF_RB_FORCE_WAKEUP
 }
 
 #[inline(always)]
 pub(super) fn count_drop() {
     if let Some(slot) = DROPPED.get_ptr_mut(0) {
         unsafe { *slot += 1 };
+    }
+}
+
+/// An event assembled in a per-CPU map: its fixed fields, and room for the
+/// data that follows them in the record.
+#[repr(C)]
+pub(super) struct Scratch<E, const CAP: usize> {
+    pub event: E,
+    pub data: [u8; CAP],
+}
+
+impl<E, const CAP: usize> Scratch<E, CAP> {
+    /// Copy the event and the used part of its data to the ring buffer.
+    /// `len` points to the event's own count of used bytes. Reading it back
+    /// from the map keeps LLVM from dropping the bound the verifier needs.
+    #[inline(always)]
+    pub unsafe fn output(this: *const Self, len: *const u32, flags: u64) -> Result<(), i32> {
+        let used = unsafe { len.read_volatile() } as usize;
+        let size = size_of::<E>() + used.min(CAP);
+        let bytes = unsafe { core::slice::from_raw_parts(this.cast::<u8>(), size) };
+        EVENTS.output(bytes, flags).inspect_err(|_| count_drop())
     }
 }
 

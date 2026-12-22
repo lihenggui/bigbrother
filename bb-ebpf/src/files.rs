@@ -28,7 +28,7 @@ use bb_common::{
 };
 
 use crate::{
-    common::{EVENTS, OFFSETS, count_drop, header, read_at, should_trace, wakeup_flags},
+    common::{OFFSETS, Scratch, count_drop, header, read_at, should_trace, wakeup_flags},
     pending,
 };
 
@@ -38,11 +38,7 @@ const S_IFBLK: u32 = 0o060000;
 /// Deepest path reported; deeper ones are flagged as truncated.
 const MAX_DEPTH: usize = 32;
 
-#[repr(C)]
-struct FileScratch {
-    event: FileEvent,
-    data: [u8; DATA_CAP],
-}
+type FileScratch = Scratch<FileEvent, DATA_CAP>;
 
 bb_common::assert_no_padding!(FileScratch { event, data });
 
@@ -154,17 +150,8 @@ fn try_file_open(ctx: &ProbeContext) -> Result<(), i32> {
         (*ev).event.ino_low = ino_low;
         (*ev).event.call = bb_common::CallId::new(call_ns);
         (*ev).event.truncated = truncated;
+        FileScratch::output(ev, cursor, wakeup_flags())
     }
-    // Only the initialized components belong to this record. Bound the size
-    // at the helper call as well, so the verifier can check the scratch read.
-    let used = unsafe { cursor.read_volatile() } as usize;
-    let size = size_of::<FileEvent>() + used.min(DATA_CAP);
-    let bytes = unsafe { core::slice::from_raw_parts(ev.cast::<u8>(), size) };
-    if EVENTS.output(bytes, wakeup_flags()).is_err() {
-        count_drop();
-        return Err(-1);
-    }
-    Ok(())
 }
 
 #[inline(always)]

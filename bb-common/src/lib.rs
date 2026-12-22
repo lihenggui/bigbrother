@@ -41,6 +41,22 @@ pub fn read_event<T: EventData>(bytes: &[u8]) -> Option<T> {
     Some(unsafe { bytes.as_ptr().cast::<T>().read_unaligned() })
 }
 
+/// Read an event's fixed fields and the data that follows them in the same
+/// record: as many bytes as `len` says, but at most `cap`.
+fn read_with_data<T: EventData>(
+    bytes: &[u8],
+    len: impl FnOnce(&T) -> u32,
+    cap: usize,
+) -> Option<(T, &[u8])> {
+    let event = read_event::<T>(bytes)?;
+    let len = len(&event) as usize;
+    if len > cap {
+        return None;
+    }
+    let start = core::mem::size_of::<T>();
+    Some((event, bytes.get(start..start + len)?))
+}
+
 /// Fails to compile unless `$t` is exactly as large as its fields together,
 /// that is, has no padding. The fields must all be named: the pattern below
 /// does not compile when one is left out, so a field added later is checked
@@ -248,15 +264,9 @@ assert_no_padding!(FileEvent {
 });
 
 impl FileEvent {
-    /// The fixed fields followed by the used path bytes from the same record.
+    /// The fixed fields and the path components.
     pub fn read(bytes: &[u8]) -> Option<(Self, &[u8])> {
-        let event = read_event::<Self>(bytes)?;
-        let len = event.data_len as usize;
-        if len > DATA_CAP {
-            return None;
-        }
-        let start = core::mem::size_of::<Self>();
-        Some((event, bytes.get(start..start + len)?))
+        read_with_data(bytes, |event: &Self| event.data_len, DATA_CAP)
     }
 }
 
@@ -271,7 +281,8 @@ pub struct ResultEvent {
 
 assert_no_padding!(ResultEvent { hdr, call, ret });
 
-/// Bytes of path captured per `PathEvent`. Longer paths are truncated.
+/// Bytes of path captured per `PathEvent`, at most. Longer paths are
+/// truncated.
 pub const PATH_CAP: usize = 512;
 
 #[repr(C)]
@@ -285,9 +296,9 @@ pub struct PathEvent {
     pub dfd: i32,
     /// O_* flags for opens, 0 otherwise.
     pub flags: u32,
-    /// Bytes written to `path`, including the trailing NUL. 0 if unreadable.
+    /// Bytes following the fixed fields: the path with its trailing NUL. 0
+    /// if it could not be read.
     pub path_len: u32,
-    pub path: [u8; PATH_CAP],
 }
 
 assert_no_padding!(PathEvent {
@@ -296,9 +307,15 @@ assert_no_padding!(PathEvent {
     ret,
     dfd,
     flags,
-    path_len,
-    path
+    path_len
 });
+
+impl PathEvent {
+    /// The fixed fields and the path.
+    pub fn read(bytes: &[u8]) -> Option<(Self, &[u8])> {
+        read_with_data(bytes, |event: &Self| event.path_len, PATH_CAP)
+    }
+}
 
 /// Bytes of the program path captured per `ExecEvent`.
 pub const EXEC_PATH_CAP: usize = 256;
@@ -441,10 +458,9 @@ pub struct BinderEvent {
     /// tells apart two objects of the same interface, such as two sensor
     /// connections, for as long as the caller holds them.
     pub target: u32,
-    /// Bytes of `args` that are valid; 0 if they could not be read.
+    /// Bytes following the fixed fields: the parcel from the first argument
+    /// on. 0 if it could not be read.
     pub args_len: u32,
-    /// The parcel from the first argument on.
-    pub args: [u8; BINDER_ARGS_CAP],
 }
 
 assert_no_padding!(BinderEvent {
@@ -452,9 +468,15 @@ assert_no_padding!(BinderEvent {
     interface,
     code,
     target,
-    args_len,
-    args
+    args_len
 });
+
+impl BinderEvent {
+    /// The fixed fields and the arguments.
+    pub fn read(bytes: &[u8]) -> Option<(Self, &[u8])> {
+        read_with_data(bytes, |event: &Self| event.args_len, BINDER_ARGS_CAP)
+    }
+}
 
 // ---- sandbox gate -----------------------------------------------------------
 //
@@ -614,25 +636,51 @@ assert_no_padding!(TrafficEvent {
 });
 
 #[cfg(test)]
-mod file_event_tests {
+mod event_data_tests {
     use super::*;
+    use core::mem::{offset_of, size_of};
+
+    /// `read` finds `T`'s data after its fixed fields, `len_at` being where
+    /// they hold its length.
+    fn assert_reads_only_the_declared_data<T>(
+        read: impl Fn(&[u8]) -> Option<(T, &[u8])>,
+        len_at: usize,
+        cap: usize,
+    ) {
+        let start = size_of::<T>();
+        // Room for one byte too many, so that only `cap` can refuse it.
+        let mut buffer = [0u8; size_of::<FileEvent>() + DATA_CAP + 1];
+        let bytes = &mut buffer[..start + cap + 1];
+        assert!(read(&bytes[..start - 1]).is_none());
+        assert_eq!(read(&bytes[..start]).unwrap().1, b"");
+        bytes[len_at..len_at + 4].copy_from_slice(&2u32.to_ne_bytes());
+        bytes[start..start + 2].copy_from_slice(b"x\0");
+        assert!(read(&bytes[..start + 1]).is_none());
+        assert_eq!(read(&bytes[..start + 2]).unwrap().1, b"x\0");
+        assert_eq!(read(bytes).unwrap().1, b"x\0");
+        bytes[len_at..len_at + 4].copy_from_slice(&(cap as u32).to_ne_bytes());
+        assert_eq!(read(bytes).unwrap().1.len(), cap);
+        bytes[len_at..len_at + 4].copy_from_slice(&(cap as u32 + 1).to_ne_bytes());
+        assert!(read(bytes).is_none());
+    }
 
     #[test]
-    fn reads_only_the_declared_file_path_within_the_record() {
-        const START: usize = core::mem::size_of::<FileEvent>();
-        const LEN: usize = core::mem::offset_of!(FileEvent, data_len);
-        let mut bytes = [0u8; START + DATA_CAP];
-        assert!(FileEvent::read(&bytes[..START - 1]).is_none());
-        assert_eq!(FileEvent::read(&bytes[..START]).unwrap().1, b"");
-        bytes[LEN..LEN + 4].copy_from_slice(&2u32.to_ne_bytes());
-        bytes[START..START + 2].copy_from_slice(b"x\0");
-        assert!(FileEvent::read(&bytes[..START + 1]).is_none());
-        assert_eq!(FileEvent::read(&bytes[..START + 2]).unwrap().1, b"x\0");
-        assert_eq!(FileEvent::read(&bytes).unwrap().1, b"x\0");
-        bytes[LEN..LEN + 4].copy_from_slice(&(DATA_CAP as u32).to_ne_bytes());
-        assert_eq!(FileEvent::read(&bytes).unwrap().1.len(), DATA_CAP);
-        bytes[LEN..LEN + 4].copy_from_slice(&(DATA_CAP as u32 + 1).to_ne_bytes());
-        assert!(FileEvent::read(&bytes).is_none());
+    fn events_are_read_with_only_the_data_they_declare() {
+        assert_reads_only_the_declared_data(
+            FileEvent::read,
+            offset_of!(FileEvent, data_len),
+            DATA_CAP,
+        );
+        assert_reads_only_the_declared_data(
+            PathEvent::read,
+            offset_of!(PathEvent, path_len),
+            PATH_CAP,
+        );
+        assert_reads_only_the_declared_data(
+            BinderEvent::read,
+            offset_of!(BinderEvent, args_len),
+            BINDER_ARGS_CAP,
+        );
     }
 }
 
