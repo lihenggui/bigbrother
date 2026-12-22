@@ -272,20 +272,10 @@ class SandboxRulesTest {
         )
         for (case in cases.ofType("line")) {
             val text = sandboxStatusText(
-                androidId = writtenState(case.line, "android_id"),
-                appList = writtenState(case.line, "app_list"),
-                visibleApps = writtenState(case.line, "visible_apps"),
-                uriGrants = writtenState(case.line, "uri_grants"),
-                clipboard = writtenState(case.line, "clipboard"),
-                adId = writtenState(case.line, "ad_id"),
-                permissions = writtenState(case.line, "permissions"),
-                legacyAccess = writtenState(case.line, "legacy_access"),
+                HookPart.entries.associateWith { writtenState(case.line, it.key) },
                 api = case.get("api")!!.toInt(),
                 listReadable = case.get("list") == "1",
                 audioAnswers = "audio_answers=1" in case.line.lineSequence(),
-                projection = writtenState(case.line, "projection"),
-                groups = writtenState(case.line, "groups"),
-                keptAnswers = writtenState(case.line, "kept_answers"),
                 kept = case.get("kept")?.split(';')?.map(::keptAnswer).orEmpty(),
                 bootId = case.get("boot")!!,
             )
@@ -313,6 +303,27 @@ class SandboxRulesTest {
     }
 
     private fun writtenState(text: String, key: String): HookState = HookState.entries.single { "${key}_health=${it.id}" in text.lineSequence() }
+
+    @Test
+    fun givenAPartNotWorking_whenItsEffectIsTold_thenThePartsThatNeedItDoNotWorkEither() {
+        val working = HookPart.entries.associateWith { HookState.WORKING }
+        val listless = working.mapValues { (part, _) -> if (part == HookPart.KEPT_ANSWERS) HookState.WORKING else HookState.DEGRADED }
+
+        fun changed(part: HookPart, state: HookState) = effectiveStates(working + (part to state), listReady = true).filterValues { it != HookState.WORKING }
+
+        assertEquals(working, effectiveStates(working, listReady = true))
+        assertEquals(listless, effectiveStates(working, listReady = false))
+        for (part in HookPart.entries) {
+            val affected = when (part) {
+                HookPart.ANDROID_ID -> setOf(part, HookPart.APP_LIST, HookPart.VISIBLE_APPS)
+                HookPart.APP_LIST -> setOf(part, HookPart.VISIBLE_APPS)
+                else -> setOf(part)
+            }
+            for (state in listOf(HookState.DEGRADED, HookState.INCOMPATIBLE)) {
+                assertEquals(affected.associateWith { state }, changed(part, state), part.name)
+            }
+        }
+    }
 
     @Test
     fun givenNativePermissionChecks_whenMatched_thenOnlyThePermissionPidAndUidShape() {

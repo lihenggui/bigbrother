@@ -29,6 +29,7 @@ import java.io.File
 import java.lang.reflect.Field
 import java.lang.reflect.Method
 import java.lang.reflect.Modifier
+import java.util.EnumMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
@@ -72,30 +73,14 @@ internal class SandboxHook(private val module: XposedInterface) {
     private val file = File(LIST_PATH)
     private val list = SandboxList(file, ::onListError, HookInstallations(File(BOOT_ID_PATH))::replace)
     private val watcher = SandboxListWatcher(file.toPath(), list, worker, ::onListReloaded, ::onWatchLost)
-    private val androidId = Health(::onDegraded)
-    private val appList = Health(::onDegraded)
-    private val visibleApps = Health(::onDegraded)
-    private val uriGrants = Health(::onDegraded)
-    private val clipboard = Health(::onDegraded)
     private val consent = ClipboardConsent(android.os.SystemClock::elapsedRealtime)
     private val decisions = ClipboardPersistence(consent, ClipboardStore(File(GUARD_DIR))) {
         log(Log.ERROR, "could not save or load clipboard choices")
     }
-    private val adId = Health(::onDegraded)
-    private val legacyAccess = Health(::onDegraded)
-    private val projection = Health(::onDegraded)
-    private val groups = Health(::onDegraded)
-    private val keptAnswers = Health(::onDegraded)
-    private val kept = KeptAnswers()
-    private val permissions = Health { message ->
-        onDegraded(message)
-        // From now on every check passes through, but the answers withheld
-        // until now stay in other processes' caches.
-        worker.execute {
-            forgetPermissionAnswers()
-            audio.forget()
-        }
+    private val healthOf = HookPart.entries.associateWithTo(EnumMap(HookPart::class.java)) { part ->
+        Health(if (part == HookPart.PERMISSIONS) ::onPermissionsDegraded else ::onDegraded)
     }
+    private val kept = KeptAnswers()
     private lateinit var audioserver: Audioserver
     private val audio = AudioAnswers(onSettled = { worker.execute(::writeStatus) }, forgetNow = { audioserver.forget() })
 
@@ -116,24 +101,13 @@ internal class SandboxHook(private val module: XposedInterface) {
         if (!StartGuard(File(GUARD_DIR)).allowStart()) {
             log(Log.WARN, "start guard tripped in system_server; sandbox hooks not installed")
             worker.execute {
-                for (health in listOf(androidId, appList, uriGrants, clipboard, adId, permissions, legacyAccess, projection, groups, keptAnswers)) health.degrade()
+                healthOf.values.forEach { it.degrade() }
                 waitingForInitialLoad = false
                 writeStatus()
             }
             return
         }
-        attach("ANDROID_ID", androidId, ::hookAndroidId)
-        attach("app list", appList) { hookAppList(classLoader) }
-        attach("file grants", uriGrants) { hookUriGrants(classLoader) }
-        attach("clipboard", clipboard) {
-            ClipboardHook(clipboard, list, consent, ::onChoice) { watcher.current }.install(module, classLoader)
-        }
-        attach("advertising ID", adId) { hookAdId(classLoader) }
-        attach("permissions", permissions) { hookPermissions(classLoader) }
-        attach("legacy access", legacyAccess) { hookLegacyAccess(classLoader) }
-        attach("media projection", projection) { hookProjection(classLoader) }
-        attach("groups", groups) { hookGroups(classLoader) }
-        attach("kept answers", keptAnswers) { hookKeptAnswers(classLoader) }
+        for (part in HookPart.entries) attach(part, classLoader)
         worker.execute {
             try {
                 HookThreads.thread("BigBrother sandbox events", onUncaught = { onWatchLost() }) { watcher.watch() }.start()
@@ -167,7 +141,7 @@ internal class SandboxHook(private val module: XposedInterface) {
         val snapshot = list.snapshot
         if (snapshot.readable) decisions.reload(snapshot) else consent.cancelActive()
         val revision = snapshot.revision
-        if (permissions.active && (revision != permissionRevision || (revision != "none" && !previous.readable))) {
+        if (healthOf.getValue(HookPart.PERMISSIONS).active && (revision != permissionRevision || (revision != "none" && !previous.readable))) {
             forgetPermissionAnswers()
             permissionRevision = revision
             if (audioSync.needsSync(snapshot.audioState, snapshot.withheldByUid, audioserver.needsDumpPurge)) {
@@ -180,28 +154,55 @@ internal class SandboxHook(private val module: XposedInterface) {
     private var permissionRevision = "none"
 
     /** Partially installed hooks keep passing through if an attachment fails. */
-    private inline fun attach(name: String, health: Health, install: () -> Boolean) {
+    private fun attach(part: HookPart, classLoader: ClassLoader) {
+        val health = healthOf.getValue(part)
         try {
-            if (install()) return
-            log(Log.WARN, "sandbox $name hook found no target")
+            if (hook(part, health, classLoader)) return
+            log(Log.WARN, "sandbox ${part.label} hook found no target")
         } catch (_: Throwable) {
-            log(Log.ERROR, "could not install the sandbox $name hook")
+            log(Log.ERROR, "could not install the sandbox ${part.label} hook")
         }
         health.markIncompatible()
     }
 
+    /** Hooks what [part] works through; whether all of it was found. */
+    private fun hook(part: HookPart, health: Health, classLoader: ClassLoader): Boolean = when (part) {
+        HookPart.ANDROID_ID -> hookAndroidId(health)
+
+        HookPart.APP_LIST -> hookAppList(health, classLoader)
+
+        // Read by the app list hook, which marks what it finds missing.
+        HookPart.VISIBLE_APPS -> true
+
+        HookPart.URI_GRANTS -> hookUriGrants(health, classLoader)
+
+        HookPart.CLIPBOARD -> ClipboardHook(health, list, consent, ::onChoice) { watcher.current }.install(module, classLoader)
+
+        HookPart.AD_ID -> hookAdId(health, classLoader)
+
+        HookPart.PERMISSIONS -> hookPermissions(health, classLoader)
+
+        HookPart.LEGACY_ACCESS -> hookLegacyAccess(health, classLoader)
+
+        HookPart.PROJECTION -> hookProjection(health, classLoader)
+
+        HookPart.GROUPS -> hookGroups(health, classLoader)
+
+        HookPart.KEPT_ANSWERS -> hookKeptAnswers(health, classLoader)
+    }
+
     @SuppressLint("PrivateApi")
-    private fun hookAndroidId(): Boolean {
+    private fun hookAndroidId(health: Health): Boolean {
         val transport = Class.forName("android.content.ContentProvider\$Transport")
         val methods = HiddenApiBypass.getDeclaredMethods(transport).filterIsInstance<Method>()
         val calls = methods.targets("call", ::isSettingsCall) ?: return false
         val queries = methods.targets("query", ::isSettingsQuery) ?: return false
-        for (method in calls) hookProtective(method, SettingsCallHooker(androidId, list))
-        for (method in queries) hookProtective(method, SettingsQueryHooker(androidId, list))
+        for (method in calls) hookProtective(method, SettingsCallHooker(health, list))
+        for (method in queries) hookProtective(method, SettingsQueryHooker(health, list))
         return true
     }
 
-    private fun hookAppList(classLoader: ClassLoader): Boolean {
+    private fun hookAppList(health: Health, classLoader: ClassLoader): Boolean {
         val methods = FILTER_CLASSES.flatMap { className ->
             val filter = try {
                 Class.forName(className, false, classLoader)
@@ -211,20 +212,21 @@ internal class SandboxHook(private val module: XposedInterface) {
             filter.declaredMethods.filter { it.name == "shouldFilterApplication" && !Modifier.isAbstract(it.modifiers) }
         }
         if (methods.isEmpty()) return false
+        val visibleApps = healthOf.getValue(HookPart.VISIBLE_APPS)
         val modulePackage = runCatching { module.moduleApplicationInfo.packageName }.getOrNull()
         val hooks = methods.map { method ->
             if (Modifier.isStatic(method.modifiers)) return false
             val arguments = locateFilterArguments(method.signature()) ?: return false
             val access = AppVisibilityTarget.resolve(method.parameterTypes[arguments.target], visibleApps) ?: return false
             val interactions = AppInteractions.resolve(method.declaringClass)
-            method to AppListHooker(appList, list, arguments, access, modulePackage, interactions)
+            method to AppListHooker(health, list, arguments, access, modulePackage, interactions)
         }
         for ((method, hooker) in hooks) hookProtective(method, hooker)
         return true
     }
 
     @SuppressLint("PrivateApi")
-    private fun hookUriGrants(classLoader: ClassLoader): Boolean {
+    private fun hookUriGrants(health: Health, classLoader: ClassLoader): Boolean {
         val grant = Class.forName(URI_PERMISSION_CLASS, false, classLoader)
         val method = grant.declaredMethods.asList().targets("getStrength") { it.matches("int", "int") }?.singleOrNull() ?: return false
         val field = { name: String ->
@@ -234,7 +236,7 @@ internal class SandboxHook(private val module: XposedInterface) {
             }
         }
         val hooker = UriGrantHooker(
-            uriGrants,
+            health,
             list,
             targetUid = field("targetUid"),
             ownedModeFlags = field("ownedModeFlags"),
@@ -245,7 +247,7 @@ internal class SandboxHook(private val module: XposedInterface) {
     }
 
     @SuppressLint("PrivateApi")
-    private fun hookAdId(classLoader: ClassLoader): Boolean {
+    private fun hookAdId(health: Health, classLoader: ClassLoader): Boolean {
         val binds = Class.forName(ACTIVE_SERVICES_CLASS, false, classLoader)
             .declaredMethods.asList().targets("bindServiceLocked", ::isIdentifierBind) ?: return false
         val providers = Class.forName(PROVIDER_HELPER_CLASS, false, classLoader)
@@ -255,8 +257,8 @@ internal class SandboxHook(private val module: XposedInterface) {
         val packagesForUid = packages.type.getMethod("getPackagesForUid", Int::class.javaPrimitiveType)
         if (packagesForUid.returnType != Array<String>::class.java) return false
         val targets = TargetSdks(packages.getter, packagesForUid, applicationInfo)
-        for (method in binds) hookProtective(method, IdServiceHooker(adId, list, targets))
-        for (method in providers) hookProtective(method, IdProviderHooker(adId, list))
+        for (method in binds) hookProtective(method, IdServiceHooker(health, list, targets))
+        for (method in providers) hookProtective(method, IdProviderHooker(health, list))
         return true
     }
 
@@ -265,7 +267,7 @@ internal class SandboxHook(private val module: XposedInterface) {
      * an app is said not to hold a permission its items withhold.
      */
     @SuppressLint("PrivateApi")
-    private fun hookPermissions(classLoader: ClassLoader): Boolean {
+    private fun hookPermissions(health: Health, classLoader: ClassLoader): Boolean {
         val service = Class.forName(PERMISSION_MANAGER_CLASS, false, classLoader)
         val byPackage = service.declaredMethods.asList().targets("checkPermission") { locatePackagePermission(it) != null } ?: return false
         val byUid = service.declaredMethods.asList().targets("checkUidPermission") { locateUidPermission(it) != null } ?: return false
@@ -284,35 +286,35 @@ internal class SandboxHook(private val module: XposedInterface) {
         )
         for (method in byPackage) {
             val args = checkNotNull(locatePackagePermission(method.signature()))
-            hookProtective(method, PackagePermissionHooker(permissions, list, args, uidCache))
+            hookProtective(method, PackagePermissionHooker(health, list, args, uidCache))
         }
         for (method in byUid) {
             val args = checkNotNull(locateUidPermission(method.signature()))
-            hookProtective(method, UidPermissionHooker(permissions, list, args))
+            hookProtective(method, UidPermissionHooker(health, list, args))
         }
         return true
     }
 
-    private fun hookLegacyAccess(classLoader: ClassLoader): Boolean {
+    private fun hookLegacyAccess(health: Health, classLoader: ClassLoader): Boolean {
         val legacy = LegacyAccessChecks.find(classLoader) ?: return false
-        for ((method, refusal) in legacy) hookProtective(method, LegacyAccessHooker(legacyAccess, list, refusal))
+        for ((method, refusal) in legacy) hookProtective(method, LegacyAccessHooker(health, list, refusal))
         return true
     }
 
-    private fun hookProjection(classLoader: ClassLoader): Boolean {
+    private fun hookProjection(health: Health, classLoader: ClassLoader): Boolean {
         val checks = ProjectionChecks.find(classLoader) ?: return false
-        for (method in checks) hookProtective(method, ProjectionPermissionHooker(projection, list))
+        for (method in checks) hookProtective(method, ProjectionPermissionHooker(health, list))
         return true
     }
 
-    private fun hookGroups(classLoader: ClassLoader): Boolean {
+    private fun hookGroups(health: Health, classLoader: ClassLoader): Boolean {
         val computations = GroupsComputation.find(classLoader) ?: return false
         val packages = PackageManagerMethods.find() ?: return false
         val checkUidPermission = packages.type.getMethod("checkUidPermission", String::class.java, Int::class.javaPrimitiveType)
         if (checkUidPermission.returnType != Int::class.javaPrimitiveType) return false
         // Read at the first start: the system reads its configuration after the hook is attached.
         val hooker = GroupsHooker(
-            groups,
+            health,
             list,
             groups = { PermissionGroups.load(classLoader) },
             holdsPermission = { uid, permission ->
@@ -328,9 +330,9 @@ internal class SandboxHook(private val module: XposedInterface) {
         return true
     }
 
-    private fun hookKeptAnswers(classLoader: ClassLoader): Boolean {
+    private fun hookKeptAnswers(health: Health, classLoader: ClassLoader): Boolean {
         val checks = NativePermissionChecks.find(classLoader) ?: return false
-        val hooker = KeptAnswerHooker(keptAnswers, kept) { worker.execute(::writeStatus) }
+        val hooker = KeptAnswerHooker(health, kept) { worker.execute(::writeStatus) }
         for (method in checks) hookProtective(method, hooker)
         return true
     }
@@ -382,7 +384,7 @@ internal class SandboxHook(private val module: XposedInterface) {
         try {
             HiddenApiBypass.invoke(Class.forName("android.content.pm.PackageManager"), null, "invalidatePackageInfoCache")
         } catch (_: Throwable) {
-            permissions.degrade("could not have the permission answers forgotten")
+            healthOf.getValue(HookPart.PERMISSIONS).degrade("could not have the permission answers forgotten")
         }
     }
 
@@ -401,30 +403,29 @@ internal class SandboxHook(private val module: XposedInterface) {
             val bootId = File(BOOT_ID_PATH).readText().trim()
             val snapshot = list.snapshot
             val ready = snapshot.readable && watcher.current
-            val effectiveAppList = combinedHealth(appList.state, androidId.state)
-            val health = sandboxStatusText(
-                androidId.state.withListReady(ready),
-                effectiveAppList.withListReady(ready),
-                (if (effectiveAppList == HookState.WORKING) visibleApps.state else effectiveAppList).withListReady(ready),
-                uriGrants.state.withListReady(ready),
-                clipboard.state.withListReady(ready),
-                adId.state.withListReady(ready),
-                permissions.state.withListReady(ready),
-                legacyAccess.state.withListReady(ready),
-                Build.VERSION.SDK_INT,
-                ready,
-                audio.current,
-                projection.state.withListReady(ready),
-                groups.state.withListReady(ready),
-                keptAnswers.state,
-                kept.current,
-                bootId,
+            val parts = sandboxStatusText(
+                effectiveStates(healthOf.mapValues { it.value.state }, ready),
+                api = Build.VERSION.SDK_INT,
+                listReadable = ready,
+                audioAnswers = audio.current,
+                kept = kept.current,
+                bootId = bootId,
             )
-            val choices = if (ready && clipboard.active) consent.choiceStatus() else ""
-            temporary.writeText(health + choices + "revision=${snapshot.revision}\npid=${android.os.Process.myPid()}\n")
+            val choices = if (ready && healthOf.getValue(HookPart.CLIPBOARD).active) consent.choiceStatus() else ""
+            temporary.writeText(parts + choices + "revision=${snapshot.revision}\npid=${android.os.Process.myPid()}\n")
             if (!temporary.renameTo(status)) error("rename failed")
         } catch (_: Throwable) {
             log(Log.ERROR, "could not write the sandbox status")
+        }
+    }
+
+    private fun onPermissionsDegraded(message: String) {
+        onDegraded(message)
+        // From now on every check passes through, but the answers withheld
+        // until now stay in other processes' caches.
+        worker.execute {
+            forgetPermissionAnswers()
+            audio.forget()
         }
     }
 

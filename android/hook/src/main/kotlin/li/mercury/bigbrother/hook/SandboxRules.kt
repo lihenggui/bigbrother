@@ -325,49 +325,68 @@ internal fun isIdProvider(name: String): Boolean = name.substringAfterLast('@') 
  * and no longer is, is told by its [bootId].
  */
 internal fun sandboxStatusText(
-    androidId: HookState,
-    appList: HookState,
-    visibleApps: HookState,
-    uriGrants: HookState,
-    clipboard: HookState,
-    adId: HookState,
-    permissions: HookState,
-    legacyAccess: HookState,
+    parts: Map<HookPart, HookState>,
     api: Int,
     listReadable: Boolean,
     audioAnswers: Boolean,
-    projection: HookState,
-    groups: HookState,
-    keptAnswers: HookState,
     kept: List<KeptAnswer>,
     bootId: String,
 ): String = buildString {
-    fun part(name: String, state: HookState) {
-        append(name).append('=').append(if (state == HookState.WORKING) 1 else 0).append('\n')
-        append(name).append("_health=").append(state.id).append('\n')
+    fun write(part: HookPart) {
+        val state = parts.getValue(part)
+        append(part.key).append('=').append(if (state == HookState.WORKING) 1 else 0).append('\n')
+        append(part.key).append("_health=").append(state.id).append('\n')
     }
-    part("android_id", androidId)
-    part("app_list", appList)
-    part("visible_apps", visibleApps)
-    part("uri_grants", uriGrants)
-    part("clipboard", clipboard)
-    part("ad_id", adId)
-    part("permissions", permissions)
-    part("legacy_access", legacyAccess)
+    val (first, last) = HookPart.entries.partition { it < HookPart.PROJECTION }
+    first.forEach(::write)
     append("api=").append(api).append('\n')
     append("list=").append(if (listReadable) 1 else 0).append('\n')
     append("audio_answers=").append(if (audioAnswers) 1 else 0).append('\n')
-    part("projection", projection)
-    part("groups", groups)
-    part("kept_answers", keptAnswers)
+    last.forEach(::write)
     for (answer in kept) append("kept=").append(answer.line).append('\n')
     append("boot=").append(bootId).append('\n')
+}
+
+/**
+ * The parts of the hook that work or fail each on its own, in the order of
+ * the status: [key] names one there, [label] in the log.
+ */
+internal enum class HookPart(val key: String, val label: String) {
+    ANDROID_ID("android_id", "ANDROID_ID"),
+    APP_LIST("app_list", "app list"),
+    VISIBLE_APPS("visible_apps", "visible apps"),
+    URI_GRANTS("uri_grants", "file grants"),
+    CLIPBOARD("clipboard", "clipboard"),
+    AD_ID("ad_id", "advertising ID"),
+    PERMISSIONS("permissions", "permissions"),
+    LEGACY_ACCESS("legacy_access", "legacy access"),
+    PROJECTION("projection", "media projection"),
+    GROUPS("groups", "groups"),
+    KEPT_ANSWERS("kept_answers", "kept answers"),
 }
 
 internal enum class HookState(val id: String) {
     INCOMPATIBLE("incompatible"),
     DEGRADED("degraded"),
     WORKING("working"),
+}
+
+/**
+ * The state to report for each part, from that of its own hooks ([hooks]).
+ * The app list also needs the Android ID hook, which hides the settings
+ * that name apps, and its exceptions need the app list. Every part but the
+ * answers kept needs the sandbox list.
+ */
+internal fun effectiveStates(hooks: Map<HookPart, HookState>, listReady: Boolean): Map<HookPart, HookState> {
+    val appList = combinedHealth(hooks.getValue(HookPart.APP_LIST), hooks.getValue(HookPart.ANDROID_ID))
+    return hooks.mapValues { (part, state) ->
+        when (part) {
+            HookPart.APP_LIST -> appList.withListReady(listReady)
+            HookPart.VISIBLE_APPS -> combinedHealth(appList, state).withListReady(listReady)
+            HookPart.KEPT_ANSWERS -> state
+            else -> state.withListReady(listReady)
+        }
+    }
 }
 
 /**
