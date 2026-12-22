@@ -575,7 +575,8 @@ mod tests {
         assert_eq!(a10100.pkg, "com.z");
         assert_eq!((a10100.storage, a10100.provider), (5, 1));
 
-        let clipped_files = report::files(reader, &[10100], &[], None, None, 3900, 20, 0).unwrap();
+        let clipped_files =
+            report::files(reader, &[10100], &[], None, None, None, 3900, 20, 0).unwrap();
         let summary: Vec<_> = clipped_files
             .iter()
             .map(|f| (f.path.as_str(), f.ok, f.fail, f.first_ts, f.last_ts))

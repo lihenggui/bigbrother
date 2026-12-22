@@ -162,6 +162,9 @@ enum Command {
         /// Only these categories (repeat for several).
         #[arg(long, value_enum)]
         cat: Vec<record::Category>,
+        /// Only records with this topic; a record without one matches by its path.
+        #[arg(long)]
+        topic: Option<String>,
         /// Only paths starting with this prefix.
         #[arg(long)]
         prefix: Option<String>,
@@ -187,7 +190,7 @@ enum Command {
         /// `next_before` of the previous page.
         #[arg(long)]
         before: Option<i64>,
-        /// Entries after which the page ends (at the end of a day of records).
+        /// Entries after which the page ends, once its last hour is complete.
         #[arg(long, default_value_t = 300)]
         limit: usize,
     },
@@ -717,6 +720,7 @@ fn main() -> anyhow::Result<()> {
         Command::Files {
             uid,
             cat,
+            topic,
             prefix,
             contains,
             hours,
@@ -726,6 +730,7 @@ fn main() -> anyhow::Result<()> {
             &store::Reader::open(&cli.db)?,
             &uid,
             &cat,
+            topic.as_deref(),
             prefix.as_deref(),
             contains.as_deref(),
             since(hours),

@@ -116,13 +116,15 @@ class TimelineViewModel @Inject constructor(
         val first = request.before == null
         load.update { it.copy(refreshing = first, loadingMore = !first, loadMoreFailure = it.loadMoreFailure.takeIf { first }) }
         try {
-            val page = accessRepository.getTimeline(TimeRange.ALL, before = request.before, limit = PAGE_SIZE)
+            val page = accessRepository.getTimeline(TimeRange.ALL, before = request.before, limit = if (first) FIRST_PAGE_SIZE else OLDER_PAGE_SIZE)
             val previous = load.value
             val next = withContext(defaultDispatcher) {
                 val info = appInfoFor(page.entries)
                 previous.copy(
                     entries = if (first) page.entries else previous.entries.orEmpty() + page.entries,
                     nextBefore = page.nextBefore,
+                    loadingMore = false,
+                    refreshing = false,
                     appInfo = if (first) info else previous.appInfo + info,
                     failure = if (first) null else previous.failure,
                     loadMoreFailure = null,
@@ -150,8 +152,11 @@ class TimelineViewModel @Inject constructor(
     private suspend fun appInfoFor(entries: List<TimelineEntry>): Map<String, AppInfo> = appInfoRepository.getAppInfo(entries.asSequence().map { it.packageName }.filter { it.isNotEmpty() }.toSet())
 
     private companion object {
-        /** Entries after which a page ends; the daemon finishes the day it is in. */
-        const val PAGE_SIZE = 300
+        /** Entries after which the first page ends; the daemon completes its last hour. */
+        const val FIRST_PAGE_SIZE = 300
+
+        /** Older pages are larger, as a filter can hide most of a page and each page runs a command as root. */
+        const val OLDER_PAGE_SIZE = 1000
 
         /** How old the loaded pages may get before returning to the screen reloads them. */
         const val STALE_AFTER_MS = 60_000L

@@ -16,6 +16,7 @@
 
 package li.mercury.bigbrother.feature.overview.impl
 
+import android.os.SystemClock
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -24,6 +25,8 @@ import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -68,25 +71,41 @@ class CategoryViewModel @AssistedInject constructor(
 ) : ViewModel() {
     private val refreshes = MutableStateFlow(0L)
 
-    private var lastRefresh = 0L
+    /** The last refresh whose records were read past the caches. */
+    private var forced = 0L
+
+    /** The last load that finished; null while another is under way. */
+    private var completed: CategoryLoad? = null
+
     private val ranges = userDataRepository.userData.map { it.timeRange }.distinctUntilChanged()
     private val records = combine(ranges, refreshes, ::Pair).mapLatest { (range, refresh) ->
-        val loaded = read(range, forceRefresh = refresh != lastRefresh)
-        lastRefresh = refresh
-        loaded
+        completed?.takeIf { it.range == range && it.refresh == refresh && !it.outdated } ?: load(range, refresh)
     }
 
     val uiState: StateFlow<CategoryUiState> = combine(records, getAppVisibility(), ::present)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CategoryUiState(category))
 
+    /** Reload when the screen is shown again if the records are stale or the last load failed. */
+    fun refreshIfStale() {
+        val last = completed ?: return
+        if (last.refresh == refreshes.value && last.outdated) refresh()
+    }
+
     fun refresh() {
         refreshes.update { it + 1 }
     }
 
-    private suspend fun read(range: TimeRange, forceRefresh: Boolean): CategoryLoad = try {
-        CategoryLoad(range, records = getAppRecords(range, forceRefresh))
-    } catch (e: RecordsException) {
-        CategoryLoad(range, failure = e.toLoadFailure())
+    private suspend fun load(range: TimeRange, refresh: Long): CategoryLoad {
+        completed = null
+        val load = try {
+            CategoryLoad(range, refresh, records = getAppRecords(range, forceRefresh = refresh != forced))
+        } catch (e: RecordsException) {
+            CategoryLoad(range, refresh, failure = e.toLoadFailure())
+        }
+        currentCoroutineContext().ensureActive()
+        forced = refresh
+        completed = load
+        return load
     }
 
     private fun present(load: CategoryLoad, visibility: AppVisibility): CategoryUiState {
@@ -101,10 +120,26 @@ class CategoryViewModel @AssistedInject constructor(
         return CategoryUiState(category, load.range, shown, records.appInfo)
     }
 
-    private data class CategoryLoad(val range: TimeRange, val records: AppRecords? = null, val failure: LoadFailure? = null)
+    private data class CategoryLoad(
+        val range: TimeRange,
+        /** The refresh it answers. */
+        val refresh: Long,
+        val records: AppRecords? = null,
+        val failure: LoadFailure? = null,
+        /** When it finished, on the elapsed realtime clock. */
+        val loadedAt: Long = SystemClock.elapsedRealtime(),
+    ) {
+        /** Whether showing the screen again should read the records again. */
+        val outdated: Boolean get() = failure != null || SystemClock.elapsedRealtime() - loadedAt >= STALE_AFTER_MS
+    }
 
     @AssistedFactory
     interface Factory {
         fun create(category: DataCategory): CategoryViewModel
+    }
+
+    private companion object {
+        /** How long after a load showing the screen again keeps its records. */
+        const val STALE_AFTER_MS = 10_000L
     }
 }

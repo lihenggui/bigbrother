@@ -45,7 +45,7 @@ class BbdAccessTest {
         val shell = TestBbdRootShell(bbdFixture("files"))
         val source = RootShellBbdDataSource(shell, StandardTestDispatcher(testScheduler))
         val read = async(start = CoroutineStart.UNDISPATCHED) {
-            source.getAccesses(10234, Category.STORAGE, TimeRange.HOUR, limit = 100, offset = 5)
+            source.getAccesses(10234, setOf(Category.STORAGE, Category.PROVIDER), "/proc/it's", TimeRange.HOUR, limit = 100, offset = 5)
         }
 
         // The shell fake can answer immediately, so the dispatch comes from the data source.
@@ -55,7 +55,7 @@ class BbdAccessTest {
         assertEquals("/storage/emulated/0/Download/file.txt", access.path)
         assertEquals(Occasions(days = 5, hours = 1), access.allowedOn)
         assertEquals(Occasions.NONE, access.deniedOn)
-        assertContains(shell.lines.single(), "bbd files --uid 10234 --limit 100 --offset 5 --cat storage --hours 1;")
+        assertContains(shell.lines.single(), "bbd files --uid 10234 --limit 100 --offset 5 --cat storage --cat provider --topic='/proc/it'\\''s' --hours 1;")
         assertEquals("bbd files", shell.labels.single())
     }
 

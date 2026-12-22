@@ -54,10 +54,11 @@ internal class RootShellBbdDataSource @Inject constructor(
         parseBbdAppSummaries(rootShell.bbd("apps", range.argument()))
     }
 
-    override suspend fun getAccesses(uid: Int, category: Category?, range: TimeRange, limit: Int, offset: Int): List<BbdAccess> = decode {
+    override suspend fun getAccesses(uid: Int, categories: Set<Category>, topic: String?, range: TimeRange, limit: Int, offset: Int): List<BbdAccess> = decode {
         val args = buildString {
             append(" --uid $uid --limit $limit --offset $offset")
-            if (category != null) append(" --cat ${category.id}")
+            categories.forEach { append(" --cat ${it.id}") }
+            if (topic != null) append(" --topic=${topic.shellQuoted()}")
             append(range.argument())
         }
         parseBbdAccesses(rootShell.bbd("files", args))

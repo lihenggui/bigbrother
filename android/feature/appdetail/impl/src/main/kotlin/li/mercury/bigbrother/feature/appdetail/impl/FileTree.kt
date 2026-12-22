@@ -140,8 +140,10 @@ internal fun fileBrowserOf(
     return FileBrowser(tree, onlyReads, query.isNotEmpty())
 }
 
-/** Whether a record is one of the user's files, on shared storage or through a provider. */
-internal fun Access.isFile(): Boolean = category == Category.STORAGE || category == Category.PROVIDER
+/** Records of the user's files, on shared storage or through a provider. */
+internal val FILE_CATEGORIES = setOf(Category.STORAGE, Category.PROVIDER)
+
+internal fun Access.isFile(): Boolean = category in FILE_CATEGORIES
 
 /** A file counts as read when the system let the app open it with read access. */
 internal fun Access.isSuccessfulRead(): Boolean = allowed > 0 && (action == Action.READ || action == Action.READ_WRITE)

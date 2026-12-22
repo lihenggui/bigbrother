@@ -20,6 +20,7 @@ import android.content.Context
 import android.icu.text.DateFormat
 import android.icu.util.TimeZone
 import android.text.format.DateUtils
+import android.util.LruCache
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.platform.LocalContext
@@ -86,10 +87,23 @@ private fun formatDateAndClock(
         else -> "m"
     }
     val clockSkeleton = hours + minutesAndSeconds
-    val formatter = DateFormat.getInstanceForSkeleton(dateSkeleton + clockSkeleton, locale)
-    // Java supplies the GMT prefix that ICU requires for a fixed offset.
-    formatter.timeZone = TimeZone.getTimeZone(java.util.TimeZone.getTimeZone(zone).id)
-    return formatter.format(Date.from(time))
+    return format(time, dateSkeleton + clockSkeleton, locale, zone)
+}
+
+private data class FormatKey(val skeleton: String, val locale: Locale, val zone: ZoneId)
+
+/** Making an ICU formatter loads locale data, which is too slow for every row of a list. */
+private val formatters = object : LruCache<FormatKey, DateFormat>(16) {
+    override fun create(key: FormatKey): DateFormat = DateFormat.getInstanceForSkeleton(key.skeleton, key.locale).apply {
+        // Java supplies the GMT prefix that ICU requires for a fixed offset.
+        timeZone = TimeZone.getTimeZone(java.util.TimeZone.getTimeZone(key.zone).id)
+    }
+}
+
+private fun format(time: Instant, skeleton: String, locale: Locale, zone: ZoneId): String {
+    val formatter = formatters.get(FormatKey(skeleton, locale, zone))
+    // ICU formatters are not thread-safe.
+    return synchronized(formatter) { formatter.format(Date.from(time)) }
 }
 
 /** A storage volume's root: `/storage/emulated/<user>` or `/storage/<volume id>`. */
@@ -190,10 +204,6 @@ fun formatShortZoneOffset(offset: ZoneOffset): String {
 /** Preserves modulo-100 plural rules for values above [Int.MAX_VALUE]. */
 fun Long.pluralSelector(): Int = if (this <= Int.MAX_VALUE) coerceAtLeast(0L).toInt() else (1_000_000L + this % 1_000_000L).toInt()
 
-private fun formatDateSkeleton(context: Context, time: Instant, zone: ZoneId, skeleton: String): String {
-    val formatter = DateFormat.getInstanceForSkeleton(skeleton, context.resources.configuration.locales[0])
-    formatter.timeZone = TimeZone.getTimeZone(java.util.TimeZone.getTimeZone(zone).id)
-    return formatter.format(Date.from(time))
-}
+private fun formatDateSkeleton(context: Context, time: Instant, zone: ZoneId, skeleton: String): String = format(time, skeleton, context.resources.configuration.locales[0], zone)
 
 private const val ABBREVIATED_DATE = DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH

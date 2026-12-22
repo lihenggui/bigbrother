@@ -169,6 +169,9 @@ pub(super) struct Tracer {
     awaiting_result: HashMap<u32, PendingCall>,
     /// (pid, isolated uid) -> the app it was attributed to, and when last seen.
     isolated_owners: HashMap<(u32, u32), (u32, Instant)>,
+    /// Owners of the pids looked up in the current batch of events: an app
+    /// scanning `/proc` opens several files of each process.
+    pid_owners: HashMap<u32, u32>,
     verbose: bool,
     explain_discards: bool,
     ingest_provider_events: bool,
@@ -213,6 +216,7 @@ impl Tracer {
             user_activity: 0,
             awaiting_result: HashMap::new(),
             isolated_owners: HashMap::new(),
+            pid_owners: HashMap::new(),
             verbose,
             explain_discards,
             ingest_provider_events,
@@ -255,10 +259,18 @@ impl Tracer {
         Ok(())
     }
 
-    /// Yield to control requests even when the kernel keeps producing.
-    pub(super) fn drain_batch(&mut self, ring: &mut RingBuf<MapData>) -> bool {
+    /// Read the clock for a batch of events and forget the pid owners of the
+    /// last one, as pids are reused.
+    fn start_batch(&mut self) -> EventClock {
+        self.pid_owners.clear();
         let clock = EventClock::now();
         self.sync_net_clock(clock.now_secs.div_euclid(3600));
+        clock
+    }
+
+    /// Yield to control requests even when the kernel keeps producing.
+    pub(super) fn drain_batch(&mut self, ring: &mut RingBuf<MapData>) -> bool {
+        let clock = self.start_batch();
         for _ in 0..1024 {
             let Some(item) = ring.next() else { return true };
             self.on_event(&item, &clock);
@@ -283,8 +295,7 @@ impl Tracer {
     /// open indefinitely. Every event is stamped on the kernel's boot clock.
     pub(super) fn drain_pending(&mut self, ring: &mut RingBuf<MapData>) {
         let through = clock_ns(libc::CLOCK_BOOTTIME) as u64;
-        let clock = EventClock::now();
-        self.sync_net_clock(clock.now_secs.div_euclid(3600));
+        let clock = self.start_batch();
         while let Some(item) = ring.next() {
             self.on_event(&item, &clock);
             if read_event::<EventHeader>(&item).is_some_and(|header| header.boot_ns() > through) {

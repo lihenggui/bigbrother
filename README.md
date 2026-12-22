@@ -441,7 +441,7 @@ require the running daemon. Run `bbd --help` for full option lists.
 | `bbd stats` | Show database, daemon, and probe coverage counters. |
 | `bbd selftest` | Attach all probes and verify each one fires (exits non-zero on failure). |
 | `bbd apps [--hours <n>]` | Per-app activity summary, most recently active first. |
-| `bbd files [--uid <uid>] [--cat <cat>] [--prefix <p>] [--contains <t>] [--hours <n>]` | Accessed paths, most recent first. |
+| `bbd files [--uid <uid>] [--cat <cat>] [--topic <topic>] [--prefix <p>] [--contains <t>] [--hours <n>]` | Accessed paths, most recent first. |
 | `bbd history --uid <uid> --path <path> [--hours <n>]` | Every recorded touch of a path by one app. |
 | `bbd timeline [--hours <n>] [--before <unix>] [--limit <n>]` | Hourly activity across apps. |
 | `bbd sensors --uid <uid> [--hours <n>]` | Recorded sensor sessions and requested rates for one app. |

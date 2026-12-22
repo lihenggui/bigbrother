@@ -16,6 +16,7 @@
 
 package li.mercury.bigbrother.feature.timeline.impl
 
+import androidx.compose.runtime.Immutable
 import li.mercury.bigbrother.core.model.AppSummary
 import li.mercury.bigbrother.core.model.TimeRange
 import li.mercury.bigbrother.core.model.TimelineEntry
@@ -43,6 +44,7 @@ val TimelineEntry.dataCategory: DataCategory get() = dataCategoryOf(topic, categ
 fun TimelineEntry.toAppSummary(): AppSummary = AppSummary(uid = uid, packageName = packageName, counts = emptyMap(), lastSeen = lastSeen)
 
 /** One row of the timeline, in order: a day, an hour within it, or an entry. */
+@Immutable
 sealed interface TimelineItem {
     val key: String
 

@@ -652,7 +652,7 @@ mod tests {
         assert_eq!(after.net_rows(10100, 0, 3600).unwrap(), net);
         assert_eq!(after.sensor_sessions(10100, 0).unwrap(), sessions);
         assert_eq!(after.stats().unwrap().rows, 2);
-        let files = report::files(&after, &[10100], &[], None, None, 0, 10, 0).unwrap();
+        let files = report::files(&after, &[10100], &[], None, None, None, 0, 10, 0).unwrap();
         assert_eq!(files.len(), 2);
         assert_eq!(files[0].path, "/access-only");
         assert_eq!(files[1].path, "/fixture");

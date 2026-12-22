@@ -313,11 +313,11 @@ mod tests {
             Value::from(CATS),
             Value::from("dcim".to_owned()),
         ];
-        for variables in [100, 7] {
+        for variables in [100, 8] {
             conn.set_limit(Limit::SQLITE_LIMIT_VARIABLE_NUMBER, variables)
                 .unwrap();
             let (sql, uids) = key_query(conn, VISIBLE).unwrap();
-            assert_eq!(uids.len(), if variables == 7 { 1 } else { VISIBLE.len() });
+            assert_eq!(uids.len(), if variables == 8 { 1 } else { VISIBLE.len() });
             let plan = explain(conn, &sql, params_from_iter(args.iter().chain(&uids)));
             assert!(plan.contains("COVERING INDEX access_last"), "{plan}");
             assert!(plan.contains("SEARCH a USING PRIMARY KEY"), "{plan}");
@@ -340,10 +340,11 @@ mod tests {
             );
 
             let (sql, uids) = files_query(conn, VISIBLE, 0, true).unwrap();
+            let topic = [Value::Null];
             let plan = explain(
                 conn,
                 &sql,
-                params_from_iter(args.iter().chain(&page).chain(&uids)),
+                params_from_iter(args.iter().chain(&page).chain(&topic).chain(&uids)),
             );
             assert!(plan.lines().any(|step| step == "SCAN access"), "{plan}");
         }
@@ -406,6 +407,7 @@ mod tests {
             VISIBLE,
             &[Category::Storage, Category::Provider],
             None,
+            None,
             Some("data"),
             0,
             100,
@@ -448,6 +450,7 @@ mod tests {
             VISIBLE,
             &[Category::Storage, Category::Provider],
             None,
+            None,
             Some("dcim"),
             0,
             100,
@@ -487,7 +490,7 @@ mod tests {
         let reader = Reader::open(&db).unwrap();
         let conn = reader.connection();
         let filters: [&dyn ToSql; 4] = [&0, &"/photos/", &CATS, &"img"];
-        for vars in [100, 7] {
+        for vars in [100, 8] {
             conn.set_limit(Limit::SQLITE_LIMIT_VARIABLE_NUMBER, vars)
                 .unwrap();
             for uids in [VISIBLE, &[][..]] {
@@ -495,6 +498,7 @@ mod tests {
                     &reader,
                     uids,
                     &[Category::Storage, Category::Provider],
+                    None,
                     Some("/photos/"),
                     Some("img"),
                     0,
@@ -567,6 +571,7 @@ mod tests {
             &reader,
             VISIBLE,
             &[Category::Storage],
+            None,
             None,
             Some("data"),
             0,

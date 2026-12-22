@@ -132,7 +132,7 @@ class AppFilesViewModel @AssistedInject constructor(
         launch {
             refreshes.collectLatest { request ->
                 if (request != completed) {
-                    load(forceRefresh = request != 0L)
+                    load()
                     completed = request
                 }
             }
@@ -156,7 +156,7 @@ class AppFilesViewModel @AssistedInject constructor(
         refreshes.update { it + 1 }
     }
 
-    private suspend fun load(forceRefresh: Boolean): Unit = coroutineScope {
+    private suspend fun load(): Unit = coroutineScope {
         files.value = null
         builtFor = null
         mutableUiState.update { it.copy(browser = null, truncated = false, failure = null) }
@@ -178,14 +178,8 @@ class AppFilesViewModel @AssistedInject constructor(
             var offset = 0
             var truncated = false
             for (page in 0 until MAX_DRILLDOWN_PAGES) {
-                val batch = accessRepository.getAccesses(uid, null, range, MAX_ACCESSES, offset, forceRefresh && page == 0)
-                val batchFiles = withContext(defaultDispatcher) {
-                    batch.filter { access ->
-                        ensureActive()
-                        access.isFile()
-                    }
-                }
-                allFiles.addAll(batchFiles)
+                val batch = accessRepository.getAccesses(uid, range, MAX_ACCESSES, offset, categories = FILE_CATEGORIES)
+                allFiles.addAll(batch)
                 truncated = batch.size == MAX_ACCESSES
                 // Continue past timestamp ties when an observation timestamp is known so same-path
                 // operations or split bursts across page boundaries are never truncated early.

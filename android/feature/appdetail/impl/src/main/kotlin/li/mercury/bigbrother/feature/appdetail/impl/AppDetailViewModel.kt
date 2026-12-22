@@ -445,7 +445,7 @@ class AppDetailViewModel @AssistedInject constructor(
 
     private suspend fun loadAccesses(range: TimeRange, forceRefresh: Boolean) {
         try {
-            val accesses = accessRepository.getAccesses(uid, null, range, MAX_ACCESSES, 0, forceRefresh)
+            val accesses = accessRepository.getAccesses(uid, range, MAX_ACCESSES, offset = 0, forceRefresh = forceRefresh)
             val records = withContext(defaultDispatcher) { summarizeAccesses(accesses) }
             currentCoroutineContext().ensureActive()
             mutableUiState.update {

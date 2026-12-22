@@ -48,6 +48,7 @@ fn files_queries_search_the_uid_and_timestamp_index() {
                 Value::Null,
                 Value::from(10),
                 Value::from(0),
+                Value::Null,
             ];
             let steps: Vec<String> = plan
                 .query_map(params_from_iter(params.iter().chain(&uids)), |row| {
@@ -64,13 +65,13 @@ fn files_queries_search_the_uid_and_timestamp_index() {
             );
         }
     }
-    conn.set_limit(Limit::SQLITE_LIMIT_VARIABLE_NUMBER, 7)
+    conn.set_limit(Limit::SQLITE_LIMIT_VARIABLE_NUMBER, 8)
         .unwrap();
-    let fallback = files(&reader, &[10100, 10200], &[], None, None, 0, 10, 0).unwrap();
+    let fallback = files(&reader, &[10100, 10200], &[], None, None, None, 0, 10, 0).unwrap();
     assert_eq!(fallback.len(), 1);
     assert_eq!(fallback[0].uid, 10100);
     assert!(
-        files(&reader, &[10200, 10300], &[], None, None, 0, 10, 0)
+        files(&reader, &[10200, 10300], &[], None, None, None, 0, 10, 0)
             .unwrap()
             .is_empty()
     );
@@ -112,7 +113,7 @@ fn file_rows_tell_on_which_days_and_hours_an_access_succeeded_or_failed() {
     // One app's rows, and a search of every app, which reads its page
     // hour by hour.
     for (uids, contains) in [(&[10100][..], None), (&[][..], Some("dcim"))] {
-        let rows = files(&reader, uids, &[], None, contains, 0, 10, 0).unwrap();
+        let rows = files(&reader, uids, &[], None, None, contains, 0, 10, 0).unwrap();
         assert_eq!(rows.len(), 1);
         let row = &rows[0];
         // The last bit stands for everything older.
@@ -178,7 +179,18 @@ fn commands_and_destinations_are_counted_and_explained() {
             "system_properties"
         ]
     );
-    let commands = files(&r, &[10100], &[Category::Command], None, None, 0, 10, 0).unwrap();
+    let commands = files(
+        &r,
+        &[10100],
+        &[Category::Command],
+        None,
+        None,
+        None,
+        0,
+        10,
+        0,
+    )
+    .unwrap();
     let su = commands.iter().find(|c| c.path == "exec:su").unwrap();
     assert_eq!((su.mode, su.ok, su.fail), (MODE_EXEC, 0, 1));
     assert_eq!(su.topic, Some("root_check"));
@@ -310,12 +322,17 @@ fn timeline_groups_by_hour_app_and_kind() {
     );
     w.flush(&Counters::default(), t + 3700).unwrap();
     let first = timeline(&r, 0, t + 7200, 1).unwrap();
-    assert_eq!(first.entries.len(), 3);
-    let next = first.next_before.expect("an older page");
-    let second = timeline(&r, 0, next, 1).unwrap();
-    assert_eq!(second.entries.len(), 1);
-    assert_eq!(second.entries[0].hour_ts, old - old.rem_euclid(3600));
-    assert!(second.next_before.is_none());
+    assert_eq!(first.entries.len(), 1);
+    assert_eq!(first.next_before, Some(t + 3600));
+    // The rest of an hour comes with it, even past the limit.
+    let second = timeline(&r, 0, t + 3600, 1).unwrap();
+    assert_eq!(second.entries.len(), 2);
+    assert_eq!(second.next_before, Some(t));
+    // Hours without records are passed over.
+    let third = timeline(&r, 0, t, 1).unwrap();
+    assert_eq!(third.entries.len(), 1);
+    assert_eq!(third.entries[0].hour_ts, old - old.rem_euclid(3600));
+    assert!(third.next_before.is_none());
 
     // An empty range is an empty page.
     assert!(
@@ -325,6 +342,49 @@ fn timeline_groups_by_hour_app_and_kind() {
             .is_empty()
     );
     drop(r);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn files_of_a_topic_are_picked_before_the_page_is_cut() {
+    let dir = std::env::temp_dir().join(format!("bbd-topic-{}", std::process::id()));
+    let db = dir.join("bb.db");
+    let mut w = Writer::open(&db).unwrap();
+    let mac = "/sys/class/net/wlan0/address";
+    // A system entry no topic names, as an older daemon may have stored.
+    let unnamed = "/proc/unnamed";
+    assert_eq!(rules::topic_of(unnamed), None);
+    for (cat, path, ts) in [
+        (Category::Device, mac, 100),
+        (Category::System, unnamed, 200),
+        (Category::Storage, "/storage/emulated/0/a.jpg", 300),
+        (Category::Storage, "/storage/emulated/0/b.jpg", 400),
+    ] {
+        w.record(10100, "com.a", cat, path.into(), MODE_READ, true, ts, 0);
+    }
+    w.flush(&Counters::default(), 500).unwrap();
+    let r = Reader::open(&db).unwrap();
+    let paths = |uids: &[u32], topic, contains, since, offset| -> Vec<String> {
+        files(&r, uids, &[], Some(topic), None, contains, since, 1, offset)
+            .unwrap()
+            .into_iter()
+            .map(|row| row.path)
+            .collect()
+    };
+    for since in [0, 50] {
+        for uids in [&[10100][..], &[]] {
+            assert_eq!(paths(uids, topic::MAC_ADDRESS, None, since, 0), [mac]);
+            assert!(paths(uids, topic::MAC_ADDRESS, None, since, 1).is_empty());
+            // A record without a topic is found by its path.
+            assert_eq!(paths(uids, unnamed, None, since, 0), [unnamed]);
+            assert_eq!(
+                paths(uids, topic::MAC_ADDRESS, Some("WLAN0"), since, 0),
+                [mac]
+            );
+            assert!(paths(uids, topic::MAC_ADDRESS, Some("jpg"), since, 0).is_empty());
+        }
+    }
+    drop((r, w));
     std::fs::remove_dir_all(dir).unwrap();
 }
 
@@ -369,6 +429,7 @@ fn assert_second_matching_app(reader: &Reader, since: i64) {
         reader,
         &[10100, 10200],
         &[Category::Storage],
+        None,
         Some("/storage/emulated/0/DCIM"),
         Some("IMG"),
         since,
@@ -404,12 +465,14 @@ fn files_are_filtered_by_text_category_and_app() {
     }
     w.flush(&Counters::default(), t + 10).unwrap();
     let r = Reader::open(&db).unwrap();
-    let found = files(&r, &[], &[], None, Some("img_1"), 0, 10, 0).unwrap();
+    let search = |uids: &[u32], cats: &[Category], text| {
+        files(&r, uids, cats, None, None, Some(text), 0, 10, 0).unwrap()
+    };
+    let found = search(&[], &[], "img_1");
     let mut uids: Vec<u32> = found.iter().map(|f| f.uid).collect();
     uids.sort_unstable();
     assert_eq!(uids, vec![10100, 10200]);
-    let absent = files(&r, &[], &[], None, Some("nothing"), 0, 10, 0).unwrap();
-    assert!(absent.is_empty());
+    assert!(search(&[], &[], "nothing").is_empty());
     assert_second_matching_app(&r, 0);
     assert_second_matching_app(&r, t - 1);
 
@@ -438,25 +501,14 @@ fn files_are_filtered_by_text_category_and_app() {
         0,
     );
     w.flush(&Counters::default(), t + 20).unwrap();
-    let both = files(
-        &r,
-        &[],
-        &[Category::Storage, Category::Provider],
-        None,
-        Some("media"),
-        0,
-        10,
-        0,
-    )
-    .unwrap();
+    let both = search(&[], &[Category::Storage, Category::Provider], "media");
     assert_eq!(both.len(), 1);
     assert_eq!(both[0].cat, "provider");
 
     // Several apps at once, as the search asks for the apps it shows.
-    let mine = files(&r, &[10100, 10300], &[], None, Some("img_1"), 0, 10, 0).unwrap();
+    let mine = search(&[10100, 10300], &[], "img_1");
     assert_eq!(mine.iter().map(|f| f.uid).collect::<Vec<_>>(), [10100]);
-    let other = files(&r, &[10300], &[], None, Some("img_1"), 0, 10, 0).unwrap();
-    assert!(other.is_empty());
+    assert!(search(&[10300], &[], "img_1").is_empty());
     drop(r);
     std::fs::remove_dir_all(dir).unwrap();
 }
@@ -682,7 +734,7 @@ fn reports_use_only_the_part_of_the_hour_inside_the_range() {
     assert_eq!(apps[1].topics, [topic::MAC_ADDRESS]);
     assert!(apps[1].obtained.is_empty());
     assert_eq!(apps[0].folders, ["Music"]);
-    let rows = files(&r, &[10100], &[], None, None, 1800, 50, 0).unwrap();
+    let rows = files(&r, &[10100], &[], None, None, None, 1800, 50, 0).unwrap();
     assert_eq!((rows[1].first_ts, rows[1].ok, rows[1].fail), (1800, 0, 2));
     let page = timeline(&r, 1800, 5400, 10).unwrap();
     let first = &page.entries[1];
@@ -723,7 +775,7 @@ fn a_split_hour_with_evicted_seconds_reports_only_proven_outcomes() {
         .execute("DELETE FROM detail", [])
         .unwrap();
     let r = Reader::open(&db).unwrap();
-    let rows = files(&r, &[], &[], None, None, 1800, 50, 0).unwrap();
+    let rows = files(&r, &[], &[], None, None, None, 1800, 50, 0).unwrap();
     assert_eq!(
         rows.iter()
             .map(|x| (x.uid, x.ok, x.fail, x.items, x.first_ts))
@@ -915,6 +967,7 @@ fn search_pages_preserve_ties_totals_and_filters_across_sparse_hours() {
             &r,
             &[10100, 10200, 10400, 10500, 10600, 10700, 10800, 10900],
             &[Category::Provider],
+            None,
             Some("content://images/"),
             Some("IMAGES"),
             0,
@@ -934,7 +987,7 @@ fn search_pages_preserve_ties_totals_and_filters_across_sparse_hours() {
         (first.pkg.as_str(), first.first_ts, first.last_ts),
         ("com.z", 100, t + 7200)
     );
-    for variables in [100, 7] {
+    for variables in [100, 8] {
         r.connection()
             .set_limit(Limit::SQLITE_LIMIT_VARIABLE_NUMBER, variables)
             .unwrap();
