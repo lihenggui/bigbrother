@@ -270,6 +270,7 @@ fn attach_gate(
         .and_then(|()| {
             attach_feature(
                 &mut probes.ebpf,
+                &mut probes.returns,
                 &syscalls::GATE,
                 &probes.symbols,
                 probes.selinux,

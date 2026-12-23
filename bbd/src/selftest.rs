@@ -32,7 +32,8 @@
 //! decides nothing.
 //!
 //! `bbd selftest` runs the same checks on probes of its own and says which
-//! features fire.
+//! features fire, and whether results still arrive while many opens wait
+//! ([`waiting`]).
 
 use std::{
     ffi::CStr,
@@ -51,6 +52,8 @@ use crate::{
     probes::{self, Plan, dropped_events},
     syscalls::Feature,
 };
+
+mod waiting;
 
 /// The uid the child takes: app id 70000 of user 0. The kernel side traces
 /// every uid whose app id is 10000 or more (`should_trace`); Android gives
@@ -532,6 +535,12 @@ pub fn command(backend: probes::Backend) -> anyhow::Result<bool> {
             (State::NotAttached, Ok(_)) => unreachable!("judged from the attach"),
         }
     }
+    let results = waiting::result_arrives(&mut ring)?;
+    println!(
+        "{} results: an open's result {} while others wait",
+        if results { "ok" } else { "FAIL" },
+        if results { "arrives" } else { "is lost" }
+    );
     let extra = probes::verify_unloaded_programs(&mut probes.ebpf, &probes.offsets);
     for (name, verified) in &extra {
         match verified {
@@ -541,7 +550,7 @@ pub fn command(backend: probes::Backend) -> anyhow::Result<bool> {
     }
     let firing = states.iter().filter(|(_, s)| *s == State::Fires).count();
     let extra_ok = extra.iter().filter(|(_, r)| r.is_ok()).count();
-    let passed = firing == states.len() && extra_ok == extra.len();
+    let passed = results && firing == states.len() && extra_ok == extra.len();
     println!(
         "selftest {}: {firing}/{} features fired, {extra_ok}/{} additional programs verified ({} ms)",
         if passed { "PASS" } else { "FAIL" },

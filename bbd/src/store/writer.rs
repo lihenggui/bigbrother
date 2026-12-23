@@ -98,6 +98,8 @@ pub struct Counters {
     pub unresolved: u64,
     /// Events the kernel side lost because the ring buffer was full.
     pub dropped: u64,
+    /// Calls whose return the kernel skipped, and so their records.
+    pub missed_returns: u64,
     /// Refused DNS lookups the resolver could not queue for recording.
     pub dns_lookups_dropped: u64,
 }
@@ -748,6 +750,7 @@ fn write_meta(
         ("events_dropped_kernel", counters.dropped as i64),
         ("events_dropped_buffer", dropped.buffer as i64),
         ("events_dropped_storage", dropped.storage as i64),
+        ("returns_missed", counters.missed_returns as i64),
         ("dns_lookups_dropped", counters.dns_lookups_dropped as i64),
         ("last_flush", now),
         ("storage_paused", 0),
@@ -1077,6 +1080,7 @@ mod tests {
                 kept: 6,
                 unresolved: 1,
                 dropped: 2,
+                missed_returns: 4,
                 dns_lookups_dropped: 3,
             },
             t + 30,
@@ -1176,6 +1180,7 @@ mod tests {
         assert_eq!(meta["events_seen"], 10);
         assert_eq!(meta["events_dropped"], 2);
         assert_eq!(meta["dns_lookups_dropped"], 3);
+        assert_eq!(meta["returns_missed"], 4);
     }
 
     #[test]
