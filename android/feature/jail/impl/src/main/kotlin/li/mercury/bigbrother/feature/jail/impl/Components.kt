@@ -295,8 +295,9 @@ private fun RowScope.ItemRowHeader(
         ShapedIcon(item.icon)
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
-            val inEffect = unmet.isEmpty() || !mode.isOn
-            val checking = appOpsChecking && unmet == setOf(SandboxPart.APP_OPS) && mode.isOn
+            val failing = item.failing(unmet)
+            val inEffect = failing.isEmpty() || !mode.isOn
+            val checking = appOpsChecking && failing == setOf(SandboxPart.APP_OPS) && mode.isOn
             val unsupportedMode = inEffect && !isModeSupported(mode)
             val status = when {
                 unsupportedMode -> stringResource(unsupportedModeReason(mode))
@@ -304,6 +305,8 @@ private fun RowScope.ItemRowHeader(
                 inEffect && mode == SandboxMode.ASK && !decisions.isEmpty -> clipboardStatus(decisions)
 
                 contactHint != null && (inEffect || SandboxPart.CONTACTS_HOOK in unmet) && expanded != true -> stringResource(contactHint)
+
+                inEffect && mode.isOn && unmet.isNotEmpty() -> stringResource(R.string.jail_partly_in_effect_storage)
 
                 inEffect -> {
                     val base = modeLabel(item, mode)
@@ -317,7 +320,7 @@ private fun RowScope.ItemRowHeader(
 
                 checking -> stringResource(li.mercury.bigbrother.core.ui.R.string.jail_checking_app_ops)
 
-                else -> unmetItemReason(item, unmet, hookHealth, systemScope)
+                else -> unmetItemReason(item, failing, hookHealth, systemScope)
             }
             val color = if ((inEffect && !unsupportedMode) || checking) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
             // The tag leads the status line, so that it never pushes the title onto another line.

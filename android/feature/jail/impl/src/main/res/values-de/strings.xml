@@ -85,6 +85,7 @@
     <string name="jail_not_in_effect_until_restart">Wirksam nach einem Neustart des Geräts</string>
     <string name="jail_not_in_effect_audio_answers">Warten auf Anwendung durch den Audiodienst</string>
     <string name="jail_hook_status_unknown">Der Status der Beschränkungen für „System-Framework“ ist unbekannt.</string>
+    <string name="jail_partly_in_effect_storage">Teilweise aktiv: zuvor ausgewählte Dateien bleiben zugänglich</string>
     <string name="jail_not_in_effect_mounts">Nicht aktiv: Die Speicherisolation läuft nicht</string>
     <string name="jail_mount_start_failed">Der App-Start konnte nicht angehalten werden.</string>
     <string name="jail_mount_setup_failed">Die Isolation konnte beim Start nicht angewendet werden.</string>

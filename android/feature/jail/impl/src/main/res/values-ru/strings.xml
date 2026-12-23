@@ -95,6 +95,7 @@
     <string name="jail_not_in_effect_until_restart">Вступит в силу после перезагрузки устройства</string>
     <string name="jail_not_in_effect_audio_answers">Ожидание применения ограничений аудиослужбой</string>
     <string name="jail_hook_status_unknown">Состояние ограничений для области «Системный фреймворк» неизвестно.</string>
+    <string name="jail_partly_in_effect_storage">Действует частично: ранее выбранные файлы остаются доступны</string>
     <string name="jail_not_in_effect_mounts">Не действует: изоляция хранилища не работает</string>
     <string name="jail_mount_start_failed">Не удалось задержать запуск приложения.</string>
     <string name="jail_mount_setup_failed">Не удалось применить изоляцию при запуске.</string>

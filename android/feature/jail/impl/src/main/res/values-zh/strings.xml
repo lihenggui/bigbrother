@@ -80,6 +80,7 @@
     <string name="jail_not_in_effect_until_restart">重启设备后生效</string>
     <string name="jail_not_in_effect_audio_answers">正在等待音频服务应用限制</string>
     <string name="jail_hook_status_unknown">无法确定系统框架限制的状态。</string>
+    <string name="jail_partly_in_effect_storage">部分生效：以前选过的文件仍可访问</string>
     <string name="jail_not_in_effect_mounts">未生效：存储隔离未运行</string>
     <string name="jail_mount_start_failed">无法在启动时暂停应用。</string>
     <string name="jail_mount_setup_failed">启动时未能启用隔离。</string>

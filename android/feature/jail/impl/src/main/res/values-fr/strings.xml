@@ -90,6 +90,7 @@
     <string name="jail_not_in_effect_until_restart">Prendra effet au redémarrage de l’appareil</string>
     <string name="jail_not_in_effect_audio_answers">En attente d’application par le service audio</string>
     <string name="jail_hook_status_unknown">L’état des restrictions de « Cadre du sous-système » est inconnu.</string>
+    <string name="jail_partly_in_effect_storage">En vigueur partiellement : les fichiers déjà choisis restent accessibles</string>
     <string name="jail_not_in_effect_mounts">Sans effet : l’isolement du stockage ne fonctionne pas</string>
     <string name="jail_mount_start_failed">Le démarrage de l’application n’a pas pu être suspendu.</string>
     <string name="jail_mount_setup_failed">Impossible d\'appliquer l\'isolement au démarrage.</string>

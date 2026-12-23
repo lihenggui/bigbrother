@@ -160,12 +160,13 @@ fun itemsSummary(items: Map<SandboxItem, SandboxMode>): String {
  */
 @Composable
 fun sandboxedAppSummary(app: SandboxedApp): String {
-    val unmet = (ITEM_ORDER + NETWORK_ITEMS).filter { app.items[it]?.isOn == true && !app.unmet[it].isNullOrEmpty() }
-    val checking = app.appOpsChecking && unmet.all { app.unmet[it] == setOf(SandboxPart.APP_OPS) }
+    val notInEffect = app.notInEffect
+    val named = (ITEM_ORDER + NETWORK_ITEMS).filter { it in notInEffect }
+    val checking = app.appOpsChecking && named.all { it.failing(app.unmet.getValue(it)) == setOf(SandboxPart.APP_OPS) }
     return when {
-        unmet.isEmpty() -> itemsSummary(app.items)
+        named.isEmpty() -> itemsSummary(app.items)
         checking -> stringResource(R.string.jail_checking_app_ops)
-        else -> stringResource(R.string.jail_items_not_in_effect, unmet.map { stringResource(it.title) }.joinToString(stringResource(R.string.summary_separator)))
+        else -> stringResource(R.string.jail_items_not_in_effect, named.map { stringResource(it.title) }.joinToString(stringResource(R.string.summary_separator)))
     }
 }
 

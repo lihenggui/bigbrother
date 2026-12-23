@@ -80,6 +80,7 @@
     <string name="jail_not_in_effect_until_restart">Berlaku setelah perangkat dimulai ulang</string>
     <string name="jail_not_in_effect_audio_answers">Menunggu layanan audio menerapkan pembatasan</string>
     <string name="jail_hook_status_unknown">Status pembatasan untuk “Kerangka kerja sistem” tidak diketahui.</string>
+    <string name="jail_partly_in_effect_storage">Berlaku sebagian: file yang dipilih sebelumnya masih dapat diakses</string>
     <string name="jail_not_in_effect_mounts">Tidak berlaku: isolasi penyimpanan tidak berjalan</string>
     <string name="jail_mount_start_failed">Peluncuran aplikasi tidak dapat ditahan.</string>
     <string name="jail_mount_setup_failed">Tidak dapat menerapkan isolasi saat startup.</string>

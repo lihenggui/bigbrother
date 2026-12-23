@@ -95,6 +95,13 @@ enum class SandboxItem(val id: String) {
         }
 
     /**
+     * Those of the parts not in place, [unmet], without which it is not in
+     * effect. An app has storage of its own also without the hook for file
+     * grants, which keeps from it only the files it was let pick before.
+     */
+    fun failing(unmet: Set<SandboxPart>): Set<SandboxPart> = if (this == STORAGE) unmet - SandboxPart.URI_GRANTS_HOOK else unmet
+
+    /**
      * The permissions an app has to name to get this data at all: ask for
      * them, or, for the notifications and the screen, bind a service with
      * them, and for the microphone and the screen, the privileged ones that
@@ -372,8 +379,8 @@ data class SandboxedApp(
     /** What applies to it: its own settings over the global ones. */
     val items: Map<SandboxItem, SandboxMode>,
     /**
-     * For an app in the sandbox, the items that are on but not in effect,
-     * each with the parts not in place, as the daemon found them.
+     * For an app in the sandbox, the items that are on but not fully in
+     * effect, each with the parts not in place, as the daemon found them.
      */
     val unmet: Map<SandboxItem, Set<SandboxPart>> = emptyMap(),
     /** How many destinations have saved rules. */
@@ -395,6 +402,10 @@ data class SandboxedApp(
 
     /** The mode of [item] that applies. */
     fun modeOf(item: SandboxItem): SandboxMode = items[item] ?: item.default
+
+    /** The items that are on but not in effect, leaving out those in effect in part. */
+    val notInEffect: Set<SandboxItem>
+        get() = unmet.filter { (item, parts) -> items[item]?.isOn == true && item.failing(parts).isNotEmpty() }.keys
 
     /** In the sandbox with an item on that takes app ops. */
     val needsAppOps: Boolean

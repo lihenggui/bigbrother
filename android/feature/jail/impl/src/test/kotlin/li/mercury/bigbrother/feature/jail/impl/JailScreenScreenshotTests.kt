@@ -301,6 +301,21 @@ class JailScreenScreenshotTests {
     }
 
     @Test
+    fun givenOnlyRoot_whenOpened_thenStorageShownPartlyInEffect() {
+        composeTestRule.captureForDevice("phone", DefaultTestDevices.PHONE.spec, "JailAppRootOnly") {
+            JailApp(
+                unmet = mapOf(
+                    SandboxItem.STORAGE to setOf(SandboxPart.URI_GRANTS_HOOK),
+                    SandboxItem.DEVICE_IDS to setOf(SandboxPart.ANDROID_ID_HOOK, SandboxPart.AD_ID_HOOK),
+                    SandboxItem.INSTALLED_APPS to setOf(SandboxPart.APP_LIST_HOOK),
+                ),
+                hookHealth = HOOKS_NOT_LOADED,
+                expanded = null,
+            )
+        }
+    }
+
+    @Test
     fun givenGlobalSettings_whenShown_thenItemsGroupedByKind() {
         composeTestRule.captureForDevice("phone", DefaultTestDevices.PHONE.spec, "JailSettings") {
             JailSettingsScreen(
