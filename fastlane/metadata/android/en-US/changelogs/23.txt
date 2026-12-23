@@ -1,0 +1,4 @@
+- Fix accesses missing from the records while many files were being opened, such as just after boot.
+- Fix apps in another Android user or with a shared UID reading real contacts or the clipboard when Jail is set to selected contacts or to ask each time.
+- With root alone, show Files and media as partly in effect when the app's storage is isolated.
+- Open pages faster and wake the daemon less often.
