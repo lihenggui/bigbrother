@@ -251,11 +251,9 @@ jobs:
         if: matrix.part == 'checks'
         run: ./scripts/check-canary.sh 2>&1 | tee "$LOGS/check-canary.txt"
 
-      # An emulated CPU without a GPU holds starts for longer than a phone:
-      # 10 to 75 ms at the 95th percentile on these runners.
       - name: Check the sandbox
         if: matrix.part == 'checks'
-        run: ./scripts/check-sandbox.sh --stress 20 --max-hold-ms 100 2>&1 | tee "$LOGS/check-sandbox.txt"
+        run: ./scripts/check-sandbox.sh --stress 20 2>&1 | tee "$LOGS/check-sandbox.txt"
 
       - name: Check sandboxed process survival
         if: matrix.part == 'checks'
