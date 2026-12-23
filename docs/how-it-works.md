@@ -119,8 +119,8 @@ app      reads the daemon's JSON output as root
   for events sent to the service, window reads, screenshots and key events.
   The daemon samples the op with other permission uses to avoid a callback
   for each use. Uses close together make one period.
-- For personal data, only the collection asked for is kept
-  (`content://sms/inbox`), never which person or message.
+- For personal data, a record keeps the collection asked for
+  (`content://sms/inbox`).
 - PackageManager identifies preinstalled provider UIDs. The daemon opens
   spools relative to verified directory descriptors and accepts regular,
   single-link files owned by the provider. The hook drops personal item

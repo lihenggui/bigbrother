@@ -123,12 +123,11 @@ On its Jail page, under **Isolated storage**. You can
 [export them](docs/guide.md#files-an-isolated-app-saves), also after ending
 isolation.
 
-### What does "not in effect" mean?
+### How do I turn on an item marked "not in effect"?
 
-The item is not limited at the moment, and the app gets the real data that
-Android's permissions allow. Its Jail page shows which component is needed. For
-device identifiers and installed apps, enable the **System Framework** scope in
-LSPosed or Vector and restart the device.
+The app's Jail page names the component to enable; until then, Android's
+permissions apply. Device identifiers and installed apps need the **System
+Framework** scope in LSPosed or Vector and a restart of the device.
 
 ## Privacy
 
