@@ -358,9 +358,11 @@ enum SandboxCommand {
     /// Whether each part of the sandbox works on this device.
     Status,
     /// Set what the sandbox does to an app, item by item, as ITEM=MODE:
-    /// MODE is off, on, (for location) coarse, (for location, camera and
+    /// MODE is off, on, (for storage) selected_photos or photos, (for
+    /// clipboard) ask, (for location) coarse, (for location, camera and
     /// microphone) foreground, (for installed_apps) allow:pkg.one+pkg.two,
-    /// (for contacts) selected:ROW.DIGEST+ROW.DIGEST, or global to follow the global settings again.
+    /// (for contacts) selected:ROW.DIGEST+ROW.DIGEST, or global to follow the
+    /// global settings again.
     Set {
         package: String,
         #[arg(required = true, value_parser = parse_setting)]
