@@ -22,18 +22,17 @@ hour. Tap an app to see its files, the other data it asked for and the times.
 | --- | --- |
 | Read | The app opened the file, and Android allowed it. |
 | Listed, Probed, Watched | The app listed a folder, checked whether a file exists, or asked to be told when it changes. The contents were not read. |
-| Denied | The app tried, Android refused, and the app got no data. |
+| Denied | Android refused the access, so the app got no data. |
 | Read via provider, Queried | A part of Android, such as the media library, opened a file or ran a query for the app. |
 | Used | The app used a permission, such as the camera. |
 
-### Which records deserve a look
+### When to look closer
 
 Many records come from an app doing its job. A gallery reads your pictures, a
 messenger reads the photo you send, a map app uses the location while it is
 open, and many apps read a few facts about the device when they start.
 
-Look closer when the data does not fit what the app is for or what you were
-doing:
+Open a record when it does not fit what the app is for or what you were doing:
 
 - files in folders the app has no reason to open
 - the location, microphone or clipboard at a time you were not using the app
@@ -73,7 +72,7 @@ Under **Default preset** in **Global settings**:
   everything else.
 - **Strict** isolates every item. This is the initial setting.
 
-Both leave the network as it is. At first, isolated apps can use the network.
+Both leave the network as it is. Isolated apps can use it until you block it.
 
 ### What an isolated app gets
 
@@ -96,9 +95,8 @@ Both leave the network as it is. At first, isolated apps can use the network.
 With **Real data**, or with the switch off, the app gets the real data that
 Android's permissions allow. Turning an item on restarts the app.
 
-Some items need [LSPosed or Vector](#what-lsposed-or-vector-adds). An item that
-is **not in effect** does not limit the app at the moment; its page shows the
-component it needs.
+Some items need [LSPosed or Vector](#what-lsposed-or-vector-adds). For an item
+marked **not in effect**, the page names the component to enable.
 
 ### Photos
 
@@ -133,10 +131,10 @@ settings › Released apps' storage**.
    **Save**.
 4. Allow the app to read contacts in Android's settings.
 
-The app can read these entries and nothing else in your contacts. If an entry
-changes, select it again. Apps in a work profile or of another Android user, and
-apps that share a UID (the number Android identifies an app by) with others of
-their developer, get the empty list instead.
+The app can read the entries you selected. If an entry changes, select it
+again. Apps in a work profile or of another Android user, and apps that share a
+UID (the number Android identifies an app by) with others of their developer,
+get the empty list instead.
 
 ### Clipboard
 
@@ -182,7 +180,7 @@ apps.
 
 | Scope | Records | Jail |
 | --- | --- | --- |
-| System Framework | | Device identifiers, Installed apps and asking for the clipboard. A file you pick for the app can no longer be opened after that use. Privileged permissions of preinstalled apps are withheld. |
+| System Framework | | Device identifiers, Installed apps and asking for the clipboard. Files you pick for an app open for that one use. Privileged permissions of preinstalled apps are withheld. |
 | Contacts Storage | Queries for contacts and the call log | Selected contacts only |
 | Media Storage | Files opened through the media library | |
 | External Storage | Files opened through the file picker | |
@@ -195,11 +193,12 @@ device. **Settings › LSPosed or Vector module** shows what is selected.
 
 ## Installing as a root module
 
-Flash `big_brother-<version>.apk.zip` in KernelSU, Magisk or APatch. This installs
-the module and the app, and you can then turn Big Brother on, off or remove it in
-the root manager. The file is the APK under another name. KernelSU starts it at once,
-Magisk and APatch after a restart. If you set up recording in the app before, the
-module takes over with the same records and settings.
+Flash `big_brother-<version>.apk.zip` in KernelSU, Magisk or APatch. This
+installs the module and the app, and you can then turn Big Brother on, off or
+remove it in the root manager. The file is the APK under another name. KernelSU
+starts it at once, and Magisk and APatch after a restart. If you set up
+recording in the app before, the module takes over with the same records and
+settings.
 
 ```sh
 ksud module install big_brother-<version>.apk.zip       # KernelSU

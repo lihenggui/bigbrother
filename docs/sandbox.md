@@ -181,9 +181,8 @@ returned data, including open cursors and app caches, cannot be withdrawn.
 
 `bbd sandbox list --json` checks the live provider for each selection.
 An unmet `contacts_hook` indicates a missing or inactive selection.
-`contacts_unknown` means the check could not be completed. This check covers
-provider policy delivery. It cannot certify other providers, vendor services
-or copies of contacts held elsewhere.
+`contacts_unknown` means the check could not be completed. The check covers
+the policy in the contacts provider.
 
 ### Installed apps
 
@@ -222,7 +221,7 @@ empty clipboard when it follows a global Ask. The hook verifies the
 caller against its list, checks the user, screen lock and focus, and
 asks Android whether the caller can see a clip. On Android 14 and later,
 it also checks that both the requested and effective device are the
-default device. Supported content is one plain String of 1–512 UTF-16
+default device. Supported content is one plain String of 1 to 512 UTF-16
 units with no sensitive marking, rich content, URI, intent or unknown
 extras. Presence probes return only a generic description. Clipboard writes
 (`setPrimaryClip` and `clearPrimaryClip`) are also gated in Ask mode: plain
@@ -267,7 +266,7 @@ clipboard identity. Temporary answers use elapsed time and expire on reboot.
 Repeated use never extends the deadline.
 
 When Ask is selected, including a second tap, or the app reenters Jail, the
-daemon creates a new random key. It stores this key with the app’s settings and
+daemon creates a new random key. It stores this key with the app's settings and
 publishes an `ask <uid> <key>` line in the verified list. Only the sandbox
 worker reads and saves permanent answers in `big_brother_hook/clipboard` under
 the system directory, with the uid, key, operation (`read` or `write`) and
