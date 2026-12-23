@@ -57,6 +57,10 @@ top.
   AppOps preimage before a transaction mutates it. A runtime permission or
   service access regranted while held is saved before the helper takes it again.
 
+- Some modes work only for an app alone in its uid on the primary user
+  (`Mode::needs_sole_app`). For any other app `Settings::over` resolves them to
+  on, by the `limited` mark in the app's own settings. Change the mark only in
+  the transaction that changes what the app is held to (`Sandbox::settle_modes`).
 - A registered required mount policy refuses starts the gate cannot hold
   or mount. Retry the mount on a later launch after a recovery event.
   Auto-isolation has a separate, bounded hold and releases new starts

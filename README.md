@@ -331,8 +331,9 @@ boot and recovery safeguards, known boundaries, and vulnerability reporting.
 
 - `ANDROID_ID`, advertising IDs, installed app visibility, and restricting
   persisted system file-picker grants require the LSPosed or Vector **System
-  Framework** scope. Without it, Jail marks those items as not in effect and
-  keeps all other restrictions working.
+  Framework** scope. Without it, Jail marks files and media as partly in
+  effect and the other items as not in effect, and keeps all other
+  restrictions working.
 - Isolated processes of a sandboxed app (such as WebView renderers or services
   declared with `isolatedProcess`) run under separate UIDs and do not receive
   the sandbox mounts. Android already denies them shared storage, `ANDROID_ID`,

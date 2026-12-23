@@ -277,15 +277,10 @@ internal fun needsSystemRestart(scope: HookScope, health: Map<SandboxPart, Sandb
 }
 
 /**
- * Whether this app's page can choose clipboard prompts: working hook on the primary user,
- * false to show why it is unavailable (including secondary-user apps inheriting global Ask),
- * or null to omit Ask altogether for secondary-user apps not in Ask mode.
+ * Whether this app's page can choose clipboard prompts: false to show why not, or null to omit
+ * them for an app of a secondary user, which is blocked where the global settings say to ask.
  */
-internal fun SandboxedApp.canAskForClipboard(): Boolean? = when {
-    userId == 0 -> hookHealth[SandboxPart.CLIPBOARD_HOOK] == SandboxHookState.WORKING
-    modeOf(SandboxItem.CLIPBOARD) == SandboxMode.ASK -> false
-    else -> null
-}
+internal fun SandboxedApp.canAskForClipboard(): Boolean? = if (userId == 0) hookHealth[SandboxPart.CLIPBOARD_HOOK] == SandboxHookState.WORKING else null
 
 @StringRes
 internal fun askHint(scope: HookScope, health: Map<SandboxPart, SandboxHookState>): Int = when (health[SandboxPart.CLIPBOARD_HOOK]) {

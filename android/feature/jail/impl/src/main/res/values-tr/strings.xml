@@ -85,6 +85,7 @@
     <string name="jail_not_in_effect_until_restart">Cihaz yeniden başlatıldıktan sonra etkin olur</string>
     <string name="jail_not_in_effect_audio_answers">Ses hizmetinin kısıtlamaları uygulaması bekleniyor</string>
     <string name="jail_hook_status_unknown">“Sistem Çerçevesi” kısıtlamalarının durumu bilinmiyor.</string>
+    <string name="jail_partly_in_effect_storage">Kısmen etkin: önceden seçilen dosyalara hâlâ erişilebilir</string>
     <string name="jail_not_in_effect_mounts">Etkin değil: depolama yalıtımı çalışmıyor</string>
     <string name="jail_mount_start_failed">Uygulamanın başlatılması bekletilemedi.</string>
     <string name="jail_mount_setup_failed">Başlangıçta yalıtım uygulanamadı.</string>

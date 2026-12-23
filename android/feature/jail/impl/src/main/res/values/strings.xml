@@ -131,6 +131,8 @@
     <string name="jail_not_in_effect_audio_answers">Waiting for the audio service to apply restrictions</string>
     <!-- Security: The state of the framework restrictions cannot be verified. -->
     <string name="jail_hook_status_unknown">The status of the System Framework restrictions is unknown.</string>
+    <!-- Security: The app has storage of its own, but keeps the files the user chose for it in the system file picker before it was isolated. -->
+    <string name="jail_partly_in_effect_storage">Partly in effect: files chosen for it before are still accessible</string>
     <!-- Security: An enabled storage restriction is not running. -->
     <string name="jail_not_in_effect_mounts">Not in effect: storage isolation is not running</string>
     <!-- Security: The startup gate failed to hold the app for isolation. -->

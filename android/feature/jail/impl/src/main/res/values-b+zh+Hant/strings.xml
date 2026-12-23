@@ -80,6 +80,7 @@
     <string name="jail_not_in_effect_until_restart">重新啟動裝置後生效</string>
     <string name="jail_not_in_effect_audio_answers">正在等待音訊服務套用限制</string>
     <string name="jail_hook_status_unknown">「系統框架」限制的狀態未知。</string>
+    <string name="jail_partly_in_effect_storage">部分生效：先前選擇的檔案仍可存取</string>
     <string name="jail_not_in_effect_mounts">未生效：儲存空間隔離未執行</string>
     <string name="jail_mount_start_failed">無法在啟動時暫緩執行應用程式。</string>
     <string name="jail_mount_setup_failed">啟動時未能啟用隔離。</string>

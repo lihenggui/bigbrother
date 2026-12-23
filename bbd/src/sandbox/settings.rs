@@ -82,33 +82,46 @@ impl Sandbox {
         {
             super::contacts::require_capacity(writer, packages, &self.global_read(), Some(uid))?;
         }
-        if !entry.enabled || before == after {
+        if entry.enabled {
+            let sharing = packages.for_uid(uid).to_vec();
+            self.commit_settings(writer, previous, entry, &sharing)?;
+        } else {
             writer.put_sandbox(&entry)?;
-            if entry.enabled {
-                self.snapshot_write().insert(uid, entry);
-            }
-            return Ok(Configured {
-                uid,
-                settings: own,
-                items: after,
-            });
         }
-
-        let sharing = packages.for_uid(uid).to_vec();
-        let change = Change::Update(&before, &after);
-        self.stage_and_apply(writer, &mut entry, &sharing, change, true)?;
-        if let Err(error) = writer.commit_sandbox(&[&entry], None) {
-            self.snapshot_write().insert(uid, previous);
-            self.reverse_completed(&mut entry, &sharing, change);
-            return Err(error);
-        }
-        self.complete_change(&entry, Some(&after));
-        self.snapshot_write().insert(uid, entry);
         Ok(Configured {
             uid,
             settings: own,
             items: after,
         })
+    }
+
+    /// Carry out for a sandboxed app the settings in `entry` in place of
+    /// those in `previous`, and write them. If either fails, the app is left
+    /// with `previous`.
+    pub(super) fn commit_settings(
+        &mut self,
+        writer: &SandboxStore,
+        previous: Entry,
+        mut entry: Entry,
+        sharing: &[String],
+    ) -> anyhow::Result<()> {
+        let uid = entry.uid;
+        let (before, after) = (self.items(&previous), self.items(&entry));
+        if before == after {
+            writer.put_sandbox(&entry)?;
+            self.snapshot_write().insert(uid, entry);
+            return Ok(());
+        }
+        let change = Change::Update(&before, &after);
+        self.stage_and_apply(writer, &mut entry, sharing, change, true)?;
+        if let Err(error) = writer.commit_sandbox(&[&entry], None) {
+            self.snapshot_write().insert(uid, previous);
+            self.reverse_completed(&mut entry, sharing, change);
+            return Err(error);
+        }
+        self.complete_change(&entry, Some(&after));
+        self.snapshot_write().insert(uid, entry);
+        Ok(())
     }
 
     /// Change the global settings, and with them every app in the sandbox
@@ -215,7 +228,7 @@ impl Sandbox {
             sharing,
             before,
             after,
-        } in changed.into_iter().rev()
+        } in changed.into_iter().rev().filter(|u| u.before != u.after)
         {
             self.reverse_completed(&mut entry, &sharing, Change::Update(&before, &after));
         }
@@ -250,22 +263,27 @@ impl Sandbox {
                 continue;
             };
             let before = items_of(&entry, old);
+            let written = entry.settings.clone();
             let sharing = packages.for_uid(uid).to_vec();
-            sync_inherited_clipboard_key(&mut entry, &sharing, new, renew_clipboard)?;
+            sync_modes(&mut entry, &sharing, new, renew_clipboard)?;
             let after = items_of(&entry, new);
-            if before == after {
+            if before == after && entry.settings == written {
                 continue;
             }
             anyhow::ensure!(std::time::Instant::now() <= until, "taking too long");
 
-            self.stage_and_apply(
-                writer,
-                &mut entry,
-                &sharing,
-                Change::Update(&before, &after),
-                false,
-            )
-            .with_context(|| format!("uid {uid}"))?;
+            // An app that keeps what it had for another reason than before,
+            // its own limits and not the global mode, is only written.
+            if before != after {
+                self.stage_and_apply(
+                    writer,
+                    &mut entry,
+                    &sharing,
+                    Change::Update(&before, &after),
+                    false,
+                )
+                .with_context(|| format!("uid {uid}"))?;
+            }
             changed.push(AppliedUpdate {
                 entry,
                 sharing,
@@ -285,6 +303,7 @@ fn apply_configure_changes(
     changes: &BTreeMap<Item, Option<Mode>>,
 ) -> anyhow::Result<Settings> {
     let mut own = Settings::parse(current_settings);
+    own.set_limited(!super::contacts::eligible(uid, packages));
     for (item, mode) in changes {
         if matches!(mode, Some(Mode::SelectedContacts(_))) {
             anyhow::ensure!(
@@ -300,9 +319,7 @@ fn apply_configure_changes(
         }
         own.set(*item, mode.clone())?;
         if *item == Item::Clipboard {
-            if own.over(global).mode(Item::Clipboard) == Mode::Ask
-                && super::contacts::eligible(uid, packages)
-            {
+            if own.over(global).mode(Item::Clipboard) == Mode::Ask {
                 own.renew_clipboard_key()?;
             } else {
                 own.clear_clipboard_key();
@@ -310,6 +327,23 @@ fn apply_configure_changes(
         }
     }
     Ok(own)
+}
+
+/// Bring what `entry` keeps about its modes in line with the packages that
+/// share its uid now, and with `global`.
+pub(super) fn sync_modes(
+    entry: &mut Entry,
+    sharing: &[String],
+    global: &Settings,
+    renew: bool,
+) -> anyhow::Result<()> {
+    let mut own = Settings::parse(&entry.settings);
+    // No package at all says that the list could not be read, or that the app
+    // is about to be taken out.
+    if !sharing.is_empty() && own.set_limited(!super::contacts::eligible(entry.uid, sharing)) {
+        entry.settings = own.to_text();
+    }
+    sync_inherited_clipboard_key(entry, sharing, global, renew)
 }
 
 pub(super) fn sync_inherited_clipboard_key(

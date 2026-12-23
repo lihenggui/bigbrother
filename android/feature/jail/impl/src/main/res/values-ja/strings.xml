@@ -80,6 +80,7 @@
     <string name="jail_not_in_effect_until_restart">デバイスの再起動後に適用されます</string>
     <string name="jail_not_in_effect_audio_answers">音声サービスによる制限の適用待ち</string>
     <string name="jail_hook_status_unknown">「システムフレームワーク」の制限の状態は不明です。</string>
+    <string name="jail_partly_in_effect_storage">一部適用：以前に選択したファイルには引き続きアクセスできます</string>
     <string name="jail_not_in_effect_mounts">未適用：ストレージの隔離は動作していません</string>
     <string name="jail_mount_start_failed">アプリの起動を保留できませんでした。</string>
     <string name="jail_mount_setup_failed">起動時に隔離を適用できませんでした。</string>

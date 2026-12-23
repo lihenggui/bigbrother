@@ -101,5 +101,21 @@ class SandboxStatusTest {
         assertEquals(emptySet(), working.unmet(SandboxItem.CLIPBOARD, SandboxMode.ASK))
     }
 
+    @Test
+    fun givenOnlyFileGrantsHookMissing_whenItemsNotInEffectListed_thenStorageLeftOut() {
+        val items = mapOf(SandboxItem.STORAGE to SandboxMode.ON, SandboxItem.DEVICE_IDS to SandboxMode.ON, SandboxItem.CAMERA to SandboxMode.OFF)
+        val rootOnly = app(enabled = true, items = items).copy(
+            unmet = mapOf(
+                SandboxItem.STORAGE to setOf(SandboxPart.URI_GRANTS_HOOK),
+                SandboxItem.DEVICE_IDS to setOf(SandboxPart.ANDROID_ID_HOOK),
+            ),
+        )
+        assertEquals(setOf(SandboxItem.DEVICE_IDS), rootOnly.notInEffect)
+
+        val noMounts = rootOnly.copy(unmet = mapOf(SandboxItem.STORAGE to setOf(SandboxPart.MOUNTS, SandboxPart.URI_GRANTS_HOOK)))
+        assertEquals(setOf(SandboxItem.STORAGE), noMounts.notInEffect)
+        assertEquals(setOf(SandboxPart.MOUNTS), SandboxItem.STORAGE.failing(noMounts.unmet.getValue(SandboxItem.STORAGE)))
+    }
+
     private fun app(enabled: Boolean, items: Map<SandboxItem, SandboxMode>) = SandboxedApp(10156, "com.example.notes", enabled, created = 0, settings = emptyMap(), items = items)
 }

@@ -90,6 +90,7 @@
     <string name="jail_not_in_effect_until_restart">Entra em vigor após reiniciar o dispositivo</string>
     <string name="jail_not_in_effect_audio_answers">Aguardando o serviço de áudio aplicar as restrições</string>
     <string name="jail_hook_status_unknown">Não se sabe o estado das restrições do escopo «Framework do Sistema».</string>
+    <string name="jail_partly_in_effect_storage">Em vigor parcialmente: os arquivos escolhidos antes continuam acessíveis</string>
     <string name="jail_not_in_effect_mounts">Sem efeito: o isolamento do armazenamento não está em execução</string>
     <string name="jail_mount_start_failed">Não foi possível suspender a inicialização do app.</string>
     <string name="jail_mount_setup_failed">Não foi possível aplicar o isolamento na inicialização.</string>

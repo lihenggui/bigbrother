@@ -299,7 +299,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.isolatedAppRows(
     onOpenApp: (IsolatedApp) -> Unit,
 ) {
     itemsIndexed(apps, key = { _, app -> app.app.uid }, contentType = { _, _ -> "isolated-app" }) { index, app ->
-        val summary = withVisibleCount(sandboxedAppSummary(app.app), app.app.modeOf(SandboxItem.INSTALLED_APPS).takeIf { app.app.unmet.isEmpty() })
+        val summary = withVisibleCount(sandboxedAppSummary(app.app), app.app.modeOf(SandboxItem.INSTALLED_APPS).takeIf { app.app.notInEffect.isEmpty() })
         val supporting = if (showAutoAge && app.app.autoIsolatedAt != null) {
             listOf(
                 stringResource(R.string.jail_auto_isolated_age, relativeTime(app.app.autoIsolatedAt!!, nowMillis)),

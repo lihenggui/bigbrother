@@ -166,6 +166,13 @@ fn valid_package(package: &str) -> bool {
 }
 
 impl Mode {
+    /// Whether the mode works only for an app alone in its uid on the
+    /// primary user: the hooks that carry it out know the app by its uid,
+    /// and keep the choices of the primary user alone.
+    pub fn needs_sole_app(&self) -> bool {
+        matches!(self, Self::Ask | Self::SelectedContacts(_))
+    }
+
     pub fn parse(value: &str) -> Option<Self> {
         Some(match value {
             "off" => Self::Off,

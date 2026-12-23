@@ -937,6 +937,28 @@ fn selected_contacts_use_the_provider_and_release_both_app_ops() {
 }
 
 #[test]
+fn a_limited_app_is_blocked_where_it_cannot_ask_or_select() {
+    let global = Settings::parse("contacts=selected:,clipboard=ask,location=coarse");
+    let mut own = Settings::default();
+    assert!(own.set_limited(true));
+    assert!(!own.set_limited(true));
+    for own in [&own, &Settings::parse(&own.to_text())] {
+        let items = own.over(&global);
+        assert_eq!(items.mode(Item::Contacts), Mode::On);
+        assert_eq!(items.mode(Item::Clipboard), Mode::On);
+        assert_eq!(items.mode(Item::Location), Mode::Coarse);
+        // What the user chose is still told as chosen.
+        assert_eq!(own.get(Item::Contacts), None);
+    }
+    let left = Settings::parse("contacts=off,clipboard=off,limited=yes").over(&global);
+    assert_eq!(left.mode(Item::Contacts), Mode::Off);
+    assert_eq!(left.mode(Item::Clipboard), Mode::Off);
+    own.set_limited(false);
+    assert_eq!(own.to_text(), "");
+    assert_eq!(own.over(&global).mode(Item::Clipboard), Mode::Ask);
+}
+
+#[test]
 fn contact_selections_are_canonical_and_bounded() {
     let hash = "0123456789abcdef0123456789abcdef";
     let mode = Mode::parse(&format!("selected:2.{hash}+1.{hash}")).unwrap();

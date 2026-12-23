@@ -21,10 +21,12 @@ import li.mercury.bigbrother.core.model.SandboxHookState
 import li.mercury.bigbrother.core.model.SandboxItem
 import li.mercury.bigbrother.core.model.SandboxMode
 import li.mercury.bigbrother.core.model.SandboxPart
+import li.mercury.bigbrother.core.model.SandboxedApp
 import li.mercury.bigbrother.core.ui.ITEM_ORDER
 import li.mercury.bigbrother.core.ui.isModeSupported
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 class ItemsTest {
     @Test
@@ -36,6 +38,23 @@ class ItemsTest {
             assertEquals(clipboard.modes, clipboard.availableModes(null, sdk, canAsk = true))
             assertEquals(clipboard.modes, clipboard.availableModes(SandboxMode.ASK, sdk))
         }
+    }
+
+    @Test
+    fun givenAppOfASecondaryUser_whenClipboardPromptsOffered_thenOmitted() {
+        fun app(uid: Int, hook: SandboxHookState) = SandboxedApp(
+            uid,
+            "com.example.notes",
+            enabled = true,
+            created = 0,
+            settings = emptyMap(),
+            items = emptyMap(),
+            hookHealth = mapOf(SandboxPart.CLIPBOARD_HOOK to hook),
+        )
+
+        assertEquals(true, app(10_156, SandboxHookState.WORKING).canAskForClipboard())
+        assertEquals(false, app(10_156, SandboxHookState.NOT_LOADED).canAskForClipboard())
+        assertNull(app(1_010_156, SandboxHookState.WORKING).canAskForClipboard())
     }
 
     @Test

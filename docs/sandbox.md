@@ -68,6 +68,9 @@ restriction could not be verified. An item is in effect only with all its parts:
 identifiers, for one, need the ANDROID_ID and advertising ID hooks and the
 phone-state app ops. The permission hook is a part of an item only for an
 app the system grants a permission the item withholds (see below).
+Storage without the hook for picked files is the exception: the app has
+storage of its own but keeps the files it was let pick before. The list
+names the hook, and the app shows the item as partly in effect.
 
 The sandbox applies to a uid. Packages that share a uid are sandboxed
 together, and `enable` names them. The sandbox stays with a verified
@@ -178,7 +181,8 @@ values in memory and saves only references to selected fields. If a field
 changes, select it again to share the new value.
 Read-only access requires the LSPosed or Vector hook in the system contacts
 provider. The app must have its own UID on the primary user and Android
-permission to read contacts.
+permission to read contacts. An app that shares its UID or belongs to
+another Android user gets the empty list when it follows a global selection.
 
 The CLI uses `contacts=on` for the ordinary empty list enforced by app ops.
 `contacts=off` leaves access to Android. The provider returns no rows for
@@ -979,7 +983,8 @@ saved mode through the existing guard. An independent Android denial stays
 in force. No per-read change affects other calls or account permissions.
 
 For an app with its own UID on user 0, run
-`bbd sandbox set com.example.app clipboard=ask`. The hook verifies the
+`bbd sandbox set com.example.app clipboard=ask`. Any other app gets an
+empty clipboard when it follows a global Ask. The hook verifies the
 caller against its list, checks the user, screen lock and focus, and
 asks Android whether the caller can see a clip. On Android 14 and later,
 it also checks that both the requested and effective device are the

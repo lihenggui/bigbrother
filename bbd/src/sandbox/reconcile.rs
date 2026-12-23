@@ -12,9 +12,13 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
-use std::collections::BTreeSet;
+use std::{
+    collections::BTreeSet,
+    time::{Duration, Instant},
+};
 
 use crate::{
+    backoff::Backoff,
     packages::{PackageVersions, Packages, app_id_of},
     store::SandboxStore,
     sync::lock,
@@ -22,9 +26,17 @@ use crate::{
 
 use super::{Entry, Resumed, Sandbox, dirs};
 
+/// How long to wait before an app that could not be brought to the modes it
+/// can have is tried again.
+const SETTLE_RETRY: Backoff = Backoff {
+    first: Duration::from_secs(10),
+    max: Duration::from_secs(1800),
+    healthy: None,
+};
+
 /// Least time between two log lines about entries that cannot be taken out:
 /// each may be tried again on the next package update or command.
-const RELEASE_LOG_INTERVAL: std::time::Duration = std::time::Duration::from_secs(60);
+const RELEASE_LOG_INTERVAL: Duration = Duration::from_secs(60);
 
 impl Sandbox {
     /// Put the apps that were sandboxed when the daemon last stopped back
@@ -35,6 +47,56 @@ impl Sandbox {
         }
         self.suspend_pending_appops();
         self.resume_verified(packages);
+        self.next_settle = Some(Instant::now());
+    }
+
+    pub fn next_settle(&self) -> Option<Instant> {
+        self.next_settle
+    }
+
+    /// Hold each app to the modes it can have now. Whether it can ask or
+    /// select contacts changes as packages that share its uid come and go,
+    /// and earlier releases did not keep it: they left the data to an app
+    /// that cannot. Only an app for which that changed is touched, in a
+    /// transaction as for a change by the user.
+    pub fn settle_modes(&mut self, writer: &SandboxStore, packages: &mut Packages) {
+        self.next_settle = None;
+        let global = self.global_read().clone();
+        let mut entries: Vec<Entry> = self.snapshot_read().values().cloned().collect();
+        entries.sort_by_key(|entry| entry.uid);
+        // The helper may still be starting. The other apps then wait for the
+        // next try, and commands for no more than one answer.
+        let until = Instant::now() + super::appops::ANSWER_WAIT;
+        let mut failed = false;
+        for entry in entries {
+            let sharing = packages.for_uid(entry.uid).to_vec();
+            if sharing.is_empty() || !self.owns(&entry) {
+                continue;
+            }
+            let uid = entry.uid;
+            let mut settled = entry.clone();
+            let result = super::settings::sync_modes(&mut settled, &sharing, &global, false)
+                .and_then(|()| {
+                    if settled.settings == entry.settings {
+                        return Ok(());
+                    }
+                    self.commit_settings(writer, entry, settled, &sharing)
+                });
+            if let Err(error) = result {
+                failed = true;
+                self.log_reconcile_error(uid, &error);
+            }
+            if Instant::now() >= until {
+                self.next_settle = Some(Instant::now());
+                break;
+            }
+        }
+        if failed {
+            self.settle_failures = self.settle_failures.saturating_add(1);
+            self.next_settle = Some(Instant::now() + SETTLE_RETRY.delay(self.settle_failures));
+        } else {
+            self.settle_failures = 0;
+        }
     }
 
     fn resume_verified(&mut self, packages: &mut Packages) {
@@ -86,9 +148,12 @@ impl Sandbox {
             }
         }
         self.reconcile(writer, packages, None);
+        self.next_settle = Some(Instant::now());
     }
 
     pub fn storage_ready(&mut self, writer: &SandboxStore, packages: &mut Packages) {
+        // An installation that could not be verified before was passed over.
+        self.next_settle = Some(Instant::now());
         if !self.awaiting_storage.is_empty() {
             self.release_reassigned(writer, packages);
         }
@@ -121,7 +186,7 @@ impl Sandbox {
         &mut self,
         writer: &SandboxStore,
         packages: &mut Packages,
-        until: Option<std::time::Instant>,
+        until: Option<Instant>,
     ) {
         let changed = self.reconcile_entries(writer, packages, until);
         let available = self.awaiting_storage.iter().any(|uid| {
@@ -138,13 +203,13 @@ impl Sandbox {
         &mut self,
         writer: &SandboxStore,
         packages: &Packages,
-        until: Option<std::time::Instant>,
+        until: Option<Instant>,
     ) -> bool {
         let mut entries: Vec<Entry> = self.snapshot_read().values().cloned().collect();
         entries.sort_by_key(|entry| entry.uid);
         let mut changed = false;
         for mut entry in entries {
-            if until.is_some_and(|until| std::time::Instant::now() >= until) {
+            if until.is_some_and(|until| Instant::now() >= until) {
                 break;
             }
             let uid = entry.uid;
@@ -216,7 +281,7 @@ impl Sandbox {
             .is_none_or(|at| at.elapsed() >= RELEASE_LOG_INTERVAL)
         {
             eprintln!("bbd: sandbox: cannot reconcile uid {uid}: {e:#}");
-            self.release_logged = Some(std::time::Instant::now());
+            self.release_logged = Some(Instant::now());
         }
     }
 

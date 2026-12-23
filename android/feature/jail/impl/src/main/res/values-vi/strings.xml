@@ -80,6 +80,7 @@
     <string name="jail_not_in_effect_until_restart">Có hiệu lực sau khi khởi động lại thiết bị</string>
     <string name="jail_not_in_effect_audio_answers">Đang chờ dịch vụ âm thanh áp dụng hạn chế</string>
     <string name="jail_hook_status_unknown">Không rõ trạng thái của các hạn chế trong “Framework Hệ thống”.</string>
+    <string name="jail_partly_in_effect_storage">Có hiệu lực một phần: vẫn truy cập được các tệp đã chọn trước đó</string>
     <string name="jail_not_in_effect_mounts">Không có hiệu lực: tính năng cách ly bộ nhớ không chạy</string>
     <string name="jail_mount_start_failed">Không thể tạm giữ ứng dụng khi khởi động.</string>
     <string name="jail_mount_setup_failed">Không thể áp dụng cách ly khi khởi động.</string>
