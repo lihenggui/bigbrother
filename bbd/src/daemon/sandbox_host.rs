@@ -573,6 +573,7 @@ fn maintenance_deadline(sandbox: &mut Sandbox, at: Instant, wall: i64) -> Option
         sandbox.auto_next_look(),
         sandbox.next_appops_recovery(),
         sandbox.next_found_save(),
+        sandbox.next_settle(),
         sandbox.next_contacts_renewal(),
         sandbox.next_network_work(at, wall),
     ]
@@ -589,6 +590,9 @@ fn maintain(sandbox: &mut Sandbox, store: &SandboxStore, packages: &mut Packages
     }
     if due(sandbox.next_found_save()) {
         sandbox.keep_found(store);
+    }
+    if due(sandbox.next_settle()) {
+        sandbox.settle_modes(store, packages);
     }
     if due(sandbox.auto_next_look()) {
         sandbox.isolate_new(store, packages);

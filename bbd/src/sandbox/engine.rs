@@ -106,6 +106,10 @@ pub struct Sandbox {
     /// Apps whose previous network rules could not be restored completely.
     pub(super) pending_net_refresh: VecDeque<u32>,
     pub(super) net_retry_at: Option<Instant>,
+    /// When to look whether the modes the apps can have changed, and how
+    /// often in a row carrying out such a change has failed.
+    pub(super) next_settle: Option<Instant>,
+    pub(super) settle_failures: u32,
 }
 
 impl Sandbox {
@@ -155,6 +159,8 @@ impl Sandbox {
                 .collect(),
             next_recovery: None,
             last_recovery: 0,
+            next_settle: None,
+            settle_failures: 0,
         })
     }
 
@@ -282,13 +288,15 @@ impl Sandbox {
         }
 
         let mut entry = build_entry(package, uid, now, before.as_ref(), owner, install_id)?;
-        let mut own = Settings::parse(&entry.settings);
-        let effective_clipboard = own.over(&self.global_read()).mode(Item::Clipboard);
-        if effective_clipboard == Mode::Ask && super::contacts::eligible(uid, &sharing) {
+        let kept = Settings::parse(&entry.settings);
+        let mut own = kept.clone();
+        own.set_limited(!super::contacts::eligible(uid, &sharing));
+        if own.over(&self.global_read()).mode(Item::Clipboard) == Mode::Ask {
             own.renew_clipboard_key()?;
-            entry.settings = own.to_text();
-        } else if own.clipboard_key().is_some() {
+        } else {
             own.clear_clipboard_key();
+        }
+        if own != kept {
             entry.settings = own.to_text();
         }
         let items = self.items(&entry);

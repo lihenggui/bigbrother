@@ -704,6 +704,90 @@ fn shared_and_secondary_user_followers_do_not_consume_contact_slots() {
     }
 }
 
+/// `Ask` and a contact selection work only for an app alone in its uid on
+/// the primary user. The others that follow the global settings must stay
+/// blocked, without one change to their app ops.
+#[test]
+fn followers_that_cannot_ask_or_select_stay_blocked() {
+    use std::sync::{Arc, Mutex};
+
+    use crate::sandbox::appops::tests::recording_helper;
+
+    for (item, mode, op) in [
+        (Item::Contacts, "selected:", "android:read_contacts"),
+        (Item::Clipboard, "ask", "android:read_clipboard"),
+    ] {
+        let mut f = Fixture::new(&format!("unsupported-{}", item.name()));
+        let changed = Arc::new(Mutex::new(Vec::new()));
+        let (effect, helper) = recording_helper({
+            let changed = changed.clone();
+            move |uid, command| {
+                let kind = command.split(' ').next().unwrap().to_owned();
+                changed.lock().unwrap().push((uid, kind));
+            }
+        });
+        let mut sandbox = f.sandbox_with(vec![effect]);
+        for (name, user) in [("com.app", 0), ("com.shared.one", 0), ("com.app", 10)] {
+            sandbox
+                .enable(&f.writer, &mut f.packages, name, user, 1000)
+                .unwrap();
+        }
+        changed.lock().unwrap().clear();
+
+        let global = BTreeMap::from([(item, Mode::parse(mode).unwrap())]);
+        sandbox
+            .set_global(&f.writer, &mut f.packages, &global)
+            .unwrap();
+        // A daemon started later must carry out the same.
+        for sandbox in [&sandbox, &f.sandbox()] {
+            let holds = |uid| {
+                let entry = f.writer.sandbox_entry(uid).unwrap().unwrap();
+                let targets = sandbox.items(&entry).op_targets();
+                targets.iter().any(|(name, _)| *name == op)
+            };
+            assert_eq!([10100, 10200, 1_010_100].map(holds), [false, true, true]);
+        }
+        let changed = changed.lock().unwrap().clone();
+        assert!(changed.iter().all(|(uid, _)| *uid == 10100), "{changed:?}");
+        assert!(changed.contains(&(10100, "apply".to_owned())));
+        drop(sandbox);
+        helper.join().unwrap();
+    }
+}
+
+/// An entry written by v0.7.4, for an app that stays blocked, must say so
+/// from then on: only its row changes.
+#[test]
+fn a_global_selection_notes_an_old_follower_that_cannot_select_or_leaves_its_row() {
+    let mut f = Fixture::new("unsupported-old-entry");
+    f.sandbox()
+        .enable(&f.writer, &mut f.packages, "com.app", 10, 1000)
+        .unwrap();
+    let mut old = f.writer.sandbox_entry(1_010_100).unwrap().unwrap();
+    old.settings.clear();
+    f.writer.put_sandbox(&old).unwrap();
+
+    let log = Rc::new(RefCell::new(Vec::new()));
+    let mut sandbox = f.sandbox_with(vec![Recorder::new("a", &log)]);
+    let global = BTreeMap::from([(Item::Contacts, Mode::parse("selected:").unwrap())]);
+    let fault = reject_global_commit(&f);
+    assert!(
+        sandbox
+            .set_global(&f.writer, &mut f.packages, &global)
+            .is_err()
+    );
+    assert_eq!(f.writer.sandbox_entry(1_010_100).unwrap().unwrap(), old);
+    fault.execute_batch("DROP TRIGGER fail_global").unwrap();
+    sandbox
+        .set_global(&f.writer, &mut f.packages, &global)
+        .unwrap();
+    for sandbox in [&sandbox, &f.sandbox()] {
+        let entry = sandbox.snapshot_read()[&1_010_100].clone();
+        assert_eq!(sandbox.items(&entry).mode(Item::Contacts), Mode::On);
+    }
+    assert!(log.borrow().is_empty(), "{:?}", log.borrow());
+}
+
 #[test]
 fn an_oversized_global_contact_selection_leaves_existing_rules_alone() {
     let mut f = Fixture::new("contacts-inherited-capacity");

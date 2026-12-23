@@ -344,10 +344,25 @@ pub const SCREEN_ACCESS: &str = "android.permission.BIND_ACCESSIBILITY_SERVICE";
 /// The accesses the user gives service by service, held as permissions.
 pub const SPECIAL_ACCESS: [&str; 2] = [NOTIFICATION_ACCESS, SCREEN_ACCESS];
 
+/// How an app's settings are written to say it is limited. A daemon that
+/// does not know it reads past it, as past an item it does not know.
+const LIMITED: &str = "limited=yes";
+
 /// The mode of some items: an app's own, or the global settings.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(transparent)]
-pub struct Settings(BTreeMap<Item, Mode>, #[serde(skip)] Option<String>);
+pub struct Settings {
+    modes: BTreeMap<Item, Mode>,
+    /// Ties the user's answers to one selection of [`Mode::Ask`].
+    #[serde(skip)]
+    clipboard_key: Option<String>,
+    /// Whether the app is one that cannot ask or select contacts
+    /// ([`Mode::needs_sole_app`]). Kept with the app's own settings, and
+    /// changed only along with what the app is held to: it says what is
+    /// carried out now, also to a daemon that starts later.
+    #[serde(skip)]
+    limited: bool,
+}
 
 /// What carries out an item. Most items are only app ops; storage is app
 /// ops, mounts, and the system server hook withholding the file grants
@@ -518,10 +533,10 @@ impl Settings {
     /// Every item on: what a sandboxed app gets unless set otherwise.
     #[cfg(test)]
     pub fn all_on() -> Self {
-        Self(
-            Item::ALL.into_iter().map(|item| (item, Mode::On)).collect(),
-            None,
-        )
+        Self {
+            modes: Item::ALL.into_iter().map(|item| (item, Mode::On)).collect(),
+            ..Self::default()
+        }
     }
 
     /// Read settings as [`Self::to_text`] writes them. What this build does
@@ -537,7 +552,7 @@ impl Settings {
             if item.trim() == "clipboard_accounts" {
                 if let Some(mode @ (Mode::On | Mode::Off)) = Mode::parse(mode.trim()) {
                     for split in [Item::Accounts, Item::Clipboard] {
-                        settings.0.entry(split).or_insert_with(|| mode.clone());
+                        settings.modes.entry(split).or_insert_with(|| mode.clone());
                     }
                 }
                 continue;
@@ -550,12 +565,13 @@ impl Settings {
             let _ = settings.set(item, Some(mode));
         }
         if !matches!(settings.get(Item::Clipboard), Some(mode) if mode != Mode::Ask) {
-            settings.1 = text
+            settings.clipboard_key = text
                 .split(',')
                 .find_map(|part| part.strip_prefix("ask_key="))
                 .filter(|key| key.len() == 32 && key.bytes().all(|b| b.is_ascii_hexdigit()))
                 .map(str::to_owned);
         }
+        settings.limited = text.split(',').any(|part| part == LIMITED);
         settings
     }
 
@@ -564,25 +580,32 @@ impl Settings {
     pub(super) fn renew_clipboard_key(&mut self) -> anyhow::Result<()> {
         if !matches!(self.get(Item::Clipboard), Some(mode) if mode != Mode::Ask) {
             let bytes = super::dirs::random_bytes::<16>()?;
-            self.1 = Some(format!("{:032x}", u128::from_ne_bytes(bytes)));
+            self.clipboard_key = Some(format!("{:032x}", u128::from_ne_bytes(bytes)));
         }
         Ok(())
     }
 
     pub(super) fn clear_clipboard_key(&mut self) {
-        self.1 = None;
+        self.clipboard_key = None;
     }
 
     pub(super) fn clipboard_key(&self) -> Option<&str> {
-        self.1.as_deref()
+        self.clipboard_key.as_deref()
+    }
+
+    /// Note whether the app is one that cannot have the modes that need an
+    /// app alone in its uid, and tell whether that changed.
+    pub(super) fn set_limited(&mut self, limited: bool) -> bool {
+        std::mem::replace(&mut self.limited, limited) != limited
     }
 
     /// `item=mode,...`, by item.
     pub fn to_text(&self) -> String {
-        self.0
+        self.modes
             .iter()
             .map(|(item, mode)| format!("{}={mode}", item.name()))
             .chain(self.clipboard_key().map(|key| format!("ask_key={key}")))
+            .chain(self.limited.then(|| LIMITED.to_owned()))
             .collect::<Vec<_>>()
             .join(",")
     }
@@ -604,40 +627,51 @@ impl Settings {
                         mode.to_string()
                     }
                 );
-                self.0.insert(item, mode);
+                self.modes.insert(item, mode);
             }
             None => {
-                self.0.remove(&item);
+                self.modes.remove(&item);
             }
         }
         if item == Item::Clipboard {
-            self.1 = None;
+            self.clipboard_key = None;
         }
         Ok(())
     }
 
     /// The mode `item` has here, if it has one.
     pub fn get(&self, item: Item) -> Option<Mode> {
-        self.0.get(&item).cloned()
+        self.modes.get(&item).cloned()
     }
 
     /// What applies: these settings where they name an item, `global` where
-    /// they do not, and the item's own default where neither names it.
+    /// they do not, and the item's own default where neither names it. A mode
+    /// that cannot work for the app is carried out as on, not left undone:
+    /// the item is one the user wants kept from the app.
     pub fn over(&self, global: &Settings) -> Settings {
-        let map: BTreeMap<Item, Mode> = Item::ALL
+        let modes: BTreeMap<Item, Mode> = Item::ALL
             .into_iter()
             .map(|item| {
                 let mode = self
                     .get(item)
                     .or(global.get(item))
                     .unwrap_or(item.default_mode());
-                (item, mode)
+                if self.limited && mode.needs_sole_app() {
+                    (item, Mode::On)
+                } else {
+                    (item, mode)
+                }
             })
             .collect();
-        let clipboard_key = (map.get(&Item::Clipboard) == Some(&Mode::Ask))
-            .then(|| self.1.clone())
+        let clipboard_key = (modes.get(&Item::Clipboard) == Some(&Mode::Ask))
+            .then(|| self.clipboard_key.clone())
             .flatten();
-        Self(map, clipboard_key)
+        Self {
+            modes,
+            clipboard_key,
+            // Worked into the modes.
+            limited: false,
+        }
     }
 
     /// The mode of `item` in settings that apply ([`Self::over`]).
@@ -798,7 +832,7 @@ impl Settings {
     }
 
     pub fn iter(&self) -> impl Iterator<Item = (Item, &Mode)> {
-        self.0.iter().map(|(item, mode)| (*item, mode))
+        self.modes.iter().map(|(item, mode)| (*item, mode))
     }
 }
 

@@ -16,7 +16,11 @@ use std::collections::BTreeMap;
 
 use super::*;
 use crate::{
-    sandbox::tests::{Fixture, Recorder, enabled},
+    sandbox::{
+        appops::tests::recording_helper,
+        items::Settings,
+        tests::{Fixture, Recorder, enabled},
+    },
     sandbox_item::{Item, Mode},
     test_sync::{Rc, RefCell},
 };
@@ -146,4 +150,140 @@ fn a_missing_user_directory_defers_resume_without_retiring_the_sandbox() {
     sandbox.release_reassigned(&f.writer, &mut f.packages);
     sandbox.release_reassigned(&f.writer, &mut f.packages);
     assert_eq!(*log.borrow(), ["~gate 10100"]);
+}
+
+fn select_no_contacts() -> BTreeMap<Item, Mode> {
+    BTreeMap::from([(Item::Contacts, Mode::parse("selected:").unwrap())])
+}
+
+fn contacts_mode(sandbox: &Sandbox, uid: u32) -> Mode {
+    sandbox
+        .items(&sandbox.snapshot_read()[&uid])
+        .mode(Item::Contacts)
+}
+
+/// What the helper was asked to change, without its own checks.
+fn changes(helper: std::thread::JoinHandle<Vec<String>>) -> Vec<String> {
+    let mut sent = helper.join().unwrap();
+    sent.retain(|line| !line.starts_with("verify ") && !line.starts_with("watch "));
+    sent
+}
+
+/// v0.7.4 left the contacts to a follower that cannot select, and kept
+/// nothing that says so.
+#[test]
+fn an_upgrade_blocks_the_followers_left_open_once_and_journals_their_state() {
+    let mut f = Fixture::new("settle-upgrade");
+    let mut old = f.sandbox();
+    old.set_global(&f.writer, &mut f.packages, &select_no_contacts())
+        .unwrap();
+    for user in [0, 10] {
+        old.enable(&f.writer, &mut f.packages, "com.app", user, 1000)
+            .unwrap();
+    }
+    let mut entry = f.writer.sandbox_entry(1_010_100).unwrap().unwrap();
+    entry.settings.clear();
+    f.writer.put_sandbox(&entry).unwrap();
+
+    let (effect, helper) = recording_helper(|_, _| {});
+    let mut sandbox = f.sandbox_with(vec![effect]);
+    sandbox.resume(&f.writer, &mut f.packages);
+    // Until it is settled, what the app is held to is told as it is.
+    assert!(matches!(
+        contacts_mode(&sandbox, 1_010_100),
+        Mode::SelectedContacts(_)
+    ));
+    assert!(sandbox.next_settle().is_some());
+    for _ in 0..2 {
+        sandbox.settle_modes(&f.writer, &mut f.packages);
+        assert_eq!(sandbox.next_settle(), None);
+        assert_eq!(contacts_mode(&sandbox, 1_010_100), Mode::On);
+        assert!(matches!(
+            contacts_mode(&sandbox, 10100),
+            Mode::SelectedContacts(_)
+        ));
+    }
+    let written = f.writer.sandbox_entry(1_010_100).unwrap().unwrap();
+    assert_eq!(written, sandbox.snapshot_read()[&1_010_100]);
+    assert_eq!(Settings::parse(&written.settings).get(Item::Contacts), None);
+    assert!(f.writer.appops_undo().unwrap().is_empty());
+    drop(sandbox);
+
+    let sent = changes(helper);
+    assert_eq!(sent.len(), 2, "{sent:?}");
+    assert!(sent[0].starts_with("capture 1010100 "));
+    assert!(sent[0].contains("android:read_contacts=1"));
+    assert!(sent[1].starts_with("apply 1010100 "));
+    assert!(sent[1].contains("android:read_contacts=1"));
+}
+
+#[test]
+fn a_selection_follows_the_packages_that_come_to_share_the_uid_and_go() {
+    let mut f = Fixture::new("settle-siblings");
+    let (effect, helper) = recording_helper(|_, _| {});
+    let mut sandbox = f.sandbox_with(vec![effect]);
+    sandbox
+        .enable(&f.writer, &mut f.packages, "com.app", 0, 1000)
+        .unwrap();
+    let own = BTreeMap::from([(Item::Contacts, Mode::parse("selected:"))]);
+    sandbox
+        .configure(&f.writer, &mut f.packages, "com.app", 0, &own)
+        .unwrap();
+
+    let alone = "com.app 10100 0 /d x\n";
+    let mut versions = PackageVersions::default();
+    let mut list = |sandbox: &mut Sandbox, text: &str| {
+        std::fs::write(f.dir.join("packages.list"), text).unwrap();
+        sandbox.package_list_changed(&f.writer, &mut f.packages, &mut versions);
+        sandbox.settle_modes(&f.writer, &mut f.packages);
+        contacts_mode(sandbox, 10100)
+    };
+    let shared = format!("{alone}com.sibling 10100 0 /d x\n");
+    assert_eq!(list(&mut sandbox, &shared), Mode::On);
+    let with_another = format!("{shared}com.other 10400 0 /d x\n");
+    assert_eq!(list(&mut sandbox, &with_another), Mode::On);
+    assert_eq!(Some(list(&mut sandbox, alone)), Mode::parse("selected:"));
+    drop(sandbox);
+
+    let applied: Vec<bool> = changes(helper)
+        .iter()
+        .filter(|line| line.starts_with("apply "))
+        .map(|line| {
+            let targets = line.split(' ').nth(2).unwrap();
+            targets.contains("android:read_contacts=1")
+        })
+        .collect();
+    // Selecting, the sibling coming, the sibling going.
+    assert_eq!(applied, [false, true, false]);
+}
+
+#[test]
+fn an_app_that_cannot_be_settled_is_tried_again_less_and_less_often() {
+    let mut f = Fixture::new("settle-retry");
+    let mut old = f.sandbox();
+    old.set_global(&f.writer, &mut f.packages, &select_no_contacts())
+        .unwrap();
+    old.enable(&f.writer, &mut f.packages, "com.app", 10, 1000)
+        .unwrap();
+    let mut entry = f.writer.sandbox_entry(1_010_100).unwrap().unwrap();
+    entry.settings.clear();
+    f.writer.put_sandbox(&entry).unwrap();
+
+    let log = Rc::new(RefCell::new(Vec::new()));
+    let mut refusing = Recorder::new("a", &log);
+    refusing.fail_update = true;
+    let mut sandbox = f.sandbox_with(vec![refusing]);
+    for wait in [10, 20, 40] {
+        let from = Instant::now();
+        sandbox.settle_modes(&f.writer, &mut f.packages);
+        let delay = sandbox.next_settle().unwrap() - from;
+        assert!(delay >= Duration::from_secs(wait) && delay < Duration::from_secs(wait + 5));
+        assert_eq!(f.writer.sandbox_entry(1_010_100).unwrap().unwrap(), entry);
+        assert_eq!(sandbox.snapshot_read()[&1_010_100], entry);
+    }
+    let mut sandbox = f.sandbox_with(vec![Recorder::new("b", &log)]);
+    sandbox.settle_modes(&f.writer, &mut f.packages);
+    assert_eq!(sandbox.next_settle(), None);
+    assert_eq!(*log.borrow(), ["*b"]);
+    assert_eq!(contacts_mode(&sandbox, 1_010_100), Mode::On);
 }
