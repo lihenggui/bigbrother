@@ -19,7 +19,10 @@ use aya_ebpf::{
     macros::map,
     maps::{Array, PerCpuArray, RingBuf},
 };
-use bb_common::{EventHeader, FIRST_APPLICATION_UID, OFF_COUNT, PER_USER_RANGE};
+use bb_common::{
+    EventHeader, FIRST_APPLICATION_UID, LOST_COUNT, LOST_EVENTS, LOST_RETURNS, OFF_COUNT,
+    PER_USER_RANGE,
+};
 
 /// Kernel struct field offsets, filled in by the daemon (see bb-common).
 #[unsafe(no_mangle)]
@@ -28,11 +31,11 @@ pub(super) static OFFSETS: Global<[u32; OFF_COUNT]> = Global::new([0; OFF_COUNT]
 #[map]
 pub(super) static EVENTS: RingBuf = RingBuf::with_byte_size(8 * 1024 * 1024, 0);
 
-/// Slot 0 counts events lost because the ring buffer was full. Per CPU, so
-/// that increments on different CPUs don't overwrite each other; the daemon
-/// adds the per-CPU values up.
+/// What was lost, in the slots `LOST_*` of `bb_common`. Per CPU, so that
+/// increments on different CPUs don't overwrite each other; the daemon adds
+/// the per-CPU values up.
 #[map]
-static DROPPED: PerCpuArray<u64> = PerCpuArray::with_max_entries(1, 0);
+static DROPPED: PerCpuArray<u64> = PerCpuArray::with_max_entries(LOST_COUNT, 0);
 
 /// Slot 0: when (boot time, ns) a call asking for it last woke the daemon
 /// early (see `early_wakeup_due`). One slot for all CPUs: two of them
@@ -102,7 +105,18 @@ pub(super) fn note_early_wakeup() {
 
 #[inline(always)]
 pub(super) fn count_drop() {
-    if let Some(slot) = DROPPED.get_ptr_mut(0) {
+    count_lost(LOST_EVENTS);
+}
+
+/// The return of a call was skipped: its thread is making another one.
+#[inline(always)]
+pub(super) fn count_missed_return() {
+    count_lost(LOST_RETURNS);
+}
+
+#[inline(always)]
+fn count_lost(slot: u32) {
+    if let Some(slot) = DROPPED.get_ptr_mut(slot) {
         unsafe { *slot += 1 };
     }
 }

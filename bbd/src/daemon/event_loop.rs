@@ -34,11 +34,11 @@ use crate::{
     clock::now,
     control,
     helper::{Bridge, InitialUsage, Usage},
-    probes::dropped_events,
+    probes::{dropped_events, missed_returns},
     proc::{boot_id, process_alive},
     screen,
     spool::Spool,
-    store::{SandboxStore, Writer},
+    store::{Counters, SandboxStore, Writer},
     tracer::Tracer,
 };
 
@@ -73,6 +73,11 @@ impl KernelEvents {
     /// Events the kernel side lost, summed over CPUs.
     pub(super) fn dropped(&self) -> u64 {
         dropped_events(&self.dropped)
+    }
+
+    fn count_lost(&self, counters: &mut Counters) {
+        counters.dropped = self.dropped();
+        counters.missed_returns = missed_returns(&self.dropped);
     }
 }
 
@@ -160,7 +165,7 @@ impl Recording {
 
     async fn on_flush(&mut self, request: Option<UnixStream>) {
         self.tracer.drain_pending(self.events.ring.get_mut());
-        self.tracer.counters.dropped = self.events.dropped();
+        self.events.count_lost(&mut self.tracer.counters);
         flush_records(
             &mut self.tracer,
             &mut self.permissions,
@@ -181,7 +186,7 @@ impl Recording {
         tracer.ingest_provider_events(Spool::collect);
         tracer.take_refused_lookups();
         tracer.settle_sensors(Duration::from_secs(2));
-        tracer.counters.dropped = self.events.dropped();
+        self.events.count_lost(&mut tracer.counters);
         tracer.expire(i64::MAX);
         while let Ok(reading) = self.permissions.initial.try_recv() {
             self.permissions.ingest_initial(tracer, reading);
@@ -194,8 +199,8 @@ impl Recording {
         tracer.writer.set_meta("stopped_at", now())?;
         let c = &tracer.counters;
         eprintln!(
-            "bbd: stopped; seen={} kept={} unresolved={} dropped={}",
-            c.seen, c.kept, c.unresolved, c.dropped
+            "bbd: stopped; seen={} kept={} unresolved={} dropped={} returns_missed={}",
+            c.seen, c.kept, c.unresolved, c.dropped, c.missed_returns
         );
         Ok(())
     }

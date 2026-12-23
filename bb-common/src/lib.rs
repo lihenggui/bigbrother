@@ -131,6 +131,13 @@ pub const SELINUX_MAGIC: u32 = 0xf97c_ff8c;
 
 // ---- events -----------------------------------------------------------------
 
+/// Slots of the `DROPPED` map: what the kernel side lost since it was loaded.
+/// Events that found the ring buffer full.
+pub const LOST_EVENTS: u32 = 0;
+/// Calls whose return the kernel did not report to the return probe.
+pub const LOST_RETURNS: u32 = 1;
+pub const LOST_COUNT: u32 = 2;
+
 /// A file the kernel actually opened (from the `file_open` security hook).
 pub const EV_FILE: u32 = 1;
 /// Return value of the syscall that produced the preceding `EV_FILE` events

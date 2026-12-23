@@ -386,7 +386,16 @@ pub fn print_profile(ebpf: &aya::Ebpf) {
 
 /// Events the kernel side has dropped so far, over every CPU.
 pub fn dropped_events(map: &PerCpuArray<MapData, u64>) -> u64 {
-    map.get(&0, 0)
+    lost(map, bb_common::LOST_EVENTS)
+}
+
+/// Calls whose return the kernel skipped, summed over CPUs.
+pub fn missed_returns(map: &PerCpuArray<MapData, u64>) -> u64 {
+    lost(map, bb_common::LOST_RETURNS)
+}
+
+fn lost(map: &PerCpuArray<MapData, u64>, slot: u32) -> u64 {
+    map.get(&slot, 0)
         .map_or(0, |per_cpu| per_cpu.iter().sum::<u64>())
 }
 

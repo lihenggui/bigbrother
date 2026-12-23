@@ -13,7 +13,11 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
-use aya_ebpf::{macros::map, maps::LruHashMap};
+use aya_ebpf::{bindings::BPF_NOEXIST, macros::map, maps::LruHashMap};
+
+use crate::common::count_missed_return;
+
+const EEXIST: i32 = 17;
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -48,14 +52,21 @@ static PENDING: LruHashMap<u64, Pending> = LruHashMap::with_max_entries(8192, 0)
 pub(super) fn remember(id: u64, pending: Pending) -> Result<(), i32> {
     #[cfg(feature = "task-storage")]
     if let Some(slot) = local::reusable_slot(id) {
+        let held = unsafe { (*slot).id };
         // A newly allocated slot takes over from any previous hash entry.
-        if unsafe { (*slot).id } == 0 {
-            let _ = PENDING.remove(&id);
+        if held == id || (held == 0 && PENDING.remove(&id).is_ok()) {
+            count_missed_return();
         }
         unsafe { slot.write(local::Call { id, pending }) };
         return Ok(());
     }
-    PENDING.insert(&id, &pending, 0)
+    // A thread makes one call at a time, so `take` has emptied its place
+    // unless the return of the call before was skipped.
+    if PENDING.insert(&id, &pending, BPF_NOEXIST.into()) == Err(-EEXIST) {
+        count_missed_return();
+        return PENDING.insert(&id, &pending, 0);
+    }
+    Ok(())
 }
 
 #[inline(always)]

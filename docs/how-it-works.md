@@ -52,9 +52,11 @@ app      reads the daemon's JSON output as root
 - The `events_dropped` total in `bbd stats` covers losses since startup.
   `events_dropped_kernel` counts kernel buffer losses, `events_dropped_buffer`
   counts samples the daemon could not fit, and `events_dropped_storage` counts
-  buffered records discarded during a storage pause. Network samples in a
-  discarded batch count once per destination and second. The next successful
-  full flush publishes the counters.
+  buffered records discarded during a storage pause. `returns_missed` counts
+  the calls of apps whose return the kernel skipped, as noticed at the next
+  call of the same thread. Network samples in a discarded batch count once
+  per destination and second. The next successful full flush publishes the
+  counters.
 - Only the file probes are required. The others are attached if the kernel
   allows it. A probe can attach and still never run, when the function it
   is on has been inlined into its callers, so after attaching, the daemon
