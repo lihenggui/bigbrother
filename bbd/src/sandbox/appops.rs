@@ -662,16 +662,9 @@ impl Effect for AppOps {
         let mut state = self.shared.state();
         for app in apps {
             let uid = app.entry.uid;
-            let owner = (&app.entry.package, &app.entry.install_id);
-            if state
-                .owners
-                .get(&uid)
-                .is_some_and(|(package, id)| (package, id) != owner)
-            {
-                state.invalidate(uid);
-                state.check_until.remove(&uid);
-                state.verifying.remove(&uid);
-                state.unsure.remove(&uid);
+            if state.owners.contains_key(&uid) {
+                let owner = (app.entry.package.clone(), app.entry.install_id.clone());
+                state.bind(uid, owner);
             }
         }
         state.owners.extend(apps.iter().map(|app| {

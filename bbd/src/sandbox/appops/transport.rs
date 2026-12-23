@@ -41,6 +41,27 @@ const REPLAY_WINDOW: usize = 16;
 const READBACK_AGE: Duration = Duration::from_secs(75);
 
 impl State {
+    /// Make `owner` the one `uid` is held for. What was learned about
+    /// another installation does not apply to it. One that now goes by
+    /// another package of its uid keeps the user's changes still to be
+    /// written or confirmed: the helper keeps them too, and waits.
+    pub(super) fn bind(&mut self, uid: u32, owner: (String, String)) {
+        let known = self.owners.get(&uid);
+        if known == Some(&owner) {
+            return;
+        }
+        if known.is_none_or(|(_, id)| *id != owner.1) {
+            self.found.retain(|(id, _)| *id != uid);
+            self.awaiting_write.remove(&uid);
+            self.receipts.remove(&uid);
+        }
+        self.invalidate(uid);
+        self.check_until.remove(&uid);
+        self.verifying.remove(&uid);
+        self.unsure.remove(&uid);
+        self.owners.insert(uid, owner);
+    }
+
     /// Send a line to the helper, without ever waiting for it: its input is
     /// a pipe that does not block, and a line is short enough to be written
     /// whole or not at all.
@@ -211,18 +232,8 @@ impl Shared {
     }
 
     pub(super) fn bind(&self, uid: u32, package: &str, token: &str) {
-        let mut state = self.state();
-        let owner = (package.to_owned(), token.to_owned());
-        if state.owners.get(&uid) != Some(&owner) {
-            state.invalidate(uid);
-            state.check_until.remove(&uid);
-            state.verifying.remove(&uid);
-            state.unsure.remove(&uid);
-            state.found.retain(|(id, _)| *id != uid);
-            state.awaiting_write.remove(&uid);
-            state.receipts.remove(&uid);
-            state.owners.insert(uid, owner);
-        }
+        self.state()
+            .bind(uid, (package.to_owned(), token.to_owned()));
     }
 
     pub(super) fn ask(&self, uid: u32, line: impl FnOnce(u64) -> String) -> anyhow::Result<Answer> {

@@ -763,6 +763,84 @@ fn a_permission_written_after_its_app_is_let_go_is_not_confirmed() {
 }
 
 #[test]
+fn a_change_by_the_user_stays_with_its_installation() {
+    use crate::sandbox_item::{Item, Mode};
+    #[derive(PartialEq, PartialOrd)]
+    enum Reached {
+        Found,
+        Kept,
+        Written,
+    }
+    for (reached, by_command) in [
+        (Reached::Found, false),
+        (Reached::Kept, false),
+        (Reached::Written, false),
+        (Reached::Found, true),
+        (Reached::Kept, true),
+        (Reached::Written, true),
+    ] {
+        let mut appops = AppOps {
+            shared: Arc::new(Shared::default()),
+        };
+        let entry = Entry {
+            install_id: "1234567890abcdef1234567890abcdef".into(),
+            saved_permissions: format!("{FINE}=denied+user_set"),
+            ..sandboxed(10100)
+        };
+        let resume = |appops: &mut AppOps, package: &str, token: &str| {
+            appops.resume(&[Resumed {
+                entry: Entry {
+                    package: package.into(),
+                    install_id: token.into(),
+                    ..entry.clone()
+                },
+                packages: vec![],
+                items: only(&[(Item::Location, Mode::Coarse)]),
+            }]);
+        };
+        let take_up = |appops: &mut AppOps, package: &str, token: &str| {
+            if by_command {
+                appops.shared.bind(10100, package, token);
+            } else {
+                resume(appops, package, token);
+            }
+        };
+        resume(&mut appops, "com.example.first", &entry.install_id);
+        let mut entries = HashMap::from([(10100, entry.clone())]);
+        appops
+            .shared
+            .receive(&format!("reverted 10100 {FINE}=granted"));
+        if reached >= Reached::Kept {
+            assert_eq!(appops.found(&mut entries), [10100]);
+        }
+        if reached >= Reached::Written {
+            appops.found_written(10100);
+        }
+
+        // The first package was removed; the uid's data stays the same.
+        take_up(&mut appops, "com.example.second", &entry.install_id);
+        if reached < Reached::Kept {
+            assert_eq!(appops.found(&mut entries), [10100]);
+        }
+        if reached < Reached::Written {
+            appops.found_written(10100);
+        }
+        let receipts = |appops: &AppOps| {
+            let state = appops.shared.state();
+            state.receipts.get(&10100).cloned().unwrap_or_default()
+        };
+        assert_eq!(
+            receipts(&appops),
+            BTreeMap::from([(FINE.to_owned(), "granted".to_owned())])
+        );
+
+        let another = "fedcba0987654321fedcba0987654321";
+        take_up(&mut appops, "com.example.second", another);
+        assert_eq!(receipts(&appops), BTreeMap::new());
+    }
+}
+
+#[test]
 fn a_lost_set_reply_survives_helper_and_daemon_restart_until_undo_is_checked() {
     use crate::sandbox::tests::Fixture;
 
