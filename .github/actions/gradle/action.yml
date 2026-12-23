@@ -22,25 +22,23 @@ runs:
       shell: bash
       run: |
         cat >>"$GRADLE_USER_HOME/gradle.properties" <<'EOF'
-        systemProp.org.gradle.internal.network.retry.max.attempts=6
-        systemProp.org.gradle.internal.network.retry.initial.backOff=2000
+        systemProp.org.gradle.internal.repository.max.tentatives=6
+        systemProp.org.gradle.internal.repository.initial.backoff=2000
         EOF
 
     # The repositories at times answer that a plugin the build has used for
-    # days does not exist, which Gradle neither retries nor forgets for the
-    # rest of the run. Configuring the build resolves every plugin into the
-    # Gradle home, from where the build steps that follow read them; a
-    # failed lookup is tried again past what Gradle cached, and a build that
-    # is broken in any other way fails here once.
+    # days does not exist, which Gradle does not retry within a build.
+    # Configuring the build resolves every plugin into the Gradle home, from
+    # where the build steps that follow read them. Another build looks up
+    # only what is missing; a build that is broken in any other way fails
+    # here once.
     - name: Resolve the build's plugins
       shell: bash
       working-directory: android
       run: |
         log="$RUNNER_TEMP/gradle-plugins.log"
         for attempt in 1 2 3; do
-          refresh=()
-          ((attempt == 1)) || refresh=(--refresh-dependencies)
-          if ./gradlew help --quiet "${refresh[@]}" >"$log" 2>&1; then
+          if ./gradlew help --quiet >"$log" 2>&1; then
             exit 0
           fi
           cat "$log"
