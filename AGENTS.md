@@ -3,8 +3,10 @@
 Big Brother records which apps on a rooted Android device read files, collect
 device identifiers or ask the system for private data. A root module (eBPF
 programs and a Rust daemon) records; an Android app reads the records as root.
-User documentation is in README.md, internals in docs/how-it-works.md, and
-building, checks and releasing in CONTRIBUTING.md.
+User documentation is in README.md, docs/guide.md and docs/commands.md, each
+with a Chinese version (`*.zh-CN.md`) that changes with it. Internals are in
+docs/how-it-works.md and docs/sandbox.md, and building, checks and releasing in
+CONTRIBUTING.md.
 
 ## Layout
 
