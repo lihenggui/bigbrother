@@ -2,6 +2,37 @@
 
 ## [Unreleased]
 
+## [v0.7.5] - 2026-12-23
+
+### Added
+
+- Count the system calls whose result the kernel did not report, as
+  `returns_missed` in `bbd stats`.
+
+### Changed
+
+- Read only the records a page needs, keep unchanged timeline rows, and build
+  SQLite for speed, so that the app's pages open faster.
+- Report path and service-call events at the size they use, which wakes the
+  daemon less often.
+
+### Fixed
+
+- Record file opens, path checks and program starts while many other calls
+  are waiting. The kernel skipped the results of calls past a small limit
+  shared by the whole device, and those accesses were missing from the
+  records.
+- Keep contacts and the clipboard empty for apps that share a UID or belong to
+  another Android user when Jail's global settings allow selected contacts or
+  ask before each clipboard read. These apps could read the real data.
+- Show "Files and media" as partly in effect with root alone, where the app's
+  storage is isolated but files chosen for it before are still accessible.
+- Find the own files of an app allowed photos and videos without waiting up to
+  500 ms for the media list.
+- Keep the permission checks of jailed apps going when an app leaves Jail, or
+  its UID goes by another package, just after the user granted a permission
+  again.
+
 ## [v0.7.4] - 2026-12-21
 
 ### Fixed
@@ -434,7 +465,8 @@
   as an APK.
 - Update the installed module from the app without rebooting.
 
-[Unreleased]: https://github.com/lihenggui/bigbrother/compare/v0.7.4...main
+[Unreleased]: https://github.com/lihenggui/bigbrother/compare/v0.7.5...main
+[v0.7.5]: https://github.com/lihenggui/bigbrother/compare/v0.7.4...v0.7.5
 [v0.7.4]: https://github.com/lihenggui/bigbrother/compare/v0.7.3...v0.7.4
 [v0.7.3]: https://github.com/lihenggui/bigbrother/compare/v0.7.2...v0.7.3
 [v0.7.2]: https://github.com/lihenggui/bigbrother/compare/v0.7.1...v0.7.2
