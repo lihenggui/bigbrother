@@ -59,7 +59,7 @@
 
 use std::{
     cell::RefCell,
-    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     sync::{
         Arc, Condvar, Mutex, OnceLock, TryLockError,
         atomic::{AtomicU64, Ordering},
@@ -72,17 +72,19 @@ use super::{
     items::{self, Settings},
 };
 use crate::{
-    helper::{Guard, Pipe},
+    helper::Guard,
     log::{Limited, Policy, SANDBOX_INTERVAL},
     store::{AppOpsUndo, SandboxStore},
 };
 
 mod protocol;
+mod state;
 mod transport;
 
 use protocol::{
     Answer, Command, is_permission, names_in, pairs, saved_values_of, split_saved, targets_of,
 };
+use state::State;
 
 /// How long the helper is given to answer. Setting thirty ops takes it a
 /// few milliseconds; while the system is still starting it does not answer
@@ -106,61 +108,6 @@ fn check_preimage(answer: Answer) -> anyhow::Result<Answer> {
         Answer::Stale => Err(StalePreimage.into()),
         answer => Ok(answer),
     }
-}
-
-#[derive(Default)]
-struct State {
-    /// Published when the shared helper has announced guard readiness.
-    input: Option<Pipe>,
-    supervisor: Option<std::thread::Thread>,
-    /// A command is waiting for the next helper to start.
-    hurry: bool,
-    /// The uids whose ops are held, each with the ops it is held to, as
-    /// `set` takes them. A helper that starts is told of each, so that it
-    /// carries on where the last one ended.
-    guarded: BTreeMap<u32, String>,
-    owners: BTreeMap<u32, (String, String)>,
-    /// The uid of the command waiting for the helper's answer. What it is
-    /// held to changes with the answer, and until then no `verify` names
-    /// it: the helper would take that `verify` after the command, and hold
-    /// the uid again to what the command took away.
-    asking: Option<u32>,
-    /// Recovery commands still to send, including when the pipe filled
-    /// or a change was in progress for a UID.
-    pending_verifications: BTreeSet<u32>,
-    verifying: BTreeSet<u32>,
-    forgets: BTreeMap<(u32, String), bool>,
-    blocked: BTreeSet<u32>,
-    /// Initial checks are in progress while replies arrive. After the
-    /// regular command deadline without progress, an absent answer is
-    /// reported as unavailable.
-    checking_until: Option<Instant>,
-    /// Answers not yet taken by who asked.
-    answer: Option<Answer>,
-    request: Option<(u32, u64, String)>,
-    command_until: Option<Instant>,
-    /// Periodic readback can overlap an explicit verify for another UID.
-    check_until: BTreeMap<u32, Instant>,
-    restart: bool,
-    notify_restart: bool,
-    generation: u64,
-    unknown: BTreeSet<u32>,
-    /// Kept apart from the mutating commands, with its request number so
-    /// a late answer cannot classify another package of the same uid.
-    kind: Option<(u32, u64, Option<bool>)>,
-    /// The ops of guarded uids that the running helper last found it could
-    /// not hold. A uid it has not reported on yet is not known to be held.
-    unheld: BTreeMap<u32, (Instant, BTreeSet<String>)>,
-    /// The permissions of guarded uids that a helper, this one or one before
-    /// it, last reported it could not hold. A helper that starts is told so
-    /// in its `verify`: it may find them half taken, which it must not take
-    /// for the user's doing.
-    unsure: BTreeMap<u32, BTreeSet<String>>,
-    /// The permissions the helper found changed by the user, by uid, as
-    /// [`protocol::found_in`] reads them, not yet kept in the entries.
-    found: Vec<(u32, String)>,
-    awaiting_write: BTreeMap<u32, BTreeMap<String, String>>,
-    receipts: BTreeMap<u32, BTreeMap<String, String>>,
 }
 
 #[derive(Default)]
@@ -284,7 +231,6 @@ impl super::auto::Libraries for Librarian {
     }
 }
 
-/// The framework's number for an op's mode, as the helper takes it.
 /// What there is to give `entry` back: what it is held to (`held`, as
 /// [`targets_of`] writes it), and every permission it names as perhaps
 /// taken.
@@ -490,8 +436,9 @@ impl Effect for AppOps {
 
     fn suspend(&mut self, uid: u32) {
         let mut state = self.shared.state();
-        state.blocked.insert(uid);
-        state.invalidate(uid);
+        let guarded = state.uid(uid);
+        guarded.blocked = true;
+        guarded.invalidate();
     }
 
     fn restores_from_preimage(&self) -> bool {
@@ -523,26 +470,20 @@ impl Effect for AppOps {
     fn finish_change(&mut self, entry: &Entry, items: Option<&Settings>) {
         let mut state = self.shared.state();
         let uid = entry.uid;
-        if !state.blocked.remove(&uid) {
+        let Some(guarded) = state.uids.get_mut(&uid) else {
+            return;
+        };
+        if !std::mem::take(&mut guarded.blocked) {
             return;
         }
         let targets = items.map(targets_of).unwrap_or_default();
-        state.unheld.remove(&uid);
         if targets.is_empty() {
-            state.guarded.remove(&uid);
-            state.forget_owner(uid);
-            state.check_until.remove(&uid);
-            state.verifying.remove(&uid);
-            state.unsure.remove(&uid);
-            state.pending_verifications.remove(&uid);
-            state.awaiting_write.remove(&uid);
-            state.receipts.remove(&uid);
+            state.forget(uid);
         } else {
-            state
-                .owners
-                .insert(uid, (entry.package.clone(), entry.install_id.clone()));
-            state.guarded.insert(uid, targets);
-            state.pending_verifications.insert(uid);
+            guarded.owner = Some((entry.package.clone(), entry.install_id.clone()));
+            guarded.targets = Some(targets);
+            guarded.unheld = None;
+            guarded.verify_pending = true;
             state.send_pending_verifications();
             self.shared.changed.notify_all();
         }
@@ -564,11 +505,12 @@ impl Effect for AppOps {
         };
         // The journaled preimage is authoritative.
         let mut state = self.shared.state();
-        if !state.blocked.contains(&uid) {
+        let guarded = state.uid(uid);
+        if !guarded.blocked {
             let (ops, permissions) = split_saved(&saved);
             entry.saved_ops = ops;
             keep_found(entry, &permissions);
-            state.guarded.insert(uid, targets);
+            guarded.targets = Some(targets);
         }
         Ok(())
     }
@@ -579,9 +521,9 @@ impl Effect for AppOps {
         let held = self
             .shared
             .state()
-            .guarded
-            .get(&uid)
-            .cloned()
+            .uid(uid)
+            .targets
+            .clone()
             .unwrap_or_else(|| targets_of(items));
         let names = to_give_back(entry, &held);
         if names.is_empty() {
@@ -601,11 +543,9 @@ impl Effect for AppOps {
         );
         entry.saved_permissions.clear();
         let mut state = self.shared.state();
-        if !state.blocked.contains(&uid) {
-            state.guarded.remove(&uid);
-            state.pending_verifications.remove(&uid);
-            state.unheld.remove(&uid);
-            state.unsure.remove(&uid);
+        let guarded = state.uid(uid);
+        if !guarded.blocked {
+            guarded.let_go();
         }
         Ok(())
     }
@@ -651,9 +591,10 @@ impl Effect for AppOps {
         };
         forget_given_back(entry, &let_go);
         let mut state = self.shared.state();
-        if !state.blocked.contains(&uid) {
+        let guarded = state.uid(uid);
+        if !guarded.blocked {
             keep_found(entry, &found);
-            state.guarded.insert(uid, holding);
+            guarded.targets = Some(holding);
         }
         Ok(())
     }
@@ -661,23 +602,20 @@ impl Effect for AppOps {
     fn resume(&mut self, apps: &[Resumed]) {
         let mut state = self.shared.state();
         for app in apps {
-            let uid = app.entry.uid;
-            if state.owners.contains_key(&uid) {
-                let owner = (app.entry.package.clone(), app.entry.install_id.clone());
-                state.bind(uid, owner);
+            let guarded = state.uid(app.entry.uid);
+            let owner = (app.entry.package.clone(), app.entry.install_id.clone());
+            if guarded.owner.is_some() {
+                guarded.bind(owner);
+            } else {
+                // Reported as being checked until the helper answers.
+                guarded.owner = Some(owner);
+            }
+            // The helper is told of them as it starts.
+            let targets = targets_of(&app.items);
+            if !targets.is_empty() {
+                guarded.targets = Some(targets);
             }
         }
-        state.owners.extend(apps.iter().map(|app| {
-            (
-                app.entry.uid,
-                (app.entry.package.clone(), app.entry.install_id.clone()),
-            )
-        }));
-        // The helper is told of them as it starts.
-        state.guarded.extend(apps.iter().filter_map(|app| {
-            let targets = targets_of(&app.items);
-            (!targets.is_empty()).then_some((app.entry.uid, targets))
-        }));
         if state.input.is_some() {
             state.tell_guarded();
         }
@@ -685,18 +623,7 @@ impl Effect for AppOps {
     }
 
     fn forget(&mut self, uid: u32) {
-        let mut state = self.shared.state();
-        state.forget_owner(uid);
-        state.check_until.remove(&uid);
-        state.guarded.remove(&uid);
-        state.pending_verifications.remove(&uid);
-        state.verifying.remove(&uid);
-        state.unheld.remove(&uid);
-        state.unknown.remove(&uid);
-        state.awaiting_write.remove(&uid);
-        state.receipts.remove(&uid);
-        state.unsure.remove(&uid);
-        state.found.retain(|(id, _)| *id != uid);
+        self.shared.state().forget(uid);
     }
 
     fn report(&self, status: &mut Status) {
@@ -704,11 +631,14 @@ impl Effect for AppOps {
         status.appops = state.input.is_some() && !state.restart;
         let now = Instant::now();
         let checking = state.checking_until.is_some_and(|deadline| now < deadline);
-        for (uid, targets) in &state.guarded {
-            if state.restart || state.blocked.contains(uid) {
+        for (uid, guarded) in &state.uids {
+            let Some(targets) = &guarded.targets else {
+                continue;
+            };
+            if state.restart || guarded.blocked {
                 status.unknown_appops.insert(*uid);
             } else if let Some((_, unheld)) =
-                state.unheld.get(uid).filter(|(until, _)| *until > now)
+                guarded.unheld.as_ref().filter(|(until, _)| *until > now)
             {
                 // The withheld permissions the helper reports unheld are
                 // those the system grants the app.
@@ -719,7 +649,7 @@ impl Effect for AppOps {
                     .map(str::to_string)
                     .collect();
                 status.held_ops.insert(*uid, held);
-            } else if status.appops && checking && !state.unknown.contains(uid) {
+            } else if status.appops && checking && !guarded.unknown {
                 status.checking_appops.insert(*uid);
             } else {
                 status.unknown_appops.insert(*uid);
@@ -729,39 +659,44 @@ impl Effect for AppOps {
 
     fn found(&mut self, entries: &mut HashMap<u32, Entry>) -> Vec<u32> {
         let mut state = self.shared.state();
-        let found = std::mem::take(&mut state.found);
-        let mut changed = BTreeSet::new();
-        for (uid, pair) in found {
-            let Some((name, value)) = pair.split_once('=') else {
+        let mut changed = Vec::new();
+        for (&uid, guarded) in &mut state.uids {
+            let found = std::mem::take(&mut guarded.found);
+            let (Some(entry), Some(targets)) = (entries.get_mut(&uid), &guarded.targets) else {
                 continue;
             };
-            if let Some(entry) = entries.get_mut(&uid)
-                && state
-                    .guarded
-                    .get(&uid)
-                    .is_some_and(|targets| names_in(targets).contains(&name))
-            {
+            let mut kept = false;
+            for pair in found {
+                let Some((name, value)) = pair.split_once('=') else {
+                    continue;
+                };
+                if !names_in(targets).contains(&name) {
+                    continue;
+                }
                 if !names_in(&entry.saved_permissions).contains(&name) {
                     keep_found(entry, &pair);
                 } else {
                     keep_regranted(entry, std::slice::from_ref(&pair));
                 }
-                state
+                guarded
                     .awaiting_write
-                    .entry(uid)
-                    .or_default()
                     .insert(name.to_owned(), value.to_owned());
-                changed.insert(uid);
+                kept = true;
+            }
+            if kept {
+                changed.push(uid);
             }
         }
-        changed.into_iter().collect()
+        changed
     }
 
     fn found_written(&mut self, uid: u32) {
         let mut state = self.shared.state();
-        if let Some(values) = state.awaiting_write.remove(&uid) {
-            state.receipts.entry(uid).or_default().extend(values);
-            state.pending_verifications.insert(uid);
+        if let Some(guarded) = state.uids.get_mut(&uid)
+            && !guarded.awaiting_write.is_empty()
+        {
+            guarded.receipts.append(&mut guarded.awaiting_write);
+            guarded.verify_pending = true;
             state.send_pending_verifications();
         }
     }

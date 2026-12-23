@@ -23,11 +23,12 @@ use std::{
 use anyhow::Context as _;
 
 use super::{
-    ANSWER_WAIT, Shared, State,
+    ANSWER_WAIT, Shared,
     protocol::{
         Answer, Command, found_in, is_permission, marking_unheld, parse_line, parse_reply,
         parse_unheld, request_line, watch_line,
     },
+    state::State,
 };
 use crate::{
     helper::{Guard, Pipe},
@@ -41,27 +42,6 @@ const REPLAY_WINDOW: usize = 16;
 const READBACK_AGE: Duration = Duration::from_secs(75);
 
 impl State {
-    /// Make `owner` the one `uid` is held for. What was learned about
-    /// another installation does not apply to it. One that now goes by
-    /// another package of its uid keeps the user's changes still to be
-    /// written or confirmed: the helper keeps them too, and waits.
-    pub(super) fn bind(&mut self, uid: u32, owner: (String, String)) {
-        let known = self.owners.get(&uid);
-        if known == Some(&owner) {
-            return;
-        }
-        if known.is_none_or(|(_, id)| *id != owner.1) {
-            self.found.retain(|(id, _)| *id != uid);
-            self.awaiting_write.remove(&uid);
-            self.receipts.remove(&uid);
-        }
-        self.invalidate(uid);
-        self.check_until.remove(&uid);
-        self.verifying.remove(&uid);
-        self.unsure.remove(&uid);
-        self.owners.insert(uid, owner);
-    }
-
     /// Send a line to the helper, without ever waiting for it: its input is
     /// a pipe that does not block, and a line is short enough to be written
     /// whole or not at all.
@@ -75,7 +55,7 @@ impl State {
     }
 
     fn send_bound(&mut self, uid: u32, line: &str) -> anyhow::Result<()> {
-        let line = match self.owners.get(&uid) {
+        let line = match self.owner(uid) {
             Some((package, id)) if !id.is_empty() => format!("bound {package} {id} {line}"),
             #[cfg(test)]
             _ => line.to_owned(),
@@ -94,11 +74,6 @@ impl State {
         input.send(&format!("guard {line}"))
     }
 
-    pub(super) fn invalidate(&mut self, uid: u32) {
-        self.unheld.remove(&uid);
-        self.unknown.insert(uid);
-    }
-
     fn accept_helper_line<'a>(&self, line: &'a str) -> Option<&'a str> {
         #[cfg(not(test))]
         if self.input.is_none() || self.restart {
@@ -111,8 +86,7 @@ impl State {
                 .nth(1)
                 .and_then(|uid| uid.parse::<u32>().ok())?;
             return self
-                .owners
-                .get(&uid)
+                .owner(uid)
                 .is_some_and(|(_, owner)| owner == token)
                 .then_some(line);
         }
@@ -131,11 +105,12 @@ impl State {
     pub(super) fn verify(&mut self, uid: u32) -> anyhow::Result<()> {
         if !self.restart
             && self.asking != Some(uid)
-            && !self.blocked.contains(&uid)
             && !self.forgets.keys().any(|(queued, _)| *queued == uid)
-            && let Some(targets) = self.guarded.get(&uid)
+            && let Some(guarded) = self.uids.get(&uid)
+            && !guarded.blocked
+            && let Some(targets) = &guarded.targets
         {
-            let targets = marking_unheld(targets, self.unsure.get(&uid));
+            let targets = marking_unheld(targets, &guarded.unsure);
             let line = Command::Verify(uid, &targets).to_string();
             self.send(&line)?;
         }
@@ -145,8 +120,12 @@ impl State {
     /// Tell a helper that just started of every uid held. If the pipe
     /// fills, its answers make room for the remaining commands.
     pub(super) fn tell_guarded(&mut self) {
-        self.pending_verifications.extend(self.guarded.keys());
-        if !self.pending_verifications.is_empty() {
+        let mut any = false;
+        for guarded in self.uids.values_mut() {
+            guarded.verify_pending |= guarded.targets.is_some();
+            any |= guarded.verify_pending;
+        }
+        if any {
             self.checking_until = Some(Instant::now() + ANSWER_WAIT);
         }
         self.send_pending_verifications();
@@ -157,42 +136,47 @@ impl State {
             return;
         }
         self.send_pending_forgets();
-        while self.verifying.len() < REPLAY_WINDOW {
-            let Some(uid) = self.pending_verifications.iter().copied().find(|uid| {
-                Some(*uid) != self.asking
-                    && !self.blocked.contains(uid)
-                    && !self.verifying.contains(uid)
-                    && !self.forgets.keys().any(|(queued, _)| queued == uid)
-            }) else {
+        let mut verifying = self.uids.values().filter(|g| g.verifying).count();
+        while verifying < REPLAY_WINDOW {
+            let Some(uid) = self.next_to_verify() else {
                 break;
             };
-            if let Some(values) = self.receipts.remove(&uid) {
-                for (name, value) in &values {
-                    if self
-                        .send(&format!("persisted {uid} {name}={value}"))
-                        .is_err()
-                    {
-                        self.receipts.insert(uid, values);
-                        return;
-                    }
+            let receipts = std::mem::take(&mut self.uid(uid).receipts);
+            for (name, value) in &receipts {
+                if self
+                    .send(&format!("persisted {uid} {name}={value}"))
+                    .is_err()
+                {
+                    self.uid(uid).receipts = receipts;
+                    return;
                 }
             }
             if self.verify(uid).is_err() {
                 break;
             }
-            if self.guarded.contains_key(&uid) {
-                self.verifying.insert(uid);
-            }
-            self.pending_verifications.remove(&uid);
+            let guarded = self.uid(uid);
+            guarded.verify_pending = false;
+            guarded.verifying = guarded.targets.is_some();
+            verifying += usize::from(guarded.verifying);
         }
         self.wake_supervisor();
     }
 
-    pub(super) fn forget_owner(&mut self, uid: u32) {
-        if let Some((_, token)) = self.owners.remove(&uid)
-            && self.input.is_some()
-            && !self.restart
-        {
+    fn next_to_verify(&self) -> Option<u32> {
+        self.uids
+            .iter()
+            .find(|(uid, guarded)| {
+                guarded.verify_pending
+                    && !guarded.blocked
+                    && !guarded.verifying
+                    && self.asking != Some(**uid)
+                    && !self.forgets.keys().any(|(queued, _)| queued == *uid)
+            })
+            .map(|(uid, _)| *uid)
+    }
+
+    pub(super) fn forget_installation(&mut self, uid: u32, token: String) {
+        if self.input.is_some() && !self.restart {
             self.forgets.insert((uid, token), false);
             self.send_pending_forgets();
             self.wake_supervisor();
@@ -233,7 +217,8 @@ impl Shared {
 
     pub(super) fn bind(&self, uid: u32, package: &str, token: &str) {
         self.state()
-            .bind(uid, (package.to_owned(), token.to_owned()));
+            .uid(uid)
+            .bind((package.to_owned(), token.to_owned()));
     }
 
     pub(super) fn ask(&self, uid: u32, line: impl FnOnce(u64) -> String) -> anyhow::Result<Answer> {
@@ -254,8 +239,7 @@ impl Shared {
             deadline,
             |state| {
                 let token = state
-                    .owners
-                    .get(&uid)
+                    .owner(uid)
                     .context("missing installation identity")?
                     .1
                     .clone();
@@ -266,7 +250,7 @@ impl Shared {
                 );
                 if let Err(error) = state.send_bound(uid, &request_line(request, &line)) {
                     state.restart = true;
-                    state.invalidate(uid);
+                    state.uid(uid).invalidate();
                     self.changed.notify_all();
                     return Err(error);
                 }
@@ -331,7 +315,7 @@ impl Shared {
         state.request = None;
         state.command_until = None;
         if state.restart {
-            state.invalidate(uid);
+            state.uid(uid).invalidate();
         } else {
             state.send_pending_verifications();
         }
@@ -368,35 +352,35 @@ impl Shared {
             .strip_prefix("checking ")
             .and_then(|uid| uid.parse::<u32>().ok())
         {
-            state.check_until.insert(uid, Instant::now() + CHECK_WAIT);
+            state.uid(uid).check_until = Some(Instant::now() + CHECK_WAIT);
         } else if let Some(uid) = line
             .strip_prefix("unknown-readback ")
             .and_then(|uid| uid.parse::<u32>().ok())
         {
-            state.invalidate(uid);
-            state.check_until.remove(&uid);
-            state.verifying.remove(&uid);
+            let guarded = state.uid(uid);
+            guarded.invalidate();
+            guarded.check_until = None;
+            guarded.verifying = false;
         } else if let Some(uid) = line
             .strip_prefix("verified ")
             .and_then(|uid| uid.parse().ok())
         {
-            state.verifying.remove(&uid);
+            state.uid(uid).verifying = false;
         } else if let Some((uid, ops)) = parse_unheld(line) {
-            state.check_until.remove(&uid);
-            let permissions = ops
+            let guarded = state.uid(uid);
+            guarded.check_until = None;
+            guarded.unsure = ops
                 .iter()
                 .filter(|name| is_permission(name))
                 .cloned()
                 .collect();
-            state.unsure.insert(uid, permissions);
-            state
-                .unheld
-                .insert(uid, (Instant::now() + READBACK_AGE, ops));
-            state.unknown.remove(&uid);
+            guarded.unheld = Some((Instant::now() + READBACK_AGE, ops));
+            guarded.unknown = false;
             wake_restart = std::mem::take(&mut state.notify_restart);
-        } else if let Some(found) = found_in(line) {
-            if state.owners.contains_key(&found.0) {
-                state.found.push(found);
+        } else if let Some((uid, found)) = found_in(line) {
+            let guarded = state.uid(uid);
+            if guarded.owner.is_some() {
+                guarded.found.push(found);
                 wake_found = true;
             }
         } else if let Some((uid, request, token, answer)) = parse_reply(line) {
@@ -451,7 +435,7 @@ impl Guard for Shared {
         let until = state
             .command_until
             .into_iter()
-            .chain(state.check_until.values().copied())
+            .chain(state.uids.values().filter_map(|g| g.check_until))
             .min();
         if state.restart || until.is_some_and(|until| until <= Instant::now()) {
             state.restart = true;
@@ -463,16 +447,13 @@ impl Guard for Shared {
     fn disconnected(&self, first_failure: bool) {
         let mut state = self.state();
         if first_failure {
-            state.notify_restart = !state.guarded.is_empty();
+            state.notify_restart = state.uids.values().any(|g| g.targets.is_some());
         }
         state.input = None;
         state.restart = false;
-        state.unheld.clear();
-        state.unknown.clear();
-        state.check_until.clear();
-        state.receipts.clear();
-        state.pending_verifications.clear();
-        state.verifying.clear();
+        for guarded in state.uids.values_mut() {
+            guarded.disconnected();
+        }
         state.forgets.clear();
         state.checking_until = None;
         self.changed.notify_all();
@@ -762,7 +743,7 @@ mod tests {
         appops.report(&mut status);
         assert_eq!(status.unknown_appops, [10100].into());
         assert!(status.held_ops[&10101].contains("android:camera"));
-        appops.shared.state().unheld.get_mut(&10101).unwrap().0 = Instant::now();
+        appops.shared.state().uid(10101).unheld.as_mut().unwrap().0 = Instant::now();
         let mut status = Status::default();
         appops.report(&mut status);
         assert_eq!(status.unknown_appops, [10100, 10101].into());
@@ -784,9 +765,10 @@ mod tests {
         assert_eq!(
             shared
                 .state()
-                .check_until
-                .keys()
-                .copied()
+                .uids
+                .iter()
+                .filter(|(_, guarded)| guarded.check_until.is_some())
+                .map(|(uid, _)| *uid)
                 .collect::<Vec<_>>(),
             vec![10100]
         );

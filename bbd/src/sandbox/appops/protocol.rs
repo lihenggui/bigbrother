@@ -146,15 +146,15 @@ fn mode_number(mode: OpMode) -> u8 {
 const REVOKED: &str = "revoked";
 
 /// In a `verify`, in place of [`REVOKED`]: held revoked all the same, but
-/// last reported unheld (`super::State::unsure`).
+/// last reported unheld (`super::state::Guarded::unsure`).
 const UNHELD: &str = "unheld";
 
 /// `targets`, as [`targets_of`] writes them, for a `verify`: the
 /// permissions among `unsure` written as [`UNHELD`].
-pub(super) fn marking_unheld(targets: &str, unsure: Option<&BTreeSet<String>>) -> String {
-    let Some(unsure) = unsure.filter(|unsure| !unsure.is_empty()) else {
+pub(super) fn marking_unheld(targets: &str, unsure: &BTreeSet<String>) -> String {
+    if unsure.is_empty() {
         return targets.to_string();
-    };
+    }
     pairs(targets)
         .map(|(name, value)| {
             let value = if unsure.contains(name) { UNHELD } else { value };
@@ -345,7 +345,7 @@ mod tests {
                 .chain(case.all("revoke_unheld"))
                 .collect();
             let unsure: BTreeSet<String> = case.all("revoke_unheld").map(str::to_string).collect();
-            let targets = marking_unheld(&targets_text(&ops, &permissions), Some(&unsure));
+            let targets = marking_unheld(&targets_text(&ops, &permissions), &unsure);
             // What the entry saved; a value not known is not in it, and
             // is sent as not known all the same.
             let values = values_of(case);
@@ -550,11 +550,10 @@ mod tests {
     #[test]
     fn a_verify_names_the_permissions_last_reported_unheld() {
         let targets = targets_text(&[("android:camera", OpMode::Ignored)], &[FINE]);
-        assert_eq!(marking_unheld(&targets, None), targets);
-        assert_eq!(marking_unheld(&targets, Some(&BTreeSet::new())), targets);
+        assert_eq!(marking_unheld(&targets, &BTreeSet::new()), targets);
         let unsure = BTreeSet::from([FINE.to_string()]);
         assert_eq!(
-            marking_unheld(&targets, Some(&unsure)),
+            marking_unheld(&targets, &unsure),
             format!("android:camera=1,{FINE}=unheld")
         );
     }
