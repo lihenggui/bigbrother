@@ -1,49 +1,18 @@
 # The sandbox
 
-An app put in the sandbox keeps running, with its permissions shown as
-granted, but is given an empty or made-up answer where it would read the
-device's files, the user's personal data or the device's identity. It can
-also be kept from the network. For the threat model, safeguards, and known
-boundaries, see [SECURITY.md](../SECURITY.md).
+The sandbox is what the app calls Jail. A sandboxed app keeps running and its
+permissions show as granted, but its reads of the device's files, the user's
+personal data and the device's identity get an empty or made-up answer. Its
+network can be blocked too.
 
-The app's Jail tab puts apps in the sandbox and sets its items. The same
-can be done from a root shell:
+This document describes how that works. The [user guide](guide.md#jail) covers
+the app, [commands.md](commands.md#jail) the command line, and
+[SECURITY.md](../SECURITY.md) the threat model and safeguards. In the examples,
+`$bbd` is the path of `bbd` on the device. The commands go to the running daemon
+(`bbd.ctl`, one JSON line each way).
 
-```sh
-bbd=/data/adb/modules/big_brother/bin/bbd   # /data/adb/big_brother_direct/bin/bbd if the app installed it
-$bbd sandbox enable com.example.app      # --user N for another Android user
-$bbd sandbox disable com.example.app     # --all for every app
-$bbd sandbox list
-$bbd sandbox status
-$bbd sandbox set com.example.app camera=off   # see Items
-$bbd sandbox recent com.example.app           # latest access per item in the last hour
-$bbd sandbox storage summary                  # file counts in isolated storage
-$bbd sandbox storage list com.example.app     # files saved in isolated storage
-$bbd sandbox storage export com.example.app --all --move   # or --path <rel> / --paths-json
-$bbd sandbox storage clear com.example.app --all           # or --path <rel> / --paths-json
-$bbd sandbox global                           # the global settings
-$bbd sandbox auto on                          # see Newly installed apps
-```
-
-Every subcommand takes `--json`. The commands are sent to the running
-daemon (`bbd.ctl`, one JSON line each way); without it they fail.
-
-The network of an app in the sandbox has commands of its own (see
-Destinations):
-
-```sh
-$bbd sandbox set com.example.app network_record=on       # record where it connects
-$bbd net activity com.example.app --since 1763393520     # where it connected, as JSON
-$bbd net block com.example.app domain:adnet.example      # a name and those under it
-$bbd net block com.example.app host:t.example.com        # one name
-$bbd net block com.example.app ip:203.0.113.7            # an address; ip:203.0.113.7:8080 for one port
-$bbd net unblock com.example.app ip:203.0.113.7
-$bbd net clear com.example.app                           # delete what is recorded; the rules stay
-```
-
-Enabling and disabling end the app's running processes, so that it starts
-again as it should. An app that is not in the sandbox is not affected in
-any way.
+Enabling and disabling end the app's running processes, so that its next start
+has the new view.
 
 ## What a sandboxed app gets
 
@@ -53,23 +22,23 @@ any way.
 | Kernel information | `/proc/cpuinfo` without what names the chip | The same mounts | root |
 | Contacts | An empty list by default or [selected contact details](#selected-contacts) | App ops for an empty list, a read-only view for selected details | root, plus LSPosed or Vector for selected details |
 | Personal data | No access to calendar, messages, call log, accounts, location, clipboard, camera, microphone, body sensors, media, usage statistics, nearby devices | App ops set to "ignored" for the app's uid; for an approximate location, the precise location permission revoked | root |
-| Other apps' notifications, the screen | Nothing: its notification listeners and accessibility services lose the access the user gave them, which comes back when it leaves | The access taken as a permission is, and given back | root |
+| Other apps' notifications, the screen | Nothing. Its notification listeners and accessibility services lose their access until the app leaves the sandbox | The access is revoked and restored | root |
 | Identity | A stable ANDROID_ID per app, an advertising ID of zeros and a filtered list of installed apps with optional exceptions | Hooks in system_server | LSPosed or Vector |
-| Network | No connection: what the app sends is refused at once, but for what it sends to the device itself, and the names it looks up are not asked for. Off unless turned on | A rule in the kernel's packet filter, which looks the socket's uid up in a list; a mount over the socket of the system's resolver in the app's processes | root |
+| Network | No connection. Packets to other devices are refused at once and name lookups fail; connections within the device work. Off by default | A rule in the kernel's packet filter, which looks the socket's uid up in a list; a mount over the socket of the system's resolver in the app's processes | root |
 
-The mounts, the app ops and the packet filter work without LSPosed or Vector. `bbd sandbox status` says which parts
-are in place on the device. `bbd sandbox list` names, for each app, the
-items that are on but not in effect and the part each lacks: the mounts,
-the app ops (read back after they are set, and whenever the system changes
-them), a hook, or the packet filter. While the helper checks an app after
-restarting, `appops_checking` marks its Android restrictions as pending
-readback. When readback fails or expires, Jail reports that the Android
-restriction could not be verified. An item is in effect only with all its parts: the device
-identifiers, for one, need the ANDROID_ID and advertising ID hooks and the
-phone-state app ops. The permission hook is a part of an item only for an
-app the system grants a permission the item withholds (see below).
-Storage without the hook for picked files is the exception: the app has
-storage of its own but keeps the files it was let pick before. The list
+The mounts, the app ops and the packet filter work without LSPosed or Vector.
+`bbd sandbox status` says which parts are in place on the device.
+`bbd sandbox list` names, for each app, the items that are on but not in effect
+and the part each lacks: the mounts, the app ops (read back after they are set,
+and whenever the system changes them), a hook, or the packet filter. While the
+helper checks an app after restarting, `appops_checking` marks its Android
+restrictions as pending readback. When readback fails or expires, Jail reports
+that the Android restriction could not be verified. An item is in effect only
+with all its parts: the device identifiers, for one, need the ANDROID_ID and
+advertising ID hooks and the phone-state app ops. The permission hook is a part
+of an item only for an app the system grants a permission the item withholds
+(see below). Storage without the hook for picked files is the exception: the
+app has storage of its own but keeps the files it was let pick before. The list
 names the hook, and the app shows the item as partly in effect.
 
 The sandbox applies to a uid. Packages that share a uid are sandboxed
@@ -81,38 +50,22 @@ kept when the app leaves the sandbox and when the module is removed, as it
 holds what the app saved. The ANDROID_ID is kept too, so an app that is
 sandboxed again is the same device to its servers.
 
-An app can read its own mounts, which show the path of its sandbox
-directory and the source of each tmpfs. Neither names the project: the
-tmpfs mounts have the usual source, `tmpfs`, and `<name>` is a hidden
-directory named at random when the first app is sandboxed. The daemon finds
-it again by a file in it that only root can see. Root creates a random installation
-identifier in a privileged extended attribute on the package's device-encrypted
-data directory. Enabling the sandbox requires that the identifier can be read
-back. Replacing the installation gives it fresh settings, storage and identity.
-If an Android user's data directory is temporarily unavailable on restart, the daemon retains the entry and retries when it can verify the installation again.
-Superseded installation records are archived in the root-only database.
+An app can read its own mounts, which show the path of its sandbox directory
+and the source of each tmpfs. Neither names the project: the tmpfs mounts have
+the usual source, `tmpfs`, and `<name>` is a hidden directory named at random
+when the first app is sandboxed. The daemon finds it again by a file in it that
+only root can see. Root creates a random installation identifier in a
+privileged extended attribute on the package's device-encrypted data directory.
+Enabling the sandbox requires that the identifier can be read back. Replacing
+the installation gives it fresh settings, storage and identity. If an Android
+user's data directory is temporarily unavailable on restart, the daemon retains
+the entry and retries when it can verify the installation again. Superseded
+installation records are archived in the root-only database.
 
 ## Items
 
-What the sandbox does to an app is set item by item. Each item is off (the
-app gets what the system gives it) or on. Storage can also keep photos and
-videos chosen in Android 14+'s permission picker readable (`selected_photos`)
-while isolated storage and broad media restrictions stay in place; Android
-clears previous photo selections while `storage=on` holds the selected-media op
-ignored, so photos picked before full isolation must be selected again after
-switching to `selected_photos`. On Android 13 and earlier, where the
-selected-media permission does not exist, `selected_photos` keeps storage
-isolated with no selected-photo access. On Android 13+, `photos` leaves photo
-and video reads to Android's permissions while keeping audio, media location and
-broad storage ops ignored. Authorized photos and videos are also projected
-read-only (with location metadata redacted) at their original shared-storage
-paths, while other device files remain hidden and writes go to the app's sandbox
-directory. Apps targeting Android 12 or earlier still read `MediaStore` through
-`READ_EXTERNAL_STORAGE` and remain without media library access; on Android 12,
-`photos` keeps storage isolated. Location can also be made coarse, and
-location, the camera and the microphone can be left to the app while it is in
-use and kept from it in the background (foreground), as Android's "only while
-using the app" does:
+Each item is on, off (the app gets what the system gives it) or in one of the
+modes in the table. `foreground` works like Android's "only while using the app".
 
 | Item | On | Modes |
 | --- | --- | --- |
@@ -135,12 +88,9 @@ using the app" does:
 | `network` | No network: connections fail at once, and no name is looked up | off, on |
 | `network_record` | Nothing is kept from the app: where it connects is recorded | off, on |
 
-The global settings give every item a mode; an app has these, except for
-the items it has a mode of its own for. Every item is on unless set
-otherwise, except `network` and `network_record`, which are off: an app put
-in the sandbox keeps the network until it is taken from it, and its
-connections are recorded only once that is turned on for it. An app keeps its own settings when
-it leaves the sandbox.
+An app follows the global settings, except for the items it has a mode of its own
+for. Every item is on by default, except `network` and `network_record`, which
+are off. An app keeps its own settings when it leaves the sandbox.
 
 In the app's **Jail › Global settings**, two one-tap presets apply every
 non-network item in a single `bbd sandbox global` update without changing
@@ -159,22 +109,28 @@ $bbd sandbox set com.example.app camera=global   # follows the global settings a
 $bbd sandbox set com.example.app network=on      # no network
 ```
 
+### Photos and videos
+
+`selected_photos` (Android 14+) keeps storage isolated and leaves the photos and
+videos chosen in Android's permission picker readable. Android clears earlier
+choices while `storage=on` holds the selected-media op ignored, so they are made
+again after switching from `on`. On Android 13 and earlier, which have no
+selected-media permission, the mode is the same as `on`.
+
+`photos` (Android 13+) leaves photo and video reads to Android's permissions and
+keeps the ops for audio, media location and broad storage ignored. The authorized
+photos and videos also appear read-only at their original paths, with location
+metadata redacted. Other files stay hidden, and writes go to the app's sandbox
+directory. An app that targets Android 12 or earlier reads `MediaStore` through
+`READ_EXTERNAL_STORAGE` and gets no media library. On Android 12 the mode is the
+same as `on`.
+
 ### Selected contacts
 
-In Vector or LSPosed, select **Contacts Storage** for Big Brother and
-restart the device. Open **Jail › Global settings › Contacts** and choose
-**Selected contacts only**. Big Brother checks that the contacts provider
-can filter requests before you start a list. The check reads no contacts.
-Expand a contact and select individual names, phone numbers or email
-addresses. **Preview** shows the selected fields. **Save** applies the list
-to all isolated apps that follow this setting, including apps added later.
-
-To give one app a different list, open **Contacts** on its Jail page.
-Choose **Customize for this app** if it follows a global list, or
-**Selected contacts only** to start a new list. An app keeps its own list
-even when it matches the global list. Choose **Empty list** to share
-nothing with that app, or reset the item to follow the global setting.
-Either preset clears the global list and keeps individual lists.
+The [guide](guide.md#contacts) describes how to select contacts. Before a list is
+started, Big Brother checks that the contacts provider can filter requests; the
+check reads no contacts. An app keeps its own list even when it matches the
+global list. Either preset clears the global list and keeps individual lists.
 
 The picker reads the primary user's contacts when it opens. It keeps the
 values in memory and saves only references to selected fields. If a field
@@ -237,17 +193,11 @@ needs to find a companion app, you can make an exception for that package.
 Android's visibility rules still apply, and Jail still blocks access to
 usage statistics.
 
-In **Jail**, open **Global settings** or select an isolated app. Expand
-**Installed apps**, choose which other apps to keep visible and tap **Save**.
-The global list applies to all isolated apps that follow this setting,
-including apps added to Jail later.
+The global list applies to all isolated apps that follow this setting, including
+apps added later. An app keeps a list of its own even when it matches the global
+list.
 
-Saving from an app's page gives it a separate list, even if the selection
-matches the global list. Clear the selection and save to block all exceptions
-for that app. Tap **Reset to global setting** to follow the global list again.
-
-The same settings are available through `bbd`. Use `allow:` followed by
-the exact package names separated by `+`.
+With `bbd`, use `allow:` followed by the exact package names separated by `+`.
 
 ```sh
 $bbd sandbox global installed_apps=allow:com.example.reader+com.example.picker
@@ -264,20 +214,124 @@ Use `on` for an empty list of exceptions. Both global presets set this
 item to `on`, which clears the global list. With `off`, Android alone
 controls package visibility and access to usage statistics.
 
+### Clipboard consent
+
+For an app with its own UID on user 0, run
+`bbd sandbox set com.example.app clipboard=ask`. Any other app gets an
+empty clipboard when it follows a global Ask. The hook verifies the
+caller against its list, checks the user, screen lock and focus, and
+asks Android whether the caller can see a clip. On Android 14 and later,
+it also checks that both the requested and effective device are the
+default device. Supported content is one plain String of 1–512 UTF-16
+units with no sensitive marking, rich content, URI, intent or unknown
+extras. Presence probes return only a generic description. Clipboard writes
+(`setPrimaryClip` and `clearPrimaryClip`) are also gated in Ask mode: plain
+single-item text clips show a sanitized preview truncated at 512 UTF-16 units,
+sensitive clips show a redacted placeholder, and multi-item, URI, or intent
+clips show a non-text placeholder. Privileged `SET_CLIP_SOURCE` callers using
+`setPrimaryClipAsPackage` are outside the scope of this prompt.
+
+The dialog runs on a dedicated looper. It displays the app and
+requested content immediately and defaults to once. The hook allows
+two seconds for setup. Opening the dialog starts a 15-second countdown
+for the user. A tap on Allow within that time resumes the original call
+without a second deadline. A busy, denied, expired or unsupported read
+returns empty. A synchronous read can stall an app or cause an ANR on its
+main thread.
+
+Only one caller can wait for a decision. Remembered decisions for other
+apps take no waiting slot. The caller waits outside both the consent
+monitor and the system clipboard lock. A new primary clip, a change of
+the requesting installation or a reset of its Ask setting invalidates
+the question. Updating another app does not. The original read runs once
+on approval. Under the ClipboardService lock the active-owner
+check binds the approval to the previewed clip and recipient before any
+URI grant. The app receives a fresh plain-text copy and can retain it.
+
+The secure touch window covers the display without taking input focus.
+A focusable dialog would require an app waiting on its main thread to
+acknowledge a focus change. The duration controls stay in the same window.
+Screen lock, loss of foreground eligibility and Back dismiss the question.
+The optional Back callbacks use the system navigation action and leave
+input handling to Android. A callback from an earlier window cannot
+cancel its replacement. On devices missing those callbacks, use the
+on-screen buttons to answer.
+
+Allow and Deny can apply once, for 1, 5, 10, 30 or 60 minutes, or until
+revoked, tracked separately for reads and writes. Silence, dismissal and an
+unsuccessful delivery never save a grant. A remembered read answer covers later
+eligible plain text, even if the contents change. A remembered write answer
+covers later foreground clipboard writes and clears. Every allowed read still
+checks the foreground caller, unlocked device, content type, native access and
+clipboard identity. Temporary answers use elapsed time and expire on reboot.
+Repeated use never extends the deadline.
+
+When Ask is selected, including a second tap, or the app reenters Jail, the
+daemon creates a new random key. It stores this key with the app’s settings and
+publishes an `ask <uid> <key>` line in the verified list. Only the sandbox
+worker reads and saves permanent answers in `big_brother_hook/clipboard` under
+the system directory, with the uid, key, operation (`read` or `write`) and
+decision. It restores only matching keys. A late disk read cannot overwrite a
+newer decision. A changed installation or key takes priority even if the
+original request has just completed. The live hook status includes
+`clipboard_choice=<uid> <read|write> <allow|deny> <elapsed deadline in ms>`.
+Zero means until revoked. The app displays the active decisions in Jail.
+
+The hook checks the private ClipboardService methods before installation.
+Android 12 and 13 keep a clipboard per user. The hook passes the
+attribution tag through when present on Android 13. Android 14 and
+later also use a device ID. On Android 12 and 12L the hook watches writes in
+`setPrimaryClipInternalLocked`. From Android 13 it watches
+`setPrimaryClipInternalNoClassifyLocked` to include writes that skip
+classification. If the required methods are missing or incompatible,
+or the hook fails, Android handles clipboard access and Jail reports the status.
+A transient window error denies that request. Repeated display failures
+degrade the hook.
+
+With `clipboard=on` the guard holds the clipboard app op at ignored; `ask` gives
+it its saved mode back, and a denial set in Android stays in force. The
+`clipboard_accounts` setting of older versions sets both `clipboard` and
+`accounts` when it is read; saving writes the two separately.
+
+### Adding documents
+
+The file browser sends selected documents from the current user to the
+root of an active app's isolated storage. Up to 32 documents can be selected
+and names can be edited before confirmation. The app receives copies and
+can change, keep or share them. It receives no picker grants. Apps that only
+look in MediaStore may never find files in this directory.
+
+`bbd sandbox storage import` runs as a separate CLI with a binary stdin
+pipe. All integers are unsigned 32-bit big endian. First come version 1,
+the length of a UTF-8 JSON header (at most 16 KiB), and the header with
+`uid`, `package`, `install_id`, `name` and optional byte count `size`.
+Each block starts with its length, up to 64 KiB. A zero length and stream
+EOF complete the transfer. The CLI rejects incomplete files, unexpected
+sizes, files above 2 GiB and insufficient free space.
+
+An unnamed temporary inode in the keeper directory is closed on failure.
+The CLI verifies the live single-package installation, session, storage
+policy and generation before publishing with a single no-replace link.
+An advisory lock serializes case-insensitive checks between importers.
+The sandbox database writer reservation covers only final validation and
+publication. Content is never passed to the daemon. Filesystems lacking
+unnamed temporary files or hard links cannot import. After the final frame,
+cancellation or an interrupted reply can leave a complete copy. Check
+the refreshed listing before repeating the operation.
+
 ### Applying changes
 
-A change takes effect at once. It ends the app's processes if what is
-mounted for it changes (`storage`, `cpu_info`), or an item that was off is
-turned on, to any mode but off: what the app read before, and may keep,
-goes with them. `network` ends none: the connections the app has are
-refused from then on, and the resolver is taken from the processes it has.
-Nor do `network_record` and the destinations an app is kept from.
-Making
-location coarse ends them too when the app had precise location: Android
-ends an app whenever it revokes a permission the app had. A change of the global
-settings is made to every sandboxed app that follows them, or to none. An
-app in the sandbox with every item off has nothing done to it: no mount,
-no app op, no permission and no answer of the hook.
+A change takes effect at once. The app's processes are ended when its mounts
+change (`storage`, `cpu_info`) or when an item that was off is turned on, so that
+data read before does not stay in memory. Making location coarse also ends them
+if the app had precise location, because Android ends an app when it revokes a
+permission.
+
+`network`, `network_record` and blocked destinations end no process: open
+connections are refused from then on, and the running processes lose the
+resolver. A change of the global settings applies to every sandboxed app that
+follows them, or to none. With every item off, nothing is mounted, changed or
+answered for the app.
 
 ## Newly installed apps
 
@@ -568,16 +622,14 @@ app kept from the network, the packets of the device pass no rule of the
 sandbox. netd, which owns the other chains of `OUTPUT`, leaves the jump
 alone, also when it starts again.
 
-The rules are about the app's own sockets. Other apps and the system can
-still fetch something on the app's behalf (the download manager, a browser
-it opens).
+The rules cover the app's own sockets. What the download manager or a browser
+fetches for the app belongs to those apps.
 
 ### Destinations
 
-An app in the sandbox can be kept from single destinations while it keeps
-the network (`bbd net block`): an address, one port of an address, a name,
-or a name with every name under it. The rules are the app's whether it is
-in the sandbox or not, and are carried out while it is.
+`bbd net block` blocks single destinations for a sandboxed app: an address, one
+port of an address, a name, or a name with every name under it. The rules are
+kept when the app leaves the sandbox and apply again when it returns.
 
 An address is refused by the same program of the packet filter: for an app
 that has such rules, and for no other, it reads the destination of the
@@ -593,32 +645,27 @@ is kept from is not reached either, and an app that finds the address of a
 name by itself, without the system's resolver, is not kept from it; the
 connection is then recorded under the address, which it can be kept from.
 
-Where an app connects is recorded once `network_record` is on for it, and
-of no other app: the probes that report connections drop destinations on
-the internet in the kernel unless the app is listed. A row is an hour in
-which the app connected to a port of an address, under the name it was
-given the address for when the app uses the relay, with how many connections
-were tried and how many the sandbox refused. Without a relay cover, the
-connections are recorded by address and port. An app has rows for some
-hundreds of destinations in an hour; what it connects to past them is
-counted together. When a TCP
-connection ends, the kernel's own counts
+Connections to the internet are recorded only for apps with `network_record`
+on; for all others, the probes drop them in the kernel. A row covers one hour,
+one address and one port. It holds the number of connections tried and refused
+and, when the app uses the relay, the name the address was looked up under.
+Without a relay cover, the connections are recorded by address and port. An app
+has rows for some hundreds of destinations in an hour; what it connects to past
+them is counted together. When a TCP connection ends, the kernel's own counts
 of the bytes sent and received over it are read once and added to the row;
-nothing is counted packet by packet, and other protocols have connection
-counts only. The rows are kept 30 days, apart from the other records.
-The daily charts follow the device's local dates. Each recorded UTC hour
-stays together in the day in which the hour began.
+nothing is counted packet by packet, and other protocols have connection counts
+only. The rows are kept 30 days, apart from the other records. The daily charts
+follow the device's local dates. Each recorded UTC hour stays together in the
+day in which the hour began.
 
 ### The resolver
 
-An app does not look names up itself: it asks netd, over the socket
-`/dev/socket/dnsproxyd`, and netd sends the query on a socket of its own,
-which the rule for the app's uid does not match. A name of the app's
-choosing would leave the device, and with it whatever the app wrote into
-the name.
+Apps look names up through netd, over the socket `/dev/socket/dnsproxyd`. netd
+sends the query from a socket of its own, which the rule for the app's uid does
+not match, so an app could send data out inside the names it looks up.
 
-So `/dev/null` is mounted over that socket in the app's mount namespaces:
-the app cannot connect, and its lookups fail without a packet being sent.
+For an app without network, `/dev/null` is therefore mounted over that socket in
+the app's mount namespaces, and its lookups fail without a packet being sent.
 A starting process is given the mount at the gate, with the other mounts
 of the sandbox. An app connects anew for each lookup, so the processes it
 already has are given the mount as the network is taken from the app, and
@@ -711,65 +758,62 @@ not hold them:
 | `installed_apps`, `location`, `notification_content` | `READ_LOGS`, `READ_DROPBOX_DATA` | Every app's log, and the system's reports of what crashed or stopped answering (DropBox): the apps run, the notifications posted, the places |
 | `installed_apps`, `location`, `notification_content`, `accounts`, `clipboard`, `device_ids`, `nearby_devices`, `screen_content` | `DUMP` | The system services' dumps (`dumpsys`): the apps and their use, the last locations, the notifications, the accounts, the identifiers, the devices nearby, the windows and what they show |
 
-The microphone's are withheld in the foreground too: none of these asks
-whether the app is in the foreground. `DUMP` stays withheld while any of
-its items is on, also from a diagnostics app that dumps the system with
-it, and so do the logs'. The service then decides as for any app without the permission, by the
-app's other permissions and their app ops; the daemon holds those of the
-item to ignored. Where it throws when nothing gives access, as the phone
-does for its identifiers to an app that targets Android 10 or later, it
-throws in the app. Telephony asks `LegacyPermissionManagerService`
-whether an app may read the identifiers or the phone number, and it
-answers yes for more than `READ_PRIVILEGED_PHONE_STATE`: the identifiers
-to an app allowed the app op `READ_DEVICE_IDENTIFIERS` or to a device or
-profile owner, the number to an app granted `READ_SMS` or allowed the app
-op `WRITE_SMS`. The hook refuses both to an app with
-`READ_PRIVILEGED_PHONE_STATE` withheld, the number as an app op not
+The microphone's are withheld in the foreground too: none of these asks whether
+the app is in the foreground. `DUMP` stays withheld while any of its items is
+on, also from a diagnostics app that dumps the system with it, and so do the
+logs'. The service then decides as for any app without the permission, by the
+app's other permissions and their app ops; the daemon holds those of the item
+to ignored. Where it throws when nothing gives access, as the phone does for
+its identifiers to an app that targets Android 10 or later, it throws in the
+app. Telephony asks `LegacyPermissionManagerService` whether an app may read
+the identifiers or the phone number, and it answers yes for more than
+`READ_PRIVILEGED_PHONE_STATE`: the identifiers to an app allowed the app op
+`READ_DEVICE_IDENTIFIERS` or to a device or profile owner, the number to an app
+granted `READ_SMS` or allowed the app op `WRITE_SMS`. The hook refuses both to
+an app with `READ_PRIVILEGED_PHONE_STATE` withheld, the number as an app op not
 allowed, which telephony gives as no number rather than an exception.
 `SubscriptionManager.getPhoneNumber` asks only whether the app holds
-`READ_PHONE_NUMBERS`: the hook answers the phone that asks it for such an
-app that it does not, and the call throws in the app, while the app's own
-checks are answered as before. `LegacyPermissionManagerService` is hooked
-and reported as a part of its own (`legacy_access_hook`), so a signature
-change there affects only `device_ids` without disabling the permission
-checks for other items. Without either part, device identifiers are not
-in effect for any app.
-What a service gives for reasons other than these stays: the phone state
-to an app the SIM card grants carrier privileges, and the accounts whose
+`READ_PHONE_NUMBERS`: the hook answers the phone that asks it for such an app
+that it does not, and the call throws in the app, while the app's own checks
+are answered as before. `LegacyPermissionManagerService` is hooked and reported
+as a part of its own (`legacy_access_hook`), so a signature change there
+affects only `device_ids` without disabling the permission checks for other
+items. Without either part, device identifiers are not in effect for any app.
+What a service gives for reasons other than these stays: the phone state to an
+app the SIM card grants carrier privileges, and the accounts whose
 authenticator is signed as the app is or made them visible to it.
 
-logd hands every app's log to a process in the `log` group, which
-`READ_LOGS` gives when the process starts. The hook leaves out of a
-starting process the groups granted by permissions withheld from its app
+logd hands every app's log to a process in the `log` group, which `READ_LOGS`
+gives when the process starts. The hook leaves out of a starting process the
+groups granted by permissions withheld from its app
 (`ProcessList.computeGidsForProcess`), keeping any group also granted by
-another permission the app holds. The status reports it as a part of its
-own (`groups=1`, `groups_health=working`); without it, `bbd sandbox list`
-names `groups_hook` as the part the items lack for an app granted
-`READ_LOGS` or `READ_NETWORK_USAGE_HISTORY`. Turning one of its items on restarts the app. A process
-that started before the hook had this boot's list keeps its groups: as it
-takes the apps up again, the daemon waits for the hook to acknowledge the
-list and, if the hook leaves the groups out, ends the app's processes in
-`log` or `net_bw_stats` (`READ_NETWORK_USAGE_HISTORY`'s). A process keeps
-the groups it started with also once the items are off: the app has the
-logs again when it starts again.
+another permission the app holds. The status reports it as a part of its own
+(`groups=1`, `groups_health=working`); without it, `bbd sandbox list` names
+`groups_hook` as the part the items lack for an app granted `READ_LOGS` or
+`READ_NETWORK_USAGE_HISTORY`. Turning one of its items on restarts the app. A
+process that started before the hook had this boot's list keeps its groups: as
+it takes the apps up again, the daemon waits for the hook to acknowledge the
+list and, if the hook leaves the groups out, ends the app's processes in `log`
+or `net_bw_stats` (`READ_NETWORK_USAGE_HISTORY`'s). A process keeps the groups
+it started with also once the items are off: the app has the logs again when it
+starts again.
 
-audioserver keeps the answers it was given about some of the
-microphone's permissions: until it restarts, in libbinder's
-`PermissionCache`, or, where it is given the uids that hold each
-permission (Android 16, and 15 QPR2 with `audioserver_permissions`),
-until AudioService gives it them again, shortly after the answers
-change. Before the hook acknowledges a list whose `# audio` digest
-changed (microphone permissions on Android 16+, or microphone permissions
-and `DUMP` on earlier releases that purge libbinder's cache), it has audioserver take the new answers,
-on a thread of its own: it has it purge its cache (`purge_permission-cache`,
-again 100 ms later for a check answered just before), or has AudioService
-build the uids from the answers of now and give them to it. It waits for
-audioserver half a second, and tries again what failed after 1, 5 and 30
-seconds, then every 5 minutes; until audioserver has taken them, the
-status says so (`audio_answers=0`), and `bbd sandbox list` names
-`audio_answers` as the part the microphone lacks for an app granted one
-of its permissions. The app reads the list again every 30 seconds while
-an app's page shows that.
+audioserver keeps the answers it was given about some of the microphone's
+permissions: until it restarts, in libbinder's `PermissionCache`, or, where it
+is given the uids that hold each permission (Android 16, and 15 QPR2 with
+`audioserver_permissions`), until AudioService gives it them again, shortly
+after the answers change. Before the hook acknowledges a list whose `# audio`
+digest changed (microphone permissions on Android 16+, or microphone
+permissions and `DUMP` on earlier releases that purge libbinder's cache), it
+has audioserver take the new answers, on a thread of its own: it has it purge
+its cache (`purge_permission-cache`, again 100 ms later for a check answered
+just before), or has AudioService build the uids from the answers of now and
+give them to it. It waits for audioserver half a second, and tries again what
+failed after 1, 5 and 30 seconds, then every 5 minutes; until audioserver has
+taken them, the status says so (`audio_answers=0`), and `bbd sandbox list`
+names `audio_answers` as the part the microphone lacks for an app granted one
+of its permissions. The app reads the list again every 30 seconds while an
+app's page shows that.
 
 Native services ask the permission controller whether an app holds a
 permission (`IPermissionController.checkPermission`), and most keep the
@@ -858,21 +902,20 @@ If the lookup fails, the default filter stays active. The
 `visible_apps_hook` status reports this failure separately. Restart Android
 after updating the hook to load the new code.
 
-A `withhold` line names the
-permissions its items withhold: those of the table above, and with
-`device_ids` the advertising ID's, `com.google.android.gms.permission.AD_ID`;
-`none` if there are none. The daemon is the one place these permissions
-are named. A uid without a `withhold` line was listed by a daemon from
-before it, which the hook of an updated app can read until the app updates
-the module; the hook then withholds the advertising ID's permission with
-`device_ids`, as before. The hook reads the list again when it changes, so
-no restart is needed. The
-hook checks and pins installation directories on a worker, then publishes
-the validated list as one snapshot. Framework calls keep using the last verified snapshot while the worker
-rechecks ownership. An event during a reload schedules another pass.
-If the watch stops, the hook keeps serving that snapshot and reports degraded
-health while it retries registration with backoff. The hook acknowledges the
-loaded revision and reports the health of each part in
+A `withhold` line names the permissions its items withhold: those of the table
+above, and with `device_ids` the advertising ID's,
+`com.google.android.gms.permission.AD_ID`; `none` if there are none. The daemon
+is the one place these permissions are named. A uid without a `withhold` line
+was listed by a daemon from before it, which the hook of an updated app can
+read until the app updates the module; the hook then withholds the advertising
+ID's permission with `device_ids`, as before. The hook reads the list again
+when it changes, so no restart is needed. The hook checks and pins installation
+directories on a worker, then publishes the validated list as one snapshot.
+Framework calls keep using the last verified snapshot while the worker rechecks
+ownership. An event during a reload schedules another pass. If the watch stops,
+the hook keeps serving that snapshot and reports degraded health while it
+retries registration with backoff. The hook acknowledges the loaded revision
+and reports the health of each part in
 `/data/system/big_brother_sandbox.status`.
 
 Jail reports when the hook has not loaded. Enable Big Brother's `system`
@@ -886,9 +929,9 @@ minutes.
 
 ## Starting and stopping
 
-- When the daemon starts, at boot or after a restart, it takes up the
-  sandboxed apps again. If the gate is ready for an app's requested
-  mounts, the daemon restarts processes that started without them. The supervisor restarts a
+- When the daemon starts, at boot or after a restart, it takes up the sandboxed
+  apps again. If the gate is ready for an app's requested mounts, the daemon
+  restarts processes that started without them. The supervisor restarts a
   daemon that died at once. Until then such a process runs with the real
   storage, and what it read in that time it keeps. Early in boot that is
   little: shared storage cannot be read before the user first unlocks the
@@ -913,170 +956,3 @@ minutes.
 - On a device where a hook target has an unsupported signature,
   `bbd sandbox status --json` reports that part as incompatible. A part that
   fails at runtime passes calls through and reports degraded until restart.
-
-## Testing
-
-`scripts/check-module-recovery.sh` exercises the boot guard, the disabled
-module hook, re-enabling and the module installed without a root manager on
-a Linux host with fake Android commands.
-
-`scripts/check-sandbox.sh` runs the canary app outside the sandbox, inside
-it and outside again, and checks what it reports seeing each time, an
-isolated process of it, a file it was let pick and the connections it
-tries to make among it. Picking the
-file goes through the system's file picker, driven with `uiautomator`:
-
-```sh
-(cd android && ./gradlew :canary:assembleDebug)
-./scripts/check-sandbox.sh              # add --stress 200 for cold starts
-```
-
-`scripts/check-privileged.sh` checks the permissions the hook withholds
-from apps that came with the system. For each, it takes an app that holds
-it, preferring one the user starts and with a uid of its own, puts it in
-the sandbox with only the item that withholds it on, and asks the
-permission manager by package, by uid and through the activity manager.
-An app the user put in the sandbox is left alone, as is a part of the
-system that always runs, and one that was in the sandbox before gets its
-own settings back. Run it on a test device: an app that was never in the
-sandbox enters with the global settings for a moment, and every package of
-a shared uid enters with it:
-
-```sh
-./scripts/check-privileged.sh
-```
-
-`scripts/check-survival.sh` installs both canaries for Android user 0 on a
-rooted, unlocked device with auto-isolation off. It turns on Files and media
-and Installed apps, then checks ten cold starts of each app. Each start draws a
-first frame and must keep the same process through the helper's one-second
-settle and a five-second quiet period. ActivityManager events catch deaths
-and replacements, and AppOps callbacks catch changes between UID-mode
-readbacks. When isolation is applied, the declaring canary must move
-`MANAGE_EXTERNAL_STORAGE` and `GET_USAGE_STATS` to ignored once each. The
-canary without the two declarations must keep its original modes. Both
-are released after the check. Device CI runs this after the mount and
-hold-latency checks on API 33 to 36.
-
-```sh
-(cd android && ./gradlew :canary:assembleDebug :canary:assembleNoDeclarations)
-./scripts/check-survival.sh
-```
-
-What an app's permissions and their app ops end as is set out case by case
-in `testdata/permissions/matrix.tsv`: the permission's state as the app
-enters the sandbox, what the user or the sandbox's items change while it is
-in, and how it leaves. `scripts/check-permissions.sh` plays every case on a
-device with a fresh install of the canary, and `PermissionMatrixTest` plays
-them on the JVM, with the helper's own code on a model of Android:
-
-```sh
-./scripts/check-permissions.sh          # or the names of some cases
-```
-
-## Clipboard consent
-
-The old `clipboard_accounts` setting initializes both `clipboard` and
-`accounts` on read, including global settings. Saving writes separate
-settings. Blocking still holds the clipboard AppOp. Asking restores its
-saved mode through the existing guard. An independent Android denial stays
-in force. No per-read change affects other calls or account permissions.
-
-For an app with its own UID on user 0, run
-`bbd sandbox set com.example.app clipboard=ask`. Any other app gets an
-empty clipboard when it follows a global Ask. The hook verifies the
-caller against its list, checks the user, screen lock and focus, and
-asks Android whether the caller can see a clip. On Android 14 and later,
-it also checks that both the requested and effective device are the
-default device. Supported content is one plain String of 1–512 UTF-16
-units with no sensitive marking, rich content, URI, intent or unknown
-extras. Presence probes return only a generic description. Clipboard writes
-(`setPrimaryClip` and `clearPrimaryClip`) are also gated in Ask mode: plain
-single-item text clips show a sanitized preview truncated at 512 UTF-16 units,
-sensitive clips show a redacted placeholder, and multi-item, URI, or intent
-clips show a non-text placeholder. Privileged `SET_CLIP_SOURCE` callers using
-`setPrimaryClipAsPackage` are outside the scope of this prompt.
-
-The dialog runs on a dedicated looper. It displays the app and
-requested content immediately and defaults to once. The hook allows
-two seconds for setup. Opening the dialog starts a 15-second countdown
-for the user. A tap on Allow within that time resumes the original call
-without a second deadline. A busy, denied, expired or unsupported read
-returns empty. A synchronous read can stall an app or cause an ANR on its
-main thread.
-
-Only one caller can wait for a decision. Remembered decisions for other
-apps take no waiting slot. The caller waits outside both the consent
-monitor and the system clipboard lock. A new primary clip, a change of
-the requesting installation or a reset of its Ask setting invalidates
-the question. Updating another app does not. The original read runs once
-on approval. Under the ClipboardService lock the active-owner
-check binds the approval to the previewed clip and recipient before any
-URI grant. The app receives a fresh plain-text copy and can retain it.
-
-The secure touch window covers the display without taking input focus.
-A focusable dialog would require an app waiting on its main thread to
-acknowledge a focus change. The duration controls stay in the same window.
-Screen lock, loss of foreground eligibility and Back dismiss the question.
-The optional Back callbacks use the system navigation action and leave
-input handling to Android. A callback from an earlier window cannot
-cancel its replacement. On devices missing those callbacks, use the
-on-screen buttons to answer.
-
-Allow and Deny can apply once, for 1, 5, 10, 30 or 60 minutes, or until
-revoked, tracked separately for reads and writes. Silence, dismissal and an
-unsuccessful delivery never save a grant. A remembered read answer covers later
-eligible plain text, even if the contents change. A remembered write answer
-covers later foreground clipboard writes and clears. Every allowed read still
-checks the foreground caller, unlocked device, content type, native access and
-clipboard identity. Temporary answers use elapsed time and expire on reboot.
-Repeated use never extends the deadline.
-
-When Ask is selected, including a second tap, or the app reenters Jail,
-the daemon creates a new random key. It stores this key with the app’s
-settings and publishes an `ask <uid> <key>` line in the verified list.
-Only the sandbox worker reads and saves permanent answers in `big_brother_hook/clipboard`
-under the system directory, with the uid, key, operation (`read` or `write`)
-and decision. It restores only matching keys. A late disk read cannot overwrite
-a newer decision. A changed installation or key takes priority even if the
-original request has just completed. The live hook status includes
-`clipboard_choice=<uid> <read|write> <allow|deny> <elapsed deadline in ms>`.
-Zero means until revoked. The app displays the active decisions in Jail.
-
-The hook checks the private ClipboardService methods before installation.
-Android 12 and 13 keep a clipboard per user. The hook passes the
-attribution tag through when present on Android 13. Android 14 and
-later also use a device ID. On Android 12 and 12L the hook watches writes in
-`setPrimaryClipInternalLocked`. From Android 13 it watches
-`setPrimaryClipInternalNoClassifyLocked` to include writes that skip
-classification. If the required methods are missing or incompatible,
-or the hook fails, Android handles clipboard access and Jail reports the status.
-A transient window error denies that request. Repeated display failures
-degrade the hook.
-This is an optional control. Use the default block mode for a standing denial.
-
-## Adding documents
-
-The file browser sends selected documents from the current user to the
-root of an active app's isolated storage. Up to 32 documents can be selected
-and names can be edited before confirmation. The app receives copies and
-can change, keep or share them. It receives no picker grants. Apps that only
-look in MediaStore may never find files in this directory.
-
-`bbd sandbox storage import` runs as a separate CLI with a binary stdin
-pipe. All integers are unsigned 32-bit big endian. First come version 1,
-the length of a UTF-8 JSON header (at most 16 KiB), and the header with
-`uid`, `package`, `install_id`, `name` and optional byte count `size`.
-Each block starts with its length, up to 64 KiB. A zero length and stream
-EOF complete the transfer. The CLI rejects incomplete files, unexpected
-sizes, files above 2 GiB and insufficient free space.
-
-An unnamed temporary inode in the keeper directory is closed on failure.
-The CLI verifies the live single-package installation, session, storage
-policy and generation before publishing with a single no-replace link.
-An advisory lock serializes case-insensitive checks between importers.
-The sandbox database writer reservation covers only final validation and
-publication. Content is never passed to the daemon. Filesystems lacking
-unnamed temporary files or hard links cannot import. After the final frame,
-cancellation or an interrupted reply can leave a complete copy. Check
-the refreshed listing before repeating the operation.
