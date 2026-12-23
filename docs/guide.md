@@ -1,0 +1,212 @@
+# User guide
+
+English | [简体中文](guide.zh-CN.md)
+
+- [Reading the records](#reading-the-records)
+- [Jail](#jail)
+- [Network](#network)
+- [What LSPosed or Vector adds](#what-lsposed-or-vector-adds)
+- [Installing as a root module](#installing-as-a-root-module)
+
+## Reading the records
+
+**Overview** sums up a period by kind of data. **Apps** lists the apps by how
+sensitive the data they got is: personal data such as files, messages and
+location first, then data that can track or profile you, checks for root or an
+emulator, and other device information. **Timeline** shows the same records by
+hour. Tap an app to see its files, the other data it asked for and the times.
+
+### What the words mean
+
+| In the app | What happened |
+| --- | --- |
+| Read | The app opened the file, and Android allowed it. |
+| Listed, Probed, Watched | The app listed a folder, checked whether a file exists, or asked to be told when it changes. The contents were not read. |
+| Denied | The app tried, Android refused, and the app got no data. |
+| Read via provider, Queried | A part of Android, such as the media library, opened a file or ran a query for the app. |
+| Used | The app used a permission, such as the camera. |
+
+### Which records deserve a look
+
+Many records come from an app doing its job. A gallery reads your pictures, a
+messenger reads the photo you send, a map app uses the location while it is
+open, and many apps read a few facts about the device when they start.
+
+Look closer when the data does not fit what the app is for or what you were
+doing:
+
+- files in folders the app has no reason to open
+- the location, microphone or clipboard at a time you were not using the app
+- the list of installed apps, or device identifiers, in an app that works
+  without them
+- connections to the local network from an app that controls nothing there
+
+To find out whether an app needs the data, [isolate it](#jail) and use it for a
+while.
+
+### What is recorded
+
+| Kind | Records |
+| --- | --- |
+| Files | Every file an app opens on shared storage, with times and counts. Folder listings, existence checks and refusals are kept apart from reads. |
+| Device identifiers | Hardware addresses, serial numbers, Android ID, phone and SIM identifiers, and the DRM device ID |
+| Device state | Processor, kernel, battery, network state, other processes, and checks for root or an emulator |
+| Requests to Android | Installed and running apps, the clipboard, location, Wi-Fi networks, accounts and usage statistics. A request is recorded when the app sends it. |
+| Permissions | Use and refusal of the camera, microphone, location and other sensitive permissions. Android tells only when each was last used and last refused. Big Brother checks from time to time, and several uses between two checks count as one. |
+| Sensors | Which sensor was on, for how long and at what rate. 200 Hz and above is marked as high. |
+| Screen | Screen recordings, screenshots, virtual displays, and the times an accessibility service received screen content or key presses |
+| Commands and connections | Commands that inspect the device, connection attempts to the device's own ports and the local network, and attempts to read another app's memory. On mobile data, the carrier's private addresses count as local. |
+| Personal data | Queries for contacts, call log, messages and calendar: which collection, and how many rows. Needs [LSPosed or Vector](#what-lsposed-or-vector-adds). |
+
+Records are kept for up to 30 days. On `x86_64` devices they cover 64-bit apps.
+
+## Jail
+
+Tap **Add apps** to isolate apps, or **Isolate** on an app's page. Isolated apps
+follow **Global settings**. A choice on the app's own page replaces the global
+one and is marked **Custom**; **Reset all to global settings** undoes it.
+
+Under **Default preset** in **Global settings**:
+
+- **Balanced** allows the camera, microphone and location while an app is in
+  use, shares the photos you select (Android 14 or later) and isolates
+  everything else.
+- **Strict** isolates every item. This is the initial setting.
+
+Both leave the network as it is. At first, isolated apps can use the network.
+
+### What an isolated app gets
+
+| Item | The app gets | Other choices |
+| --- | --- | --- |
+| Files and media | Its own storage, empty at first. A file you pick for it in Android's file picker can be opened. | Selected photos and videos, Allow photos and videos |
+| Contacts | An empty list | Selected contacts only |
+| Messages and call log, Calendar, Accounts | Nothing | |
+| Clipboard | An empty clipboard | Ask each time |
+| Location | No location | Approximate location, Only while in use |
+| Camera, Microphone | No picture, silence | Only while in use |
+| Body sensors and activity | No heart rate, steps or activity | |
+| Nearby devices | No Bluetooth or Wi-Fi devices | |
+| Notification content | No access to other apps' notifications | |
+| Screen content | Its accessibility services are off, and screen capture needs your consent | |
+| Device identifiers | An Android ID made for it, an advertising ID of zeros, no phone number | |
+| Installed apps | Itself and system apps | Choose visible apps |
+| Processor information | The processor without its model name | |
+
+With **Real data**, or with the switch off, the app gets the real data that
+Android's permissions allow. Turning an item on restarts the app.
+
+Some items need [LSPosed or Vector](#what-lsposed-or-vector-adds). An item that
+is **not in effect** does not limit the app at the moment; its page shows the
+component it needs.
+
+### Photos
+
+**Selected photos and videos** (Android 14 or later) lets the app read the
+pictures you choose when Android asks about photo access. After switching to it
+from isolated storage, choose the photos again.
+
+**Allow photos and videos** (Android 13 or later) lets the app read your whole
+library, without the places where the pictures were taken. Other files stay
+hidden, and what the app saves goes to its own storage.
+
+Android 12 has neither. Turn **Files and media** off to give the app the real
+files.
+
+### Files an isolated app saves
+
+Open **Isolated storage** on the app's Jail page to look at its files, export
+them or delete them. Exports go to a `BigBrother` folder in `Pictures`, `DCIM`,
+`Movies`, `Music` or `Download`. **Add files** gives the app copies of documents
+you choose.
+
+The files stay after you end isolation. You find them under **Jail › Global
+settings › Released apps' storage**.
+
+### Contacts
+
+1. In LSPosed or Vector, select **Contacts Storage** for Big Brother and restart
+   the device.
+2. Open **Contacts** in **Global settings** or on an app's page and choose
+   **Selected contacts only**.
+3. Expand a contact, select the name, numbers or addresses to share, and tap
+   **Save**.
+4. Allow the app to read contacts in Android's settings.
+
+The app can read these entries and nothing else in your contacts. If an entry
+changes, select it again. Apps in a work profile or of another Android user, and
+apps that share a UID (the number Android identifies an app by) with others of
+their developer, get the empty list instead.
+
+### Clipboard
+
+With **Ask each time**, a dialog appears when the app wants to read, write or
+clear the clipboard. The app waits up to 15 seconds; no answer counts as **Deny**.
+Your answer applies once, for up to an hour or always. Remembered answers are on
+the app's Jail page, where you can clear them.
+
+This needs the **System Framework** scope in LSPosed or Vector. Apps for which
+[contacts cannot be selected](#contacts) get an empty clipboard.
+
+### Installed apps
+
+If an isolated app needs another app, for example to share or pay through it,
+open **Installed apps**, tap **Choose visible apps**, select it and tap **Save**.
+
+### New apps
+
+**Isolate newly installed apps** in **Global settings** puts every app you
+install from then on in Jail before it first starts. A reinstalled app counts as
+new. The apps of the last 24 hours are listed under **Newly isolated**.
+
+## Network
+
+These switches are on the app's Jail page:
+
+- **Block network** refuses every connection of the app. Connections within the
+  device keep working.
+- **Record connections** keeps the domains, addresses and ports the app connects
+  to for 30 days. **Network activity** shows them.
+
+To block single destinations, open **Network activity**, tap one and tap
+**Block**, or enter it under **More options › Block a domain or address**. A
+domain includes its subdomains. Domains that share its addresses are blocked with
+it, and the page names them. If the app looks up names itself, block the
+addresses listed under **IP addresses**.
+
+The rules cover connections the app makes itself. A download it hands to Android's
+download manager, or a page it opens in the browser, follows the rules of those
+apps.
+
+## What LSPosed or Vector adds
+
+| Scope | Records | Jail |
+| --- | --- | --- |
+| System Framework | | Device identifiers, Installed apps and asking for the clipboard. A file you pick for the app can no longer be opened after that use. Privileged permissions of preinstalled apps are withheld. |
+| Contacts Storage | Queries for contacts and the call log | Selected contacts only |
+| Media Storage | Files opened through the media library | |
+| External Storage | Files opened through the file picker | |
+| Download Manager | Files opened through the download manager | |
+| Phone and Messaging Storage | Queries for messages | |
+| Calendar Storage | Queries for the calendar | |
+
+Everything else works with root alone. After changing the scope, restart the
+device. **Settings › LSPosed or Vector module** shows what is selected.
+
+## Installing as a root module
+
+Flash `big_brother-<version>.apk.zip` in KernelSU, Magisk or APatch. This installs
+the module and the app, and you can then turn Big Brother on, off or remove it in
+the root manager. The file is the APK under another name. KernelSU starts it at once,
+Magisk and APatch after a restart. If you set up recording in the app before, the
+module takes over with the same records and settings.
+
+```sh
+ksud module install big_brother-<version>.apk.zip       # KernelSU
+magisk --install-module big_brother-<version>.apk.zip   # Magisk
+apd module install big_brother-<version>.apk.zip        # APatch
+```
+
+With another root solution, use the APK, and open Big Brother after each restart
+to start recording. Tap **Settings › Remove recording** before you uninstall the
+app.

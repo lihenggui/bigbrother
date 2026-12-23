@@ -21,15 +21,16 @@ Prerequisites:
 ./scripts/build.sh
 ```
 
-This builds the eBPF programs, the daemon for each architecture and the
-app, and writes `out/big_brother-<version>.apk` and
-`out/big_brother-<version>.apk.zip` (identical signed bytes) together with
-the R8 mapping. The file is both the app's APK and the flashable module. It
-is signed with the debug key unless `android/keystore.properties` exists,
-with the keys `storeFile`, `storePassword`, `keyAlias` and `keyPassword`.
-For reproducible unsigned builds (such as F-Droid), run
-`./scripts/build.sh --daemons-only` and then `(cd android && ./gradlew :app:assembleRelease)`
-without `android/keystore.properties`, which produces
+This builds the eBPF programs, the daemon for each architecture and the app,
+and writes `out/big_brother-<version>.apk` and
+`out/big_brother-<version>.apk.zip` (identical signed bytes) together with the
+R8 mapping. The file is both the app's APK and the flashable module. It is
+signed with the debug key unless `android/keystore.properties` exists, with the
+keys `storeFile`, `storePassword`, `keyAlias` and `keyPassword`. For
+reproducible unsigned builds (such as F-Droid), run
+`./scripts/build.sh --daemons-only` and then
+`(cd android && ./gradlew :app:assembleRelease)` without
+`android/keystore.properties`, which produces
 `android/app/build/outputs/apk/release/app-release-unsigned.apk`.
 
 ## Testing
@@ -73,7 +74,9 @@ and outside again, and checks what it sees each time
 sandbox withholds, an app that came with the system and holds it in the
 sandbox, and checks that the permission manager answers it does not hold
 the permission with the item on, and that it does with the item off and
-after the app leaves. It needs the LSPosed or Vector hook, and is for test devices:
+after the app leaves. It skips apps the user has isolated. It needs the LSPosed
+or Vector hook. Run it on a test device: an app that was never in the sandbox
+enters with the global settings for a moment, with every package of its uid:
 
 ```sh
 ./scripts/check-privileged.sh
@@ -91,6 +94,23 @@ changes, in the matrix:
 ```sh
 ./scripts/check-permissions.sh          # or the names of some cases
 ```
+
+`scripts/check-survival.sh` installs both canaries for Android user 0 on a
+rooted, unlocked device with auto-isolation off, turns on Files and media and
+Installed apps, and checks ten cold starts of each app. Each start must draw a
+first frame and keep its process through the helper's one-second settle and five
+quiet seconds. The canary that declares `MANAGE_EXTERNAL_STORAGE` and
+`GET_USAGE_STATS` must have each moved to ignored once; the one that does not
+must keep its modes:
+
+```sh
+(cd android && ./gradlew :canary:assembleDebug :canary:assembleNoDeclarations)
+./scripts/check-survival.sh
+```
+
+`scripts/check-module-recovery.sh` runs on a Linux host with fake Android
+commands. It covers the boot guard, the hook of a disabled module, enabling the
+module again and the module installed without a root manager.
 
 For the arm64 release check, install the candidate module on an unlocked
 arm64 test device and select it with `ANDROID_SERIAL`. Run the canary and
@@ -112,10 +132,10 @@ starts the daemon:
 ./scripts/install-on-emulator.sh
 ```
 
-The Device workflow (`.github/workflows/device.yml`) runs these checks and
-the permission matrix on emulators of API 33 to 36, with the matrix shared
-between two more emulators of each (`--shard 1/2` and `--shard 2/2`). Without LSPosed or Vector there,
-the sandbox check skips what needs the hook.
+The Device workflow (`.github/workflows/device.yml`) runs these checks and the
+permission matrix on emulators of API 33 to 36, with the matrix shared between
+two more emulators of each (`--shard 1/2` and `--shard 2/2`). Without LSPosed
+or Vector there, the sandbox check skips what needs the hook.
 
 Screenshot tests ([Roborazzi](https://github.com/takahirom/roborazzi)) render
 the screens with sample records and compare them with checked-in images:
@@ -255,24 +275,26 @@ structure checks.
 Upgrade support starts with v0.3.0. When changing a schema
 that a supported release wrote, test the upgrade from that release and
 verify that records and Jail state survive, including the saved grants.
-Keep the installation and upgrade steps in both READMEs current.
+Keep the installation and upgrade steps in both READMEs current, and change
+`docs/guide.md` and `docs/commands.md` together with their Chinese versions.
 
-Set `version` and increase `versionCode` in `module/module.prop`, and add
-the matching Fastlane release notes (`fastlane/metadata/android/en-US/changelogs/<versionCode>.txt`
-and `zh-CN/changelogs/<versionCode>.txt`, at most 500 characters each). Update
-the app's badging baseline if it changes. After the release commit passes
-CI, push a tag that matches `version`.
-`release.yml` builds and attests the signed `.apk` and `.apk.zip`, then
-publishes them with the R8 mapping and a SHA-256 checksum file. It needs the
-repository secrets `SIGNING_KEYSTORE_BASE64`, `SIGNING_STORE_PASSWORD`,
-`SIGNING_KEY_ALIAS` and `SIGNING_KEY_PASSWORD`.
+Set `version` and increase `versionCode` in `module/module.prop`, and add the
+matching Fastlane release notes
+(`fastlane/metadata/android/en-US/changelogs/<versionCode>.txt` and
+`zh-CN/changelogs/<versionCode>.txt`, at most 500 characters each). Update the
+app's badging baseline if it changes. After the release commit passes CI, push
+a tag that matches `version`. `release.yml` builds and attests the signed
+`.apk` and `.apk.zip`, then publishes them with the R8 mapping and a SHA-256
+checksum file. It needs the repository secrets `SIGNING_KEYSTORE_BASE64`,
+`SIGNING_STORE_PASSWORD`, `SIGNING_KEY_ALIAS` and `SIGNING_KEY_PASSWORD`.
 
-After publication, the **Sync LSPosed** job copies the APK and release notes
-to [the module repository](https://github.com/Xposed-Modules-Repo/li.mercury.bigbrother).
-Set the source repository's `LSPOSED_RELEASE_TOKEN` secret to a dedicated token
+After publication, the **Sync LSPosed** job copies the APK and release notes to
+[the module
+repository](https://github.com/Xposed-Modules-Repo/li.mercury.bigbrother). Set
+the source repository's `LSPOSED_RELEASE_TOKEN` secret to a dedicated token
 with permission to publish releases there. Only the publishing step uses it.
-The job verifies the build attestation for the tag, reads the version code
-from the APK's `module.prop` and checks the uploaded APK before and after
+The job verifies the build attestation for the tag, reads the version code from
+the APK's `module.prop` and checks the uploaded APK before and after
 publication. For example, `v0.6.3` maps to `17-0.6.3`.
 
 If the sync fails, run **Sync LSPosed** from `main` with the original tag.

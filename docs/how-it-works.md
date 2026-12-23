@@ -48,9 +48,9 @@ app      reads the daemon's JSON output as root
   blocker answers a name with `0.0.0.0`. A connection to a port the app
   itself listens on is not recorded, nor is a private address on none of
   the networks the device's interfaces are on, or were on in the last two
-  minutes: a peer elsewhere, such as a VPN's or a call's. Destinations on the internet leave
-  it only of an app in the sandbox whose connections the user has recorded
-  ([sandbox.md](sandbox.md)), and are kept apart from the other records.
+  minutes: a peer elsewhere, such as a VPN's or a call's. Destinations on the
+  internet are reported only for sandboxed apps with `network_record` on, and
+  are kept apart from the other records ([sandbox.md](sandbox.md#destinations)).
 - The kernel side timestamps each event and keeps it in a buffer. The daemon
   takes the events in and writes them to the database every 30 seconds, or
   before an app query. At 3 MiB of the 4 MiB recording buffer, the daemon
@@ -111,7 +111,9 @@ app      reads the daemon's JSON output as root
   and checks the effective mode on grant changes. It reads current state at
   startup and after losing callbacks, and keeps what ended until the daemon
   next reads permission use. Capture, display creation and accessibility
-  screenshot calls are recorded like other service requests. Accessibility
+  screenshot calls are recorded like other service requests. An app that draws
+  its own windows into an image inside its process, as session-replay libraries
+  do, makes no system call for it and leaves no record. Accessibility
   periods mark when a service received screen
   information or key presses. Android notes `android:access_accessibility`
   for events sent to the service, window reads, screenshots and key events.

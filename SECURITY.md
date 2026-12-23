@@ -2,8 +2,7 @@
 
 Big Brother runs with root privileges, loads eBPF programs into the kernel, and
 can optionally hook Android content providers and `system_server` through
-LSPosed or Vector. The app itself has no network permission, and apps outside
-Jail are not modified.
+LSPosed or Vector.
 
 ## Supported versions
 
@@ -12,8 +11,8 @@ release.
 
 ## Reporting a vulnerability
 
-Report vulnerabilities privately through
-[GitHub Security Advisories](https://github.com/lihenggui/bigbrother/security/advisories/new).
+Report vulnerabilities privately through [GitHub Security
+Advisories](https://github.com/lihenggui/bigbrother/security/advisories/new).
 Do not open a public issue for a vulnerability.
 
 Include the affected Big Brother version, Android version, kernel version, and
@@ -27,22 +26,25 @@ disclosure date.
 
 ## What using Big Brother changes
 
-Big Brother makes no modifications to `/system`, includes no `post-fs-data`
-script, and adds no SELinux policy rules. Apps that are not placed in Jail are
-not modified.
+The module is systemless: it starts from `service.sh`, leaves `/system` as it
+is and uses the device's existing SELinux policy. Jail changes only the apps
+placed in it.
 
 ### Recording
 
 - **Kernel observation**: The root daemon (`bbd`) loads eBPF kprobes and a
   `binder_ioctl` tracepoint using kernel struct offsets read from
-  `/sys/kernel/btf/vmlinux`. Events pass through a kernel ring buffer to `bbd`
-  and are stored in `/data/adb/big_brother/bb.db` (separate from Jail policy
-  and recovery records in `/data/adb/big_brother/sandbox.db`).
+  `/sys/kernel/btf/vmlinux`. Its return probes are kprobe events in tracefs
+  (group `bbd`), which it removes when it stops. Events pass through a kernel
+  ring buffer to `bbd` and are stored in `/data/adb/big_brother/bb.db`
+  (separate from Jail policy and recovery records in
+  `/data/adb/big_brother/sandbox.db`).
 - **Content provider hook (optional)**: When enabled in LSPosed or Vector, the
   hook intercepts `ContentProvider.Transport` inside preinstalled provider
   processes (media, external storage, download, contacts, telephony, and
-  calendar) and attributes calls using Binder's calling UID. Observed apps
-  themselves are not hooked.
+  calendar) and attributes calls using Binder's calling UID. In the contacts
+  provider it also answers isolated apps that have **Selected contacts only**
+  from the selected entries. Observed apps themselves are not hooked.
 
 ### Jail (app isolation)
 
@@ -67,9 +69,9 @@ not modified.
 - **System Framework hook (optional)**: When the **System Framework** scope is
   enabled in LSPosed or Vector, the hook intercepts `ANDROID_ID` lookups,
   installed-app visibility checks, advertising ID and vendor OAID checks,
-  privileged
-  permission checks for isolated apps, and persisted system file-picker URI
-  grants inside `system_server`.
+  privileged permission checks for isolated apps, persisted system file-picker
+  URI grants, and, with **Ask each time**, clipboard reads and writes inside
+  `system_server`. The clipboard dialog is drawn there too.
 
 See [docs/how-it-works.md](docs/how-it-works.md) and
 [docs/sandbox.md](docs/sandbox.md) for implementation details.
@@ -78,18 +80,18 @@ See [docs/how-it-works.md](docs/how-it-works.md) and
 
 ### Privacy and resource limits
 
-- **No network access in the app**: The `INTERNET` permission is stripped from
+- **Network**: The `INTERNET` permission is stripped from
   the Android app manifest, and CI fails if a release build requests any new
   permission (`android/app/release-badging.txt`).
-- **Root-only storage and retention**: Records live in `/data/adb/big_brother`,
+- **Storage**: Records live in `/data/adb/big_brother`,
   readable only by root, and expire after 30 days. Personal data queries record
-  only the queried collection and row count; the hook drops item identifiers
-  before queueing events.
-- **Sanitized diagnostics**: Logs exported from **Settings › Export logs**
+  the queried collection and row count; the hook drops item identifiers before
+  queueing events.
+- **Exported logs**: Logs exported from **Settings › Export logs**
   contain operational app and daemon logs, the state of the module's files
-  and why the device last restarted, plus device and version metadata, never
-  recorded file paths, package names, or search text.
-- **Bounded telemetry**: Telemetry uses a 4 MiB in-memory buffer budget and a
+  and why the device last restarted, plus device and version metadata. Recorded
+  file paths, package names, and search text are left out.
+- **Size limits**: Recording uses a 4 MiB in-memory buffer budget and a
   256 MiB database budget, evicting the oldest telemetry (per-second history
   before hourly aggregates) to stay within budget. Recording pauses only when
   free space drops below 64 MiB or budget cannot be reclaimed, and sandbox
@@ -97,26 +99,25 @@ See [docs/how-it-works.md](docs/how-it-works.md) and
 
 ### Boot, crash, and mount safeguards
 
-- **Boot-failure self-disable**: If Android does not finish booting while the
+- **Unfinished boot**: If Android does not finish booting while the
   daemon is running, the module disables itself on the next boot.
-- **Hook crash circuit breakers**: Every hook in `system_server` falls back to
+- **Hook errors**: Every hook in `system_server` falls back to
   the original method if its own code fails, and the hook refuses to install
   itself if `system_server` restarts more than three times in five minutes.
   Content provider hooks similarly stop installing if a hooked provider keeps
   restarting.
-- **Fail-closed mount gate with deadlines**: Before holding a starting app at
+- **App starts**: Before holding a starting app at
   `setresuid`, the kernel journals its PID and start time. An independent
-  watchdog ends a held start after 3 seconds or if the mount worker exits, so a
-  daemon fault cannot hang app launches indefinitely. If a required storage or
-  `cpu_info` mount fails, the gate refuses the launch so the app cannot run
-  with real storage. Optional recording-only DNS covers do not block launches
-  and are detached if the daemon exits.
-- **Spool and socket checks**: `bbd` verifies preinstalled provider UIDs
+  watchdog ends a held start after 3 seconds or if the mount worker exits. An
+  app starts only with its required storage and `cpu_info` mounts in place.
+  Recording-only DNS covers are optional for a launch and are detached if the
+  daemon exits.
+- **Files and sockets**: `bbd` verifies preinstalled provider UIDs
   through PackageManager, opens provider spool files relative to verified
   directory descriptors, and accepts only regular, single-link files owned by
   the provider. The DNS relay socket serves only apps configured to use it.
 
-### Durable permission backup and recovery
+### Saving and restoring permissions
 
 - **Save before changing**: Before Jail modifies an app's app ops, precise
   location permission, notification listener access, or accessibility services,
@@ -127,16 +128,16 @@ See [docs/how-it-works.md](docs/how-it-works.md) and
   A root-only recovery hook in `/data/adb/service.d` and journaled requests in
   `/data/adb/big_brother_recovery` complete recovery on the next normal boot if
   the daemon is not running when the module is disabled or removed.
-- **Retry budgets for disruptive changes**: Changes that can stop processes or
+- **Retries**: Changes that can stop processes or
   unbind services (runtime permission revocations, all-files access changes,
   and notification or accessibility revocation) are retried at most 3 times per
   UID in any 10-minute window. If Android or another manager keeps reverting
   them, Jail stops retrying and reports the item as not in effect.
-- **Pinned installations**: Enabling Jail writes a random installation
+- **Installations**: Enabling Jail writes a random installation
   identifier to a root-only extended attribute on the package's
-  device-encrypted data directory. Reinstalling an app or reusing its UID after
-  uninstall does not silently attach an older installation's settings, isolated
-  files, or virtual `ANDROID_ID`.
+  device-encrypted data directory. Settings, isolated files, and the virtual
+  `ANDROID_ID` belong to that installation; a reinstalled app or a reused UID
+  starts with its own.
 
 ## Known security boundaries
 
@@ -148,10 +149,9 @@ See [docs/how-it-works.md](docs/how-it-works.md) and
   download manager or an external browser) are not attributed to the calling
   app or blocked by its Jail network rules.
 - **Recording gaps**: Content provider queries require LSPosed or Vector.
-  Existence checks, inotify watches, and opens that fail during path lookup
-  match on the
-  path string supplied by the app and can be evaded with unusual path spelling
-  (successful opens resolve kernel dentries and cannot). Files opened before
+  Successful opens are resolved from kernel dentries. Existence checks, inotify
+  watches, and opens that fail during path lookup match on the path string
+  supplied by the app, which unusual path spelling can evade. Files opened before
   recording started, `SensorDirectChannel` reads, and Binder calls made during
   the brief early-boot window before method numbers resolve are not recorded.
 - **Jail boundaries**:
