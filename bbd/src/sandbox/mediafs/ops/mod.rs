@@ -21,18 +21,23 @@ mod upper;
 
 use std::{
     collections::HashMap,
-    mem::{size_of, zeroed},
-    os::fd::{AsRawFd as _, OwnedFd},
+    mem::size_of,
+    os::fd::OwnedFd,
     path::PathBuf,
     sync::{Arc, Condvar, Mutex, RwLock, atomic::AtomicU64, mpsc},
     thread,
     time::{Duration, Instant},
 };
 
+use rustix::{
+    fs::{Stat, fstatvfs},
+    io::Errno,
+};
+
 use super::{
     broker,
     protocol::{
-        FUSE_ACCESS, FUSE_BATCH_FORGET, FUSE_BIG_WRITES, FUSE_CREATE, FUSE_DESTROY,
+        Device, FUSE_ACCESS, FUSE_BATCH_FORGET, FUSE_BIG_WRITES, FUSE_CREATE, FUSE_DESTROY,
         FUSE_DO_READDIRPLUS, FUSE_FLUSH, FUSE_FORGET, FUSE_FSYNC, FUSE_FSYNCDIR, FUSE_GETATTR,
         FUSE_INIT, FUSE_KERNEL_MINOR_VERSION, FUSE_KERNEL_VERSION, FUSE_LOOKUP, FUSE_LSEEK,
         FUSE_MKDIR, FUSE_OPEN, FUSE_OPENDIR, FUSE_READ, FUSE_READDIR, FUSE_READDIRPLUS,
@@ -44,6 +49,7 @@ use super::{
     tree::{MediaItem, MediaTree, Node, NodeKey, NodeTable, Origin},
 };
 use crate::{
+    dir::Dir,
     sandbox::dirs::MEDIA_RW,
     sync::{lock, read, write},
 };
@@ -65,7 +71,7 @@ const OPEN_POOL_WORKERS: usize = 2;
 const OPEN_POOL_QUEUE: usize = 16;
 
 pub(super) struct BrokerOpenJob {
-    pub dev: i32,
+    pub dev: Device,
     pub unique: u64,
     pub ino: u64,
     pub item: MediaItem,
@@ -79,7 +85,7 @@ pub(super) struct FileHandle {
 
 pub(super) struct DirHandle {
     pub parent_rel: String,
-    pub dir_fd: Option<OwnedFd>,
+    pub dir: Option<Dir>,
     pub names: Vec<String>,
 }
 
@@ -103,7 +109,7 @@ pub struct FsState {
     pub(super) pkg: String,
     pub(super) app_uid: u32,
     pub(super) broker_sock: PathBuf,
-    pub(super) upper_fd: OwnedFd,
+    pub(super) upper: Dir,
     media: RwLock<Arc<MediaTree>>,
     refresh_state: Mutex<RefreshState>,
     refresh_cv: Condvar,
@@ -115,12 +121,12 @@ pub struct FsState {
 }
 
 impl FsState {
-    pub fn new(pkg: String, app_uid: u32, broker_sock: PathBuf, upper_fd: OwnedFd) -> Self {
+    pub fn new(pkg: String, app_uid: u32, broker_sock: PathBuf, upper: Dir) -> Self {
         Self {
             pkg,
             app_uid,
             broker_sock,
-            upper_fd,
+            upper,
             media: RwLock::new(Arc::new(MediaTree::default())),
             refresh_state: Mutex::new(RefreshState {
                 requested: false,
@@ -194,10 +200,10 @@ impl FsState {
             }
         };
         if let Some(tx) = sender {
-            let (dev, unique) = (job.dev, job.unique);
+            let (dev, unique) = (job.dev.clone(), job.unique);
             if tx.try_send(job).is_err() {
                 // Reply EAGAIN if the bounded queue is saturated.
-                reply_err(dev, unique, libc::EAGAIN);
+                reply_err(&dev, unique, Errno::AGAIN);
             }
         } else {
             file::complete_media_open(self, job);
@@ -360,7 +366,7 @@ impl FsState {
         lock(&self.nodes).get(ino)
     }
 
-    pub(super) fn attr_from_stat(&self, ino: u64, st: &libc::stat) -> FuseAttr {
+    pub(super) fn attr_from_stat(&self, ino: u64, st: &Stat) -> FuseAttr {
         FuseAttr {
             ino,
             size: st.st_size.max(0) as u64,
@@ -372,7 +378,7 @@ impl FsState {
             mtimensec: st.st_mtime_nsec as u32,
             ctimensec: st.st_ctime_nsec as u32,
             mode: st.st_mode,
-            nlink: st.st_nlink as u32,
+            nlink: st.st_nlink as _,
             uid: self.app_uid,
             gid: MEDIA_RW,
             rdev: st.st_rdev as u32,
@@ -429,8 +435,8 @@ impl FsState {
         &self,
         rel: &str,
         inc_lookup: bool,
-    ) -> Result<Option<(u64, FuseAttr)>, i32> {
-        let Some(st) = upper::stat_rel(self.upper_fd.as_raw_fd(), rel)? else {
+    ) -> rustix::io::Result<Option<(u64, FuseAttr)>> {
+        let Some(st) = upper::stat_rel(&self.upper, rel)? else {
             return Ok(None);
         };
         let key = NodeKey::Private {
@@ -454,7 +460,7 @@ impl FsState {
         &self,
         rel: &str,
         inc_lookup: bool,
-    ) -> Result<Option<(u64, FuseAttr)>, i32> {
+    ) -> rustix::io::Result<Option<(u64, FuseAttr)>> {
         if let Some(found) = self.resolve_private(rel, inc_lookup)? {
             return Ok(Some(found));
         }
@@ -487,13 +493,13 @@ impl FsState {
     }
 }
 
-pub fn handle_request(dev: i32, state: &Arc<FsState>, buf: &[u8]) {
+pub fn handle_request(dev: &Device, state: &Arc<FsState>, buf: &[u8]) {
     let Some(hdr) = read_struct::<FuseInHeader>(buf) else {
         return;
     };
     let declared = hdr.len as usize;
     if declared < size_of::<FuseInHeader>() || declared > buf.len() {
-        reply_err(dev, hdr.unique, libc::EINVAL);
+        reply_err(dev, hdr.unique, Errno::INVAL);
         return;
     }
     let body = &buf[size_of::<FuseInHeader>()..declared];
@@ -529,13 +535,13 @@ pub fn handle_request(dev: i32, state: &Arc<FsState>, buf: &[u8]) {
         FUSE_FSYNCDIR => dir::handle_fsyncdir(dev, state, &hdr, body),
         FUSE_RELEASEDIR => dir::handle_releasedir(dev, state, &hdr, body),
         FUSE_STATFS => handle_statfs(dev, state, &hdr),
-        _ => reply_err(dev, hdr.unique, libc::ENOSYS),
+        _ => reply_err(dev, hdr.unique, Errno::NOSYS),
     }
 }
 
-fn handle_init(dev: i32, hdr: &FuseInHeader, body: &[u8]) {
+fn handle_init(dev: &Device, hdr: &FuseInHeader, body: &[u8]) {
     let Some(inp) = read_struct::<FuseInitIn>(body) else {
-        reply_err(dev, hdr.unique, libc::EINVAL);
+        reply_err(dev, hdr.unique, Errno::INVAL);
         return;
     };
     let flags = inp.flags & (FUSE_DO_READDIRPLUS | FUSE_READDIRPLUS_AUTO | FUSE_BIG_WRITES);
@@ -578,19 +584,18 @@ fn handle_batch_forget(state: &FsState, body: &[u8]) {
     }
 }
 
-fn handle_statfs(dev: i32, state: &FsState, hdr: &FuseInHeader) {
-    let mut vfs: libc::statvfs = unsafe { zeroed() };
-    if unsafe { libc::fstatvfs(state.upper_fd.as_raw_fd(), &raw mut vfs) } != 0 {
-        reply_err(dev, hdr.unique, libc::EIO);
+fn handle_statfs(dev: &Device, state: &FsState, hdr: &FuseInHeader) {
+    let Ok(vfs) = fstatvfs(&state.upper) else {
+        reply_err(dev, hdr.unique, Errno::IO);
         return;
-    }
+    };
     let out = FuseStatfsOut {
         st: FuseKstatfs {
-            blocks: vfs.f_blocks as u64,
-            bfree: vfs.f_bfree as u64,
-            bavail: vfs.f_bavail as u64,
-            files: vfs.f_files as u64,
-            ffree: vfs.f_ffree as u64,
+            blocks: vfs.f_blocks,
+            bfree: vfs.f_bfree,
+            bavail: vfs.f_bavail,
+            files: vfs.f_files,
+            ffree: vfs.f_ffree,
             bsize: vfs.f_bsize as u32,
             namelen: vfs.f_namemax as u32,
             frsize: vfs.f_frsize as u32,

@@ -120,7 +120,7 @@ pub struct Writer {
     pause_persisted: bool,
     #[cfg(test)]
     full_retries: u32,
-    buffered_bytes: std::cell::Cell<usize>,
+    buffered_bytes: usize,
     access_bytes: usize,
     defer_pressure: bool,
     stats_dirty: bool,
@@ -136,9 +136,9 @@ pub struct Writer {
     /// Periods of what apps did with the screen, not yet written.
     screen: screen::Pending,
     /// What sandboxed apps connected to, not yet written (see `net`).
-    pub(super) net: std::cell::RefCell<net::Pending>,
-    pub(super) net_cutoffs: std::cell::RefCell<HashMap<u32, i64>>,
-    pub(super) net_deletes: std::cell::RefCell<HashMap<u32, Option<i64>>>,
+    pub(super) net: net::Pending,
+    pub(super) net_cutoffs: HashMap<u32, i64>,
+    pub(super) net_deletes: HashMap<u32, Option<i64>>,
     /// The counters last written.
     written: Option<Counters>,
     summary: Option<Worker>,
@@ -177,7 +177,7 @@ impl Writer {
             pause_persisted: false,
             #[cfg(test)]
             full_retries: 0,
-            buffered_bytes: std::cell::Cell::new(0),
+            buffered_bytes: 0,
             access_bytes: 0,
             defer_pressure: false,
             stats_dirty: false,
@@ -186,9 +186,9 @@ impl Writer {
             pending: HashMap::new(),
             sessions: Vec::new(),
             screen: screen::Pending::default(),
-            net: std::cell::RefCell::new(HashMap::new()),
-            net_deletes: Default::default(),
-            net_cutoffs: Default::default(),
+            net: HashMap::new(),
+            net_deletes: HashMap::new(),
+            net_cutoffs: HashMap::new(),
             written: None,
             summary: None,
         })
@@ -249,18 +249,17 @@ impl Writer {
     }
 
     fn reserve_sample_with_allowance(&mut self, bytes: usize, allow_overflow: bool) -> bool {
-        let buffered = self.buffered_bytes.get();
+        let buffered = self.buffered_bytes;
         if !allow_overflow && bytes > BUFFER_BYTES.saturating_sub(buffered) {
             self.drop_sample();
             return false;
         }
-        self.buffered_bytes.set(buffered + bytes);
+        self.buffered_bytes = buffered + bytes;
         true
     }
 
-    pub(super) fn release_samples(&self, bytes: usize) {
-        self.buffered_bytes
-            .set(self.buffered_bytes.get().saturating_sub(bytes));
+    pub(super) fn release_samples(&mut self, bytes: usize) {
+        self.buffered_bytes = self.buffered_bytes.saturating_sub(bytes);
     }
 
     /// The sensor sessions not ended: those a previous run left open.
@@ -342,12 +341,12 @@ impl Writer {
             }
         };
         let bytes = path_bytes + cost;
-        let buffered = self.buffered_bytes.get();
+        let buffered = self.buffered_bytes;
         if bytes > BUFFER_BYTES.saturating_sub(buffered) {
             self.drop_sample();
             return;
         }
-        self.buffered_bytes.set(buffered + bytes);
+        self.buffered_bytes = buffered + bytes;
         self.access_bytes += bytes;
         path.or_insert(path_id);
         aggregate
@@ -367,8 +366,8 @@ impl Writer {
             || !self.pending.is_empty()
             || !self.sessions.is_empty()
             || !self.screen.is_empty()
-            || !self.net.borrow().is_empty()
-            || !self.net_deletes.borrow().is_empty()
+            || !self.net.is_empty()
+            || !self.net_deletes.is_empty()
     }
 
     /// A pressure flush or a rejected sample can leave counters to persist
@@ -508,14 +507,13 @@ impl Writer {
         dropped_events = dropped_events.saturating_add(screen_dropped);
         retained_bytes += screen_bytes;
         let had_rows = !self.pending.is_empty()
-            || !self.net.borrow().is_empty()
+            || !self.net.is_empty()
             || dropped_events > 0
             || !retained_closes.is_empty()
             || !self.screen.is_empty();
         // Each pending destination sample covers one recorded second.
         dropped_events = dropped_events.saturating_add(
             self.net
-                .get_mut()
                 .values()
                 .map(|seconds| seconds.len() as u64)
                 .sum::<u64>(),
@@ -525,9 +523,9 @@ impl Writer {
         self.access_bytes = 0;
         self.pending.clear();
         self.paths.clear();
-        self.net.get_mut().clear();
+        self.net.clear();
         self.sessions = retained_closes;
-        self.buffered_bytes.set(retained_bytes);
+        self.buffered_bytes = retained_bytes;
         had_rows
     }
 
@@ -554,19 +552,19 @@ impl Writer {
             )?;
             write_meta(&mut meta, counters, &self.dropped, now)?;
         }
-        Self::write_net(&self.net.borrow(), &self.net_deletes.borrow(), &tx)?;
+        Self::write_net(&self.net, &self.net_deletes, &tx)?;
         screen::write(&self.screen, &tx)?;
         tx.commit()?;
         // Only now: if anything above failed, the rows stay buffered and
         // are written by the next flush.
         self.commit_access(delta);
         self.stats_dirty = false;
-        self.net_deletes.get_mut().clear();
+        self.net_deletes.clear();
         self.written = Some(counters.clone());
         self.sessions.clear();
         self.screen.clear();
-        self.net.get_mut().clear();
-        self.buffered_bytes.set(0);
+        self.net.clear();
+        self.buffered_bytes = 0;
         Ok(())
     }
 
@@ -814,7 +812,7 @@ mod tests {
                 ..capture
             });
         }
-        assert_eq!(writer.buffered_bytes.get(), BUFFER_BYTES);
+        assert_eq!(writer.buffered_bytes, BUFFER_BYTES);
 
         capture.end_ts = Some(120);
         writer.screen_session(capture);
@@ -826,7 +824,7 @@ mod tests {
         };
         writer.screen_session(grant);
         assert!(writer.discard_batch_for_space());
-        assert_eq!(writer.buffered_bytes.get(), 2 * screen::COST);
+        assert_eq!(writer.buffered_bytes, 2 * screen::COST);
         writer.flush(&Counters::default(), 130).unwrap();
         assert_eq!(writer.open_screen_sessions().unwrap(), [grant]);
         assert_eq!(
@@ -865,18 +863,18 @@ mod tests {
         };
         let existing = large.clone();
         writer.net_record(large, seen, 2);
-        assert!(writer.buffered_bytes.get() >= BUFFER_BYTES - 240);
-        assert!(writer.buffered_bytes.get() <= BUFFER_BYTES);
+        assert!(writer.buffered_bytes >= BUFFER_BYTES - 240);
+        assert!(writer.buffered_bytes <= BUFFER_BYTES);
         writer.net_record(excess.clone(), seen, 4);
-        assert_eq!(writer.net.get_mut().len(), 1);
+        assert_eq!(writer.net.len(), 1);
         assert_eq!(writer.dropped.buffer, 1);
         writer.net_record(existing.clone(), seen, 5);
-        assert_eq!(writer.net.get_mut()[&existing], vec![(2, seen), (5, seen)]);
+        assert_eq!(writer.net[&existing], vec![(2, seen), (5, seen)]);
         assert_eq!(writer.dropped.buffer, 1);
         writer.net_clear(existing.uid, None).unwrap();
-        assert_eq!(writer.buffered_bytes.get(), 0);
+        assert_eq!(writer.buffered_bytes, 0);
         writer.net_record(excess.clone(), seen, 6);
-        assert!(writer.net.get_mut().contains_key(&excess));
+        assert!(writer.net.contains_key(&excess));
         drop(writer);
         std::fs::remove_dir_all(dir).unwrap();
     }
@@ -1674,7 +1672,7 @@ mod tests {
             end_ts: Some(t + 1),
         };
         w.sensor_session(closed);
-        assert!(w.buffered_bytes.get() > BUFFER_BYTES);
+        assert!(w.buffered_bytes > BUFFER_BYTES);
         assert_eq!(w.dropped.buffer, 0);
         w.record(
             10100,

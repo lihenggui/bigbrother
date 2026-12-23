@@ -12,7 +12,7 @@ anyhow = { workspace = true, default-features = true }
 aya = { workspace = true }
 base64 = { version = "0.23.1", default-features = false, features = ["alloc"] }
 libc = { workspace = true }
-rustix = { version = "1.1.6", default-features = false, features = ["std", "fs", "process"] }
+rustix = { version = "1.1.6", default-features = false, features = ["std", "event", "fs", "mount", "net", "process", "stdio", "thread"] }
 tokio = { workspace = true, features = ["macros", "rt", "net", "process", "signal", "sync", "time"] }
 rusqlite = { version = "0.44.0", features = ["bundled", "functions", "limits"] }
 smallvec = "1.16.6"

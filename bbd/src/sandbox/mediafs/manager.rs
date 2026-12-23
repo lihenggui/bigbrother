@@ -23,11 +23,10 @@
 
 use std::{
     collections::{HashMap, HashSet},
-    ffi::CString,
     fs::{self, File},
     io::{self, Read as _},
     os::{
-        fd::{AsRawFd as _, FromRawFd as _, OwnedFd},
+        fd::{AsFd as _, OwnedFd},
         unix::fs::PermissionsExt as _,
     },
     path::{Path, PathBuf},
@@ -41,6 +40,14 @@ use std::{
 };
 
 use anyhow::Context as _;
+use rustix::{
+    event::{PollFd, PollFlags, Timespec, poll},
+    fs::CWD,
+    io::Errno,
+    mount::{OpenTreeFlags, UnmountFlags, open_tree, unmount},
+    process::{Pid, Signal, kill_process},
+    thread::{LinkNameSpaceType, move_into_link_name_space},
+};
 
 use crate::{
     sandbox::{Effect, Entry, Resumed, dirs, items::Settings, mounts},
@@ -49,7 +56,6 @@ use crate::{
 
 const READY_TIMEOUT: Duration = Duration::from_secs(3);
 const STOP_WAIT: Duration = Duration::from_millis(250);
-const OPEN_TREE_CLONE: libc::c_uint = 1;
 
 /// Live set of kernel `dev_t` values (`(major << 20) | minor`) belonging to
 /// active `bbd mediafs` FUSE mounts, shared with the event tracer so newly
@@ -171,45 +177,25 @@ pub fn clone_mounted_tree(
     let Ok(ns_file) = File::open(format!("/proc/{pid}/ns/mnt")) else {
         return Ok(None);
     };
-    let c_target = CString::new(target.as_os_str().as_encoded_bytes())
-        .map_err(|_| io::Error::from(io::ErrorKind::InvalidInput))?;
-    if unsafe { libc::setns(ns_file.as_raw_fd(), libc::CLONE_NEWNS) } != 0 {
+    let enter = |namespace: &File| {
+        move_into_link_name_space(namespace.as_fd(), Some(LinkNameSpaceType::Mount))
+    };
+    if enter(&ns_file).is_err() {
         return Ok(None);
     }
-    let flags = OPEN_TREE_CLONE
-        | libc::AT_SYMLINK_NOFOLLOW as libc::c_uint
-        | libc::O_CLOEXEC as libc::c_uint;
-    let fd = unsafe {
-        libc::syscall(
-            libc::SYS_open_tree,
-            libc::AT_FDCWD,
-            c_target.as_ptr(),
-            flags,
-        )
-    };
-    let open_err = if fd < 0 {
-        Some(io::Error::last_os_error())
-    } else {
-        None
-    };
-    if unsafe { libc::setns(home.as_raw_fd(), libc::CLONE_NEWNS) } != 0 {
-        let return_err = io::Error::last_os_error();
-        if fd >= 0 {
-            unsafe { libc::close(fd as i32) };
-        }
+    let flags = OpenTreeFlags::OPEN_TREE_CLONE
+        | OpenTreeFlags::AT_SYMLINK_NOFOLLOW
+        | OpenTreeFlags::OPEN_TREE_CLOEXEC;
+    let tree = open_tree(CWD, &target, flags);
+    if let Err(e) = enter(home) {
         *lost = true;
-        return Err(return_err);
+        return Err(e.into());
     }
-    if let Some(err) = open_err {
-        if matches!(
-            err.raw_os_error(),
-            Some(libc::ENOENT | libc::ENOTCONN | libc::EIO)
-        ) {
-            return Ok(None);
-        }
-        return Err(err);
+    match tree {
+        Ok(tree) => Ok(Some(tree)),
+        Err(Errno::NOENT | Errno::NOTCONN | Errno::IO) => Ok(None),
+        Err(e) => Err(e.into()),
     }
-    Ok(Some(unsafe { OwnedFd::from_raw_fd(fd as i32) }))
 }
 
 /// Stop every `bbd mediafs` server serving under `root`, detach any legacy
@@ -519,22 +505,12 @@ fn read_ready_pid(
         let Some(rem) = deadline.checked_duration_since(Instant::now()) else {
             anyhow::bail!("timed out waiting for bbd mediafs readiness");
         };
-        let timeout_ms = rem.as_millis().min(i32::MAX as u128) as i32;
-        let mut pfd = libc::pollfd {
-            fd: stdout.as_raw_fd(),
-            events: libc::POLLIN,
-            revents: 0,
-        };
-        let rc = unsafe { libc::poll(&raw mut pfd, 1, timeout_ms) };
-        if rc == 0 {
-            anyhow::bail!("timed out waiting for bbd mediafs readiness");
-        }
-        if rc < 0 {
-            let err = io::Error::last_os_error();
-            if err.kind() == io::ErrorKind::Interrupted {
-                continue;
-            }
-            return Err(err).context("polling bbd mediafs readiness");
+        let rem = Timespec::try_from(rem).context("converting the readiness timeout")?;
+        match poll(&mut [PollFd::new(&*stdout, PollFlags::IN)], Some(&rem)) {
+            Ok(0) => anyhow::bail!("timed out waiting for bbd mediafs readiness"),
+            Ok(_) => {}
+            Err(Errno::INTR) => continue,
+            Err(e) => return Err(e).context("polling bbd mediafs readiness"),
         }
         let n = stdout
             .read(&mut chunk)
@@ -581,13 +557,17 @@ fn stop_server_pid(pid: u32) {
     if !server_pid_alive(pid) {
         return;
     }
-    let _ = unsafe { libc::kill(pid as libc::pid_t, libc::SIGTERM) };
+    let Some(process) = i32::try_from(pid).ok().and_then(Pid::from_raw) else {
+        return;
+    };
+    // Whether it ended is what counts, and is checked below.
+    let _ = kill_process(process, Signal::TERM);
     let deadline = Instant::now() + STOP_WAIT;
     while server_pid_alive(pid) && Instant::now() < deadline {
         thread::sleep(Duration::from_millis(10));
     }
     if server_pid_alive(pid) {
-        let _ = unsafe { libc::kill(pid as libc::pid_t, libc::SIGKILL) };
+        let _ = kill_process(process, Signal::KILL);
         let kill_deadline = Instant::now() + STOP_WAIT;
         while server_pid_alive(pid) && Instant::now() < kill_deadline {
             thread::sleep(Duration::from_millis(10));
@@ -673,17 +653,10 @@ fn detach_mount_best_effort(path: &Path) {
 }
 
 fn detach_mount_checked(path: &Path) -> anyhow::Result<()> {
-    let c_path = CString::new(path.as_os_str().as_encoded_bytes())
-        .context("invalid mount path for unmount")?;
-    let rc = unsafe { libc::umount2(c_path.as_ptr(), libc::MNT_DETACH) };
-    if rc == 0 {
-        return Ok(());
+    match unmount(path, UnmountFlags::DETACH) {
+        Ok(()) | Err(Errno::INVAL | Errno::NOENT) => Ok(()),
+        Err(e) => Err(e).context("detaching mediafs mount"),
     }
-    let err = io::Error::last_os_error();
-    if matches!(err.raw_os_error(), Some(libc::EINVAL | libc::ENOENT)) {
-        return Ok(());
-    }
-    Err(err).context("detaching mediafs mount")
 }
 
 pub(super) fn mounts_at_or_under(mountinfo: &str, root: &Path) -> Vec<String> {

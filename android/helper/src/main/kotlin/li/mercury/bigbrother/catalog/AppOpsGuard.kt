@@ -57,8 +57,6 @@ import kotlin.system.exitProcess
  *   uid and prints `restored <uid>`. Without values, the uid modes of every
  *   guarded op are removed: what there is to go back to when the daemon
  *   lost what `set` saved.
- * - `release <uid>`: undoes a `set` whose answer the daemon did not get:
- *   sets the modes and states saved here back and prints `restored <uid>`.
  * - `verify <uid> <targets>`: holds the uid to the targets and sets again
  *   each op that no longer has its mode, and each permission no longer
  *   revoked, printing `reverted <uid> <name>` for each, then `verified
@@ -102,7 +100,7 @@ import kotlin.system.exitProcess
  * set again, ops at their mode and permissions revoked. The helper limits
  * retries for all-files mode changes, permission revocations, and disabling
  * special access. A restriction suspended this way is reported as unheld
- * until the targets or the installation change, or the uid is released.
+ * until the targets or the installation change, or the uid is given back.
  * All-files access with unreadable request metadata is also unheld. Ops this
  * device does not have are not named.
  *

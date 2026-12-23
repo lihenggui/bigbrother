@@ -49,9 +49,6 @@ command	verify 10100 android.permission.ACCESS_FINE_LOCATION=revoked	verify	uid=
 # does not count it as held already.
 command	verify 10100 android:camera=1,android.permission.ACCESS_FINE_LOCATION=unheld	verify	uid=10100	hold=android:camera/1	revoke_unheld=android.permission.ACCESS_FINE_LOCATION
 
-# release: stop holding a uid, and set back what the helper saved itself.
-command	release 10100	release	uid=10100
-
 # restore: set back the values given, and stop holding the uid.
 command	restore 10100 android:camera=4,android:read_contacts=default	restore	uid=10100	op=android:camera/4	op=android:read_contacts/none
 command	restore 10100 android:read_contacts=1/1,android:write_contacts=default,android:camera=default/4	restore	uid=10100	op=android:read_contacts/1/1	op=android:write_contacts/none	op=android:camera/none/4
@@ -103,8 +100,6 @@ command-bad	set 10100 android:camera=revoked
 command-bad	set 10100 android.permission.ACCESS_FINE_LOCATION=unheld
 command-bad	apply 10100 android.permission.ACCESS_FINE_LOCATION=unheld -
 command-bad	set 4294967296 android:camera=1
-command-bad	release
-command-bad	release 10100 extra
 command-bad	apply 10100 android:camera=1
 command-bad	apply 10100 android:camera=3 -
 command-bad	apply 10100 - android:camera=x

@@ -93,8 +93,6 @@ internal class AppOpsGuardHandler(
 
             is Command.Restore -> handleRestore(command)
 
-            is Command.Release -> handleRelease(command)
-
             is Command.Verify -> handleVerify(command)
 
             is Command.Undo -> handleUndo(command)
@@ -156,7 +154,7 @@ internal class AppOpsGuardHandler(
         guarded.remove(uid)
         reported.remove(uid)
         val modes = orderOpsForRestore(command.values.ops).mapNotNull { (name, mode) ->
-            val op = ops.find { it.name == name } ?: system.resolve(name) ?: return@mapNotNull null
+            val op = resolveOp(name) ?: return@mapNotNull null
             op to mode
         }.distinctBy { (op, _) -> op.switchCode }
         if (command.mayWrite) {
@@ -196,8 +194,8 @@ internal class AppOpsGuardHandler(
                 savedGrants = captured.grants,
             )
         }
-        // Written down first, so that a `release` after a failure
-        // below puts back whatever was done.
+        // Recorded first: a failure below leaves the uid guarded until it
+        // is given back.
         guarded[uid] = guard
         holdOps(uid, initial = true, requireAccepted = true)
         // Reported first, as the check does: holding can fail.
@@ -213,21 +211,13 @@ internal class AppOpsGuardHandler(
         val uid = command.uid
         val chosen = takeChosen(uid)
         val guard = guarded[uid] ?: if (transaction) GuardState(null, Targets.NONE) else error("not guarded")
-        val returning = command.resets.permissions.map { it.first }.toSet()
         // Permissions taken only below are still as the user has them.
-        val heldBefore = AppOpsGuardProtocol.heldWhileSettingBack(guard.heldPermissions(), command.resets)
-        val heldAfter = guard.heldPermissions() - returning
-        val (dependentOps, independentOps) = partitionDependentOps(command.resets.ops, returning)
-        var restored = applyResetOps(uid, independentOps, command.resets.grants, heldBefore)
-        for ((permission, state) in command.resets.permissions) {
-            taking(permission).putBack(uid, permission, guard.toGiveBack(permission, state))
-        }
-        restored += applyResetOps(uid, dependentOps, command.resets.grants, heldAfter)
+        val restored = giveBack(uid, guard, command.resets)
         val targets = command.targets
         // Found before they are taken; one held already was taken
         // by this program, and is as it left it.
         val found = statesBefore(uid, targets.permissions - guard.targets.permissions, emptyMap())
-        val givenBack = returning
+        val givenBack = command.resets.permissions.map { it.first }.toSet()
         guarded[uid] = guard.copy(
             targets = targets,
             tookPermissions = guard.tookPermissions - givenBack + found,
@@ -257,43 +247,27 @@ internal class AppOpsGuardHandler(
         } else {
             command.values
         }
-        val returning = values.permissions.map { it.first }.toSet()
-        val heldBefore = AppOpsGuardProtocol.heldWhileSettingBack(guard.heldPermissions(), values)
-        val heldAfter = guard.heldPermissions() - returning
-        val (dependentOps, independentOps) = partitionDependentOps(values.ops, returning)
-        restoreOps(uid, independentOps, values.grants, heldBefore)
         // Still guarded if it fails: the daemon then keeps the app
         // sandboxed, and its ops must stay as they are held.
-        for ((permission, state) in values.permissions) {
-            system.restoreItem(permission) { taking(permission).putBack(uid, permission, guard?.toGiveBack(permission, state) ?: state) }
-        }
-        restoreOps(uid, dependentOps, values.grants, heldAfter)
+        giveBack(uid, guard, values)
         forget(uid)
         system.emit(AppOpsGuardProtocol.restoredLine(uid))
     }
 
-    private fun handleRelease(command: Command.Release) {
-        val uid = command.uid
-        takeChosen(uid)
-        // The daemon gave up on a `set` it got no answer to, and does
-        // not have what was saved: put that back from here.
-        val guard = guarded[uid]
-        val returning = guard?.tookPermissions?.keys.orEmpty()
-        val (dependentOps, independentOps) = partitionDependentOps(guard?.saved.orEmpty(), returning)
-        for ((name, mode) in orderOpsForRestore(independentOps)) {
-            val op = ops.find { it.name == name } ?: continue
-            check(setBack(op, uid, mode, guard?.savedGrants?.get(name), guard.heldPermissions()))
+    /**
+     * Give [values] back to [uid] and return how many of the ops this
+     * device knows. An op whose permission returns too is set after it, as
+     * its mode follows the grant.
+     */
+    private fun giveBack(uid: Int, guard: GuardState?, values: Values): Int {
+        val returning = values.permissions.map { it.first }.toSet()
+        val (dependentOps, independentOps) = partitionDependentOps(values.ops, returning)
+        val held = guard.heldPermissions()
+        val setBefore = restoreOps(uid, independentOps, values.grants, AppOpsGuardProtocol.heldWhileSettingBack(held, values))
+        for ((permission, state) in values.permissions) {
+            system.restoreItem(permission) { taking(permission).putBack(uid, permission, guard?.toGiveBack(permission, state) ?: state) }
         }
-        for ((permission, state) in guard?.tookPermissions.orEmpty()) {
-            taking(permission).putBack(uid, permission, state)
-        }
-        val heldAfter = guard.heldPermissions() - returning
-        for ((name, mode) in orderOpsForRestore(dependentOps)) {
-            val op = ops.find { it.name == name } ?: continue
-            check(setBack(op, uid, mode, guard?.savedGrants?.get(name), heldAfter))
-        }
-        forget(uid)
-        system.emit(AppOpsGuardProtocol.restoredLine(uid))
+        return setBefore + restoreOps(uid, dependentOps, values.grants, held - returning)
     }
 
     private fun partitionDependentOps(
@@ -302,8 +276,7 @@ internal class AppOpsGuardHandler(
     ): Pair<List<Pair<String, Int?>>, List<Pair<String, Int?>>> {
         if (returning.isEmpty()) return emptyList<Pair<String, Int?>>() to items
         return items.partition { (name, _) ->
-            val op = ops.find { it.name == name } ?: system.resolve(name)
-            op != null && dependsOnReturningPermission(op, returning)
+            resolveOp(name)?.let { dependsOnReturningPermission(it, returning) } == true
         }
     }
 
@@ -326,31 +299,20 @@ internal class AppOpsGuardHandler(
 
     private fun resolveOp(name: String): GuardedOp? = ops.find { it.name == name } ?: system.resolve(name)
 
-    private fun applyResetOps(
-        uid: Int,
-        items: List<Pair<String, Int?>>,
-        grants: Map<String, Int>,
-        held: Set<String>,
-    ): Int = orderOpsForRestore(items).count { (name, mode) ->
-        val op = ops.find { it.name == name } ?: return@count false
-        check(setBack(op, uid, mode, grants[name], held)) { "app op restore incomplete" }
-        true
-    }
-
+    /** Set [items] back and return how many of them this device knows. */
     private fun restoreOps(
         uid: Int,
         items: List<Pair<String, Int?>>,
         grants: Map<String, Int>,
         held: Set<String>,
-    ) {
-        for ((name, mode) in orderOpsForRestore(items)) {
-            val op = resolveOp(name)
-            if (op == null) {
-                system.warn("restore $uid: app op unavailable")
-                continue
-            }
+    ): Int = orderOpsForRestore(items).count { (name, mode) ->
+        val op = resolveOp(name)
+        if (op == null) {
+            system.warn("restore $uid: app op unavailable")
+        } else {
             system.restoreItem(name) { check(setBack(op, uid, mode, grants[name], held)) { "app op restore incomplete" } }
         }
+        op != null
     }
 
     private fun handleVerify(command: Command.Verify) {

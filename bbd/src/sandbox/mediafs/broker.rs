@@ -15,15 +15,17 @@
 //! Unix domain socket client for the resident framework helper's media broker.
 
 use std::{
-    io::{self, BufRead as _, BufReader, Write as _},
-    mem::{size_of, zeroed},
-    os::{
-        fd::{AsRawFd as _, FromRawFd as _, OwnedFd},
-        unix::net::UnixStream,
-    },
+    io::{self, BufRead as _, BufReader, IoSliceMut, Write as _},
+    mem::MaybeUninit,
+    os::{fd::OwnedFd, unix::net::UnixStream},
     path::Path,
     thread,
     time::Duration,
+};
+
+use rustix::{
+    io::Errno,
+    net::{RecvAncillaryBuffer, RecvAncillaryMessage, RecvFlags, ReturnFlags, recvmsg},
 };
 
 use super::tree::{MediaItem, MediaTree};
@@ -131,10 +133,10 @@ pub(super) fn open_fd_over(
     let req = format!("OPEN {uid} {pkg} {kind} {id}\n");
     stream.write_all(req.as_bytes())?;
     stream.flush()?;
-    recv_fd(stream.as_raw_fd())
+    recv_fd(&stream)
 }
 
-fn recv_fd(sock_fd: i32) -> io::Result<OwnedFd> {
+fn recv_fd(stream: &UnixStream) -> io::Result<OwnedFd> {
     let mut reply = Vec::with_capacity(MAX_OPEN_REPLY_BYTES);
     let mut received_fds: Vec<OwnedFd> = Vec::new();
     let mut truncated = false;
@@ -142,33 +144,29 @@ fn recv_fd(sock_fd: i32) -> io::Result<OwnedFd> {
     while reply.len() < MAX_OPEN_REPLY_BYTES {
         let mut chunk = [0u8; MAX_OPEN_REPLY_BYTES];
         let remaining = MAX_OPEN_REPLY_BYTES - reply.len();
-        let mut iov = libc::iovec {
-            iov_base: chunk.as_mut_ptr().cast(),
-            iov_len: remaining,
+        // One descriptor is expected; with room for a second, more are noticed.
+        let mut space = [MaybeUninit::uninit(); rustix::cmsg_space!(ScmRights(2))];
+        let mut control = RecvAncillaryBuffer::new(&mut space);
+        let received = match recvmsg(
+            stream,
+            &mut [IoSliceMut::new(&mut chunk[..remaining])],
+            &mut control,
+            RecvFlags::CMSG_CLOEXEC,
+        ) {
+            Ok(received) => received,
+            Err(Errno::INTR) => continue,
+            Err(e) => return Err(e.into()),
         };
-        let mut cmsg_buf = [0u64; 16];
-        let mut msg: libc::msghdr = unsafe { zeroed() };
-        msg.msg_iov = &raw mut iov;
-        msg.msg_iovlen = 1;
-        msg.msg_control = cmsg_buf.as_mut_ptr().cast();
-        msg.msg_controllen = size_of::<[u64; 16]>() as _;
-
-        let rn = unsafe { libc::recvmsg(sock_fd, &raw mut msg, libc::MSG_CMSG_CLOEXEC) };
-        if rn < 0 {
-            let err = io::Error::last_os_error();
-            if err.kind() == io::ErrorKind::Interrupted {
-                continue;
+        for message in control.drain() {
+            if let RecvAncillaryMessage::ScmRights(fds) = message {
+                received_fds.extend(fds);
             }
-            return Err(err);
         }
-        collect_scm_rights(&msg, &mut received_fds);
-        if (msg.msg_flags & libc::MSG_CTRUNC) != 0 {
-            truncated = true;
-        }
-        if rn == 0 {
+        truncated |= received.flags.contains(ReturnFlags::CTRUNC);
+        if received.bytes == 0 {
             break;
         }
-        reply.extend_from_slice(&chunk[..rn as usize]);
+        reply.extend_from_slice(&chunk[..received.bytes]);
         if reply.contains(&b'\n') {
             break;
         }
@@ -178,38 +176,10 @@ fn recv_fd(sock_fd: i32) -> io::Result<OwnedFd> {
         return Err(io::Error::other("truncated SCM_RIGHTS message"));
     }
     if reply != b"FD\n" {
-        return Err(io::Error::from_raw_os_error(libc::EACCES));
+        return Err(Errno::ACCESS.into());
     }
     if received_fds.len() != 1 {
         return Err(io::Error::other("unexpected SCM_RIGHTS descriptor count"));
     }
     Ok(received_fds.remove(0))
-}
-
-fn collect_scm_rights(msg: &libc::msghdr, out: &mut Vec<OwnedFd>) {
-    let mut cmsg = unsafe { libc::CMSG_FIRSTHDR(msg) };
-    while !cmsg.is_null() {
-        let level = unsafe { (*cmsg).cmsg_level };
-        let typ = unsafe { (*cmsg).cmsg_type };
-        if level == libc::SOL_SOCKET && typ == libc::SCM_RIGHTS {
-            let base = unsafe { libc::CMSG_LEN(0) } as usize;
-            let len = unsafe { (*cmsg).cmsg_len } as usize;
-            let count = len.saturating_sub(base) / size_of::<i32>();
-            let data_ptr = unsafe { libc::CMSG_DATA(cmsg) };
-            for i in 0..count {
-                let mut raw_fd: i32 = -1;
-                unsafe {
-                    std::ptr::copy_nonoverlapping(
-                        data_ptr.add(i * size_of::<i32>()),
-                        (&raw mut raw_fd).cast::<u8>(),
-                        size_of::<i32>(),
-                    );
-                }
-                if raw_fd >= 0 {
-                    out.push(unsafe { OwnedFd::from_raw_fd(raw_fd) });
-                }
-            }
-        }
-        cmsg = unsafe { libc::CMSG_NXTHDR(msg, cmsg) };
-    }
 }

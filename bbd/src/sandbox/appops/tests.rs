@@ -15,6 +15,7 @@
 use std::io::{BufRead as _, BufReader};
 
 use super::*;
+use crate::helper::Pipe;
 
 pub(super) fn sandboxed(uid: u32) -> Entry {
     Entry {
@@ -428,11 +429,7 @@ fn an_app_starting_while_its_ops_change_is_not_held_to_what_they_were() {
     };
     let (both, microphone) = (camera_and_microphone(true), camera_and_microphone(false));
     let mut entry = sandboxed(10100);
-    appops
-        .shared
-        .state()
-        .guarded
-        .insert(10100, targets_of(&both));
+    appops.shared.state().uid(10100).targets = Some(targets_of(&both));
     // The app starts, and the gate has its ops looked at, while each
     // command is on its way.
     let (input, sent) = stand_in(&appops.shared, |state, uid| {
@@ -464,8 +461,8 @@ fn a_helper_started_while_a_command_waits_uses_the_committed_policy() {
     let mut entry = sandboxed(10100);
     {
         let mut state = appops.shared.state();
-        state.guarded.insert(10100, targets_of(&both));
-        state.guarded.insert(10200, targets_of(&microphone));
+        state.uid(10100).targets = Some(targets_of(&both));
+        state.uid(10200).targets = Some(targets_of(&microphone));
     }
     // The helper ends after it applied the change and answered, and
     // the next one starts before the answer is taken.
@@ -689,11 +686,7 @@ fn a_permission_granted_again_while_held_is_given_back_granted() {
         ..sandboxed(10100)
     };
     appops.shared.bind(10100, &entry.package, &entry.install_id);
-    appops
-        .shared
-        .state()
-        .guarded
-        .insert(10100, format!("{FINE}=revoked"));
+    appops.shared.state().uid(10100).targets = Some(format!("{FINE}=revoked"));
     let mut entries = HashMap::from([(10100, entry), (10101, sandboxed(10101))]);
     appops
         .shared
@@ -707,7 +700,14 @@ fn a_permission_granted_again_while_held_is_given_back_granted() {
         .receive(&format!("reverted 10102 {FINE}=granted"));
 
     assert_eq!(appops.found(&mut entries), [10100]);
-    assert!(appops.shared.state().found.is_empty());
+    assert!(
+        appops
+            .shared
+            .state()
+            .uids
+            .values()
+            .all(|g| g.found.is_empty())
+    );
     assert_eq!(entries[&10101].saved_permissions, "");
     assert_eq!(
         restore_line(&entries[&10100], &only(&[(Item::Location, Mode::Coarse)])).as_deref(),
@@ -717,9 +717,126 @@ fn a_permission_granted_again_while_held_is_given_back_granted() {
     appops
         .shared
         .state()
+        .uid(10100)
         .found
-        .push((10100, format!("{FINE}=granted+user_set")));
+        .push(format!("{FINE}=granted+user_set"));
     assert_eq!(appops.found(&mut entries), [10100]);
+}
+
+#[test]
+fn a_permission_written_after_its_app_is_let_go_is_not_confirmed() {
+    use crate::sandbox_item::{Item, Mode};
+    let mut appops = AppOps {
+        shared: Arc::new(Shared::default()),
+    };
+    let (input, sent) = stand_in(&appops.shared, |_, _| {});
+    appops.shared.state().input = Some(input);
+    let coarse = only(&[(Item::Location, Mode::Coarse)]);
+    let entry = Entry {
+        install_id: "1234567890abcdef1234567890abcdef".into(),
+        saved_permissions: format!("{FINE}=denied+user_set"),
+        ..sandboxed(10100)
+    };
+    appops.resume(&[Resumed {
+        entry: entry.clone(),
+        packages: vec![],
+        items: coarse,
+    }]);
+    let mut entries = HashMap::from([(10100, entry.clone())]);
+    appops
+        .shared
+        .receive(&format!("reverted 10100 {FINE}=granted+user_set"));
+    assert_eq!(appops.found(&mut entries), [10100]);
+
+    // The entry could not be written before the app was let go.
+    appops.suspend(10100);
+    appops.finish_change(&entry, Some(&only(&[])));
+    appops
+        .shared
+        .receive(&format!("forgot 10100 {}", entry.install_id));
+    appops.found_written(10100);
+
+    assert!(appops.shared.state().uids.is_empty());
+    appops.shared.state().input = None;
+    let sent = sent.join().unwrap();
+    assert_eq!(sent.len(), 2, "{sent:?}");
+    assert!(sent[0].starts_with("verify 10100 "));
+    assert!(sent[1].starts_with("forget 10100 "));
+}
+
+#[test]
+fn a_change_by_the_user_stays_with_its_installation() {
+    use crate::sandbox_item::{Item, Mode};
+    #[derive(PartialEq, PartialOrd)]
+    enum Reached {
+        Found,
+        Kept,
+        Written,
+    }
+    for (reached, by_command) in [
+        (Reached::Found, false),
+        (Reached::Kept, false),
+        (Reached::Written, false),
+        (Reached::Found, true),
+        (Reached::Kept, true),
+        (Reached::Written, true),
+    ] {
+        let mut appops = AppOps {
+            shared: Arc::new(Shared::default()),
+        };
+        let entry = Entry {
+            install_id: "1234567890abcdef1234567890abcdef".into(),
+            saved_permissions: format!("{FINE}=denied+user_set"),
+            ..sandboxed(10100)
+        };
+        let resume = |appops: &mut AppOps, package: &str, token: &str| {
+            appops.resume(&[Resumed {
+                entry: Entry {
+                    package: package.into(),
+                    install_id: token.into(),
+                    ..entry.clone()
+                },
+                packages: vec![],
+                items: only(&[(Item::Location, Mode::Coarse)]),
+            }]);
+        };
+        let take_up = |appops: &mut AppOps, package: &str, token: &str| {
+            if by_command {
+                appops.shared.bind(10100, package, token);
+            } else {
+                resume(appops, package, token);
+            }
+        };
+        resume(&mut appops, "com.example.first", &entry.install_id);
+        let mut entries = HashMap::from([(10100, entry.clone())]);
+        appops
+            .shared
+            .receive(&format!("reverted 10100 {FINE}=granted"));
+        if reached >= Reached::Kept {
+            assert_eq!(appops.found(&mut entries), [10100]);
+        }
+        if reached >= Reached::Written {
+            appops.found_written(10100);
+        }
+
+        // The first package was removed; the uid's data stays the same.
+        take_up(&mut appops, "com.example.second", &entry.install_id);
+        if reached < Reached::Kept {
+            assert_eq!(appops.found(&mut entries), [10100]);
+        }
+        if reached < Reached::Written {
+            appops.found_written(10100);
+        }
+        let receipts = |appops: &AppOps| appops.shared.state().uid(10100).receipts.clone();
+        assert_eq!(
+            receipts(&appops),
+            BTreeMap::from([(FINE.to_owned(), "granted".to_owned())])
+        );
+
+        let another = "fedcba0987654321fedcba0987654321";
+        take_up(&mut appops, "com.example.second", another);
+        assert_eq!(receipts(&appops), BTreeMap::new());
+    }
 }
 
 #[test]

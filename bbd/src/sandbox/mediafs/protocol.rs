@@ -14,10 +14,12 @@
 
 //! Linux FUSE 7.x wire protocol structures and checked reply helpers.
 
-use std::{
-    io,
-    mem::{size_of, zeroed},
-};
+use std::{io::IoSlice, mem::size_of, os::fd::OwnedFd, sync::Arc};
+
+use rustix::io::{Errno, Result, write, writev};
+
+/// The FUSE device, shared by the workers and the opens waiting for the broker.
+pub type Device = Arc<OwnedFd>;
 
 pub const FUSE_KERNEL_VERSION: u32 = 7;
 pub const FUSE_KERNEL_MINOR_VERSION: u32 = 31;
@@ -67,338 +69,280 @@ pub const FATTR_FH: u32 = 1 << 6;
 pub const FATTR_ATIME_NOW: u32 = 1 << 7;
 pub const FATTR_MTIME_NOW: u32 = 1 << 8;
 
-/// Marker trait for audited `#[repr(C)]` FUSE wire structs with no uninitialized padding.
+/// A value that is read from and written to the FUSE device byte for byte.
 ///
 /// # Safety
-/// Every byte pattern of `size_of::<Self>()` must be a valid representation, and the
-/// struct layout must match the Linux FUSE kernel ABI with zero implicit padding.
+/// Every byte pattern of the type's size must be a valid value, and every
+/// byte of a value must be initialized, so there can be no padding.
 pub unsafe trait WireType: Copy {}
 
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct FuseInHeader {
-    pub len: u32,
-    pub opcode: u32,
-    pub unique: u64,
-    pub nodeid: u64,
-    pub uid: u32,
-    pub gid: u32,
-    pub pid: u32,
-    pub padding: u32,
-}
-unsafe impl WireType for FuseInHeader {}
+// SAFETY: integers take every byte pattern and have no padding.
+unsafe impl WireType for u16 {}
+// SAFETY: as above.
+unsafe impl WireType for u32 {}
+// SAFETY: as above.
+unsafe impl WireType for i32 {}
+// SAFETY: as above.
+unsafe impl WireType for u64 {}
+// SAFETY: the elements of an array follow each other without padding.
+unsafe impl<T: WireType, const N: usize> WireType for [T; N] {}
 
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct FuseOutHeader {
-    pub len: u32,
-    pub error: i32,
-    pub unique: u64,
+const fn wire_size<T: WireType>() -> usize {
+    size_of::<T>()
 }
-unsafe impl WireType for FuseOutHeader {}
 
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct FuseForgetIn {
-    pub nlookup: u64,
-}
-unsafe impl WireType for FuseForgetIn {}
+/// Structs laid out as in the kernel's `linux/fuse.h`. Padding in one, or a
+/// field that is not a [`WireType`], fails the build.
+macro_rules! wire_structs {
+    ($($(#[$meta:meta])* pub struct $name:ident { $(pub $field:ident: $type:ty,)* })*) => {$(
+        $(#[$meta])*
+        #[repr(C)]
+        #[derive(Clone, Copy)]
+        pub struct $name { $(pub $field: $type,)* }
 
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct FuseBatchForgetIn {
-    pub count: u32,
-    pub dummy: u32,
+        const _: () = assert!(size_of::<$name>() == 0 $(+ wire_size::<$type>())*);
+        // SAFETY: every field is a `WireType`, and the assertion above rules
+        // out padding between them.
+        unsafe impl WireType for $name {}
+    )*};
 }
-unsafe impl WireType for FuseBatchForgetIn {}
 
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct FuseForgetOne {
-    pub nodeid: u64,
-    pub nlookup: u64,
-}
-unsafe impl WireType for FuseForgetOne {}
+wire_structs! {
+    pub struct FuseInHeader {
+        pub len: u32,
+        pub opcode: u32,
+        pub unique: u64,
+        pub nodeid: u64,
+        pub uid: u32,
+        pub gid: u32,
+        pub pid: u32,
+        pub padding: u32,
+    }
 
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct FuseGetattrIn {
-    pub getattr_flags: u32,
-    pub dummy: u32,
-    pub fh: u64,
-}
-unsafe impl WireType for FuseGetattrIn {}
+    pub struct FuseOutHeader {
+        pub len: u32,
+        pub error: i32,
+        pub unique: u64,
+    }
 
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct FuseFsyncIn {
-    pub fh: u64,
-    pub fsync_flags: u32,
-    pub padding: u32,
-}
-unsafe impl WireType for FuseFsyncIn {}
+    pub struct FuseForgetIn {
+        pub nlookup: u64,
+    }
 
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct FuseAttr {
-    pub ino: u64,
-    pub size: u64,
-    pub blocks: u64,
-    pub atime: u64,
-    pub mtime: u64,
-    pub ctime: u64,
-    pub atimensec: u32,
-    pub mtimensec: u32,
-    pub ctimensec: u32,
-    pub mode: u32,
-    pub nlink: u32,
-    pub uid: u32,
-    pub gid: u32,
-    pub rdev: u32,
-    pub blksize: u32,
-    pub flags: u32,
-}
-unsafe impl WireType for FuseAttr {}
+    pub struct FuseBatchForgetIn {
+        pub count: u32,
+        pub dummy: u32,
+    }
 
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct FuseEntryOut {
-    pub nodeid: u64,
-    pub generation: u64,
-    pub entry_valid: u64,
-    pub attr_valid: u64,
-    pub entry_valid_nsec: u32,
-    pub attr_valid_nsec: u32,
-    pub attr: FuseAttr,
-}
-unsafe impl WireType for FuseEntryOut {}
+    pub struct FuseForgetOne {
+        pub nodeid: u64,
+        pub nlookup: u64,
+    }
 
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct FuseAttrOut {
-    pub attr_valid: u64,
-    pub attr_valid_nsec: u32,
-    pub dummy: u32,
-    pub attr: FuseAttr,
-}
-unsafe impl WireType for FuseAttrOut {}
+    pub struct FuseGetattrIn {
+        pub getattr_flags: u32,
+        pub dummy: u32,
+        pub fh: u64,
+    }
 
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct FuseInitIn {
-    pub major: u32,
-    pub minor: u32,
-    pub max_readahead: u32,
-    pub flags: u32,
-}
-unsafe impl WireType for FuseInitIn {}
+    pub struct FuseFsyncIn {
+        pub fh: u64,
+        pub fsync_flags: u32,
+        pub padding: u32,
+    }
 
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct FuseInitOut {
-    pub major: u32,
-    pub minor: u32,
-    pub max_readahead: u32,
-    pub flags: u32,
-    pub max_background: u16,
-    pub congestion_threshold: u16,
-    pub max_write: u32,
-    pub time_gran: u32,
-    pub max_pages: u16,
-    pub map_alignment: u16,
-    pub flags2: u32,
-    pub unused: [u32; 7],
-}
-unsafe impl WireType for FuseInitOut {}
+    pub struct FuseAttr {
+        pub ino: u64,
+        pub size: u64,
+        pub blocks: u64,
+        pub atime: u64,
+        pub mtime: u64,
+        pub ctime: u64,
+        pub atimensec: u32,
+        pub mtimensec: u32,
+        pub ctimensec: u32,
+        pub mode: u32,
+        pub nlink: u32,
+        pub uid: u32,
+        pub gid: u32,
+        pub rdev: u32,
+        pub blksize: u32,
+        pub flags: u32,
+    }
 
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct FuseOpenIn {
-    pub flags: u32,
-    pub open_flags: u32,
-}
-unsafe impl WireType for FuseOpenIn {}
+    pub struct FuseEntryOut {
+        pub nodeid: u64,
+        pub generation: u64,
+        pub entry_valid: u64,
+        pub attr_valid: u64,
+        pub entry_valid_nsec: u32,
+        pub attr_valid_nsec: u32,
+        pub attr: FuseAttr,
+    }
 
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct FuseOpenOut {
-    pub fh: u64,
-    pub open_flags: u32,
-    pub backing_id: i32,
-}
-unsafe impl WireType for FuseOpenOut {}
+    pub struct FuseAttrOut {
+        pub attr_valid: u64,
+        pub attr_valid_nsec: u32,
+        pub dummy: u32,
+        pub attr: FuseAttr,
+    }
 
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct FuseCreateIn {
-    pub flags: u32,
-    pub mode: u32,
-    pub umask: u32,
-    pub open_flags: u32,
-}
-unsafe impl WireType for FuseCreateIn {}
+    pub struct FuseInitIn {
+        pub major: u32,
+        pub minor: u32,
+        pub max_readahead: u32,
+        pub flags: u32,
+    }
 
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct FuseReadIn {
-    pub fh: u64,
-    pub offset: u64,
-    pub size: u32,
-    pub read_flags: u32,
-    pub lock_owner: u64,
-    pub flags: u32,
-    pub padding: u32,
-}
-unsafe impl WireType for FuseReadIn {}
+    pub struct FuseInitOut {
+        pub major: u32,
+        pub minor: u32,
+        pub max_readahead: u32,
+        pub flags: u32,
+        pub max_background: u16,
+        pub congestion_threshold: u16,
+        pub max_write: u32,
+        pub time_gran: u32,
+        pub max_pages: u16,
+        pub map_alignment: u16,
+        pub flags2: u32,
+        pub unused: [u32; 7],
+    }
 
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct FuseWriteIn {
-    pub fh: u64,
-    pub offset: u64,
-    pub size: u32,
-    pub write_flags: u32,
-    pub lock_owner: u64,
-    pub flags: u32,
-    pub padding: u32,
-}
-unsafe impl WireType for FuseWriteIn {}
+    pub struct FuseOpenIn {
+        pub flags: u32,
+        pub open_flags: u32,
+    }
 
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct FuseWriteOut {
-    pub size: u32,
-    pub padding: u32,
-}
-unsafe impl WireType for FuseWriteOut {}
+    pub struct FuseOpenOut {
+        pub fh: u64,
+        pub open_flags: u32,
+        pub backing_id: i32,
+    }
 
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct FuseReleaseIn {
-    pub fh: u64,
-    pub flags: u32,
-    pub release_flags: u32,
-    pub lock_owner: u64,
-}
-unsafe impl WireType for FuseReleaseIn {}
+    pub struct FuseCreateIn {
+        pub flags: u32,
+        pub mode: u32,
+        pub umask: u32,
+        pub open_flags: u32,
+    }
 
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct FuseMkdirIn {
-    pub mode: u32,
-    pub umask: u32,
-}
-unsafe impl WireType for FuseMkdirIn {}
+    pub struct FuseReadIn {
+        pub fh: u64,
+        pub offset: u64,
+        pub size: u32,
+        pub read_flags: u32,
+        pub lock_owner: u64,
+        pub flags: u32,
+        pub padding: u32,
+    }
 
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct FuseRenameIn {
-    pub newdir: u64,
-}
-unsafe impl WireType for FuseRenameIn {}
+    pub struct FuseWriteIn {
+        pub fh: u64,
+        pub offset: u64,
+        pub size: u32,
+        pub write_flags: u32,
+        pub lock_owner: u64,
+        pub flags: u32,
+        pub padding: u32,
+    }
 
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct FuseRename2In {
-    pub newdir: u64,
-    pub flags: u32,
-    pub padding: u32,
-}
-unsafe impl WireType for FuseRename2In {}
+    pub struct FuseWriteOut {
+        pub size: u32,
+        pub padding: u32,
+    }
 
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct FuseSetattrIn {
-    pub valid: u32,
-    pub padding: u32,
-    pub fh: u64,
-    pub size: u64,
-    pub lock_owner: u64,
-    pub atime: u64,
-    pub mtime: u64,
-    pub ctime: u64,
-    pub atimensec: u32,
-    pub mtimensec: u32,
-    pub ctimensec: u32,
-    pub mode: u32,
-    pub unused4: u32,
-    pub uid: u32,
-    pub gid: u32,
-    pub unused5: u32,
-}
-unsafe impl WireType for FuseSetattrIn {}
+    pub struct FuseReleaseIn {
+        pub fh: u64,
+        pub flags: u32,
+        pub release_flags: u32,
+        pub lock_owner: u64,
+    }
 
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct FuseLseekIn {
-    pub fh: u64,
-    pub offset: u64,
-    pub whence: u32,
-    pub padding: u32,
-}
-unsafe impl WireType for FuseLseekIn {}
+    pub struct FuseMkdirIn {
+        pub mode: u32,
+        pub umask: u32,
+    }
 
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct FuseLseekOut {
-    pub offset: u64,
-}
-unsafe impl WireType for FuseLseekOut {}
+    pub struct FuseRenameIn {
+        pub newdir: u64,
+    }
 
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct FuseDirent {
-    pub ino: u64,
-    pub off: u64,
-    pub namelen: u32,
-    pub typ: u32,
-}
-unsafe impl WireType for FuseDirent {}
+    pub struct FuseRename2In {
+        pub newdir: u64,
+        pub flags: u32,
+        pub padding: u32,
+    }
 
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct FuseDirentPlus {
-    pub entry_out: FuseEntryOut,
-    pub dirent: FuseDirent,
-}
-unsafe impl WireType for FuseDirentPlus {}
+    pub struct FuseSetattrIn {
+        pub valid: u32,
+        pub padding: u32,
+        pub fh: u64,
+        pub size: u64,
+        pub lock_owner: u64,
+        pub atime: u64,
+        pub mtime: u64,
+        pub ctime: u64,
+        pub atimensec: u32,
+        pub mtimensec: u32,
+        pub ctimensec: u32,
+        pub mode: u32,
+        pub unused4: u32,
+        pub uid: u32,
+        pub gid: u32,
+        pub unused5: u32,
+    }
 
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct FuseKstatfs {
-    pub blocks: u64,
-    pub bfree: u64,
-    pub bavail: u64,
-    pub files: u64,
-    pub ffree: u64,
-    pub bsize: u32,
-    pub namelen: u32,
-    pub frsize: u32,
-    pub padding: u32,
-    pub spare: [u32; 6],
-}
-unsafe impl WireType for FuseKstatfs {}
+    pub struct FuseLseekIn {
+        pub fh: u64,
+        pub offset: u64,
+        pub whence: u32,
+        pub padding: u32,
+    }
 
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct FuseStatfsOut {
-    pub st: FuseKstatfs,
+    pub struct FuseLseekOut {
+        pub offset: u64,
+    }
+
+    pub struct FuseDirent {
+        pub ino: u64,
+        pub off: u64,
+        pub namelen: u32,
+        pub typ: u32,
+    }
+
+    pub struct FuseDirentPlus {
+        pub entry_out: FuseEntryOut,
+        pub dirent: FuseDirent,
+    }
+
+    pub struct FuseKstatfs {
+        pub blocks: u64,
+        pub bfree: u64,
+        pub bavail: u64,
+        pub files: u64,
+        pub ffree: u64,
+        pub bsize: u32,
+        pub namelen: u32,
+        pub frsize: u32,
+        pub padding: u32,
+        pub spare: [u32; 6],
+    }
+
+    pub struct FuseStatfsOut {
+        pub st: FuseKstatfs,
+    }
 }
-unsafe impl WireType for FuseStatfsOut {}
 
 pub fn read_struct<T: WireType>(buf: &[u8]) -> Option<T> {
-    if buf.len() < size_of::<T>() {
-        return None;
-    }
-    let mut val: T = unsafe { zeroed() };
-    unsafe {
-        std::ptr::copy_nonoverlapping(buf.as_ptr(), (&raw mut val).cast::<u8>(), size_of::<T>());
-    }
-    Some(val)
+    let bytes = buf.get(..size_of::<T>())?;
+    // SAFETY: `bytes` is as long as a `T`, which takes every byte pattern.
+    Some(unsafe { bytes.as_ptr().cast::<T>().read_unaligned() })
 }
 
 pub fn as_bytes<T: WireType>(val: &T) -> &[u8] {
-    unsafe { std::slice::from_raw_parts((val as *const T).cast::<u8>(), size_of::<T>()) }
+    // SAFETY: the slice covers `val`, all of whose bytes are initialized.
+    unsafe { std::slice::from_raw_parts((&raw const *val).cast::<u8>(), size_of::<T>()) }
 }
 
 pub fn cstr_from_slice(buf: &[u8]) -> Option<String> {
@@ -422,66 +366,29 @@ pub fn entry_out_for(ino: u64, attr: FuseAttr) -> FuseEntryOut {
     }
 }
 
-pub fn reply_err(dev: i32, unique: u64, errno: i32) {
-    let hdr = FuseOutHeader {
-        len: size_of::<FuseOutHeader>() as u32,
+fn out_header(unique: u64, errno: i32, payload: usize) -> FuseOutHeader {
+    FuseOutHeader {
+        len: (size_of::<FuseOutHeader>() + payload) as u32,
         error: -errno,
         unique,
-    };
-    let bytes = as_bytes(&hdr);
+    }
+}
+
+pub fn reply_err(dev: &Device, unique: u64, errno: Errno) {
+    let hdr = out_header(unique, errno.raw_os_error(), 0);
     // Kernel returns ENOENT when the caller already interrupted the request.
-    let _ = unsafe { libc::write(dev, bytes.as_ptr().cast(), bytes.len()) };
+    let _ = write(dev, as_bytes(&hdr));
 }
 
-pub fn reply_bytes(dev: i32, unique: u64, payload: &[u8]) -> io::Result<()> {
-    let hdr = FuseOutHeader {
-        len: (size_of::<FuseOutHeader>() + payload.len()) as u32,
-        error: 0,
-        unique,
-    };
-    let iov = [
-        libc::iovec {
-            iov_base: (&raw const hdr).cast_mut().cast(),
-            iov_len: size_of::<FuseOutHeader>(),
-        },
-        libc::iovec {
-            iov_base: payload.as_ptr().cast_mut().cast(),
-            iov_len: payload.len(),
-        },
-    ];
+pub fn reply_bytes(dev: &Device, unique: u64, payload: &[u8]) -> Result<()> {
+    let hdr = out_header(unique, 0, payload.len());
+    let parts = [IoSlice::new(as_bytes(&hdr)), IoSlice::new(payload)];
     let count = if payload.is_empty() { 1 } else { 2 };
-    let rc = unsafe { libc::writev(dev, iov.as_ptr(), count) };
-    if rc < 0 {
-        Err(io::Error::last_os_error())
-    } else {
-        Ok(())
-    }
+    writev(dev, &parts[..count]).map(drop)
 }
 
-pub fn reply_two(dev: i32, unique: u64, p1: &[u8], p2: &[u8]) -> io::Result<()> {
-    let hdr = FuseOutHeader {
-        len: (size_of::<FuseOutHeader>() + p1.len() + p2.len()) as u32,
-        error: 0,
-        unique,
-    };
-    let iov = [
-        libc::iovec {
-            iov_base: (&raw const hdr).cast_mut().cast(),
-            iov_len: size_of::<FuseOutHeader>(),
-        },
-        libc::iovec {
-            iov_base: p1.as_ptr().cast_mut().cast(),
-            iov_len: p1.len(),
-        },
-        libc::iovec {
-            iov_base: p2.as_ptr().cast_mut().cast(),
-            iov_len: p2.len(),
-        },
-    ];
-    let rc = unsafe { libc::writev(dev, iov.as_ptr(), 3) };
-    if rc < 0 {
-        Err(io::Error::last_os_error())
-    } else {
-        Ok(())
-    }
+pub fn reply_two(dev: &Device, unique: u64, p1: &[u8], p2: &[u8]) -> Result<()> {
+    let hdr = out_header(unique, 0, p1.len() + p2.len());
+    let parts = [as_bytes(&hdr), p1, p2].map(IoSlice::new);
+    writev(dev, &parts).map(drop)
 }

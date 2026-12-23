@@ -15,21 +15,25 @@
 //! FUSE file handlers: `OPEN`, `CREATE`, `READ`, `WRITE`, `LSEEK`, `FSYNC`, `RELEASE`.
 
 use std::{
-    ffi::CString,
     mem::size_of,
-    os::fd::{AsRawFd as _, FromRawFd as _, OwnedFd},
+    os::fd::OwnedFd,
     sync::{Arc, atomic::Ordering},
+};
+
+use rustix::{
+    fs::{Mode, OFlags, SeekFrom, Stat, fdatasync, fstat, fsync, openat, seek},
+    io::{Errno, fcntl_dupfd_cloexec, pread, pwrite},
 };
 
 use super::{
     BrokerOpenJob, FileHandle, FsState,
-    upper::{apply_owner_mode, dup_fd, ensure_dirs, fstat_fd, last_errno, open_parent, stat_rel},
+    upper::{FILE_MODE, apply_owner_mode, ensure_dirs, open_parent, stat_rel},
 };
 use crate::{
     sandbox::mediafs::{
         broker,
         protocol::{
-            FUSE_FSYNC_FDATASYNC, FuseCreateIn, FuseFsyncIn, FuseInHeader, FuseLseekIn,
+            Device, FUSE_FSYNC_FDATASYNC, FuseCreateIn, FuseFsyncIn, FuseInHeader, FuseLseekIn,
             FuseLseekOut, FuseOpenIn, FuseOpenOut, FuseReadIn, FuseReleaseIn, FuseWriteIn,
             FuseWriteOut, as_bytes, cstr_from_slice, entry_out_for, read_struct, reply_bytes,
             reply_err, reply_two,
@@ -39,40 +43,48 @@ use crate::{
     sync::lock,
 };
 
-pub(super) fn handle_open(dev: i32, state: &Arc<FsState>, hdr: &FuseInHeader, body: &[u8]) {
+pub(super) fn handle_open(dev: &Device, state: &Arc<FsState>, hdr: &FuseInHeader, body: &[u8]) {
     let Some(node) = state.node_of(hdr.nodeid) else {
-        reply_err(dev, hdr.unique, libc::ENOENT);
+        reply_err(dev, hdr.unique, Errno::NOENT);
         return;
     };
     let Some(inp) = read_struct::<FuseOpenIn>(body) else {
-        reply_err(dev, hdr.unique, libc::EINVAL);
+        reply_err(dev, hdr.unique, Errno::INVAL);
         return;
     };
     let Some(rel) = node.rel.as_deref() else {
-        reply_err(dev, hdr.unique, libc::ENOENT);
+        reply_err(dev, hdr.unique, Errno::NOENT);
         return;
     };
     match node.origin {
         Origin::Media => open_media_node(dev, state, hdr.nodeid, hdr.unique, rel, inp.flags),
         Origin::Private => open_private_node(dev, state, hdr.nodeid, hdr.unique, rel, inp.flags),
-        Origin::Synthetic => reply_err(dev, hdr.unique, libc::EISDIR),
+        Origin::Synthetic => reply_err(dev, hdr.unique, Errno::ISDIR),
     }
 }
 
-fn open_media_node(dev: i32, state: &Arc<FsState>, ino: u64, unique: u64, rel: &str, flags: u32) {
-    let f = flags as i32;
-    let acc = f & libc::O_ACCMODE;
-    if acc != libc::O_RDONLY || (f & (libc::O_TRUNC | libc::O_APPEND | libc::O_CREAT)) != 0 {
-        reply_err(dev, unique, libc::EROFS);
+fn open_media_node(
+    dev: &Device,
+    state: &Arc<FsState>,
+    ino: u64,
+    unique: u64,
+    rel: &str,
+    flags: u32,
+) {
+    let flags = OFlags::from_bits_retain(flags);
+    if flags & OFlags::ACCMODE != OFlags::RDONLY
+        || flags.intersects(OFlags::TRUNC | OFlags::APPEND | OFlags::CREATE)
+    {
+        reply_err(dev, unique, Errno::ROFS);
         return;
     }
     let item = state.current_media().files.get(rel).cloned();
     let Some(item) = item else {
-        reply_err(dev, unique, libc::ENOENT);
+        reply_err(dev, unique, Errno::NOENT);
         return;
     };
     state.dispatch_media_open(BrokerOpenJob {
-        dev,
+        dev: dev.clone(),
         unique,
         ino,
         item,
@@ -87,37 +99,37 @@ pub(super) fn complete_media_open(state: &FsState, job: BrokerOpenJob) {
         job.item.kind,
         job.item.id,
     ) {
-        Ok(fd) => publish_handle(job.dev, state, job.unique, job.ino, fd, Origin::Media),
+        Ok(fd) => publish_handle(&job.dev, state, job.unique, job.ino, fd, Origin::Media),
         Err(e) => reply_err(
-            job.dev,
+            &job.dev,
             job.unique,
-            e.raw_os_error().unwrap_or(libc::EACCES),
+            Errno::from_io_error(&e).unwrap_or(Errno::ACCESS),
         ),
     }
 }
 
-fn open_private_node(dev: i32, state: &FsState, ino: u64, unique: u64, rel: &str, flags: u32) {
-    let (parent, leaf) = match open_parent(state.upper_fd.as_raw_fd(), rel) {
-        Ok(pair) => pair,
-        Err(e) => {
-            reply_err(dev, unique, e);
-            return;
-        }
-    };
+fn open_private_node(dev: &Device, state: &FsState, ino: u64, unique: u64, rel: &str, flags: u32) {
     // Strip O_CREAT/O_EXCL/O_DIRECT (kernel already handles page cache and creation).
-    let clean_flags = ((flags as i32) & !libc::O_CREAT & !libc::O_EXCL & !libc::O_DIRECT)
-        | libc::O_NOFOLLOW
-        | libc::O_CLOEXEC;
-    let fd = unsafe { libc::openat(parent.as_raw_fd(), leaf.as_ptr(), clean_flags) };
-    if fd < 0 {
-        reply_err(dev, unique, last_errno());
-        return;
+    let clean_flags = OFlags::from_bits_retain(flags)
+        .difference(OFlags::CREATE | OFlags::EXCL | OFlags::DIRECT)
+        | OFlags::NOFOLLOW
+        | OFlags::CLOEXEC;
+    let opened = open_parent(&state.upper, rel)
+        .and_then(|(parent, leaf)| openat(&parent, leaf, clean_flags, Mode::empty()));
+    match opened {
+        Ok(fd) => publish_handle(dev, state, unique, ino, fd, Origin::Private),
+        Err(e) => reply_err(dev, unique, e),
     }
-    let owned = unsafe { OwnedFd::from_raw_fd(fd) };
-    publish_handle(dev, state, unique, ino, owned, Origin::Private);
 }
 
-fn publish_handle(dev: i32, state: &FsState, unique: u64, ino: u64, fd: OwnedFd, origin: Origin) {
+fn publish_handle(
+    dev: &Device,
+    state: &FsState,
+    unique: u64,
+    ino: u64,
+    fd: OwnedFd,
+    origin: Origin,
+) {
     let fh = state.next_fh.fetch_add(1, Ordering::Relaxed);
     lock(&state.handles).insert(fh, FileHandle { ino, fd, origin });
     lock(&state.nodes).add_open(ino);
@@ -132,25 +144,25 @@ fn publish_handle(dev: i32, state: &FsState, unique: u64, ino: u64, fd: OwnedFd,
     }
 }
 
-pub(super) fn handle_create(dev: i32, state: &FsState, hdr: &FuseInHeader, body: &[u8]) {
+pub(super) fn handle_create(dev: &Device, state: &FsState, hdr: &FuseInHeader, body: &[u8]) {
     let Some(parent) = state.node_of(hdr.nodeid) else {
-        reply_err(dev, hdr.unique, libc::ENOENT);
+        reply_err(dev, hdr.unique, Errno::NOENT);
         return;
     };
     let Some(parent_rel) = parent.rel.as_deref() else {
-        reply_err(dev, hdr.unique, libc::ENOENT);
+        reply_err(dev, hdr.unique, Errno::NOENT);
         return;
     };
     let Some(inp) = read_struct::<FuseCreateIn>(body) else {
-        reply_err(dev, hdr.unique, libc::EINVAL);
+        reply_err(dev, hdr.unique, Errno::INVAL);
         return;
     };
     let Some(name) = cstr_from_slice(&body[size_of::<FuseCreateIn>()..]) else {
-        reply_err(dev, hdr.unique, libc::EINVAL);
+        reply_err(dev, hdr.unique, Errno::INVAL);
         return;
     };
     let Some(rel) = join_rel(parent_rel, &name) else {
-        reply_err(dev, hdr.unique, libc::EINVAL);
+        reply_err(dev, hdr.unique, Errno::INVAL);
         return;
     };
     let (owned, st) = match create_upper_file(state, parent_rel, &name, &rel, inp.flags) {
@@ -195,33 +207,30 @@ fn create_upper_file(
     name: &str,
     rel: &str,
     in_flags: u32,
-) -> Result<(OwnedFd, libc::stat), i32> {
+) -> rustix::io::Result<(OwnedFd, Stat)> {
     // Upper layer wins if a private entry already exists; only an unshadowed lower media entry is EROFS.
-    let upper_exists = stat_rel(state.upper_fd.as_raw_fd(), rel)?.is_some();
+    let upper_exists = stat_rel(&state.upper, rel)?.is_some();
     if !upper_exists && state.current_media().files.contains_key(rel) {
-        return Err(libc::EROFS);
+        return Err(Errno::ROFS);
     }
-    let dir_fd = ensure_dirs(state.upper_fd.as_raw_fd(), parent_rel, state.app_uid)?;
-    let leaf = CString::new(name).map_err(|_| libc::EINVAL)?;
-    let flags =
-        ((in_flags as i32) & !libc::O_DIRECT) | libc::O_CREAT | libc::O_NOFOLLOW | libc::O_CLOEXEC;
-    let raw = unsafe { libc::openat(dir_fd.as_raw_fd(), leaf.as_ptr(), flags, 0o660) };
-    if raw < 0 {
-        return Err(last_errno());
-    }
-    let owned = unsafe { OwnedFd::from_raw_fd(raw) };
-    if !upper_exists && let Err(e) = apply_owner_mode(owned.as_raw_fd(), state.app_uid, 0o660) {
-        drop(owned);
-        let _ = unsafe { libc::unlinkat(dir_fd.as_raw_fd(), leaf.as_ptr(), 0) };
+    let parent = ensure_dirs(&state.upper, parent_rel, state.app_uid)?;
+    let flags = OFlags::from_bits_retain(in_flags).difference(OFlags::DIRECT)
+        | OFlags::CREATE
+        | OFlags::NOFOLLOW
+        | OFlags::CLOEXEC;
+    let file = openat(&parent, name, flags, FILE_MODE)?;
+    if !upper_exists && let Err(e) = apply_owner_mode(&file, state.app_uid, FILE_MODE) {
+        // The first error is the one to report.
+        let _ = parent.unlink_file(name);
         return Err(e);
     }
-    let st = fstat_fd(owned.as_raw_fd())?;
-    Ok((owned, st))
+    let st = fstat(&file)?;
+    Ok((file, st))
 }
 
-pub(super) fn handle_read(dev: i32, state: &FsState, hdr: &FuseInHeader, body: &[u8]) {
+pub(super) fn handle_read(dev: &Device, state: &FsState, hdr: &FuseInHeader, body: &[u8]) {
     let Some(inp) = read_struct::<FuseReadIn>(body) else {
-        reply_err(dev, hdr.unique, libc::EINVAL);
+        reply_err(dev, hdr.unique, Errno::INVAL);
         return;
     };
     let fd = match dup_handle(state, inp.fh, false) {
@@ -235,42 +244,29 @@ pub(super) fn handle_read(dev: i32, state: &FsState, hdr: &FuseInHeader, body: &
     let mut data = vec![0u8; size];
     let mut total = 0usize;
     while total < size {
-        let n = unsafe {
-            libc::pread(
-                fd.as_raw_fd(),
-                data[total..].as_mut_ptr().cast(),
-                size - total,
-                (inp.offset + total as u64) as libc::off_t,
-            )
-        };
-        if n < 0 {
-            let err = last_errno();
-            if err == libc::EINTR {
-                continue;
+        match pread(&fd, &mut data[total..], inp.offset + total as u64) {
+            Ok(0) => break,
+            Ok(n) => total += n,
+            Err(Errno::INTR) => {}
+            Err(_) if total > 0 => break,
+            Err(e) => {
+                reply_err(dev, hdr.unique, e);
+                return;
             }
-            if total > 0 {
-                break;
-            }
-            reply_err(dev, hdr.unique, err);
-            return;
         }
-        if n == 0 {
-            break;
-        }
-        total += n as usize;
     }
     let _ = reply_bytes(dev, hdr.unique, &data[..total]);
 }
 
-pub(super) fn handle_write(dev: i32, state: &FsState, hdr: &FuseInHeader, body: &[u8]) {
+pub(super) fn handle_write(dev: &Device, state: &FsState, hdr: &FuseInHeader, body: &[u8]) {
     let Some(inp) = read_struct::<FuseWriteIn>(body) else {
-        reply_err(dev, hdr.unique, libc::EINVAL);
+        reply_err(dev, hdr.unique, Errno::INVAL);
         return;
     };
     let payload = &body[size_of::<FuseWriteIn>()..];
     let want = inp.size as usize;
     if want > payload.len() {
-        reply_err(dev, hdr.unique, libc::EINVAL);
+        reply_err(dev, hdr.unique, Errno::INVAL);
         return;
     }
     let fd = match dup_handle(state, inp.fh, true) {
@@ -282,29 +278,16 @@ pub(super) fn handle_write(dev: i32, state: &FsState, hdr: &FuseInHeader, body: 
     };
     let mut written = 0usize;
     while written < want {
-        let n = unsafe {
-            libc::pwrite(
-                fd.as_raw_fd(),
-                payload[written..want].as_ptr().cast(),
-                want - written,
-                (inp.offset + written as u64) as libc::off_t,
-            )
-        };
-        if n < 0 {
-            let err = last_errno();
-            if err == libc::EINTR {
-                continue;
+        match pwrite(&fd, &payload[written..want], inp.offset + written as u64) {
+            Ok(0) => break,
+            Ok(n) => written += n,
+            Err(Errno::INTR) => {}
+            Err(_) if written > 0 => break,
+            Err(e) => {
+                reply_err(dev, hdr.unique, e);
+                return;
             }
-            if written > 0 {
-                break;
-            }
-            reply_err(dev, hdr.unique, err);
-            return;
         }
-        if n == 0 {
-            break;
-        }
-        written += n as usize;
     }
     let out = FuseWriteOut {
         size: written as u32,
@@ -313,9 +296,9 @@ pub(super) fn handle_write(dev: i32, state: &FsState, hdr: &FuseInHeader, body: 
     let _ = reply_bytes(dev, hdr.unique, as_bytes(&out));
 }
 
-pub(super) fn handle_lseek(dev: i32, state: &FsState, hdr: &FuseInHeader, body: &[u8]) {
+pub(super) fn handle_lseek(dev: &Device, state: &FsState, hdr: &FuseInHeader, body: &[u8]) {
     let Some(inp) = read_struct::<FuseLseekIn>(body) else {
-        reply_err(dev, hdr.unique, libc::EINVAL);
+        reply_err(dev, hdr.unique, Errno::INVAL);
         return;
     };
     let fd = match dup_handle(state, inp.fh, false) {
@@ -325,24 +308,34 @@ pub(super) fn handle_lseek(dev: i32, state: &FsState, hdr: &FuseInHeader, body: 
             return;
         }
     };
-    let off = unsafe { libc::lseek(fd.as_raw_fd(), inp.offset as libc::off_t, inp.whence as i32) };
-    if off < 0 {
-        reply_err(dev, hdr.unique, last_errno());
-        return;
+    match seek_from(inp.whence, inp.offset).and_then(|to| seek(&fd, to)) {
+        Ok(offset) => {
+            let _ = reply_bytes(dev, hdr.unique, as_bytes(&FuseLseekOut { offset }));
+        }
+        Err(e) => reply_err(dev, hdr.unique, e),
     }
-    let out = FuseLseekOut { offset: off as u64 };
-    let _ = reply_bytes(dev, hdr.unique, as_bytes(&out));
 }
 
-pub(super) fn handle_fsync(dev: i32, state: &FsState, hdr: &FuseInHeader, body: &[u8]) {
+fn seek_from(whence: u32, offset: u64) -> rustix::io::Result<SeekFrom> {
+    match whence as i32 {
+        libc::SEEK_SET => Ok(SeekFrom::Start(offset)),
+        libc::SEEK_CUR => Ok(SeekFrom::Current(offset as i64)),
+        libc::SEEK_END => Ok(SeekFrom::End(offset as i64)),
+        libc::SEEK_DATA => Ok(SeekFrom::Data(offset)),
+        libc::SEEK_HOLE => Ok(SeekFrom::Hole(offset)),
+        _ => Err(Errno::INVAL),
+    }
+}
+
+pub(super) fn handle_fsync(dev: &Device, state: &FsState, hdr: &FuseInHeader, body: &[u8]) {
     let Some(inp) = read_struct::<FuseFsyncIn>(body) else {
-        reply_err(dev, hdr.unique, libc::EINVAL);
+        reply_err(dev, hdr.unique, Errno::INVAL);
         return;
     };
     let (fd, origin) = {
         let map = lock(&state.handles);
         match map.get(&inp.fh) {
-            Some(h) => match dup_fd(h.fd.as_raw_fd()) {
+            Some(h) => match fcntl_dupfd_cloexec(&h.fd, 0) {
                 Ok(fd) => (fd, h.origin),
                 Err(e) => {
                     reply_err(dev, hdr.unique, e);
@@ -350,7 +343,7 @@ pub(super) fn handle_fsync(dev: i32, state: &FsState, hdr: &FuseInHeader, body: 
                 }
             },
             None => {
-                reply_err(dev, hdr.unique, libc::EBADF);
+                reply_err(dev, hdr.unique, Errno::BADF);
                 return;
             }
         }
@@ -359,19 +352,20 @@ pub(super) fn handle_fsync(dev: i32, state: &FsState, hdr: &FuseInHeader, body: 
         let _ = reply_bytes(dev, hdr.unique, &[]);
         return;
     }
-    let rc = if (inp.fsync_flags & FUSE_FSYNC_FDATASYNC) != 0 {
-        unsafe { libc::fdatasync(fd.as_raw_fd()) }
+    let synced = if (inp.fsync_flags & FUSE_FSYNC_FDATASYNC) != 0 {
+        fdatasync(&fd)
     } else {
-        unsafe { libc::fsync(fd.as_raw_fd()) }
+        fsync(&fd)
     };
-    if rc != 0 {
-        reply_err(dev, hdr.unique, last_errno());
-    } else {
-        let _ = reply_bytes(dev, hdr.unique, &[]);
+    match synced {
+        Ok(()) => {
+            let _ = reply_bytes(dev, hdr.unique, &[]);
+        }
+        Err(e) => reply_err(dev, hdr.unique, e),
     }
 }
 
-pub(super) fn handle_release(dev: i32, state: &FsState, hdr: &FuseInHeader, body: &[u8]) {
+pub(super) fn handle_release(dev: &Device, state: &FsState, hdr: &FuseInHeader, body: &[u8]) {
     if let Some(inp) = read_struct::<FuseReleaseIn>(body)
         && let Some(handle) = lock(&state.handles).remove(&inp.fh)
     {
@@ -380,11 +374,11 @@ pub(super) fn handle_release(dev: i32, state: &FsState, hdr: &FuseInHeader, body
     let _ = reply_bytes(dev, hdr.unique, &[]);
 }
 
-fn dup_handle(state: &FsState, fh: u64, require_writable: bool) -> Result<OwnedFd, i32> {
+fn dup_handle(state: &FsState, fh: u64, require_writable: bool) -> rustix::io::Result<OwnedFd> {
     let map = lock(&state.handles);
     match map.get(&fh) {
-        Some(h) if require_writable && h.origin == Origin::Media => Err(libc::EROFS),
-        Some(h) => dup_fd(h.fd.as_raw_fd()),
-        None => Err(libc::EBADF),
+        Some(h) if require_writable && h.origin == Origin::Media => Err(Errno::ROFS),
+        Some(h) => fcntl_dupfd_cloexec(&h.fd, 0),
+        None => Err(Errno::BADF),
     }
 }

@@ -37,7 +37,7 @@ class AppOpsGuardProtocolTest {
         types = setOf("command", "command-read", "command-bad", "answer", "answer-bad"),
         keys = setOf(
             "capture", "captured", "capture-failed",
-            "set", "verify", "release", "restore", "apply", "saved", "restored", "applied", "failed", "stale", "verified", "reverted", "unheld",
+            "set", "verify", "restore", "apply", "saved", "restored", "applied", "failed", "stale", "verified", "reverted", "unheld",
             "uid", "hold", "revoke", "revoke_unheld", "op", "permission", "name", "not_held",
             "kind", "library", "app", "unknown", "request", "package",
         ),
@@ -93,7 +93,6 @@ class AppOpsGuardProtocolTest {
                 "capture" -> Command.Capture(uid, case.get("request")!!.toLong(), case.targets())
                 "set" -> Command.Set(uid, case.targets())
                 "verify" -> Command.Verify(uid, case.targets())
-                "release" -> Command.Release(uid)
                 "restore" -> Command.Restore(uid, case.values())
                 "apply" -> Command.Apply(uid, case.targets(), case.values())
                 "kind" -> Command.Kind(uid, case.get("request")!!.toLong(), case.get("package")!!)
