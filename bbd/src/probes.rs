@@ -26,6 +26,10 @@ use bb_common::{BinderKey, BinderValue, OFF_COUNT, OFF_MISSING};
 
 use crate::{btf::Btf, syscalls};
 
+mod returns;
+
+pub use returns::ReturnProbe;
+
 const MODERN_OBJECT: &[u8] = aya::include_bytes_aligned!(concat!(env!("OUT_DIR"), "/bb-ebpf"));
 const LEGACY_OBJECT: &[u8] =
     aya::include_bytes_aligned!(concat!(env!("OUT_DIR"), "/bb-ebpf-legacy"));
@@ -44,6 +48,8 @@ pub struct Probes {
     /// attached to or why it is not. The file probes' plan begins with the
     /// security hook `file_open` is attached to.
     pub features: Vec<(&'static syscalls::Feature, anyhow::Result<Plan>)>,
+    /// They report the outcome of the calls for as long as they are kept.
+    pub returns: Vec<ReturnProbe>,
 }
 
 /// Which eBPF object variant to load.
@@ -98,13 +104,9 @@ pub fn load_probes_with(backend: Backend) -> anyhow::Result<Probes> {
         syscalls::REQUIRED
     );
 
-    let kprobe: &mut KProbe = ebpf
-        .program_mut("file_open")
-        .context("program file_open missing from object")?
-        .try_into()?;
     let selinux = syscalls::selinux_running();
     let hook = syscalls::file_open_hook(&symbols, selinux);
-    kprobe
+    kprobe(&mut ebpf, "file_open")?
         .attach(hook, 0)
         .with_context(|| format!("attaching kprobe {hook}"))?;
     eprintln!("bbd: file_open on {hook}");
@@ -112,10 +114,19 @@ pub fn load_probes_with(backend: Backend) -> anyhow::Result<Probes> {
     // Syscall probes: one entry program per argument layout plus a shared
     // return program, attached to each syscall function this kernel has.
     // The return program is shared by every feature that reports outcomes.
+    returns::remove_stale_events()?;
+    let mut returns = Vec::new();
     let mut files = vec![("file_open", hook)];
     files.extend(
-        attach_feature(&mut ebpf, &syscalls::FILES, &symbols, selinux, &offsets)
-            .context("setting up the file probes")?,
+        attach_feature(
+            &mut ebpf,
+            &mut returns,
+            &syscalls::FILES,
+            &symbols,
+            selinux,
+            &offsets,
+        )
+        .context("setting up the file probes")?,
     );
     let mut features = vec![(&syscalls::FILES, Ok(files))];
 
@@ -123,7 +134,14 @@ pub fn load_probes_with(backend: Backend) -> anyhow::Result<Probes> {
     // can't be set up costs its own records, not the daemon: what is and
     // isn't covered is stored for `bbd stats` to report.
     for feature in syscalls::FEATURES {
-        let attached = attach_feature(&mut ebpf, feature, &symbols, selinux, &offsets);
+        let attached = attach_feature(
+            &mut ebpf,
+            &mut returns,
+            feature,
+            &symbols,
+            selinux,
+            &offsets,
+        );
         if let Err(e) = &attached {
             eprintln!("bbd: warning: not recording {}: {e:#}", feature.name);
         }
@@ -135,6 +153,7 @@ pub fn load_probes_with(backend: Backend) -> anyhow::Result<Probes> {
         symbols,
         selinux,
         features,
+        returns,
     })
 }
 
@@ -155,21 +174,25 @@ fn load_file_programs(
         .load(object)
         .context("loading eBPF object (need root and a BPF-enabled kernel)")?;
     for name in ["file_open", "enter_openat", "sys_ret"] {
-        let program: &mut KProbe = ebpf
-            .program_mut(name)
-            .with_context(|| format!("program {name} missing from object"))?
-            .try_into()?;
-        program
+        kprobe(&mut ebpf, name)?
             .load()
             .with_context(|| format!("verifier rejected {name}"))?;
     }
     Ok(ebpf)
 }
 
+fn kprobe<'a>(ebpf: &'a mut aya::Ebpf, name: &str) -> anyhow::Result<&'a mut KProbe> {
+    Ok(ebpf
+        .program_mut(name)
+        .with_context(|| format!("program {name} missing from object"))?
+        .try_into()?)
+}
+
 /// Load and attach the probes of one optional feature. Returns the
 /// (program, kernel function) pairs attached.
 pub fn attach_feature(
     ebpf: &mut aya::Ebpf,
+    returns: &mut Vec<ReturnProbe>,
     feature: &syscalls::Feature,
     symbols: &HashSet<&'static str>,
     selinux: bool,
@@ -192,10 +215,7 @@ pub fn attach_feature(
         if !loaded.insert(*name) {
             continue;
         }
-        let program: &mut KProbe = ebpf
-            .program_mut(name)
-            .with_context(|| format!("program {name} missing from object"))?
-            .try_into()?;
+        let program = kprobe(ebpf, name)?;
         if program.fd().is_err() {
             program
                 .load()
@@ -206,30 +226,29 @@ pub fn attach_feature(
     // records, some of them wrong (a call whose return is not seen counts
     // as successful), while being reported as not recorded.
     let mut links = Vec::new();
+    let returns_before = returns.len();
     let attached = (|| -> anyhow::Result<()> {
         for (entry, function) in &plan {
-            let returns = feature.with_return.then_some("sys_ret");
-            for name in std::iter::once(*entry).chain(returns) {
-                let program: &mut KProbe = ebpf
-                    .program_mut(name)
-                    .with_context(|| format!("program {name} missing from object"))?
-                    .try_into()?;
-                let link = program
-                    .attach(function, 0)
-                    .with_context(|| format!("attaching {name} to {function}"))?;
-                links.push((name, link));
+            // The return first: a call seen to begin is then seen to end.
+            if feature.with_return {
+                let probe = ReturnProbe::attach(kprobe(ebpf, "sys_ret")?, function)
+                    .with_context(|| format!("attaching sys_ret to {function}"))?;
+                returns.push(probe);
             }
+            let link = kprobe(ebpf, entry)?
+                .attach(function, 0)
+                .with_context(|| format!("attaching {entry} to {function}"))?;
+            links.push((*entry, link));
         }
         Ok(())
     })();
     if let Err(e) = attached {
         for (name, link) in links {
-            if let Some(Ok(program)) = ebpf.program_mut(name).map(<&mut KProbe>::try_from)
-                && let Err(e) = program.detach(link)
-            {
-                eprintln!("bbd: probes: could not detach {name} after an attach failure: {e}");
+            if let Err(e) = kprobe(ebpf, name).and_then(|program| Ok(program.detach(link)?)) {
+                eprintln!("bbd: probes: could not detach {name} after an attach failure: {e:#}");
             }
         }
+        returns.truncate(returns_before);
         return Err(e);
     }
     // Which of the alternatives was taken depends on the kernel.

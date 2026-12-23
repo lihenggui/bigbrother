@@ -30,6 +30,9 @@ stay `GPL`, which the GPL-only helpers require.
   otherwise. Structs that go on the stack have no padding, filling it with
   an explicit zeroed field where needed, and each is checked with
   `bb_common::assert_no_padding!`.
+- `sys_ret` is attached by `ReturnProbe` (`bbd/src/probes/returns.rs`)
+  instead of Aya: a return probe attached through perf misses the returns of
+  a function with more than about 10 calls in progress on the device.
 
 ## Cost on the hot path
 

@@ -26,6 +26,14 @@ app      reads the daemon's JSON output as root
   recorder matches returns by app, process, thread and this timestamp. A
   missing return (including an exec that changes thread ID) counts as
   unresolved and contributes neither a success nor a denial.
+- The kernel skips the return of a call when too many calls of the function
+  are in progress, counted over every process. The limit of a probe attached
+  through the perf interface is 10, or twice the number of CPUs if that is
+  more, and an open that waits for a disk or a pipe counts for as long as it
+  waits. The return probes are therefore kprobe events in tracefs (group
+  `bbd`), which can ask for more: 4096 for the open calls and 1024 for the
+  others. The daemon removes them when it stops, and at its next start if it
+  was killed.
 - The probes on security hooks attach to SELinux's hook functions, which
   the kernel calls through its table of security modules. The
   `security_*` functions that call them can be inlined into their callers,
@@ -67,7 +75,8 @@ app      reads the daemon's JSON output as root
   Its events are counted, not recorded. `bbd stats` reports as active
   (`coverage_*`) what is attached and fired, and the app says which kinds
   of activity are not recorded on the device. `bbd selftest` runs the same
-  check on its own and exits non-zero if a feature does not fire.
+  check on its own, checks that an open's result arrives while 256 others
+  wait, and exits non-zero if a feature does not fire or the result is lost.
 - Requests to system services are read from the binder transaction the app
   hands to the kernel: the interface name and the method's number, both part
   of binder's userspace format. Which number is which method differs between

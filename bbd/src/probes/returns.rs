@@ -1,0 +1,227 @@
+// Copyright (C) 2026 Mercury Li
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License version 3 as
+// published by the Free Software Foundation.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+//! The return program's places on the recorded calls.
+//!
+//! The kernel sets aside a number of instances for each function with a
+//! return probe, and every call in progress takes one, whoever makes it.
+//! The return of a call that finds none left is skipped, and what the call
+//! did is then not recorded. Through the perf interface, which Aya uses,
+//! that number is `max(10, 2 * CPUs)`, and an open can wait for a disk or
+//! for the other end of a pipe. A kprobe event in tracefs says how many it
+//! needs, so the program is attached to one for each function. Kernels have
+//! both or neither (`CONFIG_KPROBE_EVENTS`), and Android mounts tracefs.
+
+use std::{
+    fs::{self, OpenOptions},
+    io::{self, Write as _},
+    os::fd::{AsFd as _, AsRawFd as _, BorrowedFd, FromRawFd as _, OwnedFd},
+};
+
+use anyhow::Context as _;
+use aya::programs::KProbe;
+
+const KPROBE_EVENTS: &str = "/sys/kernel/tracing/kprobe_events";
+/// The group the daemon's events are in.
+const GROUP: &str = "bbd";
+
+/// Opens in progress at once, over all processes: the most the kernel takes.
+const OPEN_INSTANCES: u32 = 4096;
+/// Other calls in progress at once: they wait for a disk at most.
+const CALL_INSTANCES: u32 = 1024;
+
+/// The return program on one function. Dropping it detaches the program.
+pub struct ReturnProbe {
+    /// Of its event in tracefs.
+    name: String,
+    /// Keeps the program attached. The kernel does not remove an event in
+    /// use, so it is closed before that.
+    perf: Option<OwnedFd>,
+}
+
+impl ReturnProbe {
+    /// Attach `program`, which is loaded, to the return of `function`.
+    pub fn attach(program: &KProbe, function: &str) -> anyhow::Result<Self> {
+        // Another daemon or self-test may be running.
+        let name = format!("r{}_{function}", std::process::id());
+        change_events(&definition(&name, function))
+            .with_context(|| format!("adding a kprobe event for {function}"))?;
+        // From here on dropping it removes the event.
+        let mut probe = Self { name, perf: None };
+        let id = format!("/sys/kernel/tracing/events/{GROUP}/{}/id", probe.name);
+        let id = fs::read_to_string(&id)
+            .with_context(|| format!("reading {id}"))?
+            .trim()
+            .parse()
+            .with_context(|| format!("reading {id}"))?;
+        let perf = open_event(id, program.fd()?.as_fd())
+            .with_context(|| format!("attaching to the kprobe event for {function}"))?;
+        probe.perf = Some(perf);
+        Ok(probe)
+    }
+}
+
+impl Drop for ReturnProbe {
+    fn drop(&mut self) {
+        self.perf = None;
+        if let Err(e) = change_events(&removal(&self.name)) {
+            eprintln!("bbd: could not remove the kprobe event {}: {e}", self.name);
+        }
+    }
+}
+
+/// Remove the events of a daemon that was killed. They no longer do anything
+/// but take up memory.
+pub fn remove_stale_events() -> anyhow::Result<()> {
+    let events =
+        fs::read_to_string(KPROBE_EVENTS).with_context(|| format!("reading {KPROBE_EVENTS}"))?;
+    for name in own_events(&events) {
+        match change_events(&removal(name)) {
+            // In use: of a daemon or a self-test that is running.
+            Err(e) if e.raw_os_error() != Some(libc::EBUSY) => {
+                eprintln!("bbd: could not remove the old kprobe event {name}: {e}");
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+/// What adds the return event `name` on `function`.
+fn definition(name: &str, function: &str) -> String {
+    let instances = if function.contains("_sys_open") {
+        OPEN_INSTANCES
+    } else {
+        CALL_INSTANCES
+    };
+    format!("r{instances}:{GROUP}/{name} {function}\n")
+}
+
+fn removal(name: &str) -> String {
+    format!("-:{GROUP}/{name}\n")
+}
+
+/// The names of the events of [`GROUP`] in a listing of `kprobe_events`:
+/// `r4096:bbd/r123_name name` in each line.
+fn own_events(events: &str) -> impl Iterator<Item = &str> {
+    events.lines().filter_map(|line| {
+        let (_, event) = line.split_once(':')?;
+        let (group, name) = event.split_whitespace().next()?.split_once('/')?;
+        (group == GROUP).then_some(name)
+    })
+}
+
+/// Append to `kprobe_events`: opened for anything else, it removes the
+/// events of every tool.
+fn change_events(change: &str) -> io::Result<()> {
+    OpenOptions::new()
+        .append(true)
+        .open(KPROBE_EVENTS)?
+        .write_all(change.as_bytes())
+}
+
+/// `struct perf_event_attr` as of its first version, which the kernel still
+/// takes. See `perf_event_open(2)`.
+#[repr(C)]
+#[derive(Default)]
+struct PerfEventAttr {
+    kind: u32,
+    size: u32,
+    config: u64,
+    sample_period: u64,
+    sample_type: u64,
+    read_format: u64,
+    flags: u64,
+    wakeup_events: u32,
+    bp_type: u32,
+    config1: u64,
+}
+
+const PERF_TYPE_TRACEPOINT: u32 = 2;
+const PERF_FLAG_FD_CLOEXEC: libc::c_ulong = 1 << 3;
+const PERF_EVENT_IOC_ENABLE: u32 = 0x2400;
+const PERF_EVENT_IOC_SET_BPF: u32 = 0x4004_2408;
+
+/// Run `program` for the trace event `id`, for as long as the result is open.
+fn open_event(id: u64, program: BorrowedFd<'_>) -> io::Result<OwnedFd> {
+    let attr = PerfEventAttr {
+        kind: PERF_TYPE_TRACEPOINT,
+        size: size_of::<PerfEventAttr>() as u32,
+        config: id,
+        ..Default::default()
+    };
+    // Every process. The program runs on every CPU, whichever is named here.
+    let (pid, cpu, group) = (-1, 0, -1);
+    // SAFETY: `attr` outlives the call and states its own size.
+    let fd = unsafe {
+        libc::syscall(
+            libc::SYS_perf_event_open,
+            &raw const attr,
+            pid,
+            cpu,
+            group,
+            PERF_FLAG_FD_CLOEXEC,
+        )
+    };
+    if fd < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    // SAFETY: a new descriptor that nothing else owns.
+    let event = unsafe { OwnedFd::from_raw_fd(fd as i32) };
+    for (request, argument) in [
+        (PERF_EVENT_IOC_SET_BPF, program.as_raw_fd()),
+        (PERF_EVENT_IOC_ENABLE, 0),
+    ] {
+        // SAFETY: both take an integer.
+        if unsafe { libc::ioctl(event.as_raw_fd(), request as _, argument) } < 0 {
+            return Err(io::Error::last_os_error());
+        }
+    }
+    Ok(event)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn opens_get_the_most_instances() {
+        for function in ["__arm64_sys_openat", "__arm64_compat_sys_open"] {
+            assert_eq!(
+                definition("r1_f", function),
+                format!("r4096:bbd/r1_f {function}\n")
+            );
+        }
+        assert_eq!(
+            definition("r1_f", "__x64_sys_newfstatat"),
+            "r1024:bbd/r1_f __x64_sys_newfstatat\n"
+        );
+    }
+
+    #[test]
+    fn only_the_daemons_own_events_are_removed() {
+        let events = "p:kprobes/p_do_sys_open_0 do_sys_open\n\
+                      r4096:bbd/r12___x64_sys_openat __x64_sys_openat\n\
+                      r:perfetto_kretprobes/bbd bbd/other\n\
+                      r1024:bbd/r12___x64_sys_statx __x64_sys_statx\n";
+        let own: Vec<_> = own_events(events).collect();
+        assert_eq!(own, ["r12___x64_sys_openat", "r12___x64_sys_statx"]);
+        assert_eq!(removal(own[0]), "-:bbd/r12___x64_sys_openat\n");
+    }
+
+    #[test]
+    fn the_event_attributes_have_the_size_of_the_first_version() {
+        assert_eq!(size_of::<PerfEventAttr>(), 64);
+    }
+}
