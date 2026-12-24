@@ -621,6 +621,13 @@ app kept from the network, the packets of the device pass no rule of the
 sandbox. netd, which owns the other chains of `OUTPUT`, leaves the jump
 alone, also when it starts again.
 
+netd changes its chains by handing the kernel the whole table, the sandbox's
+rule included, and SELinux checks that netd may run the program the rule
+names. It goes by the domain the program was loaded in, so a child of the
+daemon enters `bpfloader`, the domain Android loads its own programs in, loads
+`network_refused` there and pins it (`bbd/src/probes/filter.rs`). The device's
+own policy lets netd run the programs of that domain.
+
 The rules cover the app's own sockets. What the download manager or a browser
 fetches for the app belongs to those apps.
 

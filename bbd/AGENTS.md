@@ -84,7 +84,9 @@ top.
 - The packet filter (`sandbox/network.rs`) has rules only while an app is
   kept from the network; with none, the chains and the jump to them are
   removed. A packet costs one rule and one map lookup whatever the number
-  of apps: no rule per app.
+  of apps: no rule per app. netd writes to the same table and has to be
+  allowed to run every program a rule there names: load such a program with
+  `probes::pin_filter`, not with Aya.
 - Where apps connect on the internet is recorded only of the apps in the
   sandbox with `network_record` on (`sandbox/destinations.rs`), and names
   and addresses are never logged. The bytes of a connection are the
