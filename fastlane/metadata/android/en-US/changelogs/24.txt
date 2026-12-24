@@ -1,0 +1,1 @@
+- Fix the hotspot turning off right after it is turned on, and data limits not being set, while Jail blocks an app's network or a destination.
