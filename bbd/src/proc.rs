@@ -18,6 +18,7 @@ use std::{
     fs::{self, File},
     io::{self, Read as _},
     os::fd::{AsRawFd, FromRawFd, OwnedFd},
+    time::{Duration, Instant},
 };
 
 /// The identity the kernel gives this boot.
@@ -124,6 +125,42 @@ impl Process {
         } else {
             Ok(())
         }
+    }
+}
+
+/// How often a child is looked for while it is waited for.
+const CHILD_POLL: Duration = Duration::from_millis(1);
+
+/// Wait for the child `pid` to end and reap it. The child is killed if it has
+/// not ended within `timeout`. Its wait status, or `None` if it was killed for
+/// that or cannot be waited for.
+pub fn wait_for_child(pid: libc::pid_t, timeout: Duration) -> Option<i32> {
+    let started = Instant::now();
+    loop {
+        let mut status = 0;
+        // SAFETY: plain system call on our own child.
+        let reaped = unsafe { libc::waitpid(pid, &mut status, libc::WNOHANG) };
+        if reaped == pid {
+            return Some(status);
+        }
+        if reaped < 0 {
+            if io::Error::last_os_error().raw_os_error() == Some(libc::EINTR) {
+                continue;
+            }
+            return None;
+        }
+        if started.elapsed() >= timeout {
+            // SAFETY: as above; the child is reaped right after.
+            unsafe {
+                libc::kill(pid, libc::SIGKILL);
+                while libc::waitpid(pid, &mut status, 0) < 0
+                    && io::Error::last_os_error().raw_os_error() == Some(libc::EINTR)
+                {
+                }
+            }
+            return None;
+        }
+        std::thread::sleep(CHILD_POLL);
     }
 }
 

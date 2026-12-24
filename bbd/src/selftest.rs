@@ -50,6 +50,7 @@ use bb_common::{
 use crate::{
     packages::{FIRST_ISOLATED_APP_ID, app_id_of},
     probes::{self, Plan, dropped_events},
+    proc::wait_for_child,
     syscalls::Feature,
 };
 
@@ -69,8 +70,6 @@ const _: () = assert!(app_id_of(UID) >= 60_000 && app_id_of(UID) < FIRST_ISOLATE
 /// How long the child may take; it makes a handful of system calls that
 /// do not wait for anything.
 const CHILD_TIMEOUT: Duration = Duration::from_secs(1);
-/// How often the child is looked for in that time.
-const CHILD_POLL: Duration = Duration::from_millis(1);
 
 /// One call the child makes, and the event that shows its probe fired.
 struct Check {
@@ -275,36 +274,8 @@ pub fn exercise() -> (Made, u32) {
         // SAFETY: in the child, which never returns from this.
         unsafe { calls.make() }
     }
-    let started = Instant::now();
-    loop {
-        let mut status = 0;
-        // SAFETY: plain system call on our own child.
-        let reaped = unsafe { libc::waitpid(pid, &mut status, libc::WNOHANG) };
-        if reaped == pid {
-            return (made(status), pid as u32);
-        }
-        if reaped < 0 {
-            if std::io::Error::last_os_error().raw_os_error() == Some(libc::EINTR) {
-                continue;
-            }
-            return (Made::NONE, pid as u32);
-        }
-        if started.elapsed() >= CHILD_TIMEOUT {
-            // SAFETY: as above; the child is reaped right after.
-            unsafe {
-                libc::kill(pid, libc::SIGKILL);
-                loop {
-                    if libc::waitpid(pid, &mut status, 0) >= 0
-                        || std::io::Error::last_os_error().raw_os_error() != Some(libc::EINTR)
-                    {
-                        break;
-                    }
-                }
-            }
-            return (Made::NONE, pid as u32);
-        }
-        std::thread::sleep(CHILD_POLL);
-    }
+    let made = wait_for_child(pid, CHILD_TIMEOUT).map_or(Made::NONE, made);
+    (made, pid as u32)
 }
 
 /// Which calls the child made, from its wait status.
