@@ -26,8 +26,10 @@ use bb_common::{BinderKey, BinderValue, OFF_COUNT, OFF_MISSING};
 
 use crate::{btf::Btf, syscalls};
 
+mod filter;
 mod returns;
 
+pub use filter::pin_filter;
 pub use returns::ReturnProbe;
 
 const MODERN_OBJECT: &[u8] = aya::include_bytes_aligned!(concat!(env!("OUT_DIR"), "/bb-ebpf"));

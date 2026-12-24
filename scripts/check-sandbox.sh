@@ -317,6 +317,17 @@ covered() {
     done
     echo "$n"
 }
+# Whether netd can change its own rules, for IPv4 and for IPv6. They are in
+# the table the sandbox's are in, and the kernel takes no change of it from a
+# process that may not run a program one of its rules names. The quota is for
+# an interface the device does not have. ndc says whether it worked in what it
+# prints.
+netd_changes_rules() {
+    local added removed
+    added="$(as_root "ndc bandwidth setiquota bbcheck0 1000000" | tr -d '\r')"
+    removed="$(as_root "ndc bandwidth removeiquota bbcheck0" | tr -d '\r')"
+    [[ "$added" == "200 "* && "$removed" == "200 "* ]]
+}
 others_covered() {
     local file pid n=0 own
     own=" $(adb shell pidof "$PACKAGE" | tr -d '\r') "
@@ -806,6 +817,7 @@ others_before="$(others_covered)"
 as_root "$BBD sandbox set $PACKAGE network=on" >/dev/null
 status="$(as_root "$BBD sandbox status --json")"
 check "the packet filter is in place" [ "$(status_field network)" = true ]
+check "netd can still change its own rules" netd_changes_rules
 run_canary
 check_if "$network" "$NO_NETWORK" "connections are refused ($(seen "$view" network))" [ "$(seen "$view" network)" = refused ]
 check "the app reaches itself over loopback ($(seen "$view" loopback))" [ "$(seen "$view" loopback)" = connected ]
@@ -839,6 +851,7 @@ net="$NET_PUBLIC:80" run_canary
 check_if "$network" "$NO_NETWORK" "kept from the address, the app is refused it ($(seen "$view" network))" \
     [ "$(seen "$view" network)" = refused ]
 check "which is counted" [ "$(refused_of addr "$NET_PUBLIC" "$(activity)")" -gt 0 ]
+check "netd can still change its own rules" netd_changes_rules
 check "the app is listed with the rule" grep -q '"network_rules":1' <<<"$(as_root "$BBD sandbox list --json")"
 as_root "$BBD net unblock $PACKAGE ip:$NET_PUBLIC" >/dev/null
 check "and no longer once the rule is gone" grep -q '"network_rules":0' <<<"$(as_root "$BBD sandbox list --json")"

@@ -54,6 +54,7 @@
 use std::{
     cell::Cell,
     collections::BTreeSet,
+    ffi::CString,
     io::Write as _,
     path::Path,
     process::{Command, Stdio},
@@ -64,13 +65,13 @@ use std::{
 };
 
 use anyhow::Context as _;
-use aya::{
-    maps::{HashMap as BpfHashMap, MapData, MapError},
-    programs::SocketFilter,
-};
+use aya::maps::{HashMap as BpfHashMap, MapData, MapError};
 
 use super::{Effect, Entry, Resumed, Status, items::Settings};
-use crate::log::{Limited, Policy, SANDBOX_INTERVAL};
+use crate::{
+    log::{Limited, Policy, SANDBOX_INTERVAL},
+    probes::pin_filter,
+};
 
 /// The sandbox's chain in the `filter` table, which `OUTPUT` jumps to.
 const CHAIN: &str = "bb_sandbox";
@@ -80,6 +81,10 @@ const REFUSE: &str = "bb_refuse";
 
 /// Where the program is pinned for the rule to name it.
 const PIN: &str = "/sys/fs/bpf/bb_network";
+/// Where it is pinned until it takes the place of the one of the daemon
+/// before.
+const NEW_PIN: &str = "/sys/fs/bpf/bb_network_new";
+const PROGRAM: &str = "network_refused";
 
 /// Where the system keeps the tools of the packet filter.
 const TOOLS: &str = "/system/bin";
@@ -129,6 +134,9 @@ pub trait Tools: Send {
 
     /// Run `tool` with `args`, giving it `input`; what it exited with.
     fn run(&self, tool: &str, args: &[&str], input: &str) -> anyhow::Result<i32>;
+
+    /// Have the rules' name for the program mean this daemon's.
+    fn publish(&self) -> anyhow::Result<()>;
 }
 
 /// The tools of the device.
@@ -159,6 +167,10 @@ impl Tools for System {
         status
             .code()
             .with_context(|| format!("{tool} did not finish"))
+    }
+
+    fn publish(&self) -> anyhow::Result<()> {
+        std::fs::rename(NEW_PIN, PIN).context("replacing the program pinned before")
     }
 }
 
@@ -278,7 +290,11 @@ fn remove_chain(tools: &dyn Tools, tool: &str, chain: &str) -> anyhow::Result<()
 
 pub fn remove_filter() -> anyhow::Result<()> {
     uninstall_all(&System)?;
-    match std::fs::remove_file(PIN) {
+    remove_pin(PIN)
+}
+
+fn remove_pin(path: &str) -> anyhow::Result<()> {
+    match std::fs::remove_file(path) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
             Err(e).context("removing the pinned packet filter")
         }
@@ -319,6 +335,11 @@ pub struct Network {
     /// The uids the saved policy says to refuse.
     refused: BTreeSet<u32>,
     rules: Rules,
+    /// Whether the rules' name for the program means this daemon's. The
+    /// kernel looks the name up whenever a process changes the table, netd
+    /// included: from then on the rules of the daemon before go by the maps
+    /// of this one, so the maps are filled first.
+    published: bool,
     repair: Cell<bool>,
     pending_map: BTreeSet<u32>,
     /// Whether the apps sandboxed when the daemon started have been taken
@@ -333,10 +354,9 @@ pub struct Network {
 }
 
 impl Network {
-    /// Load the program, pin it in place of the one a daemon before this
-    /// one pinned, and take its map. The rules that daemon left go on
-    /// naming its program, with the uids it listed, until they are
-    /// written again ([`Effect::resume`]).
+    /// Load the program and take its map. The rules a daemon before this one
+    /// left go on naming its program, with the uids it listed, until they
+    /// are written again ([`Effect::resume`]).
     pub fn start(ebpf: &mut aya::Ebpf, destinations: Arc<AtomicBool>) -> anyhow::Result<Self> {
         anyhow::ensure!(
             Family::BOTH
@@ -344,20 +364,10 @@ impl Network {
                 .all(|family| Path::new(TOOLS).join(family.restore()).exists()),
             "this device has no packet filter tools"
         );
-        let program: &mut SocketFilter = ebpf
-            .program_mut("network_refused")
-            .context("program network_refused missing from object")?
-            .try_into()?;
-        program
-            .load()
-            .context("verifier rejected network_refused")?;
-        match std::fs::remove_file(PIN) {
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
-                return Err(e).context("removing the program pinned before");
-            }
-            _ => {}
-        }
-        program.pin(PIN).context("pinning network_refused")?;
+        // Of a daemon that ended before it took the apps up again.
+        remove_pin(NEW_PIN)?;
+        pin_filter(ebpf, PROGRAM, &CString::new(NEW_PIN)?)
+            .with_context(|| format!("loading {PROGRAM}"))?;
         let map = ebpf
             .take_map("NETWORK_REFUSED")
             .context("NETWORK_REFUSED map missing")?;
@@ -372,6 +382,7 @@ impl Network {
             rollback_errors: Limited::new(SANDBOX_INTERVAL, Policy::Shared),
             refused: BTreeSet::new(),
             rules: Rules::Unknown,
+            published: false,
             repair: Cell::new(false),
             pending_map: BTreeSet::new(),
             resumed: false,
@@ -407,6 +418,10 @@ impl Network {
         }
         self.rules = Rules::Unknown;
         self.repair.set(true);
+        if !self.published {
+            self.tools.publish()?;
+            self.published = true;
+        }
         both(|family| {
             if wanted {
                 install(self.tools.as_ref(), family)
@@ -711,6 +726,9 @@ mod tests {
         list_fails: bool,
         fail_insert: Option<u32>,
         runs: u32,
+        /// The uids listed each time a program took the pin.
+        published: Vec<BTreeSet<u32>>,
+        publish_fails: bool,
         /// Whether an app is kept from single destinations.
         destinations: Arc<AtomicBool>,
     }
@@ -729,6 +747,7 @@ mod tests {
             if tool.ends_with("-restore") {
                 assert_eq!(args, ["--noflush", "-w", LOCK_WAIT]);
                 assert_eq!(input, chains());
+                assert!(!kernel.published.is_empty(), "no program is pinned");
                 for chain in [CHAIN, REFUSE] {
                     kernel.chains.insert((family, chain.to_string()));
                 }
@@ -771,6 +790,14 @@ mod tests {
                 kernel.chains.remove(&(family, chain.to_string()));
             }
             Ok(0)
+        }
+
+        fn publish(&self) -> anyhow::Result<()> {
+            let mut kernel = self.0.borrow_mut();
+            anyhow::ensure!(!kernel.publish_fails, "the pin cannot be replaced");
+            let listed = kernel.listed.clone();
+            kernel.published.push(listed);
+            Ok(())
         }
     }
 
@@ -1025,6 +1052,38 @@ mod tests {
         assert!(fake.runs() > runs);
         assert_eq!(fake.refused(), [10002]);
         assert!(in_place(&network));
+    }
+
+    #[test]
+    fn the_program_takes_the_pin_once_with_the_apps_listed() {
+        let fake = Fake::default();
+        let resumed = [10001, 10002].map(|uid| Resumed {
+            entry: entry(uid),
+            packages: Vec::new(),
+            items: items(Mode::On),
+        });
+        let mut network = fake.network();
+        assert!(fake.0.borrow().published.is_empty());
+
+        // Until it can, the rules there keep the program they name.
+        fake.0.borrow_mut().publish_fails = true;
+        network.resume(&resumed);
+        assert!(!in_place(&network));
+        assert!(!fake.has_rules());
+        assert!(network.network_retry_pending());
+
+        fake.0.borrow_mut().publish_fails = false;
+        network.retry().unwrap();
+        assert_eq!(fake.refused(), [10001, 10002]);
+        for uid in [10001, 10002] {
+            network
+                .disable(&mut entry(uid), &[], &items(Mode::On))
+                .unwrap();
+        }
+        network
+            .enable(&mut entry(10001), &[], &items(Mode::On))
+            .unwrap();
+        assert_eq!(fake.0.borrow().published, [[10001, 10002].into()]);
     }
 
     #[test]

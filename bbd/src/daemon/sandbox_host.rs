@@ -187,8 +187,10 @@ fn start_sandbox(context: SandboxStart<'_>) -> Option<(LiveSandbox, SandboxStore
     // Whether an app is kept from single destinations: what the one effect
     // finds out and the other needs the packet filter's rules for.
     let ruled = Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let destinations = Destinations::start(&mut probes.ebpf, sandbox.book(), ruled.clone());
-    let network = Network::start(&mut probes.ebpf, ruled);
+    // The filter looks at the maps of the destinations too: it is loaded
+    // before they are taken.
+    let network = Network::start(&mut probes.ebpf, ruled.clone());
+    let destinations = Destinations::start(&mut probes.ebpf, sandbox.book(), ruled);
     let (names, recording_covers) = start_name_relay(
         &sandbox,
         tracer,

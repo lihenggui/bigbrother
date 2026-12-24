@@ -10,6 +10,7 @@ bb-common = { path = "../bb-common" }
 
 anyhow = { workspace = true, default-features = true }
 aya = { workspace = true }
+aya-obj = "0.6.0"
 base64 = { version = "0.23.1", default-features = false, features = ["alloc"] }
 libc = { workspace = true }
 rustix = { version = "1.1.6", default-features = false, features = ["std", "event", "fs", "mount", "net", "process", "stdio", "thread"] }
@@ -28,9 +29,6 @@ which = { workspace = true }
 # Not a real code dependency: build.rs compiles this crate for the BPF target.
 # Listing it here makes cargo rebuild bbd when it changes.
 bb-ebpf = { path = "../bb-ebpf" }
-
-[dev-dependencies]
-aya-obj = "0.6.0"
 
 [[bin]]
 name = "bbd"
