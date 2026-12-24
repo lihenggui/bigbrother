@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [v0.7.6] - 2026-12-24
+
+### Fixed
+
+- Let Android change its firewall rules while Jail blocks an app's network or
+  a destination. The hotspot closed about a second after it was turned on, and
+  data limits could not be set.
+- List the `selected_photos`, `photos` and `ask` modes in the help of
+  `bbd sandbox set`.
+
 ## [v0.7.5] - 2026-12-23
 
 ### Added
@@ -465,7 +475,8 @@
   as an APK.
 - Update the installed module from the app without rebooting.
 
-[Unreleased]: https://github.com/lihenggui/bigbrother/compare/v0.7.5...main
+[Unreleased]: https://github.com/lihenggui/bigbrother/compare/v0.7.6...main
+[v0.7.6]: https://github.com/lihenggui/bigbrother/compare/v0.7.5...v0.7.6
 [v0.7.5]: https://github.com/lihenggui/bigbrother/compare/v0.7.4...v0.7.5
 [v0.7.4]: https://github.com/lihenggui/bigbrother/compare/v0.7.3...v0.7.4
 [v0.7.3]: https://github.com/lihenggui/bigbrother/compare/v0.7.2...v0.7.3
