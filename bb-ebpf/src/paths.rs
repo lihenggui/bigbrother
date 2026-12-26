@@ -49,14 +49,8 @@ static PATH_SCRATCH: PerCpuArray<PathScratch> = PerCpuArray::with_max_entries(1,
 enum Shape {
     /// (path, ...)
     Path0,
-    /// (path, flags, ...)
-    Path0Flags1,
     /// (dfd, path, ...)
     DfdPath1,
-    /// (dfd, path, flags, ...)
-    DfdPath1Flags2,
-    /// (dfd, path, struct open_how *, ...)
-    DfdPath1How2,
     /// (other fd, path, ...) with the path relative to the cwd
     CwdPath1,
 }
@@ -72,21 +66,17 @@ fn syscall_enter(ctx: &ProbeContext, op: u32, shape: Shape) -> Result<(), i32> {
         return Ok(());
     }
     let regs: *const u8 = ctx.arg(0).ok_or(-1)?;
-    let [a0, a1, a2] = unsafe { arch::path_args(regs)? };
+    let [a0, a1] = unsafe { arch::path_args(regs)? };
 
-    let (dfd, path_ptr, flags, how_ptr) = match shape {
-        Shape::Path0 => (AT_FDCWD, a0, 0, 0),
-        Shape::Path0Flags1 => (AT_FDCWD, a0, a1 as u32, 0),
-        Shape::DfdPath1 => (a0 as i32, a1, 0, 0),
-        Shape::DfdPath1Flags2 => (a0 as i32, a1, a2 as u32, 0),
-        Shape::DfdPath1How2 => (a0 as i32, a1, 0, a2),
-        Shape::CwdPath1 => (AT_FDCWD, a1, 0, 0),
+    let (dfd, path_ptr) = match shape {
+        Shape::Path0 => (AT_FDCWD, a0),
+        Shape::DfdPath1 => (a0 as i32, a1),
+        Shape::CwdPath1 => (AT_FDCWD, a1),
     };
     let pending = Pending {
         path_ptr,
-        how_ptr,
         dfd,
-        flags,
+        flags: 0,
         op,
         _pad: 0,
         call_ns: 0,
@@ -95,27 +85,32 @@ fn syscall_enter(ctx: &ProbeContext, op: u32, shape: Shape) -> Result<(), i32> {
 }
 
 // One entry program per argument layout; the daemon attaches each to every
-// syscall with that layout (see `bbd/src/syscalls.rs`).
+// function with that layout (see `bbd/src/syscalls.rs`).
 
-/// open(path, flags, mode)
+/// `do_sys_openat2(int dfd, const char __user *filename, struct open_how *how)`,
+/// shared by the open syscalls. A return probe on `__arm64_sys_openat` makes
+/// the lkm4ctr module recurse.
 #[kprobe]
 pub fn enter_open(ctx: ProbeContext) -> u32 {
-    let _ = syscall_enter(&ctx, OP_OPEN, Shape::Path0Flags1);
+    let _ = try_enter_open(&ctx);
     0
 }
 
-/// openat(dfd, path, flags, mode)
-#[kprobe]
-pub fn enter_openat(ctx: ProbeContext) -> u32 {
-    let _ = syscall_enter(&ctx, OP_OPEN, Shape::DfdPath1Flags2);
-    0
-}
-
-/// openat2(dfd, path, how, size)
-#[kprobe]
-pub fn enter_openat2(ctx: ProbeContext) -> u32 {
-    let _ = syscall_enter(&ctx, OP_OPEN, Shape::DfdPath1How2);
-    0
+fn try_enter_open(ctx: &ProbeContext) -> Result<(), i32> {
+    if !should_trace(bpf_get_current_uid_gid() as u32) {
+        return Ok(());
+    }
+    let how: *const u8 = ctx.arg(2).ok_or(-1)?;
+    let pending = Pending {
+        path_ptr: ctx.arg(1).ok_or(-1)?,
+        dfd: ctx.arg(0).ok_or(-1)?,
+        // `struct open_how` begins with `__u64 flags`.
+        flags: unsafe { read_at::<u64>(how, 0) }.unwrap_or(0) as u32,
+        op: OP_OPEN,
+        _pad: 0,
+        call_ns: 0,
+    };
+    pending::remember(bpf_get_current_pid_tgid(), pending)
 }
 
 /// stat(path, ...), access(path, ...), readlink(path, ...)
@@ -145,7 +140,6 @@ pub fn enter_watch(ctx: ProbeContext) -> u32 {
 pub(super) fn expect_result(pid_tgid: u64, call_ns: u64) -> Result<(), i32> {
     let pending = Pending {
         path_ptr: 0,
-        how_ptr: 0,
         dfd: AT_FDCWD,
         flags: 0,
         op: OP_PAIRED,
@@ -307,13 +301,6 @@ fn try_sys_ret(ctx: &RetProbeContext) -> Result<(), i32> {
         return Ok(());
     }
 
-    // `struct open_how` begins with `__u64 flags`.
-    let flags = if pending.how_ptr != 0 {
-        unsafe { bpf_probe_read_user(pending.how_ptr as *const u64) }.unwrap_or(0) as u32
-    } else {
-        pending.flags
-    };
-
     // Per CPU, and a kretprobe program does not run nested on its own CPU, so
     // nothing else writes to it meanwhile.
     let ev = PATH_SCRATCH.get_ptr_mut(0).ok_or(-1)?;
@@ -322,7 +309,7 @@ fn try_sys_ret(ctx: &RetProbeContext) -> Result<(), i32> {
         (*ev).event.op = pending.op;
         (*ev).event.ret = ret;
         (*ev).event.dfd = pending.dfd;
-        (*ev).event.flags = flags;
+        (*ev).event.flags = pending.flags;
         (*ev).event.path_len =
             match bpf_probe_read_user_str_bytes(pending.path_ptr as *const u8, &mut (*ev).data) {
                 // The helper's slice excludes the NUL; count it so userspace

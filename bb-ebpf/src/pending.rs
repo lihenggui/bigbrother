@@ -23,8 +23,6 @@ const EEXIST: i32 = 17;
 #[derive(Clone, Copy)]
 pub(super) struct Pending {
     pub(super) path_ptr: u64,
-    /// openat2 only: user pointer to `struct open_how`, else 0.
-    pub(super) how_ptr: u64,
     pub(super) dfd: i32,
     pub(super) flags: u32,
     pub(super) op: u32,
@@ -35,7 +33,6 @@ pub(super) struct Pending {
 
 bb_common::assert_no_padding!(Pending {
     path_ptr,
-    how_ptr,
     dfd,
     flags,
     op,

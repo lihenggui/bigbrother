@@ -32,6 +32,8 @@ use std::{
 use anyhow::Context as _;
 use aya::programs::KProbe;
 
+use crate::syscalls;
+
 const KPROBE_EVENTS: &str = "/sys/kernel/tracing/kprobe_events";
 /// The group the daemon's events are in.
 const GROUP: &str = "bbd";
@@ -100,7 +102,7 @@ pub fn remove_stale_events() -> anyhow::Result<()> {
 
 /// What adds the return event `name` on `function`.
 fn definition(name: &str, function: &str) -> String {
-    let instances = if function.contains("_sys_open") {
+    let instances = if function == syscalls::OPEN {
         OPEN_INSTANCES
     } else {
         CALL_INSTANCES
@@ -197,12 +199,10 @@ mod tests {
 
     #[test]
     fn opens_get_the_most_instances() {
-        for function in ["__arm64_sys_openat", "__arm64_compat_sys_open"] {
-            assert_eq!(
-                definition("r1_f", function),
-                format!("r4096:bbd/r1_f {function}\n")
-            );
-        }
+        assert_eq!(
+            definition("r1_f", "do_sys_openat2"),
+            "r4096:bbd/r1_f do_sys_openat2\n"
+        );
         assert_eq!(
             definition("r1_f", "__x64_sys_newfstatat"),
             "r1024:bbd/r1_f __x64_sys_newfstatat\n"
@@ -212,12 +212,12 @@ mod tests {
     #[test]
     fn only_the_daemons_own_events_are_removed() {
         let events = "p:kprobes/p_do_sys_open_0 do_sys_open\n\
-                      r4096:bbd/r12___x64_sys_openat __x64_sys_openat\n\
+                      r4096:bbd/r12_do_sys_openat2 do_sys_openat2\n\
                       r:perfetto_kretprobes/bbd bbd/other\n\
                       r1024:bbd/r12___x64_sys_statx __x64_sys_statx\n";
         let own: Vec<_> = own_events(events).collect();
-        assert_eq!(own, ["r12___x64_sys_openat", "r12___x64_sys_statx"]);
-        assert_eq!(removal(own[0]), "-:bbd/r12___x64_sys_openat\n");
+        assert_eq!(own, ["r12_do_sys_openat2", "r12___x64_sys_statx"]);
+        assert_eq!(removal(own[0]), "-:bbd/r12_do_sys_openat2\n");
     }
 
     #[test]

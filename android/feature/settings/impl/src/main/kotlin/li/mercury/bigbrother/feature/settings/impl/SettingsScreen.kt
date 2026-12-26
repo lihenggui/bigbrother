@@ -120,7 +120,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenScopes: () -> Unit, viewModel: Sett
 
 /** Name of a kind of activity the daemon reports as `coverage_<id>`. */
 internal fun featureLabel(id: String): Int? = when (id) {
-    "files" -> R.string.feature_files
+    "files", "opens" -> R.string.feature_files
     "exec" -> R.string.feature_exec
     "network" -> R.string.feature_network
     "process" -> R.string.feature_process
@@ -139,7 +139,7 @@ private fun unavailableFeatures(ids: List<String>): List<String> {
     val resources = LocalResources.current
     val configuration = LocalConfiguration.current
     return remember(ids, resources, configuration) {
-        ids.map { id -> featureLabel(id)?.let { resources.getString(it) } ?: id }
+        ids.map { id -> featureLabel(id)?.let { resources.getString(it) } ?: id }.distinct()
     }
 }
 

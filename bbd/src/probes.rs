@@ -101,9 +101,8 @@ pub fn load_probes_with(backend: Backend) -> anyhow::Result<Probes> {
 
     let symbols = syscalls::kernel_symbols().context("reading /proc/kallsyms")?;
     anyhow::ensure!(
-        symbols.contains(syscalls::REQUIRED),
-        "{} not in /proc/kallsyms (unsupported kernel, or kallsyms restricted)",
-        syscalls::REQUIRED
+        !symbols.is_empty(),
+        "none of the functions to probe in /proc/kallsyms (unsupported kernel, or kallsyms restricted)"
     );
 
     let selinux = syscalls::selinux_running();
@@ -175,7 +174,7 @@ fn load_file_programs(
         .override_global("OFFSETS", &offsets[..], true)
         .load(object)
         .context("loading eBPF object (need root and a BPF-enabled kernel)")?;
-    for name in ["file_open", "enter_openat", "sys_ret"] {
+    for name in ["file_open", "enter_probe_at", "sys_ret"] {
         kprobe(&mut ebpf, name)?
             .load()
             .with_context(|| format!("verifier rejected {name}"))?;
@@ -225,8 +224,7 @@ pub fn attach_feature(
         }
     }
     // All or nothing: a feature left half attached would go on producing
-    // records, some of them wrong (a call whose return is not seen counts
-    // as successful), while being reported as not recorded.
+    // records while being reported as not recorded.
     let mut links = Vec::new();
     let returns_before = returns.len();
     let attached = (|| -> anyhow::Result<()> {

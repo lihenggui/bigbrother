@@ -73,11 +73,7 @@ impl Tracer {
                 mode: access_mode(ev.flags, ev.mode),
                 ts,
             };
-            if ev.call != bb_common::CallId::new(0) {
-                self.hold_result(hdr, ev.call, Held::File(opened));
-            } else {
-                self.record(&opened, true);
-            }
+            self.on_open(hdr, ev.call, opened);
             return;
         }
         // A path that didn't fit is missing its outermost
@@ -107,10 +103,16 @@ impl Tracer {
             mode: access_mode(ev.flags, ev.mode),
             ts,
         };
-        if ev.call != bb_common::CallId::new(0) {
-            self.hold_result(hdr, ev.call, Held::File(opened));
-        } else {
+        self.on_open(hdr, ev.call, opened);
+    }
+
+    fn on_open(&mut self, hdr: EventHeader, call: bb_common::CallId, opened: Opened) {
+        if call != bb_common::CallId::new(0) {
+            self.hold_result(hdr, call, Held::File(opened));
+        } else if self.open_results {
             self.record(&opened, true);
+        } else {
+            self.counters.unresolved += 1;
         }
     }
 
