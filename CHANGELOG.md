@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [v0.7.7] - 2026-12-25
+
 ### Fixed
 
 - Fix a kernel crash at startup when the `lkm4ctr` module is loaded.
@@ -479,7 +481,8 @@
   as an APK.
 - Update the installed module from the app without rebooting.
 
-[Unreleased]: https://github.com/lihenggui/bigbrother/compare/v0.7.6...main
+[Unreleased]: https://github.com/lihenggui/bigbrother/compare/v0.7.7...main
+[v0.7.7]: https://github.com/lihenggui/bigbrother/compare/v0.7.6...v0.7.7
 [v0.7.6]: https://github.com/lihenggui/bigbrother/compare/v0.7.5...v0.7.6
 [v0.7.5]: https://github.com/lihenggui/bigbrother/compare/v0.7.4...v0.7.5
 [v0.7.4]: https://github.com/lihenggui/bigbrother/compare/v0.7.3...v0.7.4

@@ -1,0 +1,1 @@
+- 修复已加载 lkm4ctr 模块（用于运行 Docker 和容器）时，启动 Big Brother 会导致内核崩溃的问题。

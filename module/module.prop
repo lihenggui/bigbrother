@@ -1,7 +1,7 @@
 id=big_brother
 name=Big Brother
-version=v0.7.6
-versionCode=24
+version=v0.7.7
+versionCode=25
 author=Mercury Li
 actionIcon=icon.png
 description=Records app access to private data. Use Big Brother to browse records and isolate selected apps with Jail.
