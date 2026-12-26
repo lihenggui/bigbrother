@@ -16,6 +16,7 @@
 
 package li.mercury.bigbrother.core.data.repository
 
+import io.github.libxposed.service.HookedTarget
 import li.mercury.bigbrother.core.model.HookManager
 import li.mercury.bigbrother.core.model.HookScope
 import li.mercury.bigbrother.core.model.HookTarget
@@ -60,6 +61,25 @@ class HookStatusRepositoryTest {
     }
 
     @Test
+    fun givenMissingScopes_whenFrameworkCannotAddThem_thenDoNotOfferToRequestThem() {
+        fun requestable(vararg frameworks: FrameworkScope) = history.snapshot(targets, frameworks.toList()).entries.filter { it.canRequest }.map { it.target }
+        val empty = FrameworkScope(HookManager.VECTOR, emptySet())
+        assertEquals(listOf(HookTarget.SYSTEM, HookTarget.CONTACTS), requestable(empty))
+        assertEquals(listOf(HookTarget.CONTACTS), requestable(empty.copy(canRequestSystem = false)))
+        assertEquals(listOf(HookTarget.SYSTEM), requestable(selected))
+        assertEquals(emptyList(), requestable(empty, empty.copy(manager = HookManager.LSPOSED)))
+        assertEquals(emptyList(), requestable(empty.copy(packages = null)))
+    }
+
+    @Test
+    fun givenVectorBuild_whenItRefusesSystem_thenDoNotRequestIt() {
+        assertFalse(canRequestSystem(HookManager.VECTOR, build = 3084))
+        assertTrue(canRequestSystem(HookManager.VECTOR, build = 3085))
+        assertFalse(canRequestSystem(HookManager.VECTOR, build = null))
+        assertTrue(canRequestSystem(HookManager.LSPOSED, build = null))
+    }
+
+    @Test
     fun givenServiceFailure_whenOtherFrameworkIsConnected_thenOnlyTrustConfirmedSelections() {
         val failed = FrameworkScope(null, null)
         val snapshot = history.snapshot(targets, listOf(failed, selected))
@@ -82,6 +102,15 @@ class HookStatusRepositoryTest {
         assertEquals(HookScope.LOADED, loaded.contacts)
         assertEquals(0, loaded.pending)
         assertEquals(0, history.snapshot(targets, listOf(selected)).pending)
+    }
+
+    @Test
+    fun givenStaleProcess_whenItsVersionHasTheSameHook_thenTreatItAsCurrent() {
+        val stale = HookedTarget.State.STALE
+        assertEquals(ModuleState.CURRENT, moduleState(stale, loadedVersion = 25, sameHook = setOf(24, 25)))
+        assertEquals(ModuleState.OUTDATED, moduleState(stale, loadedVersion = 23, sameHook = setOf(24, 25)))
+        assertEquals(ModuleState.OUTDATED, moduleState(stale, loadedVersion = 0, sameHook = emptySet()))
+        assertEquals(ModuleState.UNKNOWN, moduleState(HookedTarget.State.FAILED, loadedVersion = 25, sameHook = setOf(25)))
     }
 
     @Test

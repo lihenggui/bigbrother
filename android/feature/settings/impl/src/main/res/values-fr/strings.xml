@@ -62,6 +62,10 @@
     <string name="scopes_refresh">Actualiser la portée</string>
     <string name="scopes_restore">Rétablir le rappel</string>
     <string name="scopes_instructions">Dans %1$s, ouvrez Big Brother, sélectionnez les éléments manquants et redémarrez l’appareil.</string>
+    <string name="scopes_add">Ajouter</string>
+    <string name="scopes_add_note">Redémarrez l’appareil après les avoir ajoutés.</string>
+    <string name="scopes_request">En attente d’approbation</string>
+    <string name="scopes_request_message">Approuvez toutes les demandes d’extension de portée de Big Brother dans le volet des notifications.</string>
     <string name="scopes_recheck">Après le redémarrage, vérifiez la sélection dans %1$s.</string>
     <string name="scopes_check">Vérifiez que Big Brother est activé dans %1$s, puis actualisez cette page.</string>
     <string name="scopes_done">Tous les composants compatibles de cet appareil sont sélectionnés dans %1$s.</string>

@@ -39,7 +39,7 @@ Big Brother 记录已 root 的 Android 手机上各个应用对数据的访问�
 
 1. 从 [Releases](https://github.com/lihenggui/bigbrother/releases/latest) 下载并安装 `big_brother-<version>.apk`。
 2. 打开 Big Brother，授予 root 权限，点按**启用记录**。记录立即开始，**设置**中会显示**正在记录**。
-3. 如果使用 LSPosed 或 Vector，请在其中启用 Big Brother，保留推荐的作用域并重启设备。在**设置 › LSPosed 或 Vector 模块**中可以查看当前的选择。
+3. 如果使用 LSPosed 或 Vector，请在其中启用 Big Brother，保留推荐的作用域并重启设备。在**设置 › LSPosed 或 Vector 模块**中可以查看当前的选择，并添加缺少的作用域。
 
 也可以[作为 root 模块刷入](docs/guide.zh-CN.md#作为-root-模块安装)，在 root 管理器中统一管理。
 

@@ -82,6 +82,10 @@
     <string name="scopes_refresh">Refresh scope</string>
     <string name="scopes_restore">Restore reminder</string>
     <string name="scopes_instructions">Open Big Brother in %1$s, select the missing scopes and restart the device.</string>
+    <string name="scopes_add">Add</string>
+    <string name="scopes_add_note">Restart the device after adding them.</string>
+    <string name="scopes_request">Waiting for approval</string>
+    <string name="scopes_request_message">Approve all scope requests from Big Brother in the notification shade.</string>
     <string name="scopes_recheck">After restarting, check the scope in %1$s.</string>
     <string name="scopes_check">Check that Big Brother is enabled in %1$s, then refresh this page.</string>
     <string name="scopes_done">%1$s lists all the supported components on this device as selected.</string>

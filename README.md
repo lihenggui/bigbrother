@@ -62,7 +62,7 @@ The [user guide](docs/guide.md) explains the records and every Jail item.
    starts right away, and **Settings** shows **Recording**.
 3. If you use LSPosed or Vector, enable Big Brother there, keep the suggested
    scope and restart the device. **Settings › LSPosed or Vector module** shows
-   what is selected.
+   what is selected and adds missing scopes.
 
 You can also [flash it as a root module](docs/guide.md#installing-as-a-root-module)
 to manage it in your root manager.

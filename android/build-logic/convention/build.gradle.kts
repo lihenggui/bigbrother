@@ -87,6 +87,10 @@ gradlePlugin {
             id = libs.plugins.bigbrother.flashable.module.get().pluginId
             implementationClass = "FlashableModuleConventionPlugin"
         }
+        register("hookFingerprint") {
+            id = libs.plugins.bigbrother.hook.fingerprint.get().pluginId
+            implementationClass = "HookFingerprintConventionPlugin"
+        }
         register("jvmLibrary") {
             id = libs.plugins.bigbrother.jvm.library.get().pluginId
             implementationClass = "JvmLibraryConventionPlugin"
