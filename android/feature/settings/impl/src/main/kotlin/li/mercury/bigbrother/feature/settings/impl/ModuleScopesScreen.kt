@@ -172,7 +172,7 @@ internal fun ModuleScopesScreen(
         ScopeDetail(entry, actionFor(state.requestable.filter { it == entry }), onDismiss = { detail = null })
     }
     if (state.request == ScopeRequest.WAITING) {
-        ScopeRequestDialog(scopes?.manager, onCancelRequest)
+        ScopeRequestDialog(onCancelRequest)
     }
 }
 

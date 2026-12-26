@@ -132,11 +132,11 @@ internal fun managerName(manager: HookManager?): String = manager?.label ?: stri
 
 /** Shown until the user answers the framework's notification. A tap beside it does not cancel the request. */
 @Composable
-internal fun ScopeRequestDialog(manager: HookManager?, onCancel: () -> Unit) {
+internal fun ScopeRequestDialog(onCancel: () -> Unit) {
     AlertDialog(
         onDismissRequest = onCancel,
         title = { Text(stringResource(R.string.scopes_request)) },
-        text = { Text(stringResource(R.string.scopes_request_message, managerName(manager))) },
+        text = { Text(stringResource(R.string.scopes_request_message)) },
         confirmButton = {
             TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) }
         },

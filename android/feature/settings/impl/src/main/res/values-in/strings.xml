@@ -65,7 +65,7 @@
     <string name="scopes_add">Tambahkan</string>
     <string name="scopes_add_note">Mulai ulang perangkat setelah menambahkannya.</string>
     <string name="scopes_request">Menunggu persetujuan</string>
-    <string name="scopes_request_message">Setujui semua permintaan dari %1$s di panel notifikasi.</string>
+    <string name="scopes_request_message">Setujui semua permintaan cakupan dari Big Brother di panel notifikasi.</string>
     <string name="scopes_recheck">Setelah memulai ulang, periksa pilihan di %1$s.</string>
     <string name="scopes_check">Pastikan Big Brother aktif di %1$s, lalu muat ulang halaman ini.</string>
     <string name="scopes_done">Semua komponen yang didukung perangkat ini telah dipilih di %1$s.</string>

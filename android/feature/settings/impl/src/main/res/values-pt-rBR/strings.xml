@@ -65,7 +65,7 @@
     <string name="scopes_add">Adicionar</string>
     <string name="scopes_add_note">Depois de adicioná-los, reinicie o dispositivo.</string>
     <string name="scopes_request">Aguardando aprovação</string>
-    <string name="scopes_request_message">Permita todas as solicitações do %1$s na aba de notificações.</string>
+    <string name="scopes_request_message">Permita todas as solicitações de escopo do Big Brother na aba de notificações.</string>
     <string name="scopes_recheck">Após reiniciar, confira a seleção em %1$s.</string>
     <string name="scopes_check">Confira se o Big Brother está ativado em %1$s e atualize esta página.</string>
     <string name="scopes_done">Todos os componentes compatíveis deste dispositivo estão selecionados em %1$s.</string>

@@ -65,7 +65,7 @@
     <string name="scopes_add">Hinzufügen</string>
     <string name="scopes_add_note">Starte das Gerät nach dem Hinzufügen neu.</string>
     <string name="scopes_request">Warten auf Genehmigung</string>
-    <string name="scopes_request_message">Genehmige alle Anfragen von %1$s in der Benachrichtigungsleiste.</string>
+    <string name="scopes_request_message">Genehmige alle Scope-Anfragen von Big Brother in der Benachrichtigungsleiste.</string>
     <string name="scopes_recheck">Prüfe nach dem Neustart die Auswahl in %1$s.</string>
     <string name="scopes_check">Prüfe in %1$s, ob Big Brother aktiviert ist, und aktualisiere diese Seite.</string>
     <string name="scopes_done">In %1$s sind alle unterstützten Komponenten dieses Geräts ausgewählt.</string>
