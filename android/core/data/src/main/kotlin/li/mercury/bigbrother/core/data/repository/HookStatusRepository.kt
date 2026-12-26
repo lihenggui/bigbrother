@@ -25,6 +25,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
@@ -41,9 +42,14 @@ import li.mercury.bigbrother.core.model.HookScopes
 import javax.inject.Inject
 import javax.inject.Singleton
 
+private const val VECTOR_2_2 = 3080L
+
 interface HookStatusRepository {
     /** Collect again on resume to pick up changes made in the framework manager. */
     val scopes: Flow<HookScopes>
+
+    /** Asks the user to add [packages] to the module's scope. True once the framework reports all of them approved. */
+    suspend fun requestScopes(packages: Set<String>): Boolean
 
     /** Embedded managers may have no public launcher activity. */
     suspend fun launcherActivity(manager: HookManager): String?
@@ -93,6 +99,13 @@ internal class DefaultHookStatusRepository @Inject constructor(
         }
     }.flowOn(dispatcher)
 
+    override suspend fun requestScopes(packages: Set<String>): Boolean = withContext(dispatcher) {
+        val service = services.value.singleOrNull() ?: return@withContext false
+        awaitScopes(packages, disconnected = services.filter { service !in it }) { listener ->
+            service.requestScope(packages.toList(), listener)
+        }
+    }
+
     override suspend fun launcherActivity(manager: HookManager): String? = withContext(dispatcher) {
         readOrNull { context.packageManager.getLaunchIntentForPackage(manager.packageName)?.component?.className }
     }
@@ -127,8 +140,10 @@ private fun XposedService.readScope(): FrameworkScope {
             RunningModule(target.uid, target.processName, state)
         }
     }.orEmpty()
-    return FrameworkScope(manager, packages, running)
+    return FrameworkScope(manager, packages, running, canRequestSystem(manager, readOrNull { frameworkVersionCode }))
 }
+
+internal fun canRequestSystem(manager: HookManager?, build: Long?): Boolean = manager != HookManager.VECTOR || (build != null && build >= VECTOR_ADDS_SYSTEM)
 
 private inline fun <T> readOrNull(read: () -> T): T? = try {
     read()

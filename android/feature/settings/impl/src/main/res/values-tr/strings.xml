@@ -62,6 +62,10 @@
     <string name="scopes_refresh">Kapsamı yenile</string>
     <string name="scopes_restore">Hatırlatmayı geri getir</string>
     <string name="scopes_instructions">%1$s içinde Big Brother modülünü açın, eksik kapsamları seçin ve cihazı yeniden başlatın.</string>
+    <string name="scopes_add">Ekle</string>
+    <string name="scopes_add_note">Ekledikten sonra cihazı yeniden başlatın.</string>
+    <string name="scopes_request">Onay bekleniyor</string>
+    <string name="scopes_request_message">Bildirim panelinde %1$s tarafından gönderilen tüm istekleri onaylayın.</string>
     <string name="scopes_recheck">Yeniden başlattıktan sonra %1$s içindeki seçimi kontrol edin.</string>
     <string name="scopes_check">%1$s içinde Big Brother modülünün etkin olduğunu doğrulayıp bu sayfayı yenileyin.</string>
     <string name="scopes_done">Bu cihazda desteklenen tüm bileşenler %1$s içinde seçili.</string>

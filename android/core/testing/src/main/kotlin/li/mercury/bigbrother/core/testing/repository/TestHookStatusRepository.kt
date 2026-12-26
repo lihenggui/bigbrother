@@ -16,6 +16,7 @@
 
 package li.mercury.bigbrother.core.testing.repository
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.onStart
 import li.mercury.bigbrother.core.data.RecordsException
@@ -31,6 +32,14 @@ class TestHookStatusRepository : HookStatusRepository {
         private set
     var ready: Boolean? = null
     override val scopes = framework.onStart { reads++ }
+
+    /** The packages of each request, in order. A request waits for [answer]. */
+    val requests = mutableListOf<Set<String>>()
+    var answer = CompletableDeferred<Boolean>()
+    override suspend fun requestScopes(packages: Set<String>): Boolean {
+        requests += packages
+        return answer.await()
+    }
 
     var launcher: String? = null
     override suspend fun launcherActivity(manager: HookManager): String? = launcher

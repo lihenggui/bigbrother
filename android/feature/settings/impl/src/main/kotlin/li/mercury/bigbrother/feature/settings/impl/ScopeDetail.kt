@@ -62,6 +62,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.launch
 import li.mercury.bigbrother.core.designsystem.component.ShapedIcon
 import li.mercury.bigbrother.core.model.HookManager
@@ -83,7 +84,7 @@ internal fun HookTarget.info(): ScopeInfo = when (this) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ScopeDetail(entry: ScopeEntry, manager: ManagerAction, onDismiss: () -> Unit) {
+internal fun ScopeDetail(entry: ScopeEntry, action: ScopeAction, onDismiss: () -> Unit) {
     val info = entry.target.info()
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -119,24 +120,41 @@ internal fun ScopeDetail(entry: ScopeEntry, manager: ManagerAction, onDismiss: (
                 TextButton(onClick = onDismiss) { Text(stringResource(R.string.scopes_close)) }
                 Button(onClick = {
                     onDismiss()
-                    manager.open()
-                }) { Text(manager.label) }
+                    action.onClick()
+                }) { Text(action.label) }
             }
         }
     }
 }
 
-internal data class ManagerAction(val label: String, val open: () -> Unit)
+@Composable
+internal fun managerName(manager: HookManager?): String = manager?.label ?: stringResource(R.string.scopes_managers)
+
+/** Shown until the user answers the framework's notification. A tap beside it does not cancel the request. */
+@Composable
+internal fun ScopeRequestDialog(manager: HookManager?, onCancel: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onCancel,
+        title = { Text(stringResource(R.string.scopes_request)) },
+        text = { Text(stringResource(R.string.scopes_request_message, managerName(manager))) },
+        confirmButton = {
+            TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) }
+        },
+        properties = DialogProperties(dismissOnClickOutside = false),
+    )
+}
+
+internal data class ScopeAction(val label: String, val onClick: () -> Unit)
 
 @Composable
-internal fun rememberManagerAction(manager: HookManager?, launcher: String?): ManagerAction {
+internal fun rememberManagerAction(manager: HookManager?, launcher: String?): ScopeAction {
     val context = LocalContext.current
     var instructions by rememberSaveable { mutableStateOf(false) }
     if (instructions) {
         AlertDialog(
             onDismissRequest = { instructions = false },
             title = { Text(stringResource(R.string.scopes_help)) },
-            text = { Text(stringResource(R.string.scopes_manual, manager?.label ?: stringResource(R.string.scopes_managers))) },
+            text = { Text(stringResource(R.string.scopes_manual, managerName(manager))) },
             confirmButton = {
                 TextButton(onClick = { instructions = false }) { Text(stringResource(R.string.scopes_close)) }
             },
@@ -145,7 +163,7 @@ internal fun rememberManagerAction(manager: HookManager?, launcher: String?): Ma
     // Embedded managers have no public launcher. Don't guess at a host activity.
     val intent = if (manager == null || launcher == null) null else Intent.makeMainActivity(ComponentName(manager.packageName, launcher))
     val label = if (intent == null || manager == null) stringResource(R.string.scopes_help) else stringResource(R.string.scopes_open, manager.label)
-    return ManagerAction(label) {
+    return ScopeAction(label) {
         if (intent == null) {
             instructions = true
         } else {

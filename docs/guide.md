@@ -123,8 +123,8 @@ settings › Released apps' storage**.
 
 ### Contacts
 
-1. In LSPosed or Vector, select **Contacts Storage** for Big Brother and restart
-   the device.
+1. In **Settings › LSPosed or Vector module**, add **Contacts Storage** and
+   restart the device.
 2. Open **Contacts** in **Global settings** or on an app's page and choose
    **Selected contacts only**.
 3. Expand a contact, select the name, numbers or addresses to share, and tap
@@ -189,7 +189,8 @@ apps.
 | Calendar Storage | Queries for the calendar | |
 
 Everything else works with root alone. After changing the scope, restart the
-device. **Settings › LSPosed or Vector module** shows what is selected.
+device. **Settings › LSPosed or Vector module** shows what is selected and adds
+missing scopes.
 
 ## Installing as a root module
 

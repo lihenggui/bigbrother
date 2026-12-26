@@ -98,6 +98,8 @@ fun ModuleScopesScreen(onBack: () -> Unit, viewModel: ModuleScopesViewModel) {
         onBack = onBack,
         onRefresh = viewModel::refresh,
         onShowReminder = viewModel::setShowReminder,
+        onAdd = viewModel::addScopes,
+        onCancelRequest = viewModel::cancelRequest,
         onSettingsWriteResult = viewModel::onMessageShown,
     )
 }
@@ -109,6 +111,8 @@ internal fun ModuleScopesScreen(
     onBack: () -> Unit,
     onRefresh: () -> Unit,
     onShowReminder: (Boolean) -> Unit,
+    onAdd: (List<ScopeEntry>) -> Unit,
+    onCancelRequest: () -> Unit,
     onSettingsWriteResult: (UserSettingsWriter.Failure, Boolean) -> Unit = { _, _ -> },
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -117,6 +121,8 @@ internal fun ModuleScopesScreen(
     var detail by rememberSaveable { mutableStateOf<HookTarget?>(null) }
     val scopes = state.scopes
     val manager = rememberManagerAction(scopes?.manager, state.launcher)
+    val addLabel = stringResource(R.string.scopes_add)
+    fun actionFor(entries: List<ScopeEntry>) = if (entries.isEmpty()) manager else ScopeAction(addLabel) { onAdd(entries) }
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = background,
@@ -135,7 +141,7 @@ internal fun ModuleScopesScreen(
         },
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
-            if (scopes != null) ScopeActions(state.showReminder, onShowReminder, manager)
+            if (scopes != null) ScopeActions(state.showReminder, onShowReminder, actionFor(state.requestable))
         },
     ) { padding ->
         if (scopes == null) {
@@ -148,7 +154,7 @@ internal fun ModuleScopesScreen(
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = if (wide) 24.dp else 16.dp)) {
                     FadeThrough(scopes, kind = { it }) { shown ->
                         Column {
-                            ScopeHeader(shown)
+                            ScopeHeader(shown, canAdd = state.requestable.isNotEmpty())
                             ScopeGroups(shown.entries, wide, onOpen = { detail = it })
                         }
                     }
@@ -163,7 +169,10 @@ internal fun ModuleScopesScreen(
         }
     }
     scopes?.entries?.find { it.target == detail }?.let { entry ->
-        ScopeDetail(entry, manager, onDismiss = { detail = null })
+        ScopeDetail(entry, actionFor(state.requestable.filter { it == entry }), onDismiss = { detail = null })
+    }
+    if (state.request == ScopeRequest.WAITING) {
+        ScopeRequestDialog(scopes?.manager, onCancelRequest)
     }
 }
 
@@ -186,7 +195,7 @@ private fun RefreshScopes(onRefresh: () -> Unit) {
 }
 
 @Composable
-private fun ScopeActions(showReminder: Boolean, onShowReminder: (Boolean) -> Unit, manager: ManagerAction) {
+private fun ScopeActions(showReminder: Boolean, onShowReminder: (Boolean) -> Unit, action: ScopeAction) {
     Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
         FlowRow(
             modifier = Modifier.fillMaxWidth().navigationBarsPadding().wrapContentWidth().widthIn(max = 1080.dp)
@@ -196,15 +205,16 @@ private fun ScopeActions(showReminder: Boolean, onShowReminder: (Boolean) -> Uni
             TextButton(onClick = { onShowReminder(!showReminder) }) {
                 Text(stringResource(if (showReminder) UiR.string.scopes_hide else R.string.scopes_restore))
             }
-            Button(onClick = manager.open) { Text(manager.label) }
+            Button(onClick = action.onClick) { Text(action.label) }
         }
     }
 }
 
 @Composable
-private fun ScopeHeader(scopes: HookScopes) {
+private fun ScopeHeader(scopes: HookScopes, canAdd: Boolean) {
     val colors = MaterialTheme.colorScheme
     val (icon, message) = when {
+        canAdd -> Icons.Outlined.GppGood to R.string.scopes_add_note
         scopes.missing > 0 -> Icons.Outlined.GppGood to R.string.scopes_instructions
         scopes.pending > 0 -> Icons.Outlined.RestartAlt to R.string.scopes_recheck
         scopes.unknown -> Icons.AutoMirrored.Outlined.HelpOutline to R.string.scopes_check
@@ -215,7 +225,7 @@ private fun ScopeHeader(scopes: HookScopes) {
             Icon(icon, null)
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(scopeSummary(scopes), style = MaterialTheme.typography.titleMedium)
-                Text(stringResource(message, scopes.manager?.label ?: stringResource(R.string.scopes_managers)), style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(message, managerName(scopes.manager)), style = MaterialTheme.typography.bodyMedium)
             }
         }
     }

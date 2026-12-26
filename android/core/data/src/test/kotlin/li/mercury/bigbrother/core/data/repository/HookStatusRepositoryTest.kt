@@ -60,6 +60,25 @@ class HookStatusRepositoryTest {
     }
 
     @Test
+    fun givenMissingScopes_whenFrameworkCannotAddThem_thenDoNotOfferToRequestThem() {
+        fun requestable(vararg frameworks: FrameworkScope) = history.snapshot(targets, frameworks.toList()).entries.filter { it.canRequest }.map { it.target }
+        val empty = FrameworkScope(HookManager.VECTOR, emptySet())
+        assertEquals(listOf(HookTarget.SYSTEM, HookTarget.CONTACTS), requestable(empty))
+        assertEquals(listOf(HookTarget.CONTACTS), requestable(empty.copy(canRequestSystem = false)))
+        assertEquals(listOf(HookTarget.SYSTEM), requestable(selected))
+        assertEquals(emptyList(), requestable(empty, empty.copy(manager = HookManager.LSPOSED)))
+        assertEquals(emptyList(), requestable(empty.copy(packages = null)))
+    }
+
+    @Test
+    fun givenVectorBuild_whenItRefusesSystem_thenDoNotRequestIt() {
+        assertFalse(canRequestSystem(HookManager.VECTOR, build = 3084))
+        assertTrue(canRequestSystem(HookManager.VECTOR, build = 3085))
+        assertFalse(canRequestSystem(HookManager.VECTOR, build = null))
+        assertTrue(canRequestSystem(HookManager.LSPOSED, build = null))
+    }
+
+    @Test
     fun givenServiceFailure_whenOtherFrameworkIsConnected_thenOnlyTrustConfirmedSelections() {
         val failed = FrameworkScope(null, null)
         val snapshot = history.snapshot(targets, listOf(failed, selected))
