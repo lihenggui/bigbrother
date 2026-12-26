@@ -50,6 +50,11 @@ annotation class CacheDir
 @Qualifier
 annotation class CurrentUserId
 
+/** Identifies the code of the hook in this build. The app module provides it from the hook module. */
+@Retention(AnnotationRetention.RUNTIME)
+@Qualifier
+annotation class HookFingerprint
+
 @Module
 @InstallIn(SingletonComponent::class)
 internal object SysModule {

@@ -16,6 +16,7 @@
 
 package li.mercury.bigbrother.core.data.repository
 
+import io.github.libxposed.service.HookedTarget
 import li.mercury.bigbrother.core.model.HookManager
 import li.mercury.bigbrother.core.model.HookScope
 import li.mercury.bigbrother.core.model.HookTarget
@@ -101,6 +102,15 @@ class HookStatusRepositoryTest {
         assertEquals(HookScope.LOADED, loaded.contacts)
         assertEquals(0, loaded.pending)
         assertEquals(0, history.snapshot(targets, listOf(selected)).pending)
+    }
+
+    @Test
+    fun givenStaleProcess_whenItsVersionHasTheSameHook_thenTreatItAsCurrent() {
+        val stale = HookedTarget.State.STALE
+        assertEquals(ModuleState.CURRENT, moduleState(stale, loadedVersion = 25, sameHook = setOf(24, 25)))
+        assertEquals(ModuleState.OUTDATED, moduleState(stale, loadedVersion = 23, sameHook = setOf(24, 25)))
+        assertEquals(ModuleState.OUTDATED, moduleState(stale, loadedVersion = 0, sameHook = emptySet()))
+        assertEquals(ModuleState.UNKNOWN, moduleState(HookedTarget.State.FAILED, loadedVersion = 25, sameHook = setOf(25)))
     }
 
     @Test

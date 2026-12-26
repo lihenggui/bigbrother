@@ -431,7 +431,7 @@ internal data class ClipboardPalette(
     }
 }
 
-/** Resolve strings in the module context while the system supplies the window theme. */
+/** The texts come from the module while the system supplies the window theme. */
 internal class ClipboardLabels(
     val appName: String,
     val title: String,
@@ -440,27 +440,27 @@ internal class ClipboardLabels(
     val duration: (Remember) -> String,
 ) {
     constructor(
-        strings: Context,
+        texts: ModuleTexts,
         appName: String,
         content: ClipboardPromptContent = ClipboardPromptContent.Read(""),
     ) : this(
         appName = appName,
-        title = strings.getString(
+        title = texts.get(
             when (content) {
-                is ClipboardPromptContent.Read -> R.string.clipboard_request
-                is ClipboardPromptContent.Write, ClipboardPromptContent.WriteSensitive -> R.string.clipboard_write_request
-                ClipboardPromptContent.Clear -> R.string.clipboard_clear_request
+                is ClipboardPromptContent.Read -> "clipboard_request"
+                is ClipboardPromptContent.Write, ClipboardPromptContent.WriteSensitive -> "clipboard_write_request"
+                ClipboardPromptContent.Clear -> "clipboard_clear_request"
             },
             appName,
         ),
-        allow = strings.getString(R.string.clipboard_allow),
-        deny = strings.getString(R.string.clipboard_deny),
+        allow = texts.get("clipboard_allow"),
+        deny = texts.get("clipboard_deny"),
         duration = { choice ->
             when (choice) {
-                Remember.ONCE -> strings.getString(R.string.clipboard_once)
-                Remember.HOUR -> strings.getString(R.string.clipboard_hour)
-                Remember.ALWAYS -> strings.getString(R.string.clipboard_always)
-                Remember.FIVE -> strings.getString(R.string.clipboard_minutes, choice.minutes)
+                Remember.ONCE -> texts.get("clipboard_once")
+                Remember.HOUR -> texts.get("clipboard_hour")
+                Remember.ALWAYS -> texts.get("clipboard_always")
+                Remember.FIVE -> texts.get("clipboard_minutes", choice.minutes)
             }
         },
     )
