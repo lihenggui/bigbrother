@@ -1,0 +1,1 @@
+- Fix a kernel crash when Big Brother starts with the lkm4ctr module (Docker and containers) loaded.
