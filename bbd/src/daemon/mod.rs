@@ -257,6 +257,9 @@ fn run_probe_selfcheck(
             ),
             selftest::State::Fires | selftest::State::NotAttached => {}
         }
+        if feature.name == "opens" {
+            tracer.open_results = *state == selftest::State::Fires;
+        }
         tracer.writer.set_meta(
             &format!("coverage_{}", feature.name),
             i64::from(state.covered()),

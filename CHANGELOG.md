@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Fix a kernel crash at startup when the `lkm4ctr` module is loaded.
+
 ## [v0.7.6] - 2026-12-24
 
 ### Fixed

@@ -67,6 +67,7 @@ impl Fixture {
             false,
         );
         tracer.subnets = net::Subnets::new(|| Ok(vec![(Ipv4Addr::new(192, 168, 1, 7).into(), 24)]));
+        tracer.open_results = true;
         Self { tracer, dir }
     }
 
@@ -227,6 +228,12 @@ fn truncated_file_paths_are_unresolved() {
     bytes[..size_of::<FileEvent>()].copy_from_slice(selftest::event_bytes(&event));
     fixture.tracer.on_event(&bytes, &EVENT_CLOCK);
     assert_eq!(fixture.tracer.counters.unresolved, 1);
+    assert_eq!(fixture.tracer.counters.kept, 1);
+
+    // Without the results of opens, whether it succeeded is unknown.
+    fixture.tracer.open_results = false;
+    fixture.tracer.on_event(&bytes, &EVENT_CLOCK);
+    assert_eq!(fixture.tracer.counters.unresolved, 2);
     assert_eq!(fixture.tracer.counters.kept, 1);
 }
 

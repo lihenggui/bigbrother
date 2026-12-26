@@ -43,7 +43,7 @@ use std::{
 use anyhow::Context as _;
 use aya::maps::{PerCpuArray, RingBuf};
 use bb_common::{
-    EV_CONNECT, EV_EXEC, EV_FILE, EV_NETLINK, EV_PATH, EV_PROCESS, EventHeader, OP_PROBE,
+    EV_CONNECT, EV_EXEC, EV_FILE, EV_NETLINK, EV_PATH, EV_PROCESS, EventHeader, OP_OPEN, OP_PROBE,
     PathEvent, read_event,
 };
 
@@ -51,7 +51,7 @@ use crate::{
     packages::{FIRST_ISOLATED_APP_ID, app_id_of},
     probes::{self, Plan, dropped_events},
     proc::wait_for_child,
-    syscalls::Feature,
+    syscalls::{self, Feature},
 };
 
 mod waiting;
@@ -71,9 +71,13 @@ const _: () = assert!(app_id_of(UID) >= 60_000 && app_id_of(UID) < FIRST_ISOLATE
 /// do not wait for anything.
 const CHILD_TIMEOUT: Duration = Duration::from_secs(1);
 
+/// The `EV_PATH` of a failed open, counted apart from a faccessat's.
+const FAILED_OPEN: u32 = 31;
+
 /// One call the child makes, and the event that shows its probe fired.
 struct Check {
     feature: &'static str,
+    /// An `EV_*`, or [`FAILED_OPEN`].
     event: u32,
     /// How the name of the kernel function the call goes through ends,
     /// to find it among the functions the feature is attached to.
@@ -89,9 +93,7 @@ const CHECKS: &[Check] = &[
         event: EV_FILE,
         function: "file_open",
     },
-    // faccessat on it: the entry probe and `sys_ret`, which reports it. Only
-    // an `EV_PATH` of a stat-style call counts (see `Seen::claim`): a failed
-    // open is reported as one too.
+    // faccessat on it: the entry probe and `sys_ret`, which reports it.
     Check {
         feature: "files",
         event: EV_PATH,
@@ -120,6 +122,12 @@ const CHECKS: &[Check] = &[
         feature: "netlink",
         event: EV_NETLINK,
         function: "netlink_send",
+    },
+    // Opening /proc/version as a directory, which fails before `file_open`.
+    Check {
+        feature: "opens",
+        event: FAILED_OPEN,
+        function: syscalls::OPEN,
     },
 ];
 
@@ -152,23 +160,35 @@ impl Seen {
         if hdr.uid != UID {
             return false;
         }
-        if hdr.pid != self.child || self.child == 0 || hdr.kind >= 32 {
+        if hdr.pid != self.child || self.child == 0 || hdr.kind >= FAILED_OPEN {
             return true;
         }
-        // A failed open is an `EV_PATH` as well; only a stat-style call's
-        // shows the faccessat probe fired, and only with the path it was given.
-        let probed = PathEvent::read(bytes).is_some_and(|(event, path)| {
-            event.op == OP_PROBE && path == PROC_VERSION.to_bytes_with_nul()
-        });
-        if hdr.kind == EV_PATH && !probed {
-            return true;
+        let kind = if hdr.kind == EV_PATH {
+            path_kind(bytes)
+        } else {
+            Some(hdr.kind)
+        };
+        if let Some(kind) = kind {
+            self.kinds |= 1 << kind;
         }
-        self.kinds |= 1 << hdr.kind;
         true
     }
 
     fn has(self, kind: u32) -> bool {
         kind < 32 && self.kinds & (1 << kind) != 0
+    }
+}
+
+/// Which of the child's calls an `EV_PATH` reports.
+fn path_kind(bytes: &[u8]) -> Option<u32> {
+    let (event, path) = PathEvent::read(bytes)?;
+    if path != PROC_VERSION.to_bytes_with_nul() {
+        return None;
+    }
+    match event.op {
+        OP_PROBE => Some(EV_PATH),
+        OP_OPEN if event.flags as i32 & libc::O_DIRECTORY != 0 => Some(FAILED_OPEN),
+        _ => None,
     }
 }
 
@@ -405,6 +425,13 @@ impl Calls {
                 missed |= 1 << 5;
             }
 
+            libc::syscall(
+                libc::SYS_openat,
+                libc::AT_FDCWD,
+                PROC_VERSION.as_ptr(),
+                libc::O_RDONLY | libc::O_CLOEXEC | libc::O_DIRECTORY,
+            );
+
             libc::_exit(missed)
         }
     }
@@ -553,7 +580,6 @@ pub(crate) fn event_bytes<T: bb_common::EventData>(value: &T) -> &[u8] {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::syscalls;
 
     const CHILD: u32 = 4321;
 
@@ -580,6 +606,9 @@ mod tests {
         let path = PROC_VERSION.to_bytes_with_nul();
         ev.hdr = hdr;
         ev.op = op;
+        if op == OP_OPEN {
+            ev.flags = libc::O_DIRECTORY as u32;
+        }
         ev.path_len = path.len() as u32;
         [event_bytes(&ev), path].concat()
     }
@@ -587,7 +616,11 @@ mod tests {
     fn seen(kinds: &[u32]) -> Seen {
         let mut seen = Seen::of(CHILD);
         for &kind in kinds {
-            assert!(seen.claim(&event(kind, UID, CHILD, OP_PROBE)));
+            let (kind, op) = match kind {
+                FAILED_OPEN => (EV_PATH, OP_OPEN),
+                _ => (kind, OP_PROBE),
+            };
+            assert!(seen.claim(&event(kind, UID, CHILD, op)));
         }
         seen
     }
@@ -605,11 +638,14 @@ mod tests {
             feature("files"),
             Ok(vec![
                 ("file_open", "selinux_file_open"),
-                ("enter_openat", "__x64_sys_openat"),
                 ("enter_probe_at", "__x64_sys_faccessat"),
                 ("enter_probe_at", "__x64_sys_faccessat2"),
             ]),
         )
+    }
+
+    fn opens_attached() -> (&'static Feature, anyhow::Result<Plan>) {
+        (feature("opens"), Ok(vec![("enter_open", syscalls::OPEN)]))
     }
 
     fn netlink_attached() -> (&'static Feature, anyhow::Result<Plan>) {
@@ -640,14 +676,19 @@ mod tests {
 
     #[test]
     fn a_failed_open_does_not_stand_for_the_faccessat_probe() {
-        use bb_common::OP_OPEN;
-        let mut seen = Seen::of(CHILD);
-        assert!(seen.claim(&event(EV_PATH, UID, CHILD, OP_OPEN)));
-        assert!(!seen.has(EV_PATH));
-        let states = judge(&[files_attached()], Made::ALL, seen, false);
-        assert_eq!(states, [("files", State::Silent("selinux_file_open"))]);
-        assert!(seen.claim(&event(EV_PATH, UID, CHILD, OP_PROBE)));
-        assert!(seen.has(EV_PATH));
+        let states = judge(
+            &[files_attached(), opens_attached()],
+            Made::ALL,
+            seen(&[EV_FILE, FAILED_OPEN]),
+            false,
+        );
+        assert_eq!(
+            states,
+            [
+                ("files", State::Silent("__x64_sys_faccessat")),
+                ("opens", State::Fires),
+            ]
+        );
     }
 
     #[test]
@@ -714,6 +755,35 @@ mod tests {
     fn the_silent_function_is_the_one_the_call_goes_through() {
         let states = judge(&[files_attached()], Made::ALL, seen(&[EV_FILE]), false);
         assert_eq!(states, [("files", State::Silent("__x64_sys_faccessat"))]);
+    }
+
+    #[test]
+    fn opens_seen_only_when_they_succeed_are_silent() {
+        let states = judge(
+            &[files_attached(), opens_attached()],
+            Made::ALL,
+            seen(&[EV_FILE, EV_PATH]),
+            false,
+        );
+        assert_eq!(
+            states,
+            [
+                ("files", State::Fires),
+                ("opens", State::Silent(syscalls::OPEN)),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_failed_open_with_other_flags_does_not_count() {
+        let mut bytes = event(EV_PATH, UID, CHILD, OP_OPEN);
+        let mut seen = Seen::of(CHILD);
+        assert!(seen.claim(&bytes));
+        assert!(seen.has(FAILED_OPEN));
+        bytes[std::mem::offset_of!(PathEvent, flags)..][..4].fill(0);
+        let mut seen = Seen::of(CHILD);
+        assert!(seen.claim(&bytes));
+        assert!(!seen.has(FAILED_OPEN));
     }
 
     #[test]

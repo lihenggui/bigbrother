@@ -31,9 +31,13 @@ app      reads the daemon's JSON output as root
   through the perf interface is 10, or twice the number of CPUs if that is
   more, and an open that waits for a disk or a pipe counts for as long as it
   waits. The return probes are therefore kprobe events in tracefs (group
-  `bbd`), which can ask for more: 4096 for the open calls and 1024 for the
+  `bbd`), which can ask for more: 4096 for opens and 1024 for each of the
   others. The daemon removes them when it stops, and at its next start if it
   was killed.
+- Opens are probed at `do_sys_openat2`, which the open syscalls share. The
+  `lkm4ctr` module hooks their entry functions and recognizes its own calls by
+  the return address, so a return probe there makes it recurse until the stack
+  overflows.
 - The probes on security hooks attach to SELinux's hook functions, which
   the kernel calls through its table of security modules. The
   `security_*` functions that call them can be inlined into their callers,
@@ -71,7 +75,8 @@ app      reads the daemon's JSON output as root
   checks that each one fires: a child process that takes uid 70000, which
   the probes trace and no app has, opens `/proc/version`, checks access to
   it, execs `/`, connects a UDP socket to the loopback address, calls
-  `process_vm_readv` on the daemon and asks netlink for the interfaces.
+  `process_vm_readv` on the daemon, asks netlink for the interfaces and opens
+  `/proc/version` as a directory, which fails.
   Its events are counted, not recorded. `bbd stats` reports as active
   (`coverage_*`) what is attached and fired, and the app says which kinds
   of activity are not recorded on the device. `bbd selftest` runs the same

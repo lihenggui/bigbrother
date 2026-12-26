@@ -168,7 +168,7 @@ pub(super) mod arch {
     const PSTATE_OFFSET: u32 = 33 * 8;
     const PSR_MODE32_BIT: u64 = 0x10;
 
-    pub unsafe fn path_args(regs: *const u8) -> Result<[u64; 3], i32> {
+    pub unsafe fn path_args(regs: *const u8) -> Result<[u64; 2], i32> {
         unsafe { super::read_at(regs, ARG_OFFSETS[0]) }
     }
 
@@ -187,9 +187,9 @@ pub(super) mod arch {
     /// (emulator / host testing).
     pub const ARG_OFFSETS: [u32; 6] = [14 * 8, 13 * 8, 12 * 8, 7 * 8, 9 * 8, 8 * 8];
 
-    pub unsafe fn path_args(regs: *const u8) -> Result<[u64; 3], i32> {
-        let [dx, si, di] = unsafe { super::read_at(regs, ARG_OFFSETS[2])? };
-        Ok([di, si, dx])
+    pub unsafe fn path_args(regs: *const u8) -> Result<[u64; 2], i32> {
+        let [si, di] = unsafe { super::read_at(regs, ARG_OFFSETS[1])? };
+        Ok([di, si])
     }
 
     pub unsafe fn is_compat(_regs: *const u8) -> bool {

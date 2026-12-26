@@ -26,11 +26,11 @@
 //!   (`..`, symlinks, `/proc/self/root/...`). It classifies by filesystem and
 //!   reports the path by walking the dentry chain.
 //! * `enter_*` / `sys_ret` — kprobes and a kretprobe on the individual
-//!   syscall entry functions (`__arm64_sys_openat` and friends; the daemon
-//!   picks the symbols). They pair each tracked syscall with its return
-//!   value, and report path *strings* for the calls that never produce a
-//!   `struct file`: stat/access/readlink/inotify, and opens that fail during
-//!   lookup.
+//!   syscall entry functions (`__arm64_sys_faccessat` and friends; the daemon
+//!   picks the symbols) and on the one the open syscalls share. They pair each
+//!   tracked call with its return value, and report path *strings* for the
+//!   calls that never produce a `struct file`: stat/access/readlink/inotify,
+//!   and opens that fail during lookup.
 //!
 //! * `enter_execve*` — the programs an app starts, with their arguments.
 //!   Reported at entry, because a successful exec replaces the memory the

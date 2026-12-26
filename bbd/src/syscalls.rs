@@ -68,6 +68,14 @@ pub const FILES: Feature = Feature {
 };
 
 pub const FEATURES: &[Feature] = &[
+    // Apart from `files`: a kernel without this function only loses its opens.
+    Feature {
+        name: "opens",
+        table: &[("enter_open", &[OPEN])],
+        with_return: true,
+        offsets: &[],
+        alternatives: false,
+    },
     Feature {
         name: "exec",
         table: EXEC_TABLE,
@@ -101,6 +109,9 @@ pub const FEATURES: &[Feature] = &[
         alternatives: true,
     },
 ];
+
+/// Shared by the open syscalls, 32-bit ones included.
+pub const OPEN: &str = "do_sys_openat2";
 
 /// The sandbox's gate (see `sandbox::gate`): not a recorder, and attached
 /// apart from the others, once the sandbox is ready to answer it.
@@ -164,12 +175,6 @@ fn usable(function: &str, symbols: &HashSet<&'static str>, selinux: bool) -> boo
 /// (`__arm64_sys_access`...), or have a compat variant (`__arm64_compat_sys_*`).
 #[cfg(target_arch = "aarch64")]
 const TABLE: Table = &[
-    ("enter_open", &["__arm64_compat_sys_open"]),
-    (
-        "enter_openat",
-        &["__arm64_sys_openat", "__arm64_compat_sys_openat"],
-    ),
-    ("enter_openat2", &["__arm64_sys_openat2"]),
     (
         "enter_probe",
         &[
@@ -246,9 +251,6 @@ const PROCESS_TABLE: Table = &[
 /// x86_64 (emulators, host testing).
 #[cfg(target_arch = "x86_64")]
 const TABLE: Table = &[
-    ("enter_open", &["__x64_sys_open"]),
-    ("enter_openat", &["__x64_sys_openat"]),
-    ("enter_openat2", &["__x64_sys_openat2"]),
     (
         "enter_probe",
         &[
@@ -293,12 +295,6 @@ const PROCESS_TABLE: Table = &[
     ("enter_vm_read", &["__x64_sys_process_vm_readv"]),
     ("enter_vm_write", &["__x64_sys_process_vm_writev"]),
 ];
-
-/// The function every Android kernel must have; without it nothing works.
-#[cfg(target_arch = "aarch64")]
-pub const REQUIRED: &str = "__arm64_sys_openat";
-#[cfg(target_arch = "x86_64")]
-pub const REQUIRED: &str = "__x64_sys_openat";
 
 /// The functions named in the tables that the running kernel has.
 ///
@@ -364,28 +360,28 @@ mod tests {
 
     #[test]
     fn plan_skips_missing_functions() {
+        let probe_at = TABLE
+            .iter()
+            .find(|(p, _)| *p == "enter_probe_at")
+            .unwrap()
+            .1[0];
         let symbols = parse_kallsyms(
             format!(
-                "0000000000000000 T {REQUIRED}\n\
-                 0000000000000000 t some_static_fn\n\
-                 0000000000000000 T {} [some_module]\n",
-                TABLE[2].1[0]
+                "0000000000000000 t some_static_fn\n\
+                 0000000000000000 T {probe_at} [some_module]\n"
             )
             .as_bytes(),
         )
         .unwrap();
         let plan = attach_plan(&FILES, &symbols, true);
-        assert_eq!(
-            plan,
-            [("enter_openat", REQUIRED), ("enter_openat2", TABLE[2].1[0])]
-        );
+        assert_eq!(plan, [("enter_probe_at", probe_at)]);
     }
 
     #[test]
     fn only_the_functions_probes_attach_to_are_kept() {
         let symbols = parse_kallsyms(
             format!(
-                "0000000000000000 T {REQUIRED}\n\
+                "0000000000000000 t {OPEN}\n\
                  0000000000000000 t some_static_fn\n\
                  0000000000000000 T security_netlink_send\n\
                  0000000000000000 d some_variable\t[some_module]\n"
@@ -393,7 +389,7 @@ mod tests {
             .as_bytes(),
         )
         .unwrap();
-        assert_eq!(symbols, HashSet::from([REQUIRED, "security_netlink_send"]));
+        assert_eq!(symbols, HashSet::from([OPEN, "security_netlink_send"]));
     }
 
     #[test]
@@ -409,7 +405,6 @@ mod tests {
             );
             assert!(!functions.is_empty());
         }
-        assert!(TABLE.iter().any(|(_, fs)| fs.contains(&REQUIRED)));
     }
 
     #[test]
@@ -422,7 +417,13 @@ mod tests {
             .collect();
         assert_eq!(
             plans,
-            [("exec", 0), ("network", 1), ("process", 0), ("netlink", 0)]
+            [
+                ("opens", 0),
+                ("exec", 0),
+                ("network", 1),
+                ("process", 0),
+                ("netlink", 0)
+            ]
         );
     }
 

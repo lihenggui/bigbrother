@@ -180,6 +180,9 @@ pub(super) struct Tracer {
     /// Live kernel device IDs of active `mediafs` FUSE mounts for immediate
     /// classification without waiting for mountinfo refresh.
     pub(super) mediafs_devs: sandbox::mediafs::MediaFsDevs,
+    /// Whether the results of opens are known to arrive. Without them, an open
+    /// that fails after `file_open` looks like one that succeeded.
+    pub(super) open_results: bool,
     /// The self-check's events (see `selftest`), which are not recorded.
     pub(super) selftest: selftest::Seen,
 }
@@ -222,6 +225,7 @@ impl Tracer {
             ingest_provider_events,
             mediafs_prefix: None,
             mediafs_devs: sandbox::mediafs::MediaFsDevs::default(),
+            open_results: false,
             selftest: selftest::Seen::default(),
         }
     }
