@@ -62,6 +62,10 @@
     <string name="scopes_refresh">Làm mới phạm vi</string>
     <string name="scopes_restore">Hiện lại lời nhắc</string>
     <string name="scopes_instructions">Mở Big Brother trong %1$s, chọn các mục còn thiếu rồi khởi động lại thiết bị.</string>
+    <string name="scopes_add">Thêm</string>
+    <string name="scopes_add_note">Khởi động lại thiết bị sau khi thêm.</string>
+    <string name="scopes_request">Đang chờ chấp thuận</string>
+    <string name="scopes_request_message">Hãy chấp thuận mọi yêu cầu phạm vi của Big Brother trong ngăn thông báo.</string>
     <string name="scopes_recheck">Sau khi khởi động lại, hãy kiểm tra các mục đã chọn trong %1$s.</string>
     <string name="scopes_check">Kiểm tra xem Big Brother đã bật trong %1$s chưa rồi làm mới trang này.</string>
     <string name="scopes_done">Đã chọn tất cả thành phần được hỗ trợ trên thiết bị này trong %1$s.</string>

@@ -25,7 +25,12 @@ import li.mercury.bigbrother.core.model.ScopeEntry
 internal data class Provider(val packageName: String, val uid: Int, val process: String)
 internal data class RunningModule(val uid: Int, val process: String, val state: ModuleState)
 internal enum class ModuleState { CURRENT, OUTDATED, UNKNOWN }
-internal data class FrameworkScope(val manager: HookManager?, val packages: Set<String>?, val running: List<RunningModule> = emptyList())
+internal data class FrameworkScope(
+    val manager: HookManager?,
+    val packages: Set<String>?,
+    val running: List<RunningModule> = emptyList(),
+    val canRequestSystem: Boolean = true,
+)
 
 /** Only the provider serving this user is relevant, even if both variants are installed. */
 internal fun scopeTargets(resolve: (String) -> Provider?): Map<HookTarget, Provider> = buildMap {
@@ -64,7 +69,10 @@ internal class ScopeHistory {
                 else -> Unit
             }
             val restart = scope == HookScope.SELECTED && (name in awaitingLoad || processes.any { it.state == ModuleState.OUTDATED })
-            ScopeEntry(target, name, scope, restart)
+            // With two frameworks connected, there is no telling which one to ask.
+            val framework = frameworks.singleOrNull()
+            val canRequest = scope == HookScope.EXCLUDED && framework != null && (target != HookTarget.SYSTEM || framework.canRequestSystem)
+            ScopeEntry(target, name, scope, restart, canRequest)
         }
         return HookScopes(entries, frameworks.singleOrNull()?.manager, frameworks.isNotEmpty(), complete)
     }

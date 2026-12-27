@@ -26,11 +26,13 @@ enum class HookManager(val label: String, val packageName: String) {
     LSPOSED("LSPosed", "org.lsposed.manager"),
 }
 
+/** [canRequest] is true if the framework can ask the user to add this missing scope. */
 data class ScopeEntry(
     val target: HookTarget,
     val packageName: String,
     val scope: HookScope,
     val needsRestart: Boolean = false,
+    val canRequest: Boolean = false,
 )
 
 data class HookScopes(

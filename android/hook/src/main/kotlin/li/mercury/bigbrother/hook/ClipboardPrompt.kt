@@ -141,7 +141,7 @@ internal class ClipboardPrompt(private val gate: ClipboardConsent, private val m
 
     @SuppressLint("NewApi", "MissingPermission")
     private fun show(r: Request, ui: Context, recipient: String, content: ClipboardPromptContent, foreground: () -> Boolean) {
-        val strings = ui.createPackageContext(module, 0)
+        val texts = ModuleTexts(ui.createPackageContext(module, 0))
         val dark = ClipboardPalette.isDarkTheme(ui)
         val theme = if (dark) {
             android.R.style.Theme_DeviceDefault_Dialog_NoActionBar
@@ -151,10 +151,10 @@ internal class ClipboardPrompt(private val gate: ClipboardConsent, private val m
         val question = Dialog(ui, theme)
         question.requestWindowFeature(Window.FEATURE_NO_TITLE)
         val identity = resolveAppIdentity(ui, recipient)
-        val (previewText, mutedPreview) = resolvePreview(strings, content)
+        val (previewText, mutedPreview) = resolvePreview(texts, content)
         val panel = ClipboardPanel(
             context = question.context,
-            labels = ClipboardLabels(strings, identity.label, content),
+            labels = ClipboardLabels(texts, identity.label, content),
             preview = previewText,
             previewMuted = mutedPreview,
             canRemember = r.policy.key != null,
@@ -190,7 +190,7 @@ internal class ClipboardPrompt(private val gate: ClipboardConsent, private val m
         if (!gate.shown(r)) return close(r)
         panel.animateIn()
         consecutiveErrors = 0
-        countdown(r, strings, panel, foreground)
+        countdown(r, texts, panel, foreground)
     }
 
     @SuppressLint("NewApi", "MissingPermission")
@@ -217,16 +217,16 @@ internal class ClipboardPrompt(private val gate: ClipboardConsent, private val m
         }
     }
 
-    private fun countdown(r: Request, strings: Context, panel: ClipboardPanel, foreground: () -> Boolean) {
+    private fun countdown(r: Request, texts: ModuleTexts, panel: ClipboardPanel, foreground: () -> Boolean) {
         if (owner !== r) return
         val remaining = gate.remaining(r)
         if (remaining <= 0L || !gate.live(r) || !foreground()) {
             gate.cancel(r)
             return close(r)
         }
-        val label = strings.getString(R.string.clipboard_countdown, (remaining + 999L) / 1000L)
+        val label = texts.get("clipboard_countdown", (remaining + 999L) / 1000L)
         panel.setCountdown(label)
-        handler.postDelayed({ protect(r) { countdown(r, strings, panel, foreground) } }, r, minOf(250L, remaining))
+        handler.postDelayed({ protect(r) { countdown(r, texts, panel, foreground) } }, r, minOf(250L, remaining))
     }
 
     /**
@@ -266,16 +266,16 @@ internal class ClipboardPrompt(private val gate: ClipboardConsent, private val m
         runCatching { previous?.dismiss() }.onFailure { gate.cancel(r) }
     }
 
-    private fun resolvePreview(strings: Context, content: ClipboardPromptContent): Pair<String?, Boolean> = when (content) {
+    private fun resolvePreview(texts: ModuleTexts, content: ClipboardPromptContent): Pair<String?, Boolean> = when (content) {
         is ClipboardPromptContent.Read -> content.text to false
 
         is ClipboardPromptContent.Write -> if (content.text != null) {
             content.text to false
         } else {
-            strings.getString(R.string.clipboard_write_non_text) to true
+            texts.get("clipboard_write_non_text") to true
         }
 
-        ClipboardPromptContent.WriteSensitive -> strings.getString(R.string.clipboard_write_sensitive) to true
+        ClipboardPromptContent.WriteSensitive -> texts.get("clipboard_write_sensitive") to true
 
         ClipboardPromptContent.Clear -> null to false
     }

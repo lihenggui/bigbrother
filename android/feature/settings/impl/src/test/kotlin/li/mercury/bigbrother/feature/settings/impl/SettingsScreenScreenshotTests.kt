@@ -28,8 +28,10 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import li.mercury.bigbrother.core.data.repository.ModuleInstallation
+import li.mercury.bigbrother.core.model.HookTarget
 import li.mercury.bigbrother.core.model.LoadFailure
 import li.mercury.bigbrother.core.model.RecorderStatus
+import li.mercury.bigbrother.core.model.ScopeEntry
 import li.mercury.bigbrother.core.model.ThemeMode
 import li.mercury.bigbrother.core.model.UserData
 import li.mercury.bigbrother.core.screenshottesting.DefaultTestDevices
@@ -56,15 +58,36 @@ class SettingsScreenScreenshotTests {
     @Test
     fun givenMissingScopes_whenShownOnEachDevice_thenGroupBySelection() {
         composeTestRule.captureMultiDevice("ModuleScopes") {
-            ModuleScopesScreen(ModuleScopesUiState(sampleScopes()), onBack = {}, onRefresh = {}, onShowReminder = {})
+            ModuleScopes(ModuleScopesUiState(sampleScopes()))
         }
     }
 
     @Test
     fun givenMissingScopes_whenShownWithLargeText_thenControlsAreReachable() {
         composeTestRule.captureForDevice("phone_large_text", DefaultTestDevices.PHONE.spec, "ModuleScopes", fontScale = 2f) {
-            ModuleScopesScreen(ModuleScopesUiState(sampleScopes()), onBack = {}, onRefresh = {}, onShowReminder = {})
+            ModuleScopes(ModuleScopesUiState(sampleScopes()))
         }
+    }
+
+    @Test
+    fun givenPendingScopeRequest_whenShown_thenAskToAnswerTheNotification() {
+        capturePhone("ModuleScopesWaiting") { ModuleScopes(ModuleScopesUiState(sampleScopes(), request = ScopeRequest.WAITING)) }
+    }
+
+    @Test
+    fun givenFailedScopeRequest_whenShown_thenExplainHowToSelectThem() {
+        capturePhone("ModuleScopesManual") { ModuleScopes(ModuleScopesUiState(sampleScopes(), request = ScopeRequest.FAILED)) }
+    }
+
+    @Test
+    fun givenMissingScope_whenAddedFromItsDetails_thenRequestOnlyThatScope() {
+        val requested = mutableListOf<ScopeEntry>()
+        composeTestRule.setContent { ModuleScopes(ModuleScopesUiState(sampleScopes()), onAdd = { requested += it }) }
+        val activity = composeTestRule.activity
+        composeTestRule.onNodeWithText(activity.getString(R.string.scope_contacts)).performClick()
+        composeTestRule.onNode(hasText(activity.getString(R.string.scopes_add)) and hasAnyAncestor(isDialog())).performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(listOf(HookTarget.CONTACTS), requested.map { it.target })
     }
 
     @Test
@@ -206,6 +229,11 @@ class SettingsScreenScreenshotTests {
 
     private fun capturePhone(name: String, body: @Composable () -> Unit) {
         composeTestRule.captureForDevice("phone", DefaultTestDevices.PHONE.spec, name, body = body)
+    }
+
+    @Composable
+    private fun ModuleScopes(state: ModuleScopesUiState, onAdd: (List<ScopeEntry>) -> Unit = {}) {
+        ModuleScopesScreen(state, onBack = {}, onRefresh = {}, onShowReminder = {}, onAdd = onAdd, onCancelRequest = {})
     }
 
     @Composable

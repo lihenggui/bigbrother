@@ -16,6 +16,7 @@
 
 plugins {
     alias(libs.plugins.bigbrother.android.library)
+    alias(libs.plugins.bigbrother.hook.fingerprint)
 }
 
 android {

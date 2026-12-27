@@ -62,6 +62,10 @@
     <string name="scopes_refresh">Actualizar ámbito</string>
     <string name="scopes_restore">Mostrar aviso</string>
     <string name="scopes_instructions">Abre Big Brother en %1$s, selecciona los ámbitos que faltan y reinicia el dispositivo.</string>
+    <string name="scopes_add">Añadir</string>
+    <string name="scopes_add_note">Después de añadirlos, reinicia el dispositivo.</string>
+    <string name="scopes_request">Esperando aprobación</string>
+    <string name="scopes_request_message">Aprueba todas las solicitudes de alcance de Big Brother en el panel de notificaciones.</string>
     <string name="scopes_recheck">Después de reiniciar, comprueba la selección en %1$s.</string>
     <string name="scopes_check">Comprueba que Big Brother esté activo en %1$s y actualiza esta página.</string>
     <string name="scopes_done">En %1$s están seleccionados todos los componentes compatibles de este dispositivo.</string>

@@ -136,4 +136,5 @@ bigbrother-android-library-compose = { id = "bigbrother.android.library.compose"
 bigbrother-android-lint = { id = "bigbrother.android.lint" }
 bigbrother-android-test = { id = "bigbrother.android.test" }
 bigbrother-flashable-module = { id = "bigbrother.flashable.module" }
+bigbrother-hook-fingerprint = { id = "bigbrother.hook.fingerprint" }
 bigbrother-jvm-library = { id = "bigbrother.jvm.library" }

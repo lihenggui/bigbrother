@@ -16,8 +16,10 @@
 
 package li.mercury.bigbrother.feature.settings.impl
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -104,5 +106,69 @@ class ModuleScopesViewModelTest {
         assertEquals(false, model.uiState.value.showReminder)
         assertEquals(3, model.uiState.value.scopes?.missing)
         assertNull(model.uiState.value.message)
+    }
+
+    @Test
+    fun givenMissingScopes_whenRequestIsApproved_thenReadScopesAgain() = runTest {
+        val model = shownModel()
+        assertEquals(3, model.uiState.value.requestable.size)
+        model.addScopes(model.uiState.value.requestable)
+        model.addScopes(model.uiState.value.requestable)
+        runCurrent()
+        assertEquals(ScopeRequest.WAITING, model.uiState.value.request)
+        assertEquals(listOf(setOf("com.example.contacts", "com.example.media", "com.example.calendar")), hooks.requests)
+        assertEquals(1, hooks.reads)
+        hooks.answer.complete(true)
+        runCurrent()
+        assertEquals(ScopeRequest.NONE, model.uiState.value.request)
+        assertEquals(2, hooks.reads)
+    }
+
+    @Test
+    fun givenMissingScopes_whenRequestFails_thenOfferTheManager() = runTest {
+        val model = shownModel()
+        model.addScopes(model.uiState.value.requestable)
+        hooks.answer.complete(false)
+        runCurrent()
+        assertEquals(ScopeRequest.FAILED, model.uiState.value.request)
+        assertEquals(emptyList(), model.uiState.value.requestable)
+        assertEquals(2, hooks.reads)
+    }
+
+    @Test
+    fun givenPendingRequest_whenCancelled_thenIgnoreTheAnswerAndAllowAnotherRequest() = runTest {
+        val model = shownModel()
+        model.addScopes(model.uiState.value.requestable)
+        runCurrent()
+        model.cancelRequest()
+        hooks.answer.complete(false)
+        runCurrent()
+        assertEquals(ScopeRequest.NONE, model.uiState.value.request)
+        assertEquals(3, model.uiState.value.requestable.size)
+        hooks.answer = CompletableDeferred()
+        model.addScopes(model.uiState.value.requestable.take(1))
+        runCurrent()
+        assertEquals(ScopeRequest.WAITING, model.uiState.value.request)
+        assertEquals(setOf("com.example.contacts"), hooks.requests.last())
+    }
+
+    @Test
+    fun givenFailedRequest_whenCancelArrivesLate_thenKeepTheInstructions() = runTest {
+        val model = shownModel()
+        model.addScopes(model.uiState.value.requestable)
+        hooks.answer.complete(false)
+        runCurrent()
+        model.cancelRequest()
+        runCurrent()
+        assertEquals(ScopeRequest.FAILED, model.uiState.value.request)
+    }
+
+    private fun TestScope.shownModel(): ModuleScopesViewModel {
+        val model = ModuleScopesViewModel(hooks, settings)
+        hooks.framework.value = sampleScopes()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { model.uiState.collect {} }
+        model.refresh()
+        runCurrent()
+        return model
     }
 }

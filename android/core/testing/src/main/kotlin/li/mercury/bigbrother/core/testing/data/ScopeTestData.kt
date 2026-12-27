@@ -29,7 +29,7 @@ fun sampleScopes(contacts: HookScope = HookScope.EXCLUDED): HookScopes = HookSco
             HookTarget.MEDIA, HookTarget.CALENDAR -> HookScope.EXCLUDED
             else -> HookScope.SELECTED
         }
-        ScopeEntry(target, "com.example.${target.name.lowercase()}", state)
+        ScopeEntry(target, "com.example.${target.name.lowercase()}", state, canRequest = state == HookScope.EXCLUDED)
     },
     manager = HookManager.VECTOR,
     connected = true,

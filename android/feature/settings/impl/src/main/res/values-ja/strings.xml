@@ -62,6 +62,10 @@
     <string name="scopes_refresh">スコープを更新</string>
     <string name="scopes_restore">通知を再表示</string>
     <string name="scopes_instructions">%1$s で Big Brother を開き、未選択の項目を選んで端末を再起動してください。</string>
+    <string name="scopes_add">追加</string>
+    <string name="scopes_add_note">追加後に端末を再起動してください。</string>
+    <string name="scopes_request">許可待ち</string>
+    <string name="scopes_request_message">通知パネルで Big Brother の適用範囲のリクエストをすべて許可してください。</string>
     <string name="scopes_recheck">再起動後に %1$s で選択内容を確認してください。</string>
     <string name="scopes_check">%1$s で Big Brother が有効か確認し、この画面を更新してください。</string>
     <string name="scopes_done">この端末で対応するすべての項目が %1$s で選択されています。</string>
