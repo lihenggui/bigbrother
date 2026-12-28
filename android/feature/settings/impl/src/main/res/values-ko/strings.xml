@@ -23,6 +23,7 @@
     <string name="retention">기록 보관 기간 30일</string>
     <string name="coverage_title">이 기기에서는 지원되지 않습니다</string>
     <string name="feature_files">열린 파일</string>
+    <string name="feature_access">파일 접근 확인</string>
     <string name="feature_exec">명령 실행</string>
     <string name="feature_network">로컬 네트워크 연결</string>
     <string name="feature_process">프로세스 메모리 접근</string>

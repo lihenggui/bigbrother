@@ -47,9 +47,9 @@ pub struct Feature {
     /// Stable id, reported by `bbd stats` as `coverage_<name>`.
     pub name: &'static str,
     pub table: Table,
-    /// Whether the shared return program is attached as well, to report the
+    /// The program attached to the return of each function, to report the
     /// call's outcome.
-    pub with_return: bool,
+    pub return_program: Option<&'static str>,
     /// Kernel struct offsets (`bb_common::OFF_*`) its programs read.
     pub offsets: &'static [usize],
     /// The functions of each entry are the same call reached at different
@@ -58,11 +58,14 @@ pub struct Feature {
     pub alternatives: bool,
 }
 
+/// The return program of calls that return an integer.
+const SYS_RET: Option<&str> = Some("sys_ret");
+
 /// The file probes. Unlike the others these are required.
 pub const FILES: Feature = Feature {
     name: "files",
     table: TABLE,
-    with_return: true,
+    return_program: SYS_RET,
     offsets: &[],
     alternatives: false,
 };
@@ -72,35 +75,47 @@ pub const FEATURES: &[Feature] = &[
     Feature {
         name: "opens",
         table: &[("enter_open", &[OPEN])],
-        with_return: true,
-        offsets: &[],
+        return_program: Some("open_ret"),
+        offsets: &[bb_common::OFF_FILENAME_UPTR, bb_common::OFF_OPEN_FLAGS],
         alternatives: false,
+    },
+    // faccessat, recorded at its path lookup (see `LOOKUP_TABLE`).
+    Feature {
+        name: "access",
+        table: LOOKUP_TABLE,
+        return_program: None,
+        offsets: &[
+            bb_common::OFF_TASK_STACK,
+            bb_common::OFF_USER_REGS,
+            bb_common::OFF_SYSCALL_NR,
+        ],
+        alternatives: true,
     },
     Feature {
         name: "exec",
         table: EXEC_TABLE,
-        with_return: true,
+        return_program: SYS_RET,
         offsets: &[],
         alternatives: false,
     },
     Feature {
         name: "network",
         table: NETWORK_TABLE,
-        with_return: false,
+        return_program: None,
         offsets: &[],
         alternatives: false,
     },
     Feature {
         name: "process",
         table: PROCESS_TABLE,
-        with_return: true,
+        return_program: SYS_RET,
         offsets: &[],
         alternatives: false,
     },
     Feature {
         name: "netlink",
         table: NETLINK_TABLE,
-        with_return: true,
+        return_program: SYS_RET,
         offsets: &[
             bb_common::OFF_SOCK_PROTOCOL,
             bb_common::OFF_SKB_DATA,
@@ -110,15 +125,16 @@ pub const FEATURES: &[Feature] = &[
     },
 ];
 
-/// Shared by the open syscalls, 32-bit ones included.
-pub const OPEN: &str = "do_sys_openat2";
+/// Shared by the open syscalls, 32-bit ones included. Functions closer to
+/// them are inlined on some kernels.
+pub const OPEN: &str = "do_filp_open";
 
 /// The sandbox's gate (see `sandbox::gate`): not a recorder, and attached
 /// apart from the others, once the sandbox is ready to answer it.
 pub const GATE: Feature = Feature {
     name: "sandbox",
     table: GATE_TABLE,
-    with_return: false,
+    return_program: None,
     offsets: &[bb_common::OFF_TASK_START],
     alternatives: false,
 };
@@ -140,6 +156,18 @@ const GATE_TABLE: Table = &[("gate_setresuid", &["__x64_sys_setresuid"])];
 const NETLINK_TABLE: Table = &[(
     "enter_netlink",
     &["selinux_netlink_send", "security_netlink_send"],
+)];
+
+/// Path lookups inside `faccessat`, starting with the one that the fewest
+/// other calls share: on 6.1 and 6.6, `stat` does not reach
+/// `user_path_at_empty`. Any of them can be inlined, so the first one that
+/// `faccessat` reaches is used.
+///
+/// Apps detect a probe on the entry function by timing calls with invalid
+/// arguments. Those calls fail before the lookup.
+const LOOKUP_TABLE: Table = &[(
+    "access_ret",
+    &["user_path_at", "user_path_at_empty", "filename_lookup"],
 )];
 
 /// The hook `file_open` attaches to, best first (see the module
@@ -190,7 +218,6 @@ const TABLE: Table = &[
             "__arm64_sys_newfstatat",
             "__arm64_sys_fstatat64",
             "__arm64_sys_statx",
-            "__arm64_sys_faccessat",
             "__arm64_sys_faccessat2",
             "__arm64_sys_readlinkat",
         ],
@@ -265,7 +292,6 @@ const TABLE: Table = &[
         &[
             "__x64_sys_newfstatat",
             "__x64_sys_statx",
-            "__x64_sys_faccessat",
             "__x64_sys_faccessat2",
             "__x64_sys_readlinkat",
         ],
@@ -400,7 +426,7 @@ mod tests {
             .chain(FEATURES.iter().flat_map(|feature| feature.table.iter()))
         {
             assert!(
-                program.starts_with("enter_") || *program == "gate_setresuid",
+                program.starts_with("enter_") || ["access_ret", "gate_setresuid"].contains(program),
                 "{program}"
             );
             assert!(!functions.is_empty());
@@ -419,6 +445,7 @@ mod tests {
             plans,
             [
                 ("opens", 0),
+                ("access", 0),
                 ("exec", 0),
                 ("network", 1),
                 ("process", 0),
@@ -429,6 +456,33 @@ mod tests {
 
     fn netlink() -> &'static Feature {
         FEATURES.iter().find(|f| f.name == "netlink").unwrap()
+    }
+
+    #[test]
+    fn faccessat_is_probed_at_one_lookup_and_not_at_its_entry() {
+        let access = FEATURES.iter().find(|f| f.name == "access").unwrap();
+        let has = |functions: &[&str]| {
+            let text: String = functions.iter().map(|f| format!("0 T {f}\n")).collect();
+            attach_plan(access, &parse_kallsyms(text.as_bytes()).unwrap(), true)
+        };
+        assert_eq!(
+            has(&["filename_lookup"]),
+            [("access_ret", "filename_lookup")]
+        );
+        // Up to 6.6, and from 6.12 on.
+        assert_eq!(
+            has(&["filename_lookup", "user_path_at_empty"]),
+            [("access_ret", "user_path_at_empty")]
+        );
+        assert_eq!(
+            has(&["filename_lookup", "user_path_at"]),
+            [("access_ret", "user_path_at")]
+        );
+        assert!(
+            wanted_symbols()
+                .iter()
+                .all(|function| !function.ends_with("sys_faccessat"))
+        );
     }
 
     #[test]

@@ -71,16 +71,19 @@ const _: () = assert!(app_id_of(UID) >= 60_000 && app_id_of(UID) < FIRST_ISOLATE
 /// do not wait for anything.
 const CHILD_TIMEOUT: Duration = Duration::from_secs(1);
 
-/// The `EV_PATH` of a failed open, counted apart from a faccessat's.
+/// The `EV_PATH` events of a failed open and of a faccessat, told apart from
+/// that of the statx.
 const FAILED_OPEN: u32 = 31;
+const ACCESS: u32 = 30;
 
 /// One call the child makes, and the event that shows its probe fired.
 struct Check {
     feature: &'static str,
-    /// An `EV_*`, or [`FAILED_OPEN`].
+    /// An `EV_*`, [`FAILED_OPEN`] or [`ACCESS`].
     event: u32,
     /// How the name of the kernel function the call goes through ends,
-    /// to find it among the functions the feature is attached to.
+    /// to find it among the functions the feature is attached to. Empty for a
+    /// feature attached to a single function.
     function: &'static str,
 }
 
@@ -93,11 +96,11 @@ const CHECKS: &[Check] = &[
         event: EV_FILE,
         function: "file_open",
     },
-    // faccessat on it: the entry probe and `sys_ret`, which reports it.
+    // statx on it: the entry probe and `sys_ret`, which reports it.
     Check {
         feature: "files",
         event: EV_PATH,
-        function: "sys_faccessat",
+        function: "sys_statx",
     },
     // execve of "/", which fails.
     Check {
@@ -128,6 +131,12 @@ const CHECKS: &[Check] = &[
         feature: "opens",
         event: FAILED_OPEN,
         function: syscalls::OPEN,
+    },
+    // faccessat on /proc/cpuinfo, recorded at its path lookup.
+    Check {
+        feature: "access",
+        event: ACCESS,
+        function: "",
     },
 ];
 
@@ -160,7 +169,7 @@ impl Seen {
         if hdr.uid != UID {
             return false;
         }
-        if hdr.pid != self.child || self.child == 0 || hdr.kind >= FAILED_OPEN {
+        if hdr.pid != self.child || self.child == 0 || hdr.kind >= ACCESS {
             return true;
         }
         let kind = if hdr.kind == EV_PATH {
@@ -182,12 +191,11 @@ impl Seen {
 /// Which of the child's calls an `EV_PATH` reports.
 fn path_kind(bytes: &[u8]) -> Option<u32> {
     let (event, path) = PathEvent::read(bytes)?;
-    if path != PROC_VERSION.to_bytes_with_nul() {
-        return None;
-    }
+    let version = path == PROC_VERSION.to_bytes_with_nul();
     match event.op {
-        OP_PROBE => Some(EV_PATH),
-        OP_OPEN if event.flags as i32 & libc::O_DIRECTORY != 0 => Some(FAILED_OPEN),
+        OP_PROBE if version => Some(EV_PATH),
+        OP_PROBE if path == PROC_CPUINFO.to_bytes_with_nul() => Some(ACCESS),
+        OP_OPEN if version && event.flags as i32 & libc::O_DIRECTORY != 0 => Some(FAILED_OPEN),
         _ => None,
     }
 }
@@ -333,6 +341,7 @@ struct Calls {
 }
 
 const PROC_VERSION: &CStr = c"/proc/version";
+const PROC_CPUINFO: &CStr = c"/proc/cpuinfo";
 const ROOT_DIR: &CStr = c"/";
 
 impl Calls {
@@ -391,11 +400,14 @@ impl Calls {
                 libc::close(fd as i32);
             }
 
+            let mut stat = std::mem::MaybeUninit::<libc::statx>::uninit();
             libc::syscall(
-                libc::SYS_faccessat,
+                libc::SYS_statx,
                 libc::AT_FDCWD,
                 PROC_VERSION.as_ptr(),
-                libc::R_OK,
+                0,
+                libc::STATX_BASIC_STATS,
+                stat.as_mut_ptr(),
             );
 
             let argv = [ROOT_DIR.as_ptr(), std::ptr::null()];
@@ -430,6 +442,13 @@ impl Calls {
                 libc::AT_FDCWD,
                 PROC_VERSION.as_ptr(),
                 libc::O_RDONLY | libc::O_CLOEXEC | libc::O_DIRECTORY,
+            );
+
+            libc::syscall(
+                libc::SYS_faccessat,
+                libc::AT_FDCWD,
+                PROC_CPUINFO.as_ptr(),
+                libc::R_OK,
             );
 
             libc::_exit(missed)
@@ -595,15 +614,19 @@ mod tests {
     }
 
     /// An event of `kind` from `pid` as the ring buffer holds it; an
-    /// `EV_PATH` of operation `op`.
+    /// `EV_PATH` of operation `op` on /proc/version.
     fn event(kind: u32, uid: u32, pid: u32, op: u32) -> Vec<u8> {
-        let hdr = header(kind, uid, pid);
-        if kind != EV_PATH {
-            return event_bytes(&hdr).to_vec();
+        if kind == EV_PATH {
+            return path_event(uid, pid, op, PROC_VERSION);
         }
+        event_bytes(&header(kind, uid, pid)).to_vec()
+    }
+
+    fn path_event(uid: u32, pid: u32, op: u32, path: &CStr) -> Vec<u8> {
+        let hdr = header(EV_PATH, uid, pid);
         // SAFETY: PathEvent is plain data; all zeros is a valid value.
         let mut ev: PathEvent = unsafe { std::mem::zeroed() };
-        let path = PROC_VERSION.to_bytes_with_nul();
+        let path = path.to_bytes_with_nul();
         ev.hdr = hdr;
         ev.op = op;
         if op == OP_OPEN {
@@ -616,11 +639,12 @@ mod tests {
     fn seen(kinds: &[u32]) -> Seen {
         let mut seen = Seen::of(CHILD);
         for &kind in kinds {
-            let (kind, op) = match kind {
-                FAILED_OPEN => (EV_PATH, OP_OPEN),
-                _ => (kind, OP_PROBE),
+            let event = match kind {
+                FAILED_OPEN => event(EV_PATH, UID, CHILD, OP_OPEN),
+                ACCESS => path_event(UID, CHILD, OP_PROBE, PROC_CPUINFO),
+                _ => event(kind, UID, CHILD, OP_PROBE),
             };
-            assert!(seen.claim(&event(kind, UID, CHILD, op)));
+            assert!(seen.claim(&event));
         }
         seen
     }
@@ -638,9 +662,16 @@ mod tests {
             feature("files"),
             Ok(vec![
                 ("file_open", "selinux_file_open"),
-                ("enter_probe_at", "__x64_sys_faccessat"),
+                ("enter_probe_at", "__x64_sys_statx"),
                 ("enter_probe_at", "__x64_sys_faccessat2"),
             ]),
+        )
+    }
+
+    fn access_attached() -> (&'static Feature, anyhow::Result<Plan>) {
+        (
+            feature("access"),
+            Ok(vec![("access_ret", "filename_lookup")]),
         )
     }
 
@@ -675,7 +706,7 @@ mod tests {
     }
 
     #[test]
-    fn a_failed_open_does_not_stand_for_the_faccessat_probe() {
+    fn a_failed_open_does_not_stand_for_the_stat_probe() {
         let states = judge(
             &[files_attached(), opens_attached()],
             Made::ALL,
@@ -685,7 +716,7 @@ mod tests {
         assert_eq!(
             states,
             [
-                ("files", State::Silent("__x64_sys_faccessat")),
+                ("files", State::Silent("__x64_sys_statx")),
                 ("opens", State::Fires),
             ]
         );
@@ -754,7 +785,7 @@ mod tests {
     #[test]
     fn the_silent_function_is_the_one_the_call_goes_through() {
         let states = judge(&[files_attached()], Made::ALL, seen(&[EV_FILE]), false);
-        assert_eq!(states, [("files", State::Silent("__x64_sys_faccessat"))]);
+        assert_eq!(states, [("files", State::Silent("__x64_sys_statx"))]);
     }
 
     #[test]
@@ -770,6 +801,32 @@ mod tests {
             [
                 ("files", State::Fires),
                 ("opens", State::Silent(syscalls::OPEN)),
+            ]
+        );
+    }
+
+    #[test]
+    fn the_stat_and_the_faccessat_are_told_apart() {
+        let states = |kinds| {
+            judge(
+                &[files_attached(), access_attached()],
+                Made::ALL,
+                seen(kinds),
+                false,
+            )
+        };
+        assert_eq!(
+            states(&[EV_FILE, EV_PATH]),
+            [
+                ("files", State::Fires),
+                ("access", State::Silent("filename_lookup")),
+            ]
+        );
+        assert_eq!(
+            states(&[EV_FILE, ACCESS]),
+            [
+                ("files", State::Silent("__x64_sys_statx")),
+                ("access", State::Fires),
             ]
         );
     }
@@ -814,17 +871,16 @@ mod tests {
 
     #[test]
     fn silence_outweighs_a_call_that_was_not_made() {
-        // The open failed, so the file_open hook is unchecked; faccessat
+        // The open failed, so the file_open hook is unchecked; statx
         // was made and nothing arrived.
         let made = Made(Made::ALL.0 & !1);
         let states = judge(&[files_attached()], made, Seen::default(), false);
-        assert_eq!(states, [("files", State::Silent("__x64_sys_faccessat"))]);
+        assert_eq!(states, [("files", State::Silent("__x64_sys_statx"))]);
     }
 
     #[test]
     fn a_call_through_a_function_not_attached_is_not_judged() {
-        // A kernel with faccessat2 only: the child's faccessat reaches no
-        // probe.
+        // Only faccessat2 is attached: the child's statx reaches no probe.
         let files = (
             feature("files"),
             Ok(vec![
@@ -833,7 +889,7 @@ mod tests {
             ]),
         );
         let states = judge(&[files], Made::ALL, seen(&[EV_FILE]), false);
-        assert_eq!(states, [("files", State::Unchecked("sys_faccessat"))]);
+        assert_eq!(states, [("files", State::Unchecked("sys_statx"))]);
     }
 
     #[test]
@@ -851,6 +907,7 @@ mod tests {
         for check in CHECKS {
             feature(check.feature);
         }
-        assert!(CHECKS.len() < 8, "the exit status holds one bit per check");
+        // With all eight bits set, the status is `NO_UID`: no call was made.
+        assert!(CHECKS.len() <= 8, "the exit status holds one bit per check");
     }
 }

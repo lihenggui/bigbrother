@@ -114,7 +114,14 @@ pub const OFF_TCP_ACKED: usize = 17; //   struct tcp_sock -> bytes_acked
 pub const OFF_TCP_RECEIVED: usize = 18; // struct tcp_sock -> bytes_received
 pub const OFF_SKB_LEN: usize = 19; //     struct sk_buff  -> len
 pub const OFF_INODE_INO: usize = 20; //   struct inode    -> i_ino
-pub const OFF_COUNT: usize = 21;
+pub const OFF_FILENAME_UPTR: usize = 21; // struct filename -> uptr
+pub const OFF_OPEN_FLAGS: usize = 22; //   struct open_flags -> open_flag
+pub const OFF_TASK_STACK: usize = 23; //   struct task_struct -> stack
+/// Kernel stack of a thread -> its saved user registers.
+pub const OFF_USER_REGS: usize = 24;
+/// struct pt_regs -> system call number.
+pub const OFF_SYSCALL_NR: usize = 25;
+pub const OFF_COUNT: usize = 26;
 
 /// Stands in for an offset the running kernel's BTF does not have. Only the
 /// offsets of optional probes may be missing; such a probe is not attached.
@@ -282,7 +289,7 @@ impl FileEvent {
 pub struct ResultEvent {
     pub hdr: EventHeader,
     pub call: CallId,
-    /// fd on success, negative errno on failure.
+    /// Negative errno on failure.
     pub ret: i32,
 }
 
@@ -297,7 +304,7 @@ pub const PATH_CAP: usize = 512;
 pub struct PathEvent {
     pub hdr: EventHeader,
     pub op: u32,
-    /// Syscall return value: 0 or fd on success, negative errno on failure.
+    /// Negative errno on failure. For faccessat, the result of its path lookup.
     pub ret: i32,
     /// Directory fd the path is relative to (AT_FDCWD = -100).
     pub dfd: i32,

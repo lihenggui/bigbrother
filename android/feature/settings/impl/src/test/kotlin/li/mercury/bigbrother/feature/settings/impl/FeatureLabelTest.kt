@@ -24,6 +24,7 @@ class FeatureLabelTest {
     @Test
     fun givenKnownCoverageIds_whenMappedToLabels_thenEachHasStringResource() {
         assertEquals(R.string.feature_files, featureLabel("opens"))
+        assertEquals(R.string.feature_access, featureLabel("access"))
         assertEquals(R.string.feature_sandbox, featureLabel("sandbox"))
         assertEquals(R.string.feature_net_names, featureLabel("net_names"))
         assertEquals(R.string.feature_net_traffic, featureLabel("net_traffic"))

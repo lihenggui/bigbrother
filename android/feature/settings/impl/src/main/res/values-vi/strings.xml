@@ -23,6 +23,7 @@
     <string name="retention">Hồ sơ được lưu giữ trong 30 ngày</string>
     <string name="coverage_title">Không được hỗ trợ trên thiết bị này</string>
     <string name="feature_files">Đã mở tệp</string>
+    <string name="feature_access">Kiểm tra quyền truy cập tệp</string>
     <string name="feature_exec">Thực thi lệnh</string>
     <string name="feature_network">Kết nối mạng cục bộ</string>
     <string name="feature_process">Truy cập bộ nhớ xử lý</string>

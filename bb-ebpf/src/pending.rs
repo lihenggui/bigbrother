@@ -14,6 +14,7 @@
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 use aya_ebpf::{bindings::BPF_NOEXIST, macros::map, maps::LruHashMap};
+use bb_common::OP_OPEN;
 
 use crate::common::count_missed_return;
 
@@ -26,7 +27,8 @@ pub(super) struct Pending {
     pub(super) dfd: i32,
     pub(super) flags: u32,
     pub(super) op: u32,
-    pub(super) _pad: u32,
+    /// Opens by the kernel itself in progress inside this one.
+    pub(super) nested: u32,
     /// First report of this call, shared by all subsequent reports.
     pub(super) call_ns: u64,
 }
@@ -36,7 +38,7 @@ bb_common::assert_no_padding!(Pending {
     dfd,
     flags,
     op,
-    _pad,
+    nested,
     call_ns
 });
 
@@ -57,7 +59,7 @@ pub(super) fn remember(id: u64, pending: Pending) -> Result<(), i32> {
         unsafe { slot.write(local::Call { id, pending }) };
         return Ok(());
     }
-    // A thread makes one call at a time, so `take` has emptied its place
+    // A thread makes one call at a time, so `take_if` has emptied its place
     // unless the return of the call before was skipped.
     if PENDING.insert(&id, &pending, BPF_NOEXIST.into()) == Err(-EEXIST) {
         count_missed_return();
@@ -68,14 +70,7 @@ pub(super) fn remember(id: u64, pending: Pending) -> Result<(), i32> {
 
 #[inline(always)]
 pub(super) fn mark_reported(id: u64, now: u64) -> u64 {
-    #[cfg(feature = "task-storage")]
-    if let Some(slot) = local::active(id) {
-        return unsafe { (*slot).pending.report(now) };
-    }
-    if let Some(pending) = PENDING.get_ptr_mut(&id) {
-        return unsafe { (*pending).report(now) };
-    }
-    0
+    active(id).map_or(0, |pending| unsafe { (*pending).report(now) })
 }
 
 impl Pending {
@@ -88,16 +83,67 @@ impl Pending {
     }
 }
 
+/// Take the pending call at its return. A pending open is left over from a
+/// skipped return and does not belong to this call.
 #[inline(always)]
-pub(super) fn take(id: u64) -> Option<Pending> {
+pub(super) fn take_call(id: u64) -> Option<Pending> {
+    take_if(id, |pending| pending.op != OP_OPEN)
+}
+
+/// Take the pending open at the return of `do_filp_open`. An exec opens its
+/// program there too, and a driver can open a file while an app opens its
+/// device: the returns of those are ignored.
+#[inline(always)]
+pub(super) fn take_open(id: u64) -> Option<Pending> {
+    take_if(id, |pending| {
+        if pending.op != OP_OPEN {
+            return false;
+        }
+        if pending.nested > 0 {
+            pending.nested -= 1;
+            return false;
+        }
+        true
+    })
+}
+
+/// Count an open by the kernel itself, so that `take_open` ignores its return.
+#[inline(always)]
+pub(super) fn nest_open(id: u64) {
+    // The pending call of an exec is not an open and stays as it is.
+    if let Some(pending) = active(id)
+        && unsafe { (*pending).op } == OP_OPEN
+    {
+        unsafe { (*pending).nested += 1 };
+    }
+}
+
+#[inline(always)]
+fn active(id: u64) -> Option<*mut Pending> {
     #[cfg(feature = "task-storage")]
     if let Some(slot) = local::active(id) {
+        return Some(unsafe { &raw mut (*slot).pending });
+    }
+    PENDING.get_ptr_mut(&id)
+}
+
+#[inline(always)]
+fn take_if(id: u64, wanted: impl Fn(&mut Pending) -> bool) -> Option<Pending> {
+    #[cfg(feature = "task-storage")]
+    if let Some(slot) = local::active(id) {
+        if !wanted(unsafe { &mut (*slot).pending }) {
+            return None;
+        }
         let pending = unsafe { (*slot).pending };
         // Zero identifies newly allocated storage. No app has this pid_tgid.
         unsafe { (*slot).id = u64::MAX };
         return Some(pending);
     }
-    let pending = unsafe { PENDING.get(&id) }.copied()?;
+    let slot = PENDING.get_ptr_mut(&id)?;
+    if !wanted(unsafe { &mut *slot }) {
+        return None;
+    }
+    let pending = unsafe { *slot };
     let _ = PENDING.remove(&id);
     Some(pending)
 }

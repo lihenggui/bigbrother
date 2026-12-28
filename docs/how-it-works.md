@@ -34,10 +34,24 @@ app      reads the daemon's JSON output as root
   `bbd`), which can ask for more: 4096 for opens and 1024 for each of the
   others. The daemon removes them when it stops, and at its next start if it
   was killed.
-- Opens are probed at `do_sys_openat2`, which the open syscalls share. The
+- Opens are probed at `do_filp_open`, which the open syscalls share. The
   `lkm4ctr` module hooks their entry functions and recognizes its own calls by
   the return address, so a return probe there makes it recurse until the stack
-  overflows.
+  overflows. `do_sys_openat2`, between the two, is inlined on arm64 6.18
+  kernels. An exec also opens its program through `do_filp_open`; the probes
+  skip those opens. Opens refused earlier, such as when the app has no file
+  descriptor left, are not recorded.
+- `faccessat` is probed at the return of its path lookup. A probe slows its
+  function down, and some apps detect this by timing `faccessat` with invalid
+  arguments. Those calls fail before the lookup and run at normal speed.
+  Other calls share the lookup, so the program checks the system call number
+  in the registers saved on the kernel stack. It records the result of the
+  lookup: a file that exists counts as found, even if access is denied.
+- On GKI kernels the lookup is `user_path_at` from 6.12, `user_path_at_empty`
+  from 5.15 to 6.6 and `filename_lookup` on 5.10. The earlier ones are shared
+  by fewer other calls, but any of them can be inlined. At startup the daemon
+  attaches to each in turn, calls `faccessat` 32 times and keeps the first one
+  whose hit count in `kprobe_profile` rises by at least 32.
 - The probes on security hooks attach to SELinux's hook functions, which
   the kernel calls through its table of security modules. The
   `security_*` functions that call them can be inlined into their callers,
@@ -73,10 +87,11 @@ app      reads the daemon's JSON output as root
   allows it. A probe can attach and still never run, when the function it
   is on has been inlined into its callers, so after attaching, the daemon
   checks that each one fires: a child process that takes uid 70000, which
-  the probes trace and no app has, opens `/proc/version`, checks access to
-  it, execs `/`, connects a UDP socket to the loopback address, calls
-  `process_vm_readv` on the daemon, asks netlink for the interfaces and opens
-  `/proc/version` as a directory, which fails.
+  the probes trace and no app has, opens `/proc/version`, reads its
+  metadata, execs `/`, connects a UDP socket to the loopback address, calls
+  `process_vm_readv` on the daemon, asks netlink for the interfaces, opens
+  `/proc/version` as a directory, which fails, and checks access to
+  `/proc/cpuinfo`.
   Its events are counted, not recorded. `bbd stats` reports as active
   (`coverage_*`) what is attached and fired, and the app says which kinds
   of activity are not recorded on the device. `bbd selftest` runs the same

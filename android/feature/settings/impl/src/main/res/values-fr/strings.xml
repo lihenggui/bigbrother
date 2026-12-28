@@ -23,6 +23,7 @@
     <string name="retention">Dossiers conservés pendant 30 jours</string>
     <string name="coverage_title">Non pris en charge sur cet appareil</string>
     <string name="feature_files">Fichiers ouverts</string>
+    <string name="feature_access">Vérifications d’accès aux fichiers</string>
     <string name="feature_exec">Exécution des commandes</string>
     <string name="feature_network">Connexions réseau locales</string>
     <string name="feature_process">Accès à la mémoire des processus</string>

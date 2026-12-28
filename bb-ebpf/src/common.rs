@@ -15,13 +15,13 @@
 
 use aya_ebpf::{
     Global,
-    helpers::{bpf_ktime_get_boot_ns, bpf_probe_read_kernel},
+    helpers::{bpf_get_current_task, bpf_ktime_get_boot_ns, bpf_probe_read_kernel},
     macros::map,
     maps::{Array, PerCpuArray, RingBuf},
 };
 use bb_common::{
     EventHeader, FIRST_APPLICATION_UID, LOST_COUNT, LOST_EVENTS, LOST_RETURNS, OFF_COUNT,
-    PER_USER_RANGE,
+    OFF_SYSCALL_NR, OFF_TASK_STACK, OFF_USER_REGS, PER_USER_RANGE,
 };
 
 /// Kernel struct field offsets, filled in by the daemon (see bb-common).
@@ -160,8 +160,25 @@ pub(super) unsafe fn read_at<T>(base: *const u8, offset: u32) -> Result<T, i32> 
     unsafe { bpf_probe_read_kernel(base.add(offset as usize) as *const T) }
 }
 
+/// Number and saved user registers of the system call in progress, for probes
+/// on functions inside it. `bpf_task_pt_regs` does the same but needs 5.15.
+#[inline(always)]
+pub(super) unsafe fn current_syscall() -> Result<(u32, *const u8), i32> {
+    let off = OFFSETS.load();
+    unsafe {
+        let task = bpf_get_current_task() as *const u8;
+        let stack: *const u8 = read_at(task, off[OFF_TASK_STACK])?;
+        let regs = stack.add(off[OFF_USER_REGS] as usize);
+        Ok((read_at(regs, off[OFF_SYSCALL_NR])?, regs))
+    }
+}
+
 #[cfg(bpf_target_arch = "aarch64")]
 pub(super) mod arch {
+    /// `faccessat` for 64-bit and 32-bit processes. Neither number is used by
+    /// the other kind.
+    pub const FACCESSAT: [u32; 2] = [48, 334];
+
     /// `struct pt_regs` starts with `struct user_pt_regs`:
     /// `u64 regs[31]; u64 sp; u64 pc; u64 pstate;` — a stable UAPI layout.
     pub const ARG_OFFSETS: [u32; 6] = [0, 8, 16, 24, 32, 40];
@@ -183,6 +200,8 @@ pub(super) mod arch {
 
 #[cfg(bpf_target_arch = "x86_64")]
 pub(super) mod arch {
+    pub const FACCESSAT: [u32; 1] = [269];
+
     /// Offsets of di, si, dx, r10, r8, r9 in x86_64 `struct pt_regs`
     /// (emulator / host testing).
     pub const ARG_OFFSETS: [u32; 6] = [14 * 8, 13 * 8, 12 * 8, 7 * 8, 9 * 8, 8 * 8];

@@ -23,6 +23,7 @@
     <string name="retention">Catatan disimpan selama 30 hari</string>
     <string name="coverage_title">Tidak didukung di perangkat ini</string>
     <string name="feature_files">File dibuka</string>
+    <string name="feature_access">Pemeriksaan akses file</string>
     <string name="feature_exec">Eksekusi perintah</string>
     <string name="feature_network">Koneksi jaringan lokal</string>
     <string name="feature_process">Proses akses memori</string>

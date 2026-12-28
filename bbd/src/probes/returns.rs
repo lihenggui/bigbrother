@@ -35,6 +35,8 @@ use aya::programs::KProbe;
 use crate::syscalls;
 
 const KPROBE_EVENTS: &str = "/sys/kernel/tracing/kprobe_events";
+/// Hit count of each event.
+const KPROBE_PROFILE: &str = "/sys/kernel/tracing/kprobe_profile";
 /// The group the daemon's events are in.
 const GROUP: &str = "bbd";
 
@@ -71,6 +73,25 @@ impl ReturnProbe {
             .with_context(|| format!("attaching to the kprobe event for {function}"))?;
         probe.perf = Some(perf);
         Ok(probe)
+    }
+
+    /// Whether `call` reaches the function. A function inlined into its
+    /// callers can remain as a symbol that nothing calls.
+    pub fn sees(&self, call: impl Fn()) -> anyhow::Result<bool> {
+        // Enough to outnumber hits by other processes.
+        const CALLS: u64 = 32;
+        let before = self.hits()?;
+        for _ in 0..CALLS {
+            call();
+        }
+        Ok(self.hits()? - before >= CALLS)
+    }
+
+    fn hits(&self) -> anyhow::Result<u64> {
+        let profile = fs::read_to_string(KPROBE_PROFILE)
+            .with_context(|| format!("reading {KPROBE_PROFILE}"))?;
+        hits_of(&profile, &self.name)
+            .with_context(|| format!("{} is not in {KPROBE_PROFILE}", self.name))
     }
 }
 
@@ -121,6 +142,15 @@ fn own_events(events: &str) -> impl Iterator<Item = &str> {
         let (_, event) = line.split_once(':')?;
         let (group, name) = event.split_whitespace().next()?.split_once('/')?;
         (group == GROUP).then_some(name)
+    })
+}
+
+/// Hit count of the event `name` in `kprobe_profile`, whose lines are
+/// `name hits misses`.
+fn hits_of(profile: &str, name: &str) -> Option<u64> {
+    profile.lines().find_map(|line| {
+        let mut fields = line.split_whitespace();
+        (fields.next()? == name).then(|| fields.next()?.parse().ok())?
     })
 }
 
@@ -200,8 +230,8 @@ mod tests {
     #[test]
     fn opens_get_the_most_instances() {
         assert_eq!(
-            definition("r1_f", "do_sys_openat2"),
-            "r4096:bbd/r1_f do_sys_openat2\n"
+            definition("r1_f", "do_filp_open"),
+            "r4096:bbd/r1_f do_filp_open\n"
         );
         assert_eq!(
             definition("r1_f", "__x64_sys_newfstatat"),
@@ -212,12 +242,20 @@ mod tests {
     #[test]
     fn only_the_daemons_own_events_are_removed() {
         let events = "p:kprobes/p_do_sys_open_0 do_sys_open\n\
-                      r4096:bbd/r12_do_sys_openat2 do_sys_openat2\n\
+                      r4096:bbd/r12_do_filp_open do_filp_open\n\
                       r:perfetto_kretprobes/bbd bbd/other\n\
                       r1024:bbd/r12___x64_sys_statx __x64_sys_statx\n";
         let own: Vec<_> = own_events(events).collect();
-        assert_eq!(own, ["r12_do_sys_openat2", "r12___x64_sys_statx"]);
-        assert_eq!(removal(own[0]), "-:bbd/r12_do_sys_openat2\n");
+        assert_eq!(own, ["r12_do_filp_open", "r12___x64_sys_statx"]);
+        assert_eq!(removal(own[0]), "-:bbd/r12_do_filp_open\n");
+    }
+
+    #[test]
+    fn the_hits_of_an_event_are_found_by_its_whole_name() {
+        let profile = "  r12_user_path_at_empty                                 7               0\n  \
+                       r12_user_path_at                                      41               2\n";
+        assert_eq!(hits_of(profile, "r12_user_path_at"), Some(41));
+        assert_eq!(hits_of(profile, "r12_user_path"), None);
     }
 
     #[test]

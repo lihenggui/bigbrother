@@ -20,7 +20,7 @@ use anyhow::Context as _;
 use aya::{
     EbpfLoader,
     maps::{HashMap as BpfHashMap, MapData, PerCpuArray},
-    programs::{KProbe, Program, RawTracePoint},
+    programs::{KProbe, ProbeKind, Program, RawTracePoint},
 };
 use bb_common::{BinderKey, BinderValue, OFF_COUNT, OFF_MISSING};
 
@@ -112,9 +112,8 @@ pub fn load_probes_with(backend: Backend) -> anyhow::Result<Probes> {
         .with_context(|| format!("attaching kprobe {hook}"))?;
     eprintln!("bbd: file_open on {hook}");
 
-    // Syscall probes: one entry program per argument layout plus a shared
-    // return program, attached to each syscall function this kernel has.
-    // The return program is shared by every feature that reports outcomes.
+    // Syscall probes: one entry program per argument layout plus a return
+    // program, attached to each syscall function this kernel has.
     returns::remove_stale_events()?;
     let mut returns = Vec::new();
     let mut files = vec![("file_open", hook)];
@@ -135,7 +134,7 @@ pub fn load_probes_with(backend: Backend) -> anyhow::Result<Probes> {
     // can't be set up costs its own records, not the daemon: what is and
     // isn't covered is stored for `bbd stats` to report.
     for feature in syscalls::FEATURES {
-        let attached = attach_feature(
+        let attached = attach_optional(
             &mut ebpf,
             &mut returns,
             feature,
@@ -143,9 +142,6 @@ pub fn load_probes_with(backend: Backend) -> anyhow::Result<Probes> {
             selinux,
             &offsets,
         );
-        if let Err(e) = &attached {
-            eprintln!("bbd: warning: not recording {}: {e:#}", feature.name);
-        }
         features.push((feature, attached));
     }
     Ok(Probes {
@@ -189,6 +185,70 @@ fn kprobe<'a>(ebpf: &'a mut aya::Ebpf, name: &str) -> anyhow::Result<&'a mut KPr
         .try_into()?)
 }
 
+/// Attach an optional feature. Log the alternative used, or why the feature
+/// is not recorded.
+fn attach_optional(
+    ebpf: &mut aya::Ebpf,
+    returns: &mut Vec<ReturnProbe>,
+    feature: &syscalls::Feature,
+    symbols: &HashSet<&'static str>,
+    selinux: bool,
+    offsets: &[u32],
+) -> anyhow::Result<Plan> {
+    let attach = if feature.name == "access" {
+        attach_access
+    } else {
+        attach_feature
+    };
+    let attached = attach(ebpf, returns, feature, symbols, selinux, offsets);
+    match &attached {
+        Ok(plan) if feature.alternatives => {
+            for (_, function) in plan {
+                eprintln!("bbd: {} on {function}", feature.name);
+            }
+        }
+        Ok(_) => {}
+        Err(e) => eprintln!("bbd: warning: not recording {}: {e:#}", feature.name),
+    }
+    attached
+}
+
+/// Attach `access` to the first of its functions that `faccessat` reaches.
+/// Which ones are inlined depends on the kernel version and build.
+fn attach_access(
+    ebpf: &mut aya::Ebpf,
+    returns: &mut Vec<ReturnProbe>,
+    feature: &syscalls::Feature,
+    symbols: &HashSet<&'static str>,
+    selinux: bool,
+    offsets: &[u32],
+) -> anyhow::Result<Plan> {
+    let mut left = symbols.clone();
+    while let Some(&(_, function)) = syscalls::attach_plan(feature, &left, selinux).first() {
+        let attached = attach_feature(ebpf, returns, feature, &left, selinux, offsets)
+            .and_then(|plan| keep_if_called(returns).map(|()| plan));
+        match attached {
+            Ok(plan) => return Ok(plan),
+            Err(e) => eprintln!("bbd: {} not on {function}: {e:#}", feature.name),
+        }
+        left.remove(function);
+    }
+    anyhow::bail!("none of its functions can be used");
+}
+
+/// Detach the return probe attached last unless `faccessat` reaches it.
+fn keep_if_called(returns: &mut Vec<ReturnProbe>) -> anyhow::Result<()> {
+    let probe = returns.pop().context("no return probe attached")?;
+    let called = probe.sees(|| {
+        let (dir, path) = (libc::AT_FDCWD, c"/".as_ptr());
+        // SAFETY: the path is a C string. The result does not matter.
+        unsafe { libc::syscall(libc::SYS_faccessat, dir, path, libc::F_OK) };
+    })?;
+    anyhow::ensure!(called, "faccessat does not reach it");
+    returns.push(probe);
+    Ok(())
+}
+
 /// Load and attach the probes of one optional feature. Returns the
 /// (program, kernel function) pairs attached.
 pub fn attach_feature(
@@ -211,11 +271,12 @@ pub fn attach_feature(
         !plan.is_empty(),
         "this kernel has none of the functions it attaches to"
     );
-    let mut loaded = HashSet::new();
-    for (name, _) in &plan {
-        if !loaded.insert(*name) {
-            continue;
-        }
+    let programs: HashSet<_> = plan
+        .iter()
+        .map(|(name, _)| *name)
+        .chain(feature.return_program)
+        .collect();
+    for name in programs {
         let program = kprobe(ebpf, name)?;
         if program.fd().is_err() {
             program
@@ -230,12 +291,19 @@ pub fn attach_feature(
     let attached = (|| -> anyhow::Result<()> {
         for (entry, function) in &plan {
             // The return first: a call seen to begin is then seen to end.
-            if feature.with_return {
-                let probe = ReturnProbe::attach(kprobe(ebpf, "sys_ret")?, function)
-                    .with_context(|| format!("attaching sys_ret to {function}"))?;
+            if let Some(name) = feature.return_program {
+                let probe = ReturnProbe::attach(kprobe(ebpf, name)?, function)
+                    .with_context(|| format!("attaching {name} to {function}"))?;
                 returns.push(probe);
             }
-            let link = kprobe(ebpf, entry)?
+            let program = kprobe(ebpf, entry)?;
+            if matches!(program.kind(), ProbeKind::Return) {
+                let probe = ReturnProbe::attach(program, function)
+                    .with_context(|| format!("attaching {entry} to {function}"))?;
+                returns.push(probe);
+                continue;
+            }
+            let link = program
                 .attach(function, 0)
                 .with_context(|| format!("attaching {entry} to {function}"))?;
             links.push((*entry, link));
@@ -250,12 +318,6 @@ pub fn attach_feature(
         }
         returns.truncate(returns_before);
         return Err(e);
-    }
-    // Which of the alternatives was taken depends on the kernel.
-    if feature.alternatives {
-        for (_, function) in &plan {
-            eprintln!("bbd: {} on {function}", feature.name);
-        }
     }
     Ok(plan)
 }
