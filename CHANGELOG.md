@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Write about half as much to storage while recording.
+- Open the file list and the activity chart of apps with many records faster.
+- When the records near their size limit, remove files that apps only looked
+  for first, and the exact times of sensitive accesses last.
+
 ## [v0.7.7] - 2026-12-25
 
 ### Fixed
