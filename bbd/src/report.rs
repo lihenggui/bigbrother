@@ -25,7 +25,7 @@ use serde::Serialize;
 use crate::{
     clock::{self, DAY, HOUR},
     paths,
-    record::{ASKED, Category, FILE_OPEN, Mode, NOT_FILE_OPEN},
+    record::{Category, FILE_OPEN, Mode, NOT_FILE_OPEN},
     rules,
     store::Reader,
     topic,
@@ -239,10 +239,6 @@ fn access_window_for(since: i64, uid_clause: &str) -> String {
     )
 }
 
-fn app_rows_sql(since: i64) -> String {
-    crate::store::summary::grouped(&access_window(since), "package")
-}
-
 /// One row per uid, most recently active first.
 pub fn apps(reader: &Reader, since: i64) -> anyhow::Result<Vec<AppRow>> {
     reader.require_split_schema()?;
@@ -251,9 +247,16 @@ pub fn apps(reader: &Reader, since: i64) -> anyhow::Result<Vec<AppRow>> {
     {
         return Ok(apps);
     }
-    let mut stmt = reader.connection().prepare(&app_rows_sql(since))?;
-    let mut rows = stmt.query(params![since, NOT_FILE_OPEN, FILE_OPEN, ASKED])?;
-    collect_apps(reader, &mut rows)
+    let conn = reader.connection();
+    let snapshot = conn
+        .is_autocommit()
+        .then(|| conn.unchecked_transaction())
+        .transpose()?;
+    let apps = apps::from_records(conn, since)?;
+    if let Some(snapshot) = snapshot {
+        snapshot.commit()?;
+    }
+    Ok(apps)
 }
 
 fn collect_apps(reader: &Reader, rows: &mut Rows<'_>) -> anyhow::Result<Vec<AppRow>> {
@@ -414,6 +417,7 @@ impl AppSummary {
 }
 
 mod app_timeline;
+mod apps;
 mod search;
 
 pub use app_timeline::{AppTimelineQuery, DEFAULT_LIMIT, MAX_LIMIT, app_timeline};

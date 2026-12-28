@@ -1,0 +1,321 @@
+// Copyright (C) 2026 Mercury Li
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License version 3 as
+// published by the Free Software Foundation.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+//! Totals per app from the recorded rows, for the app list.
+//!
+//! An app touches the same paths hour after hour, and each counts once.
+//! SQLite would have to sort every row to group them. The rows are read as
+//! they are stored instead, and each path of an app keeps one byte.
+
+use std::{
+    cmp::Reverse,
+    collections::{BTreeSet, HashMap, hash_map::Entry},
+    hash::{BuildHasherDefault, Hasher},
+};
+
+use rusqlite::{Connection, OptionalExtension as _, params};
+
+use super::{AppRow, TOP_FOLDERS, access_window, count_folder};
+use crate::{
+    paths,
+    record::{ASKED, Category, FILE_OPEN, Mode, NOT_FILE_OPEN},
+    rules,
+};
+
+/// A file was opened, not just looked for.
+const OPENED: u8 = 1;
+/// It succeeded, or the app asked and the answer is not seen.
+const SUCCEEDED: u8 = 2;
+/// The system reported the success.
+const CONFIRMED: u8 = 4;
+const FAILED: u8 = 8;
+
+/// Mixes an interned path's ID with its category. Both come from this
+/// database, one lookup per row, so the hash only has to be quick.
+#[derive(Default)]
+struct PathKeyHasher(u64);
+
+impl Hasher for PathKeyHasher {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+
+    fn write(&mut self, bytes: &[u8]) {
+        for &byte in bytes {
+            self.write_u64(u64::from(byte));
+        }
+    }
+
+    fn write_u64(&mut self, n: u64) {
+        let mixed = (self.0 ^ n).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+        self.0 = mixed ^ (mixed >> 32);
+    }
+}
+
+/// Path ID and category, packed by [`path_key`], to what happened to it.
+type PathFlags = HashMap<u64, u8, BuildHasherDefault<PathKeyHasher>>;
+
+/// Category codes take the lowest byte.
+fn path_key(path_id: i64, cat: u8) -> u64 {
+    (path_id as u64) << 8 | u64::from(cat)
+}
+
+#[derive(Default)]
+struct Totals {
+    uid: u32,
+    /// Almost always one, and few where apps share a uid.
+    packages: Vec<i64>,
+    ok: i64,
+    fail: i64,
+    last_ts: i64,
+    paths: PathFlags,
+}
+
+fn flags_of(mode: Mode, ok: i64, fail: i64) -> u8 {
+    let mut flags = 0;
+    if ok > 0 {
+        flags |= SUCCEEDED;
+        if mode & NOT_FILE_OPEN == 0 && mode & FILE_OPEN != 0 {
+            flags |= OPENED;
+        }
+        if mode & ASKED == 0 {
+            flags |= CONFIRMED;
+        }
+    }
+    if fail > 0 {
+        flags |= FAILED;
+    }
+    flags
+}
+
+/// Unary + keeps the timestamp index from causing a table lookup per row
+/// when all the records are read. Time windows seek inside the subquery.
+pub(super) fn rows_sql(since: i64) -> String {
+    format!(
+        "SELECT access.uid, access.pkg_id, access.cat, access.path_id, access.mode,
+                access.ok, access.fail, access.last_ts
+           FROM {}
+          WHERE +access.last_ts >= ?1",
+        access_window(since)
+    )
+}
+
+/// The rows of one hour are stored app by app, so the app rarely changes
+/// from one row to the next.
+fn read_totals(conn: &Connection, since: i64) -> anyhow::Result<Vec<Totals>> {
+    let mut stmt = conn.prepare(&rows_sql(since))?;
+    let mut rows = stmt.query(params![since])?;
+    let mut apps: Vec<Totals> = Vec::new();
+    let mut slots = HashMap::<u32, usize>::new();
+    let mut current = 0;
+    while let Some(row) = rows.next()? {
+        let uid: u32 = row.get(0)?;
+        if apps.get(current).is_none_or(|app| app.uid != uid) {
+            current = match slots.entry(uid) {
+                Entry::Occupied(slot) => *slot.get(),
+                Entry::Vacant(slot) => {
+                    apps.push(Totals {
+                        uid,
+                        ..Totals::default()
+                    });
+                    *slot.insert(apps.len() - 1)
+                }
+            };
+        }
+        let app = &mut apps[current];
+        let package = row.get(1)?;
+        if !app.packages.contains(&package) {
+            app.packages.push(package);
+        }
+        let (ok, fail): (i64, i64) = (row.get(5)?, row.get(6)?);
+        app.ok += ok;
+        app.fail += fail;
+        app.last_ts = app.last_ts.max(row.get(7)?);
+        let key = path_key(row.get(3)?, row.get(2)?);
+        *app.paths.entry(key).or_default() |= flags_of(row.get(4)?, ok, fail);
+    }
+    Ok(apps)
+}
+
+/// What the paths of an app say about it.
+#[derive(Default)]
+struct Kinds {
+    read: HashMap<String, u32>,
+    touched: HashMap<String, u32>,
+    topics: BTreeSet<&'static str>,
+    /// Topics with a success the system reported.
+    obtained: BTreeSet<&'static str>,
+    /// Topics the app only asked for, and those it was refused.
+    asked: BTreeSet<&'static str>,
+    refused: BTreeSet<&'static str>,
+}
+
+impl Kinds {
+    fn add_file(&mut self, app: &mut AppRow, folder: Option<&str>, flags: u8) {
+        let opened = flags & OPENED != 0;
+        app.storage += 1;
+        app.files_read += i64::from(opened);
+        app.files_found += i64::from(!opened && flags & SUCCEEDED != 0);
+        if let Some(folder) = folder {
+            count_folder(&mut self.touched, folder);
+            if opened {
+                count_folder(&mut self.read, folder);
+            }
+        }
+    }
+
+    fn add_topic(&mut self, topic: &'static str, flags: u8) {
+        self.topics.insert(topic);
+        if flags & CONFIRMED != 0 {
+            self.obtained.insert(topic);
+        } else if flags & SUCCEEDED != 0 {
+            self.asked.insert(topic);
+        }
+        if flags & FAILED != 0 {
+            self.refused.insert(topic);
+        }
+    }
+
+    fn finish(self, app: &mut AppRow) {
+        // Prefer folders of successful opens, then those merely touched.
+        let folders = if self.read.is_empty() {
+            self.touched
+        } else {
+            self.read
+        };
+        app.folder_count = folders.len();
+        let mut ranked: Vec<_> = folders.into_iter().collect();
+        ranked.sort_unstable_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        app.folders = ranked
+            .into_iter()
+            .take(TOP_FOLDERS)
+            .map(|(name, _)| name)
+            .collect();
+        app.topics = self.topics.into_iter().collect();
+        // What an app asked for counts as obtained unless the system refused
+        // it that kind of data, as it reports for the clipboard or the
+        // location; most requests have no other record to tell.
+        let mut obtained = self.obtained;
+        obtained.extend(self.asked.difference(&self.refused));
+        app.obtained = obtained.into_iter().collect();
+    }
+}
+
+/// The counter of a category other than shared storage.
+fn count_of(app: &mut AppRow, cat: Category) -> &mut i64 {
+    match cat {
+        Category::Storage => &mut app.storage,
+        Category::Device => &mut app.device,
+        Category::System => &mut app.system,
+        Category::Process => &mut app.process,
+        Category::Provider => &mut app.provider,
+        Category::Network => &mut app.network,
+        Category::Command => &mut app.command,
+        Category::Personal => &mut app.personal,
+        Category::Service => &mut app.service,
+        Category::Permission => &mut app.permission,
+    }
+}
+
+/// One path of one app.
+struct Touched {
+    path_id: i64,
+    cat: u8,
+    flags: u8,
+    app: usize,
+}
+
+/// Apps often share a path, so go through them by path and classify it once.
+fn classify(conn: &Connection, totals: &[Totals], apps: &mut [AppRow]) -> anyhow::Result<()> {
+    let mut touched: Vec<Touched> = totals
+        .iter()
+        .enumerate()
+        .flat_map(|(app, totals)| {
+            totals.paths.iter().map(move |(&key, &flags)| Touched {
+                path_id: (key >> 8) as i64,
+                cat: key as u8,
+                flags,
+                app,
+            })
+        })
+        .collect();
+    touched.sort_unstable_by_key(|t| t.path_id);
+    let mut kinds: Vec<Kinds> = totals.iter().map(|_| Kinds::default()).collect();
+    let mut lookup = conn.prepare("SELECT path FROM path WHERE id = ?1")?;
+    for same in touched.chunk_by(|a, b| a.path_id == b.path_id) {
+        let mut rows = lookup.query([same[0].path_id])?;
+        let row = rows.next()?;
+        let path = match row {
+            Some(row) => Some(row.get_ref(0)?.as_str()?),
+            None => None,
+        };
+        let folder = path.and_then(paths::top_level_folder);
+        let mut topic = None;
+        for t in same {
+            let app = &mut apps[t.app];
+            match Category::from_code(t.cat) {
+                Some(Category::Storage) => kinds[t.app].add_file(app, folder, t.flags),
+                Some(Category::Provider) => app.provider += 1,
+                cat => {
+                    if let Some(cat) = cat {
+                        *count_of(app, cat) += 1;
+                    }
+                    if let Some(topic) =
+                        *topic.get_or_insert_with(|| path.and_then(rules::topic_of))
+                    {
+                        kinds[t.app].add_topic(topic, t.flags);
+                    }
+                }
+            }
+        }
+    }
+    for (kinds, app) in kinds.into_iter().zip(apps) {
+        kinds.finish(app);
+    }
+    Ok(())
+}
+
+/// The name that sorts last, so that the result is stable.
+fn package_name(conn: &Connection, ids: &[i64]) -> anyhow::Result<String> {
+    let mut lookup = conn.prepare_cached("SELECT name FROM package WHERE id = ?1")?;
+    let mut last = String::new();
+    for id in ids {
+        let name: Option<String> = lookup.query_row([id], |r| r.get(0)).optional()?;
+        last = last.max(name.unwrap_or_default());
+    }
+    Ok(last)
+}
+
+/// One row per uid, most recently active first. `conn` must hold one
+/// snapshot throughout: an ID can be given to another path once the last
+/// record of the first is gone.
+pub(super) fn from_records(conn: &Connection, since: i64) -> anyhow::Result<Vec<AppRow>> {
+    let totals = read_totals(conn, since)?;
+    let mut apps = totals
+        .iter()
+        .map(|app| {
+            Ok(AppRow {
+                uid: app.uid,
+                pkg: package_name(conn, &app.packages)?,
+                ok: app.ok,
+                fail: app.fail,
+                last_ts: app.last_ts,
+                ..AppRow::default()
+            })
+        })
+        .collect::<anyhow::Result<Vec<_>>>()?;
+    classify(conn, &totals, &mut apps)?;
+    apps.sort_unstable_by_key(|app| (Reverse(app.last_ts), app.uid));
+    Ok(apps)
+}

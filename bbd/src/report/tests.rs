@@ -808,11 +808,9 @@ fn short_summaries_do_not_scan_older_hours() {
     w.flush(&Counters::default(), 720 * 3600).unwrap();
     let r = Reader::open(&db).unwrap();
     let since = 719 * 3600 + 1;
-    let sql = app_rows_sql(since);
+    let sql = apps::rows_sql(since);
     let mut stmt = r.connection().prepare(&sql).unwrap();
-    let mut rows = stmt
-        .query(params![since, NOT_FILE_OPEN, FILE_OPEN, ASKED])
-        .unwrap();
+    let mut rows = stmt.query(params![since]).unwrap();
     while rows.next().unwrap().is_some() {}
     drop(rows);
     assert_eq!(
@@ -850,15 +848,13 @@ fn all_time_summaries_read_the_clustered_rows_without_timestamp_lookups() {
     let db = dir.join("bb.db");
     let w = Writer::open(&db).unwrap();
     let r = Reader::open(&db).unwrap();
-    let sql = app_rows_sql(0);
+    let sql = apps::rows_sql(0);
     let mut plan = r
         .connection()
         .prepare(&format!("EXPLAIN QUERY PLAN {sql}"))
         .unwrap();
     let steps = plan
-        .query_map(params![0, NOT_FILE_OPEN, FILE_OPEN, ASKED], |row| {
-            row.get(3)
-        })
+        .query_map(params![0], |row| row.get(3))
         .unwrap()
         .collect::<rusqlite::Result<Vec<String>>>()
         .unwrap();
