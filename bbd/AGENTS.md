@@ -107,9 +107,6 @@ top.
   tiered eviction (`store/budget/evict.rs`): bulk probes first, the exact times
   of sensitive records last, so recording does not stall when the budget is
   reached.
-- The all-time app summary (`bb.db.summary`, 64 MiB) is disposable. Every
-  transaction changing `access` must invalidate its revision in the same
-  transaction. A cache miss must leave the original report available.
 - Control-plane SQLite at `/data/adb/big_brother/sandbox.db`
   (`synchronous = FULL`, WAL, no telemetry cap or eviction) holds Jail
   configuration, saved grants, AppOps undo journals, retired installs, and

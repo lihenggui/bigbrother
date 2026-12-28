@@ -24,8 +24,6 @@ use super::{Agg, BUFFER_BYTES, Key, Writer};
 use crate::store::{
     budget::{self, ACCESS_ROW_CHARGE, BucketDelta, DETAIL_ROW_OVERHEAD, tier_of, tier_of_code},
     detail::{self, DetailObs},
-    revision,
-    summary::worker::Delta,
 };
 
 impl Writer {
@@ -51,18 +49,18 @@ impl Writer {
         let tx = Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate);
         self.conn.busy_timeout(budget::DEFAULT_BUSY_TIMEOUT)?;
         let tx = tx?;
-        let delta = self.write_access(&tx)?;
+        self.write_access(&tx)?;
         tx.commit()?;
-        self.commit_access(delta);
+        self.commit_access();
         // last_flush belongs to the complete batch, including any open
         // sensor sessions and pending network clears.
         self.stats_dirty = true;
         Ok(())
     }
 
-    pub(super) fn write_access(&self, tx: &Transaction<'_>) -> anyhow::Result<Option<Delta>> {
+    pub(super) fn write_access(&self, tx: &Transaction<'_>) -> anyhow::Result<()> {
         if self.pending.is_empty() {
-            return Ok(None);
+            return Ok(());
         }
         let mut paths = vec![""; self.paths.len()];
         for (path, &id) in &self.paths {
@@ -79,16 +77,10 @@ impl Writer {
         let mut bucket_deltas: HashMap<(u32, u8, i64), BucketDelta> = HashMap::new();
         write_access_rows(tx, &entries, &ids, &pkg_ids, &mut bucket_deltas)?;
         budget::apply_bucket_deltas(tx, &bucket_deltas)?;
-        let delta = summary_delta(tx, &entries, &ids)?;
-        Ok(delta)
+        Ok(())
     }
 
-    pub(super) fn commit_access(&mut self, delta: Option<Delta>) {
-        if !self.pending.is_empty()
-            && let Some(worker) = &self.summary
-        {
-            worker.submit(delta);
-        }
+    pub(super) fn commit_access(&mut self) {
         self.release_samples(self.access_bytes);
         self.access_bytes = 0;
         self.defer_pressure = false;
@@ -346,23 +338,6 @@ fn merge_existing_access(
     Ok(())
 }
 
-fn summary_delta(
-    tx: &Transaction<'_>,
-    pending: &[(&Key, &Agg)],
-    ids: &[i64],
-) -> rusqlite::Result<Option<Delta>> {
-    let Some(previous) = revision::read(tx)? else {
-        return Ok(None);
-    };
-    revision::invalidate(tx)?;
-    Delta::new(
-        tx,
-        previous,
-        pending
-            .iter()
-            .map(|(k, a)| (k.hour, k.uid, ids[k.path], k.mode, a.ok, a.fail)),
-    )
-}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -437,28 +412,6 @@ mod tests {
         writer.flush(&Counters::default(), 70).unwrap();
         assert_eq!(writer.meta("last_flush").unwrap(), Some(40));
         assert_eq!(count(&writer), 1);
-    }
-
-    #[test]
-    fn an_early_commit_updates_the_summary_before_the_full_flush() {
-        use crate::store::Reader;
-        let dir = std::env::temp_dir().join(format!("bbd-early-summary-{}", std::process::id()));
-        let path = dir.join("bb.db");
-        let mut writer = Writer::open(&path).unwrap();
-        writer.start_app_summary().unwrap();
-        writer.wait_for_summary();
-        let reader = Reader::open(&path).unwrap();
-        for n in 1..=2 {
-            fill(&mut writer);
-            writer.flush_access_if_needed().unwrap();
-            writer.wait_for_summary();
-            let cached = reader.cached_apps(|rows| Ok(rows.next()?.unwrap().get::<_, i64>(6)?));
-            assert_eq!(cached, Some(n));
-        }
-        writer.flush(&Counters::default(), 30).unwrap();
-        assert_eq!(count(&writer), 2);
-        drop((writer, reader));
-        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

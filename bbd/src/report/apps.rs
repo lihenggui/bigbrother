@@ -25,13 +25,57 @@ use std::{
 };
 
 use rusqlite::{Connection, OptionalExtension as _, params};
+use serde::Serialize;
 
-use super::{AppRow, TOP_FOLDERS, access_window, count_folder};
+use super::{access_window, count_folder};
 use crate::{
     paths,
     record::{ASKED, Category, FILE_OPEN, Mode, NOT_FILE_OPEN},
     rules,
+    store::Reader,
 };
+
+/// How many of an app's folders the list names.
+const TOP_FOLDERS: usize = 3;
+
+#[derive(Default, Serialize)]
+pub struct AppRow {
+    pub uid: u32,
+    pub pkg: String,
+    /// Distinct paths touched, per category.
+    pub storage: i64,
+    pub device: i64,
+    pub system: i64,
+    pub process: i64,
+    pub provider: i64,
+    pub network: i64,
+    pub command: i64,
+    pub personal: i64,
+    pub service: i64,
+    pub permission: i64,
+    /// Files on shared storage the app opened successfully: what it actually
+    /// read or wrote, as opposed to looked for or was refused.
+    pub files_read: i64,
+    /// Files on shared storage it found without opening them: what it
+    /// looked for and was there.
+    pub files_found: i64,
+    /// Top-level shared-storage folders of the files it read (of everything
+    /// it touched, if it read none), most-touched first, limited to
+    /// `TOP_FOLDERS`.
+    pub folders: Vec<String>,
+    /// How many top-level folders it touched in total.
+    pub folder_count: usize,
+    /// Topics (see [`topic`]) of everything it did other than touch
+    /// user files, sorted.
+    pub topics: Vec<&'static str>,
+    /// Those of `topics` it obtained: those it succeeded in at least once,
+    /// and those it only asked for (a binder call, a connection) unless it
+    /// was refused that topic.
+    pub obtained: Vec<&'static str>,
+    pub ok: i64,
+    pub fail: i64,
+    pub last_ts: i64,
+}
 
 /// A file was opened, not just looked for.
 const OPENED: u8 = 1;
@@ -297,17 +341,19 @@ fn package_name(conn: &Connection, ids: &[i64]) -> anyhow::Result<String> {
     Ok(last)
 }
 
-/// One row per uid, most recently active first. `conn` must hold one
-/// snapshot throughout: an ID can be given to another path once the last
-/// record of the first is gone.
-pub(super) fn from_records(conn: &Connection, since: i64) -> anyhow::Result<Vec<AppRow>> {
-    let totals = read_totals(conn, since)?;
+/// One row per uid, most recently active first.
+pub fn apps(reader: &Reader, since: i64) -> anyhow::Result<Vec<AppRow>> {
+    reader.require_split_schema()?;
+    // One snapshot throughout: an ID can be given to another path once the
+    // last record of the first is gone.
+    let tx = reader.connection().unchecked_transaction()?;
+    let totals = read_totals(&tx, since)?;
     let mut apps = totals
         .iter()
         .map(|app| {
             Ok(AppRow {
                 uid: app.uid,
-                pkg: package_name(conn, &app.packages)?,
+                pkg: package_name(&tx, &app.packages)?,
                 ok: app.ok,
                 fail: app.fail,
                 last_ts: app.last_ts,
@@ -315,7 +361,8 @@ pub(super) fn from_records(conn: &Connection, since: i64) -> anyhow::Result<Vec<
             })
         })
         .collect::<anyhow::Result<Vec<_>>>()?;
-    classify(conn, &totals, &mut apps)?;
+    classify(&tx, &totals, &mut apps)?;
+    tx.commit()?;
     apps.sort_unstable_by_key(|app| (Reverse(app.last_ts), app.uid));
     Ok(apps)
 }

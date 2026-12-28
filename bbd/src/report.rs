@@ -17,8 +17,8 @@
 use std::collections::HashMap;
 
 use rusqlite::{
-    Connection, OptionalExtension as _, Rows, Statement, ToSql, functions::FunctionFlags,
-    limits::Limit, params, params_from_iter, types::Value,
+    Connection, Rows, Statement, ToSql, functions::FunctionFlags, limits::Limit, params,
+    params_from_iter, types::Value,
 };
 use serde::Serialize;
 
@@ -30,9 +30,6 @@ use crate::{
     store::Reader,
     topic,
 };
-
-/// How many of an app's folders the per-app summary names.
-const TOP_FOLDERS: usize = 3;
 
 /// Topics whose records each say something of their own (whether the
 /// clipboard was read or written, which sensor was turned on); the timeline
@@ -46,45 +43,6 @@ fn most_common_folder(counts: HashMap<String, u32>) -> Option<String> {
         .into_iter()
         .max_by(|a, b| a.1.cmp(&b.1).then_with(|| b.0.cmp(&a.0)))
         .map(|(folder, _)| folder)
-}
-
-#[derive(Default, Serialize)]
-pub struct AppRow {
-    pub uid: u32,
-    pub pkg: String,
-    /// Distinct paths touched, per category.
-    pub storage: i64,
-    pub device: i64,
-    pub system: i64,
-    pub process: i64,
-    pub provider: i64,
-    pub network: i64,
-    pub command: i64,
-    pub personal: i64,
-    pub service: i64,
-    pub permission: i64,
-    /// Files on shared storage the app opened successfully: what it actually
-    /// read or wrote, as opposed to looked for or was refused.
-    pub files_read: i64,
-    /// Files on shared storage it found without opening them: what it
-    /// looked for and was there.
-    pub files_found: i64,
-    /// Top-level shared-storage folders of the files it read (of everything
-    /// it touched, if it read none), most-touched first, limited to
-    /// `TOP_FOLDERS`.
-    pub folders: Vec<String>,
-    /// How many top-level folders it touched in total.
-    pub folder_count: usize,
-    /// Topics (see [`topic`]) of everything it did other than touch
-    /// user files, sorted.
-    pub topics: Vec<&'static str>,
-    /// Those of `topics` it obtained: those it succeeded in at least once,
-    /// and those it only asked for (a binder call, a connection) unless it
-    /// was refused that topic.
-    pub obtained: Vec<&'static str>,
-    pub ok: i64,
-    pub fail: i64,
-    pub last_ts: i64,
 }
 
 #[derive(Serialize)]
@@ -239,87 +197,6 @@ fn access_window_for(since: i64, uid_clause: &str) -> String {
     )
 }
 
-/// One row per uid, most recently active first.
-pub fn apps(reader: &Reader, since: i64) -> anyhow::Result<Vec<AppRow>> {
-    reader.require_split_schema()?;
-    if since == 0
-        && let Some(apps) = reader.cached_apps(|rows| collect_apps(reader, rows))
-    {
-        return Ok(apps);
-    }
-    let conn = reader.connection();
-    let snapshot = conn
-        .is_autocommit()
-        .then(|| conn.unchecked_transaction())
-        .transpose()?;
-    let apps = apps::from_records(conn, since)?;
-    if let Some(snapshot) = snapshot {
-        snapshot.commit()?;
-    }
-    Ok(apps)
-}
-
-fn collect_apps(reader: &Reader, rows: &mut Rows<'_>) -> anyhow::Result<Vec<AppRow>> {
-    let mut lookup = reader
-        .connection()
-        .prepare("SELECT path FROM path WHERE id = ?1")?;
-    let mut path = SummaryPath::default();
-    let mut summaries = HashMap::<u32, AppSummary>::new();
-    while let Some(row) = rows.next()? {
-        let uid: u32 = row.get(0)?;
-        let cat = Category::from_code(row.get::<_, u8>(2)?);
-        if cat != Some(Category::Provider) {
-            path.load(&mut lookup, row.get(3)?)?;
-        }
-        summaries
-            .entry(uid)
-            .or_default()
-            .add(uid, row, cat, &path)?;
-    }
-    let mut apps: Vec<_> = summaries.into_values().map(AppSummary::finish).collect();
-    apps.sort_unstable_by_key(|app| (std::cmp::Reverse(app.last_ts), app.uid));
-    Ok(apps)
-}
-
-/// Apps often share a path. Classify only the current path
-/// while the access statement holds its read snapshot.
-#[derive(Default)]
-struct SummaryPath {
-    id: Option<i64>,
-    folder: Option<String>,
-    topic: Option<&'static str>,
-}
-
-impl SummaryPath {
-    fn load(&mut self, lookup: &mut Statement<'_>, id: i64) -> rusqlite::Result<()> {
-        if self.id != Some(id) {
-            let name = lookup
-                .query_row([id], |r| r.get::<_, String>(0))
-                .optional()?;
-            self.id = Some(id);
-            self.folder = name
-                .as_deref()
-                .and_then(paths::top_level_folder)
-                .map(str::to_owned);
-            self.topic = name.as_deref().and_then(rules::topic_of);
-        }
-        Ok(())
-    }
-}
-
-#[derive(Default)]
-struct AppSummary {
-    app: AppRow,
-    read: HashMap<String, u32>,
-    touched: HashMap<String, u32>,
-    topics: std::collections::BTreeSet<&'static str>,
-    /// Topics with a success the system reported.
-    obtained: std::collections::BTreeSet<&'static str>,
-    /// Topics the app only asked for, and those it was refused.
-    asked: std::collections::BTreeSet<&'static str>,
-    refused: std::collections::BTreeSet<&'static str>,
-}
-
 // Many paths share a top-level folder. Allocate its name only once.
 fn count_folder(counts: &mut HashMap<String, u32>, folder: &str) {
     if let Some(count) = counts.get_mut(folder) {
@@ -329,98 +206,12 @@ fn count_folder(counts: &mut HashMap<String, u32>, folder: &str) {
     }
 }
 
-impl AppSummary {
-    fn add(
-        &mut self,
-        uid: u32,
-        row: &rusqlite::Row<'_>,
-        cat: Option<Category>,
-        path: &SummaryPath,
-    ) -> anyhow::Result<()> {
-        let app = &mut self.app;
-        app.uid = uid;
-        let pkg = row.get_ref(1)?.as_str()?;
-        if pkg > app.pkg.as_str() {
-            pkg.clone_into(&mut app.pkg);
-        }
-        let ok = row.get::<_, i64>(5)?;
-        let fail = row.get::<_, i64>(6)?;
-        app.ok += ok;
-        app.fail += fail;
-        app.last_ts = app.last_ts.max(row.get(7)?);
-        match cat {
-            Some(Category::Storage) => {
-                app.storage += 1;
-                let opened: bool = row.get(4)?;
-                app.files_read += i64::from(opened);
-                app.files_found += i64::from(!opened && ok > 0);
-                if let Some(folder) = path.folder.as_deref() {
-                    count_folder(&mut self.touched, folder);
-                    if opened {
-                        count_folder(&mut self.read, folder);
-                    }
-                }
-                return Ok(());
-            }
-            Some(Category::Provider) => {
-                app.provider += 1;
-                return Ok(());
-            }
-            Some(Category::Device) => app.device += 1,
-            Some(Category::System) => app.system += 1,
-            Some(Category::Process) => app.process += 1,
-            Some(Category::Network) => app.network += 1,
-            Some(Category::Command) => app.command += 1,
-            Some(Category::Personal) => app.personal += 1,
-            Some(Category::Service) => app.service += 1,
-            Some(Category::Permission) => app.permission += 1,
-            None => {}
-        }
-        if let Some(topic) = path.topic {
-            self.topics.insert(topic);
-            if row.get(8)? {
-                self.obtained.insert(topic);
-            } else if ok > 0 {
-                self.asked.insert(topic);
-            }
-            if fail > 0 {
-                self.refused.insert(topic);
-            }
-        }
-        Ok(())
-    }
-
-    fn finish(mut self) -> AppRow {
-        // Prefer folders of successful opens, then those merely touched.
-        let folders = if self.read.is_empty() {
-            self.touched
-        } else {
-            self.read
-        };
-        self.app.folder_count = folders.len();
-        let mut ranked: Vec<_> = folders.into_iter().collect();
-        ranked.sort_unstable_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
-        self.app.folders = ranked
-            .into_iter()
-            .take(TOP_FOLDERS)
-            .map(|(name, _)| name)
-            .collect();
-        self.app.topics = self.topics.into_iter().collect();
-        // What an app asked for counts as obtained unless the system refused
-        // it that kind of data, as it reports for the clipboard or the
-        // location; most requests have no other record to tell.
-        let mut obtained = self.obtained;
-        obtained.extend(self.asked.difference(&self.refused));
-        self.app.obtained = obtained.into_iter().collect();
-        self.app
-    }
-}
-
 mod app_timeline;
 mod apps;
 mod search;
 
 pub use app_timeline::{AppTimelineQuery, DEFAULT_LIMIT, MAX_LIMIT, app_timeline};
+pub use apps::apps;
 
 /// Paths, aggregated across hours, most recent first. `uids` and `cats`
 /// (any of them), `topic` (or the path itself, for a path without one),

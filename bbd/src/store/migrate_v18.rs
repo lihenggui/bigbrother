@@ -42,7 +42,6 @@ use super::{
         has_free_space, v18_migration_scratch_bytes,
     },
     detail::{DetailObs, encode},
-    revision,
     sandbox_schema::{sync_parent_dir, table_exists, with_init_lock},
     schema::{SCHEMA_VERSION, SPLIT_SCHEMA, V18_INDEXES, V18_TABLES, supported_version},
 };
@@ -167,8 +166,6 @@ fn build_staging_db(src_path: &Path, staging_path: &Path, has_screen: bool) -> a
     let tx = dst.transaction()?;
     tx.execute_batch(V18_TABLES)?;
     copy_aux_tables(&tx, has_screen)?;
-    // Defensively invalidate any summary cache revision alongside FORMAT bump.
-    tx.execute("DELETE FROM meta WHERE key = ?1", [revision::KEY])?;
     migrate_access_and_events(&tx)?;
     populate_usage_buckets(&tx)?;
     tx.execute_batch(V18_INDEXES)?;

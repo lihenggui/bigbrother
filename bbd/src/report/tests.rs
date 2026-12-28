@@ -675,6 +675,30 @@ fn summaries_tell_what_an_app_obtained_apart_from_what_it_was_refused() {
 }
 
 #[test]
+fn a_request_a_refusal_and_a_success_each_change_what_an_app_obtained() {
+    let dir = std::env::temp_dir().join(format!("bbd-asked-{}", std::process::id()));
+    let db = dir.join("bb.db");
+    let mut w = Writer::open(&db).unwrap();
+    let r = Reader::open(&db).unwrap();
+    let request = "binder:android.content.IClipboard/getPrimaryClip";
+    let answer = "appop:android:read_clipboard";
+    // An hour apart: what an app is told of depends on all its rows.
+    for (hour, cat, path, mode, ok, obtained) in [
+        (1, Category::Service, request, MODE_CALL, true, true),
+        (2, Category::Permission, answer, MODE_READ, false, false),
+        (3, Category::Permission, answer, MODE_READ, true, true),
+    ] {
+        w.record(10100, "com.a", cat, path.into(), mode, ok, hour * 3600, 0);
+        w.flush(&Counters::default(), hour * 3600).unwrap();
+        let app = &apps(&r, 0).unwrap()[0];
+        assert_eq!(app.topics, [topic::CLIPBOARD]);
+        assert_eq!(!app.obtained.is_empty(), obtained, "hour {hour}");
+    }
+    drop((r, w));
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn reports_use_only_the_part_of_the_hour_inside_the_range() {
     let dir = std::env::temp_dir().join(format!("bbd-range-{}", std::process::id()));
     let db = dir.join("bb.db");

@@ -441,7 +441,7 @@ pub(super) fn delete_unused_paths_for(
 
 /// Delete a selected batch of `access` rows (and any associated `detail` rows
 /// explicitly so cleanup never depends solely on `PRAGMA foreign_keys = ON`),
-/// update `usage_bucket`, prune newly orphaned paths, and invalidate revision.
+/// update `usage_bucket`, and prune newly orphaned paths.
 pub(super) fn delete_access_rows(
     tx: &Transaction<'_>,
     victims: &[AccessVictim],
@@ -477,7 +477,6 @@ pub(super) fn delete_access_rows(
     if removed > 0 {
         apply_bucket_deltas(tx, &deltas)?;
         delete_unused_paths_for(tx, &path_ids)?;
-        super::revision::invalidate(tx)?;
     }
     Ok(removed)
 }

@@ -14,6 +14,7 @@
 
 use std::{
     collections::{HashMap, hash_map::Entry},
+    io::ErrorKind,
     path::{Path, PathBuf},
 };
 
@@ -31,7 +32,6 @@ use super::{
     sandbox_schema::migrate_if_legacy,
     schema::{create_telemetry_schema, maybe_compact_auto_vacuum},
     screen,
-    summary::worker::Worker,
 };
 
 mod access;
@@ -143,7 +143,6 @@ pub struct Writer {
     pub(super) net_deletes: HashMap<u32, Option<i64>>,
     /// The counters last written.
     written: Option<Counters>,
-    summary: Option<Worker>,
 }
 
 impl Writer {
@@ -162,6 +161,7 @@ impl Writer {
             Connection::open(path).with_context(|| format!("opening {}", path.display()))?;
         conn.pragma_update(None, "foreign_keys", true)?;
         create_telemetry_schema(&mut conn)?;
+        remove_app_summary(&conn, path);
         // WAL lets `bbd` query commands read while the daemon writes.
         conn.pragma_update(None, "journal_mode", "WAL")?;
         conn.pragma_update(None, "synchronous", "NORMAL")?;
@@ -192,19 +192,7 @@ impl Writer {
             net_deletes: HashMap::new(),
             net_cutoffs: HashMap::new(),
             written: None,
-            summary: None,
         })
-    }
-
-    /// Start after startup cleanup so an upgrade needs at most one rebuild.
-    pub fn start_app_summary(&mut self) -> anyhow::Result<()> {
-        self.summary = Some(Worker::start(&self.conn)?);
-        Ok(())
-    }
-
-    #[cfg(test)]
-    pub(super) fn wait_for_summary(&self) {
-        self.summary.as_ref().unwrap().synchronize();
     }
 
     #[cfg(test)]
@@ -410,11 +398,6 @@ impl Writer {
         if let Room::Paused(reason) =
             budget::ensure_room(&self.conn, &self.path, self.budget(), now, for_query)?
         {
-            if reason == PauseReason::LowStorage
-                && let Some(worker) = &self.summary
-            {
-                worker.low_space();
-            }
             self.persist_pause_reason(Some(reason));
             return Ok(self.discard_batch_for_space());
         }
@@ -539,7 +522,7 @@ impl Writer {
 
     fn write_batch(&mut self, counters: &Counters, now: i64) -> anyhow::Result<()> {
         let tx = Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate)?;
-        let delta = self.write_access(&tx)?;
+        self.write_access(&tx)?;
         {
             let mut session = tx.prepare_cached(
                 "INSERT INTO sensor_session
@@ -565,7 +548,7 @@ impl Writer {
         tx.commit()?;
         // Only now: if anything above failed, the rows stay buffered and
         // are written by the next flush.
-        self.commit_access(delta);
+        self.commit_access();
         self.stats_dirty = false;
         self.net_deletes.clear();
         self.written = Some(counters.clone());
@@ -602,24 +585,12 @@ impl Writer {
 
     /// Delete telemetry rows older than `days`. Returns the number of `access` rows removed.
     pub fn prune(&self, days: u32, now: i64) -> anyhow::Result<usize> {
-        let removed = budget::prune_expired(&self.conn, &self.path, days, now)?;
-        self.refresh_after_removal(removed);
-        Ok(removed)
+        budget::prune_expired(&self.conn, &self.path, days, now)
     }
 
     /// Evict oldest telemetry when the database is over its byte budget.
     pub fn reclaim_budget(&self, now: i64) -> anyhow::Result<usize> {
-        let removed = budget::reclaim_if_over_budget(&self.conn, &self.path, self.budget(), now)?;
-        self.refresh_after_removal(removed);
-        Ok(removed)
-    }
-
-    fn refresh_after_removal(&self, removed: usize) {
-        if removed > 0
-            && let Some(worker) = &self.summary
-        {
-            worker.submit(None);
-        }
+        budget::reclaim_if_over_budget(&self.conn, &self.path, self.budget(), now)
     }
 
     /// Retry enabling `auto_vacuum = INCREMENTAL` + `VACUUM` if a legacy
@@ -706,8 +677,26 @@ impl Writer {
             budget::delete_access_rows(&tx, &victims)?;
         }
         tx.commit()?;
-        self.refresh_after_removal(dropped.len());
         Ok(dropped.len())
+    }
+}
+
+/// Releases 0.6.3 to 0.7.7 kept totals of the app list in a second database.
+/// The records do not depend on it, so what cannot be removed stays until
+/// the next time.
+fn remove_app_summary(conn: &Connection, path: &Path) {
+    for suffix in [".summary", ".summary-journal"] {
+        let mut file = path.as_os_str().to_owned();
+        file.push(suffix);
+        match std::fs::remove_file(&file) {
+            Err(e) if e.kind() != ErrorKind::NotFound => {
+                eprintln!("bbd: could not remove the old app summary: {e}");
+            }
+            _ => {}
+        }
+    }
+    if let Err(e) = conn.execute("DELETE FROM meta WHERE key = 'access_revision'", []) {
+        eprintln!("bbd: could not remove the old app summary's revision: {e}");
     }
 }
 
@@ -796,6 +785,32 @@ mod tests {
         sb.put_sandbox(&sandbox_entry_for(10100)).unwrap();
         assert!(sb.sandbox_entry(10100).unwrap().is_some());
         drop((w, sb));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn opening_removes_the_app_summary_of_an_earlier_release() {
+        let dir = std::env::temp_dir().join(format!("bbd-old-summary-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let db = dir.join("bb.db");
+        let files = [dir.join("bb.db.summary"), dir.join("bb.db.summary-journal")];
+        // An upgrade cut short left the files without their revision.
+        for revision in [Some(7), None] {
+            let w = Writer::open(&db).unwrap();
+            if let Some(revision) = revision {
+                w.set_meta("access_revision", revision).unwrap();
+            }
+            drop(w);
+            for file in &files {
+                std::fs::write(file, "x").unwrap();
+            }
+            let w = Writer::open(&db).unwrap();
+            assert_eq!(w.meta("access_revision").unwrap(), None);
+            assert!(files.iter().all(|file| !file.exists()));
+        }
+        // One that cannot be removed does not keep the daemon from recording.
+        std::fs::create_dir(&files[0]).unwrap();
+        assert!(Writer::open(&db).is_ok());
         std::fs::remove_dir_all(dir).unwrap();
     }
 
