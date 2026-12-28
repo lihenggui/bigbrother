@@ -197,7 +197,7 @@ fn detail_hours_for_uid(
 ) -> rusqlite::Result<Vec<i64>> {
     let mut stmt = tx.prepare_cached(
         "SELECT hour
-         FROM usage_bucket
+         FROM usage_bucket INDEXED BY usage_bucket_uid_hour
          WHERE uid = ?1 AND tier = ?2 AND hour < ?3 AND detail_bytes > 0
          ORDER BY hour ASC",
     )?;
@@ -268,7 +268,7 @@ fn delete_access_for_uid_tier(
 ) -> rusqlite::Result<usize> {
     let mut hour_stmt = tx.prepare_cached(
         "SELECT hour
-         FROM usage_bucket
+         FROM usage_bucket INDEXED BY usage_bucket_uid_hour
          WHERE uid = ?1 AND tier = ?2 AND hour < ?3 AND row_count > 0
          ORDER BY hour ASC",
     )?;

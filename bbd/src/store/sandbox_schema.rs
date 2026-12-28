@@ -31,8 +31,8 @@ use super::{
     },
     schema::{
         LEGACY_LAST_UNIFIED_SCHEMA, MAINTENANCE_INDEXES, MIGRATE_TELEMETRY_V16, SCHEMA_VERSION,
-        SPLIT_SCHEMA, V030_SCHEMA, has_tables, maybe_compact_auto_vacuum, supported_version,
-        version_of,
+        SPLIT_SCHEMA, V18_SCHEMA, V030_SCHEMA, has_tables, maybe_compact_auto_vacuum,
+        supported_version, version_of,
     },
 };
 
@@ -316,7 +316,12 @@ fn check_module_database_with_space(
     if version == SCHEMA_VERSION {
         return Ok(());
     }
-    let needed = if version >= SPLIT_SCHEMA {
+    let needed = if version == V18_SCHEMA {
+        // Upgraded in place: the log holds a new `usage_bucket` and its
+        // indexes, some 45 bytes a row.
+        let rows: u32 = conn.query_row("SELECT count(*) FROM usage_bucket", [], |r| r.get(0))?;
+        INSTALLER_SCRATCH_MARGIN.saturating_add(u64::from(rows) * 64)
+    } else if version >= SPLIT_SCHEMA {
         v18_migration_scratch_bytes(&conn, telemetry_db)?.saturating_add(INSTALLER_SCRATCH_MARGIN)
     } else {
         validate_legacy_tables(&conn, version)?;
@@ -370,7 +375,7 @@ fn migrate_locked(telemetry_db: &Path, sb: &Path) -> anyhow::Result<()> {
                 stage_and_publish_sandbox(sb, Some((&tx, version)))?;
                 tx.execute_batch(MIGRATE_TELEMETRY_V16)?;
                 tx.execute_batch(MAINTENANCE_INDEXES)?;
-                // Subsequent telemetry upgrades (v16+ → v18) run via `migrate_v18`.
+                // Subsequent telemetry upgrades run via `migrate_v18`.
                 tx.pragma_update(None, "user_version", SPLIT_SCHEMA)?;
                 tx.commit()?;
                 true
@@ -748,8 +753,8 @@ mod tests {
     use crate::store::Writer;
 
     #[test]
-    fn preflight_checks_v18_upgrade_space_without_migrating() {
-        let dir = std::env::temp_dir().join(format!("bbd-v18-preflight-{}", std::process::id()));
+    fn preflight_checks_upgrade_space_without_migrating() {
+        let dir = std::env::temp_dir().join(format!("bbd-preflight-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let db = dir.join("bb.db");
         drop(Writer::open(&db).unwrap());
@@ -768,11 +773,16 @@ mod tests {
         assert!(
             low_space
                 .to_string()
-                .contains("not enough free space to upgrade database schema from 16 to 18")
+                .contains("not enough free space to upgrade database schema from 16 to 19")
         );
         check_module_database_with_space(&db, |_, _| Ok(true)).unwrap();
         assert_eq!(version_of(&conn).unwrap(), SPLIT_SCHEMA);
         assert!(!table_exists(&conn, "screen_session").unwrap());
+        // v18 is upgraded in place, without room for a second copy.
+        conn.pragma_update(None, "user_version", V18_SCHEMA)
+            .unwrap();
+        check_module_database_with_space(&db, |_, bytes| Ok(bytes == INSTALLER_SCRATCH_MARGIN))
+            .unwrap();
         drop(conn);
         std::fs::remove_dir_all(dir).unwrap();
     }

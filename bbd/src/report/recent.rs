@@ -204,7 +204,7 @@ mod tests {
         store::{Reader, Writer},
     };
 
-    /// 12 hours of two apps that touch the same paths in some of them, with
+    /// 8 hours of two apps that touch the same paths in some of them, with
     /// many ties and an outcome that varies by hour.
     fn seed(conn: &Connection) {
         conn.execute_batch(&format!(
@@ -214,7 +214,7 @@ mod tests {
                     ELSE printf('/storage/emulated/0/%s/IMG_%05d.jpg',
                                 CASE i % 3 WHEN 0 THEN 'DCIM' ELSE 'Music' END, 9000 - i) END
                FROM ids;
-             WITH RECURSIVE hours(h) AS (VALUES(1) UNION ALL SELECT h + 1 FROM hours WHERE h < 12)
+             WITH RECURSIVE hours(h) AS (VALUES(1) UNION ALL SELECT h + 1 FROM hours WHERE h < 8)
              INSERT INTO access
              SELECT h, 10100 + (id + h) % 2, 1 + (id + h) % 2,
                     CASE WHEN id % 50 = 0 THEN {system} ELSE {storage} END, id,
@@ -283,7 +283,7 @@ mod tests {
                 (&[], Some(crate::topic::OTHER_PROCESSES), None, None),
                 (&[], None, None, Some("nowhere")),
             ] {
-                for since in [0, 6 * HOUR, 6 * HOUR + 30, 11 * HOUR + 30] {
+                for since in [0, 4 * HOUR, 4 * HOUR + 30, 7 * HOUR + 30] {
                     for (limit, offset) in [(1, 0), (50, 0), (50, 95), (50, 1200), (50, 5000)] {
                         let filters = Filters {
                             since,

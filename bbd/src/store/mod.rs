@@ -21,6 +21,7 @@
 mod budget;
 pub(crate) mod detail;
 mod migrate_v18;
+mod migrate_v19;
 mod reader;
 mod sandbox;
 mod sandbox_schema;

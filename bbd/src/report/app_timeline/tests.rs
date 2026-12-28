@@ -22,6 +22,7 @@ use std::{
 use rusqlite::StatementStatus;
 
 use super::{
+    activity::full_hours_sql,
     expand::{EXPAND_HOUR_SQL, MAX_HOUR_EVENT_ROWS, MAX_HOUR_KEYS},
     overflow::{CLIPPED_OVERFLOW_SQL, OVERFLOW_FIRST_SQL, OVERFLOW_TIE_SQL, WHOLE_PREFIX_SQL},
     rows::MAX_SUBJECTS,
@@ -239,6 +240,12 @@ fn query_plans_seek_the_hours_of_an_app_without_temp_sorts() {
         conn,
         CLIPPED_OVERFLOW_SQL,
         &[1, 10100, HOUR, 2 * HOUR],
+        "USING PRIMARY KEY (hour=? AND uid=?)",
+    );
+    assert_plan_no_temp_sort(
+        conn,
+        &full_hours_sql(),
+        &[10100, 0, 2],
         "USING PRIMARY KEY (hour=? AND uid=?)",
     );
 }

@@ -48,7 +48,7 @@ pub(super) const TIER_STANDARD: u8 = 1;
 pub(super) const TIER_SENSITIVE: u8 = 2;
 
 /// Approximate B-tree charge per `access` row (including secondary index entries).
-pub(super) const ACCESS_ROW_CHARGE: i64 = 104;
+pub(super) const ACCESS_ROW_CHARGE: i64 = 82;
 /// Approximate B-tree overhead per `detail` row (rowid table + autoindex) in
 /// addition to `length(data)`.
 pub(super) const DETAIL_ROW_OVERHEAD: i64 = 56;
@@ -86,7 +86,7 @@ pub(super) const fn tier_of_code(cat_code: u8, mode: Mode) -> u8 {
     }
 }
 
-/// Incremental change to a `(uid, tier, hour)` row in `usage_bucket`.
+/// Incremental change to an `(hour, uid, tier)` row in `usage_bucket`.
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct BucketDelta {
     pub(super) rows: i64,
@@ -383,11 +383,11 @@ pub(super) fn apply_bucket_deltas(
         return Ok(());
     }
     let mut ordered: Vec<_> = deltas.iter().collect();
-    ordered.sort_unstable_by_key(|&(&(uid, tier, hour), _)| (uid, tier, hour));
+    ordered.sort_unstable_by_key(|&(&(uid, tier, hour), _)| (hour, uid, tier));
     let mut upsert = tx.prepare_cached(
         "INSERT INTO usage_bucket (uid, tier, hour, row_count, detail_bytes, charge_bytes)
          VALUES (?1, ?2, ?3, max(0, ?4), max(0, ?5), max(0, ?6))
-         ON CONFLICT (uid, tier, hour) DO UPDATE SET
+         ON CONFLICT (hour, uid, tier) DO UPDATE SET
              row_count = max(0, row_count + ?4),
              detail_bytes = max(0, detail_bytes + ?5),
              charge_bytes = max(0, charge_bytes + ?6)",
@@ -818,6 +818,19 @@ mod tests {
     };
 
     fn assert_usage_buckets_consistent(conn: &Connection) {
+        // Reports find the records of an app through its buckets.
+        let rows_by_hour = |sql: &str| -> Vec<(i64, u32, i64)> {
+            conn.prepare(sql)
+                .unwrap()
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+                .unwrap()
+                .collect::<rusqlite::Result<_>>()
+                .unwrap()
+        };
+        assert_eq!(
+            rows_by_hour("SELECT hour, uid, sum(row_count) FROM usage_bucket GROUP BY hour, uid"),
+            rows_by_hour("SELECT hour, uid, count(*) FROM access GROUP BY hour, uid")
+        );
         let (acc_rows, det_bytes): (i64, i64) = conn
             .query_row(
                 "SELECT (SELECT count(*) FROM access),
@@ -1189,7 +1202,7 @@ mod tests {
         // and an old net_dest row at hour 2.
         w.conn
             .execute_batch(&format!(
-                "INSERT INTO usage_bucket VALUES (10100, {TIER_STANDARD}, 1, 5, 0, 520);
+                "INSERT INTO usage_bucket VALUES (1, 10100, {TIER_STANDARD}, 5, 0, 520);
                  INSERT INTO net_dest VALUES (10100, 2, 'old.test', '203.0.113.9', 443, 1, 0, 0, 0, 0, {}, {});",
                 2 * HOUR + 10,
                 2 * HOUR + 10
@@ -1206,5 +1219,7 @@ mod tests {
             .query_row("SELECT count(*) FROM detail", [], |r| r.get(0))
             .unwrap();
         assert_eq!((net_left, detail_left), (0, 1));
+        // The bucket without rows went on the way.
+        assert_usage_buckets_consistent(&w.conn);
     }
 }
