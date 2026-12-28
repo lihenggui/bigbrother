@@ -78,7 +78,13 @@ internal class SandboxHook(private val module: XposedInterface) {
         log(Log.ERROR, "could not save or load clipboard choices")
     }
     private val healthOf = HookPart.entries.associateWithTo(EnumMap(HookPart::class.java)) { part ->
-        Health(if (part == HookPart.PERMISSIONS) ::onPermissionsDegraded else ::onDegraded)
+        Health(
+            when (part) {
+                HookPart.PERMISSIONS -> ::onPermissionsDegraded
+                HookPart.SELF_OPS -> ::onSelfOpsDegraded
+                else -> ::onDegraded
+            },
+        )
     }
     private val kept = KeptAnswers()
     private lateinit var audioserver: Audioserver
@@ -148,6 +154,7 @@ internal class SandboxHook(private val module: XposedInterface) {
                 audio.forget()
             }
         }
+        if (snapshot.selfOpsByUid != previous.selfOpsByUid && healthOf.getValue(HookPart.SELF_OPS).active) forgetOpAnswers()
         writeStatus()
     }
 
@@ -189,6 +196,8 @@ internal class SandboxHook(private val module: XposedInterface) {
         HookPart.GROUPS -> hookGroups(health, classLoader)
 
         HookPart.KEPT_ANSWERS -> hookKeptAnswers(health, classLoader)
+
+        HookPart.SELF_OPS -> hookSelfOps(health, classLoader)
     }
 
     @SuppressLint("PrivateApi")
@@ -309,24 +318,37 @@ internal class SandboxHook(private val module: XposedInterface) {
 
     private fun hookGroups(health: Health, classLoader: ClassLoader): Boolean {
         val computations = GroupsComputation.find(classLoader) ?: return false
-        val packages = PackageManagerMethods.find() ?: return false
-        val checkUidPermission = packages.type.getMethod("checkUidPermission", String::class.java, Int::class.javaPrimitiveType)
-        if (checkUidPermission.returnType != Int::class.javaPrimitiveType) return false
+        val holdsPermission = permissionCheck() ?: return false
         // Read at the first start: the system reads its configuration after the hook is attached.
         val hooker = GroupsHooker(
             health,
             list,
             groups = { PermissionGroups.load(classLoader) },
-            holdsPermission = { uid, permission ->
-                val identity = Binder.clearCallingIdentity()
-                try {
-                    checkUidPermission.invoke(packages.getter.invoke(null), permission, uid) == PackageManager.PERMISSION_GRANTED
-                } finally {
-                    Binder.restoreCallingIdentity(identity)
-                }
-            },
+            holdsPermission,
         )
         for (method in computations) hookProtective(method, hooker)
+        return true
+    }
+
+    /** Whether a uid holds a permission, asked as the system. */
+    private fun permissionCheck(): ((Int, String) -> Boolean)? {
+        val packages = PackageManagerMethods.find() ?: return null
+        val checkUidPermission = packages.type.getMethod("checkUidPermission", String::class.java, Int::class.javaPrimitiveType)
+        if (checkUidPermission.returnType != Int::class.javaPrimitiveType) return null
+        return { uid, permission ->
+            val identity = Binder.clearCallingIdentity()
+            try {
+                checkUidPermission.invoke(packages.getter.invoke(null), permission, uid) == PackageManager.PERMISSION_GRANTED
+            } finally {
+                Binder.restoreCallingIdentity(identity)
+            }
+        }
+    }
+
+    private fun hookSelfOps(health: Health, classLoader: ClassLoader): Boolean {
+        val checks = OpChecks.find(classLoader) ?: return false
+        val holdsPermission = permissionCheck() ?: return false
+        hookProtective(checks.transact, SelfOpHooker(health, list, checks, holdsPermission))
         return true
     }
 
@@ -388,6 +410,14 @@ internal class SandboxHook(private val module: XposedInterface) {
         }
     }
 
+    private fun forgetOpAnswers() {
+        try {
+            OpChecks.forgetAnswers()
+        } catch (_: Throwable) {
+            log(Log.ERROR, "could not have the app-op answers forgotten")
+        }
+    }
+
     private fun onListError() {
         if (listErrorLogged.compareAndSet(false, true)) {
             log(Log.ERROR, "could not read the sandbox list")
@@ -427,6 +457,11 @@ internal class SandboxHook(private val module: XposedInterface) {
             forgetPermissionAnswers()
             audio.forget()
         }
+    }
+
+    private fun onSelfOpsDegraded(message: String) {
+        onDegraded(message)
+        worker.execute(::forgetOpAnswers)
     }
 
     private fun onDegraded(message: String) {

@@ -46,7 +46,9 @@ internal data class ClipboardPolicy(val uid: Int, val owner: SandboxOwner?, val 
  * Hook settings for one uid. [ownAndroidId] selects its private [androidId].
  * With [hidesApps] enabled, [visiblePackages] lists exceptions to the default
  * filter. With [isolatesStorage] enabled, only temporary file grants apply
- * ([strengthOfTheMoment]). The daemon supplies [withheldPermissions].
+ * ([strengthOfTheMoment]). The daemon supplies [withheldPermissions] and
+ * [selfOps], the app ops held whose checks by the app itself get what its
+ * permission says ([SelfOpHooker]).
  */
 internal data class SandboxedUid(
     val androidId: String,
@@ -56,6 +58,7 @@ internal data class SandboxedUid(
     val isolatesStorage: Boolean = false,
     val clipboard: ClipboardPolicy? = null,
     val withheldPermissions: Set<String> = emptySet(),
+    val selfOps: Set<String> = emptySet(),
 )
 
 /**
@@ -68,7 +71,8 @@ internal data class SandboxedUid(
  * for installed apps. A line `withhold <uid> <permission>[,<permission>]` names the
  * permissions the uid is answered it does not hold, and [PROJECT_MEDIA_OP]
  * if it is answered it may not capture the screen without asking, `none`
- * if there are none. A uid without an `items` line has `device_ids` and
+ * if there are none. A line `self_ops <uid> <op>[,<op>]` names the app ops
+ * of [SandboxedUid.selfOps]. A uid without an `items` line has `device_ids` and
  * `installed_apps`, as before there was storage. One without a `withhold`
  * line was listed by a daemon from before it, which a hook updated with
  * the app can read until the app updates the module: the advertising ID's
@@ -85,6 +89,7 @@ internal fun parseSandboxList(text: String): Map<Int, SandboxedUid> {
     val keys = mutableMapOf<Int, ClipboardKey>()
     val items = mutableMapOf<Int, Set<String>>()
     val withheld = mutableMapOf<Int, Set<String>>()
+    val selfOps = mutableMapOf<Int, Set<String>>()
     val visible = mutableMapOf<Int, Set<String>>()
     // The same global selection can apply to hundreds of callers.
     val selections = mutableMapOf<String, Set<String>>()
@@ -109,6 +114,7 @@ internal fun parseSandboxList(text: String): Map<Int, SandboxedUid> {
             fields.size == 2 -> null
             fields.size == 3 && fields[0] == ITEMS -> items
             fields.size == 3 && fields[0] == WITHHOLD -> withheld
+            fields.size == 3 && fields[0] == SELF_OPS -> selfOps
             else -> continue
         }
         val uid = fields[if (named == null) 0 else 1].toIntOrNull() ?: continue
@@ -132,6 +138,7 @@ internal fun parseSandboxList(text: String): Map<Int, SandboxedUid> {
             clipboard = if ("clipboard" in named) ClipboardPolicy(uid, owners[uid], keys[uid]) else null,
             withheldPermissions = withheld[uid]?.minus(NONE)
                 ?: if (ownAndroidId) setOf(AD_ID_PERMISSION) else emptySet(),
+            selfOps = selfOps[uid].orEmpty(),
         )
     }
 }
@@ -148,9 +155,10 @@ internal fun parseAudioHeader(text: String): Pair<String, String>? = text.lineSe
     ?.takeIf { it.size == 2 && it[0].isNotEmpty() && it[1].isNotEmpty() }
     ?.let { it[0] to it[1] }
 
-/** The words that start a line of items and one of permissions in the sandbox list. */
+/** The words that start a line of items, of permissions and of app ops in the sandbox list. */
 private const val ITEMS = "items"
 private const val WITHHOLD = "withhold"
+private const val SELF_OPS = "self_ops"
 
 /** What a line of items or of permissions names when there are none. */
 private const val NONE = "none"
@@ -363,6 +371,7 @@ internal enum class HookPart(val key: String, val label: String) {
     PROJECTION("projection", "media projection"),
     GROUPS("groups", "groups"),
     KEPT_ANSWERS("kept_answers", "kept answers"),
+    SELF_OPS("self_ops", "app-op self-checks"),
 }
 
 internal enum class HookState(val id: String) {

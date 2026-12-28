@@ -234,7 +234,8 @@ class SandboxRulesTest {
                     },
                     // A permission has dots and an app op a colon, an item neither.
                     visiblePackages = parts.firstOrNull { it.startsWith("visible=") }?.substringAfter('=')?.split('+')?.toSet().orEmpty(),
-                    withheldPermissions = parts.drop(2).filter { !it.startsWith("visible=") && ('.' in it || ':' in it) }.toSet(),
+                    withheldPermissions = parts.drop(2).filter { !it.startsWith("visible=") && !it.startsWith("self_ops=") && ('.' in it || ':' in it) }.toSet(),
+                    selfOps = parts.firstOrNull { it.startsWith("self_ops=") }?.substringAfter('=')?.split('+')?.toSet().orEmpty(),
                 )
             }
             assertEquals(apps, parseSandboxList(case.line), case.line)
@@ -264,6 +265,7 @@ class SandboxRulesTest {
                 "projection",
                 "groups",
                 "kept_answers",
+                "self_ops",
                 "kept",
                 "boot",
                 "ack",
@@ -330,6 +332,23 @@ class SandboxRulesTest {
         assertTrue(isNativePermissionCheck(HookSignature("boolean", listOf("java.lang.String", "int", "int"))))
         assertFalse(isNativePermissionCheck(HookSignature("int", listOf("java.lang.String", "int", "int"))))
         assertFalse(isNativePermissionCheck(HookSignature("boolean", listOf("java.lang.String", "int"))))
+    }
+
+    @Test
+    fun givenOpChecks_whenLocated_thenKnowsWhomTheyAreAboutAndRejectsOtherShapes() {
+        fun check(returns: String, vararg parameters: String) = locateOpCheck(HookSignature(returns, parameters.asList()))
+
+        val noted = "android.app.SyncNotedAppOp"
+        val string = "java.lang.String"
+        assertEquals(OpCheck(bySource = false, notes = false), check("int", "int", "int", string))
+        assertEquals(OpCheck(bySource = false, notes = true), check(noted, "int", "int", string, string, "boolean", string, "boolean"))
+        for (source in listOf("android.content.AttributionSource", "android.content.AttributionSourceState")) {
+            assertEquals(OpCheck(bySource = true, notes = true), check(noted, "int", source, "boolean", string, "boolean", "boolean"))
+        }
+        assertNull(check("void", "int", "int", string))
+        assertNull(check("int", "int", string, "int"))
+        assertNull(check("int", string, "int", string))
+        assertNull(check("int", "int", "int"))
     }
 
     @Test

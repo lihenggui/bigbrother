@@ -68,6 +68,22 @@ internal fun isNativePermissionCheck(signature: HookSignature): Boolean = signat
 /** `ProcessList.computeGidsForProcess(mountExternal, uid, permGids, externalStorageAccess)`. */
 internal fun isGroupsComputation(signature: HookSignature): Boolean = signature.matches("int[]", "int", "int", "int[]", "boolean")
 
+/** A check of `IAppOpsService`: the op first, then the uid and its package, or the attribution source. */
+internal fun locateOpCheck(signature: HookSignature): OpCheck? {
+    val notes = when (signature.returns) {
+        "int" -> false
+        "android.app.SyncNotedAppOp" -> true
+        else -> return null
+    }
+    val (code, subject) = signature.parameters.takeIf { it.size >= 3 } ?: return null
+    return when {
+        code != "int" -> null
+        subject == "int" && signature.parameters[2] == "java.lang.String" -> OpCheck(bySource = false, notes)
+        subject == "android.content.AttributionSource" || subject == "android.content.AttributionSourceState" -> OpCheck(bySource = true, notes)
+        else -> null
+    }
+}
+
 internal fun isIdentifierBind(signature: HookSignature): Boolean {
     val prefix = listOf("android.app.IApplicationThread", "android.os.IBinder", "android.content.Intent", "java.lang.String", "android.app.IServiceConnection")
     val suffix = BIND_SUFFIXES.firstOrNull { signature.parameters.takeLast(it.size) == it } ?: return false

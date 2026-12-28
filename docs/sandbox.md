@@ -511,6 +511,10 @@ the foreground and nothing in the background. For location these are the
 coarse and the precise location ops; the Wi-Fi scan op goes with the
 coarse location one, under which the system keeps its mode.
 
+Some apps check the op along with its permission, and ask for the
+permission again while the op is ignored. The [hook](#the-hook) answers an
+app about its own held ops as its permissions say.
+
 No mode of the app ops makes location approximate: with the precise
 location op ignored, the location service still takes the app for one
 with precise location and gives it none at all. Location made coarse is
@@ -850,6 +854,17 @@ among the permissions withheld (`android:project_media`), and the status
 reports it as a part of its own (`projection=1`,
 `projection_health=working`); without it, `bbd sandbox list` names
 `projection_hook` for an app allowed the op.
+
+An app that asks the app ops service about an op of its own held at
+"ignored" is told "allowed" while it holds the op's permission. The hook
+changes the reply to the app's own call (`IAppOpsService.Stub.onTransact`),
+so the services and providers that hand out the data still see the op
+ignored. The daemon names the ops in the list (`self_ops <uid>
+<op>[,<op>]`), without those that were already off when the app entered
+Jail. The status reports it as a part of its own (`self_ops=1`,
+`self_ops_health=working`), and no item depends on it. From Android 16
+processes keep the modes they were told, and the hook has them forget the
+modes when the list changes.
 
 Without the hook the system gives these permissions, and with `device_ids`
 the advertising ID's, to the apps it granted them, and an item is then not

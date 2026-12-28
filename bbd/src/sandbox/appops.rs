@@ -81,6 +81,7 @@ mod protocol;
 mod state;
 mod transport;
 
+pub(super) use protocol::turned_off;
 use protocol::{
     Answer, Command, is_permission, names_in, pairs, saved_values_of, split_saved, targets_of,
 };

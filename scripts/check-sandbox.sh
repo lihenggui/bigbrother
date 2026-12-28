@@ -345,17 +345,23 @@ seen() { sed -n "/^$2=/{s///p;q}" <<<"$1"; }
 # The mode (0 allowed, 1 ignored, ...) the canary found app op $2 in, in
 # report $1; "none" for an op this Android version does not have.
 op_mode() { seen "$1" ops | tr ',' '\n' | sed -n "s/^$2=//p"; }
-# The ops of the items given after the report that it did not find ignored.
+# The ops given that the system does not hold ignored, asked from outside:
+# the hook answers the app's own checks as its permissions say.
+not_ignored() {
+    adb shell "for op in $*; do echo \"\$op \$(appops get --uid $PACKAGE \$op 2>&1 | tr '\\n' ' ')\"; done" </dev/null | tr -d '\r' |
+        awk '!/(Uid|Default) mode: ([A-Z_]*: )?ignore/ && !/Unknown operation/ { sub(/^android:/, "", $1); printf " %s", $1 }
+            END { if (!NR) printf " unread" }'
+}
+held() { [[ -z "$(not_ignored "$1")" ]]; }
+# As not_ignored, for the ops of the items given.
 ops_not_held() {
-    local report="$1" item op mode out=""
-    shift
+    local item
+    local -a ops=()
     for item in "$@"; do
-        for op in ${ITEM_OPS[$item]}; do
-            mode="$(op_mode "$report" "$op")"
-            [[ "$mode" == 1 || "$mode" == none ]] || out+=" ${op#android:}=${mode:-?}"
-        done
+        # wifi_scan has no mode of its own: it follows coarse_location.
+        for op in ${ITEM_OPS[$item]}; do [[ "$op" == android:wifi_scan ]] || ops+=("$op"); done
     done
-    echo "$out"
+    not_ignored "${ops[@]}"
 }
 # The ops of the items given after two reports whose modes differ between them.
 ops_changed() {
@@ -590,8 +596,14 @@ check_if "${seeded[calendar]}" "$NOT_KEPT" "no calendar ($(seen "$outside" calen
 check "no accounts ($(seen "$outside" accounts) outside)" [ "$(seen "$inside" accounts)" = 0 ]
 check_if "$location" "$NO_LOCATION" "no location ($(seen "$inside" location))" [ "$(seen "$inside" location)" = none ]
 check "no service of the app has the notifications ($(listening))" [ -z "$(listening)" ]
-not_held="$(ops_not_held "$inside" "${!ITEM_OPS[@]}")"
+not_held="$(ops_not_held "${!ITEM_OPS[@]}")"
 check "every item's app ops are ignored${not_held:+ (not:$not_held)}" [ -z "$not_held" ]
+if grep -q '"self_ops_hook":"not_loaded"' <<<"$status"; then
+    skip "the app's own op checks: the hook is not loaded"
+else
+    check "the app finds the ops of its permissions allowed" \
+        [ "$(op_mode "$inside" android:read_contacts)$(op_mode "$inside" android:camera)$(op_mode "$inside" android:coarse_location)" = 000 ]
+fi
 
 # Files picked through the system, which needs the LSPosed hook.
 if [[ -z "$picked" ]]; then
@@ -678,7 +690,7 @@ if [[ "$(status_field android_id)" == true ]]; then
     check "the installed apps are as outside" [ "$(seen "$only_id" apps)" = "$(seen "$outside" apps)" ]
     check_if "$location" "$NO_LOCATION" "the location is as outside ($(seen "$only_id" location))" \
         [ "$(seen "$only_id" location)" = "$(seen "$outside" location)" ]
-    not_held="$(ops_not_held "$only_id" device_ids)"
+    not_held="$(ops_not_held device_ids)"
     others=()
     for item in "${!ITEM_OPS[@]}"; do [[ "$item" == device_ids ]] || others+=("$item"); done
     changed="$(ops_changed "$only_id" "$outside" "${others[@]}")"
@@ -737,7 +749,7 @@ selected_photos="$view"
 check "isolated storage mount stays in place" has_sandbox_settled
 check "real files stay hidden in selected_photos mode ($(seen "$selected_photos" marker))" \
     grep -q '^refused' <<<"$(seen "$selected_photos" marker)"
-check "broad image access stays ignored" [ "$(op_mode "$selected_photos" android:read_media_images)" = 1 ]
+check "broad image access stays ignored" held android:read_media_images
 check "broad image library stays empty in selected_photos mode ($(seen "$selected_photos" images))" \
     [ "$(seen "$selected_photos" images)" = 0 ]
 selected_outside="$(op_mode "$outside" android:read_media_visual_user_selected)"
@@ -749,9 +761,8 @@ else
 fi
 as_root "$BBD sandbox set $PACKAGE storage=on" >/dev/null
 if [[ "$selected_outside" != none ]]; then
-    run_canary
     check "switching storage back to on re-ignores selected-photos op" \
-        [ "$(op_mode "$view" android:read_media_visual_user_selected)" = 1 ]
+        held android:read_media_visual_user_selected
 fi
 
 # Photos mode projects authorized photos and videos read-only at their original
@@ -779,10 +790,8 @@ if [[ "$images_outside" != none ]]; then
         check "selected-photos op is released in photos mode ($(op_mode "$photos_view" android:read_media_visual_user_selected), outside $selected_outside)" \
             [ "$(op_mode "$photos_view" android:read_media_visual_user_selected)" = "$selected_outside" ]
     fi
-    check "audio access op stays ignored ($(op_mode "$photos_view" android:read_media_audio))" \
-        [ "$(op_mode "$photos_view" android:read_media_audio)" = 1 ]
-    check "media location op stays ignored ($(op_mode "$photos_view" android:access_media_location))" \
-        [ "$(op_mode "$photos_view" android:access_media_location)" = 1 ]
+    check "audio access op stays ignored" held android:read_media_audio
+    check "media location op stays ignored" held android:access_media_location
     photos_images="$(seen "$photos_view" images)"
     if [[ "$photos_images" =~ ^[0-9]+$ ]] && ((photos_images > 0)); then
         check "direct-path image read succeeds in photos mode ($(seen "$photos_view" media_direct))" \
@@ -796,12 +805,12 @@ run_canary
 check "switching storage from photos back to on restores isolated bind mount" has_sandbox_settled
 if [[ "$images_outside" != none ]]; then
     check "switching storage from photos back to on re-ignores image access op" \
-        [ "$(op_mode "$view" android:read_media_images)" = 1 ]
+        held android:read_media_images
     check "switching storage from photos back to on re-ignores video access op" \
-        [ "$(op_mode "$view" android:read_media_video)" = 1 ]
+        held android:read_media_video
     if [[ "$selected_outside" != none ]]; then
         check "switching storage from photos back to on re-ignores selected-photos op" \
-            [ "$(op_mode "$view" android:read_media_visual_user_selected)" = 1 ]
+            held android:read_media_visual_user_selected
     fi
 fi
 

@@ -180,7 +180,7 @@ apps.
 
 | Scope | Records | Jail |
 | --- | --- | --- |
-| System Framework | | Device identifiers, Installed apps and asking for the clipboard. Files you pick for an app open for that one use. Privileged permissions of preinstalled apps are withheld. |
+| System Framework | | Device identifiers, Installed apps and asking for the clipboard. Files you pick for an app open for that one use. Privileged permissions of preinstalled apps are withheld. Apps stop asking for permissions they already have. |
 | Contacts Storage | Queries for contacts and the call log | Selected contacts only |
 | Media Storage | Files opened through the media library | |
 | External Storage | Files opened through the file picker | |

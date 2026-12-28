@@ -11,9 +11,10 @@
 #
 # The meaning has one word per sandboxed uid:
 # app=<uid>/<android id>[/device_ids][/installed_apps][/storage][/clipboard][/ask=<key>][/visible=<packages>]
-# [/<permission>]..., naming the hook's items that are on for it and the
-# permissions it answers the uid it does not hold. A permission has dots,
-# an item none. A uid without a withhold line is from a daemon before the
+# [/self_ops=<op>+<op>][/<permission>]..., naming the hook's items that are on
+# for it, the app ops it answers the uid about itself as its permissions say,
+# and the permissions it answers the uid it does not hold. A permission has
+# dots, an item none. A uid without a withhold line is from a daemon before the
 # line: the advertising ID's permission is withheld with device_ids, as
 # then. An optional word audio=<mic>/<dump> checks the `# audio` header
 # line written by the daemon and parsed by the hook (`parseAudioHeader`).
@@ -33,6 +34,9 @@ line	10100 00000000000000aa\nitems 10100 device_ids\nwithhold 10100 com.google.a
 # Only permissions withheld: no item.
 line	10100 00000000000000aa\nitems 10100 none\nwithhold 10100 android.permission.GET_ACCOUNTS_PRIVILEGED\n	app=10100/00000000000000aa/android.permission.GET_ACCOUNTS_PRIVILEGED
 line	10100 00000000000000aa\nitems 10100 device_ids,installed_apps,storage\nwithhold 10100 android.permission.GET_ACCOUNTS_PRIVILEGED,com.google.android.gms.permission.AD_ID,android.permission.READ_PRIVILEGED_PHONE_STATE,android.permission.READ_NETWORK_USAGE_HISTORY\n	app=10100/00000000000000aa/device_ids/installed_apps/storage/android.permission.GET_ACCOUNTS_PRIVILEGED/com.google.android.gms.permission.AD_ID/android.permission.READ_PRIVILEGED_PHONE_STATE/android.permission.READ_NETWORK_USAGE_HISTORY
+# App ops held whose checks by the app itself its permissions answer.
+line	10100 00000000000000aa\nitems 10100 storage\nwithhold 10100 none\nself_ops 10100 android:camera,android:read_media_audio\n	app=10100/00000000000000aa/storage/self_ops=android:camera+android:read_media_audio
+line	10100 00000000000000aa\nitems 10100 none\nwithhold 10100 none\nself_ops 10100 android:read_contacts\n	app=10100/00000000000000aa/self_ops=android:read_contacts
 # Audio header: digests of microphone permissions and DUMP withheld across apps.
 line	# audio none none\n10100 00000000000000aa\nitems 10100 storage\nwithhold 10100 none\n	app=10100/00000000000000aa/storage	audio=none/none
 line	# audio 0c4fcb573b814c51b88b318421dbc2e9 3b55286193514dc303ebb5154a425c40\n10100 00000000000000aa\nitems 10100 none\nwithhold 10100 android.permission.CAPTURE_AUDIO_OUTPUT,android.permission.DUMP\n	app=10100/00000000000000aa/android.permission.CAPTURE_AUDIO_OUTPUT/android.permission.DUMP	audio=0c4fcb573b814c51b88b318421dbc2e9/3b55286193514dc303ebb5154a425c40
