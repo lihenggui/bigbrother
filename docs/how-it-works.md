@@ -132,9 +132,10 @@ app      reads the daemon's JSON output as root
   identifiers before queueing a record.
 - Telemetry has a 4 MiB in-memory buffer budget and a 256 MiB database budget.
   Records are kept for 30 days when they fit within the budget. When the
-  database approaches 256 MiB, the daemon checkpoints the WAL and evicts the
-  oldest telemetry in bounded batches (per-second history first, then oldest
-  hourly aggregates) down to 208 MiB so recording keeps running. Recording
+  database approaches 256 MiB, the daemon checkpoints the WAL and evicts older
+  telemetry in bounded batches down to 208 MiB so recording keeps running. The
+  files apps only looked for go first, starting with the app that has the most
+  records, and the exact times of sensitive accesses go last. Recording
   pauses only when device free space drops below 64 MiB or the budget cannot be
   reclaimed (such as a pinned WAL), and sandbox recovery writes always keep a
   separate allowance.

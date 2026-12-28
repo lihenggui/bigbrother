@@ -215,6 +215,12 @@ impl Writer {
             .unwrap();
     }
 
+    #[cfg(test)]
+    pub(super) fn set_budget(&mut self, bytes: u64, low_watermark: u64) {
+        self.budget_bytes = bytes;
+        self.low_watermark_bytes = low_watermark;
+    }
+
     /// Write a sensor session with the next flush, over what was written of
     /// it before. Close updates (`end_ts.is_some()`) are admitted even when the
     /// sample buffer is full (up to `RETAINED_CLOSES_CAP`) so persisted open

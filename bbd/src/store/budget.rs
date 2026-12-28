@@ -15,9 +15,9 @@
 //! Storage budget, WAL checkpointing, retention and fair tiered eviction.
 //!
 //! Telemetry is bounded independently of the sandbox recovery state. When the
-//! database approaches its byte budget, older packed detail histories and
-//! bulk-probe rows from the heaviest apps are evicted in small indexed batches
-//! before standard and sensitive telemetry, instead of dropping new records.
+//! database approaches its byte budget, older bulk probes from the heaviest
+//! apps are evicted in small indexed batches before standard and sensitive
+//! telemetry, instead of dropping new records.
 
 mod evict;
 
@@ -1001,6 +1001,121 @@ mod tests {
             })
             .unwrap();
         assert_eq!(kept_10200, 3);
+    }
+
+    /// One record of each tier, each with two seconds and so a detail blob.
+    fn record_each_tier(w: &mut Writer, hour: i64, name: &str) {
+        let probe = format!("/storage/emulated/0/DCIM/probe_{name}");
+        let read = format!("/storage/emulated/0/DCIM/read_{name}");
+        let op = format!("appop:{name}");
+        for (cat, path, mode) in [
+            (Category::Storage, probe, MODE_PROBE),
+            (Category::Storage, read, MODE_READ),
+            (Category::Permission, op, MODE_CALL),
+        ] {
+            for ts in [hour * HOUR + 10, hour * HOUR + 20] {
+                w.record(10100, "com.a", cat, path.clone(), mode, true, ts, 0);
+            }
+        }
+    }
+
+    /// The rows and detail blobs left of each tier.
+    fn left_by_tier(conn: &Connection) -> [(i64, i64); 3] {
+        let mut left = [(0, 0); 3];
+        let mut stmt = conn
+            .prepare(
+                "SELECT a.cat, a.mode, count(*), count(d.data) FROM access a
+                 LEFT JOIN detail d USING (hour, uid, path_id, mode)
+                 GROUP BY a.cat, a.mode",
+            )
+            .unwrap();
+        let mut rows = stmt.query([]).unwrap();
+        while let Some(row) = rows.next().unwrap() {
+            let tier = tier_of_code(row.get(0).unwrap(), row.get(1).unwrap());
+            let tier = &mut left[usize::from(tier)];
+            tier.0 += row.get::<_, i64>(2).unwrap();
+            tier.1 += row.get::<_, i64>(3).unwrap();
+        }
+        left
+    }
+
+    #[test]
+    fn bulk_probes_go_before_any_exact_time_and_sensitive_times_go_last() {
+        let mut w = Writer::open(Path::new(":memory:")).unwrap();
+        let now = 5 * HOUR;
+        record_each_tier(&mut w, 1, "a");
+        w.flush(&Counters::default(), now).unwrap();
+        for left in [
+            [(1, 0), (1, 1), (1, 1)],
+            [(0, 0), (1, 1), (1, 1)],
+            [(0, 0), (1, 0), (1, 1)],
+            [(0, 0), (0, 0), (1, 1)],
+            [(0, 0), (0, 0), (1, 0)],
+            [(0, 0), (0, 0), (0, 0)],
+        ] {
+            assert_eq!(evict_one_batch(&w.conn, now).unwrap().0, 1);
+            assert_eq!(left_by_tier(&w.conn), left);
+            assert_usage_buckets_consistent(&w.conn);
+        }
+        assert_eq!(evict_one_batch(&w.conn, now).unwrap(), (0, false));
+    }
+
+    #[test]
+    fn sensitive_excess_gives_up_its_times_before_its_records() {
+        let mut w = Writer::open(Path::new(":memory:")).unwrap();
+        for i in 0..7 {
+            for ts in [HOUR + 10, HOUR + 20] {
+                let op = format!("appop:{i}");
+                w.record(
+                    10100,
+                    "com.a",
+                    Category::Permission,
+                    op,
+                    MODE_CALL,
+                    true,
+                    ts,
+                    0,
+                );
+            }
+        }
+        w.flush(&Counters::default(), 5 * HOUR).unwrap();
+        // A reserve of 1 KiB holds the seven rows, but not their history.
+        let evicted = evict_one_batch_with_budget(&w.conn, 5 * HOUR, 8 * 1024).unwrap();
+        assert_eq!(evicted, (7, false));
+        assert_eq!(left_by_tier(&w.conn), [(0, 0), (0, 0), (7, 0)]);
+        assert_usage_buckets_consistent(&w.conn);
+    }
+
+    #[test]
+    fn repeated_sweeps_push_out_older_sweeps_and_no_exact_times() {
+        let dir = std::env::temp_dir().join(format!("bbd-sweeps-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut w = Writer::open(&dir.join("bb.db")).unwrap();
+        w.set_budget(2 * 1024 * 1024, 1536 * 1024);
+        for hour in 1..=20 {
+            record_each_tier(&mut w, hour, "a");
+            for i in 0..2000 {
+                let path = format!("/storage/emulated/0/Android/data/{hour}/{i}");
+                let ts = hour * HOUR + 30;
+                w.record(
+                    10200,
+                    "com.sweep",
+                    Category::Storage,
+                    path,
+                    MODE_PROBE,
+                    true,
+                    ts,
+                    0,
+                );
+            }
+            assert!(!w.flush(&Counters::default(), hour * HOUR + 60).unwrap());
+        }
+        let [bulk, standard, sensitive] = left_by_tier(&w.conn);
+        assert!((2000..30_000).contains(&bulk.0), "{bulk:?}");
+        assert_eq!((standard, sensitive), ((20, 20), (20, 20)));
+        assert_usage_buckets_consistent(&w.conn);
+        drop(w);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
