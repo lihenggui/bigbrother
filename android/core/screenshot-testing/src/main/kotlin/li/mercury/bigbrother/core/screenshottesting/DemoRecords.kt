@@ -57,8 +57,8 @@ import java.util.Locale
  * A day of records on the demo device, in the models the daemon's records
  * become. The story: the flashlight read the contacts and the device's
  * identifiers; the weather app read photos in DCIM, asked for the location
- * and looked up other apps; the shopping app read the clipboard and the
- * installed apps; the keyboard read and wrote the clipboard; the step counter
+ * and looked up other apps; the shopping app, which is isolated but for the
+ * camera, asked for the clipboard, the location and the installed apps; the keyboard read and wrote the clipboard; the step counter
  * turned motion sensors on, the gyroscope once at a high rate; the notes app
  * read a document in Download. System apps and an isolated process have
  * records too, which the screens leave out. On the days before, the weather
@@ -156,6 +156,7 @@ class DemoRecords(
                 samplePath = (read.firstOrNull() ?: batch.first()).path,
                 subjects = subjects,
                 subjectsTruncated = subjectsTruncated,
+                withheld = batch.all { it.withheld },
             )
         }.sortedWith(compareByDescending<AppTimelineEntry> { it.lastSeen }.thenBy { it.id })
         val activity = mine.groupBy { hourOf(it.time) }
@@ -195,6 +196,7 @@ class DemoRecords(
                 topic = topic,
                 allowedOn = occasionsOf(events.filter { it.allowed > 0 }, earlier),
                 deniedOn = occasionsOf(events.filter { it.denied > 0 }, earlier),
+                withheld = events.all { it.withheld },
             )
         }
         .sortedByDescending { it.lastSeen }
@@ -219,11 +221,8 @@ class DemoRecords(
     }
 
     /** Each access of one kind by [app], most recent first, as AccessRepository.getHistory gives them. */
-    fun history(app: DemoApp, topic: String): List<AccessPeriod> = events.filter { it.uid == app.uid && it.topic == topic }
-        .sortedByDescending { it.time }
-        // The daemon names the record of each access when several are asked
-        // for; only the clipboard's rows show it.
-        .map { AccessPeriod(it.action, it.viaProvider, it.allowed, it.denied, it.time, it.path.takeIf { topic == "clipboard" }) }
+    fun history(app: DemoApp, topic: String): List<AccessPeriod> = events.filter { it.uid == app.uid && it.topic == topic }.sortedByDescending { it.time }
+        .map { AccessPeriod(it.action, it.viaProvider, it.allowed, it.denied, it.time, it.path, it.withheld) }
 
     /**
      * [history] at the same times of [day]. For screens that show the date
@@ -364,14 +363,20 @@ class DemoRecords(
     }
 
     private fun MutableList<Event>.recordShopping() {
-        at(SHOPPING, 11, 5) { call(CLIPBOARD_READ, "clipboard") }
+        at(SHOPPING, 11, 5) {
+            withheld { call(CLIPBOARD_READ, "clipboard") }
+            permission("android:camera", "camera")
+        }
         at(SHOPPING, 13, 30) {
             probe("$STORAGE/.device_id")
-            call(INSTALLED_PACKAGES, "installed_apps", times = 2)
-            call(CLIPBOARD_READ, "clipboard", times = 3)
-            // One of the reads was in the background, which the system refused.
-            permission("android:read_clipboard", "clipboard", times = 2, denied = 1)
-            call(ANDROID_ID, "android_id")
+            withheld {
+                call(INSTALLED_PACKAGES, "installed_apps", times = 2)
+                call(CLIPBOARD_READ, "clipboard", times = 3)
+                // One of the reads was in the background, which the system refused.
+                permission("android:read_clipboard", "clipboard", times = 0, denied = 1)
+                call(LOCATION, "location", times = 2)
+                call(ANDROID_ID, "android_id")
+            }
             connect("net://224.0.0.251:5353", "device_discovery", times = 4)
         }
     }
@@ -473,6 +478,15 @@ class DemoRecords(
 
     /** Accesses one app made at one time. */
     private class Moment(private val app: DemoApp, private val time: Long, private val events: MutableList<Event>) {
+        private var isolated = false
+
+        /** What the app asked for in [block] was kept from it. */
+        fun withheld(block: Moment.() -> Unit) {
+            isolated = true
+            block()
+            isolated = false
+        }
+
         private fun add(
             category: Category,
             path: String,
@@ -483,7 +497,7 @@ class DemoRecords(
             items: Int = 0,
             viaProvider: Boolean = false,
         ) {
-            events += Event(app.uid, app.packageName, time, category, path, action, allowed, denied, topic, items, viaProvider)
+            events += Event(app.uid, app.packageName, time, category, path, action, allowed, denied, topic, items, viaProvider, isolated)
         }
 
         fun read(path: String, times: Int = 1, viaProvider: Boolean = false) = add(Category.STORAGE, path, Action.READ, allowed = times, viaProvider = viaProvider)
@@ -540,6 +554,7 @@ class DemoRecords(
             .entries
             .sortedByDescending { it.value }
             .map { it.key }
+        val obtained = topics.filter { topic -> events.any { it.topic == topic && it.obtained && it.path != CLIPBOARD_WRITE } }
         return AppSummary(
             uid = uid,
             packageName = packageName,
@@ -550,7 +565,8 @@ class DemoRecords(
             folders = topFolders(read.ifEmpty { storage }),
             folderCount = storage.mapNotNull { topFolderOf(it.path) }.distinct().size,
             topics = topics,
-            obtained = topics.filter { topic -> events.any { it.topic == topic && it.allowed > 0 } },
+            obtained = obtained,
+            withheld = topics.filter { topic -> topic !in obtained && events.any { it.topic == topic && it.withheld } },
         )
     }
 
@@ -579,6 +595,7 @@ class DemoRecords(
             } else {
                 emptyList()
             },
+            withheld = events.all { it.withheld },
         )
     }
 
@@ -696,7 +713,11 @@ private class Event(
     val topic: String? = null,
     val items: Int = 0,
     val viaProvider: Boolean = false,
+    val withheld: Boolean = false,
 ) {
+    /** The app got something, as opposed to being refused or isolated from it. */
+    val obtained: Boolean get() = allowed > 0 && !withheld
+
     /** The file was opened, as opposed to looked for. */
     val isSuccessfulOpen: Boolean get() = allowed > 0 && action == Action.READ
 

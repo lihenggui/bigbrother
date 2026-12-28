@@ -129,11 +129,8 @@
     </plurals>
     <string name="jail_cancel">取消</string>
 
-    <string name="jail_item_storage_on">隔离存储</string>
     <string name="jail_item_storage_on_detail">使用独立的隔离存储，真实文件不可见；系统选择器选中的文件仍可读。</string>
-    <string name="jail_item_cpu_info_on">隐藏芯片型号</string>
     <string name="jail_item_cpu_info_on_detail">保留核心数和指令集特性，去除芯片型号等标识。</string>
-    <string name="jail_item_contacts_on">空列表</string>
     <string name="jail_item_contacts_on_detail">应用查询通讯录时会得到空列表。</string>
     <string name="jail_contacts_selected">仅限所选联系人</string>
     <string name="jail_contacts_detail">应用只能读取勾选的姓名、电话号码和邮箱地址。</string>
@@ -175,26 +172,17 @@
         <item quantity="other">%1$d 项信息已更改或删除，应用无法读取这些信息。</item>
     </plurals>
     <string name="jail_replace_both">清空已选联系人和可见应用？</string>
-    <string name="jail_item_messages_on">空列表</string>
     <string name="jail_item_messages_on_detail">显示为已授权，短信和通话记录查询返回空结果。</string>
-    <string name="jail_item_calendar_on">空日历</string>
     <string name="jail_item_calendar_on_detail">显示为已授权，日历查询返回空结果。</string>
-    <string name="jail_item_clipboard_on">空</string>
     <string name="jail_item_clipboard_on_detail">应用读到的剪贴板为空。</string>
     <string name="jail_item_accounts_on_detail">应用读到的账户列表为空。</string>
     <string name="jail_mode_ask">每次询问</string>
     <string name="jail_ask_unavailable">询问未生效，按系统规则处理。</string>
-    <string name="jail_item_location_on">不提供位置</string>
     <string name="jail_item_location_on_detail">显示为已授权，无法获取位置。</string>
-    <string name="jail_item_camera_on">无法使用</string>
     <string name="jail_item_camera_on_detail">显示为已授权，无法获取相机画面。</string>
-    <string name="jail_item_microphone_on">静音</string>
     <string name="jail_item_microphone_on_detail">显示为已授权，录到的声音为静音。</string>
-    <string name="jail_item_body_sensors_on">无数据</string>
     <string name="jail_item_body_sensors_on_detail">无法获取心率、步数和运动状态。</string>
-    <string name="jail_item_device_ids_on">虚拟 ID</string>
     <string name="jail_item_device_ids_on_detail">每个应用使用固定的虚拟 Android ID；广告 ID、电话号码和设备状态不可读取。</string>
-    <string name="jail_item_installed_apps_on">仅系统应用和自身</string>
     <string name="jail_item_installed_apps_on_detail">已安装应用列表仅包含系统应用及其自身；使用情况不可读取。</string>
     <string name="jail_visible_count">系统应用和自身 +\u00A0%1$d 个</string>
     <string name="jail_visible_unavailable_hook">所选应用仍不可见，仅保留系统应用和自身。</string>
@@ -216,11 +204,8 @@
     <string name="jail_visible_invalid">所选应用无效或过多，请移除部分应用。</string>
     <string name="jail_visible_discard">放弃更改？</string>
     <string name="jail_visible_replace">要清除当前的可见应用名单吗？</string>
-    <string name="jail_item_nearby_devices_on">无设备</string>
     <string name="jail_item_nearby_devices_on_detail">蓝牙和 Wi‑Fi 扫描结果为空。</string>
-    <string name="jail_item_notification_content_on">无法读取</string>
     <string name="jail_item_notification_content_on_detail">无法读取其他应用的通知，自身发送通知不受影响；解除隔离后恢复。</string>
-    <string name="jail_item_screen_content_on">无法读取</string>
     <string name="jail_item_screen_content_on_detail">无障碍服务停用（解除隔离后恢复），阻止特权录屏，新的录屏授权需要确认。</string>
 
     <string name="jail_mode_coarse_detail">确切位置已关闭，仅能获取大致位置。</string>
@@ -239,7 +224,6 @@
 
     <string name="jail_section_network">网络</string>
     <string name="jail_network_allowed_detail">按系统设置联网</string>
-    <string name="jail_network_blocked_detail">连接和域名查询立即失败</string>
     <string name="jail_network_record_summary">记录连接的域名、地址和端口，保留 30 天</string>
     <string name="jail_network_recording_since">自 %1$s 起记录</string>
     <string name="jail_network_activity">网络活动</string>

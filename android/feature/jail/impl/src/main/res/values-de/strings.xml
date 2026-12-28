@@ -139,11 +139,8 @@
     </plurals>
     <string name="jail_cancel">Abbrechen</string>
 
-    <string name="jail_item_storage_on">Isolierter Speicher</string>
     <string name="jail_item_storage_on_detail">Eigener isolierter Speicher. Echte Dateien bleiben verborgen, außer über die Systemauswahl.</string>
-    <string name="jail_item_cpu_info_on">Chipmodell ausgeblendet</string>
     <string name="jail_item_cpu_info_on_detail">Die Anzahl der Kerne und der Befehlssatz bleiben erhalten; Das Chipmodell und andere Kennungen werden entfernt.</string>
-    <string name="jail_item_contacts_on">Leere Liste</string>
     <string name="jail_item_contacts_on_detail">Die Berechtigung wird als erteilt angezeigt. Kontaktabfragen liefern keine Daten.</string>
     <string name="jail_contacts_selected">Nur ausgewählte Kontakte</string>
     <string name="jail_contacts_detail">Erlaubt nur das Lesen der ausgewählten Namen, Telefonnummern und E-Mail-Adressen.</string>
@@ -188,22 +185,13 @@
         <item quantity="other">%1$d Felder wurden geändert oder gelöscht und werden nicht freigegeben.</item>
     </plurals>
     <string name="jail_replace_both">Auswahl der Kontakte und sichtbaren Apps löschen?</string>
-    <string name="jail_item_messages_on">Leere Liste</string>
     <string name="jail_item_messages_on_detail">Die Berechtigung wird als erteilt angezeigt. Abfragen zu Nachrichten und zur Anrufliste liefern keine Daten.</string>
-    <string name="jail_item_calendar_on">Leerer Kalender</string>
     <string name="jail_item_calendar_on_detail">Die Berechtigung wird als erteilt angezeigt. Kalenderabfragen liefern keine Daten.</string>
-    <string name="jail_item_clipboard_on">Leer</string>
-    <string name="jail_item_location_on">Kein Standort</string>
     <string name="jail_item_location_on_detail">Die Berechtigung wird als erteilt angezeigt. Der Standort ist nicht verfügbar.</string>
-    <string name="jail_item_camera_on">Nicht verfügbar</string>
     <string name="jail_item_camera_on_detail">Die Berechtigung wird als erteilt angezeigt. Ein Kamerabild ist nicht verfügbar.</string>
-    <string name="jail_item_microphone_on">Stumm</string>
     <string name="jail_item_microphone_on_detail">Die Berechtigung wird als erteilt angezeigt. Aufnahmen bleiben stumm.</string>
-    <string name="jail_item_body_sensors_on">Keine Daten</string>
     <string name="jail_item_body_sensors_on_detail">Herzfrequenz, Schritte und körperliche Aktivität sind nicht verfügbar.</string>
-    <string name="jail_item_device_ids_on">Virtuelle ID</string>
     <string name="jail_item_device_ids_on_detail">Die App erhält eine eigene, feste virtuelle Android ID. Werbe-ID, Telefonnummer und Telefonstatus können nicht gelesen werden.</string>
-    <string name="jail_item_installed_apps_on">Nur System-Apps und die App selbst</string>
     <string name="jail_item_installed_apps_on_detail">Die Liste der installierten Apps zeigt nur die System-Apps und die isolierte App selbst. Nutzungsstatistiken sind nicht lesbar.</string>
     <string name="jail_visible_count">System-Apps und die App selbst + %1$d</string>
     <string name="jail_visible_unavailable_hook">Ausnahmen sind nicht aktiv. Nur System-Apps und die App selbst sind sichtbar.</string>
@@ -225,11 +213,8 @@
     <string name="jail_visible_invalid">Ungültige oder zu große Auswahl. Einige Apps entfernen.</string>
     <string name="jail_visible_discard">Änderungen verwerfen?</string>
     <string name="jail_visible_replace">Fortfahren und die aktuelle Auswahl sichtbarer Apps löschen?</string>
-    <string name="jail_item_nearby_devices_on">Keine gefunden</string>
     <string name="jail_item_nearby_devices_on_detail">Bluetooth- und Wi-Fi-Scans geben nichts zurück.</string>
-    <string name="jail_item_notification_content_on">Kein Zugriff</string>
     <string name="jail_item_notification_content_on_detail">Die App kann Benachrichtigungen anderer Apps nicht lesen. Ihre eigenen Benachrichtigungen werden weiterhin angezeigt. Nach Ende der Isolation wird der Zugriff wiederhergestellt.</string>
-    <string name="jail_item_screen_content_on">Kein Zugriff</string>
     <string name="jail_item_screen_content_on_detail">Bedienungshilfen sind aus (nach Ende der Isolation wiederhergestellt), privilegierte Bildschirmaufnahmen werden blockiert und neue Aufnahmefreigaben erfordern eine Bestätigung.</string>
 
     <string name="jail_mode_coarse_detail">Präziser Standort ausgeschaltet; Es ist nur ein ungefährer Standort verfügbar.</string>
@@ -248,7 +233,6 @@
 
     <string name="jail_section_network">Netzwerk</string>
     <string name="jail_network_allowed_detail">Verbindet sich, wie es das System zulässt</string>
-    <string name="jail_network_blocked_detail">Verbindungen und Namensanfragen schlagen sofort fehl</string>
     <string name="jail_network_record_summary">Domänen, Adressen und Ports, mit denen eine Verbindung hergestellt wird; 30 Tage aufbewahrt</string>
     <string name="jail_network_recording_since">Aufzeichnung seit %1$s</string>
     <string name="jail_network_activity">Netzwerkaktivität</string>

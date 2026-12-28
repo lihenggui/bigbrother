@@ -139,11 +139,8 @@
     </plurals>
     <string name="jail_cancel">İptal</string>
 
-    <string name="jail_item_storage_on">Yalıtılmış depolama</string>
     <string name="jail_item_storage_on_detail">Ayrı yalıtılmış depolama alanı. Sistem seçicisinde seçilenler dışında gerçek dosyalar gizlenir.</string>
-    <string name="jail_item_cpu_info_on">Çip modeli gizli</string>
     <string name="jail_item_cpu_info_on_detail">Çekirdek sayısı ve talimat seti kalır; çip modeli ve diğer tanımlayıcılar kaldırılır.</string>
-    <string name="jail_item_contacts_on">Boş liste</string>
     <string name="jail_item_contacts_on_detail">İzin verilmiş olarak görünür, ancak kişi sorguları veri döndürmez.</string>
     <string name="jail_contacts_selected">Yalnızca seçilen kişiler</string>
     <string name="jail_contacts_detail">Yalnızca seçilen adların, telefon numaralarının ve e-posta adreslerinin okunmasına izin verin.</string>
@@ -188,22 +185,13 @@
         <item quantity="other">Değiştirilen veya silinen %1$d alan paylaşılmayacak.</item>
     </plurals>
     <string name="jail_replace_both">Kişi ve görünür uygulama seçimleri temizlensin mi?</string>
-    <string name="jail_item_messages_on">Boş liste</string>
     <string name="jail_item_messages_on_detail">İzin verilmiş olarak görünür, ancak mesaj ve arama kaydı sorguları veri döndürmez.</string>
-    <string name="jail_item_calendar_on">Boş takvim</string>
     <string name="jail_item_calendar_on_detail">İzin verilmiş olarak görünür, ancak takvim sorguları veri döndürmez.</string>
-    <string name="jail_item_clipboard_on">Boş</string>
-    <string name="jail_item_location_on">Konum yok</string>
     <string name="jail_item_location_on_detail">İzin verilmiş olarak görünür, ancak konum bilgisi kullanılamaz.</string>
-    <string name="jail_item_camera_on">Kullanılamıyor</string>
     <string name="jail_item_camera_on_detail">İzin verilmiş olarak görünür, ancak kamera görüntüsü alınamaz.</string>
-    <string name="jail_item_microphone_on">Sessiz</string>
     <string name="jail_item_microphone_on_detail">İzin verilmiş olarak görünür, ancak ses kayıtları sessizdir.</string>
-    <string name="jail_item_body_sensors_on">Veri yok</string>
     <string name="jail_item_body_sensors_on_detail">Kalp atış hızı, adımlar ve fiziksel aktivite mevcut değildir.</string>
-    <string name="jail_item_device_ids_on">Sanal kimlik</string>
     <string name="jail_item_device_ids_on_detail">Uygulama kendine ait sabit bir sanal Android ID alır. Reklam kimliği, telefon numarası ve telefon durumu okunamaz.</string>
-    <string name="jail_item_installed_apps_on">Yalnızca sistem uygulamaları ve kendisi</string>
     <string name="jail_item_installed_apps_on_detail">Yüklü uygulamalar listesinde yalnızca sistem uygulamaları ve uygulamanın kendisi görünür. Kullanım istatistikleri okunamaz.</string>
     <string name="jail_visible_count">Sistem uygulamaları ve kendisi + %1$d</string>
     <string name="jail_visible_unavailable_hook">İstisnalar etkin değil. Yalnızca sistem uygulamaları ve uygulamanın kendisi görünür.</string>
@@ -225,11 +213,8 @@
     <string name="jail_visible_invalid">Seçim geçersiz veya çok büyük. Bazı uygulamaları kaldırın.</string>
     <string name="jail_visible_discard">Değişiklikler silinsin mi?</string>
     <string name="jail_visible_replace">Görünür uygulama seçimi temizlenip devam edilsin mi?</string>
-    <string name="jail_item_nearby_devices_on">Hiçbiri bulunamadı</string>
     <string name="jail_item_nearby_devices_on_detail">Bluetooth ve Wi-Fi taramaları hiçbir şey döndürmez.</string>
-    <string name="jail_item_notification_content_on">Erişim yok</string>
     <string name="jail_item_notification_content_on_detail">Uygulama diğer uygulamaların bildirimlerini okuyamaz. Kendi bildirimleri gösterilmeye devam eder. Yalıtım kaldırılınca erişim geri yüklenir.</string>
-    <string name="jail_item_screen_content_on">Erişim yok</string>
     <string name="jail_item_screen_content_on_detail">Erişilebilirlik hizmetleri kapatılır (yalıtım kaldırılınca geri yüklenir), ayrıcalıklı ekran yakalama engellenir ve yeni ekran kaydı izinleri onay gerektirir.</string>
 
     <string name="jail_mode_coarse_detail">Kesin konum kapatıldı; yalnızca yaklaşık bir konum mevcuttur.</string>
@@ -248,7 +233,6 @@
 
     <string name="jail_section_network">Ağ</string>
     <string name="jail_network_allowed_detail">Sistemin izin verdiği ölçüde bağlanır</string>
-    <string name="jail_network_blocked_detail">Bağlantılar ve ad çözümleme sorguları hemen başarısız olur</string>
     <string name="jail_network_record_summary">Bağlandığı domainler, adresler ve portlar; 30 gün boyunca saklandı</string>
     <string name="jail_network_recording_since">Kayıt başlangıcı: %1$s</string>
     <string name="jail_network_activity">Ağ etkinliği</string>

@@ -149,11 +149,8 @@
     </plurals>
     <string name="jail_cancel">Cancelar</string>
 
-    <string name="jail_item_storage_on">Almacenamiento aislado</string>
     <string name="jail_item_storage_on_detail">Almacenamiento propio aislado. Los archivos reales se ocultan salvo los elegidos en el selector del sistema.</string>
-    <string name="jail_item_cpu_info_on">Modelo de chip oculto</string>
     <string name="jail_item_cpu_info_on_detail">Se conservan el número de núcleos y el conjunto de instrucciones. Se eliminan el modelo del chip y otros identificadores.</string>
-    <string name="jail_item_contacts_on">Lista vacía</string>
     <string name="jail_item_contacts_on_detail">El permiso aparece como concedido. Las consultas de contactos no devuelven datos.</string>
     <string name="jail_contacts_selected">Solo contactos seleccionados</string>
     <string name="jail_contacts_detail">Permitir solo la lectura de los nombres, números de teléfono y correos elegidos.</string>
@@ -201,22 +198,13 @@
         <item quantity="other">Se modificaron o eliminaron %1$d campos y no se compartirán.</item>
     </plurals>
     <string name="jail_replace_both">¿Borrar la selección de contactos y aplicaciones visibles?</string>
-    <string name="jail_item_messages_on">Lista vacía</string>
     <string name="jail_item_messages_on_detail">El permiso aparece como concedido. Las consultas de mensajes y registros de llamadas no devuelven datos.</string>
-    <string name="jail_item_calendar_on">Calendario vacío</string>
     <string name="jail_item_calendar_on_detail">El permiso aparece como concedido. Las consultas del calendario no devuelven datos.</string>
-    <string name="jail_item_clipboard_on">Vacío</string>
-    <string name="jail_item_location_on">Sin ubicación</string>
     <string name="jail_item_location_on_detail">El permiso aparece como concedido. La ubicación no está disponible.</string>
-    <string name="jail_item_camera_on">No disponible</string>
     <string name="jail_item_camera_on_detail">El permiso aparece como concedido. La imagen de la cámara no está disponible.</string>
-    <string name="jail_item_microphone_on">Sin sonido</string>
     <string name="jail_item_microphone_on_detail">El permiso aparece como concedido. Las grabaciones no tienen sonido.</string>
-    <string name="jail_item_body_sensors_on">Sin datos</string>
     <string name="jail_item_body_sensors_on_detail">La frecuencia cardíaca, los pasos y la actividad física no están disponibles.</string>
-    <string name="jail_item_device_ids_on">ID virtual</string>
     <string name="jail_item_device_ids_on_detail">La aplicación recibe un Android ID virtual propio y fijo. No puede leer el ID de publicidad, el número de teléfono ni el estado del teléfono.</string>
-    <string name="jail_item_installed_apps_on">Solo las apps del sistema y la propia app</string>
     <string name="jail_item_installed_apps_on_detail">En la lista de aplicaciones instaladas solo aparecen las del sistema y la propia aplicación. No se pueden leer las estadísticas de uso.</string>
     <string name="jail_visible_count">Apps del sistema y la propia app + %1$d</string>
     <string name="jail_visible_unavailable_hook">Las excepciones no están activas. Solo se ven las aplicaciones del sistema y la propia aplicación.</string>
@@ -238,11 +226,8 @@
     <string name="jail_visible_invalid">Selección no válida o demasiado larga. Quita algunas apps.</string>
     <string name="jail_visible_discard">¿Descartar cambios?</string>
     <string name="jail_visible_replace">¿Continuar y borrar la selección actual de apps visibles?</string>
-    <string name="jail_item_nearby_devices_on">No se encontró ninguno</string>
     <string name="jail_item_nearby_devices_on_detail">Los escaneos de Bluetooth y Wi-Fi no devuelven nada.</string>
-    <string name="jail_item_notification_content_on">Sin acceso</string>
     <string name="jail_item_notification_content_on_detail">La aplicación no puede leer las notificaciones de otras aplicaciones. Sus propias notificaciones se siguen mostrando. El acceso se restablece al quitar el aislamiento.</string>
-    <string name="jail_item_screen_content_on">Sin acceso</string>
     <string name="jail_item_screen_content_on_detail">Los servicios de accesibilidad están desactivados (se restablecen al quitar el aislamiento), se bloquea la captura privilegiada y las nuevas autorizaciones de grabación piden confirmación.</string>
 
     <string name="jail_mode_coarse_detail">Ubicación precisa desactivada; Sólo una ubicación aproximada está disponible.</string>
@@ -261,7 +246,6 @@
 
     <string name="jail_section_network">Red</string>
     <string name="jail_network_allowed_detail">Se conecta según lo permite el sistema</string>
-    <string name="jail_network_blocked_detail">Las conexiones y las consultas de nombres fallan de inmediato</string>
     <string name="jail_network_record_summary">Dominios, direcciones y puertos a los que se conecta; mantenido durante 30 días</string>
     <string name="jail_network_recording_since">Registrando desde %1$s</string>
     <string name="jail_network_activity">Actividad de red</string>

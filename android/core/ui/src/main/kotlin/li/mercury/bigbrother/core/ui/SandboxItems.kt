@@ -79,6 +79,50 @@ val SandboxItem.title: Int
         SandboxItem.NETWORK_RECORD -> R.string.jail_network_record
     }
 
+/** What the app gets with the item on, in a few words. */
+@get:StringRes
+val SandboxItem.onLabel: Int
+    get() = when (this) {
+        SandboxItem.STORAGE -> R.string.jail_item_storage_on
+        SandboxItem.CPU_INFO -> R.string.jail_item_cpu_info_on
+        SandboxItem.CONTACTS -> R.string.jail_item_contacts_on
+        SandboxItem.MESSAGES -> R.string.jail_item_messages_on
+        SandboxItem.CALENDAR -> R.string.jail_item_calendar_on
+        SandboxItem.CLIPBOARD, SandboxItem.ACCOUNTS -> R.string.jail_item_clipboard_on
+        SandboxItem.LOCATION -> R.string.jail_item_location_on
+        SandboxItem.CAMERA -> R.string.jail_item_camera_on
+        SandboxItem.MICROPHONE -> R.string.jail_item_microphone_on
+        SandboxItem.BODY_SENSORS -> R.string.jail_item_body_sensors_on
+        SandboxItem.DEVICE_IDS -> R.string.jail_item_device_ids_on
+        SandboxItem.INSTALLED_APPS -> R.string.jail_item_installed_apps_on
+        SandboxItem.NEARBY_DEVICES -> R.string.jail_item_nearby_devices_on
+        SandboxItem.NOTIFICATION_CONTENT -> R.string.jail_item_notification_content_on
+        SandboxItem.SCREEN_CONTENT -> R.string.jail_item_screen_content_on
+        SandboxItem.NETWORK -> R.string.jail_network_blocked_detail
+        SandboxItem.NETWORK_RECORD -> R.string.jail_summary_recording
+    }
+
+/**
+ * What an isolated app got when it asked for a kind of data by topic id, or
+ * null where no short name fits: the topics each item covers are in
+ * `bbd/src/report/withheld.rs`.
+ */
+@StringRes
+fun withheldAnswer(topic: String): Int? = when (topic) {
+    "contacts" -> SandboxItem.CONTACTS
+    "messages", "call_log" -> SandboxItem.MESSAGES
+    "calendar" -> SandboxItem.CALENDAR
+    "accounts" -> SandboxItem.ACCOUNTS
+    "clipboard" -> SandboxItem.CLIPBOARD
+    "location" -> SandboxItem.LOCATION
+    "camera" -> SandboxItem.CAMERA
+    "microphone" -> SandboxItem.MICROPHONE
+    "android_id" -> SandboxItem.DEVICE_IDS
+    "installed_apps", "app_probe" -> SandboxItem.INSTALLED_APPS
+    "nearby_devices" -> SandboxItem.NEARBY_DEVICES
+    else -> null
+}?.onLabel
+
 /** Clipboard consent depends on the installed hook. Storage media modes require the matching Android media APIs. */
 fun isModeSupported(mode: SandboxMode, sdkInt: Int = Build.VERSION.SDK_INT): Boolean = when (mode) {
     SandboxMode.SELECTED_PHOTOS -> sdkInt >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
