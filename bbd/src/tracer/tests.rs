@@ -764,6 +764,30 @@ fn an_exited_isolated_process_uses_the_most_recent_owner_of_its_uid() {
 }
 
 #[test]
+fn an_exited_process_belongs_to_the_app_whose_running_zygote_has_its_uids() {
+    let mut fixture = Fixture::new("app-zygote");
+    let tracer = &mut fixture.tracer;
+    let missing_pid = u32::MAX;
+    // This process stands in for the zygote.
+    let zygote = std::process::id();
+    let owner = crate::proc::uid_of_pid(zygote).unwrap();
+    let uid = FIRST_ISOLATED_APP_ID + 142;
+    let block = crate::packages::app_zygote_block(uid).unwrap();
+    tracer.app_zygotes.insert(block, (zygote, owner));
+    assert_eq!(tracer.owner_uid(uid, missing_pid), (owner, MODE_ISOLATED));
+    let next_block = uid + 100;
+    assert_eq!(tracer.owner_uid(next_block, missing_pid), (next_block, 0));
+    let shared = 99_042;
+    assert_eq!(tracer.owner_uid(shared, missing_pid), (shared, 0));
+
+    // Its uids are handed to another app once it is gone.
+    tracer.app_zygotes.insert(block, (missing_pid, owner));
+    assert_eq!(tracer.owner_uid(uid, missing_pid), (uid, 0));
+    tracer.prune_isolated_owners();
+    assert!(tracer.app_zygotes.is_empty());
+}
+
+#[test]
 fn destinations_past_the_per_app_hourly_cap_are_aggregated() {
     let mut fixture = Fixture::new("net-cap");
     let tracer = &mut fixture.tracer;

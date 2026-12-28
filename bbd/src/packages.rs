@@ -46,6 +46,18 @@ const RELOAD_INTERVAL: Duration = Duration::from_secs(10);
 /// 90000, isolated services from 99000). Such a uid belongs to no package.
 pub const FIRST_ISOLATED_APP_ID: u32 = 90_000;
 
+/// The isolated processes forked from an app's own zygote take their uids
+/// from a block of this many, up to where the uids for all others begin.
+const UIDS_PER_APP_ZYGOTE: u32 = 100;
+const FIRST_SHARED_ISOLATED_APP_ID: u32 = 99_000;
+
+/// The block a uid was taken from, if it is one for an app's own zygote.
+pub fn app_zygote_block(uid: u32) -> Option<u32> {
+    (FIRST_ISOLATED_APP_ID..FIRST_SHARED_ISOLATED_APP_ID)
+        .contains(&app_id_of(uid))
+        .then_some(uid / UIDS_PER_APP_ZYGOTE)
+}
+
 pub struct Packages {
     source: String,
     by_app_id: HashMap<u32, Vec<String>>,
