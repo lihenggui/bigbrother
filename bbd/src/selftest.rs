@@ -132,8 +132,7 @@ const CHECKS: &[Check] = &[
         event: FAILED_OPEN,
         function: syscalls::OPEN,
     },
-    // faccessat on /proc/cpuinfo, seen at its path lookup: `user_path_at` or
-    // `filename_lookup`.
+    // faccessat on /proc/cpuinfo, recorded at its path lookup.
     Check {
         feature: "access",
         event: ACCESS,

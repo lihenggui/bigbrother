@@ -41,13 +41,17 @@ app      reads the daemon's JSON output as root
   kernels. An exec also opens its program through `do_filp_open`; the probes
   skip those opens. Opens refused earlier, such as when the app has no file
   descriptor left, are not recorded.
-- `faccessat` is probed at the return of its path lookup: `user_path_at`, or
-  `filename_lookup` before 6.12. A probe slows its function down, and some
-  apps detect this by timing `faccessat` with invalid arguments. Those calls
-  fail before the lookup and run at normal speed.
+- `faccessat` is probed at the return of its path lookup. A probe slows its
+  function down, and some apps detect this by timing `faccessat` with invalid
+  arguments. Those calls fail before the lookup and run at normal speed.
   Other calls share the lookup, so the program checks the system call number
   in the registers saved on the kernel stack. It records the result of the
   lookup: a file that exists counts as found, even if access is denied.
+- On GKI kernels the lookup is `user_path_at` from 6.12, `user_path_at_empty`
+  from 5.15 to 6.6 and `filename_lookup` on 5.10. The earlier ones are shared
+  by fewer other calls, but any of them can be inlined. At startup the daemon
+  attaches to each in turn, calls `faccessat` 32 times and keeps the first one
+  whose hit count in `kprobe_profile` rises by at least 32.
 - The probes on security hooks attach to SELinux's hook functions, which
   the kernel calls through its table of security modules. The
   `security_*` functions that call them can be inlined into their callers,

@@ -158,10 +158,17 @@ const NETLINK_TABLE: Table = &[(
     &["selinux_netlink_send", "security_netlink_send"],
 )];
 
-/// The path lookup inside `faccessat`. Apps detect a probe on the entry
-/// function by timing calls with invalid arguments, which fail before this.
-/// `filename_lookup` can be inlined from 6.12 on, where `user_path_at` is not.
-const LOOKUP_TABLE: Table = &[("access_ret", &["user_path_at", "filename_lookup"])];
+/// Path lookups inside `faccessat`, starting with the one that the fewest
+/// other calls share: on 6.1 and 6.6, `stat` does not reach
+/// `user_path_at_empty`. Any of them can be inlined, so the first one that
+/// `faccessat` reaches is used.
+///
+/// Apps detect a probe on the entry function by timing calls with invalid
+/// arguments. Those calls fail before the lookup.
+const LOOKUP_TABLE: Table = &[(
+    "access_ret",
+    &["user_path_at", "user_path_at_empty", "filename_lookup"],
+)];
 
 /// The hook `file_open` attaches to, best first (see the module
 /// documentation).
@@ -458,10 +465,14 @@ mod tests {
             let text: String = functions.iter().map(|f| format!("0 T {f}\n")).collect();
             attach_plan(access, &parse_kallsyms(text.as_bytes()).unwrap(), true)
         };
+        assert_eq!(
+            has(&["filename_lookup"]),
+            [("access_ret", "filename_lookup")]
+        );
         // Up to 6.6, and from 6.12 on.
         assert_eq!(
             has(&["filename_lookup", "user_path_at_empty"]),
-            [("access_ret", "filename_lookup")]
+            [("access_ret", "user_path_at_empty")]
         );
         assert_eq!(
             has(&["filename_lookup", "user_path_at"]),
