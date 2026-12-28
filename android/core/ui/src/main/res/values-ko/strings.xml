@@ -120,6 +120,7 @@
     <plurals name="app_count">
         <item quantity="other">앱 %d개</item>
     </plurals>
+    <string name="not_obtained">획득하지 못함</string>
 
     <plurals name="clipboard_read">
         <item quantity="other">%d회 읽음</item>
@@ -247,6 +248,8 @@
     <string name="jail_item_body_sensors_on">데이터 없음</string>
     <string name="jail_item_device_ids_on">가상 ID</string>
     <string name="jail_item_installed_apps_on">시스템 앱과 자기 자신만</string>
+    <string name="withheld_accounts">자체 계정과 공유된 계정만</string>
+    <string name="withheld_installed_apps">시스템 앱, 표시할 앱, 자기 자신만</string>
     <string name="jail_item_nearby_devices_on">찾을 수 없음</string>
     <string name="jail_item_notification_content_on">접근 불가</string>
     <string name="jail_item_screen_content_on">접근 불가</string>

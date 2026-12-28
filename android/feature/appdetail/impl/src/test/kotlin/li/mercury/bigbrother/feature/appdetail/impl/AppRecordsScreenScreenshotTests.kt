@@ -64,7 +64,9 @@ import li.mercury.bigbrother.core.testing.repository.TestAccessRepository
 import li.mercury.bigbrother.core.testing.repository.TestAppInfoRepository
 import li.mercury.bigbrother.core.testing.repository.TestFileAccessRepository
 import li.mercury.bigbrother.core.ui.LocalShowsDetailBesideList
+import li.mercury.bigbrother.core.ui.collectionLabel
 import li.mercury.bigbrother.core.ui.isolateLtr
+import li.mercury.bigbrother.core.ui.timeOfDay
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -215,10 +217,9 @@ class AppRecordsScreenScreenshotTests {
 
     @Test
     @Config(qualifiers = "en-rUS-w412dp-h1200dp")
-    fun givenPersonalQueryWriteLargeCountsAndMixedOutcomes_whenShown_thenFormatsAccurately() {
+    fun givenLargeCountsAndMixedOutcomes_whenShown_thenEachKindCountedOnce() {
         val now = clock.todayAt(14, 30)
         val entries = listOf(
-            // Personal query without attributable item count -> must say Queried, never Read.
             AppTimelineEntry(
                 id = "b:q0",
                 granularity = TimelineGranularity.BURST,
@@ -236,7 +237,6 @@ class AppRecordsScreenScreenshotTests {
                 folder = null,
                 samplePath = null,
             ),
-            // Personal write -> must say Modified, never Read.
             AppTimelineEntry(
                 id = "b:w1",
                 granularity = TimelineGranularity.BURST,
@@ -254,7 +254,7 @@ class AppRecordsScreenScreenshotTests {
                 folder = null,
                 samplePath = null,
             ),
-            // Provider query with singular 1 entry and >Int.MAX_VALUE count -> no clamping and singular grammar.
+            // More than Int.MAX_VALUE -> no clamping.
             AppTimelineEntry(
                 id = "b:big",
                 granularity = TimelineGranularity.BURST,
@@ -289,8 +289,9 @@ class AppRecordsScreenScreenshotTests {
                 items = null,
                 folder = "DCIM",
                 samplePath = "/storage/emulated/0/DCIM/a.jpg",
+                subjects = listOf(SubjectCount("/storage/emulated/0/DCIM/a.jpg", 1L, 0L), SubjectCount("/storage/emulated/0/DCIM/b.jpg", 0L, 5L)),
             ),
-            // Denied-only recognized sensor -> must say Denied, not 0-use sensor name.
+            // Denied-only recognized sensor -> must say Denied, not name a sensor used 0 times.
             AppTimelineEntry(
                 id = "b:sens",
                 granularity = TimelineGranularity.BURST,
@@ -309,7 +310,6 @@ class AppRecordsScreenScreenshotTests {
                 samplePath = null,
                 subjects = listOf(SubjectCount("binder:android.gui.SensorEventConnection/enableDisable@android.sensor.accelerometer", 0L, 3L)),
             ),
-            // Combined query + write burst -> must stay neutral ("Used 2 times"), never falsely "Queried".
             AppTimelineEntry(
                 id = "b:combo",
                 granularity = TimelineGranularity.BURST,
@@ -327,7 +327,6 @@ class AppRecordsScreenScreenshotTests {
                 folder = null,
                 samplePath = null,
             ),
-            // Write-only storage open -> must say Opened 1 file, never Read 1 file.
             AppTimelineEntry(
                 id = "b:wfile",
                 granularity = TimelineGranularity.BURST,
@@ -344,8 +343,8 @@ class AppRecordsScreenScreenshotTests {
                 items = null,
                 folder = "Download",
                 samplePath = "/storage/emulated/0/Download/out.txt",
+                subjects = listOf(SubjectCount("/storage/emulated/0/Download/out.txt", 1L, 0L)),
             ),
-            // Combined read + write via provider -> stays neutral ("Used 2 times"), never "Modified via provider 2×".
             AppTimelineEntry(
                 id = "b:rwprov",
                 granularity = TimelineGranularity.BURST,
@@ -396,16 +395,16 @@ class AppRecordsScreenScreenshotTests {
             }
         }
 
-        composeTestRule.onNodeWithText("Queried 1 time").assertExists()
-        composeTestRule.onNodeWithText("Modified 2×").assertExists()
-        composeTestRule.onNodeWithText("Queried 2147483648 times · up to 1 entry").assertExists()
-        composeTestRule.onNodeWithText("Read 1 file (5 denied) · ${isolateLtr("DCIM")}").assertExists()
-        composeTestRule.onNodeWithText(isolateLtr("a.jpg")).assertExists()
+        composeTestRule.onNodeWithText("1 time").assertExists()
+        composeTestRule.onNodeWithText("2147483648 times · Photos").assertExists()
+        // The files of both entries of the hour, one of them refused.
+        composeTestRule.onNodeWithText("2 files, 5 more denied · ${isolateLtr("DCIM")}, ${isolateLtr("Download")}").assertExists()
+        composeTestRule.onNodeWithText("Device fingerprint and environment detection").performSemanticsAction(SemanticsActions.OnClick)
+        composeTestRule.waitForIdle()
         composeTestRule.onNodeWithText("Denied 3 times").assertExists()
-        composeTestRule.onNodeWithText("Opened 1 file · ${isolateLtr("Download")}").assertExists()
-        composeTestRule.onNodeWithText(isolateLtr("out.txt")).assertExists()
-        composeTestRule.onNodeWithText("Read once (3 denied)").assertExists()
-        assertEquals(2, composeTestRule.onAllNodes(hasText("Used 2 times")).fetchSemanticsNodes().size)
+        composeTestRule.onNodeWithText("Read once, 3 more denied").assertExists()
+        // The calendar, the messages and the call log.
+        assertEquals(3, composeTestRule.onAllNodes(hasText("2 times")).fetchSemanticsNodes().size)
     }
 
     @Test
@@ -455,8 +454,8 @@ class AppRecordsScreenScreenshotTests {
     }
 
     @Test
-    @Config(qualifiers = "en-rUS-w320dp-h640dp", fontScale = 1.5f)
-    fun givenCompactLargeFontScreen_whenHourlySummaryEntryScrolledIntoView_thenInlineTimestampAndSummaryAreVisible() {
+    @Config(qualifiers = "en-rUS")
+    fun givenCompactLargeFontScreen_whenHourlySummariesShown_thenTheirSpansAndCountsFit() {
         val now = clock.todayAt(14, 0)
         val hourlyEntry = AppTimelineEntry(
             id = "h:1",
@@ -475,28 +474,16 @@ class AppRecordsScreenScreenshotTests {
             folder = null,
             samplePath = null,
         )
-        composeTestRule.setContent {
-            BigBrotherTheme {
-                RecordsPage { state ->
-                    state.copy(timeline = state.timeline.copy(entries = listOf(hourlyEntry), activity = null))
-                }
+        composeTestRule.captureForDevice(
+            deviceName = "phone_compact_large_text",
+            deviceSpec = "spec:shape=Normal,width=320,height=640,unit=dp,dpi=480",
+            screenshotName = "AppRecordsHourlySummary",
+            fontScale = 1.5f,
+        ) {
+            RecordsPage { state ->
+                state.copy(timeline = state.timeline.copy(entries = listOf(hourlyEntry, hourlyEntry.copy(id = "h:2", topic = "wifi_info")), activity = null))
             }
         }
-
-        val expectedTime = formatEntryCompactTime(
-            composeTestRule.activity,
-            hourlyEntry,
-            ZoneId.systemDefault(),
-        )
-        composeTestRule.onNode(hasScrollAction()).performScrollToNode(hasText("Hourly summary", substring = true))
-        composeTestRule.onNodeWithText(expectedTime, useUnmergedTree = true).assertIsDisplayed()
-        val node = composeTestRule.onNodeWithText("Hourly summary", substring = true, useUnmergedTree = true).assertIsDisplayed()
-        val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
-        val resolved = node.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
-        assertTrue(
-            resolved == true && layouts.isNotEmpty() && !layouts.first().hasVisualOverflow,
-            "Hourly summary must not ellipsize (resolved=$resolved, layouts=${layouts.size}, overflow=${layouts.firstOrNull()?.hasVisualOverflow})",
-        )
     }
 
     @Test
@@ -522,13 +509,13 @@ class AppRecordsScreenScreenshotTests {
             }
         }
 
+        // The focused hour has none.
+        composeTestRule.onNodeWithText("Location").assertDoesNotExist()
         composeTestRule.onNodeWithContentDescription("View all").assertIsDisplayed().performClick()
         composeTestRule.waitForIdle()
         assertNull(activeFocus)
         composeTestRule.onNodeWithContentDescription("View all").assertDoesNotExist()
-        val locationNodes = composeTestRule.onAllNodesWithText("Location")
-        assertTrue(locationNodes.fetchSemanticsNodes().size >= 2, "Clearing focus should restore full timeline entries")
-        locationNodes.onFirst().assertIsDisplayed()
+        composeTestRule.onAllNodesWithText("Location").onFirst().assertIsDisplayed()
     }
 
     @Test
@@ -579,7 +566,7 @@ class AppRecordsScreenScreenshotTests {
                     onOpenFiles = { location, _, targetPath, targetTimestamp, targetEndTimestamp ->
                         capturedFile = listOf(location, targetPath, targetTimestamp, targetEndTimestamp)
                     },
-                    onOpenRecord = { entryId, topic, _, targetTimestamp, targetEndTimestamp ->
+                    onOpenRecord = { entryId, topic, targetTimestamp, targetEndTimestamp ->
                         capturedRecord = listOf(entryId, topic, targetTimestamp, targetEndTimestamp)
                     },
                 ) { state ->
@@ -590,10 +577,11 @@ class AppRecordsScreenScreenshotTests {
             }
         }
 
+        val hour = buildAppTimelineItems(listOf(recordEntry), ZoneId.systemDefault()).filterIsInstance<AppTimelineItem.Entry>().single()
         composeTestRule.onNodeWithText("Location").performClick()
-        assertEquals(listOf("rec:1", "location", tsRecord, tsRecord), capturedRecord)
+        assertEquals(listOf(hour.row.id, "location", tsRecord, tsRecord), capturedRecord)
 
-        composeTestRule.onNodeWithText("Read files").performClick()
+        composeTestRule.onNodeWithText("Files").performClick()
         assertEquals(
             listOf("/storage/emulated/0/DCIM/Camera", "/storage/emulated/0/DCIM/Camera/IMG_1.jpg", tsFile, tsFile),
             capturedFile,
@@ -605,8 +593,9 @@ class AppRecordsScreenScreenshotTests {
     fun givenRecordsOfAnApp_whenRowsTapped_thenDeliversRangeAndObservation() {
         val records = DemoRecords(clock)
         val page = records.appTimeline(DemoApp.WEATHER)
-        val expectedLocation = page.entries.first { it.topic == "location" }
-        val expectedFolder = page.entries.first { it.folder == "DCIM" }
+        val rows = buildAppTimelineItems(page.entries, ZoneId.systemDefault()).filterIsInstance<AppTimelineItem.Entry>().map { it.row }
+        val expectedLocation = rows.first { it.kind.id == "topic:location" }
+        val expectedFolder = rows.first { it.kind == TimelineKind.Files }
         var openedRecord: List<Any?>? = null
         var openedFiles: List<Any?>? = null
         val model = AppRecordsViewModel(
@@ -626,7 +615,7 @@ class AppRecordsScreenScreenshotTests {
                     openRecord = false,
                     onBack = {},
                     onOpenFiles = { location, range, _, focused, path, start, end -> openedFiles = listOf(location, range, focused, path, start, end) },
-                    onOpenRecord = { topic, _, range, focused, entryId, start, end -> openedRecord = listOf(topic, range, focused, entryId, start, end) },
+                    onOpenRecord = { topic, range, focused, entryId, start, end -> openedRecord = listOf(topic, range, focused, entryId, start, end) },
                     onRangeChange = {},
                     viewModel = model,
                 )
@@ -639,8 +628,8 @@ class AppRecordsScreenScreenshotTests {
             openedRecord,
         )
 
-        composeTestRule.onNode(hasScrollAction()).performScrollToNode(hasText("Read files"))
-        composeTestRule.onAllNodesWithText("Read files").onFirst().performClick()
+        composeTestRule.onNode(hasScrollAction()).performScrollToNode(hasText("Files"))
+        composeTestRule.onAllNodesWithText("Files").onFirst().performClick()
         composeTestRule.onNodeWithText("All file records").assertIsDisplayed().performClick()
         assertEquals(
             listOf("/storage/emulated/0/DCIM", TimeRange.DAY, false, expectedFolder.samplePath, expectedFolder.firstSeen, expectedFolder.lastSeen),
@@ -740,7 +729,6 @@ class AppRecordsScreenScreenshotTests {
                     time = t1,
                 ),
             ),
-            fromPermissions = false,
         ).single()
         var target by mutableStateOf(t2)
 
@@ -880,7 +868,7 @@ class AppRecordsScreenScreenshotTests {
 
     @Test
     @Config(qualifiers = "en-rUS-w412dp-h915dp")
-    fun givenSameMissingAppProbedByTwoMethods_whenTimelineRendered_thenCountsOneApp() {
+    fun givenSameMissingAppProbedByTwoMethods_whenTimelineRendered_thenNamesItOnce() {
         val now = clock.todayAt(14, 15)
         val probeEntry = AppTimelineEntry(
             id = "b:probe",
@@ -910,8 +898,7 @@ class AppRecordsScreenScreenshotTests {
                 }
             }
         }
-        composeTestRule.onNodeWithText("Looked for 1 app not on this device").assertExists()
-        composeTestRule.onNodeWithText(isolateLtr("com.example.missing")).assertExists()
+        composeTestRule.onNodeWithText("2 times · ${isolateLtr("com.example.missing")}").assertExists()
     }
 
     @Test
@@ -970,11 +957,13 @@ class AppRecordsScreenScreenshotTests {
                 SubjectCount("/storage/emulated/0/Download/secret.txt", 0L, 1L),
             ),
         )
+        val row = buildAppTimelineItems(listOf(entry), ZoneId.systemDefault()).filterIsInstance<AppTimelineItem.Entry>().single().row
         var opened: String? = null
         composeTestRule.setContent {
             BigBrotherTheme {
-                TimelineFileBurstSheet(
-                    entry = entry,
+                TimelineFilesSheet(
+                    row = row,
+                    files = row.files!!,
                     appName = "Notes",
                     zone = ZoneId.systemDefault(),
                     today = LocalDate.now(clock.shownClock),
@@ -997,6 +986,46 @@ class AppRecordsScreenScreenshotTests {
         assertEquals("/storage/emulated/0/Download/README", opened)
     }
 
+    @Test
+    @Config(qualifiers = "en-rUS")
+    fun givenIsolatedApp_whenShown_thenSaysWhatWasWithheld() {
+        capturePhone("AppRecordsIsolated") { RecordsPage(DemoApp.SHOPPING) }
+        composeTestRule.onNodeWithText("Withheld · 3 times").assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS")
+    fun givenDeviceFactsRow_whenTapped_thenListsEachKindInPlace() {
+        composeTestRule.captureForDevice(
+            deviceName = "phone",
+            deviceSpec = DefaultTestDevices.PHONE.spec,
+            screenshotName = "AppRecordsDeviceFacts",
+            beforeCapture = {
+                composeTestRule.onNodeWithText("Root detection").assertDoesNotExist()
+                composeTestRule.onNodeWithText("Device fingerprint and environment detection").performSemanticsAction(SemanticsActions.OnClick)
+                composeTestRule.waitForIdle()
+                composeTestRule.onNodeWithText("Root detection").assertExists()
+            },
+        ) {
+            RecordsPage(DemoApp.PUZZLE) { it.copy(timeline = it.timeline.copy(activity = null)) }
+        }
+    }
+
+    @Test
+    fun givenLargeText_whenShown_thenMatchesGolden() {
+        composeTestRule.captureForDevice("phone_large_text", DefaultTestDevices.PHONE.spec, "AppRecords", fontScale = 1.5f) {
+            RecordsPage { it.copy(timeline = it.timeline.copy(activity = null)) }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS")
+    fun givenRightToLeft_whenShown_thenMatchesGolden() {
+        composeTestRule.captureForDevice("phone_rtl", DefaultTestDevices.PHONE.spec, "AppRecords") {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) { RecordsPage() }
+        }
+    }
+
     private fun AppTimelinePage.toTimelineState(range: TimeRange) = AppRecordsTimeline(
         entries = entries,
         nextCursor = nextCursor,
@@ -1017,7 +1046,7 @@ class AppRecordsScreenScreenshotTests {
         onBack: () -> Unit = {},
         onSelectWindow: (TimeWindow?) -> Unit = {},
         onOpenFiles: OpenTimelineFilesCallback = { _, _, _, _, _ -> },
-        onOpenRecord: OpenTimelineRecordCallback = { _, _, _, _, _ -> },
+        onOpenRecord: OpenTimelineRecordCallback = { _, _, _, _ -> },
         state: (AppRecordsUiState) -> AppRecordsUiState = { it },
     ) {
         val records = remember { DemoRecords(clock) }

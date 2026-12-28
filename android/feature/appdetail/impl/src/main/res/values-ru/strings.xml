@@ -43,12 +43,6 @@
         <item quantity="many">Запросов: %1$d · до %2$d записей</item>
         <item quantity="other">Запросов: %1$d · до %2$d записей</item>
     </plurals>
-    <plurals name="query_up_to">
-        <item quantity="one">Запрошено · до %d записи</item>
-        <item quantity="few">Запрошено · до %d записей</item>
-        <item quantity="many">Запрошено · до %d записей</item>
-        <item quantity="other">Запрошено · до %d записи</item>
-    </plurals>
 
     <string name="internal_storage">Внутр. накопитель</string>
     <string name="internal_storage_user">Внутренняя память (пользователь %d)</string>
@@ -58,6 +52,7 @@
     <string name="access_allowed">%1$s %2$d×</string>
     <string name="access_blocked">%1$s %2$d×, отказано</string>
     <string name="access_partly_blocked">%1$s %2$d× (%3$d× отказано)</string>
+    <string name="access_withheld">%1$s %2$d×, изолировано</string>
     <string name="access_rate_once_a_minute">Примерно раз в минуту</string>
     <plurals name="access_rate_per_minute">
         <item quantity="one">Примерно %d раз в минуту</item>
@@ -183,8 +178,36 @@
     <string name="info_launch">Открыть приложение</string>
     <string name="info_copied">Скопировано</string>
     <string name="source_isolated">Изолированный процесс</string>
+    <string name="section_obtained">Полученные персональные данные</string>
+    <string name="section_withheld">Изолированные данные</string>
+    <string name="section_other">Прочее</string>
+    <plurals name="item_count">
+        <item quantity="one">%d элемент</item>
+        <item quantity="few">%d элемента</item>
+        <item quantity="many">%d элементов</item>
+        <item quantity="other">%d элемента</item>
+    </plurals>
+    <plurals name="times">
+        <item quantity="one">%d раз</item>
+        <item quantity="few">%d раза</item>
+        <item quantity="many">%d раз</item>
+        <item quantity="other">%d раза</item>
+    </plurals>
+    <plurals name="more_denied">
+        <item quantity="one">%1$s, отказано ещё %2$d раз</item>
+        <item quantity="few">%1$s, отказано ещё %2$d раза</item>
+        <item quantity="many">%1$s, отказано ещё %2$d раз</item>
+        <item quantity="other">%1$s, отказано ещё %2$d раза</item>
+    </plurals>
+    <plurals name="more_withheld">
+        <item quantity="one">%1$s, изолировано ещё %2$d раз</item>
+        <item quantity="few">%1$s, изолировано ещё %2$d раза</item>
+        <item quantity="many">%1$s, изолировано ещё %2$d раз</item>
+        <item quantity="other">%1$s, изолировано ещё %2$d раза</item>
+    </plurals>
+    <string name="withheld">Изолировано</string>
+    <string name="last_obtained">Последнее получение: %s</string>
 
-    <string name="last_access">Последний доступ: %s</string>
     <plurals name="files_read">
         <item quantity="one">Прочитано %d файл</item>
         <item quantity="few">Прочитано %d файла</item>
@@ -250,7 +273,6 @@
 
     <string name="timeline_today">Сегодня</string>
     <string name="timeline_yesterday">Вчера</string>
-    <string name="timeline_hourly_summary">Сводка за час</string>
     <string name="timeline_focused_empty">За этот период записей нет</string>
     <string name="timeline_chart_hourly">Активность по часам</string>
     <string name="timeline_chart_daily">Активность по дням</string>
@@ -271,10 +293,7 @@
     <string name="timeline_chart_previous_period">Предыдущий период</string>
     <string name="timeline_chart_next_period">Следующий период</string>
     <string name="timeline_chart_period_counts">Разрешено: %1$s, отказано: %2$s</string>
-    <string name="timeline_files_read_title">Чтение файлов</string>
     <string name="timeline_files_opened_title">Открытие файлов</string>
-    <string name="timeline_files_looked_title">Поиск файлов</string>
-    <string name="timeline_files_access_title">Доступ к файлам</string>
     <string name="timeline_files_looked_section">Проверенные пути</string>
     <string name="detail_app_not_installed">Не установлено</string>
     <string name="detail_phone_imei">IMEI</string>
@@ -303,12 +322,6 @@
     <string name="detail_collection_calendars">Календари</string>
     <string name="timeline_partly_denied">%1$s (отказано: %2$s)</string>
     <string name="timeline_action_times">%1$s %2$s×</string>
-    <plurals name="timeline_hour_count">
-        <item quantity="one">%d событие</item>
-        <item quantity="few">%d события</item>
-        <item quantity="many">%d событий</item>
-        <item quantity="other">%d события</item>
-    </plurals>
     <plurals name="timeline_paths_looked">
         <item quantity="one">Проверен %d путь</item>
         <item quantity="few">Проверено %d пути</item>
@@ -320,12 +333,6 @@
         <item quantity="few">Запрошено %d раза</item>
         <item quantity="many">Запрошено %d раз</item>
         <item quantity="other">Запрошено %d раза</item>
-    </plurals>
-    <plurals name="timeline_returned_entries">
-        <item quantity="one">до %d записи</item>
-        <item quantity="few">до %d записей</item>
-        <item quantity="many">до %d записей</item>
-        <item quantity="other">до %d записей</item>
     </plurals>
     <plurals name="timeline_media_opened">
         <item quantity="one">Открыт %d файл</item>

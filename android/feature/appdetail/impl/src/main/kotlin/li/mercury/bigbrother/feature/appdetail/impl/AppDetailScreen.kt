@@ -47,8 +47,8 @@ import li.mercury.bigbrother.core.ui.appLabelStyle
 import li.mercury.bigbrother.core.ui.appNameWithUser
 
 /**
- * What one app accessed, on one page: its files first, then each kind of
- * private data, then what the app is. Rows open the detail: the file
+ * What one app obtained, on one page: the personal data it got, what was kept
+ * from it, then the rest and what the app is. Rows open the detail: the file
  * browser, the record of one kind of data, or every record in time order.
  */
 @Composable
@@ -84,7 +84,7 @@ fun AppDetailScreen(
             onRangeChange()
         },
         onOpenFiles = { location, showAllAccess -> onOpenFiles(location, range, showAllAccess, false, null, null, null) },
-        onOpenRecord = { topic, source -> onOpenRecord(topic, source, range, false, null, null, null) },
+        onOpenRecord = { topic -> onOpenRecord(topic, range, false, null, null, null) },
         onOpenAllRecords = { onOpenAllRecords(range) },
         onOpenJail = onOpenJail,
         onRequestJail = viewModel::requestJail,
@@ -103,7 +103,7 @@ internal fun AppDetailScreen(
     onRetry: () -> Unit,
     onRange: (TimeRange) -> Unit,
     onOpenFiles: (location: String?, showAllAccess: Boolean) -> Unit,
-    onOpenRecord: (topic: String, source: String) -> Unit,
+    onOpenRecord: (topic: String) -> Unit,
     onOpenAllRecords: () -> Unit,
     onOpenJail: (packageName: String) -> Unit,
     onRequestJail: () -> Unit,

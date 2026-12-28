@@ -18,6 +18,7 @@ package li.mercury.bigbrother.feature.appdetail.impl
 
 import li.mercury.bigbrother.core.model.AppTimelineEntry
 import li.mercury.bigbrother.core.model.Category
+import li.mercury.bigbrother.core.model.SubjectCount
 import li.mercury.bigbrother.core.model.TimeRange
 import li.mercury.bigbrother.core.model.TimeWindow
 import li.mercury.bigbrother.core.model.TimelineActivityBucket
@@ -29,6 +30,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class AppRecordsItemsTest {
@@ -43,7 +45,7 @@ class AppRecordsItemsTest {
         val items = buildAppTimelineItems(
             listOf(
                 entry("e1", day2Hour14),
-                entry("e2", day2Hour14Older),
+                entry("e2", day2Hour14Older, topic = "location"),
                 entry("e3", day2Hour11),
                 entry("e4", day1Hour22),
             ),
@@ -54,23 +56,18 @@ class AppRecordsItemsTest {
             listOf(
                 "timeline:day:${ZonedDateTime.of(2026, 12, 15, 0, 0, 0, 0, zone).toEpochSecond()}:0",
                 "timeline:hour:${ZonedDateTime.of(2026, 12, 15, 14, 0, 0, 0, zone).toEpochSecond()}:0:0",
-                "timeline:entry:e1",
-                "timeline:entry:e2",
+                "timeline:hour:${ZonedDateTime.of(2026, 12, 15, 14, 0, 0, 0, zone).toEpochSecond()}:0:0:topic:clipboard",
+                "timeline:hour:${ZonedDateTime.of(2026, 12, 15, 14, 0, 0, 0, zone).toEpochSecond()}:0:0:topic:location",
                 "timeline:hour:${ZonedDateTime.of(2026, 12, 15, 11, 0, 0, 0, zone).toEpochSecond()}:0:0",
-                "timeline:entry:e3",
+                "timeline:hour:${ZonedDateTime.of(2026, 12, 15, 11, 0, 0, 0, zone).toEpochSecond()}:0:0:topic:clipboard",
                 "timeline:day:${ZonedDateTime.of(2026, 12, 14, 0, 0, 0, 0, zone).toEpochSecond()}:0",
                 "timeline:hour:${ZonedDateTime.of(2026, 12, 14, 22, 0, 0, 0, zone).toEpochSecond()}:0:0",
-                "timeline:entry:e4",
+                "timeline:hour:${ZonedDateTime.of(2026, 12, 14, 22, 0, 0, 0, zone).toEpochSecond()}:0:0:topic:clipboard",
             ),
             items.map { it.key },
         )
         val rows = items.filterIsInstance<AppTimelineItem.Entry>()
-        assertEquals(
-            listOf(SegmentPosition.FIRST, SegmentPosition.LAST, SegmentPosition.SINGLE, SegmentPosition.SINGLE),
-            rows.map { it.position },
-        )
-        val hours = items.filterIsInstance<AppTimelineItem.Hour>()
-        assertEquals(listOf(2, 1, 1), hours.map { it.entryCount })
+        assertEquals(listOf(0 to 2, 1 to 2, 0 to 1, 0 to 1), rows.map { it.index to it.count })
     }
 
     @Test
@@ -233,51 +230,19 @@ class AppRecordsItemsTest {
     }
 
     @Test
-    fun givenDifferentEntryKinds_whenResolvingNavigationTargets_thenMapsFilesAndRecordsAccurately() {
+    fun givenStorageEntries_whenFindingTheFolderThatCoversThem_thenNullUnlessCertain() {
         val storage = entry("s", 100L, category = Category.STORAGE, folder = "DCIM", samplePath = "/storage/emulated/0/DCIM/a.jpg")
-        val storageRoot = entry("r", 100L, category = Category.STORAGE, folder = null, samplePath = "/storage/emulated/0/root.txt")
-        val provider = entry("p", 100L, category = Category.PROVIDER, samplePath = "content://media/external/images/media")
-        val isolatedTopic = entry("i", 100L, category = Category.SERVICE, topic = "clipboard", modes = 512 or 1024)
-        val permissionTopic = entry("m", 100L, category = Category.PERMISSION, topic = "location", modes = 1)
-        val topicless = entry("t", 100L, category = Category.SYSTEM, topic = null, samplePath = "/proc/stat")
-        val unnavigable = entry("u", 100L, category = Category.SYSTEM, topic = null, samplePath = null)
+        val burst = storage.copy(paths = 2L, filesRead = 1L, allowed = 2L, folders = listOf("DCIM"), folderCount = 1)
+        fun burstOf(other: String) = burst.copy(subjects = listOf(SubjectCount("/storage/emulated/0/DCIM/a.jpg", 1L, 0L), SubjectCount(other, 1L, 0L)))
 
-        assertEquals("/storage/emulated/0/DCIM", entryFileLocation(storage))
-        assertNull(entryFileLocation(storageRoot))
-        assertEquals(Location.MEDIA, entryFileLocation(provider))
-        // Mixed-folder burst (opened in DCIM, probed in Download) must open at root so nothing is hidden.
-        val mixedBurst = storage.copy(
-            paths = 2L,
-            filesRead = 1L,
-            allowed = 2L,
-            folders = listOf("DCIM"),
-            folderCount = 1,
-            subjects = listOf(
-                li.mercury.bigbrother.core.model.SubjectCount("/storage/emulated/0/DCIM/a.jpg", 1L, 0L),
-                li.mercury.bigbrother.core.model.SubjectCount("/storage/emulated/0/Download/b.txt", 1L, 0L),
-            ),
-        )
-        assertNull(entryFileLocation(mixedBurst))
-        val rootPlusFolder = storage.copy(
-            paths = 2L,
-            filesRead = 1L,
-            allowed = 2L,
-            folders = listOf("DCIM"),
-            folderCount = 1,
-            subjects = listOf(
-                li.mercury.bigbrother.core.model.SubjectCount("/storage/emulated/0/DCIM/a.jpg", 1L, 0L),
-                li.mercury.bigbrother.core.model.SubjectCount("/storage/emulated/0/notes.txt", 1L, 0L),
-            ),
-        )
-        assertNull(entryFileLocation(rootPlusFolder))
-        val truncatedBurst = storage.copy(subjectsTruncated = true)
-        assertNull(entryFileLocation(truncatedBurst))
-        assertNull(entryRecordTarget(storage))
-        assertNull(entryRecordTarget(provider))
-        assertEquals(TimelineRecordTarget("clipboard", RecordSource.ISOLATED), entryRecordTarget(isolatedTopic))
-        assertEquals(TimelineRecordTarget("location", RecordSource.PERMISSIONS), entryRecordTarget(permissionTopic))
-        assertEquals(TimelineRecordTarget("/proc/stat", RecordSource.APP), entryRecordTarget(topicless))
-        assertNull(entryRecordTarget(unnavigable))
+        assertEquals("/storage/emulated/0/DCIM", coveringFolder(storage))
+        assertNull(coveringFolder(storage.copy(folder = null, samplePath = "/storage/emulated/0/root.txt")))
+        assertEquals("/storage/emulated/0/DCIM", coveringFolder(burstOf("/storage/emulated/0/DCIM/b.jpg")))
+        // Opened in DCIM and probed elsewhere: opening DCIM would hide the rest.
+        assertNull(coveringFolder(burstOf("/storage/emulated/0/Download/b.txt")))
+        assertNull(coveringFolder(burstOf("/storage/emulated/0/notes.txt")))
+        assertNull(coveringFolder(storage.copy(subjectsTruncated = true)))
+        assertNull(coveringFolder(storage.copy(folders = listOf("DCIM", "Pictures"), folderCount = 2)))
     }
 
     @Test
@@ -360,36 +325,34 @@ class AppRecordsItemsTest {
             folder = "DCIM",
             samplePath = "/storage/emulated/0/DCIM/a.jpg",
         )
-        assertTrue(entryPrefersAllFiles(mixedBurst))
+        assertTrue(prefersAllFiles(mixedBurst))
     }
 
     @Test
-    fun givenDenseSingleHourAcrossManyPages_whenGroupedIncrementally_thenMatchesFullGroupingAndReusesPriorRows() {
+    fun givenHoursSplitAcrossPages_whenGroupedIncrementally_thenSameAsAtOnceWithStableKeys() {
         val zone = ZoneId.of("UTC")
-        val baseTs = ZonedDateTime.of(2026, 12, 15, 14, 59, 0, 0, zone).toEpochSecond()
+        val start = ZonedDateTime.of(2026, 12, 15, 14, 59, 0, 0, zone).toEpochSecond()
+        val topics = listOf("clipboard", "location", "android_id", "system_properties", null)
+        val entries = List(600) { i -> entry("e:$i", start - i * 40L, topic = topics[i % topics.size], samplePath = "/proc/$i".takeIf { i % 5 == 4 }) }
         val grouper = IncrementalTimelineGrouper(zone)
-        val allEntries = ArrayList<AppTimelineEntry>(3_000)
-        var previous: List<AppTimelineItem>? = null
-        var firstMiddleRef: AppTimelineItem? = null
-        for (page in 0 until 30) {
-            val batch = List(100) { i -> entry("e:${page * 100 + i}", baseTs - (page * 100 + i) % 3_000) }
-            allEntries.addAll(batch)
-            val updated = grouper.append(batch)
-            if (page == 0) {
-                firstMiddleRef = updated[3]
-            } else {
-                // Completed middle rows are reused by identity across every subsequent append.
-                assertTrue(updated[3] === firstMiddleRef)
-                assertTrue(updated.size == previous!!.size + 100)
-            }
-            previous = updated
+        var shown: List<AppTimelineItem> = emptyList()
+        // Pages of a size that ends within an hour every time.
+        for (page in entries.chunked(37)) {
+            val before = shown
+            shown = grouper.append(page)
+            val keys = shown.map { it.key }
+            assertEquals(keys.size, keys.toSet().size)
+            // Loading more never moves or takes away what is there.
+            assertEquals(before.map { it.key }.filter { it in keys }, before.map { it.key })
+            // Hours that are complete are the same rows.
+            val open = before.indexOfLast { it is AppTimelineItem.Hour }
+            for (index in 0 until open) assertSame(before[index], shown[index])
         }
-        val expected = buildAppTimelineItems(allEntries, zone)
-        assertEquals(expected, previous!!.toList())
+        assertEquals(buildAppTimelineItems(entries, zone), shown.toList())
     }
 
     @Test
-    fun givenDenseHourAcross500Pages_whenAppendingIncrementally_thenScalingAndRandomAccessStayBounded() {
+    fun givenDenseHourAcross500Pages_whenAppendingIncrementally_thenRowsAndCostStayBounded() {
         val zone = ZoneId.of("UTC")
         val baseTs = ZonedDateTime.of(2026, 12, 15, 14, 59, 0, 0, zone).toEpochSecond()
         val grouper = IncrementalTimelineGrouper(zone)
@@ -424,14 +387,10 @@ class AppRecordsItemsTest {
         assertEquals("e:0", entriesList[0].id)
         assertEquals("e:25000", entriesList[25_000].id)
         assertEquals("e:49999", entriesList[49_999].id)
-        // Day header + hour header + 50,000 entries.
-        assertEquals(50_002, grouped.size)
-        assertEquals(50_000, (grouped[1] as AppTimelineItem.Hour).entryCount)
-        assertEquals(SegmentPosition.FIRST, (grouped[2] as AppTimelineItem.Entry).position)
-        assertEquals(SegmentPosition.MIDDLE, (grouped[25_001] as AppTimelineItem.Entry).position)
-        assertEquals(SegmentPosition.LAST, (grouped[50_001] as AppTimelineItem.Entry).position)
+        // Day header, hour header and the one row.
+        assertEquals(3, grouped.size)
+        assertEquals(50_000, (grouped[2] as AppTimelineItem.Entry).row.tally.obtained)
         if (earlyBatchBytes > 0L && lateBatchBytes > 0L) {
-            // PersistentList structural sharing grows only logarithmically, never quadratically.
             assertTrue(
                 lateBatchBytes <= earlyBatchBytes * 1.35,
                 "Expected bounded per-50-page allocation, got early=$earlyBatchBytes late=$lateBatchBytes",
@@ -488,33 +447,4 @@ class AppRecordsItemsTest {
         folder = folder,
         samplePath = samplePath,
     )
-
-    @Test
-    fun givenMultiFolderStorageEntry_whenResolvingFileLocation_thenOpensRoot() {
-        val multiFolder = AppTimelineEntry(
-            id = "b:1",
-            granularity = TimelineGranularity.BURST,
-            hourStart = null,
-            firstSeen = 100L,
-            lastSeen = 280L,
-            category = Category.STORAGE,
-            topic = null,
-            paths = 4L,
-            filesRead = 4L,
-            allowed = 4L,
-            denied = 0L,
-            modes = 1,
-            items = null,
-            folder = "DCIM",
-            folders = listOf("DCIM", "Pictures"),
-            folderCount = 2,
-            samplePath = "/storage/emulated/0/DCIM/a.jpg",
-        )
-        assertEquals(null, entryFileLocation(multiFolder))
-        assertEquals(3, entryBurstDurationMinutes(multiFolder))
-
-        val singleFolder = multiFolder.copy(folders = listOf("DCIM"), folderCount = 1, lastSeen = 150L)
-        assertEquals("/storage/emulated/0/DCIM", entryFileLocation(singleFolder))
-        assertEquals(null, entryBurstDurationMinutes(singleFolder))
-    }
 }

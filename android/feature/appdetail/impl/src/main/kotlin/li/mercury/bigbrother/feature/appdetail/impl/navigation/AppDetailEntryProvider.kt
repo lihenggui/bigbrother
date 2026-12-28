@@ -62,7 +62,7 @@ private fun EntryProviderScope<NavKey>.appDetailEntry(navigator: Navigator, onOp
         val openRecord = navigator.state.currentSubStack.lastOrNull() as? RecordNavKey
         AppDetailScreen(
             focusCategory = key.category,
-            openRecord = openRecord?.takeIf { it.uid == key.uid }?.let { "${it.topic}:${it.source}" },
+            openRecord = openRecord?.takeIf { it.uid == key.uid }?.topic,
             onBack = navigator::goBack,
             onOpenFiles = navigator.openFiles(key.uid, key.packageName),
             onOpenRecord = navigator.openRecord(key.uid, key.packageName),
@@ -132,14 +132,13 @@ private fun EntryProviderScope<NavKey>.recordEntry(navigator: Navigator) {
             packageName = key.packageName,
             onClose = navigator::goBack,
             viewModel = hiltViewModel<RecordViewModel, RecordViewModel.Factory>(
-                key = "${key.uid}:${key.rangeHours}:${key.topic}:${key.source}:${key.fromFocusedPeriod}:${key.entryId.orEmpty()}:${key.targetTimestamp}:${key.targetEndTimestamp}",
+                key = "${key.uid}:${key.rangeHours}:${key.topic}:${key.fromFocusedPeriod}:${key.entryId.orEmpty()}:${key.targetTimestamp}:${key.targetEndTimestamp}",
             ) { factory ->
                 factory.create(
                     key.uid,
                     key.packageName,
                     TimeRange.fromHours(key.rangeHours),
                     key.topic,
-                    key.source,
                     key.fromFocusedPeriod,
                     key.targetTimestamp,
                     key.targetEndTimestamp,
@@ -154,8 +153,8 @@ private fun Navigator.openFiles(uid: Int, packageName: String): OpenAppFilesCall
     navigateToAppFiles(uid, packageName, range, location, showAllAccess, fromFocusedPeriod, targetPath, targetTimestamp, targetEndTimestamp)
 }
 
-private fun Navigator.openRecord(uid: Int, packageName: String): OpenAppRecordCallback = { topic, source, range, fromFocusedPeriod, entryId, targetTimestamp, targetEndTimestamp ->
-    navigateToRecord(uid, packageName, range, topic, source, fromFocusedPeriod, entryId, targetTimestamp, targetEndTimestamp)
+private fun Navigator.openRecord(uid: Int, packageName: String): OpenAppRecordCallback = { topic, range, fromFocusedPeriod, entryId, targetTimestamp, targetEndTimestamp ->
+    navigateToRecord(uid, packageName, range, topic, fromFocusedPeriod, entryId, targetTimestamp, targetEndTimestamp)
 }
 
 /** What is open beside a page belongs to the range it was opened in. */

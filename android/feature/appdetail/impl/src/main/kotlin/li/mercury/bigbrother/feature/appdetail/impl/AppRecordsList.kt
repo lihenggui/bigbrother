@@ -44,7 +44,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import li.mercury.bigbrother.core.designsystem.component.BigBrotherLoadingIndicator
-import li.mercury.bigbrother.core.model.AppTimelineEntry
 import li.mercury.bigbrother.core.model.LoadFailure
 import li.mercury.bigbrother.core.model.TimeRange
 import li.mercury.bigbrother.core.model.TimeWindow
@@ -73,9 +72,7 @@ internal fun AppRecordsList(
     onRange: (TimeRange) -> Unit,
     onSelectWindow: (TimeWindow?, Long?) -> Unit,
     onLoadMore: () -> Unit,
-    onOpenFiles: OpenTimelineFilesCallback,
-    onInspectFiles: (AppTimelineEntry) -> Unit,
-    onOpenRecord: OpenTimelineRecordCallback,
+    onOpen: (TimelineRow) -> Unit,
 ) {
     val state = presentation.state
     val listState = rememberLazyListState()
@@ -102,9 +99,7 @@ internal fun AppRecordsList(
             onRetry = onRetry,
             onSelectWindow = onSelectWindow,
             onLoadMore = onLoadMore,
-            onOpenFiles = onOpenFiles,
-            onInspectFiles = onInspectFiles,
-            onOpenRecord = onOpenRecord,
+            onOpen = onOpen,
         )
     }
 }
@@ -142,9 +137,7 @@ private fun LazyListScope.timelineContentRows(
     onRetry: () -> Unit,
     onSelectWindow: (TimeWindow?, Long?) -> Unit,
     onLoadMore: () -> Unit,
-    onOpenFiles: OpenTimelineFilesCallback,
-    onInspectFiles: (AppTimelineEntry) -> Unit,
-    onOpenRecord: OpenTimelineRecordCallback,
+    onOpen: (TimelineRow) -> Unit,
 ) {
     val timeline = state.timeline
     when {
@@ -196,9 +189,7 @@ private fun LazyListScope.timelineContentRows(
                 onRetry = onRetry,
                 onSelectWindow = onSelectWindow,
                 onLoadMore = onLoadMore,
-                onOpenFiles = onOpenFiles,
-                onInspectFiles = onInspectFiles,
-                onOpenRecord = onOpenRecord,
+                onOpen = onOpen,
             )
         }
     }
@@ -213,9 +204,7 @@ private fun LazyListScope.timelineBodyRows(
     onRetry: () -> Unit,
     onSelectWindow: (TimeWindow?, Long?) -> Unit,
     onLoadMore: () -> Unit,
-    onOpenFiles: OpenTimelineFilesCallback,
-    onInspectFiles: (AppTimelineEntry) -> Unit,
-    onOpenRecord: OpenTimelineRecordCallback,
+    onOpen: (TimelineRow) -> Unit,
 ) {
     val timeline = state.timeline
     when {
@@ -256,14 +245,12 @@ private fun LazyListScope.timelineBodyRows(
 
         else -> {
             items(items, key = { it.key }, contentType = { it.javaClass }) { item ->
-                AppTimelineRow(
+                AppTimelineItemRow(
                     item = item,
                     zone = zone,
                     today = today,
                     selectedEntryId = selectedEntryId,
-                    onOpenFiles = onOpenFiles,
-                    onInspectFiles = onInspectFiles,
-                    onOpenRecord = onOpenRecord,
+                    onOpen = onOpen,
                     modifier = Modifier.animatedRow(this, MaterialTheme.motionScheme),
                 )
             }

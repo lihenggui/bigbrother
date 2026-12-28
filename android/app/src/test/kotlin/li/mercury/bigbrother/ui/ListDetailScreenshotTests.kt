@@ -460,7 +460,7 @@ class ListDetailScreenshotTests {
                                     openRecord = null,
                                     onBack = {},
                                     onOpenFiles = { _, _, _, _, _, _, _ -> },
-                                    onOpenRecord = { _, _, _, _, _, _, _ -> },
+                                    onOpenRecord = { _, _, _, _, _, _ -> },
                                     onOpenAllRecords = {},
                                     onRangeChange = {},
                                     onOpenJail = {},

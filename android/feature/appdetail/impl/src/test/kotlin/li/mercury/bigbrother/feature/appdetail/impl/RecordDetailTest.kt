@@ -112,7 +112,7 @@ class RecordDetailTest {
                 App("com.topjohnwu.magisk", absent = true),
                 App("org.lsposed.manager", absent = true),
             ),
-            sheetDetails(TopicGroup("app_probe", accesses, DataCategory.ENVIRONMENT, RecordSource.APP)),
+            sheetDetails(TopicGroup("app_probe", accesses, DataCategory.ENVIRONMENT)),
         )
         assertEquals(
             Labeled(R.string.detail_phone_imei),
@@ -182,6 +182,6 @@ class RecordDetailTest {
         ).map {
             Access(Category.SERVICE, it, Action.CALL, viaProvider = false, items = 0, allowed = 1, denied = 0, lastSeen = 0, topic = "sensors")
         }
-        assertEquals(0, appsAsked(TopicGroup("sensors", calls, DataCategory.SENSORS, RecordSource.APP)))
+        assertEquals(0, appsAsked(TopicGroup("sensors", calls, DataCategory.SENSORS)))
     }
 }

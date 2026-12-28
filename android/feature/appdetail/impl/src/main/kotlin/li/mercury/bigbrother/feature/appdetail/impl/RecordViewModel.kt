@@ -42,6 +42,7 @@ import li.mercury.bigbrother.core.data.RecordsException
 import li.mercury.bigbrother.core.data.repository.AccessRepository
 import li.mercury.bigbrother.core.data.repository.AppInfoRepository
 import li.mercury.bigbrother.core.data.toLoadFailure
+import li.mercury.bigbrother.core.model.Access
 import li.mercury.bigbrother.core.model.AppInfo
 import li.mercury.bigbrother.core.model.LoadFailure
 import li.mercury.bigbrother.core.model.ScreenSession
@@ -94,7 +95,6 @@ class RecordViewModel @AssistedInject constructor(
     @Assisted("packageName") private val packageName: String,
     @Assisted private val range: TimeRange,
     @Assisted("topic") private val topic: String,
-    @Assisted("source") private val source: String,
     @Assisted private val fromFocusedPeriod: Boolean = false,
     @Assisted("targetTimestamp") private val targetTimestamp: Long? = null,
     @Assisted("targetEndTimestamp") private val targetEndTimestamp: Long? = null,
@@ -134,7 +134,7 @@ class RecordViewModel @AssistedInject constructor(
         }
         try {
             // Paginate past MAX_ACCESSES until the target topic (and originating timestamp, if any) is reached.
-            val collected = ArrayList<li.mercury.bigbrother.core.model.Access>()
+            val collected = ArrayList<Access>()
             var group: TopicGroup? = null
             var offset = 0
             var truncated = false
@@ -142,8 +142,7 @@ class RecordViewModel @AssistedInject constructor(
                 val batch = accessRepository.getAccesses(uid, range, MAX_ACCESSES, offset, topic = topic)
                 collected.addAll(batch)
                 group = withContext(defaultDispatcher) {
-                    groupByCategory(collected).values.asSequence().flatten()
-                        .firstOrNull { it.topic == topic && it.source.name == source }
+                    groupOf(topic, collected)
                 }
                 truncated = batch.size == MAX_ACCESSES
                 // Use strict `<` so records sharing [targetTimestamp] across a page boundary are included.
@@ -156,9 +155,8 @@ class RecordViewModel @AssistedInject constructor(
             ensureActive()
             _uiState.update { it.copy(group = group, details = details, loaded = true, truncated = truncated, failure = null) }
             if (group != null) {
-                if (group.topic == SENSORS && group.source == RecordSource.APP) loadSensorSessions()
-                // Reading the screen is known from the system's permission records.
-                if (screenSessionKind(group.topic) != null && group.source != RecordSource.ISOLATED) loadScreenSessions()
+                if (group.topic == SENSORS) loadSensorSessions()
+                if (screenSessionKind(group.topic) != null) loadScreenSessions()
                 loadHistory(group, scanTruncated = truncated)
             }
         } catch (e: RecordsException) {
@@ -177,18 +175,15 @@ class RecordViewModel @AssistedInject constructor(
             group.accesses.sortedByDescending { it.lastSeen }.map { it.path }.distinct()
         }
         try {
-            val isolated = when (group.source) {
-                RecordSource.APP -> false
-                RecordSource.ISOLATED -> true
-                RecordSource.PERMISSIONS -> null
-            }
-            val history = accessRepository.getHistory(uid, paths.take(MAX_HISTORY_PATHS), range, isolated)
-            val runs = withContext(defaultDispatcher) { accessRuns(history.take(MAX_PERIODS), group.fromPermissions) }
+            // The app and its isolated processes each have their own limit: the busier of them would leave no room for the other.
+            val sources = group.accesses.map { it.fromIsolated }.distinct()
+            val histories = sources.map { accessRepository.getHistory(uid, paths.take(MAX_HISTORY_PATHS), range, isolated = it) }
+            val runs = withContext(defaultDispatcher) { accessRuns(histories.flatMap { it.take(MAX_PERIODS) }) }
             val observation = targetTimestamp?.let {
                 findHighlightedObservation(runs, targetStart = it, targetEnd = targetEndTimestamp ?: it)
             }
             currentCoroutineContext().ensureActive()
-            val partial = scanTruncated || paths.size > MAX_HISTORY_PATHS || history.size > MAX_PERIODS
+            val partial = scanTruncated || paths.size > MAX_HISTORY_PATHS || histories.any { it.size > MAX_PERIODS }
             _uiState.update {
                 it.copy(
                     runs = runs,
@@ -232,7 +227,6 @@ class RecordViewModel @AssistedInject constructor(
             @Assisted("packageName") packageName: String,
             range: TimeRange,
             @Assisted("topic") topic: String,
-            @Assisted("source") source: String,
             fromFocusedPeriod: Boolean = false,
             @Assisted("targetTimestamp") targetTimestamp: Long? = null,
             @Assisted("targetEndTimestamp") targetEndTimestamp: Long? = null,

@@ -18,6 +18,8 @@ package li.mercury.bigbrother.core.ui
 
 import android.content.Context
 import android.icu.text.DateFormat
+import android.icu.text.DateIntervalFormat
+import android.icu.util.DateInterval
 import android.icu.util.TimeZone
 import android.text.format.DateUtils
 import android.util.LruCache
@@ -71,6 +73,14 @@ fun formatClockTime(
     hourOnlyIn12HourCycle = hourOnlyIn12HourCycle,
 )
 
+/** [formatClockTime] from [first] to [last], as "2:05 – 2:41 PM", or of one time when both are in the same minute. */
+fun formatClockSpan(context: Context, first: Instant, last: Instant, zone: ZoneId = ZoneId.systemDefault()): String {
+    if (first.epochSecond.floorDiv(SECONDS_PER_MINUTE) == last.epochSecond.floorDiv(SECONDS_PER_MINUTE)) return formatClockTime(context, last, zone = zone)
+    val skeleton = if (AndroidDateFormat.is24HourFormat(context)) "Hm" else "hm"
+    val formatter = intervalFormatters.get(FormatKey(skeleton, context.resources.configuration.locales[0], zone))
+    return synchronized(formatter) { formatter.format(DateInterval(first.toEpochMilli(), last.toEpochMilli())) }
+}
+
 private fun formatDateAndClock(
     time: Instant,
     locale: Locale,
@@ -95,10 +105,20 @@ private data class FormatKey(val skeleton: String, val locale: Locale, val zone:
 /** Making an ICU formatter loads locale data, which is too slow for every row of a list. */
 private val formatters = object : LruCache<FormatKey, DateFormat>(16) {
     override fun create(key: FormatKey): DateFormat = DateFormat.getInstanceForSkeleton(key.skeleton, key.locale).apply {
-        // Java supplies the GMT prefix that ICU requires for a fixed offset.
-        timeZone = TimeZone.getTimeZone(java.util.TimeZone.getTimeZone(key.zone).id)
+        timeZone = icuTimeZone(key.zone)
     }
 }
+
+private val intervalFormatters = object : LruCache<FormatKey, DateIntervalFormat>(4) {
+    override fun create(key: FormatKey): DateIntervalFormat = DateIntervalFormat.getInstance(key.skeleton, key.locale).apply {
+        timeZone = icuTimeZone(key.zone)
+    }
+}
+
+/** Java supplies the GMT prefix that ICU requires for a fixed offset. */
+private fun icuTimeZone(zone: ZoneId): TimeZone = TimeZone.getTimeZone(java.util.TimeZone.getTimeZone(zone).id)
+
+private const val SECONDS_PER_MINUTE = 60L
 
 private fun format(time: Instant, skeleton: String, locale: Locale, zone: ZoneId): String {
     val formatter = formatters.get(FormatKey(skeleton, locale, zone))

@@ -37,7 +37,6 @@ internal typealias OpenTimelineFilesCallback = (
 internal typealias OpenTimelineRecordCallback = (
     entryId: String,
     topic: String,
-    source: String,
     targetTimestamp: Long,
     targetEndTimestamp: Long,
 ) -> Unit
@@ -54,7 +53,6 @@ typealias OpenAppFilesCallback = (
 
 typealias OpenAppRecordCallback = (
     topic: String,
-    source: String,
     range: TimeRange,
     fromFocusedPeriod: Boolean,
     entryId: String?,

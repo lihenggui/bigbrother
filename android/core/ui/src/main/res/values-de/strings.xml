@@ -123,6 +123,7 @@
         <item quantity="one">%d App</item>
         <item quantity="other">%d Apps</item>
     </plurals>
+    <string name="not_obtained">Nicht erhalten</string>
 
     <plurals name="clipboard_read">
         <item quantity="one">Einmal gelesen</item>
@@ -255,6 +256,8 @@
     <string name="jail_item_body_sensors_on">Keine Daten</string>
     <string name="jail_item_device_ids_on">Virtuelle ID</string>
     <string name="jail_item_installed_apps_on">Nur System-Apps und die App selbst</string>
+    <string name="withheld_accounts">Nur eigene und geteilte Konten</string>
+    <string name="withheld_installed_apps">Nur System-Apps, sichtbare Apps und die App selbst</string>
     <string name="jail_item_nearby_devices_on">Keine gefunden</string>
     <string name="jail_item_notification_content_on">Kein Zugriff</string>
     <string name="jail_item_screen_content_on">Kein Zugriff</string>

@@ -232,7 +232,7 @@ class AppFilesViewModelTest {
         assertEquals(Location.ROOT, dirOnlyBrowser.tree.resolve("/storage/emulated/0/DCIM"))
         assertTrue(dirOnlyBrowser.tree.rootEntries.any { it.path == "/storage/emulated/0/DCIM" })
 
-        // 3. Mixed read + probe burst drives showAllAccess via entryPrefersAllFiles() and shows both files.
+        // 3. Mixed read + probe burst drives showAllAccess via prefersAllFiles() and shows both files.
         val mixedBurst = AppTimelineEntry(
             id = "b:mix",
             granularity = TimelineGranularity.BURST,
@@ -256,8 +256,8 @@ class AppFilesViewModelTest {
                 testAccess("/storage/emulated/0/DCIM/probe.jpg", Action.PROBE, lastSeen = 2100),
             ),
             worker = mainDispatcherRule.testDispatcher,
-            initialLocation = entryFileLocation(mixedBurst),
-            showAllAccess = entryPrefersAllFiles(mixedBurst),
+            initialLocation = coveringFolder(mixedBurst),
+            showAllAccess = prefersAllFiles(mixedBurst),
         )
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { mixedVm.uiState.collect {} }
         runCurrent()
@@ -322,14 +322,14 @@ class AppFilesViewModelTest {
             testAccess("/storage/emulated/0/DCIM/read.jpg", Action.READ, lastSeen = 2000L),
             testAccess("/storage/emulated/0/DCIM/written.jpg", Action.WRITE, lastSeen = 2100L),
         )
-        val summary = topFolders(accesses, limit = 5).single()
-        assertEquals(2, summary.filesRead)
+        val summary = assertNotNull(filesSummary(accesses))
+        assertEquals(2, summary.mainFolder?.files)
         assertTrue(summary.hasWrite)
 
         val vm = viewModel(
             accesses = accesses,
             worker = mainDispatcherRule.testDispatcher,
-            initialLocation = summary.path,
+            initialLocation = "/storage/emulated/0/DCIM",
             showAllAccess = summary.hasWrite,
         )
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect {} }

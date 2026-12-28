@@ -120,6 +120,7 @@
     <plurals name="app_count">
         <item quantity="other">%d ứng dụng</item>
     </plurals>
+    <string name="not_obtained">Không lấy được</string>
 
     <plurals name="clipboard_read">
         <item quantity="other">Đã đọc %d lần</item>
@@ -247,6 +248,8 @@
     <string name="jail_item_body_sensors_on">Không có dữ liệu</string>
     <string name="jail_item_device_ids_on">ID ảo</string>
     <string name="jail_item_installed_apps_on">Chỉ ứng dụng hệ thống và chính nó</string>
+    <string name="withheld_accounts">Chỉ tài khoản của chính nó và tài khoản được chia sẻ</string>
+    <string name="withheld_installed_apps">Chỉ ứng dụng hệ thống, ứng dụng hiển thị và chính nó</string>
     <string name="jail_item_nearby_devices_on">Không tìm thấy</string>
     <string name="jail_item_notification_content_on">Không có quyền truy cập</string>
     <string name="jail_item_screen_content_on">Không có quyền truy cập</string>

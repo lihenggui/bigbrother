@@ -16,67 +16,59 @@
 
 package li.mercury.bigbrother.feature.appdetail.impl
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import li.mercury.bigbrother.core.designsystem.component.ShapedIcon
-import li.mercury.bigbrother.core.model.Action
-import li.mercury.bigbrother.core.model.AppTimelineEntry
-import li.mercury.bigbrother.core.model.Category
+import li.mercury.bigbrother.core.ui.DataCategory
 import li.mercury.bigbrother.core.ui.LocalShowsDetailBesideList
-import li.mercury.bigbrother.core.ui.Tier
-import li.mercury.bigbrother.core.ui.collectionLabel
-import li.mercury.bigbrother.core.ui.dataCategoryOf
+import li.mercury.bigbrother.core.ui.Reveal
+import li.mercury.bigbrother.core.ui.animatedSegmentedShapes
+import li.mercury.bigbrother.core.ui.formatClockSpan
 import li.mercury.bigbrother.core.ui.formatClockTime
 import li.mercury.bigbrother.core.ui.formatDateWithWeekday
 import li.mercury.bigbrother.core.ui.formatShortZoneOffset
 import li.mercury.bigbrother.core.ui.ltrContent
-import li.mercury.bigbrother.core.ui.rawTextSemantics
 import li.mercury.bigbrother.core.ui.topicIcon
-import li.mercury.bigbrother.core.ui.topicTier
 import li.mercury.bigbrother.core.ui.topicTitle
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import li.mercury.bigbrother.core.ui.R as UiR
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun AppTimelineRow(
+internal fun AppTimelineItemRow(
     item: AppTimelineItem,
     zone: ZoneId,
     today: LocalDate,
     selectedEntryId: String?,
-    onOpenFiles: OpenTimelineFilesCallback,
-    onInspectFiles: (AppTimelineEntry) -> Unit,
-    onOpenRecord: OpenTimelineRecordCallback,
+    onOpen: (TimelineRow) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     when (item) {
@@ -90,235 +82,131 @@ internal fun AppTimelineRow(
 
         is AppTimelineItem.Hour -> TimelineHourHeader(item, zone, modifier)
 
-        is AppTimelineItem.Entry -> TimelineEntryRow(
-            item = item,
-            zone = zone,
-            selectedEntryId = selectedEntryId,
-            onOpenFiles = onOpenFiles,
-            onInspectFiles = onInspectFiles,
-            onOpenRecord = onOpenRecord,
-            modifier = modifier,
-        )
+        is AppTimelineItem.Entry -> TimelineKindRow(item.row, item.index, item.count, zone, selectedEntryId == item.row.id, onOpen, modifier)
+
+        is AppTimelineItem.DeviceFacts -> DeviceFactsRow(item, zone, selectedEntryId, onOpen, modifier)
     }
 }
 
 @Composable
-private fun TimelineHourHeader(
-    item: AppTimelineItem.Hour,
-    zone: ZoneId,
-    modifier: Modifier = Modifier,
-) {
+private fun TimelineHourHeader(item: AppTimelineItem.Hour, zone: ZoneId, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val instant = Instant.ofEpochSecond(item.hourStart)
-    val baseClock = formatClockTime(context, instant, zone = zone)
-    val label = if (item.showOffset) {
-        "$baseClock (${formatShortZoneOffset(item.offset)})"
-    } else {
-        baseClock
-    }
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = TABULAR_FIGURES),
-            color = MaterialTheme.colorScheme.primary,
-        )
-        Text(
-            text = pluralStringResource(R.plurals.timeline_hour_count, item.entryCount, item.entryCount),
-            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = TABULAR_FIGURES),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
+    val clock = formatClockTime(context, Instant.ofEpochSecond(item.hourStart), zone = zone)
+    Text(
+        text = if (item.showOffset) "$clock (${formatShortZoneOffset(item.offset)})" else clock,
+        style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = TABULAR_FIGURES),
+        color = MaterialTheme.colorScheme.primary,
+        modifier = modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+    )
 }
 
+/** One kind of data in one hour: how often, what informs beyond that, and from when to when. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun TimelineEntryRow(
-    item: AppTimelineItem.Entry,
+private fun TimelineKindRow(
+    row: TimelineRow,
+    index: Int,
+    count: Int,
     zone: ZoneId,
-    selectedEntryId: String?,
-    onOpenFiles: OpenTimelineFilesCallback,
-    onInspectFiles: (AppTimelineEntry) -> Unit,
-    onOpenRecord: OpenTimelineRecordCallback,
+    selected: Boolean,
+    onOpen: (TimelineRow) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val entry = item.entry
-    val target = remember(entry) { entryRecordTarget(entry) }
-    val showsBeside = LocalShowsDetailBesideList.current
-    val isSelected = selectedEntryId == entry.id && showsBeside
-    val onClick: (() -> Unit)? = when {
-        entry.category == Category.STORAGE && entry.subjects.isNotEmpty() -> {
-            { onInspectFiles(entry) }
-        }
-
-        entry.category == Category.STORAGE || entry.category == Category.PROVIDER -> {
-            { onOpenFiles(entryFileLocation(entry), entryPrefersAllFiles(entry), entry.samplePath, entry.firstSeen, entry.lastSeen) }
-        }
-
-        target != null -> {
-            { onOpenRecord(entry.id, target.topic, target.source.name, entry.firstSeen, entry.lastSeen) }
-        }
-
-        else -> null
+    val context = LocalContext.current
+    val time = remember(row, zone, context) {
+        formatClockSpan(context, Instant.ofEpochSecond(row.firstSeen), Instant.ofEpochSecond(row.lastSeen), zone)
     }
-    val shape = segmentShape(item.position)
-    val containerColor = if (isSelected) {
-        MaterialTheme.colorScheme.secondaryContainer
-    } else {
-        MaterialTheme.colorScheme.surface
-    }
-    val cardModifier = modifier
-        .fillMaxWidth()
-        .then(if (showsBeside) Modifier.semantics { selected = isSelected } else Modifier)
-    val content: @Composable () -> Unit = {
-        TimelineEntryCardBody(entry, zone)
-    }
-    if (onClick != null) {
-        Surface(
-            onClick = onClick,
-            modifier = cardModifier,
-            shape = shape,
-            color = containerColor,
-            content = content,
+    val title = rowTitle(row.kind)
+    val shapes = animatedSegmentedShapes(index, count)
+    val leading: @Composable () -> Unit = { Icon(rowIcon(row.kind), contentDescription = null) }
+    val trailing: @Composable () -> Unit = {
+        Text(
+            text = time,
+            // A span wraps in large text rather than crowd out the title.
+            modifier = Modifier.widthIn(max = 112.dp),
+            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = TABULAR_FIGURES),
+            textAlign = TextAlign.End,
         )
+    }
+    val supporting: @Composable () -> Unit = { RowSupporting(row) }
+    val headline: @Composable () -> Unit = {
+        Text(
+            text = title ?: (row.kind as TimelineKind.Topic).topic.orEmpty(),
+            style = LocalTextStyle.current.ltrContent(title == null),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+    if (row.kind is TimelineKind.Topic && row.kind.topic == null) {
+        // Nothing is known of it to open.
+        ListItem(modifier, leadingContent = leading, supportingContent = supporting, trailingContent = trailing, shapes = shapes, colors = ListItemDefaults.segmentedColors(), content = headline)
     } else {
-        Surface(
-            modifier = cardModifier,
-            shape = shape,
-            color = containerColor,
-            content = content,
+        ListItem(
+            selected = selected && LocalShowsDetailBesideList.current,
+            onClick = { onOpen(row) },
+            modifier = modifier,
+            leadingContent = leading,
+            supportingContent = supporting,
+            trailingContent = trailing,
+            shapes = shapes,
+            colors = ListItemDefaults.segmentedColors(),
+            content = headline,
         )
     }
 }
 
-/**
- * Decoupled 2-to-3-row layout inside a segmented card: the compact timestamp shares
- * only the headline row, giving the supporting summary and optional 1-line detail
- * preview the full width of the card. Every line under the headline has one style.
- */
+/** What an app asked about the device and its environment in one hour, which opens to a row for each kind. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun TimelineEntryCardBody(entry: AppTimelineEntry, zone: ZoneId) {
-    val context = LocalContext.current
-    val (iconContainer, iconContent) = entryIconColors(entry)
-    val headline = entryHeadline(entry)
-    val timeLabel = remember(entry, zone, context) { formatEntryCompactTime(context, entry, zone) }
-    val preview = timelineEntryPreview(entry)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-        verticalAlignment = Alignment.Top,
-    ) {
-        ShapedIcon(icon = entryIcon(entry), containerColor = iconContainer, contentColor = iconContent)
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = headline.text,
-                    modifier = Modifier
-                        .weight(1f)
-                        .then(if (headline.rawSemantics) Modifier.rawTextSemantics(headline.text) else Modifier),
-                    style = MaterialTheme.typography.bodyLarge.ltrContent(headline.ltr),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = timeLabel,
-                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = TABULAR_FIGURES),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                )
-            }
-            CompositionLocalProvider(
-                LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant,
-                LocalTextStyle provides MaterialTheme.typography.bodyMedium,
-            ) {
-                EntrySupporting(entry)
-                if (preview != null) {
-                    Text(text = preview, maxLines = 1, overflow = TextOverflow.Ellipsis)
+private fun DeviceFactsRow(
+    item: AppTimelineItem.DeviceFacts,
+    zone: ZoneId,
+    selectedEntryId: String?,
+    onOpen: (TimelineRow) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val count = if (expanded) item.count + item.rows.size else item.count
+    Column(modifier) {
+        KindsRow(
+            title = stringResource(UiR.string.kinds_device),
+            icon = DataCategory.DEVICE_PROFILE.icon,
+            supporting = { Text(itemCount(item.rows.size)) },
+            expanded = expanded,
+            index = item.index,
+            count = count,
+            onClick = { expanded = !expanded },
+        )
+        Reveal(expanded) {
+            Column {
+                item.rows.forEachIndexed { index, row ->
+                    TimelineKindRow(
+                        row = row,
+                        index = item.count + index,
+                        count = item.count + item.rows.size,
+                        zone = zone,
+                        selected = selectedEntryId == row.id,
+                        onOpen = onOpen,
+                        modifier = Modifier.padding(top = ListItemDefaults.SegmentedGap),
+                    )
                 }
             }
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+/** Null for a path, which is its own title. */
 @Composable
-private fun segmentShape(position: SegmentPosition) = when (position) {
-    SegmentPosition.SINGLE -> ListItemDefaults.segmentedShapes(0, 1).shape
-    SegmentPosition.FIRST -> ListItemDefaults.segmentedShapes(0, 2).shape
-    SegmentPosition.MIDDLE -> ListItemDefaults.segmentedShapes(1, 3).shape
-    SegmentPosition.LAST -> ListItemDefaults.segmentedShapes(1, 2).shape
+private fun rowTitle(kind: TimelineKind): String? = when (kind) {
+    TimelineKind.Files -> stringResource(R.string.files_title)
+    TimelineKind.Media -> stringResource(R.string.group_media)
+    is TimelineKind.Topic -> if (kind.topic == null) stringResource(kind.category.title) else topicTitle(kind.topic)?.let { stringResource(it) }
 }
 
-private data class EntryHeadline(val text: String, val ltr: Boolean = false, val rawSemantics: Boolean = false)
-
-@Composable
-internal fun storageEntryTitle(entry: AppTimelineEntry): String = when {
-    entry.filesRead > 0L && Action.hasWrite(entry.modes) -> stringResource(R.string.timeline_files_opened_title)
-    entry.filesRead > 0L -> stringResource(R.string.timeline_files_read_title)
-    entry.allowed == 0L && entry.denied > 0L -> stringResource(R.string.timeline_files_access_title)
-    else -> stringResource(R.string.timeline_files_looked_title)
-}
-
-internal fun storageEntryIcon(entry: AppTimelineEntry): ImageVector = if (entry.filesRead > 0L) Icons.Outlined.Description else Icons.Outlined.Folder
-
-@Composable
-private fun entryHeadline(entry: AppTimelineEntry): EntryHeadline = when (entry.category) {
-    Category.STORAGE -> EntryHeadline(storageEntryTitle(entry))
-
-    Category.PROVIDER -> {
-        val label = entry.samplePath?.let(::collectionLabel)?.let { stringResource(it) }
-        if (label != null) {
-            EntryHeadline(stringResource(R.string.media_collection, label), rawSemantics = true)
-        } else {
-            EntryHeadline(stringResource(R.string.group_media))
-        }
-    }
-
-    else -> {
-        val knownTitle = entry.topic?.let(::topicTitle)?.let { stringResource(it) }
-        when {
-            knownTitle != null -> EntryHeadline(knownTitle)
-            entry.samplePath != null -> EntryHeadline(entry.samplePath.orEmpty(), ltr = true)
-            else -> EntryHeadline(stringResource(dataCategoryOf(entry.topic, entry.category).title))
-        }
-    }
-}
-
-private fun entryIcon(entry: AppTimelineEntry): ImageVector = when (entry.category) {
-    Category.STORAGE -> storageEntryIcon(entry)
-    Category.PROVIDER -> Icons.Outlined.PhotoLibrary
-    else -> topicIcon(entry.topic)
-}
-
-@Composable
-internal fun entryIconColors(entry: AppTimelineEntry): Pair<Color, Color> {
-    val scheme = MaterialTheme.colorScheme
-    return when {
-        entry.allowed == 0L && entry.denied > 0L -> scheme.tertiaryContainer to scheme.onTertiaryContainer
-
-        entry.category == Category.STORAGE && entry.filesRead > 0L ->
-            scheme.primaryContainer to scheme.onPrimaryContainer
-
-        entry.category == Category.PERSONAL || entry.topic?.let(::topicTier) == Tier.PERSONAL ->
-            scheme.primaryContainer to scheme.onPrimaryContainer
-
-        else -> scheme.secondaryContainer to scheme.onSecondaryContainer
-    }
+private fun rowIcon(kind: TimelineKind): ImageVector = when (kind) {
+    TimelineKind.Files -> Icons.Outlined.Folder
+    TimelineKind.Media -> Icons.Outlined.PhotoLibrary
+    is TimelineKind.Topic -> topicIcon(kind.topic)
 }
 
 @Composable

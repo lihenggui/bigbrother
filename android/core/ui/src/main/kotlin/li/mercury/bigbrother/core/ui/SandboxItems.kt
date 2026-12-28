@@ -102,26 +102,35 @@ val SandboxItem.onLabel: Int
         SandboxItem.NETWORK_RECORD -> R.string.jail_summary_recording
     }
 
-/**
- * What an isolated app got when it asked for a kind of data by topic id, or
- * null where no short name fits: the topics each item covers are in
- * `bbd/src/report/withheld.rs`.
- */
-@StringRes
-fun withheldAnswer(topic: String): Int? = when (topic) {
+/** The item that keeps from an app the kind of data with a topic id, as in `bbd/src/report/withheld.rs`; null if none is sure to. */
+fun sandboxItemOf(topic: String): SandboxItem? = when (topic) {
     "contacts" -> SandboxItem.CONTACTS
     "messages", "call_log" -> SandboxItem.MESSAGES
     "calendar" -> SandboxItem.CALENDAR
     "accounts" -> SandboxItem.ACCOUNTS
     "clipboard" -> SandboxItem.CLIPBOARD
-    "location" -> SandboxItem.LOCATION
+    "location", "wifi_info" -> SandboxItem.LOCATION
     "camera" -> SandboxItem.CAMERA
     "microphone" -> SandboxItem.MICROPHONE
-    "android_id" -> SandboxItem.DEVICE_IDS
-    "installed_apps", "app_probe" -> SandboxItem.INSTALLED_APPS
+    "android_id", "phone_identity" -> SandboxItem.DEVICE_IDS
+    "installed_apps", "app_probe", "usage_stats" -> SandboxItem.INSTALLED_APPS
     "nearby_devices" -> SandboxItem.NEARBY_DEVICES
     else -> null
-}?.onLabel
+}
+
+/** What an isolated app got when it asked for a kind of data by topic id, or null where no short name fits. */
+@StringRes
+fun withheldAnswer(topic: String): Int? = when (topic) {
+    // Their item says something else than what an app gets when it asks for them.
+    "wifi_info", "phone_identity", "usage_stats" -> null
+
+    "accounts" -> R.string.withheld_accounts
+
+    // Whichever apps were made visible at the time.
+    "installed_apps", "app_probe" -> R.string.withheld_installed_apps
+
+    else -> sandboxItemOf(topic)?.onLabel
+}
 
 /** Clipboard consent depends on the installed hook. Storage media modes require the matching Android media APIs. */
 fun isModeSupported(mode: SandboxMode, sdkInt: Int = Build.VERSION.SDK_INT): Boolean = when (mode) {

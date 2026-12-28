@@ -19,200 +19,105 @@ package li.mercury.bigbrother.feature.appdetail.impl
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
-import li.mercury.bigbrother.core.model.Action
-import li.mercury.bigbrother.core.model.AppTimelineEntry
-import li.mercury.bigbrother.core.model.Category
-import li.mercury.bigbrother.core.model.TimelineGranularity
-import li.mercury.bigbrother.core.model.clipboardCounts
 import li.mercury.bigbrother.core.ui.SummaryCounts
+import li.mercury.bigbrother.core.ui.clipboardSummary
 import li.mercury.bigbrother.core.ui.isolateLtr
 import li.mercury.bigbrother.core.ui.namedList
 import li.mercury.bigbrother.core.ui.pluralSelector
 import li.mercury.bigbrother.core.ui.topicRecordsSummary
-import java.text.NumberFormat
 import li.mercury.bigbrother.core.ui.R as UiR
 
+/** A supporting line, and whether it tells of a refusal alone. */
+private class Told(val text: String, val refused: Boolean = false)
+
 @Composable
-internal fun EntrySupporting(entry: AppTimelineEntry) {
+internal fun RowSupporting(row: TimelineRow) {
+    val told = row.files?.let { filesTold(it, row.tally) } ?: kindTold(row)
+    if (told.refused) DeniedText(told.text, wrap = true) else Text(told.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+}
+
+@Composable
+private fun kindTold(row: TimelineRow): Told {
+    val tally = row.tally
+    val topic = (row.kind as? TimelineKind.Topic)?.topic
+    val clipboard = row.clipboard
+    val saysMore = when {
+        clipboard != null -> clipboardSummary(clipboard, SummaryCounts.FULL).ifEmpty { null }
+        tally.obtained > 0L -> topicRecordsSummary(topic, row.records, SummaryCounts.FULL)
+        else -> null
+    }
+    if (saysMore != null) {
+        // The clipboard's words tell of refused reads and writes themselves.
+        val refused = if (clipboard != null) clipboard.listenDenied else tally.refused
+        return Told(
+            tallyText(saysMore, refused, tally.withheld),
+            refused = clipboard != null && clipboard.read == 0L && clipboard.listened == 0L && clipboard.written == 0L && tally.withheld == 0L,
+        )
+    }
+    return when {
+        tally.obtained > 0L -> Told(tallyText(times(tally.obtained), tally.refused, tally.withheld) + names(row))
+        tally.withheld > 0L -> Told(withheldText(times(tally.withheld), tally.refused))
+        row.onlyCommands -> Told(stringResource(R.string.outcome_not_run), refused = true)
+        else -> Told(pluralStringResource(R.plurals.total_blocked, tally.refused.pluralSelector(), tally.refused), refused = true)
+    }
+}
+
+/** The apps or collections a row is about, which its title does not say. */
+@Composable
+private fun names(row: TimelineRow): String {
+    val names = remember(row) { row.namedApps() }.map(::isolateLtr).ifEmpty {
+        remember(row) { row.collectionLabels() }.map { stringResource(it) }
+    }
+    return namedList(names)?.let { stringResource(UiR.string.dot_separator) + it }.orEmpty()
+}
+
+/**
+ * "3 files · DCIM", or the folders alone when it is not known how many files
+ * there were; files only looked for are said to be so.
+ */
+@Composable
+private fun filesTold(files: TimelineFiles, tally: AccessTally): Told {
     val separator = stringResource(UiR.string.dot_separator)
-    val suffix = entryMetadataSuffix(entry, separator)
-    when (entry.category) {
-        Category.STORAGE -> StorageSupporting(entry, suffix, separator)
-        Category.PROVIDER -> ProviderSupporting(entry, suffix, separator)
-        else -> TopicSupporting(entry, suffix, separator)
-    }
-}
+    val folders = namedList(files.folders.map(::isolateLtr), total = files.folderCount)
+    val inFolders = folders?.let { separator + it }.orEmpty()
 
-/** Trailing metadata kept secondary so the key fact always leads the supporting line. */
-@Composable
-private fun entryMetadataSuffix(entry: AppTimelineEntry, separator: String): String {
-    val parts = buildList {
-        entryBurstDurationMinutes(entry)?.let { mins ->
-            add(stringResource(R.string.duration_minutes, mins))
-        }
-        if (entry.granularity == TimelineGranularity.HOUR) {
-            add(stringResource(R.string.timeline_hourly_summary))
-        }
-        when {
-            entry.category == Category.PERMISSION -> add(stringResource(R.string.source_permissions))
-            entry.fromIsolated -> add(stringResource(R.string.source_isolated))
-        }
-    }
-    return if (parts.isEmpty()) "" else separator + parts.joinToString(separator)
-}
+    @Composable
+    fun told(total: FileTotal): String = if (total.exact || folders == null) fileCount(total.count) else folders
 
-@Composable
-private fun StorageSupporting(entry: AppTimelineEntry, suffix: String, separator: String) {
-    val folders = entry.folders.ifEmpty { listOfNotNull(entry.folder) }
-    val folderText = if (folders.isNotEmpty()) {
-        namedList(folders.map(::isolateLtr), total = maxOf(entry.folderCount, folders.size))
+    @Composable
+    fun inFoldersOf(total: FileTotal): String = if (total.exact) inFolders else ""
+    val looked = if (files.lookedForTotal.exact) {
+        pluralStringResource(R.plurals.timeline_paths_looked, files.lookedForTotal.count.pluralSelector(), files.lookedForTotal.count)
     } else {
-        null
+        stringResource(R.string.timeline_files_looked_section)
     }
-    val folderSuffix = folderText?.let { separator + it }.orEmpty()
-    if (entry.filesRead > 0L) {
-        val openSummary = if (!Action.hasWrite(entry.modes)) {
-            pluralStringResource(R.plurals.files_read, entry.filesRead.pluralSelector(), entry.filesRead)
-        } else {
-            pluralStringResource(R.plurals.timeline_media_opened, entry.filesRead.pluralSelector(), entry.filesRead)
-        }
-        val withDenied = appendDeniedIfAny(openSummary, entry.denied)
-        Text(
-            text = withDenied + folderSuffix + suffix,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        return
-    }
-    val looked = pluralStringResource(R.plurals.timeline_paths_looked, entry.paths.pluralSelector(), entry.paths)
-    if (entry.allowed == 0L && entry.denied > 0L) {
-        DeniedText(stringResource(R.string.outcome_denied) + separator + looked + folderSuffix + suffix, wrap = true)
-    } else {
-        Text(
-            text = appendDeniedIfAny(looked, entry.denied) + folderSuffix + suffix,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
+    return when {
+        files.openedTotal.any -> Told(tallyText(told(files.openedTotal), tally.refused, files.withheldTotal.count) + inFoldersOf(files.openedTotal))
+        files.withheldTotal.any -> Told(withheldText(told(files.withheldTotal), tally.refused) + inFoldersOf(files.withheldTotal))
+        tally.obtained == 0L && tally.withheld == 0L -> Told(stringResource(R.string.outcome_denied) + separator + looked + inFolders, refused = true)
+        else -> Told(tallyText(looked, tally.refused, 0L) + inFolders)
     }
 }
 
 @Composable
-private fun ProviderSupporting(entry: AppTimelineEntry, suffix: String, separator: String) {
-    if (entry.allowed == 0L && entry.denied > 0L) {
-        val denied = pluralStringResource(R.plurals.total_blocked, entry.denied.pluralSelector(), entry.denied)
-        DeniedText(denied + suffix, wrap = true)
-        return
-    }
-    val summary = if (entry.isQuery) {
-        formatQuerySummary(entry.allowed, entry.items, separator)
-    } else {
-        pluralStringResource(R.plurals.timeline_media_opened, entry.paths.pluralSelector(), entry.paths)
-    }
-    Text(
-        text = appendDeniedIfAny(summary, entry.denied) + suffix,
-        maxLines = 2,
-        overflow = TextOverflow.Ellipsis,
-    )
-}
+internal fun fileCount(count: Long): String = pluralStringResource(UiR.plurals.summary_storage, count.pluralSelector(), count)
 
 @Composable
-private fun TopicSupporting(entry: AppTimelineEntry, suffix: String, separator: String) {
-    val countsMode = if (entry.subjectsTruncated) SummaryCounts.NONE else SummaryCounts.FULL
-    val skipAllowedOnlySummary = entry.allowed == 0L && entry.denied > 0L && entry.topic == SENSORS_TOPIC
-    val recordSummary = if (skipAllowedOnlySummary) null else topicRecordsSummary(entry.topic, entry.subjects, countsMode)
-    if (recordSummary != null) {
-        if (entry.allowed == 0L && entry.denied > 0L) {
-            DeniedText(recordSummary + suffix, wrap = true)
-        } else {
-            val withDenied = if (entry.topic == CLIPBOARD_TOPIC) {
-                val counts = remember(entry.subjects) { clipboardCounts(entry.subjects) }
-                val accounted = (counts?.readDenied ?: 0L) + (counts?.writeDenied ?: 0L)
-                val unaccountedDenied = (entry.denied - accounted).coerceAtLeast(0L)
-                appendDeniedIfAny(recordSummary, unaccountedDenied)
-            } else {
-                appendDeniedIfAny(recordSummary, entry.denied)
-            }
-            Text(
-                text = withDenied + suffix,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        return
-    }
-    if (entry.allowed == 0L && entry.denied > 0L) {
-        val denied = if (Action.singleActionOrNull(entry.modes) == Action.EXEC) {
-            stringResource(R.string.outcome_not_run)
-        } else {
-            pluralStringResource(R.plurals.total_blocked, entry.denied.pluralSelector(), entry.denied)
-        }
-        DeniedText(denied + suffix, wrap = true)
-        return
-    }
-    val base = formatActionSummary(entry, separator)
-    Text(
-        text = appendDeniedIfAny(base, entry.denied) + suffix,
-        maxLines = 2,
-        overflow = TextOverflow.Ellipsis,
-    )
-}
+internal fun times(count: Long): String = pluralStringResource(R.plurals.times, count.pluralSelector(), count)
 
 @Composable
-private fun formatActionSummary(entry: AppTimelineEntry, separator: String): String {
-    if (entry.category == Category.PERMISSION) {
-        return pluralStringResource(R.plurals.total_used, entry.allowed.pluralSelector(), entry.allowed)
-    }
-    if (entry.topic == APP_PROBE) {
-        val distinctApps = if (!entry.subjectsTruncated && entry.subjects.isNotEmpty()) {
-            entry.subjects.mapNotNull { (recordDetail(it.path) as? RecordDetail.App)?.packageName }.distinct().size
-        } else {
-            null
-        }
-        if (distinctApps != null && distinctApps > 0) {
-            return pluralStringResource(R.plurals.absent_apps_asked, distinctApps, distinctApps)
-        }
-    }
-    val action = Action.singleActionOrNull(entry.modes)
-    return when (action) {
-        Action.QUERY -> formatQuerySummary(entry.allowed, entry.items, separator)
+internal fun itemCount(count: Int): String = pluralStringResource(R.plurals.item_count, count, count)
 
-        Action.CALL -> pluralStringResource(R.plurals.total_requested, entry.allowed.pluralSelector(), entry.allowed)
-
-        Action.CONNECT -> pluralStringResource(R.plurals.total_contacted, entry.allowed.pluralSelector(), entry.allowed)
-
-        Action.EXEC -> pluralStringResource(R.plurals.total_ran, entry.allowed.pluralSelector(), entry.allowed)
-
-        Action.READ -> pluralStringResource(R.plurals.total_allowed, entry.allowed.pluralSelector(), entry.allowed)
-
-        Action.WRITE, Action.READ_WRITE, Action.LIST, Action.PROBE, Action.WATCH -> {
-            val locale = LocalLocale.current.platformLocale
-            val count = remember(locale, entry.allowed) { NumberFormat.getIntegerInstance(locale).format(entry.allowed) }
-            stringResource(R.string.timeline_action_times, actionLabel(action, entry.viaProvider), count)
-        }
-
-        null -> pluralStringResource(R.plurals.total_used, entry.allowed.pluralSelector(), entry.allowed)
-    }
-}
-
+/** "Withheld · 3 times, 1 more denied". */
 @Composable
-private fun formatQuerySummary(allowed: Long, items: Long?, separator: String): String {
-    val queried = pluralStringResource(R.plurals.timeline_queried_times, allowed.pluralSelector(), allowed)
-    if (items == null || items <= 0L) return queried
-    val returned = pluralStringResource(R.plurals.timeline_returned_entries, items.pluralSelector(), items)
-    return queried + separator + returned
-}
+internal fun withheldText(what: String, refused: Long): String = tallyText(stringResource(R.string.withheld) + stringResource(UiR.string.dot_separator) + what, refused, 0L)
 
+/** What an app obtained, then how often it was [refused] the same and how often it was [withheld]. */
 @Composable
-private fun appendDeniedIfAny(base: String, denied: Long): String {
-    if (denied <= 0L) return base
-    val locale = LocalLocale.current.platformLocale
-    val formatted = remember(locale, denied) { NumberFormat.getIntegerInstance(locale).format(denied) }
-    return stringResource(R.string.timeline_partly_denied, base, formatted)
+internal fun tallyText(obtained: String, refused: Long, withheld: Long): String {
+    val withRefused = if (refused > 0L) pluralStringResource(R.plurals.more_denied, refused.pluralSelector(), obtained, refused) else obtained
+    return if (withheld > 0L) pluralStringResource(R.plurals.more_withheld, withheld.pluralSelector(), withRefused, withheld) else withRefused
 }
-
-private const val SENSORS_TOPIC = "sensors"
-private const val CLIPBOARD_TOPIC = "clipboard"

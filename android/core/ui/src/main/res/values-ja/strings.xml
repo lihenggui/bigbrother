@@ -120,6 +120,7 @@
     <plurals name="app_count">
         <item quantity="other">%d個のアプリ</item>
     </plurals>
+    <string name="not_obtained">未取得</string>
 
     <plurals name="clipboard_read">
         <item quantity="other">%d回読み取り</item>
@@ -247,6 +248,8 @@
     <string name="jail_item_body_sensors_on">データなし</string>
     <string name="jail_item_device_ids_on">仮想ID</string>
     <string name="jail_item_installed_apps_on">システムアプリと自分自身のみ</string>
+    <string name="withheld_accounts">自身のアカウントと共有されたアカウントのみ</string>
+    <string name="withheld_installed_apps">システムアプリ、表示するアプリ、自分自身のみ</string>
     <string name="jail_item_nearby_devices_on">デバイスなし</string>
     <string name="jail_item_notification_content_on">アクセス不可</string>
     <string name="jail_item_screen_content_on">アクセス不可</string>

@@ -18,9 +18,10 @@ package li.mercury.bigbrother.feature.appdetail.impl
 
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -33,8 +34,10 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.unit.LayoutDirection
 import li.mercury.bigbrother.core.designsystem.theme.BigBrotherTheme
 import li.mercury.bigbrother.core.model.AppSummary
 import li.mercury.bigbrother.core.model.SandboxItem
@@ -52,6 +55,7 @@ import li.mercury.bigbrother.core.screenshottesting.captureForDevice
 import li.mercury.bigbrother.core.screenshottesting.captureMultiDevice
 import li.mercury.bigbrother.core.screenshottesting.captureStoreScreenshot
 import li.mercury.bigbrother.core.screenshottesting.screenshotName
+import li.mercury.bigbrother.core.ui.DataCategory
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -98,13 +102,68 @@ class AppDetailScreenScreenshotTests {
 
     @Test
     @Config(qualifiers = "en-rUS")
+    fun givenIsolatedApp_whenShownWithLargeText_thenMatchesGolden() {
+        composeTestRule.captureForDevice("phone_large_text", DefaultTestDevices.PHONE.spec, "AppDetailIsolated", fontScale = 1.5f) {
+            AppPage(DemoApp.SHOPPING) { it.copy(isolation = isolated(DemoApp.SHOPPING, SandboxItem.CAMERA)) }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS")
+    fun givenRightToLeft_whenShown_thenMatchesGolden() {
+        composeTestRule.captureForDevice("phone_rtl", DefaultTestDevices.PHONE.spec, "AppDetail") {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) { AppPage() }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS")
+    fun givenKindsOfDeviceData_whenGroupTapped_thenListsThemInPlace() {
+        composeTestRule.captureForDevice(
+            deviceName = "phone",
+            deviceSpec = DefaultTestDevices.PHONE.spec,
+            screenshotName = "AppDetailGroupsOpen",
+            beforeCapture = {
+                composeTestRule.onNodeWithText("Root detection").assertDoesNotExist()
+                composeTestRule.onNodeWithText("Device fingerprint and environment detection").performSemanticsAction(SemanticsActions.OnClick)
+                composeTestRule.waitForIdle()
+                composeTestRule.onNodeWithText("Root detection").assertExists()
+            },
+        ) {
+            AppPage(DemoApp.PUZZLE)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w412dp-h500dp")
+    fun givenPageOpenedForAKindInAGroup_whenShown_thenGroupOpenAndKindInView() {
+        composeTestRule.setContent { BigBrotherTheme { AppPage(DemoApp.PUZZLE, focusCategory = DataCategory.ENVIRONMENT.name) } }
+
+        composeTestRule.onNodeWithText("Root detection").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS-w412dp-h1600dp")
+    fun givenRows_whenTapped_thenOpenFilesOrTheRecord() {
+        val opened = mutableListOf<Any?>()
+        composeTestRule.setContent {
+            BigBrotherTheme { AppPage(onOpenFiles = { location, all -> opened += location to all }, onOpenRecord = { opened += it }) }
+        }
+
+        composeTestRule.onNodeWithText("Files and media").performClick()
+        composeTestRule.onNodeWithText("Location").performClick()
+        assertEquals(listOf<Any?>(null to false, "location"), opened)
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS")
     fun givenAppThatReadTheClipboard_whenShown_thenMatchesGolden() {
         composeTestRule.captureForDevice(
             deviceName = "phone",
             deviceSpec = DefaultTestDevices.PHONE.spec,
             screenshotName = "AppDetailClipboard",
         ) {
-            AppPage(DemoApp.SHOPPING)
+            AppPage(DemoApp.KEYBOARD)
         }
     }
 
@@ -128,8 +187,8 @@ class AppDetailScreenScreenshotTests {
             deviceSpec = DefaultTestDevices.PHONE.spec,
             screenshotName = "AppDetailWeek",
             beforeCapture = {
-                composeTestRule.onNodeWithText("Requested · every day").assertExists()
-                composeTestRule.onNodeWithText("Requested · on 5 of 7 days").assertExists()
+                composeTestRule.onNodeWithText("Every day").assertExists()
+                composeTestRule.onNodeWithText("On 5 of 7 days").assertExists()
             },
         ) {
             AppPage { it.copy(range = TimeRange.WEEK, recordsRange = TimeRange.WEEK) }
@@ -145,6 +204,10 @@ class AppDetailScreenScreenshotTests {
             screenshotName = "AppDetailWeek",
             fontScale = 1.5f,
             beforeCapture = {
+                val tracking = hasText("Tracking and profiling")
+                composeTestRule.onNode(hasScrollAction()).performScrollToNode(tracking)
+                composeTestRule.onNode(tracking).performSemanticsAction(SemanticsActions.OnClick)
+                composeTestRule.waitForIdle()
                 composeTestRule.onNode(hasScrollAction()).performScrollToNode(hasText("MAC address"))
                 composeTestRule.onNodeWithText("Denied · on 3 of 7 days").assertIsDisplayed()
             },
@@ -168,10 +231,12 @@ class AppDetailScreenScreenshotTests {
             screenshotName = "AppDetailIsolated",
             beforeCapture = {
                 composeTestRule.onNodeWithText("Isolated").performSemanticsAction(SemanticsActions.OnClick)
-                assertEquals(DemoApp.WEATHER.packageName, opened)
+                assertEquals(DemoApp.SHOPPING.packageName, opened)
+                // The camera is left open to it.
+                composeTestRule.onNodeWithText("Not isolated · In 1 of 24 hours").assertExists()
             },
         ) {
-            AppPage(onOpenJail = { opened = it }) { it.copy(isolation = isolated()) }
+            AppPage(DemoApp.SHOPPING, onOpenJail = { opened = it }) { it.copy(isolation = isolated(DemoApp.SHOPPING, SandboxItem.CAMERA)) }
         }
     }
 
@@ -305,7 +370,7 @@ class AppDetailScreenScreenshotTests {
                 onRetry = {},
                 onRange = {},
                 onOpenFiles = { _, _ -> },
-                onOpenRecord = { _, _ -> },
+                onOpenRecord = {},
                 onOpenAllRecords = {},
                 onOpenJail = {},
                 onRequestJail = {},
@@ -315,10 +380,11 @@ class AppDetailScreenScreenshotTests {
         }
     }
 
-    /** The weather app in the jail, kept from the network. */
-    private fun isolated(): Isolation.Isolated {
-        val items = SandboxItem.entries.associateWith { it.default } + (SandboxItem.NETWORK to SandboxMode.ON)
-        return Isolation.Isolated(SandboxedApp(DemoApp.WEATHER.uid, DemoApp.WEATHER.packageName, true, 0, items, items))
+    /** [app] in the jail, kept from the network, with [open] left to it. */
+    private fun isolated(app: DemoApp = DemoApp.WEATHER, open: SandboxItem? = null): Isolation.Isolated {
+        val items = SandboxItem.entries.associateWith { it.default } + (SandboxItem.NETWORK to SandboxMode.ON) +
+            listOfNotNull(open).associateWith { SandboxMode.OFF }
+        return Isolation.Isolated(SandboxedApp(app.uid, app.packageName, true, 0, items, items))
     }
 
     private val isRangeOption = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)
@@ -333,6 +399,9 @@ class AppDetailScreenScreenshotTests {
         app: DemoApp = DemoApp.WEATHER,
         onRange: (TimeRange) -> Unit = {},
         onOpenJail: (String) -> Unit = {},
+        onOpenFiles: (String?, Boolean) -> Unit = { _, _ -> },
+        onOpenRecord: (String) -> Unit = {},
+        focusCategory: String? = null,
         state: (AppDetailUiState) -> AppDetailUiState = { it },
     ) {
         val records = remember { DemoRecords(clock) }
@@ -349,13 +418,13 @@ class AppDetailScreenScreenshotTests {
                     packageDetails = records.packageDetails,
                 ),
             ),
-            focusCategory = null,
+            focusCategory = focusCategory,
             openRecord = null,
             onBack = {},
             onRetry = {},
             onRange = onRange,
-            onOpenFiles = { _, _ -> },
-            onOpenRecord = { _, _ -> },
+            onOpenFiles = onOpenFiles,
+            onOpenRecord = onOpenRecord,
             onOpenAllRecords = {},
             onOpenJail = onOpenJail,
             onRequestJail = {},

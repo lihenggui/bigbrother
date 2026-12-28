@@ -63,4 +63,18 @@ class SandboxItemsTest {
         val custom = balanced + (SandboxItem.CONTACTS to SandboxMode.OFF)
         assertNull(matchingGlobalPreset(custom, Build.VERSION_CODES.UPSIDE_DOWN_CAKE))
     }
+
+    @Test
+    fun givenKindsOfData_whenAskedWhatKeepsThem_thenAnAnswerOnlyWhereItsItemNamesOne() {
+        assertEquals(SandboxItem.LOCATION, sandboxItemOf("wifi_info"))
+        assertEquals(R.string.jail_item_location_on, withheldAnswer("location"))
+        // Its item says that there is no location, not what a scan returned.
+        assertNull(withheldAnswer("wifi_info"))
+        assertEquals(SandboxItem.INSTALLED_APPS, sandboxItemOf("app_probe"))
+        assertEquals(R.string.withheld_installed_apps, withheldAnswer("app_probe"))
+        // An app always sees the accounts it manages.
+        assertEquals(R.string.withheld_accounts, withheldAnswer("accounts"))
+        assertNull(sandboxItemOf("battery"))
+        assertNull(withheldAnswer("battery"))
+    }
 }

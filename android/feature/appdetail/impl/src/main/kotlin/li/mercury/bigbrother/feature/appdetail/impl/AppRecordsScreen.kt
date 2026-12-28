@@ -55,7 +55,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import li.mercury.bigbrother.core.model.AppTimelineEntry
 import li.mercury.bigbrother.core.model.TimeRange
 import li.mercury.bigbrother.core.model.TimeWindow
 import li.mercury.bigbrother.core.ui.LocalShowsDetailBesideList
@@ -121,9 +120,9 @@ fun AppRecordsScreen(
             onOpenFiles(location, shownRange, showAllAccess, focused, targetPath, targetTimestamp, targetEndTimestamp)
         },
         onOpenFile = viewModel::ensureFileAccess,
-        onOpenRecord = { entryId, topic, source, targetTimestamp, targetEndTimestamp ->
+        onOpenRecord = { entryId, topic, targetTimestamp, targetEndTimestamp ->
             selectedEntryId = entryId
-            onOpenRecord(topic, source, shownRange, focused, entryId, targetTimestamp, targetEndTimestamp)
+            onOpenRecord(topic, shownRange, focused, entryId, targetTimestamp, targetEndTimestamp)
         },
     )
 }
@@ -148,26 +147,33 @@ internal fun AppRecordsScreen(
     // Beside the list the panes stay the same without this page, so that the
     // system's back would skip the app's page under it.
     BackHandler(enabled = LocalShowsDetailBesideList.current, onBack = onBack)
-    var activeFileBurst by remember { mutableStateOf<AppTimelineEntry?>(null) }
-    activeFileBurst?.let { burst ->
-        TimelineFileBurstSheet(
-            entry = burst,
+    var shownFiles by remember { mutableStateOf<TimelineRow?>(null) }
+    val openFiles = { row: TimelineRow, location: String?, showAllAccess: Boolean ->
+        onOpenFiles(location, showAllAccess, row.samplePath, row.firstSeen, row.lastSeen)
+    }
+    shownFiles?.let { row ->
+        val files = row.files ?: return@let
+        TimelineFilesSheet(
+            row = row,
+            files = files,
             appName = name,
             zone = presentation.zone,
             today = today,
             onOpenFile = onOpenFile,
             onBrowseAll = {
-                activeFileBurst = null
-                onOpenFiles(
-                    entryFileLocation(burst),
-                    entryPrefersAllFiles(burst),
-                    burst.samplePath,
-                    burst.firstSeen,
-                    burst.lastSeen,
-                )
+                shownFiles = null
+                openFiles(row, files.location, files.needsAllAccess)
             },
-            onDismiss = { activeFileBurst = null },
+            onDismiss = { shownFiles = null },
         )
+    }
+    val onOpen = { row: TimelineRow ->
+        when (val kind = row.kind) {
+            TimelineKind.Files -> if (row.files?.named == true) shownFiles = row else openFiles(row, row.files?.location, row.files?.needsAllAccess == true)
+            TimelineKind.Media -> openFiles(row, Location.MEDIA, false)
+            is TimelineKind.Topic -> kind.topic?.let { onOpenRecord(row.id, it, row.firstSeen, row.lastSeen) }
+        }
+        Unit
     }
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val background = MaterialTheme.colorScheme.surfaceContainer
@@ -185,9 +191,7 @@ internal fun AppRecordsScreen(
             onRange = onRange,
             onSelectWindow = onSelectWindow,
             onLoadMore = onLoadMore,
-            onOpenFiles = onOpenFiles,
-            onInspectFiles = { entry -> activeFileBurst = entry },
-            onOpenRecord = onOpenRecord,
+            onOpen = onOpen,
         )
     }
 }

@@ -121,6 +121,7 @@
     <plurals name="app_count">
         <item quantity="other">%d 个应用</item>
     </plurals>
+    <string name="not_obtained">未获取</string>
 
     <plurals name="clipboard_read">
         <item quantity="other">读取 %d 次</item>
@@ -248,6 +249,8 @@
     <string name="jail_item_body_sensors_on">无数据</string>
     <string name="jail_item_device_ids_on">虚拟 ID</string>
     <string name="jail_item_installed_apps_on">仅系统应用和自身</string>
+    <string name="withheld_accounts">仅自有和共享的账户</string>
+    <string name="withheld_installed_apps">仅系统应用、可见应用和自身</string>
     <string name="jail_item_nearby_devices_on">无设备</string>
     <string name="jail_item_notification_content_on">无法读取</string>
     <string name="jail_item_screen_content_on">无法读取</string>

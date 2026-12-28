@@ -41,10 +41,6 @@
         <item quantity="one">Bir kez sorgulandı, %2$d giriş</item>
         <item quantity="other">%1$d kez sorgulandı, en fazla %2$d giriş</item>
     </plurals>
-    <plurals name="query_up_to">
-        <item quantity="one">Sorgulandı, en fazla %d giriş</item>
-        <item quantity="other">Sorgulandı, en fazla %d giriş</item>
-    </plurals>
 
     <string name="internal_storage">Dahili Bellek</string>
     <string name="internal_storage_user">Dahili depolama (kullanıcı %d)</string>
@@ -54,6 +50,7 @@
     <string name="access_allowed">%1$s %2$d×</string>
     <string name="access_blocked">%1$s %2$d×, reddedildi</string>
     <string name="access_partly_blocked">%1$s %2$d × (%3$d × reddedildi)</string>
+    <string name="access_withheld">%1$s %2$d×, yalıtıldı</string>
     <string name="access_rate_once_a_minute">Dakikada yaklaşık bir kez</string>
     <plurals name="access_rate_per_minute">
         <item quantity="one">Dakikada yaklaşık %d kez</item>
@@ -149,8 +146,28 @@
     <string name="info_launch">Uygulamayı aç</string>
     <string name="info_copied">Kopyalandı</string>
     <string name="source_isolated">İzole süreç</string>
+    <string name="section_obtained">Elde edilen kişisel veriler</string>
+    <string name="section_withheld">Yalıtılan veriler</string>
+    <string name="section_other">Diğer</string>
+    <plurals name="item_count">
+        <item quantity="one">%d öğe</item>
+        <item quantity="other">%d öğe</item>
+    </plurals>
+    <plurals name="times">
+        <item quantity="one">%d kez</item>
+        <item quantity="other">%d kez</item>
+    </plurals>
+    <plurals name="more_denied">
+        <item quantity="one">%1$s, %2$d kez daha reddedildi</item>
+        <item quantity="other">%1$s, %2$d kez daha reddedildi</item>
+    </plurals>
+    <plurals name="more_withheld">
+        <item quantity="one">%1$s, %2$d kez daha yalıtıldı</item>
+        <item quantity="other">%1$s, %2$d kez daha yalıtıldı</item>
+    </plurals>
+    <string name="withheld">Yalıtıldı</string>
+    <string name="last_obtained">Son elde edilme: %s</string>
 
-    <string name="last_access">Son %s</string>
     <plurals name="files_read">
         <item quantity="one">%d dosya okundu</item>
         <item quantity="other">%d dosya okundu</item>
@@ -212,7 +229,6 @@
 
     <string name="timeline_today">Bugün</string>
     <string name="timeline_yesterday">Dün</string>
-    <string name="timeline_hourly_summary">Saatlik özet</string>
     <string name="timeline_focused_empty">Bu dönemde kayıt yok</string>
     <string name="range_short_hour">1 sa</string>
     <string name="range_short_day">24 sa</string>
@@ -233,10 +249,7 @@
     <string name="timeline_chart_choose_period">Dönem seç</string>
     <string name="timeline_chart_all_periods">Tüm dönemler</string>
     <string name="timeline_chart_period_counts">%1$s izin verildi, %2$s reddedildi</string>
-    <string name="timeline_files_read_title">Dosya okundu</string>
     <string name="timeline_files_opened_title">Dosya açıldı</string>
-    <string name="timeline_files_looked_title">Dosya arandı</string>
-    <string name="timeline_files_access_title">Dosya erişimi</string>
     <string name="timeline_files_looked_section">Arananlar</string>
     <string name="detail_app_not_installed">Yüklü değil</string>
     <string name="detail_phone_imei">IMEI</string>
@@ -265,10 +278,6 @@
     <string name="detail_collection_calendars">Takvimler</string>
     <string name="timeline_partly_denied">%1$s (%2$s reddedildi)</string>
     <string name="timeline_action_times">%1$s %2$s×</string>
-    <plurals name="timeline_hour_count">
-        <item quantity="one">%d etkinlik</item>
-        <item quantity="other">%d etkinlik</item>
-    </plurals>
     <plurals name="timeline_paths_looked">
         <item quantity="one">%d yol arandı</item>
         <item quantity="other">%d yol arandı</item>
@@ -276,10 +285,6 @@
     <plurals name="timeline_queried_times">
         <item quantity="one">%d kez sorgulandı</item>
         <item quantity="other">%d kez sorgulandı</item>
-    </plurals>
-    <plurals name="timeline_returned_entries">
-        <item quantity="one">en fazla %d öğe</item>
-        <item quantity="other">en fazla %d öğe</item>
     </plurals>
     <plurals name="timeline_media_opened">
         <item quantity="one">%d dosya açıldı</item>

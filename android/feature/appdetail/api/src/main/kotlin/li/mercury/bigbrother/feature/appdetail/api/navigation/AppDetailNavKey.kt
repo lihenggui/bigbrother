@@ -64,7 +64,6 @@ data class AppFilesNavKey(
  * One kind of data an app accessed: what exactly, and each time.
  *
  * @param topic the topic id, or the path for records without a topic.
- * @param source where the records come from, as a record source's name.
  */
 @Serializable
 data class RecordNavKey(
@@ -72,7 +71,6 @@ data class RecordNavKey(
     val packageName: String,
     val rangeHours: Int,
     val topic: String,
-    val source: String,
     val fromFocusedPeriod: Boolean = false,
     val entryId: String? = null,
     val targetTimestamp: Long? = null,
@@ -124,7 +122,6 @@ fun Navigator.navigateToRecord(
     packageName: String,
     range: TimeRange,
     topic: String,
-    source: String,
     fromFocusedPeriod: Boolean = false,
     entryId: String? = null,
     targetTimestamp: Long? = null,
@@ -132,5 +129,5 @@ fun Navigator.navigateToRecord(
 ) {
     // The files and a record share the pane beside the app.
     state.currentSubStack.removeAll { it is AppFilesNavKey || it is RecordNavKey }
-    navigate(RecordNavKey(uid, packageName, range.hours, topic, source, fromFocusedPeriod, entryId, targetTimestamp, targetEndTimestamp))
+    navigate(RecordNavKey(uid, packageName, range.hours, topic, fromFocusedPeriod, entryId, targetTimestamp, targetEndTimestamp))
 }

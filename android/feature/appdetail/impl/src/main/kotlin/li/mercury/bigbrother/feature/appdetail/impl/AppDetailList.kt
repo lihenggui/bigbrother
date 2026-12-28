@@ -25,53 +25,30 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.outlined.AccountTree
-import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import li.mercury.bigbrother.core.designsystem.component.BigBrotherLoadingIndicator
-import li.mercury.bigbrother.core.model.Action
 import li.mercury.bigbrother.core.model.TimeRange
 import li.mercury.bigbrother.core.ui.LoadFailureMessage
 import li.mercury.bigbrother.core.ui.Message
-import li.mercury.bigbrother.core.ui.OpenChevron
 import li.mercury.bigbrother.core.ui.Reveal
-import li.mercury.bigbrother.core.ui.SectionHeader
 import li.mercury.bigbrother.core.ui.animatedRow
-import li.mercury.bigbrother.core.ui.collectionLabel
-import li.mercury.bigbrother.core.ui.isolateLtr
 import li.mercury.bigbrother.core.ui.label
-import li.mercury.bigbrother.core.ui.ltrContent
-import li.mercury.bigbrother.core.ui.pluralSelector
-import li.mercury.bigbrother.core.ui.rawTextSemantics
-import li.mercury.bigbrother.core.ui.shortTime
 import li.mercury.bigbrother.core.ui.R as UiR
 
 @Composable
@@ -81,7 +58,7 @@ private fun buildInfoItems(state: AppDetailUiState): List<Item> {
     return remember(info, installed) {
         buildList {
             if (info.isNotEmpty()) {
-                add(Item.Header(R.string.tab_info, null))
+                add(Item.Header(R.string.tab_info))
                 info.forEachIndexed { i, (label, value) -> add(Item.Info(label, value, i, info.size)) }
             }
             if (installed) add(Item.Launch)
@@ -104,7 +81,7 @@ internal fun AppDetailList(
     onRetry: () -> Unit,
     onRange: (TimeRange) -> Unit,
     onOpenFiles: (location: String?, showAllAccess: Boolean) -> Unit,
-    onOpenRecord: (topic: String, source: String) -> Unit,
+    onOpenRecord: (topic: String) -> Unit,
     onOpenAllRecords: () -> Unit,
     onOpenJail: (packageName: String) -> Unit,
     onIsolate: () -> Unit,
@@ -112,7 +89,15 @@ internal fun AppDetailList(
     val records = state.records?.takeUnless { state.loadingRecords }
     val info = buildInfoItems(state)
     val listState = rememberLazyListState()
-    CategoryFocusEffect(records, focusCategory, listState)
+    var expanded by rememberSaveable { mutableStateOf(emptySet<KindsGroup>()) }
+    val rows = remember(records, info, expanded) { records?.items(expanded).orEmpty() + info }
+    val actions = AppDetailActions(
+        onOpenFiles = onOpenFiles,
+        onOpenRecord = onOpenRecord,
+        onOpenAllRecords = onOpenAllRecords,
+        onToggle = { expanded = if (it in expanded) expanded - it else expanded + it },
+    )
+    CategoryFocusEffect(records, rows, focusCategory, listState, onExpand = { expanded = expanded + it })
     val motion = MaterialTheme.motionScheme
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -129,17 +114,33 @@ internal fun AppDetailList(
         item(key = HEADER_KEY, contentType = "header") {
             AppDetailHeader(state, onRange, onOpenJail, onIsolate, Modifier.animatedRow(this, motion))
         }
-        recordContentRows(state, records, info, openRecord, onRetry, onOpenFiles, onOpenRecord, onOpenAllRecords)
+        recordContentRows(state, records, rows, openRecord, onRetry, actions)
     }
 }
 
+/** Opened for one kind of data, the page starts at it, once, with the group it is in open. */
 @Composable
-private fun CategoryFocusEffect(records: AppDetailRecords?, focusCategory: String?, listState: LazyListState) {
-    // Opened for one kind of data, the page starts at it, once.
+private fun CategoryFocusEffect(
+    records: AppDetailRecords?,
+    rows: List<Item>,
+    focusCategory: String?,
+    listState: LazyListState,
+    onExpand: (KindsGroup) -> Unit,
+) {
     var focused by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(records, focusCategory) {
+    val expand by rememberUpdatedState(onExpand)
+    LaunchedEffect(records, rows, focusCategory) {
         if (focused || focusCategory == null || records == null) return@LaunchedEffect
-        records.indexOf(focusCategory)?.let { listState.scrollToItem(records.listIndex(it)) }
+        records.focusOn(focusCategory)?.let { focus ->
+            val index = rows.indexOfFirst { it.key == focus.key }
+            if (index < 0) {
+                // The list has the row once the group is open, which runs this again.
+                focus.group?.let(expand)
+                return@LaunchedEffect
+            }
+            // A header above the row belongs to it.
+            listState.scrollToItem(records.listIndex(if (rows.getOrNull(index - 1) is Item.Header) index - 1 else index))
+        }
         focused = true
     }
 }
@@ -147,12 +148,10 @@ private fun CategoryFocusEffect(records: AppDetailRecords?, focusCategory: Strin
 private fun LazyListScope.recordContentRows(
     state: AppDetailUiState,
     records: AppDetailRecords?,
-    info: List<Item>,
+    rows: List<Item>,
     openRecord: String?,
     onRetry: () -> Unit,
-    onOpenFiles: (location: String?, showAllAccess: Boolean) -> Unit,
-    onOpenRecord: (topic: String, source: String) -> Unit,
-    onOpenAllRecords: () -> Unit,
+    actions: AppDetailActions,
 ) {
     val failure = state.failure
     when {
@@ -166,7 +165,7 @@ private fun LazyListScope.recordContentRows(
             LoadFailureMessage(failure, onRetry, Modifier.animatedRow(this, MaterialTheme.motionScheme).fillParentMaxHeight(0.7f))
         }
 
-        records != null -> recordRows(records, info, state, openRecord, onOpenFiles, onOpenRecord, onOpenAllRecords)
+        records != null -> recordRows(records, rows, state, openRecord, actions)
     }
 }
 
@@ -203,31 +202,23 @@ private fun AppDetailHeader(
 
 private const val HEADER_KEY = "header"
 
-/** The position in the list of [index] in [AppDetailRecords.items]: after the header, and the message of an empty range. */
+/** The position in the list of [index] of the rows: after the header, and the message of an empty range. */
 private fun AppDetailRecords.listIndex(index: Int): Int = 1 + (if (empty) 1 else 0) + index
 
 private fun LazyListScope.recordRows(
     records: AppDetailRecords,
-    info: List<Item>,
+    items: List<Item>,
     state: AppDetailUiState,
     openRecord: String?,
-    onOpenFiles: (location: String?, showAllAccess: Boolean) -> Unit,
-    onOpenRecord: (topic: String, source: String) -> Unit,
-    onOpenAllRecords: () -> Unit,
+    actions: AppDetailActions,
 ) {
     if (records.empty) {
         item(key = "empty", contentType = "empty") {
             Message(stringResource(UiR.string.empty_title), "", Modifier.animatedRow(this, MaterialTheme.motionScheme).fillParentMaxHeight(0.7f))
         }
     }
-    fun itemAt(index: Int) = records.items.getOrNull(index) ?: info[index - records.items.size]
-    items(
-        count = records.items.size + info.size,
-        key = { itemAt(it).key },
-        contentType = { itemAt(it).javaClass },
-    ) { index ->
-        val modifier = Modifier.animatedRow(this, MaterialTheme.motionScheme)
-        AppDetailRow(itemAt(index), state.range, openRecord, state.app.packageName, onOpenFiles, onOpenRecord, onOpenAllRecords, modifier)
+    items(count = items.size, key = { items[it].key }, contentType = { items[it].javaClass }) { index ->
+        AppDetailRow(items[index], state, openRecord, actions, Modifier.animatedRow(this, MaterialTheme.motionScheme))
     }
     if (state.truncated) {
         item(key = "truncated", contentType = "note") {
@@ -238,183 +229,5 @@ private fun LazyListScope.recordRows(
                 modifier = Modifier.animatedRow(this, MaterialTheme.motionScheme).padding(horizontal = 16.dp, vertical = 12.dp),
             )
         }
-    }
-}
-
-@Composable
-private fun AppDetailRow(
-    item: Item,
-    range: TimeRange,
-    openRecord: String?,
-    launchPackage: String,
-    onOpenFiles: (location: String?, showAllAccess: Boolean) -> Unit,
-    onOpenRecord: (topic: String, source: String) -> Unit,
-    onOpenAllRecords: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    when (item) {
-        is Item.Header -> SectionHeader(
-            title = stringResource(item.title),
-            trailing = item.lastSeen?.let { stringResource(R.string.last_access, shortTime(it)) },
-            modifier = modifier.padding(top = 8.dp),
-        )
-
-        is Item.Folder -> FolderRow(item, onClick = { onOpenFiles(item.folder.path, item.folder.hasWrite) }, modifier = modifier)
-
-        is Item.Collection -> CollectionSummaryRow(item, range, onClick = { onOpenFiles(Location.MEDIA, false) }, modifier = modifier)
-
-        is Item.BrowseFiles -> BrowseFilesRow(item, onClick = { onOpenFiles(null, item.totals.hasWrite) }, modifier = modifier)
-
-        is Item.Topic -> TopicRow(
-            group = item.group,
-            range = range,
-            index = item.index,
-            count = item.count,
-            selected = openRecord == item.group.key,
-            onOpen = { onOpenRecord(item.group.topic, item.group.source.name) },
-            modifier = modifier,
-        )
-
-        Item.AllRecords -> AllRecordsRow(onOpenAllRecords, modifier.padding(top = 12.dp))
-
-        is Item.Info -> InfoRow(item.label, item.value, item.index, item.count, modifier)
-
-        Item.Launch -> LaunchButton(launchPackage, modifier)
-    }
-}
-
-/** "**Read** 23 files": the verb in bold, since reading is what matters most. */
-@Composable
-internal fun readFiles(count: Long) = buildAnnotatedString {
-    val text = pluralStringResource(R.plurals.files_read, count.pluralSelector(), count)
-    val verb = stringResource(R.string.action_read)
-    val start = text.indexOf(verb)
-    if (start < 0) {
-        append(text)
-    } else {
-        append(text.substring(0, start))
-        withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)) {
-            append(verb)
-        }
-        append(text.substring(start + verb.length))
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun FolderRow(item: Item.Folder, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    ListItem(
-        onClick = onClick,
-        modifier = modifier,
-        shapes = ListItemDefaults.segmentedShapes(item.index, item.count),
-        colors = ListItemDefaults.segmentedColors(),
-        leadingContent = { Icon(Icons.Filled.Folder, contentDescription = null) },
-        supportingContent = {
-            if (item.folder.hasWrite) {
-                Text(pluralStringResource(R.plurals.timeline_media_opened, item.folder.filesRead, item.folder.filesRead))
-            } else {
-                Text(readFiles(item.folder.filesRead.toLong()))
-            }
-        },
-        trailingContent = { Text(shortTime(item.folder.lastSeen), style = MaterialTheme.typography.labelMedium) },
-    ) {
-        Text(item.folder.label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = LocalTextStyle.current.ltrContent())
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun CollectionSummaryRow(item: Item.Collection, range: TimeRange, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val access = item.access
-    val label = collectionLabel(access.path)
-    ListItem(
-        onClick = onClick,
-        modifier = modifier,
-        shapes = ListItemDefaults.segmentedShapes(item.index, item.count),
-        colors = ListItemDefaults.segmentedColors(),
-        leadingContent = { Icon(Icons.Outlined.PhotoLibrary, contentDescription = null) },
-        supportingContent = {
-            if (access.allowed == 0) {
-                DeniedText(withFrequency(stringResource(R.string.outcome_denied), access.deniedOn, range), wrap = true)
-            } else {
-                // The most entries a query returned is not known for one
-                // split at the start of the range.
-                val done = when {
-                    access.action != Action.QUERY -> actionLabel(access.action, viaProvider = false)
-                    access.items > 0 -> pluralStringResource(R.plurals.query_up_to, access.items, access.items)
-                    else -> stringResource(R.string.action_query)
-                }
-                Text(withFrequency(done, access.allowedOn, range))
-            }
-        },
-        trailingContent = { Text(shortTime(access.lastSeen), style = MaterialTheme.typography.labelMedium) },
-    ) {
-        val text = stringResource(R.string.media_collection, label?.let { stringResource(it) } ?: isolateLtr(access.path))
-        Text(
-            text,
-            modifier = Modifier.rawTextSemantics(text),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun BrowseFilesRow(item: Item.BrowseFiles, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val totals = item.totals
-    val parts = buildList {
-        if (totals.read > 0) {
-            val plural = if (totals.hasWrite) R.plurals.timeline_media_opened else R.plurals.files_read
-            add(pluralStringResource(plural, totals.read, totals.read))
-        }
-        if (totals.lookedFor > 0) {
-            add(pluralStringResource(R.plurals.paths_looked_for, totals.lookedFor, totals.lookedFor))
-        }
-    }
-    ListItem(
-        onClick = onClick,
-        modifier = modifier,
-        shapes = ListItemDefaults.segmentedShapes(item.index, item.count),
-        colors = ListItemDefaults.segmentedColors(),
-        leadingContent = { Icon(Icons.Outlined.AccountTree, contentDescription = null) },
-        supportingContent = parts.takeIf { it.isNotEmpty() }?.let {
-            { Text(it.joinToString(stringResource(R.string.time_separator))) }
-        },
-        trailingContent = { OpenChevron() },
-    ) {
-        Text(stringResource(R.string.browse_files))
-    }
-}
-
-/** Leads to every record in time order. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun AllRecordsRow(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    ListItem(
-        onClick = onClick,
-        modifier = modifier,
-        shapes = ListItemDefaults.segmentedShapes(0, 1),
-        colors = ListItemDefaults.segmentedColors(),
-        leadingContent = { Icon(Icons.Outlined.History, contentDescription = null) },
-        trailingContent = { OpenChevron() },
-    ) {
-        Text(stringResource(R.string.all_records))
-    }
-}
-
-/** Opens the app, when it has a screen to open. */
-@Composable
-internal fun LaunchButton(packageName: String, modifier: Modifier = Modifier) {
-    val context = LocalContext.current
-    val launch = remember(packageName) { context.packageManager.getLaunchIntentForPackage(packageName) }
-        ?: return
-    OutlinedButton(
-        onClick = { context.startActivity(launch) },
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(top = 12.dp),
-    ) {
-        Text(stringResource(R.string.info_launch))
     }
 }
