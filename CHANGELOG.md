@@ -16,6 +16,8 @@
 - Fix some apps closing at startup while Big Brother is recording. They time
   `faccessat` to detect a probe, which is now at the path lookup inside it.
 - Record failed file opens on arm64 devices with kernel 6.18.
+- Fix apps in Jail asking again and again for a permission they already have.
+  This needs LSPosed or Vector with the System Framework scope.
 
 ## [v0.7.7] - 2026-12-25
 

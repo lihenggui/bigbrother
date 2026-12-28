@@ -269,6 +269,20 @@ pub(super) fn saved_values_of(entry: &Entry, names: &[&str]) -> String {
         .join(",")
 }
 
+/// The ops of `entry` that were off by choice before it was isolated: saved
+/// as ignored or errored, and not because the permission was not granted.
+pub(in crate::sandbox) fn turned_off(entry: &Entry) -> BTreeSet<&str> {
+    const IGNORED: &str = "1";
+    const ERRORED: &str = "2";
+    pairs(&entry.saved_ops)
+        .filter(|(_, saved)| {
+            let (mode, grant) = saved.split_once('/').unwrap_or((saved, ""));
+            [IGNORED, ERRORED].contains(&mode) && grant != IGNORED
+        })
+        .map(|(op, _)| op)
+        .collect()
+}
+
 /// The ops and the permissions of the helper's `saved` answer: what goes in
 /// an entry's `saved_ops`, and the states it found of the permissions.
 pub(super) fn split_saved(saved: &str) -> (String, String) {
@@ -317,6 +331,23 @@ mod tests {
             .map(|(name, value)| format!("{name}={value}"))
             .collect::<Vec<_>>()
             .join(",")
+    }
+
+    #[test]
+    fn an_op_off_while_its_permission_was_granted_was_turned_off() {
+        let mut app = sandboxed(10100);
+        app.saved_ops = "android:camera=1/0,android:coarse_location=1/4,android:read_sms=2,\
+             android:read_contacts=1/1,android:record_audio=default/1,\
+             android:read_calendar=4/0,android:read_media_audio=default/0"
+            .into();
+        assert_eq!(
+            turned_off(&app).into_iter().collect::<Vec<_>>(),
+            [
+                "android:camera",
+                "android:coarse_location",
+                "android:read_sms"
+            ]
+        );
     }
 
     #[test]

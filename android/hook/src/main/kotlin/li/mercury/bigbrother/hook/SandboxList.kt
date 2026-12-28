@@ -45,6 +45,12 @@ internal class SandboxList(
 
         fun withholds(uid: Int, permission: String): Boolean = entries[uid]?.withheldPermissions?.contains(permission) == true
 
+        /** The app ops each uid of [entries] is told its permissions allow. */
+        val selfOpsByUid: Map<Int, Set<String>> get() = entries.mapValues { it.value.selfOps }.filterValues { it.isNotEmpty() }
+
+        /** The app ops [uid] is told its permissions allow. */
+        fun selfOpsOf(uid: Int): Set<String> = entries[uid]?.selfOps.orEmpty()
+
         /** The permissions withheld from [uid]. */
         fun withheldFrom(uid: Int): Set<String> = entries[uid]?.withheldPermissions.orEmpty()
     }

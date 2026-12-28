@@ -35,7 +35,9 @@
 //!   answers it does not hold ([`Item::withheld`]), `none` if there are
 //!   none. A hook reads a uid without that line, as a daemon from before
 //!   it wrote the list, as one withheld the advertising ID's permission
-//!   with `device_ids`. The hook reads the list again when it changes, so
+//!   with `device_ids`. A `self_ops <uid> <op>[,<op>]` line names the app
+//!   ops held ignored that the app itself is told its permission allows
+//!   ([`self_ops`]). The hook reads the list again when it changes, so
 //!   an app enters and leaves the sandbox without a restart of the system.
 //! - The status, written by the hook when system_server starts: which of
 //!   its hooks are in place, and the boot it wrote that in.
@@ -56,8 +58,8 @@ use anyhow::Context as _;
 
 use super::answers::{self, HookHealth, HookState};
 use super::{
-    Effect, Entry, Global, HookStatus, Resumed, Snapshot, Status,
-    items::{KEPT, Settings},
+    Effect, Entry, Global, HookStatus, Resumed, Snapshot, Status, appops,
+    items::{KEPT, OpMode, Settings},
     items_of,
 };
 use crate::{
@@ -101,6 +103,21 @@ struct Listed {
     items: Vec<Item>,
     /// The permissions the hook answers it does not hold.
     withheld: Vec<&'static str>,
+    /// The app ops of [`self_ops`].
+    self_ops: Vec<&'static str>,
+}
+
+/// The app ops held ignored for `entry`, less those already off when it was
+/// isolated. Apps that check the op along with its permission would
+/// otherwise ask for a permission they hold, again and again.
+fn self_ops(entry: &Entry, items: &Settings) -> Vec<&'static str> {
+    let off = appops::turned_off(entry);
+    items
+        .op_targets()
+        .into_iter()
+        .filter(|(op, mode)| *mode == OpMode::Ignored && !off.contains(op))
+        .map(|(op, _)| op)
+        .collect()
 }
 
 /// What the list says of `entry`, to which `items` apply; `None` if the
@@ -113,7 +130,9 @@ fn listed(entry: &Entry, items: &Settings) -> Option<Listed> {
         hooked.retain(|&item| item != Item::Clipboard);
     }
     let withheld = items.withheld_permissions();
-    (!hooked.is_empty() || !withheld.is_empty()).then(|| Listed {
+    let self_ops = self_ops(entry, items);
+    let any = !hooked.is_empty() || !withheld.is_empty() || !self_ops.is_empty();
+    any.then(|| Listed {
         package: entry.package.clone(),
         install_id: entry.install_id.clone(),
         android_id: entry.android_id.clone(),
@@ -124,6 +143,7 @@ fn listed(entry: &Entry, items: &Settings) -> Option<Listed> {
         },
         items: hooked,
         withheld,
+        self_ops,
     })
 }
 
@@ -359,6 +379,9 @@ fn list_text(apps: &BTreeMap<u32, Listed>) -> String {
             listed.withheld.join(",")
         };
         text.push_str(&format!("withhold {uid} {withheld}\n"));
+        if !listed.self_ops.is_empty() {
+            text.push_str(&format!("self_ops {uid} {}\n", listed.self_ops.join(",")));
+        }
     }
     text
 }
@@ -557,6 +580,7 @@ fn parse_status(text: &str, boot_id: &str, acknowledged: bool) -> HookStatus {
         projection_hook: state("projection"),
         groups_hook: state("groups"),
         kept_answers_hook: state("kept_answers"),
+        self_ops_hook: state("self_ops"),
     }
     .into();
     // A hook loaded before it had audioserver take its answers has no line.
@@ -607,11 +631,13 @@ mod tests {
         dir
     }
 
+    /// The list without its headers and the app ops, which have a test of
+    /// their own.
     fn list_body(path: &std::path::Path) -> String {
         fs::read_to_string(path)
             .unwrap_or_default()
             .lines()
-            .filter(|line| !line.starts_with("# "))
+            .filter(|line| !line.starts_with("# ") && !line.starts_with("self_ops "))
             .map(|line| format!("{line}\n"))
             .collect()
     }
@@ -661,10 +687,15 @@ mod tests {
         let mut own = Settings::default();
         for item in [
             Item::Storage,
+            Item::Contacts,
+            Item::Messages,
+            Item::Calendar,
             Item::Accounts,
             Item::Clipboard,
             Item::Location,
+            Item::Camera,
             Item::Microphone,
+            Item::BodySensors,
             Item::NearbyDevices,
             Item::NotificationContent,
             Item::ScreenContent,
@@ -713,10 +744,10 @@ mod tests {
         // As the daemon starts, the apps it loaded are listed as their
         // settings over the global ones say, also by a write that comes
         // before they are taken up again (a uid taken out first).
-        app.settings =
-            "device_ids=off,storage=off,clipboard_accounts=off,location=off,microphone=off,\
+        app.settings = "device_ids=off,storage=off,contacts=off,messages=off,calendar=off,\
+             clipboard_accounts=off,location=off,camera=off,microphone=off,body_sensors=off,\
              nearby_devices=off,notification_content=off,screen_content=off"
-                .into();
+            .into();
         let snapshot = Snapshot::default();
         snapshot.write().unwrap().insert(app.uid, app.clone());
         let global = Global::default();
@@ -811,6 +842,45 @@ mod tests {
             .update(&mut app, &[], &only(&[Item::DeviceIds]), &only(&[]))
             .unwrap();
         assert!(!dir.join("list").exists());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn the_ops_held_ignored_are_listed_but_those_turned_off_before() {
+        let dir = test_dir("identity-self-ops");
+        let mut identity = Identity::new(&Snapshot::default(), &Global::default()).at(&dir);
+        let line = || {
+            fs::read_to_string(dir.join("list"))
+                .unwrap()
+                .lines()
+                .find(|line| line.starts_with("self_ops "))
+                .map(str::to_owned)
+        };
+        let ids = ids_and_apps(&[(Item::InstalledApps, Mode::Off)]);
+        let with = |pairs: &[(Item, Mode)]| {
+            let mut own = ids.clone();
+            own.set(Item::DeviceIds, Some(Mode::Off)).unwrap();
+            for (item, mode) in pairs {
+                own.set(*item, Some(mode.clone())).unwrap();
+            }
+            own
+        };
+        let mut app = entry(10100, "00000000000000aa");
+        app.saved_ops = "android:read_contacts=1/0,android:write_contacts=1/1".into();
+
+        let contacts = with(&[(Item::Contacts, Mode::On)]);
+        identity.enable(&mut app, &[], &contacts).unwrap();
+        assert_eq!(
+            line().as_deref(),
+            Some("self_ops 10100 android:write_contacts")
+        );
+        // Left to the app in the foreground, the op is not ignored.
+        let camera = with(&[(Item::Camera, Mode::Foreground), (Item::Accounts, Mode::On)]);
+        identity.update(&mut app, &[], &contacts, &camera).unwrap();
+        assert_eq!(
+            line().as_deref(),
+            Some("self_ops 10100 android:get_accounts")
+        );
         fs::remove_dir_all(dir).unwrap();
     }
 
@@ -916,6 +986,7 @@ mod tests {
                             .iter()
                             .filter(|name| {
                                 !name.starts_with("visible=")
+                                    && !name.starts_with("self_ops=")
                                     && (name.contains('.') || name.contains(':'))
                             })
                             .map(|name| {
@@ -923,6 +994,20 @@ mod tests {
                                     .into_iter()
                                     .flat_map(Item::withheld)
                                     .find(|permission| *permission == name)
+                                    .unwrap()
+                            })
+                            .copied()
+                            .collect(),
+                        self_ops: named
+                            .iter()
+                            .find_map(|part| part.strip_prefix("self_ops="))
+                            .into_iter()
+                            .flat_map(|ops| ops.split('+'))
+                            .map(|name| {
+                                Item::ALL
+                                    .into_iter()
+                                    .flat_map(Item::ops)
+                                    .find(|op| **op == name)
                                     .unwrap()
                             })
                             .copied()
@@ -972,6 +1057,9 @@ mod tests {
                 projection_hook: expected("projection"),
                 groups_hook: expected("groups"),
                 kept_answers_hook: expected("kept_answers"),
+                self_ops_hook: case
+                    .get("self_ops")
+                    .map_or(HookState::NotLoaded, |_| expected("self_ops")),
             }
             .into();
             status.audio_answers = case.get("audio_answers") == Some("1");

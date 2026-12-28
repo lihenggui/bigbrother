@@ -171,6 +171,7 @@ pub fn sandbox_status() -> Vec<Case> {
             "projection",
             "groups",
             "kept_answers",
+            "self_ops",
             "kept",
             "permissions",
             "legacy_access",

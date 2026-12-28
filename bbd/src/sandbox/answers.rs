@@ -300,6 +300,9 @@ pub struct HookHealth {
     pub groups_hook: HookState,
     #[serde(default)]
     pub kept_answers_hook: HookState,
+    /// The hook answers an app about its own app ops as its permissions say.
+    #[serde(default)]
+    pub self_ops_hook: HookState,
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
