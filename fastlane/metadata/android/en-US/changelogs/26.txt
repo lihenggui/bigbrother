@@ -1,0 +1,5 @@
+- See on an app's page what personal data it obtained, what isolation withheld and what Android refused.
+- The overview, the app list and the timeline show which apps obtained personal data. Jail shows which isolated apps asked for it.
+- Write about half as much to storage while recording, and open apps with many records faster.
+- Fix some apps closing at startup while recording, and apps in Jail asking for a permission again and again.
+- Add missing module scopes from the app.
