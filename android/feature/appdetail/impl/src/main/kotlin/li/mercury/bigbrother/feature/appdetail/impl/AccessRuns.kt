@@ -16,6 +16,7 @@
 
 package li.mercury.bigbrother.feature.appdetail.impl
 
+import li.mercury.bigbrother.core.model.Access
 import li.mercury.bigbrother.core.model.AccessPeriod
 import li.mercury.bigbrother.core.model.Action
 import li.mercury.bigbrother.core.model.ClipboardUse
@@ -47,22 +48,18 @@ sealed interface AccessKind {
 
     data class Clipboard(val use: ClipboardUse) : AccessKind
 
-    /** The system's permission records say a permission was used, not how. */
-    data object Used : AccessKind
+    /**
+     * From the system's permission records, which say that a permission was
+     * used, not how. Those of the clipboard say which way it was used.
+     */
+    data class Permission(val use: ClipboardUse? = null) : AccessKind
 }
 
-/** The clipboard's records say which way it was used; the system's permission records, only that it was. */
-internal fun accessKind(period: AccessPeriod, fromPermissions: Boolean): AccessKind {
-    val clipboard = period.subject?.let(::clipboardUse)
-    return when {
-        clipboard != null -> AccessKind.Clipboard(clipboard)
-        fromPermissions -> AccessKind.Used
-        else -> AccessKind.Performed(period.action, period.viaProvider)
-    }
-}
-
-/** How many accesses of one kind there were, and how many of them were refused. */
-data class AccessCount(val kind: AccessKind, val allowed: Int, val denied: Int)
+/**
+ * How many accesses of one kind there were, how many of them were refused,
+ * and whether the app was isolated from what the others asked for.
+ */
+data class AccessCount(val kind: AccessKind, val allowed: Int, val denied: Int, val withheld: Boolean = false)
 
 /** The accesses of one second. */
 data class AccessTime(val time: Long, val counts: List<AccessCount>)
@@ -95,10 +92,10 @@ private const val RATE_MIN_TIMES = 3
  * recent first. History is stored per second: an app polling every minute
  * reads as one run rather than a row a minute.
  */
-internal fun accessRuns(periods: List<AccessPeriod>, fromPermissions: Boolean): List<AccessRun> {
+internal fun accessRuns(periods: List<AccessPeriod>): List<AccessRun> {
     val times = periods.groupBy { it.time }.entries
         .sortedByDescending { it.key }
-        .map { (time, ofTime) -> AccessTime(time, countsOf(ofTime.map { accessCount(it, fromPermissions) })) }
+        .map { (time, ofTime) -> AccessTime(time, countsOf(ofTime.flatMap(::outcomesOf))) }
     val runs = mutableListOf<MutableList<AccessTime>>()
     for (time in times) {
         val current = runs.lastOrNull()
@@ -110,11 +107,27 @@ internal fun accessRuns(periods: List<AccessPeriod>, fromPermissions: Boolean): 
     }
 }
 
-private fun accessCount(period: AccessPeriod, fromPermissions: Boolean) = AccessCount(accessKind(period, fromPermissions), period.allowed, period.denied)
+/** What the accesses of one [period] did, those withheld apart from those refused. */
+private fun outcomesOf(period: AccessPeriod): List<AccessCount> {
+    val kind = kindOf(period)
+    if (period.allowed == 0 || !period.withheld) return listOf(AccessCount(kind, period.allowed, period.denied))
+    val withheld = AccessCount(kind, period.allowed, denied = 0, withheld = true)
+    return if (period.denied == 0) listOf(withheld) else listOf(withheld, AccessCount(kind, allowed = 0, period.denied))
+}
 
-/** [counts] summed by kind, in the order the kinds first appear. */
-private fun countsOf(counts: List<AccessCount>): List<AccessCount> = counts.groupBy { it.kind }
-    .map { (kind, ofKind) -> AccessCount(kind, ofKind.sumOf { it.allowed }, ofKind.sumOf { it.denied }) }
+private fun kindOf(period: AccessPeriod): AccessKind {
+    val path = period.subject
+    val use = path?.let(::clipboardUse)
+    return when {
+        path?.startsWith(APPOP_PREFIX) == true -> AccessKind.Permission(use)
+        use != null -> AccessKind.Clipboard(use)
+        else -> AccessKind.Performed(period.action, period.viaProvider)
+    }
+}
+
+/** [counts] summed by kind, those withheld apart, in the order they first appear. */
+private fun countsOf(counts: List<AccessCount>): List<AccessCount> = counts.groupBy { it.kind to it.withheld }
+    .map { (key, alike) -> AccessCount(key.first, alike.sumOf { it.allowed }, alike.sumOf { it.denied }, key.second) }
 
 /**
  * The average gap between the [accesses] of a run over its [times], as

@@ -66,6 +66,7 @@ private data class RawTimelineEntry(
     @SerialName("sample_path") val samplePath: String? = null,
     val subjects: List<RawSubjectCount> = emptyList(),
     @SerialName("subjects_truncated") val subjectsTruncated: Boolean = false,
+    val withheld: Boolean = false,
 )
 
 @Serializable
@@ -234,6 +235,7 @@ private fun RawTimelineEntry.toValidatedEntry(since: Long, until: Long): BbdAppT
         samplePath = samplePath?.ifEmpty { null },
         subjects = validatedSubjects,
         subjectsTruncated = subjectsTruncated,
+        withheld = withheld,
     )
 }
 

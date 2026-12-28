@@ -58,6 +58,15 @@ pub enum Item {
     NetworkRecord,
 }
 
+/// The name, beside those of the items, under which the times are written
+/// down when the files of the shared storage were kept from an app: also
+/// while another part of `storage` is not in place.
+pub const FILES_HELD: &str = "files";
+
+/// Put before the name of an app that an isolated app may see although its
+/// installed apps are kept from it, as what is in force is written down.
+pub const VISIBLE_HELD: &str = "visible:";
+
 /// What an item does to the app.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]

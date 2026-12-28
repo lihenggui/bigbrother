@@ -86,7 +86,7 @@ import java.time.ZoneId
  * and keyboard users activate the chart to open a [ModalBottomSheet] picker.
  */
 @Composable
-internal fun AppDetailActivityChart(
+internal fun AppRecordsChart(
     chart: AppTimelineChart,
     zone: ZoneId,
     today: LocalDate,

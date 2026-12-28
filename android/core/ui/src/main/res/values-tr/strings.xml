@@ -14,7 +14,8 @@
      along with this program. If not, see <https://www.gnu.org/licenses/>.
 -->
 <resources>
-    <string name="isolated_process_uid">Yalıtılmış süreç (UID %d)</string>
+    <string name="process_uid">Süreç (UID %d)</string>
+    <string name="unknown_processes">Bilinmeyen uygulamaların süreçleri</string>
     <string name="back">Geri</string>
     <string name="retry">Tekrar dene</string>
     <string name="settings_write_failed">Ayar kaydedilemedi</string>
@@ -96,6 +97,9 @@
     <string name="category_network">Ağ ve yakındaki cihazlar</string>
     <string name="category_device_profile">Cihaz parmak izi</string>
     <string name="category_environment">Ortam algılama</string>
+    <string name="kinds_tracking">İzleme ve profil oluşturma</string>
+    <string name="kinds_device">Cihaz parmak izi ve ortam algılama</string>
+    <string name="kinds_other">Diğer</string>
 
     <string name="range_hour">Son saat</string>
     <string name="range_day">Son 24 saat</string>
@@ -121,6 +125,10 @@
         <item quantity="one">%d uygulama</item>
         <item quantity="other">%d uygulama</item>
     </plurals>
+    <string name="isolated_apps">Yalıtılmış uygulamalar</string>
+    <string name="isolated_apps_note">Boş veri veya yalıtılmış depolama aldılar.</string>
+    <string name="summary_isolated">Yalıtıldı</string>
+    <string name="not_obtained">Elde edilmedi</string>
 
     <plurals name="clipboard_read">
         <item quantity="one">Bir kez okundu</item>
@@ -241,15 +249,35 @@
     <string name="jail_item_nearby_devices">Yakındaki cihazlar</string>
     <string name="jail_item_notification_content">Bildirim içeriği</string>
     <string name="jail_item_screen_content">Ekran içeriği</string>
+    <string name="jail_item_storage_on">Yalıtılmış depolama</string>
+    <string name="jail_item_cpu_info_on">Çip modeli gizli</string>
+    <string name="jail_item_contacts_on">Boş liste</string>
+    <string name="jail_item_messages_on">Boş liste</string>
+    <string name="jail_item_calendar_on">Boş takvim</string>
+    <string name="jail_item_clipboard_on">Boş</string>
+    <string name="jail_item_location_on">Konum yok</string>
+    <string name="jail_item_camera_on">Kullanılamıyor</string>
+    <string name="jail_item_microphone_on">Sessiz</string>
+    <string name="jail_item_body_sensors_on">Veri yok</string>
+    <string name="jail_item_device_ids_on">Sanal kimlik</string>
+    <string name="jail_item_installed_apps_on">Yalnızca sistem uygulamaları ve kendisi</string>
+    <string name="withheld_accounts">Yalnızca kendi hesapları ve paylaşılan hesaplar</string>
+    <string name="withheld_installed_apps">Yalnızca sistem uygulamaları, görünür uygulamalar ve kendisi</string>
+    <string name="jail_item_nearby_devices_on">Hiçbiri bulunamadı</string>
+    <string name="jail_item_notification_content_on">Erişim yok</string>
+    <string name="jail_item_screen_content_on">Erişim yok</string>
+    <string name="jail_network_blocked_detail">Bağlantılar ve ad çözümleme sorguları hemen başarısız olur</string>
     <string name="jail_network_block">Ağı engelle</string>
     <string name="jail_network_record">Bağlantıları kaydet</string>
     <string name="jail_preset_balanced">Dengeli</string>
-    <string name="jail_all_items_on">Tüm öğeler açık</string>
+    <string name="jail_preset_strict">Sıkı</string>
     <string name="jail_no_items_on">Tüm öğeler kapalı</string>
     <string name="jail_items_off">Kapalı: %1$s</string>
+    <string name="jail_items_custom">Özel: %1$s</string>
     <string name="jail_items_not_in_effect">Etkin değil: %1$s</string>
     <string name="jail_checking_app_ops">Android kısıtlaması kontrol ediliyor…</string>
     <string name="jail_mode_selected_photos">Seçilen fotoğraflar ve videolar</string>
+    <string name="jail_mode_coarse">Yaklaşık konum</string>
     <string name="jail_mode_photos">Fotoğraflara ve videolara izin ver</string>
     <string name="jail_summary_no_network">Ağ yok</string>
     <string name="jail_summary_recording">Bağlantılar kaydediliyor</string>

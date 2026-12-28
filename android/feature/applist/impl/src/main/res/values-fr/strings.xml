@@ -25,19 +25,11 @@
         <item quantity="many">Données personnelles · %d applications</item>
         <item quantity="other">Données personnelles · %d applications</item>
     </plurals>
-    <plurals name="list_group_tracking">
-        <item quantity="one">Suivi et profilage · %d application</item>
-        <item quantity="many">Suivi et profilage · %d applications</item>
-        <item quantity="other">Suivi et profilage · %d applications</item>
-    </plurals>
-    <plurals name="list_group_environment">
-        <item quantity="one">Détection d\'environnement · %d application</item>
-        <item quantity="many">Détection d\'environnement · %d applications</item>
-        <item quantity="other">Détection d\'environnement · %d applications</item>
-    </plurals>
-    <plurals name="list_group_other">
-        <item quantity="one">Autre · %d application</item>
-        <item quantity="many">Autre · %d applications</item>
-        <item quantity="other">Autre · %d applications</item>
+    <string name="section_system_apps">Applications système</string>
+    <string name="section_no_personal_data">Aucune donnée personnelle obtenue</string>
+    <plurals name="process_count">
+        <item quantity="one">%d processus</item>
+        <item quantity="many">%d processus</item>
+        <item quantity="other">%d processus</item>
     </plurals>
 </resources>

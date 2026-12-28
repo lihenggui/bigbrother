@@ -18,24 +18,10 @@
     <string name="records_access">Okuma ve erişim</string>
     <string name="records_all">Tüm kayıtlar</string>
     <string name="timeline_empty">Kayıt yok</string>
+    <string name="load_earlier">Önceki kayıtları yükle</string>
     <string name="today">Bugün</string>
     <string name="yesterday">Dün</string>
-    <plurals name="read_files">
-        <item quantity="one">%d dosya okundu</item>
-        <item quantity="other">%d dosya okundu</item>
-    </plurals>
-    <plurals name="looked_for_paths">
-        <item quantity="one">%d dosya yolu denetlendi</item>
-        <item quantity="other">%d dosya yolu denetlendi</item>
-    </plurals>
-    <string name="media_queried">Medya kitaplığını sorguladı</string>
-    <plurals name="media_opened">
-        <item quantity="one">Medya kitaplığı aracılığıyla %d dosya açıldı</item>
-        <item quantity="other">Medya kitaplığı aracılığıyla %d dosya açıldı</item>
-    </plurals>
-    <plurals name="media_denied">
-        <item quantity="one">Medya kitaplığına erişim %d kez reddedildi</item>
-        <item quantity="other">Medya kitaplığına erişim %d kez reddedildi</item>
-    </plurals>
+    <string name="time_span">%1$s–%2$s</string>
+    <string name="looked_for_files">Dosya arandı</string>
     <string name="denied">Reddedildi</string>
 </resources>

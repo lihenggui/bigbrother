@@ -86,6 +86,7 @@ import li.mercury.bigbrother.core.model.SandboxPart
 import li.mercury.bigbrother.core.ui.AppIcon
 import li.mercury.bigbrother.core.ui.ExpandChevron
 import li.mercury.bigbrother.core.ui.FadeThrough
+import li.mercury.bigbrother.core.ui.FirstFittingLine
 import li.mercury.bigbrother.core.ui.LocalWallClock
 import li.mercury.bigbrother.core.ui.Reveal
 import li.mercury.bigbrother.core.ui.isModeSupported
@@ -97,6 +98,8 @@ import li.mercury.bigbrother.core.ui.R as UiR
 /**
  * A row that opens something, in a segmented group. [selected] is whether it is what
  * the pane beside the list shows, null without such a pane. [trailing] ends the row.
+ * [supportingForms] are forms of a line above [supporting], longest first, of
+ * which the first that fits is shown.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -112,7 +115,9 @@ internal fun LinkRow(
     enabled: Boolean = true,
     titleStyle: @Composable TextStyle.() -> TextStyle = { this },
     trailing: (@Composable () -> Unit)? = null,
+    supportingForms: List<String> = emptyList(),
 ) {
+    val hasSupporting = supporting != null || supportingForms.isNotEmpty()
     ListItem(
         modifier = modifier
             .clip(segmentShape(index, count))
@@ -127,7 +132,16 @@ internal fun LinkRow(
         },
         leadingContent = leading,
         trailingContent = trailing,
-        supportingContent = supporting?.let { { Text(it) } },
+        supportingContent = if (hasSupporting) {
+            {
+                Column {
+                    if (supportingForms.isNotEmpty()) FirstFittingLine(supportingForms)
+                    supporting?.let { Text(it) }
+                }
+            }
+        } else {
+            null
+        },
         verticalAlignment = Alignment.CenterVertically,
     ) { Text(title, modifier = Modifier.rawTextSemantics(title), style = LocalTextStyle.current.titleStyle()) }
 }

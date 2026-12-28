@@ -14,7 +14,8 @@
      along with this program. If not, see <https://www.gnu.org/licenses/>.
 -->
 <resources>
-    <string name="isolated_process_uid">Proses terisolasi (UID %d)</string>
+    <string name="process_uid">Proses (UID %d)</string>
+    <string name="unknown_processes">Proses dari aplikasi tidak dikenal</string>
     <string name="back">Kembali</string>
     <string name="retry">Coba lagi</string>
     <string name="settings_write_failed">Setelan tidak dapat disimpan</string>
@@ -96,6 +97,9 @@
     <string name="category_network">Jaringan dan perangkat di sekitar</string>
     <string name="category_device_profile">Sidik jari perangkat</string>
     <string name="category_environment">Deteksi lingkungan</string>
+    <string name="kinds_tracking">Pelacakan dan pembuatan profil</string>
+    <string name="kinds_device">Sidik jari perangkat dan deteksi lingkungan</string>
+    <string name="kinds_other">Lainnya</string>
 
     <string name="range_hour">Jam terakhir</string>
     <string name="range_day">24 jam terakhir</string>
@@ -118,6 +122,10 @@
     <plurals name="app_count">
         <item quantity="other">%d aplikasi</item>
     </plurals>
+    <string name="isolated_apps">Aplikasi terisolasi</string>
+    <string name="isolated_apps_note">Mendapat data kosong atau penyimpanan terisolasi.</string>
+    <string name="summary_isolated">Diisolasi</string>
+    <string name="not_obtained">Tidak diperoleh</string>
 
     <plurals name="clipboard_read">
         <item quantity="other">Dibaca %d kali</item>
@@ -233,15 +241,35 @@
     <string name="jail_item_nearby_devices">Perangkat di sekitar</string>
     <string name="jail_item_notification_content">Konten pemberitahuan</string>
     <string name="jail_item_screen_content">Konten layar</string>
+    <string name="jail_item_storage_on">Penyimpanan terisolasi</string>
+    <string name="jail_item_cpu_info_on">Model chip disembunyikan</string>
+    <string name="jail_item_contacts_on">Daftar kosong</string>
+    <string name="jail_item_messages_on">Daftar kosong</string>
+    <string name="jail_item_calendar_on">Kalender kosong</string>
+    <string name="jail_item_clipboard_on">Kosong</string>
+    <string name="jail_item_location_on">Tidak ada lokasi</string>
+    <string name="jail_item_camera_on">Tidak tersedia</string>
+    <string name="jail_item_microphone_on">Tanpa suara</string>
+    <string name="jail_item_body_sensors_on">Tidak ada data</string>
+    <string name="jail_item_device_ids_on">ID virtual</string>
+    <string name="jail_item_installed_apps_on">Hanya aplikasi sistem dan aplikasi itu sendiri</string>
+    <string name="withheld_accounts">Hanya akun miliknya dan akun yang dibagikan</string>
+    <string name="withheld_installed_apps">Hanya aplikasi sistem, aplikasi terlihat, dan aplikasi itu sendiri</string>
+    <string name="jail_item_nearby_devices_on">Tidak ada yang ditemukan</string>
+    <string name="jail_item_notification_content_on">Tidak ada akses</string>
+    <string name="jail_item_screen_content_on">Tidak ada akses</string>
+    <string name="jail_network_blocked_detail">Koneksi dan pencarian nama langsung gagal</string>
     <string name="jail_network_block">Blokir jaringan</string>
     <string name="jail_network_record">Rekam koneksi</string>
     <string name="jail_preset_balanced">Seimbang</string>
-    <string name="jail_all_items_on">Semua item aktif</string>
+    <string name="jail_preset_strict">Ketat</string>
     <string name="jail_no_items_on">Semua item nonaktif</string>
     <string name="jail_items_off">Nonaktif: %1$s</string>
+    <string name="jail_items_custom">Khusus: %1$s</string>
     <string name="jail_items_not_in_effect">Tidak berlaku: %1$s</string>
     <string name="jail_checking_app_ops">Memeriksa batasan Android…</string>
     <string name="jail_mode_selected_photos">Foto dan video terpilih</string>
+    <string name="jail_mode_coarse">Perkiraan lokasi</string>
     <string name="jail_mode_photos">Izinkan foto dan video</string>
     <string name="jail_summary_no_network">Tidak ada jaringan</string>
     <string name="jail_summary_recording">Merekam koneksi</string>

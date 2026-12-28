@@ -14,8 +14,8 @@
      along with this program. If not, see <https://www.gnu.org/licenses/>.
 -->
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <string name="jail_section_isolated">Applications isolées</string>
-    <string name="jail_section_settings">Paramètres de la prison</string>
+    <string name="jail_section_other_isolated">Autres applications isolées</string>
+    <string name="jail_section_requests">Demandes de données personnelles</string>
     <string name="jail_add_apps">Ajouter</string>
     <string name="jail_global_settings">Paramètres globaux</string>
     <string name="jail_empty_title">Pas d\'applications isolées</string>
@@ -105,7 +105,6 @@
     <string name="jail_auto_isolated_age">Isolée automatiquement · %1$s</string>
     <string name="jail_summary_auto_isolate">Isolation auto activée</string>
     <string name="jail_preset_title">Préréglage par défaut</string>
-    <string name="jail_preset_strict">Strict</string>
     <string name="jail_preset_balanced_summary">Appareil photo, micro et position en cours d\'utilisation ; médias sélectionnés ; reste isolé.</string>
     <string name="jail_preset_balanced_summary_legacy">Appareil photo, micro et position en cours d\'utilisation ; reste isolé.</string>
     <string name="jail_preset_strict_summary">Isole tout ci-dessous. « Bloquer le réseau » reste inchangé.</string>
@@ -149,11 +148,8 @@
     </plurals>
     <string name="jail_cancel">Annuler</string>
 
-    <string name="jail_item_storage_on">Stockage isolé</string>
     <string name="jail_item_storage_on_detail">Stockage isolé dédié. Les vrais fichiers sont masqués sauf ceux choisis via le sélecteur système.</string>
-    <string name="jail_item_cpu_info_on">Modèle de puce masqué</string>
     <string name="jail_item_cpu_info_on_detail">Le nombre de cœurs et le jeu d’instructions restent ; le modèle de puce et les autres identifiants sont supprimés.</string>
-    <string name="jail_item_contacts_on">Liste vide</string>
     <string name="jail_item_contacts_on_detail">L’autorisation est affichée comme accordée, mais les requêtes de contacts ne renvoient aucune donnée.</string>
     <string name="jail_contacts_selected">Contacts sélectionnés uniquement</string>
     <string name="jail_contacts_detail">Autoriser uniquement la lecture des noms, numéros et adresses e-mail sélectionnés.</string>
@@ -201,29 +197,19 @@
         <item quantity="other">%1$d champs ont été modifiés ou supprimés et ne seront pas partagés.</item>
     </plurals>
     <string name="jail_replace_both">Effacer la sélection de contacts et d’applis visibles ?</string>
-    <string name="jail_item_messages_on">Liste vide</string>
     <string name="jail_item_messages_on_detail">L’autorisation est affichée comme accordée, mais les requêtes de messages et de journaux d’appels ne renvoient aucune donnée.</string>
-    <string name="jail_item_calendar_on">Calendrier vide</string>
     <string name="jail_item_calendar_on_detail">L’autorisation est affichée comme accordée, mais les requêtes d’agenda ne renvoient aucune donnée.</string>
-    <string name="jail_item_clipboard_on">Vide</string>
-    <string name="jail_item_location_on">Aucune position</string>
     <string name="jail_item_location_on_detail">L’autorisation est affichée comme accordée, mais aucune position n’est disponible.</string>
-    <string name="jail_item_camera_on">Indisponible</string>
     <string name="jail_item_camera_on_detail">L’autorisation est affichée comme accordée, mais aucune image de la caméra n’est disponible.</string>
-    <string name="jail_item_microphone_on">Sans son</string>
     <string name="jail_item_microphone_on_detail">L’autorisation est affichée comme accordée, mais les enregistrements sont muets.</string>
-    <string name="jail_item_body_sensors_on">Aucune donnée</string>
     <string name="jail_item_body_sensors_on_detail">La fréquence cardiaque, les pas et l\'activité physique ne sont pas disponibles.</string>
-    <string name="jail_item_device_ids_on">ID virtuel</string>
     <string name="jail_item_device_ids_on_detail">L’application reçoit son propre Android ID virtuel et stable. L’identifiant publicitaire, le numéro et l’état du téléphone ne peuvent pas être lus.</string>
-    <string name="jail_item_installed_apps_on">Uniquement les applis système et elle-même</string>
     <string name="jail_item_installed_apps_on_detail">La liste des applications installées montre uniquement les applications système et l’application isolée elle-même. Les statistiques d’utilisation sont illisibles.</string>
     <string name="jail_visible_count">Applis système et elle-même + %1$d</string>
     <string name="jail_visible_unavailable_hook">Les exceptions sont inactives. Seules les applications système et l’application elle-même sont visibles.</string>
     <string name="jail_visible_detail">La liste inclut aussi les applications sélectionnées qu’Android autorise à voir. Les statistiques d’utilisation restent bloquées.</string>
     <string name="jail_visible_off">Android décide</string>
     <string name="jail_visible_off_detail">Activez l’isolation pour choisir les applis visibles.</string>
-    <string name="jail_visible_extra">Applis en plus · %1$d</string>
     <string name="jail_visible_reset">Rétablir le paramètre global</string>
     <string name="jail_visible_inherited">Suit les réglages globaux</string>
     <string name="jail_visible_global">Les applis suivant les réglages globaux voient aussi</string>
@@ -239,14 +225,10 @@
     <string name="jail_visible_invalid">Sélection non valide ou trop longue. Retirez des applis.</string>
     <string name="jail_visible_discard">Ignorer les modifications ?</string>
     <string name="jail_visible_replace">Continuer et effacer la sélection actuelle des applis visibles ?</string>
-    <string name="jail_item_nearby_devices_on">Aucun trouvé</string>
     <string name="jail_item_nearby_devices_on_detail">Les analyses Bluetooth et Wi-Fi ne renvoient rien.</string>
-    <string name="jail_item_notification_content_on">Pas d\'accès</string>
     <string name="jail_item_notification_content_on_detail">L’application ne peut pas lire les notifications des autres applications. Ses propres notifications restent visibles. L’accès est rétabli à la fin de l’isolement.</string>
-    <string name="jail_item_screen_content_on">Pas d\'accès</string>
     <string name="jail_item_screen_content_on_detail">Les services d’accessibilité sont désactivés (rétablis à la fin de l’isolement), la capture privilégiée est bloquée et les nouvelles autorisations d’enregistrement demandent confirmation.</string>
 
-    <string name="jail_mode_coarse">Position approximative</string>
     <string name="jail_mode_coarse_detail">La position précise est désactivée. Seule la position approximative est disponible.</string>
     <string name="jail_mode_foreground">Seulement lors de l\'utilisation de l\'application</string>
     <string name="jail_mode_foreground_detail">Disponible lorsque l\'application est en cours d\'utilisation, pas en arrière-plan.</string>
@@ -263,7 +245,6 @@
 
     <string name="jail_section_network">Réseau</string>
     <string name="jail_network_allowed_detail">Se connecte comme le système le permet</string>
-    <string name="jail_network_blocked_detail">Les connexions et les résolutions de noms échouent immédiatement</string>
     <string name="jail_network_record_summary">Domaines, adresses et ports auxquels il se connecte ; conservé 30 jours</string>
     <string name="jail_network_recording_since">Enregistrement depuis %1$s</string>
     <string name="jail_network_activity">Activité réseau</string>

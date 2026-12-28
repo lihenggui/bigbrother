@@ -14,8 +14,8 @@
      along with this program. If not, see <https://www.gnu.org/licenses/>.
 -->
 <resources>
-    <string name="jail_section_isolated">Aplikasi terisolasi</string>
-    <string name="jail_section_settings">Setelan Penjara</string>
+    <string name="jail_section_other_isolated">Aplikasi terisolasi lainnya</string>
+    <string name="jail_section_requests">Permintaan data pribadi</string>
     <string name="jail_add_apps">Tambahkan aplikasi</string>
     <string name="jail_global_settings">Setelan global</string>
     <string name="jail_empty_title">Tidak ada aplikasi yang terisolasi</string>
@@ -95,7 +95,6 @@
     <string name="jail_auto_isolated_age">Diisolasi otomatis · %1$s</string>
     <string name="jail_summary_auto_isolate">Isolasi otomatis aktif</string>
     <string name="jail_preset_title">Preset bawaan</string>
-    <string name="jail_preset_strict">Ketat</string>
     <string name="jail_preset_balanced_summary">Kamera, mikrofon, dan lokasi hanya saat digunakan; media terpilih; lainnya diisolasi.</string>
     <string name="jail_preset_balanced_summary_legacy">Kamera, mikrofon, dan lokasi hanya saat digunakan; lainnya diisolasi.</string>
     <string name="jail_preset_strict_summary">Mengisolasi semua item di bawah. Blokir jaringan tetap.</string>
@@ -129,11 +128,8 @@
     </plurals>
     <string name="jail_cancel">Batalkan</string>
 
-    <string name="jail_item_storage_on">Penyimpanan terisolasi</string>
     <string name="jail_item_storage_on_detail">Penyimpanan terisolasi sendiri. File asli disembunyikan kecuali dipilih lewat pemilih sistem.</string>
-    <string name="jail_item_cpu_info_on">Model chip disembunyikan</string>
     <string name="jail_item_cpu_info_on_detail">Jumlah inti dan set instruksi tetap ada; model chip dan pengidentifikasi lainnya dihapus.</string>
-    <string name="jail_item_contacts_on">Daftar kosong</string>
     <string name="jail_item_contacts_on_detail">Izin tampak diberikan, tetapi kueri kontak tidak mengembalikan data.</string>
     <string name="jail_contacts_selected">Hanya kontak yang dipilih</string>
     <string name="jail_contacts_detail">Hanya izinkan membaca nama, nomor telepon, dan alamat email yang dipilih.</string>
@@ -175,29 +171,19 @@
         <item quantity="other">%1$d kolom yang diubah atau dihapus tidak akan dibagikan.</item>
     </plurals>
     <string name="jail_replace_both">Hapus pilihan kontak dan aplikasi yang terlihat?</string>
-    <string name="jail_item_messages_on">Daftar kosong</string>
     <string name="jail_item_messages_on_detail">Izin tampak diberikan, tetapi kueri pesan dan log panggilan tidak mengembalikan data.</string>
-    <string name="jail_item_calendar_on">Kalender kosong</string>
     <string name="jail_item_calendar_on_detail">Izin tampak diberikan, tetapi kueri kalender tidak mengembalikan data.</string>
-    <string name="jail_item_clipboard_on">Kosong</string>
-    <string name="jail_item_location_on">Tidak ada lokasi</string>
     <string name="jail_item_location_on_detail">Izin tampak diberikan, tetapi lokasi tidak tersedia.</string>
-    <string name="jail_item_camera_on">Tidak tersedia</string>
     <string name="jail_item_camera_on_detail">Izin tampak diberikan, tetapi gambar kamera tidak tersedia.</string>
-    <string name="jail_item_microphone_on">Tanpa suara</string>
     <string name="jail_item_microphone_on_detail">Izin tampak diberikan, tetapi hasil rekaman tidak bersuara.</string>
-    <string name="jail_item_body_sensors_on">Tidak ada data</string>
     <string name="jail_item_body_sensors_on_detail">Detak jantung, jumlah langkah, dan aktivitas fisik tidak tersedia.</string>
-    <string name="jail_item_device_ids_on">ID virtual</string>
     <string name="jail_item_device_ids_on_detail">Aplikasi mendapat Android ID virtual tetap untuk dirinya sendiri. ID iklan, nomor telepon, dan status telepon tidak dapat dibaca.</string>
-    <string name="jail_item_installed_apps_on">Hanya aplikasi sistem dan aplikasi itu sendiri</string>
     <string name="jail_item_installed_apps_on_detail">Daftar aplikasi terinstal hanya menampilkan aplikasi sistem dan aplikasi itu sendiri. Statistik penggunaan tidak dapat dibaca.</string>
     <string name="jail_visible_count">Aplikasi sistem dan aplikasi itu sendiri + %1$d</string>
     <string name="jail_visible_unavailable_hook">Pengecualian tidak aktif. Hanya aplikasi sistem dan aplikasi itu sendiri yang terlihat.</string>
     <string name="jail_visible_detail">Daftar juga mencakup aplikasi pilihan yang diizinkan Android untuk dilihat. Statistik penggunaan tetap diblokir.</string>
     <string name="jail_visible_off">Ditentukan Android</string>
     <string name="jail_visible_off_detail">Aktifkan isolasi untuk memilih aplikasi yang terlihat.</string>
-    <string name="jail_visible_extra">Aplikasi tambahan · %1$d</string>
     <string name="jail_visible_reset">Setel ulang ke setelan global</string>
     <string name="jail_visible_inherited">Mengikuti setelan global</string>
     <string name="jail_visible_global">Aplikasi dengan setelan global juga dapat melihat</string>
@@ -213,14 +199,10 @@
     <string name="jail_visible_invalid">Pilihan tidak valid atau terlalu banyak. Hapus beberapa aplikasi.</string>
     <string name="jail_visible_discard">Batalkan perubahan?</string>
     <string name="jail_visible_replace">Lanjutkan dan hapus pilihan aplikasi terlihat saat ini?</string>
-    <string name="jail_item_nearby_devices_on">Tidak ada yang ditemukan</string>
     <string name="jail_item_nearby_devices_on_detail">Pemindaian Bluetooth dan Wi-Fi tidak menghasilkan apa pun.</string>
-    <string name="jail_item_notification_content_on">Tidak ada akses</string>
     <string name="jail_item_notification_content_on_detail">Aplikasi tidak dapat membaca notifikasi aplikasi lain. Notifikasinya tetap muncul. Akses dipulihkan saat isolasi berakhir.</string>
-    <string name="jail_item_screen_content_on">Tidak ada akses</string>
     <string name="jail_item_screen_content_on_detail">Layanan aksesibilitas dimatikan (dipulihkan saat isolasi berakhir), perekaman layar istimewa diblokir, dan izin perekaman layar baru meminta konfirmasi.</string>
 
-    <string name="jail_mode_coarse">Perkiraan lokasi</string>
     <string name="jail_mode_coarse_detail">Lokasi tepatnya dimatikan; hanya perkiraan lokasi yang tersedia.</string>
     <string name="jail_mode_foreground">Hanya saat menggunakan aplikasi</string>
     <string name="jail_mode_foreground_detail">Tersedia saat aplikasi sedang digunakan, bukan di latar belakang.</string>
@@ -237,7 +219,6 @@
 
     <string name="jail_section_network">Jaringan</string>
     <string name="jail_network_allowed_detail">Terhubung jika sistem mengizinkan</string>
-    <string name="jail_network_blocked_detail">Koneksi dan pencarian nama langsung gagal</string>
     <string name="jail_network_record_summary">Domain, alamat, dan port yang terhubung dengannya; disimpan selama 30 hari</string>
     <string name="jail_network_recording_since">Perekaman sejak %1$s</string>
     <string name="jail_network_activity">Aktivitas jaringan</string>

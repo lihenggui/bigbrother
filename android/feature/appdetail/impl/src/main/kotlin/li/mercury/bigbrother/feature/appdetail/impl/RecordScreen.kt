@@ -17,7 +17,6 @@
 package li.mercury.bigbrother.feature.appdetail.impl
 
 import androidx.annotation.StringRes
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -37,7 +36,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -67,20 +65,20 @@ import li.mercury.bigbrother.core.ui.LoadFailureMessage
 import li.mercury.bigbrother.core.ui.LocalShowsDetailBesideList
 import li.mercury.bigbrother.core.ui.LocalWallClock
 import li.mercury.bigbrother.core.ui.Message
-import li.mercury.bigbrother.core.ui.Reveal
 import li.mercury.bigbrother.core.ui.SectionHeader
 import li.mercury.bigbrother.core.ui.SummaryCounts
 import li.mercury.bigbrother.core.ui.animatedRow
 import li.mercury.bigbrother.core.ui.appDisplayName
 import li.mercury.bigbrother.core.ui.appLabelArgument
 import li.mercury.bigbrother.core.ui.appLabelStyle
+import li.mercury.bigbrother.core.ui.clipboardSummary
 import li.mercury.bigbrother.core.ui.failureReason
 import li.mercury.bigbrother.core.ui.label
 import li.mercury.bigbrother.core.ui.ltrContent
+import li.mercury.bigbrother.core.ui.pluralSelector
 import li.mercury.bigbrother.core.ui.rawTextSemantics
 import li.mercury.bigbrother.core.ui.relativeTime
 import li.mercury.bigbrother.core.ui.topicIcon
-import li.mercury.bigbrother.core.ui.topicRecordsSummary
 import li.mercury.bigbrother.core.ui.topicTitle
 import li.mercury.bigbrother.core.ui.R as UiR
 
@@ -347,20 +345,40 @@ private fun Header(state: RecordUiState, uid: Int, packageName: String, onClose:
     }
 }
 
-/** How often the record happened, how it ended and when last. */
+/** How often the record happened, how it ended and when last; and when the app last got something, if isolated since. */
 @Composable
 private fun Summary(group: TopicGroup, modifier: Modifier = Modifier) {
     val clock = LocalWallClock.current
-    val asked = remember(group) { appsAsked(group) }
+    val tally = group.tally
     val last = remember(group, clock) { relativeTime(group.lastSeen, clock.millis()) }
-    val records = remember(group) { group.records }
-    val summary = if (group.allowed == 0) {
-        topicRecordsSummary(group.topic, records, SummaryCounts.FULL)
-            ?: pluralStringResource(R.plurals.total_blocked, group.denied, group.denied)
-    } else {
-        outcome(group, group.allowed, asked)
-    } + stringResource(R.string.time_separator) + last
-    if (group.allowed == 0) DeniedText(summary, modifier) else Text(summary, modifier, style = MaterialTheme.typography.bodyLarge)
+    val refusedOnly = !group.obtained && !group.withheld && !group.onlyWritten
+    val what = when {
+        refusedOnly && group.clipboard != null -> clipboardSummary(group.clipboard, SummaryCounts.FULL)
+
+        refusedOnly -> pluralStringResource(R.plurals.total_blocked, tally.refused.pluralSelector(), tally.refused)
+
+        // How many of the accesses came after the last that was not withheld is not known.
+        group.withheldSince || (!group.obtained && group.withheld && tally.withheld == 0L) -> stringResource(R.string.withheld)
+
+        group.withheld && !group.obtained -> withheldText(times(tally.withheld), tally.refused)
+
+        // The clipboard's words tell of its refusals themselves.
+        else -> tallyText(outcome(group), if (group.clipboard == null) tally.refused else 0L, tally.withheld)
+    }
+    val separator = stringResource(R.string.time_separator)
+    val summary = (if (group.fromIsolated) stringResource(R.string.source_isolated) + separator else "") + what + separator + last
+    Column(modifier) {
+        if (refusedOnly) DeniedText(summary, wrap = true) else Text(summary, style = MaterialTheme.typography.bodyLarge)
+        // Withheld since, so the last access got nothing.
+        group.lastObtained?.takeIf { group.withheldSince }?.let { time ->
+            val obtained = remember(time, clock) { relativeTime(time, clock.millis()) }
+            Text(
+                stringResource(R.string.last_obtained, obtained),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
 }
 
 /** A detail as recorded; a property or known item shows its name first, apps show package and install state. */

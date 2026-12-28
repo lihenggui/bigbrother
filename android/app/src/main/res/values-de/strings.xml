@@ -23,7 +23,7 @@
     <string name="guide_access_title">Zugriff auf persönliche Daten</string>
     <string name="guide_access_body">Big Brother zeichnet auf, welche Daten Apps wann lesen: Dateien, Standort, Zwischenablage und Gerätekennungen. Die Aufzeichnungen bleiben ausschließlich auf diesem Gerät.</string>
     <string name="guide_timeline_title">Zeitleiste ansehen</string>
-    <string name="guide_timeline_body">Die Zeitleiste gruppiert Zugriffe nach Stunde und App. Öffnen Sie einen Eintrag, um Details zu sehen.</string>
+    <string name="guide_timeline_body">Die Zeitleiste zeigt, wann welche App auf persönliche Daten zugegriffen hat. Öffnen Sie einen Eintrag, um Details zu sehen.</string>
     <string name="guide_jail_title">Ausgewählte Apps isolieren</string>
     <string name="guide_jail_body">Eine im Gefängnis isolierte App erhält eigenen Speicher, eine leere Zwischenablage und eine virtuelle Geräte-ID. Jedes Element lässt sich einzeln ändern.</string>
     <string name="guide_skip">Überspringen</string>

@@ -22,8 +22,9 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
 import li.mercury.bigbrother.core.navigation.Navigator
-import li.mercury.bigbrother.core.ui.DataCategory
+import li.mercury.bigbrother.core.ui.DataKind
 import li.mercury.bigbrother.core.ui.DetailPlaceholder
+import li.mercury.bigbrother.core.ui.category
 import li.mercury.bigbrother.feature.appdetail.api.navigation.AppDetailNavKey
 import li.mercury.bigbrother.feature.appdetail.api.navigation.navigateToAppDetail
 import li.mercury.bigbrother.feature.overview.api.navigation.CategoryNavKey
@@ -37,30 +38,32 @@ import li.mercury.bigbrother.feature.settings.api.navigation.ModuleScopesNavKey
 
 /**
  * Registers the overview, which uses the whole window, and the page of one
- * category, the list pane beside the app it opens.
+ * kind of data, the list pane beside the app it opens.
  */
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
-fun EntryProviderScope<NavKey>.overviewEntries(navigator: Navigator) {
+fun EntryProviderScope<NavKey>.overviewEntries(navigator: Navigator, onOpenApps: () -> Unit, onOpenJail: () -> Unit) {
     entry<OverviewNavKey> {
         OverviewScreen(
             onOpenScopes = { navigator.navigate(ModuleScopesNavKey) },
-            onOpenCategory = { navigator.navigateToCategory(it.name) },
+            onOpenKind = { navigator.navigateToCategory(it.id) },
+            onOpenApps = onOpenApps,
+            onOpenJail = onOpenJail,
             viewModel = hiltViewModel<OverviewViewModel>(),
         )
     }
     entry<CategoryNavKey>(
         metadata = ListDetailSceneStrategy.listPane(detailPlaceholder = { DetailPlaceholder() }),
     ) { key ->
-        val category = DataCategory.entries.firstOrNull { it.name == key.category } ?: DataCategory.FILES
+        val kind = DataKind.of(key.kind)
         val selected = navigator.state.currentSubStack.firstOrNull { it is AppDetailNavKey } as? AppDetailNavKey
         CategoryScreen(
             selectedUid = selected?.uid,
             onBack = navigator::goBack,
             onOpenApp = { app, range ->
-                navigator.navigateToAppDetail(app.uid, app.packageName, range, category.name)
+                navigator.navigateToAppDetail(app.uid, app.packageName, range, kind.category?.name)
             },
-            viewModel = hiltViewModel<CategoryViewModel, CategoryViewModel.Factory>(key = category.name) { factory ->
-                factory.create(category)
+            viewModel = hiltViewModel<CategoryViewModel, CategoryViewModel.Factory>(key = kind.id) { factory ->
+                factory.create(kind)
             },
         )
     }

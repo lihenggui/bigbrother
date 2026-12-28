@@ -27,16 +27,13 @@
         <item quantity="one">Personal data · %d app</item>
         <item quantity="other">Personal data · %d apps</item>
     </plurals>
-    <plurals name="list_group_tracking">
-        <item quantity="one">Tracking and profiling · %d app</item>
-        <item quantity="other">Tracking and profiling · %d apps</item>
-    </plurals>
-    <plurals name="list_group_environment">
-        <item quantity="one">Environment detection · %d app</item>
-        <item quantity="other">Environment detection · %d apps</item>
-    </plurals>
-    <plurals name="list_group_other">
-        <item quantity="one">Other · %d app</item>
-        <item quantity="other">Other · %d apps</item>
+    <!-- System apps that obtained personal data. -->
+    <string name="section_system_apps">System apps</string>
+    <!-- Apps that obtained other data only, or nothing. -->
+    <string name="section_no_personal_data">No personal data obtained</string>
+    <!-- Processes that could not be traced to their app. -->
+    <plurals name="process_count">
+        <item quantity="one">%d process</item>
+        <item quantity="other">%d processes</item>
     </plurals>
 </resources>

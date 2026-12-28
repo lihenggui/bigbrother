@@ -74,7 +74,7 @@ internal fun FileDetailsSheet(details: FileDetails, onOpen: () -> Unit, onDismis
             if (details.failure != null) {
                 Text(text = failureReason(details.failure), color = MaterialTheme.colorScheme.error)
             } else {
-                val runs = remember(periods) { accessRuns(periods, fromPermissions = false) }
+                val runs = remember(periods) { accessRuns(periods) }
                 val listState = rememberLazyListState(
                     initialFirstVisibleItemIndex = details.highlightedRunIndex?.coerceIn(0, runs.lastIndex.coerceAtLeast(0)) ?: 0,
                 )

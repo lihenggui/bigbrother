@@ -16,8 +16,10 @@
 
 package li.mercury.bigbrother.feature.timeline.impl
 
+import android.text.format.DateFormat
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -42,15 +44,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -75,12 +79,13 @@ import li.mercury.bigbrother.core.ui.SummaryCounts
 import li.mercury.bigbrother.core.ui.animatedRow
 import li.mercury.bigbrother.core.ui.dateWithWeekday
 import li.mercury.bigbrother.core.ui.failureTitle
-import li.mercury.bigbrother.core.ui.isolateLtr
+import li.mercury.bigbrother.core.ui.fileCount
 import li.mercury.bigbrother.core.ui.namedListForms
 import li.mercury.bigbrother.core.ui.rememberMenuOptions
 import li.mercury.bigbrother.core.ui.timeOfDay
 import li.mercury.bigbrother.core.ui.topicRecordsSummary
 import li.mercury.bigbrother.core.ui.topicTitle
+import li.mercury.bigbrother.core.ui.withOutcome
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -89,14 +94,14 @@ import li.mercury.bigbrother.core.ui.R as UiR
 @Composable
 fun TimelineScreen(
     selectedUid: Int?,
-    onOpenEntry: (TimelineEntry, TimeRange) -> Unit,
+    onOpenRow: (TimelineItem.Row, TimeRange) -> Unit,
     viewModel: TimelineViewModel,
 ) {
-    var category by rememberSaveable { mutableStateOf<DataCategory?>(null) }
+    var data by rememberSaveable(stateSaver = TimelineDataSaver) { mutableStateOf(TimelineData.Personal) }
     var includeLookups by rememberSaveable { mutableStateOf(false) }
     val zone = remember { ZoneId.systemDefault() }
     val lists = remember(viewModel, zone) {
-        viewModel.present(snapshotFlow { TimelineFilter(category, includeLookups) }, zone)
+        viewModel.present(snapshotFlow { TimelineFilter(data, includeLookups) }, zone)
     }
     val presentation by lists.collectAsStateWithLifecycle(initialValue = TimelinePresentation())
     LifecycleResumeEffect(Unit) {
@@ -106,11 +111,11 @@ fun TimelineScreen(
     TimelineScreen(
         presentation = presentation,
         selectedUid = selectedUid,
-        onCategory = { category = it },
+        onData = { data = it },
         onIncludeLookups = { includeLookups = it },
         onRefresh = viewModel::refresh,
         onLoadMore = viewModel::loadMore,
-        onOpenEntry = onOpenEntry,
+        onOpenRow = onOpenRow,
     )
 }
 
@@ -119,11 +124,11 @@ fun TimelineScreen(
 internal fun TimelineScreen(
     presentation: TimelinePresentation,
     selectedUid: Int?,
-    onCategory: (DataCategory?) -> Unit,
+    onData: (TimelineData) -> Unit,
     onIncludeLookups: (Boolean) -> Unit,
     onRefresh: () -> Unit,
     onLoadMore: () -> Unit,
-    onOpenEntry: (TimelineEntry, TimeRange) -> Unit,
+    onOpenRow: (TimelineItem.Row, TimeRange) -> Unit,
 ) {
     val (state, filter, items) = presentation
     Scaffold(
@@ -135,7 +140,7 @@ internal fun TimelineScreen(
                 .padding(top = padding.calculateTopPadding()),
         ) {
             Reveal(state.failure == null && state.entries != null) {
-                Filters(filter.category, onCategory, filter.includeLookups, onIncludeLookups)
+                Filters(filter, onData, onIncludeLookups)
             }
             BigBrotherPullToRefreshBox(
                 isRefreshing = state.refreshing && state.entries != null,
@@ -156,7 +161,7 @@ internal fun TimelineScreen(
                             padding = padding,
                             selectedUid = selectedUid,
                             onLoadMore = onLoadMore,
-                            onOpenEntry = onOpenEntry,
+                            onOpenRow = onOpenRow,
                         )
                     }
                 }
@@ -165,14 +170,18 @@ internal fun TimelineScreen(
     }
 }
 
-private val categoryOptions = listOf(null) + DataCategory.entries
+/** Saves the choice as its place in the menu. */
+private val TimelineDataSaver = Saver<TimelineData, Int>(
+    save = { TimelineData.options.indexOf(it) },
+    restore = { TimelineData.options.getOrNull(it) },
+)
+
 private val lookupOptions = listOf(false, true)
 
 @Composable
 private fun Filters(
-    category: DataCategory?,
-    onCategory: (DataCategory?) -> Unit,
-    includeLookups: Boolean,
+    filter: TimelineFilter,
+    onData: (TimelineData) -> Unit,
     onIncludeLookups: (Boolean) -> Unit,
 ) {
     Row(
@@ -182,20 +191,24 @@ private fun Filters(
             .padding(horizontal = 16.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        val data = filter.data
         MenuFilterChip(
-            label = category?.let { stringResource(it.title) } ?: stringResource(R.string.all_data),
-            options = rememberMenuOptions(categoryOptions) { it?.title ?: R.string.all_data },
-            selected = category,
-            onSelect = onCategory,
-            highlighted = category != null,
+            label = stringResource(data.title),
+            options = rememberMenuOptions(TimelineData.options) { it.title },
+            selected = data,
+            onSelect = onData,
+            highlighted = data != TimelineData.Personal,
         )
-        MenuFilterChip(
-            label = stringResource(if (includeLookups) R.string.records_all else R.string.records_access),
-            options = rememberMenuOptions(lookupOptions) { if (it) R.string.records_all else R.string.records_access },
-            selected = includeLookups,
-            onSelect = onIncludeLookups,
-            highlighted = includeLookups,
-        )
+        if (data.hasLookups) {
+            val includeLookups = filter.includeLookups
+            MenuFilterChip(
+                label = stringResource(if (includeLookups) R.string.records_all else R.string.records_access),
+                options = rememberMenuOptions(lookupOptions) { if (it) R.string.records_all else R.string.records_access },
+                selected = includeLookups,
+                onSelect = onIncludeLookups,
+                highlighted = includeLookups,
+            )
+        }
     }
 }
 
@@ -207,7 +220,7 @@ private fun Timeline(
     padding: PaddingValues,
     selectedUid: Int?,
     onLoadMore: () -> Unit,
-    onOpenEntry: (TimelineEntry, TimeRange) -> Unit,
+    onOpenRow: (TimelineItem.Row, TimeRange) -> Unit,
 ) {
     val listState = rememberLazyListState()
     // Near the end, or with too little shown to scroll, the next page is loaded.
@@ -218,8 +231,14 @@ private fun Timeline(
             last >= info.totalItemsCount - LOAD_AHEAD
         }
     }
-    LaunchedEffect(nearEnd, state.nextBefore, items.size, state.loadMoreFailure) {
-        if (nearEnd && state.nextBefore != null && state.loadMoreFailure == null) onLoadMore()
+    // Pages of records the filter hides add no row. After a few of them, going on is up to the user.
+    var pagesWithoutRows by remember(items.size) { mutableIntStateOf(0) }
+    val paused = pagesWithoutRows >= MAX_PAGES_WITHOUT_ROWS
+    LaunchedEffect(nearEnd, state.nextBefore, items.size, state.loadMoreFailure, paused) {
+        if (nearEnd && state.nextBefore != null && state.loadMoreFailure == null && !paused) {
+            pagesWithoutRows++
+            onLoadMore()
+        }
     }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -234,9 +253,16 @@ private fun Timeline(
         }
         items(items, key = { it.key }, contentType = { it.javaClass }) { item ->
             val info = (item as? TimelineItem.Row)?.let { state.appInfo[it.first.packageName] }
-            TimelineRow(item, info, selectedUid, onOpenEntry)
+            TimelineRow(item, info, selectedUid, onOpenRow)
         }
         pagingFooter(state, onLoadMore)
+        if (paused && state.nextBefore != null && !state.loadingMore && state.loadMoreFailure == null) {
+            item(key = "load-earlier", contentType = "load-earlier") {
+                Box(Modifier.animatedRow(this, MaterialTheme.motionScheme).fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                    TextButton(onClick = { pagesWithoutRows = 0 }) { Text(stringResource(R.string.load_earlier)) }
+                }
+            }
+        }
     }
 }
 
@@ -245,9 +271,8 @@ private fun LazyItemScope.TimelineRow(
     item: TimelineItem,
     info: AppInfo?,
     selectedUid: Int?,
-    onOpenEntry: (TimelineEntry, TimeRange) -> Unit,
+    onOpenRow: (TimelineItem.Row, TimeRange) -> Unit,
 ) {
-    val context = LocalContext.current
     val modifier = Modifier.animatedRow(this, MaterialTheme.motionScheme)
     when (item) {
         is TimelineItem.Day -> Text(
@@ -258,31 +283,19 @@ private fun LazyItemScope.TimelineRow(
                 .semantics { heading() },
         )
 
-        is TimelineItem.Hour -> Text(
-            text = timeOfDay(context, item.hourStart),
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = modifier.padding(start = 16.dp, top = 8.dp, bottom = 6.dp),
+        is TimelineItem.Row -> AppListItem(
+            app = remember(item) { item.toAppSummary() },
+            info = info,
+            supporting = rowSummary(item),
+            trailing = timeSpan(item.firstSeen, item.lastSeen),
+            index = item.index,
+            count = item.count,
+            // The app open beside the timeline is marked in every run.
+            selected = selectedUid == item.first.uid,
+            isolated = item.outcome == EntryOutcome.WITHHELD,
+            onClick = { onOpenRow(item, rangeCovering(item.since, System.currentTimeMillis() / 1000)) },
+            modifier = modifier,
         )
-
-        is TimelineItem.Row -> {
-            val first = item.first
-            AppListItem(
-                app = first.toAppSummary(),
-                info = info,
-                supporting = rowSummary(item.entries),
-                trailing = timeOfDay(context, item.lastSeen),
-                index = item.index,
-                count = item.count,
-                // The app open beside the timeline is marked in every hour.
-                selected = selectedUid == first.uid,
-                badge = first.dataCategory.icon,
-                onClick = {
-                    onOpenEntry(first, rangeCovering(first, System.currentTimeMillis() / 1000))
-                },
-                modifier = modifier,
-            )
-        }
     }
 }
 
@@ -313,6 +326,9 @@ private fun LazyListScope.pagingFooter(state: TimelineUiState, onLoadMore: () ->
     }
 }
 
+/** Pages in a row that may add nothing to the list before the user is asked to go on. */
+private const val MAX_PAGES_WITHOUT_ROWS = 10
+
 /** Rows from the end at which the next page starts loading. */
 private const val LOAD_AHEAD = 20
 
@@ -331,66 +347,63 @@ private fun dayLabel(dayStart: Long): String {
 }
 
 /**
- * What an app did in an hour, most sensitive first: the whole of it when it
- * is one kind of data ("Read 23 files · DCIM"), otherwise the names of the
- * first kinds ("Location, Installed apps and 2 more").
+ * "14:41", or "09:02–14:41" when it took longer than a minute. The end goes
+ * on a line of its own where both would leave too little room for the app's
+ * name: in the 12-hour clock and in large text.
  */
 @Composable
-private fun rowSummary(entries: List<TimelineEntry>): List<String> {
-    if (entries.size == 1) return listOf(entrySummary(entries.single()))
-    return namedListForms(entries.map { entryName(it) }.distinct())
+private fun timeSpan(start: Long, end: Long): String {
+    val context = LocalContext.current
+    val to = timeOfDay(context, end)
+    if (start / SECONDS_PER_MINUTE == end / SECONDS_PER_MINUTE) return to
+    val onTwoLines = !DateFormat.is24HourFormat(context) || LocalDensity.current.fontScale > LARGE_TEXT
+    return stringResource(R.string.time_span, timeOfDay(context, start), if (onTwoLines) "\n$to" else to)
 }
 
-/** The name of what an entry is about: its files, the media library, or its topic. */
+private const val LARGE_TEXT = 1.3f
+
+private const val SECONDS_PER_MINUTE = 60
+
+/** The most kinds a row names before it counts the rest. */
+private const val KINDS_NAMED = 3
+
+/** The kinds of data in a row, and what came of them: "Contacts, 2 files", "Clipboard, Location · Isolated". */
 @Composable
-private fun entryName(entry: TimelineEntry): String = when (entry.category) {
-    Category.STORAGE -> if (entry.filesRead > 0) {
-        pluralStringResource(R.plurals.read_files, entry.filesRead, entry.filesRead)
-    } else {
-        pluralStringResource(R.plurals.looked_for_paths, entry.paths, entry.paths)
+private fun rowSummary(row: TimelineItem.Row): List<String> {
+    val names = namedListForms(kindNames(row), most = KINDS_NAMED)
+    return when (row.outcome) {
+        EntryOutcome.WITHHELD -> withOutcome(names, stringResource(UiR.string.summary_isolated))
+        EntryOutcome.REFUSED -> withOutcome(names, stringResource(R.string.denied))
+        EntryOutcome.OBTAINED, EntryOutcome.NO_DATA -> names
     }
-
-    Category.PROVIDER -> stringResource(UiR.string.summary_media_library)
-
-    else -> entry.topic?.let { topicTitle(it) }?.let { stringResource(it) } ?: stringResource(entry.dataCategory.title)
 }
 
-/** The topic id of sensors. */
-private const val SENSORS = "sensors"
-
-/**
- * One entry in a few words: "Read 23 files · DCIM", "Android ID",
- * "Clipboard · Read · Written", "Accelerometer". Calls are not counted: an
- * entry is one hour, and how many calls an app makes in it says how the app
- * is written. One the system refused every time is marked as such.
- */
 @Composable
-private fun entrySummary(entry: TimelineEntry): String {
-    val separator = stringResource(UiR.string.dot_separator)
-    return when (entry.category) {
-        Category.STORAGE -> {
-            val what = if (entry.filesRead > 0) {
-                pluralStringResource(R.plurals.read_files, entry.filesRead, entry.filesRead)
-            } else {
-                pluralStringResource(R.plurals.looked_for_paths, entry.paths, entry.paths)
+private fun kindNames(row: TimelineItem.Row): List<String> {
+    val filesRead = row.entries.filter { it.category == Category.STORAGE && it.filesRead > 0 }
+    return buildList {
+        // The same file can be in the entries of several hours, so only those of one are counted.
+        if (filesRead.size == 1) add(fileCount(filesRead.single().filesRead))
+        if (filesRead.size > 1) add(stringResource(DataCategory.FILES.title))
+        for (entry in row.entries) {
+            when {
+                entry in filesRead -> Unit
+
+                entry.category == Category.STORAGE -> add(stringResource(R.string.looked_for_files))
+
+                // Files and media, named above, include it.
+                entry.category == Category.PROVIDER -> if (filesRead.size < 2) add(stringResource(UiR.string.summary_media_library))
+
+                else -> add(topicName(entry, row.outcome))
             }
-            listOfNotNull(what, entry.folder?.let(::isolateLtr)).joinToString(separator)
         }
+    }.distinct()
+}
 
-        Category.PROVIDER -> when {
-            entry.allowed == 0 -> pluralStringResource(R.plurals.media_denied, entry.denied, entry.denied)
-            entry.isQuery -> stringResource(R.string.media_queried)
-            else -> pluralStringResource(R.plurals.media_opened, entry.paths, entry.paths)
-        }
-
-        // Sensors are named by the sensors turned on, which say what they are.
-        else -> {
-            val records = topicRecordsSummary(entry.topic, entry.subjects, SummaryCounts.NONE)
-            if (records != null && entry.topic == SENSORS) return records
-            val title = entry.topic?.let { topicTitle(it) }?.let { stringResource(it) }
-                ?: stringResource(entry.dataCategory.title)
-            if (records != null) return title + separator + records
-            if (entry.allowed == 0) title + separator + stringResource(R.string.denied) else title
-        }
-    }
+/** The name of an entry's topic. Of the kinds that get an app nothing, the clipboard says that it was written. */
+@Composable
+private fun topicName(entry: TimelineEntry, outcome: EntryOutcome): String {
+    val title = stringResource(entry.topic?.let { topicTitle(it) } ?: entry.dataCategory.title)
+    val written = if (outcome == EntryOutcome.NO_DATA) topicRecordsSummary(entry.topic, entry.subjects, SummaryCounts.NONE) else null
+    return listOfNotNull(title, written).joinToString(stringResource(UiR.string.dot_separator))
 }

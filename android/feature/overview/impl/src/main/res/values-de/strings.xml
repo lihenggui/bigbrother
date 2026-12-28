@@ -14,26 +14,27 @@
      along with this program. If not, see <https://www.gnu.org/licenses/>.
 -->
 <resources>
-    <plurals name="readers_label">
-        <item quantity="one">App hat Dateien gelesen</item>
-        <item quantity="other">Apps haben Dateien gelesen</item>
+    <plurals name="personal_apps_label">
+        <item quantity="one">App hat persönliche Daten erhalten</item>
+        <item quantity="other">Apps haben persönliche Daten erhalten</item>
     </plurals>
-    <string name="no_reads">Keine App hat Dateien gelesen</string>
-    <plurals name="looked_only">
-        <item quantity="one">%d weitere App hat nach Dateien gesucht, ohne sie zu lesen</item>
-        <item quantity="other">%d weitere Apps suchten nach Dateien, ohne sie zu lesen</item>
+    <plurals name="personal_system_apps_label">
+        <item quantity="one">System-App hat persönliche Daten erhalten</item>
+        <item quantity="other">System-Apps haben persönliche Daten erhalten</item>
     </plurals>
+    <plurals name="system_apps_too">
+        <item quantity="one">Außerdem %d System-App</item>
+        <item quantity="other">Außerdem %d System-Apps</item>
+    </plurals>
+    <string name="no_personal_data">Keine App hat persönliche Daten erhalten</string>
     <string name="more_count">+%d</string>
-    <string name="other_categories">Andere Daten</string>
-    <plurals name="category_count">
-        <item quantity="one">%d Art</item>
-        <item quantity="other">%d Arten</item>
+    <string name="section_jail">Gefängnis</string>
+    <plurals name="isolated_asked">
+        <item quantity="one">%d isolierte App hat persönliche Daten angefordert</item>
+        <item quantity="other">%d isolierte Apps haben persönliche Daten angefordert</item>
     </plurals>
 
-    <plurals name="category_group_read_files">
-        <item quantity="one">%d App hat Dateien gelesen</item>
-        <item quantity="other">%d Apps haben Dateien gelesen</item>
-    </plurals>
+    <string name="group_obtained">Erhalten</string>
     <plurals name="category_group_looked_only">
         <item quantity="one">%d App hat nur nach Dateien gesucht</item>
         <item quantity="other">%d Apps haben nur nach Dateien gesucht</item>

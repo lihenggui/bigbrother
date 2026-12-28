@@ -14,7 +14,8 @@
      along with this program. If not, see <https://www.gnu.org/licenses/>.
 -->
 <resources>
-    <string name="isolated_process_uid">Proceso aislado (UID %d)</string>
+    <string name="process_uid">Proceso (UID %d)</string>
+    <string name="unknown_processes">Procesos de aplicaciones desconocidas</string>
     <string name="back">Atrás</string>
     <string name="retry">Inténtalo de nuevo</string>
     <string name="settings_write_failed">No se pudo guardar la configuración</string>
@@ -96,6 +97,9 @@
     <string name="category_network">Red y dispositivos cercanos</string>
     <string name="category_device_profile">Huella digital del dispositivo</string>
     <string name="category_environment">Detección de entorno</string>
+    <string name="kinds_tracking">Seguimiento y perfiles</string>
+    <string name="kinds_device">Huella digital del dispositivo y detección de entorno</string>
+    <string name="kinds_other">Otros</string>
 
     <string name="range_hour">Última hora</string>
     <string name="range_day">Últimas 24 horas</string>
@@ -124,6 +128,10 @@
         <item quantity="many">%d aplicaciones</item>
         <item quantity="other">%d aplicaciones</item>
     </plurals>
+    <string name="isolated_apps">Aplicaciones aisladas</string>
+    <string name="isolated_apps_note">Obtuvieron datos vacíos o almacenamiento aislado.</string>
+    <string name="summary_isolated">Aislada</string>
+    <string name="not_obtained">No obtenido</string>
 
     <plurals name="clipboard_read">
         <item quantity="one">Se leyó una vez</item>
@@ -249,15 +257,35 @@
     <string name="jail_item_nearby_devices">Dispositivos cercanos</string>
     <string name="jail_item_notification_content">Contenido de la notificación</string>
     <string name="jail_item_screen_content">Contenido de la pantalla</string>
+    <string name="jail_item_storage_on">Almacenamiento aislado</string>
+    <string name="jail_item_cpu_info_on">Modelo de chip oculto</string>
+    <string name="jail_item_contacts_on">Lista vacía</string>
+    <string name="jail_item_messages_on">Lista vacía</string>
+    <string name="jail_item_calendar_on">Calendario vacío</string>
+    <string name="jail_item_clipboard_on">Vacío</string>
+    <string name="jail_item_location_on">Sin ubicación</string>
+    <string name="jail_item_camera_on">No disponible</string>
+    <string name="jail_item_microphone_on">Sin sonido</string>
+    <string name="jail_item_body_sensors_on">Sin datos</string>
+    <string name="jail_item_device_ids_on">ID virtual</string>
+    <string name="jail_item_installed_apps_on">Solo las apps del sistema y la propia app</string>
+    <string name="withheld_accounts">Solo las cuentas propias y compartidas</string>
+    <string name="withheld_installed_apps">Solo las apps del sistema, las visibles y la propia app</string>
+    <string name="jail_item_nearby_devices_on">No se encontró ninguno</string>
+    <string name="jail_item_notification_content_on">Sin acceso</string>
+    <string name="jail_item_screen_content_on">Sin acceso</string>
+    <string name="jail_network_blocked_detail">Las conexiones y las consultas de nombres fallan de inmediato</string>
     <string name="jail_network_block">Bloquear red</string>
     <string name="jail_network_record">Registrar conexiones</string>
     <string name="jail_preset_balanced">Equilibrado</string>
-    <string name="jail_all_items_on">Todos los elementos activados</string>
+    <string name="jail_preset_strict">Estricto</string>
     <string name="jail_no_items_on">Todos los elementos desactivados</string>
     <string name="jail_items_off">Desactivado: %1$s</string>
+    <string name="jail_items_custom">Personalizado: %1$s</string>
     <string name="jail_items_not_in_effect">Sin efecto: %1$s</string>
     <string name="jail_checking_app_ops">Comprobando restricciones de Android…</string>
     <string name="jail_mode_selected_photos">Fotos y videos seleccionados</string>
+    <string name="jail_mode_coarse">Ubicación aproximada</string>
     <string name="jail_mode_photos">Permitir fotos y videos</string>
     <string name="jail_summary_no_network">Sin red</string>
     <string name="jail_summary_recording">Registrando conexiones</string>

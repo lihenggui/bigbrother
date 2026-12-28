@@ -40,9 +40,6 @@
     <plurals name="access_query">
         <item quantity="other">%1$d回問い合わせ・最大%2$d件</item>
     </plurals>
-    <plurals name="query_up_to">
-        <item quantity="other">問い合わせ・最大%d件</item>
-    </plurals>
 
     <string name="internal_storage">内部ストレージ</string>
     <string name="internal_storage_user">内部ストレージ（ユーザー%d)</string>
@@ -52,6 +49,7 @@
     <string name="access_allowed">%1$s %2$d×</string>
     <string name="access_blocked">%1$s %2$d×、拒否</string>
     <string name="access_partly_blocked">%1$s %2$d×（%3$d×拒否）</string>
+    <string name="access_withheld">%1$s %2$d×、隔離</string>
     <string name="access_rate_once_a_minute">1 分あたり約 1 回</string>
     <plurals name="access_rate_per_minute">
         <item quantity="other">1 分あたり約 %d 回</item>
@@ -132,8 +130,24 @@
     <string name="info_launch">アプリを開く</string>
     <string name="info_copied">コピーしました</string>
     <string name="source_isolated">隔離されたプロセス</string>
+    <string name="section_obtained">取得された個人データ</string>
+    <string name="section_withheld">隔離されたデータ</string>
+    <string name="section_other">その他</string>
+    <plurals name="item_count">
+        <item quantity="other">%d件</item>
+    </plurals>
+    <plurals name="times">
+        <item quantity="other">%d回</item>
+    </plurals>
+    <plurals name="more_denied">
+        <item quantity="other">%1$s、ほかに%2$d回拒否</item>
+    </plurals>
+    <plurals name="more_withheld">
+        <item quantity="other">%1$s、ほかに%2$d回隔離</item>
+    </plurals>
+    <string name="withheld">隔離</string>
+    <string name="last_obtained">最終取得：%s</string>
 
-    <string name="last_access">最終アクセス：%s</string>
     <plurals name="files_read">
         <item quantity="other">ファイル%d件を読み取り</item>
     </plurals>
@@ -189,8 +203,7 @@
     <string name="duration_days_hours">%1$d日%2$d時間</string>
     <string name="expanded">展開済み</string>
     <string name="collapsed">折りたたみ済み</string>
-    <string name="app_detail_mode_timeline">タイムライン</string>
-    <string name="app_detail_mode_categories">カテゴリ別</string>
+    <string name="all_records">すべての記録</string>
     <string name="range_short_hour">1時間</string>
     <string name="range_short_day">24時間</string>
     <string name="range_short_week">7日</string>
@@ -198,7 +211,6 @@
 
     <string name="timeline_today">今日</string>
     <string name="timeline_yesterday">昨日</string>
-    <string name="timeline_hourly_summary">時間ごとの集計</string>
     <string name="timeline_focused_empty">この時間帯の記録はありません</string>
     <string name="timeline_chart_hourly">時間ごとの活動</string>
     <string name="timeline_chart_daily">日ごとの活動</string>
@@ -215,10 +227,7 @@
     <string name="timeline_chart_choose_period">期間を選択</string>
     <string name="timeline_chart_all_periods">すべての期間</string>
     <string name="timeline_chart_period_counts">許可 %1$s 件、拒否 %2$s 件</string>
-    <string name="timeline_files_read_title">ファイルを読み取り</string>
     <string name="timeline_files_opened_title">ファイルを開く</string>
-    <string name="timeline_files_looked_title">ファイルを探索</string>
-    <string name="timeline_files_access_title">ファイルアクセス</string>
     <string name="timeline_files_looked_section">探索したパス</string>
     <string name="detail_app_not_installed">未インストール</string>
     <string name="detail_phone_imei">IMEI</string>
@@ -247,17 +256,11 @@
     <string name="detail_collection_calendars">カレンダー</string>
     <string name="timeline_partly_denied">%1$s（%2$s 件拒否）</string>
     <string name="timeline_action_times">%1$s %2$s 回</string>
-    <plurals name="timeline_hour_count">
-        <item quantity="other">%d 件の活動</item>
-    </plurals>
     <plurals name="timeline_paths_looked">
         <item quantity="other">%d 件のパスを探索</item>
     </plurals>
     <plurals name="timeline_queried_times">
         <item quantity="other">%d 回照会</item>
-    </plurals>
-    <plurals name="timeline_returned_entries">
-        <item quantity="other">最大 %d 件</item>
     </plurals>
     <plurals name="timeline_media_opened">
         <item quantity="other">%d 件のファイルを開く</item>

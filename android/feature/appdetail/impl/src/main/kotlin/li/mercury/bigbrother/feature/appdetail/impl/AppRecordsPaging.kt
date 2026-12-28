@@ -25,7 +25,6 @@ import li.mercury.bigbrother.core.model.AppTimelineEntry
 import li.mercury.bigbrother.core.model.TimeRange
 import li.mercury.bigbrother.core.model.TimeWindow
 import li.mercury.bigbrother.core.model.TimelineActivityBucket
-import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZoneOffset
@@ -42,7 +41,7 @@ internal class TimelineEntryList private constructor(
 ) : List<AppTimelineEntry> by items {
     fun sharesPrefixWith(other: TimelineEntryList): Boolean = other.isNotEmpty() && rootId === other.rootId && size >= other.size
 
-    fun append(extra: List<AppTimelineEntry>): TimelineEntryList = if (extra.isEmpty()) this else TimelineEntryList(rootId, items.addAll(extra))
+    fun append(extra: List<AppTimelineEntry>): TimelineEntryList = if (extra.isEmpty()) this else TimelineEntryList(rootId, items.addingAll(extra))
 
     companion object {
         fun empty(): TimelineEntryList = TimelineEntryList(Any(), persistentListOf())
@@ -52,104 +51,68 @@ internal class TimelineEntryList private constructor(
 }
 
 /**
- * Incrementally groups appended timeline entry pages into day/hour headers and
- * segmented entry rows backed by [PersistentList] so dense-hour header and tail
- * updates share prior structure in O(page_size + log N).
+ * Arranges entries under day and hour headers as their pages load. A page
+ * can end within an hour, so the last hour stays open: the next page adds to
+ * its rows, whose keys stay the same, and replaces only them in a
+ * [PersistentList] that shares the rest.
  */
 internal class IncrementalTimelineGrouper(private val zone: ZoneId) {
     private var grouped: PersistentList<AppTimelineItem> = persistentListOf()
+    private var openHour: OpenHour? = null
     private var lastDayStart: Long? = null
-    private var lastHourKey: TimelineHourKey? = null
-    private var lastHourHeaderIndex: Int = -1
-    private var lastHourTailIndex: Int = -1
-    private var lastHourTailEntry: AppTimelineItem.Entry? = null
-    private var lastHourCount: Int = 0
-    private var lastHourStart: Long = 0L
-    private var lastHourRun: Int = 0
-    private var lastHourAmbiguous: Boolean = false
     private val dayRunCounts = HashMap<Long, Int>()
     private val hourRunCounts = HashMap<Pair<Long, Int>, Int>()
     private val offsetsPerClockHour = HashMap<Pair<LocalDate, Int>, MutableSet<ZoneOffset>>()
 
+    private class OpenHour(
+        val key: TimelineHourKey,
+        val header: AppTimelineItem.Hour,
+        val headerIndex: Int,
+        val rows: HourRows,
+        var ambiguous: Boolean = false,
+    )
+
     fun append(entries: List<AppTimelineEntry>): PersistentList<AppTimelineItem> {
         if (entries.isEmpty()) return grouped
+        val groups = groupConsecutiveHours(entries, zone)
+        for (group in groups) {
+            offsetsPerClockHour.getOrPut(group.key.date to group.key.hour) { HashSet(2) }.add(group.key.offset)
+        }
         grouped = grouped.mutate { list ->
-            val index = extendTrailingHourIfMatching(entries, list)
-            if (index < entries.size) {
-                val newGroups = groupConsecutiveHours(entries.subList(index, entries.size), zone)
-                for (g in newGroups) {
-                    offsetsPerClockHour.getOrPut(g.key.date to g.key.hour) { HashSet(2) }.add(g.key.offset)
-                }
-                for (g in newGroups) appendNewHourGroup(g, list)
+            for (group in groups) {
+                val hour = openHour?.takeIf { it.key == group.key } ?: startHour(group, list)
+                hour.rows.add(group.entries)
+                hour.ambiguous = hour.ambiguous || group.ambiguousInZone
+                show(hour, list)
             }
         }
         return grouped
     }
 
-    private fun extendTrailingHourIfMatching(
-        entries: List<AppTimelineEntry>,
-        list: MutableList<AppTimelineItem>,
-    ): Int {
-        val currentKey = lastHourKey ?: return 0
-        val firstZdt = Instant.ofEpochSecond(entries[0].lastSeen).atZone(zone)
-        if (firstZdt.toLocalDate() != currentKey.date || firstZdt.hour != currentKey.hour || firstZdt.offset != currentKey.offset) {
-            return 0
+    /** Clocks set back can bring a day or an hour round again, so repeats are numbered to keep keys unique. */
+    private fun startHour(group: TimelineHourGroup, list: MutableList<AppTimelineItem>): OpenHour {
+        if (group.dayStart != lastDayStart) {
+            list += AppTimelineItem.Day(group.dayStart, dayRunCounts.next(group.dayStart))
+            lastDayStart = group.dayStart
         }
-        var end = 0
-        while (end < entries.size) {
-            val zdt = Instant.ofEpochSecond(entries[end].lastSeen).atZone(zone)
-            if (zdt.toLocalDate() != currentKey.date || zdt.hour != currentKey.hour || zdt.offset != currentKey.offset) break
-            if (!lastHourAmbiguous && isAmbiguousLocalHour(zdt, zone)) lastHourAmbiguous = true
-            end++
-        }
-        val prevTail = lastHourTailEntry
-        if (prevTail != null && lastHourTailIndex >= 0) {
-            val promoted = if (prevTail.position == SegmentPosition.SINGLE) SegmentPosition.FIRST else SegmentPosition.MIDDLE
-            list[lastHourTailIndex] = prevTail.copy(position = promoted)
-        }
-        lastHourCount += end
-        val showOffset = (offsetsPerClockHour[currentKey.date to currentKey.hour]?.size ?: 1) > 1 || lastHourAmbiguous
-        list[lastHourHeaderIndex] = AppTimelineItem.Hour(lastHourStart, lastHourCount, currentKey.offset, showOffset, lastHourRun)
-        for (k in 0 until end - 1) {
-            list.add(AppTimelineItem.Entry(entries[k], SegmentPosition.MIDDLE))
-        }
-        val newTail = AppTimelineItem.Entry(entries[end - 1], SegmentPosition.LAST)
-        list.add(newTail)
-        lastHourTailIndex = list.lastIndex
-        lastHourTailEntry = newTail
-        return end
+        val offset = group.key.offset
+        val header = AppTimelineItem.Hour(
+            hourStart = group.hourStart,
+            offset = offset,
+            runIndex = hourRunCounts.next(group.hourStart to offset.totalSeconds),
+        )
+        return OpenHour(group.key, header, headerIndex = list.size, HourRows(header.key)).also { openHour = it }
     }
 
-    private fun appendNewHourGroup(
-        g: TimelineHourGroup,
-        list: MutableList<AppTimelineItem>,
-    ) {
-        if (g.dayStart != lastDayStart) {
-            val dayRun = dayRunCounts[g.dayStart] ?: 0
-            dayRunCounts[g.dayStart] = dayRun + 1
-            list.add(AppTimelineItem.Day(g.dayStart, dayRun))
-            lastDayStart = g.dayStart
-        }
-        val hKey = g.hourStart to g.key.offset.totalSeconds
-        val hourRun = hourRunCounts[hKey] ?: 0
-        hourRunCounts[hKey] = hourRun + 1
-        val showOffset = (offsetsPerClockHour[g.key.date to g.key.hour]?.size ?: 1) > 1 || g.ambiguousInZone
-        lastHourHeaderIndex = list.size
-        list.add(AppTimelineItem.Hour(g.hourStart, g.entries.size, g.key.offset, showOffset, hourRun))
-        var tailEntry: AppTimelineItem.Entry? = null
-        for (j in g.entries.indices) {
-            val item = AppTimelineItem.Entry(g.entries[j], SegmentPosition.of(j, g.entries.size))
-            list.add(item)
-            tailEntry = item
-        }
-        lastHourTailIndex = list.lastIndex
-        lastHourTailEntry = tailEntry
-        lastHourKey = g.key
-        lastHourCount = g.entries.size
-        lastHourStart = g.hourStart
-        lastHourRun = hourRun
-        lastHourAmbiguous = g.ambiguousInZone
+    private fun show(hour: OpenHour, list: MutableList<AppTimelineItem>) {
+        while (list.size > hour.headerIndex) list.removeAt(list.lastIndex)
+        val repeated = offsetsPerClockHour.getValue(hour.key.date to hour.key.hour).size > 1
+        list += hour.header.copy(showOffset = repeated || hour.ambiguous)
+        list += hour.rows.items()
     }
+
+    /** How often [key] came before. */
+    private fun <K> HashMap<K, Int>.next(key: K): Int = (this[key] ?: 0).also { this[key] = it + 1 }
 }
 
 internal data class ActiveChartSnapshot(
@@ -166,7 +129,7 @@ private data class ChartCacheMeta(
 )
 
 /**
- * Off-main-thread presentation cache shared by [AppDetailViewModel.present]:
+ * Off-main-thread presentation cache of [AppRecordsViewModel.present]:
  * incrementally appends paginated timeline pages and rebuilds the activity
  * chart only when its inputs or time zone change.
  */
@@ -182,10 +145,7 @@ internal class TimelinePresentationCache(
     private var cachedChartMeta: ChartCacheMeta? = null
     private var cachedChart: AppTimelineChart? = null
 
-    fun present(state: AppDetailUiState, zone: ZoneId): AppDetailPresentation {
-        if (state.mode != AppDetailMode.TIMELINE) return AppDetailPresentation(state, zone)
-        return AppDetailPresentation(state, zone, presentItems(state.timeline.entries, zone), presentChart(state, zone))
-    }
+    fun present(state: AppRecordsUiState, zone: ZoneId): AppRecordsPresentation = AppRecordsPresentation(state, zone, presentItems(state.timeline.entries, zone), presentChart(state, zone))
 
     private fun presentItems(entries: List<AppTimelineEntry>?, zone: ZoneId): List<AppTimelineItem> {
         if (entries === cachedEntries && zone == cachedItemsZone) return cachedItems
@@ -208,7 +168,7 @@ internal class TimelinePresentationCache(
         return built
     }
 
-    private fun presentChart(state: AppDetailUiState, zone: ZoneId): AppTimelineChart? {
+    private fun presentChart(state: AppRecordsUiState, zone: ZoneId): AppTimelineChart? {
         val timeline = state.timeline
         val meta = ChartCacheMeta(
             range = timeline.loadedRange ?: state.range,

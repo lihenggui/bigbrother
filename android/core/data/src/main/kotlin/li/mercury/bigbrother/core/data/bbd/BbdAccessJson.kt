@@ -39,6 +39,10 @@ private data class RawBbdAppSummary(
     @SerialName("folder_count") val folderCount: Int = 0,
     val topics: List<String> = emptyList(),
     val obtained: List<String>? = null,
+    val withheld: List<String> = emptyList(),
+    @SerialName("files_withheld") val filesWithheld: Int = 0,
+    @SerialName("collections_read") val collectionsRead: Int? = null,
+    @SerialName("collections_withheld") val collectionsWithheld: Int = 0,
 )
 
 @Serializable
@@ -54,6 +58,9 @@ private data class RawBbdAccess(
     @SerialName("ok_hours") val okHours: Long = 0L,
     @SerialName("fail_days") val failDays: Long = 0L,
     @SerialName("fail_hours") val failHours: Long = 0L,
+    val withheld: Boolean = false,
+    @SerialName("obtained_ts") val lastObtained: Long? = null,
+    @SerialName("withheld_ts") val lastWithheld: Long? = null,
 )
 
 @Serializable
@@ -69,6 +76,7 @@ private data class RawBbdAccessPeriod(
     @SerialName("fail") val denied: Int,
     @SerialName("ts") val time: Long,
     @SerialName("path") val subject: String? = null,
+    val withheld: Boolean = false,
 )
 
 @Serializable
@@ -109,6 +117,7 @@ private data class RawBbdTimelineEntry(
     @SerialName("first_ts") val firstSeen: Long,
     @SerialName("last_ts") val lastSeen: Long,
     val subjects: List<RawBbdSubjectCount> = emptyList(),
+    val withheld: Boolean = false,
 )
 
 @Serializable
@@ -128,10 +137,11 @@ private data class RawBbdRecorderStatus(
 internal fun parseBbdAppSummaries(raw: String): List<BbdAppSummary> = parseJsonArray(raw).map { element ->
     val obj = element.requireObject()
     val decoded = bbdJson.decodeFromJsonElement<RawBbdAppSummary>(obj)
+    val counts = Category.entries.associateWith { (obj[it.id] as? JsonPrimitive)?.intOrNull ?: 0 }
     BbdAppSummary(
         uid = decoded.uid,
         packageName = decoded.packageName,
-        counts = Category.entries.associateWith { (obj[it.id] as? JsonPrimitive)?.intOrNull ?: 0 },
+        counts = counts,
         lastSeen = decoded.lastSeen,
         filesRead = decoded.filesRead,
         filesFound = decoded.filesFound,
@@ -141,6 +151,10 @@ internal fun parseBbdAppSummaries(raw: String): List<BbdAppSummary> = parseJsonA
         // A module older than the app, until it is updated, does not tell what
         // was obtained: everything it went after is ranked as if it was.
         obtained = decoded.obtained ?: decoded.topics,
+        withheld = decoded.withheld,
+        filesWithheld = decoded.filesWithheld,
+        collectionsRead = decoded.collectionsRead ?: counts.getValue(Category.PROVIDER),
+        collectionsWithheld = decoded.collectionsWithheld,
     )
 }
 
@@ -169,6 +183,9 @@ private fun JsonObject.toBbdAccess(): BbdAccess? {
         // Absent from a module older than the app until it is updated.
         allowedOn = Occasions(days = decoded.okDays, hours = decoded.okHours),
         deniedOn = Occasions(days = decoded.failDays, hours = decoded.failHours),
+        withheld = decoded.withheld,
+        lastObtained = decoded.lastObtained,
+        lastWithheld = decoded.lastWithheld,
     )
 }
 
@@ -179,6 +196,7 @@ internal fun parseBbdAccessPeriods(raw: String): List<BbdAccessPeriod> = bbdJson
         denied = decoded.denied,
         time = decoded.time,
         subject = decoded.subject?.ifEmpty { null },
+        withheld = decoded.withheld,
     )
 }
 
@@ -228,6 +246,7 @@ private fun JsonObject.toBbdTimelineEntry(): BbdTimelineEntry? {
         firstSeen = decoded.firstSeen,
         lastSeen = decoded.lastSeen,
         subjects = decoded.subjects.map { BbdSubjectCount(path = it.path, allowed = it.allowed, denied = it.denied) },
+        withheld = decoded.withheld,
     )
 }
 

@@ -40,9 +40,6 @@
     <plurals name="access_query">
         <item quantity="other">Dikueri %1$d kali, hingga %2$d entri</item>
     </plurals>
-    <plurals name="query_up_to">
-        <item quantity="other">Dikueri, hingga %d entri</item>
-    </plurals>
 
     <string name="internal_storage">Penyimpanan internal</string>
     <string name="internal_storage_user">Penyimpanan internal (pengguna %d)</string>
@@ -52,6 +49,7 @@
     <string name="access_allowed">%1$s %2$d×</string>
     <string name="access_blocked">%1$s %2$d×, ditolak</string>
     <string name="access_partly_blocked">%1$s %2$d× (%3$d× ditolak)</string>
+    <string name="access_withheld">%1$s %2$d×, diisolasi</string>
     <string name="access_rate_once_a_minute">Sekitar sekali per menit</string>
     <plurals name="access_rate_per_minute">
         <item quantity="other">Sekitar %d kali per menit</item>
@@ -132,8 +130,24 @@
     <string name="info_launch">Buka aplikasi</string>
     <string name="info_copied">Disalin</string>
     <string name="source_isolated">Proses terisolasi</string>
+    <string name="section_obtained">Data pribadi yang diperoleh</string>
+    <string name="section_withheld">Data yang diisolasi</string>
+    <string name="section_other">Lainnya</string>
+    <plurals name="item_count">
+        <item quantity="other">%d item</item>
+    </plurals>
+    <plurals name="times">
+        <item quantity="other">%d kali</item>
+    </plurals>
+    <plurals name="more_denied">
+        <item quantity="other">%1$s, %2$d kali lagi ditolak</item>
+    </plurals>
+    <plurals name="more_withheld">
+        <item quantity="other">%1$s, %2$d kali lagi diisolasi</item>
+    </plurals>
+    <string name="withheld">Diisolasi</string>
+    <string name="last_obtained">Terakhir diperoleh: %s</string>
 
-    <string name="last_access">%s terakhir</string>
     <plurals name="files_read">
         <item quantity="other">%d file dibaca</item>
     </plurals>
@@ -189,8 +203,7 @@
     <string name="duration_days_hours">%1$d hr %2$d j</string>
     <string name="expanded">Diperluas</string>
     <string name="collapsed">Diciutkan</string>
-    <string name="app_detail_mode_timeline">Linimasa</string>
-    <string name="app_detail_mode_categories">Menurut kategori</string>
+    <string name="all_records">Semua catatan</string>
     <string name="range_short_hour">1 jam</string>
     <string name="range_short_day">24 jam</string>
     <string name="range_short_week">7 hari</string>
@@ -198,7 +211,6 @@
 
     <string name="timeline_today">Hari ini</string>
     <string name="timeline_yesterday">Kemarin</string>
-    <string name="timeline_hourly_summary">Ringkasan per jam</string>
     <string name="timeline_focused_empty">Tidak ada catatan pada periode ini</string>
     <string name="timeline_chart_hourly">Aktivitas per jam</string>
     <string name="timeline_chart_daily">Aktivitas harian</string>
@@ -215,10 +227,7 @@
     <string name="timeline_chart_choose_period">Pilih periode</string>
     <string name="timeline_chart_all_periods">Semua periode</string>
     <string name="timeline_chart_period_counts">%1$s diizinkan, %2$s ditolak</string>
-    <string name="timeline_files_read_title">Membaca file</string>
     <string name="timeline_files_opened_title">Membuka file</string>
-    <string name="timeline_files_looked_title">Mencari file</string>
-    <string name="timeline_files_access_title">Akses file</string>
     <string name="timeline_files_looked_section">Dicari</string>
     <string name="detail_app_not_installed">Tidak terpasang</string>
     <string name="detail_phone_imei">IMEI</string>
@@ -247,17 +256,11 @@
     <string name="detail_collection_calendars">Kalender</string>
     <string name="timeline_partly_denied">%1$s (%2$s ditolak)</string>
     <string name="timeline_action_times">%1$s %2$s×</string>
-    <plurals name="timeline_hour_count">
-        <item quantity="other">%d aktivitas</item>
-    </plurals>
     <plurals name="timeline_paths_looked">
         <item quantity="other">Mencari %d jalur</item>
     </plurals>
     <plurals name="timeline_queried_times">
         <item quantity="other">Meminta %d kali</item>
-    </plurals>
-    <plurals name="timeline_returned_entries">
-        <item quantity="other">hingga %d entri</item>
     </plurals>
     <plurals name="timeline_media_opened">
         <item quantity="other">Membuka %d file</item>

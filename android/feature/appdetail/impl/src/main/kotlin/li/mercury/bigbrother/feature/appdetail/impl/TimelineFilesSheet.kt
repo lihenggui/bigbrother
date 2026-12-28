@@ -58,8 +58,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import li.mercury.bigbrother.core.designsystem.component.ShapedIcon
-import li.mercury.bigbrother.core.model.Action
-import li.mercury.bigbrother.core.model.AppTimelineEntry
 import li.mercury.bigbrother.core.model.SubjectCount
 import li.mercury.bigbrother.core.ui.SectionHeader
 import li.mercury.bigbrother.core.ui.VOLUME_ROOT
@@ -73,15 +71,15 @@ import java.time.ZoneId
 import li.mercury.bigbrother.core.ui.R as UiR
 
 /**
- * Bottom sheet for a coalesced shared-storage burst on the timeline: lists the
- * files touched in that burst (opened files first, then looked-for paths) so
- * tapping any file opens it directly via [onOpenFile], with a link to the full
- * folder browser.
+ * Bottom sheet for the files of an hour on the timeline: those opened, which
+ * open with [onOpenFile] when tapped, those opened in the app's isolated
+ * storage and those only looked for, with a link to the full folder browser.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun TimelineFileBurstSheet(
-    entry: AppTimelineEntry,
+internal fun TimelineFilesSheet(
+    row: TimelineRow,
+    files: TimelineFiles,
     appName: String,
     zone: ZoneId,
     today: LocalDate,
@@ -89,10 +87,6 @@ internal fun TimelineFileBurstSheet(
     onBrowseAll: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val openedCount = entry.filesRead.coerceAtMost(entry.subjects.size.toLong()).toInt()
-    val openedFiles = remember(entry, openedCount) { entry.subjects.take(openedCount) }
-    val lookedFiles = remember(entry, openedCount) { entry.subjects.drop(openedCount) }
-    val lookedTotal = (entry.paths - entry.filesRead).coerceAtLeast(0L)
     val sheetState = rememberBottomSheetState(
         initialValue = SheetValue.Hidden,
         enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
@@ -105,28 +99,18 @@ internal fun TimelineFileBurstSheet(
                 verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
             ) {
                 item(key = "header") {
-                    FileBurstHeader(entry, appName, zone, today, onDismiss)
+                    FilesSheetHeader(row, files, appName, zone, today, onDismiss)
                 }
-                if (openedFiles.isNotEmpty()) {
-                    fileBurstSection(
-                        keyPrefix = "read",
-                        titleRes = if (Action.hasWrite(entry.modes)) R.string.timeline_files_opened_title else R.string.filter_read,
-                        totalCount = entry.filesRead,
-                        files = openedFiles,
-                        openable = true,
-                        onOpenFile = onOpenFile,
-                    )
-                }
-                if (lookedFiles.isNotEmpty()) {
-                    fileBurstSection(
-                        keyPrefix = "looked",
-                        titleRes = R.string.timeline_files_looked_section,
-                        totalCount = lookedTotal,
-                        files = lookedFiles,
-                        openable = false,
-                        onOpenFile = onOpenFile,
-                    )
-                }
+                filesSection(
+                    keyPrefix = "read",
+                    titleRes = if (files.hasWrite) R.string.timeline_files_opened_title else R.string.filter_read,
+                    total = files.openedTotal,
+                    files = files.opened,
+                    openable = true,
+                    onOpenFile = onOpenFile,
+                )
+                filesSection("withheld", R.string.section_withheld, files.withheldTotal, files.withheld, openable = false, onOpenFile)
+                filesSection("looked", R.string.timeline_files_looked_section, files.lookedForTotal, files.lookedFor, openable = false, onOpenFile)
             }
             OutlinedButton(
                 onClick = onBrowseAll,
@@ -141,33 +125,25 @@ internal fun TimelineFileBurstSheet(
 }
 
 @Composable
-private fun FileBurstHeader(
-    entry: AppTimelineEntry,
+private fun FilesSheetHeader(
+    row: TimelineRow,
+    files: TimelineFiles,
     appName: String,
     zone: ZoneId,
     today: LocalDate,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
-    val timeLabel = remember(entry, zone, today, context) {
-        formatEntryTimestamp(context, entry, zone, today)
-    }
-    val (containerColor, contentColor) = entryIconColors(entry)
+    val timeLabel = remember(row, zone, today, context) { formatSpan(context, row.firstSeen, row.lastSeen, zone, today) }
     Column(Modifier.padding(start = 8.dp, bottom = 8.dp)) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            ShapedIcon(
-                icon = storageEntryIcon(entry),
-                size = 48.dp,
-                iconSize = 24.dp,
-                containerColor = containerColor,
-                contentColor = contentColor,
-            )
+            ShapedIcon(Icons.Outlined.Folder, size = 48.dp, iconSize = 24.dp)
             Column(Modifier.weight(1f)) {
                 Text(
-                    text = storageEntryTitle(entry),
+                    text = stringResource(R.string.files_title),
                     style = MaterialTheme.typography.titleLarge,
                 )
                 Text(
@@ -182,52 +158,48 @@ private fun FileBurstHeader(
                 Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.close))
             }
         }
-        FileBurstSummaryLine(entry, Modifier.padding(top = 12.dp, end = 8.dp))
+        FilesSummaryLine(files, Modifier.padding(top = 12.dp, end = 8.dp))
     }
 }
 
 @Composable
-private fun FileBurstSummaryLine(entry: AppTimelineEntry, modifier: Modifier = Modifier) {
-    val separator = stringResource(UiR.string.dot_separator)
+private fun FilesSummaryLine(files: TimelineFiles, modifier: Modifier = Modifier) {
     val parts = buildList {
-        if (entry.filesRead > 0L) {
-            val plural = if (Action.hasWrite(entry.modes)) R.plurals.timeline_media_opened else R.plurals.files_read
-            add(pluralStringResource(plural, entry.filesRead.pluralSelector(), entry.filesRead))
+        // Totals that are not exact are left to the sections, which mark them.
+        val (opened, withheld, lookedFor) = Triple(files.openedTotal, files.withheldTotal, files.lookedForTotal)
+        if (opened.any && opened.exact) {
+            val plural = if (files.hasWrite) R.plurals.timeline_media_opened else R.plurals.files_read
+            add(pluralStringResource(plural, opened.count.pluralSelector(), opened.count))
         }
-        val folders = entry.folders.ifEmpty { listOfNotNull(entry.folder) }
-        if (folders.isNotEmpty()) {
-            namedList(folders.map(::isolateLtr), total = maxOf(entry.folderCount, folders.size))?.let(::add)
+        if (withheld.any && withheld.exact) add(withheldText(fileCount(withheld.count), refused = 0L))
+        if (lookedFor.any && lookedFor.exact) {
+            val plural = if (opened.any) R.plurals.paths_looked_for else R.plurals.timeline_paths_looked
+            add(pluralStringResource(plural, lookedFor.count.pluralSelector(), lookedFor.count))
         }
-        val extraLooked = (entry.paths - entry.filesRead).coerceAtLeast(0L)
-        if (entry.filesRead == 0L && entry.paths > 0L) {
-            add(pluralStringResource(R.plurals.timeline_paths_looked, entry.paths.pluralSelector(), entry.paths))
-        } else if (extraLooked > 0L) {
-            add(pluralStringResource(R.plurals.paths_looked_for, extraLooked.pluralSelector(), extraLooked))
-        }
+        namedList(files.folders.map(::isolateLtr), total = files.folderCount)?.let(::add)
     }
-    if (parts.isNotEmpty()) {
-        Text(
-            text = parts.joinToString(separator),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = modifier,
-        )
-    }
+    Text(
+        text = parts.joinToString(stringResource(UiR.string.dot_separator)),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier,
+    )
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-private fun LazyListScope.fileBurstSection(
+private fun LazyListScope.filesSection(
     keyPrefix: String,
     titleRes: Int,
-    totalCount: Long,
+    total: FileTotal,
     files: List<SubjectCount>,
     openable: Boolean,
     onOpenFile: (String) -> Unit,
 ) {
+    if (files.isEmpty()) return
     item(key = "$keyPrefix:header", contentType = "section") {
         SectionHeader(
             title = stringResource(titleRes),
-            trailing = totalCount.toString(),
+            trailing = if (total.exact) total.count.toString() else "${total.count}+",
         )
     }
     itemsIndexed(files, key = { _, sub -> "$keyPrefix:${sub.path}" }, contentType = { _, _ -> "file" }) { index, sub ->
@@ -253,7 +225,7 @@ private fun LazyListScope.fileBurstSection(
             null
         }
         val supportingSlot: (@Composable () -> Unit)? = if (parent.isNotEmpty() || sub.allowed > 1L || sub.denied > 0L) {
-            { FileBurstRowSupporting(parent, sub) }
+            { FileRowSupporting(parent, sub) }
         } else {
             null
         }
@@ -283,7 +255,7 @@ private fun LazyListScope.fileBurstSection(
 }
 
 @Composable
-private fun FileBurstRowSupporting(parent: String, subject: SubjectCount) {
+private fun FileRowSupporting(parent: String, subject: SubjectCount) {
     val separator = stringResource(UiR.string.dot_separator)
     val locale = LocalLocale.current.platformLocale
     val numbers = remember(locale) { NumberFormat.getIntegerInstance(locale) }

@@ -38,7 +38,6 @@ import org.junit.Rule
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -83,7 +82,6 @@ class RecordViewModelTest {
 
     private fun viewModel(
         topic: String,
-        source: RecordSource = RecordSource.APP,
         targetTimestamp: Long? = null,
         fromFocusedPeriod: Boolean = false,
     ) = RecordViewModel(
@@ -94,7 +92,6 @@ class RecordViewModelTest {
         packageName = "com.example.steps",
         range = TimeRange.DAY,
         topic = topic,
-        source = source.name,
         fromFocusedPeriod = fromFocusedPeriod,
         targetTimestamp = targetTimestamp,
     )
@@ -106,7 +103,7 @@ class RecordViewModelTest {
         advanceUntilIdle()
 
         assertEquals(listOf(session), viewModel.uiState.value.sensorSessions)
-        assertEquals(accessRuns(listOf(period), fromPermissions = false), viewModel.uiState.value.runs)
+        assertEquals(accessRuns(listOf(period)), viewModel.uiState.value.runs)
     }
 
     @Test
@@ -119,7 +116,7 @@ class RecordViewModelTest {
         assertNull(viewModel.uiState.value.sensorSessions)
         assertEquals(LoadFailure.Operation.DAEMON_UNAVAILABLE, viewModel.uiState.value.sensorSessionsFailure)
         assertNull(viewModel.uiState.value.failure)
-        assertEquals(accessRuns(listOf(period), fromPermissions = false), viewModel.uiState.value.runs)
+        assertEquals(accessRuns(listOf(period)), viewModel.uiState.value.runs)
 
         accessRepository.sensorSessionsFailure = null
         viewModel.retry()
@@ -136,9 +133,22 @@ class RecordViewModelTest {
         advanceUntilIdle()
 
         assertNull(viewModel.uiState.value.sensorSessions)
-        assertEquals(accessRuns(listOf(period), fromPermissions = false), viewModel.uiState.value.runs)
+        assertEquals(accessRuns(listOf(period)), viewModel.uiState.value.runs)
         assertEquals(0, accessRepository.sensorSessionReads)
         assertEquals(0, accessRepository.screenSessionReads)
+    }
+
+    @Test
+    fun givenBusyIsolatedProcess_whenLoaded_thenTheAppsOwnAccessesAreStillListed() = runTest {
+        val own = accessRepository.accesses.first { it.topic == "clipboard" }
+        accessRepository.accesses = listOf(own, own.copy(fromIsolated = true))
+        accessRepository.isolatedHistory = List(2_000) { period.copy(time = period.time + 1_000 + it) }
+        val viewModel = viewModel("clipboard")
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+        advanceUntilIdle()
+
+        assertEquals(period.time, viewModel.uiState.value.runs?.last()?.start)
+        assertTrue(viewModel.uiState.value.partialHistory)
     }
 
     @Test
@@ -149,7 +159,7 @@ class RecordViewModelTest {
 
         assertEquals(listOf(screenSession), viewModel.uiState.value.screenSessions)
         assertNull(viewModel.uiState.value.sensorSessions)
-        assertEquals(accessRuns(listOf(period), fromPermissions = false), viewModel.uiState.value.runs)
+        assertEquals(accessRuns(listOf(period)), viewModel.uiState.value.runs)
         assertEquals(1, accessRepository.screenSessionReads)
     }
 
@@ -209,7 +219,7 @@ class RecordViewModelTest {
 
     @Test
     fun givenScreenReadingFromPermissionRecords_whenLoaded_thenScreenSessionsRead() = runTest {
-        val viewModel = viewModel("screen_reading", RecordSource.PERMISSIONS)
+        val viewModel = viewModel("screen_reading")
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
         advanceUntilIdle()
 
@@ -227,7 +237,7 @@ class RecordViewModelTest {
         assertNull(viewModel.uiState.value.screenSessions)
         assertEquals(LoadFailure.ModuleOutdated, viewModel.uiState.value.screenSessionsFailure)
         assertNull(viewModel.uiState.value.failure)
-        assertEquals(accessRuns(listOf(period), fromPermissions = false), viewModel.uiState.value.runs)
+        assertEquals(accessRuns(listOf(period)), viewModel.uiState.value.runs)
 
         accessRepository.screenSessionsFailure = null
         viewModel.retry()
@@ -273,19 +283,21 @@ class RecordViewModelTest {
     }
 
     @Test
-    fun givenSharedPath_whenOpeningEachSource_thenOnlyItsOwnHistoryAppears() = runTest {
-        val app = Access(Category.SYSTEM, "/proc/cpuinfo", Action.READ, false, 0, 1, 0, 100, "cpu_model")
-        accessRepository.accesses = listOf(app, app.copy(lastSeen = 200, fromIsolated = true))
-        accessRepository.history = listOf(period.copy(action = Action.READ, time = 100, subject = app.path))
-        accessRepository.isolatedHistory = listOf(period.copy(action = Action.READ, time = 200, subject = app.path))
-        val main = viewModel("cpu_model")
-        val isolated = viewModel("cpu_model", RecordSource.ISOLATED)
-        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { main.uiState.collect {} }
-        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { isolated.uiState.collect {} }
+    fun givenKindRecordedByEachSource_whenOpened_thenAllShownAndPermissionRecordsToldApart() = runTest {
+        val app = call("binder:android.location.ILocationManager/getLastLocation", "location")
+        val isolated = app.copy(lastSeen = 200, fromIsolated = true)
+        val permission = app.copy(category = Category.PERMISSION, path = "appop:android:fine_location", lastSeen = 1_000)
+        accessRepository.accesses = listOf(permission, isolated, app)
+        accessRepository.history = listOf(period.copy(time = 1_000, subject = permission.path), period.copy(time = 100, subject = app.path))
+        accessRepository.isolatedHistory = listOf(period.copy(time = 200, subject = app.path))
+        val viewModel = viewModel("location")
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
         advanceUntilIdle()
-        assertEquals(listOf(1, 1), listOf(main, isolated).map { it.uiState.value.group?.allowed })
-        assertEquals(accessRuns(accessRepository.history, fromPermissions = false), main.uiState.value.runs)
-        assertEquals(accessRuns(accessRepository.isolatedHistory, fromPermissions = false), isolated.uiState.value.runs)
+
+        assertEquals(listOf(permission, isolated, app), viewModel.uiState.value.group?.accesses)
+        val runs = viewModel.uiState.value.runs.orEmpty()
+        assertEquals(listOf(AccessKind.Permission()), runs[0].counts.map { it.kind })
+        assertEquals(listOf(AccessCount(AccessKind.Performed(Action.CALL, viaProvider = false), allowed = 2, denied = 0)), runs[1].counts)
     }
 
     @Test

@@ -43,7 +43,7 @@ bbd files --uid $uid --cat storage --hours 24
 | `bbd sandbox global [<item>=<mode> ...]` | 查看或修改全局设置 |
 | `bbd sandbox set <package> <item>=<mode> ...` | 修改单个应用的隔离项 |
 | `bbd sandbox auto [on\|off]` | 查看或开关新装应用的自动隔离 |
-| `bbd sandbox recent <package> [--hours <n>]` | 应用最近一次请求各项数据的时间，默认查看最近 1 小时 |
+| `bbd sandbox recent [<package>] [--hours <n>]` | 指定应用或每个已隔离应用最近一次请求各项数据的时间，默认查看最近 1 小时 |
 
 ### 隔离项与模式
 

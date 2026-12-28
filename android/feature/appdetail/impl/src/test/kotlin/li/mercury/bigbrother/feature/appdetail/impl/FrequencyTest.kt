@@ -104,7 +104,6 @@ class FrequencyTest {
                 androidId("binder:android.os.IDeviceIdentifiersPolicyService/getSerial", Occasions(days = 0b101, hours = 0b10)),
             ),
             category = DataCategory.DEVICE_IDS,
-            source = RecordSource.APP,
         )
 
         assertEquals(Frequency.DaysOfWeek(2), frequency(group.allowedOn, TimeRange.WEEK))
@@ -115,7 +114,7 @@ class FrequencyTest {
     fun givenRefusedRecords_whenGrouped_thenRefusalsCountedApart() {
         val refused = androidId("setting:secure/android_id", Occasions.NONE)
             .copy(allowed = 0, denied = 4, deniedOn = Occasions(days = 0b110, hours = 0))
-        val group = TopicGroup("android_id", listOf(refused), DataCategory.DEVICE_IDS, RecordSource.APP)
+        val group = TopicGroup("android_id", listOf(refused), DataCategory.DEVICE_IDS)
 
         assertNull(frequency(group.allowedOn, TimeRange.WEEK))
         assertEquals(Frequency.DaysOfWeek(2), frequency(group.deniedOn, TimeRange.WEEK))
@@ -127,7 +126,7 @@ class FrequencyTest {
             .copy(topic = "sensors", allowedOn = Occasions(days = 0b111_1111, hours = 0b1))
         val turnedOn = testAccess("binder:android.gui.SensorEventConnection/enableDisable@android.sensor.accelerometer", action = Action.CALL)
             .copy(topic = "sensors", allowedOn = Occasions(days = 0b100, hours = 0))
-        val group = TopicGroup("sensors", listOf(connected, turnedOn), DataCategory.SENSORS, RecordSource.APP)
+        val group = TopicGroup("sensors", listOf(connected, turnedOn), DataCategory.SENSORS)
 
         assertEquals(Frequency.DaysOfWeek(1), frequency(group.allowedOn, TimeRange.WEEK))
     }

@@ -292,7 +292,7 @@ class AppFilesViewModel @AssistedInject constructor(
             val observation = if (path == targetPath && targetTimestamp != null) {
                 withContext(defaultDispatcher) {
                     findHighlightedObservation(
-                        accessRuns(periods, fromPermissions = false),
+                        accessRuns(periods),
                         targetStart = targetTimestamp,
                         targetEnd = targetEndTimestamp ?: targetTimestamp,
                     )

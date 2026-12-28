@@ -389,6 +389,17 @@ fn migrate_locked(telemetry_db: &Path, sb: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Added to a `sandbox.db` that lacks it: nothing else refers to it, and a
+/// report without it takes nothing for withheld.
+const HELD_TABLE: &str = "
+CREATE TABLE IF NOT EXISTS sandbox_held (
+    uid     INTEGER NOT NULL,
+    items   TEXT    NOT NULL,   -- 'item,...'
+    started INTEGER NOT NULL,
+    seen    INTEGER NOT NULL,   -- when last found in force
+    open    INTEGER NOT NULL    -- 1 while in force
+)";
+
 /// Open `sandbox.db` for durable control-plane writes (`synchronous = FULL`, WAL).
 /// If `bb.db` is an unmigrated v12–v15 database, atomically splits it first.
 /// Once `sandbox.db` exists and is valid, opens it without requiring `bb.db`.
@@ -398,6 +409,7 @@ pub(super) fn open_sandbox_connection(telemetry_db: &Path) -> anyhow::Result<Con
         conn.pragma_update(None, "foreign_keys", true)?;
         let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         tx.execute_batch(SANDBOX_SCHEMA)?;
+        tx.execute_batch(HELD_TABLE)?;
         tx.pragma_update(None, "user_version", SANDBOX_SCHEMA_VERSION)?;
         tx.commit()?;
         return Ok(conn);
@@ -410,6 +422,8 @@ pub(super) fn open_sandbox_connection(telemetry_db: &Path) -> anyhow::Result<Con
     conn.pragma_update(None, "journal_mode", "WAL")?;
     conn.pragma_update(None, "synchronous", "FULL")?;
     conn.pragma_update(None, "journal_size_limit", 1024 * 1024)?;
+    conn.execute_batch(HELD_TABLE)
+        .context("adding when items were in force")?;
     Ok(conn)
 }
 

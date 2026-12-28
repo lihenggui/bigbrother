@@ -51,6 +51,7 @@ import li.mercury.bigbrother.core.model.SandboxStatus
 import li.mercury.bigbrother.core.model.SandboxedApp
 import li.mercury.bigbrother.core.ui.ITEM_ORDER
 import li.mercury.bigbrother.core.ui.isModeSupported
+import li.mercury.bigbrother.core.ui.onLabel
 import li.mercury.bigbrother.core.ui.R as UiR
 
 /**
@@ -85,29 +86,6 @@ internal val SandboxItem.icon: ImageVector
         SandboxItem.NETWORK_RECORD -> Icons.Outlined.FiberManualRecord
     }
 
-/** What the app gets with the item on, in a few words. */
-@get:StringRes
-private val SandboxItem.onLabel: Int
-    get() = when (this) {
-        SandboxItem.STORAGE -> R.string.jail_item_storage_on
-        SandboxItem.CPU_INFO -> R.string.jail_item_cpu_info_on
-        SandboxItem.CONTACTS -> R.string.jail_item_contacts_on
-        SandboxItem.MESSAGES -> R.string.jail_item_messages_on
-        SandboxItem.CALENDAR -> R.string.jail_item_calendar_on
-        SandboxItem.CLIPBOARD, SandboxItem.ACCOUNTS -> R.string.jail_item_clipboard_on
-        SandboxItem.LOCATION -> R.string.jail_item_location_on
-        SandboxItem.CAMERA -> R.string.jail_item_camera_on
-        SandboxItem.MICROPHONE -> R.string.jail_item_microphone_on
-        SandboxItem.BODY_SENSORS -> R.string.jail_item_body_sensors_on
-        SandboxItem.DEVICE_IDS -> R.string.jail_item_device_ids_on
-        SandboxItem.INSTALLED_APPS -> R.string.jail_item_installed_apps_on
-        SandboxItem.NEARBY_DEVICES -> R.string.jail_item_nearby_devices_on
-        SandboxItem.NOTIFICATION_CONTENT -> R.string.jail_item_notification_content_on
-        SandboxItem.SCREEN_CONTENT -> R.string.jail_item_screen_content_on
-        SandboxItem.NETWORK -> R.string.jail_network_blocked_detail
-        SandboxItem.NETWORK_RECORD -> UiR.string.jail_summary_recording
-    }
-
 @get:StringRes
 private val SandboxItem.onDetail: Int
     get() = when (this) {
@@ -127,7 +105,7 @@ private val SandboxItem.onDetail: Int
         SandboxItem.NEARBY_DEVICES -> R.string.jail_item_nearby_devices_on_detail
         SandboxItem.NOTIFICATION_CONTENT -> R.string.jail_item_notification_content_on_detail
         SandboxItem.SCREEN_CONTENT -> R.string.jail_item_screen_content_on_detail
-        SandboxItem.NETWORK -> R.string.jail_network_blocked_detail
+        SandboxItem.NETWORK -> UiR.string.jail_network_blocked_detail
         SandboxItem.NETWORK_RECORD -> R.string.jail_network_record_summary
     }
 
@@ -140,7 +118,7 @@ internal fun modeLabel(item: SandboxItem, mode: SandboxMode): String = when (mod
 
     SandboxMode.ON -> stringResource(item.onLabel)
 
-    SandboxMode.COARSE -> stringResource(R.string.jail_mode_coarse)
+    SandboxMode.COARSE -> stringResource(UiR.string.jail_mode_coarse)
 
     SandboxMode.FOREGROUND -> stringResource(R.string.jail_mode_foreground)
 

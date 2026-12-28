@@ -4,6 +4,16 @@
 
 ### Changed
 
+- Sum up on an app's page what it obtained, what isolation withheld and what
+  Android refused. Every access is on a page of its own, **All records**.
+- Show on the overview how many apps obtained personal data, and which ones
+  obtained each kind.
+- List the apps by the personal data they obtained, with system apps and
+  isolated apps in sections of their own.
+- Show in the timeline by default the personal data that apps obtained or that
+  isolation withheld, and join the consecutive accesses of an app.
+- List in Jail which isolated apps asked for personal data in the last 7 days.
+  The other apps show only how their settings differ from the global ones.
 - Write about half as much to storage while recording.
 - Open the file list and the activity chart of apps with many records faster.
 - When the records near their size limit, remove files that apps only looked
@@ -18,6 +28,7 @@
 - Record failed file opens on arm64 devices with kernel 6.18.
 - Fix apps in Jail asking again and again for a permission they already have.
   This needs LSPosed or Vector with the System Framework scope.
+- Show the accesses of isolated processes that exit early under their app.
 
 ## [v0.7.7] - 2026-12-25
 

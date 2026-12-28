@@ -12,7 +12,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
-//! Recent access activity per sandbox item for one isolated app.
+//! Recent access activity per sandbox item, for one isolated app or for all.
 //!
 //! Aggregates directly in SQLite per category and item so busy storage traffic
 //! never crowds out camera, microphone or service requests, and scopes results
@@ -38,7 +38,7 @@ use crate::{
     topic,
 };
 
-const CLIPBOARD_WRITES: &[&str] = &[
+pub(crate) const CLIPBOARD_WRITES: &[&str] = &[
     "appop:android:write_clipboard",
     "binder:android.content.IClipboard/setPrimaryClip",
     "binder:android.content.IClipboard/setPrimaryClipAsPackage",
@@ -70,24 +70,99 @@ pub struct RecentActivity {
     pub items: BTreeMap<Item, i64>,
 }
 
-/// CLI entrypoint for `bbd sandbox recent`.
-pub fn command(db: &Path, package: &str, user: u32, since: i64, json: bool) -> anyhow::Result<()> {
+/// What one isolated app asked for.
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub struct AppActivity {
+    pub uid: u32,
+    pub package: String,
+    #[serde(flatten)]
+    pub recent: RecentActivity,
+}
+
+#[derive(Serialize)]
+struct AllActivity {
+    apps: Vec<AppActivity>,
+}
+
+/// CLI entrypoint for `bbd sandbox recent`: `package` under `user`, or
+/// every isolated app without one.
+pub fn command(
+    db: &Path,
+    package: Option<&str>,
+    user: u32,
+    since: i64,
+    json: bool,
+) -> anyhow::Result<()> {
     let sandbox = SandboxReader::open(db)?;
     let reader = Reader::open(db)?;
+    let mut out = std::io::stdout().lock();
+    let Some(package) = package else {
+        let apps = query_all(&sandbox, &reader, since)?;
+        if json {
+            writeln!(out, "{}", serde_json::to_string(&AllActivity { apps })?)?;
+            return Ok(());
+        }
+        if apps.is_empty() {
+            writeln!(out, "No recent activity.")?;
+        }
+        for app in &apps {
+            writeln!(out, "{} ({})", app.package, app.uid)?;
+            print_items(&mut out, &app.recent)?;
+        }
+        return Ok(());
+    };
     let recent = query(&sandbox, &reader, package, user, since)?;
     if json {
-        println!("{}", serde_json::to_string(&recent)?);
-        return Ok(());
-    }
-    let mut out = std::io::stdout().lock();
-    if recent.items.is_empty() {
+        writeln!(out, "{}", serde_json::to_string(&recent)?)?;
+    } else if recent.items.is_empty() {
         writeln!(out, "No recent activity.")?;
-        return Ok(());
+    } else {
+        print_items(&mut out, &recent)?;
     }
+    Ok(())
+}
+
+fn print_items(out: &mut impl std::io::Write, recent: &RecentActivity) -> anyhow::Result<()> {
     for (item, ts) in &recent.items {
         writeln!(out, "{:<20} {ts}", item.name())?;
     }
     Ok(())
+}
+
+/// What each isolated app asked for since `since`, leaving out the apps
+/// that asked for nothing, by uid.
+pub fn query_all(
+    sandbox: &SandboxReader,
+    reader: &Reader,
+    since: i64,
+) -> anyhow::Result<Vec<AppActivity>> {
+    reader.require_split_schema()?;
+    // Pin a single control-plane snapshot across entries and sessions.
+    let entries = {
+        let snap = sandbox.connection().unchecked_transaction()?;
+        let mut entries = Vec::new();
+        for entry in sandbox.sandbox_entries()? {
+            if entry.enabled {
+                let started = session_start(sandbox, &entry)?;
+                entries.push((entry, started));
+            }
+        }
+        snap.commit()?;
+        entries
+    };
+    let mut apps = Vec::new();
+    for (entry, started) in entries {
+        let recent = activity_of(reader, entry.uid, since, started)?;
+        if !recent.items.is_empty() {
+            apps.push(AppActivity {
+                uid: entry.uid,
+                package: entry.package,
+                recent,
+            });
+        }
+    }
+    apps.sort_unstable_by_key(|app| app.uid);
+    Ok(apps)
 }
 
 /// Latest recorded access timestamp per sandbox item for the active sandbox
@@ -101,27 +176,41 @@ pub fn query(
 ) -> anyhow::Result<RecentActivity> {
     reader.require_split_schema()?;
     // Pin a single control-plane snapshot across entries, packages, and session.
-    let (entry, session_bound) = {
+    let (entry, started) = {
         let snap = sandbox.connection().unchecked_transaction()?;
         let Some((entry, _)) = find_active_entry(sandbox, package, user)? else {
             snap.commit()?;
             return Ok(RecentActivity::default());
         };
-        let session_bound = entry
-            .created
-            .max(sandbox.sandbox_session(entry.uid)?.unwrap_or(0));
+        let started = session_start(sandbox, &entry)?;
         snap.commit()?;
-        (entry, session_bound)
+        (entry, started)
     };
+    activity_of(reader, entry.uid, since, started)
+}
+
+/// When the current isolation of `entry` started.
+fn session_start(sandbox: &SandboxReader, entry: &SandboxEntry) -> anyhow::Result<i64> {
+    let session = sandbox.sandbox_session(entry.uid)?.unwrap_or(0);
+    Ok(entry.created.max(session))
+}
+
+/// What the app asked for since `since`, in the isolation that began at `started`.
+fn activity_of(
+    reader: &Reader,
+    uid: u32,
+    since: i64,
+    started: i64,
+) -> anyhow::Result<RecentActivity> {
     // Exclude records from before or at the exact second the current Jail
     // session started (timestamps have 1s granularity, so same-second records
     // may belong to pre-Jail access or a prior owner of a recycled UID).
-    let lower = since.max(session_bound.saturating_add(1));
+    let lower = since.max(started.saturating_add(1));
     let mut items = BTreeMap::new();
-    if let Some(ts) = latest_storage(reader, entry.uid, lower)? {
+    if let Some(ts) = latest_storage(reader, uid, lower)? {
         items.insert(Item::Storage, ts);
     }
-    collect_non_storage(reader, entry.uid, lower, &mut items)?;
+    collect_non_storage(reader, uid, lower, &mut items)?;
     Ok(RecentActivity { items })
 }
 
@@ -599,6 +688,64 @@ mod tests {
         );
         let recent = f.query("com.example.app", 0, 1000);
         assert_eq!(recent.items.get(&Item::Camera), Some(&1750));
+    }
+
+    #[test]
+    fn lists_each_isolated_app_within_its_own_session() {
+        let mut f = Fixture::new("all-apps");
+        let camera = "appop:android:camera";
+        f.add_sandbox(10101, "com.example.second", 1500, &["com.example.second"]);
+        f.add_sandbox(10100, "com.example.first", 1000, &["com.example.first"]);
+        f.add_sandbox(10102, "com.example.quiet", 1000, &["com.example.quiet"]);
+        // Before the second app was isolated, but not before the first was.
+        f.record(
+            10100,
+            "com.example.first",
+            Category::Permission,
+            camera,
+            1200,
+        );
+        f.record(
+            10101,
+            "com.example.second",
+            Category::Permission,
+            camera,
+            1200,
+        );
+        f.record(
+            10103,
+            "com.example.free",
+            Category::Permission,
+            camera,
+            1600,
+        );
+        let clipboard = "appop:android:read_clipboard";
+        f.record(
+            10101,
+            "com.example.second",
+            Category::Permission,
+            clipboard,
+            1700,
+        );
+
+        let db = f.dir.join("bb.db");
+        let (sandbox, reader) = (
+            SandboxReader::open(&db).unwrap(),
+            Reader::open(&db).unwrap(),
+        );
+        let app = |uid, package: &str, item, ts| AppActivity {
+            uid,
+            package: package.into(),
+            recent: RecentActivity {
+                items: BTreeMap::from([(item, ts)]),
+            },
+        };
+        let second = app(10101, "com.example.second", Item::Clipboard, 1700);
+        assert_eq!(
+            query_all(&sandbox, &reader, 1000).unwrap(),
+            [app(10100, "com.example.first", Item::Camera, 1200), second]
+        );
+        assert_eq!(query_all(&sandbox, &reader, 1650).unwrap().len(), 1);
     }
 
     #[test]

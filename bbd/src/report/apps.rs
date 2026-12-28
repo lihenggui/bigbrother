@@ -27,7 +27,7 @@ use std::{
 use rusqlite::{Connection, OptionalExtension as _, params};
 use serde::Serialize;
 
-use super::{access_window, count_folder};
+use super::{Accesses, Held, InForce, access_window, count_folder};
 use crate::{
     paths,
     record::{ASKED, Category, FILE_OPEN, Mode, NOT_FILE_OPEN},
@@ -59,6 +59,13 @@ pub struct AppRow {
     /// Files on shared storage it found without opening them: what it
     /// looked for and was there.
     pub files_found: i64,
+    /// Files it opened while its isolation gave it a storage of its own.
+    /// They are in no other count but `storage`.
+    pub files_withheld: i64,
+    /// Collections of the media library, document trees and the like that
+    /// it queried successfully, and those that its isolation left empty.
+    pub collections_read: i64,
+    pub collections_withheld: i64,
     /// Top-level shared-storage folders of the files it read (of everything
     /// it touched, if it read none), most-touched first, limited to
     /// `TOP_FOLDERS`.
@@ -70,8 +77,11 @@ pub struct AppRow {
     pub topics: Vec<&'static str>,
     /// Those of `topics` it obtained: those it succeeded in at least once,
     /// and those it only asked for (a binder call, a connection) unless it
-    /// was refused that topic.
+    /// was refused that topic. Writing to the clipboard obtains nothing.
     pub obtained: Vec<&'static str>,
+    /// Those of `topics` it asked for while its isolation was in force,
+    /// which gave it nothing, and did not obtain at another time.
+    pub withheld: Vec<&'static str>,
     pub ok: i64,
     pub fail: i64,
     pub last_ts: i64,
@@ -110,6 +120,18 @@ impl Hasher for PathKeyHasher {
 /// Path ID and category, packed by [`path_key`], to what happened to it.
 type PathFlags = HashMap<u64, u8, BuildHasherDefault<PathKeyHasher>>;
 
+/// By the same key, what was in force when it happened.
+type PathsHeld = HashMap<u64, PathHeld, BuildHasherDefault<PathKeyHasher>>;
+
+/// What was in force during accesses to a path, and their modes combined.
+#[derive(Clone, Copy, Default)]
+struct PathHeld {
+    any: (Held, Mode),
+    /// Only those that opened it, for a user file: that it was found before
+    /// says nothing about them.
+    opened: (Held, Mode),
+}
+
 /// Category codes take the lowest byte.
 fn path_key(path_id: i64, cat: u8) -> u64 {
     (path_id as u64) << 8 | u64::from(cat)
@@ -124,6 +146,8 @@ struct Totals {
     fail: i64,
     last_ts: i64,
     paths: PathFlags,
+    /// Only for an app that was isolated.
+    held: Option<PathsHeld>,
 }
 
 fn flags_of(mode: Mode, ok: i64, fail: i64) -> u8 {
@@ -148,7 +172,8 @@ fn flags_of(mode: Mode, ok: i64, fail: i64) -> u8 {
 pub(super) fn rows_sql(since: i64) -> String {
     format!(
         "SELECT access.uid, access.pkg_id, access.cat, access.path_id, access.mode,
-                access.ok, access.fail, access.last_ts
+                access.ok, access.fail, access.last_ts, access.first_ts,
+                access.items
            FROM {}
           WHERE +access.last_ts >= ?1",
         access_window(since)
@@ -157,7 +182,7 @@ pub(super) fn rows_sql(since: i64) -> String {
 
 /// The rows of one hour are stored app by app, so the app rarely changes
 /// from one row to the next.
-fn read_totals(conn: &Connection, since: i64) -> anyhow::Result<Vec<Totals>> {
+fn read_totals(conn: &Connection, since: i64, in_force: &InForce) -> anyhow::Result<Vec<Totals>> {
     let mut stmt = conn.prepare(&rows_sql(since))?;
     let mut rows = stmt.query(params![since])?;
     let mut apps: Vec<Totals> = Vec::new();
@@ -171,6 +196,7 @@ fn read_totals(conn: &Connection, since: i64) -> anyhow::Result<Vec<Totals>> {
                 Entry::Vacant(slot) => {
                     apps.push(Totals {
                         uid,
+                        held: in_force.covers(uid).then(PathsHeld::default),
                         ..Totals::default()
                     });
                     *slot.insert(apps.len() - 1)
@@ -185,9 +211,29 @@ fn read_totals(conn: &Connection, since: i64) -> anyhow::Result<Vec<Totals>> {
         let (ok, fail): (i64, i64) = (row.get(5)?, row.get(6)?);
         app.ok += ok;
         app.fail += fail;
-        app.last_ts = app.last_ts.max(row.get(7)?);
+        let last_ts = row.get(7)?;
+        app.last_ts = app.last_ts.max(last_ts);
         let key = path_key(row.get(3)?, row.get(2)?);
-        *app.paths.entry(key).or_default() |= flags_of(row.get(4)?, ok, fail);
+        let mode = row.get(4)?;
+        *app.paths.entry(key).or_default() |= flags_of(mode, ok, fail);
+        if let Some(paths) = &mut app.held {
+            let path = paths.entry(key).or_default();
+            let accesses = Accesses {
+                uid,
+                cat: Category::from_code(row.get(2)?).unwrap_or(Category::Storage),
+                ok,
+                items: row.get(9)?,
+                first_ts: row.get(8)?,
+                last_ts,
+            };
+            let items = in_force.during(&accesses);
+            path.any.0.add(items, ok > 0);
+            path.any.1 |= mode;
+            if flags_of(mode, ok, fail) & OPENED != 0 {
+                path.opened.0.add(items, true);
+                path.opened.1 |= mode;
+            }
+        }
     }
     Ok(apps)
 }
@@ -203,12 +249,17 @@ struct Kinds {
     /// Topics the app only asked for, and those it was refused.
     asked: BTreeSet<&'static str>,
     refused: BTreeSet<&'static str>,
+    withheld: BTreeSet<&'static str>,
 }
 
 impl Kinds {
-    fn add_file(&mut self, app: &mut AppRow, folder: Option<&str>, flags: u8) {
+    fn add_file(&mut self, app: &mut AppRow, folder: Option<&str>, flags: u8, withheld: bool) {
         let opened = flags & OPENED != 0;
         app.storage += 1;
+        if withheld {
+            app.files_withheld += i64::from(opened);
+            return;
+        }
         app.files_read += i64::from(opened);
         app.files_found += i64::from(!opened && flags & SUCCEEDED != 0);
         if let Some(folder) = folder {
@@ -219,8 +270,11 @@ impl Kinds {
         }
     }
 
-    fn add_topic(&mut self, topic: &'static str, flags: u8) {
-        self.topics.insert(topic);
+    fn add_request(&mut self, topic: &'static str, flags: u8, withheld: bool) {
+        if withheld {
+            self.withheld.insert(topic);
+            return;
+        }
         if flags & CONFIRMED != 0 {
             self.obtained.insert(topic);
         } else if flags & SUCCEEDED != 0 {
@@ -252,6 +306,7 @@ impl Kinds {
         // location; most requests have no other record to tell.
         let mut obtained = self.obtained;
         obtained.extend(self.asked.difference(&self.refused));
+        app.withheld = self.withheld.difference(&obtained).copied().collect();
         app.obtained = obtained.into_iter().collect();
     }
 }
@@ -281,7 +336,12 @@ struct Touched {
 }
 
 /// Apps often share a path, so go through them by path and classify it once.
-fn classify(conn: &Connection, totals: &[Totals], apps: &mut [AppRow]) -> anyhow::Result<()> {
+fn classify(
+    conn: &Connection,
+    totals: &[Totals],
+    in_force: &InForce,
+    apps: &mut [AppRow],
+) -> anyhow::Result<()> {
     let mut touched: Vec<Touched> = totals
         .iter()
         .enumerate()
@@ -308,19 +368,43 @@ fn classify(conn: &Connection, totals: &[Totals], apps: &mut [AppRow]) -> anyhow
         let mut topic = None;
         for t in same {
             let app = &mut apps[t.app];
+            let flags = t.flags;
+            let held = totals[t.app]
+                .held
+                .as_ref()
+                .and_then(|paths| paths.get(&path_key(t.path_id, t.cat)))
+                .copied()
+                .unwrap_or_default();
+            let opened_file = t.cat == Category::Storage.code() && flags & OPENED != 0;
+            let (held, modes) = if opened_file { held.opened } else { held.any };
+            let uid = totals[t.app].uid;
+            let items =
+                |cat, topic| in_force.items_of(uid, cat, path.unwrap_or_default(), topic, modes);
             match Category::from_code(t.cat) {
-                Some(Category::Storage) => kinds[t.app].add_file(app, folder, t.flags),
-                Some(Category::Provider) => app.provider += 1,
-                cat => {
-                    if let Some(cat) = cat {
-                        *count_of(app, cat) += 1;
+                Some(cat @ Category::Storage) => {
+                    let withheld = items(cat, None).is_some_and(|items| held.by(items));
+                    kinds[t.app].add_file(app, folder, flags, withheld);
+                }
+                Some(cat @ Category::Provider) => {
+                    app.provider += 1;
+                    if items(cat, None).is_some_and(|items| held.by(items)) {
+                        app.collections_withheld += 1;
+                    } else {
+                        app.collections_read += i64::from(flags & SUCCEEDED != 0);
                     }
+                }
+                Some(cat) => {
+                    *count_of(app, cat) += 1;
                     if let Some(topic) =
                         *topic.get_or_insert_with(|| path.and_then(rules::topic_of))
                     {
-                        kinds[t.app].add_topic(topic, t.flags);
+                        kinds[t.app].topics.insert(topic);
+                        if let Some(items) = items(cat, Some(topic)) {
+                            kinds[t.app].add_request(topic, flags, held.by(items));
+                        }
                     }
                 }
+                None => {}
             }
         }
     }
@@ -347,7 +431,8 @@ pub fn apps(reader: &Reader, since: i64) -> anyhow::Result<Vec<AppRow>> {
     // One snapshot throughout: an ID can be given to another path once the
     // last record of the first is gone.
     let tx = reader.connection().unchecked_transaction()?;
-    let totals = read_totals(&tx, since)?;
+    let in_force = InForce::of(reader);
+    let totals = read_totals(&tx, since, &in_force)?;
     let mut apps = totals
         .iter()
         .map(|app| {
@@ -361,7 +446,7 @@ pub fn apps(reader: &Reader, since: i64) -> anyhow::Result<Vec<AppRow>> {
             })
         })
         .collect::<anyhow::Result<Vec<_>>>()?;
-    classify(&tx, &totals, &mut apps)?;
+    classify(&tx, &totals, &in_force, &mut apps)?;
     tx.commit()?;
     apps.sort_unstable_by_key(|app| (Reverse(app.last_ts), app.uid));
     Ok(apps)

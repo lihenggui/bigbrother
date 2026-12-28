@@ -14,22 +14,23 @@
      along with this program. If not, see <https://www.gnu.org/licenses/>.
 -->
 <resources>
-    <plurals name="readers_label">
-        <item quantity="other">個のアプリがファイルを読み取り</item>
+    <plurals name="personal_apps_label">
+        <item quantity="other">個のアプリが個人データを取得</item>
     </plurals>
-    <string name="no_reads">ファイルを読み取ったアプリはありません</string>
-    <plurals name="looked_only">
-        <item quantity="other">ほか%d個のアプリがファイルを探しましたが、読み取ってはいません</item>
+    <plurals name="personal_system_apps_label">
+        <item quantity="other">個のシステムアプリが個人データを取得</item>
     </plurals>
+    <plurals name="system_apps_too">
+        <item quantity="other">ほかにシステムアプリ%d個</item>
+    </plurals>
+    <string name="no_personal_data">個人データを取得したアプリはありません</string>
     <string name="more_count">+%d</string>
-    <string name="other_categories">その他のデータ</string>
-    <plurals name="category_count">
-        <item quantity="other">%d種類</item>
+    <string name="section_jail">監獄</string>
+    <plurals name="isolated_asked">
+        <item quantity="other">隔離中のアプリ%d個が個人データを要求</item>
     </plurals>
 
-    <plurals name="category_group_read_files">
-        <item quantity="other">%d個のアプリがファイルを読み取り</item>
-    </plurals>
+    <string name="group_obtained">取得済み</string>
     <plurals name="category_group_looked_only">
         <item quantity="other">%d個のアプリがファイルを探しただけです</item>
     </plurals>

@@ -14,8 +14,8 @@
      along with this program. If not, see <https://www.gnu.org/licenses/>.
 -->
 <resources>
-    <string name="jail_section_isolated">Ứng dụng bị cách ly</string>
-    <string name="jail_section_settings">Cài đặt nhà tù</string>
+    <string name="jail_section_other_isolated">Ứng dụng bị cách ly khác</string>
+    <string name="jail_section_requests">Yêu cầu dữ liệu cá nhân</string>
     <string name="jail_add_apps">Thêm ứng dụng</string>
     <string name="jail_global_settings">Cài đặt chung</string>
     <string name="jail_empty_title">Không có ứng dụng bị cách ly</string>
@@ -95,7 +95,6 @@
     <string name="jail_auto_isolated_age">Tự động cách ly · %1$s</string>
     <string name="jail_summary_auto_isolate">Đang bật tự động cách ly</string>
     <string name="jail_preset_title">Chế độ mặc định</string>
-    <string name="jail_preset_strict">Nghiêm ngặt</string>
     <string name="jail_preset_balanced_summary">Chỉ cho phép máy ảnh, micrô, vị trí khi dùng và phương tiện đã chọn; mục khác bị cách ly.</string>
     <string name="jail_preset_balanced_summary_legacy">Chỉ cho phép máy ảnh, micrô và vị trí khi dùng; mục khác bị cách ly.</string>
     <string name="jail_preset_strict_summary">Cách ly mọi mục bên dưới. Chặn mạng giữ nguyên.</string>
@@ -129,11 +128,8 @@
     </plurals>
     <string name="jail_cancel">Hủy bỏ</string>
 
-    <string name="jail_item_storage_on">Bộ nhớ cách ly</string>
     <string name="jail_item_storage_on_detail">Bộ nhớ cách ly riêng. Tệp thật bị ẩn trừ tệp chọn qua trình chọn hệ thống.</string>
-    <string name="jail_item_cpu_info_on">Mô hình chip ẩn</string>
     <string name="jail_item_cpu_info_on_detail">Số lượng lõi và tập lệnh vẫn giữ nguyên; mô hình chip và các mã nhận dạng khác sẽ bị xóa.</string>
-    <string name="jail_item_contacts_on">Danh sách trống</string>
     <string name="jail_item_contacts_on_detail">Quyền hiển thị là đã cấp, nhưng truy vấn danh bạ không trả về dữ liệu.</string>
     <string name="jail_contacts_selected">Chỉ liên hệ đã chọn</string>
     <string name="jail_contacts_detail">Chỉ cho phép đọc tên, số điện thoại và địa chỉ email đã chọn.</string>
@@ -175,29 +171,19 @@
         <item quantity="other">%1$d trường đã thay đổi hoặc bị xóa nên sẽ không được chia sẻ.</item>
     </plurals>
     <string name="jail_replace_both">Bỏ chọn liên hệ và ứng dụng hiển thị?</string>
-    <string name="jail_item_messages_on">Danh sách trống</string>
     <string name="jail_item_messages_on_detail">Quyền hiển thị là đã cấp, nhưng truy vấn tin nhắn và nhật ký cuộc gọi không trả về dữ liệu.</string>
-    <string name="jail_item_calendar_on">lịch trống</string>
     <string name="jail_item_calendar_on_detail">Quyền hiển thị là đã cấp, nhưng truy vấn lịch không trả về dữ liệu.</string>
-    <string name="jail_item_clipboard_on">trống</string>
-    <string name="jail_item_location_on">Không có vị trí</string>
     <string name="jail_item_location_on_detail">Quyền hiển thị là đã cấp, nhưng không có dữ liệu vị trí.</string>
-    <string name="jail_item_camera_on">Không có sẵn</string>
     <string name="jail_item_camera_on_detail">Quyền hiển thị là đã cấp, nhưng không có hình ảnh từ camera.</string>
-    <string name="jail_item_microphone_on">Không có âm thanh</string>
     <string name="jail_item_microphone_on_detail">Quyền hiển thị là đã cấp, nhưng bản ghi âm không có tiếng.</string>
-    <string name="jail_item_body_sensors_on">Không có dữ liệu</string>
     <string name="jail_item_body_sensors_on_detail">Nhịp tim, số bước và hoạt động thể chất không có sẵn.</string>
-    <string name="jail_item_device_ids_on">ID ảo</string>
     <string name="jail_item_device_ids_on_detail">Ứng dụng nhận một Android ID ảo cố định riêng. Không đọc được mã nhận dạng quảng cáo, số điện thoại và trạng thái điện thoại.</string>
-    <string name="jail_item_installed_apps_on">Chỉ ứng dụng hệ thống và chính nó</string>
     <string name="jail_item_installed_apps_on_detail">Danh sách ứng dụng đã cài đặt chỉ hiển thị ứng dụng hệ thống và chính ứng dụng đó. Không thể đọc số liệu sử dụng.</string>
     <string name="jail_visible_count">Ứng dụng hệ thống và chính nó + %1$d</string>
     <string name="jail_visible_unavailable_hook">Ngoại lệ chưa có hiệu lực. Chỉ ứng dụng hệ thống và chính ứng dụng đó được hiển thị.</string>
     <string name="jail_visible_detail">Danh sách cũng bao gồm các ứng dụng đã chọn mà Android cho phép xem. Số liệu sử dụng vẫn bị chặn.</string>
     <string name="jail_visible_off">Do Android quyết định</string>
     <string name="jail_visible_off_detail">Bật cách ly để chọn ứng dụng hiển thị.</string>
-    <string name="jail_visible_extra">Ứng dụng bổ sung · %1$d</string>
     <string name="jail_visible_reset">Đặt lại về cài đặt chung</string>
     <string name="jail_visible_inherited">Theo cài đặt chung</string>
     <string name="jail_visible_global">Ứng dụng theo cài đặt chung cũng có thể thấy</string>
@@ -213,14 +199,10 @@
     <string name="jail_visible_invalid">Lựa chọn không hợp lệ hoặc quá lớn. Hãy bỏ bớt ứng dụng.</string>
     <string name="jail_visible_discard">Hủy thay đổi?</string>
     <string name="jail_visible_replace">Tiếp tục và xóa lựa chọn ứng dụng hiển thị hiện tại?</string>
-    <string name="jail_item_nearby_devices_on">Không tìm thấy</string>
     <string name="jail_item_nearby_devices_on_detail">Quét Bluetooth và Wi-Fi không trả lại kết quả gì.</string>
-    <string name="jail_item_notification_content_on">Không có quyền truy cập</string>
     <string name="jail_item_notification_content_on_detail">Ứng dụng không thể đọc thông báo của ứng dụng khác. Thông báo của chính ứng dụng vẫn hiển thị. Quyền truy cập được khôi phục khi kết thúc cách ly.</string>
-    <string name="jail_item_screen_content_on">Không có quyền truy cập</string>
     <string name="jail_item_screen_content_on_detail">Dịch vụ hỗ trợ tiếp cận đã tắt (khôi phục khi kết thúc cách ly), chặn ghi màn hình đặc quyền và yêu cầu xác nhận với các cấp quyền ghi màn hình mới.</string>
 
-    <string name="jail_mode_coarse">Vị trí ước chừng</string>
     <string name="jail_mode_coarse_detail">Vị trí chính xác đã tắt; chỉ có một vị trí gần đúng có sẵn.</string>
     <string name="jail_mode_foreground">Chỉ khi dùng ứng dụng</string>
     <string name="jail_mode_foreground_detail">Khả dụng khi ứng dụng đang được sử dụng, không phải ở chế độ nền.</string>
@@ -237,7 +219,6 @@
 
     <string name="jail_section_network">Mạng</string>
     <string name="jail_network_allowed_detail">Kết nối khi hệ thống cho phép</string>
-    <string name="jail_network_blocked_detail">Các kết nối và truy vấn tên thất bại ngay</string>
     <string name="jail_network_record_summary">Tên miền, địa chỉ và cổng mà nó kết nối tới; giữ trong 30 ngày</string>
     <string name="jail_network_recording_since">Ghi nhật ký từ %1$s</string>
     <string name="jail_network_activity">Hoạt động mạng</string>

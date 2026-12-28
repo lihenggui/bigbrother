@@ -14,35 +14,35 @@
      along with this program. If not, see <https://www.gnu.org/licenses/>.
 -->
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <!-- The count is displayed in a separate label. -->
-    <plurals name="readers_label" tools:ignore="ImpliedQuantity">
-        <item quantity="one">приложение читало файлы</item>
-        <item quantity="few">приложения читали файлы</item>
-        <item quantity="many">приложений читали файлы</item>
-        <item quantity="other">приложений читали файлы</item>
+    <plurals name="personal_apps_label" tools:ignore="ImpliedQuantity">
+        <item quantity="one">приложение получило персональные данные</item>
+        <item quantity="few">приложения получили персональные данные</item>
+        <item quantity="many">приложений получили персональные данные</item>
+        <item quantity="other">приложений получили персональные данные</item>
     </plurals>
-    <string name="no_reads">Ни одно приложение не читает файлы</string>
-    <plurals name="looked_only">
-        <item quantity="one">Еще %d приложение искало файлы, не читая их</item>
-        <item quantity="few">Еще %d приложения искали файлы, не читая их</item>
-        <item quantity="many">Еще %d приложений искали файлы, не читая их</item>
-        <item quantity="other">Еще %d приложений искали файлы, не читая их</item>
+    <plurals name="personal_system_apps_label" tools:ignore="ImpliedQuantity">
+        <item quantity="one">системное приложение получило персональные данные</item>
+        <item quantity="few">системных приложения получили персональные данные</item>
+        <item quantity="many">системных приложений получили персональные данные</item>
+        <item quantity="other">системных приложений получили персональные данные</item>
     </plurals>
+    <plurals name="system_apps_too">
+        <item quantity="one">А также %d системное приложение</item>
+        <item quantity="few">А также %d системных приложения</item>
+        <item quantity="many">А также %d системных приложений</item>
+        <item quantity="other">А также %d системных приложений</item>
+    </plurals>
+    <string name="no_personal_data">Ни одно приложение не получило персональные данные</string>
     <string name="more_count">+%d</string>
-    <string name="other_categories">Другие данные</string>
-    <plurals name="category_count">
-        <item quantity="one">%d вид</item>
-        <item quantity="few">%d вида</item>
-        <item quantity="many">%d видов</item>
-        <item quantity="other">%d видов</item>
+    <string name="section_jail">Тюрьма</string>
+    <plurals name="isolated_asked">
+        <item quantity="one">%d изолированное приложение запросило персональные данные</item>
+        <item quantity="few">%d изолированных приложения запросили персональные данные</item>
+        <item quantity="many">%d изолированных приложений запросили персональные данные</item>
+        <item quantity="other">%d изолированных приложений запросили персональные данные</item>
     </plurals>
 
-    <plurals name="category_group_read_files">
-        <item quantity="one">%d приложение читало файлы</item>
-        <item quantity="few">%d приложения читали файлы</item>
-        <item quantity="many">%d приложений читали файлы</item>
-        <item quantity="other">%d приложений читали файлы</item>
-    </plurals>
+    <string name="group_obtained">Получено</string>
     <plurals name="category_group_looked_only">
         <item quantity="one">%d приложение только искало файлы</item>
         <item quantity="few">%d приложения только искали файлы</item>

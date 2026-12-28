@@ -14,22 +14,23 @@
      along with this program. If not, see <https://www.gnu.org/licenses/>.
 -->
 <resources>
-    <plurals name="readers_label">
-        <item quantity="other">個應用程式讀取了檔案</item>
+    <plurals name="personal_apps_label">
+        <item quantity="other">個應用程式取得了個人資料</item>
     </plurals>
-    <string name="no_reads">沒有應用程式讀取檔案</string>
-    <plurals name="looked_only">
-        <item quantity="other">另有 %d 個應用程式查找檔案，但未讀取</item>
+    <plurals name="personal_system_apps_label">
+        <item quantity="other">個系統應用程式取得了個人資料</item>
     </plurals>
+    <plurals name="system_apps_too">
+        <item quantity="other">另有 %d 個系統應用程式</item>
+    </plurals>
+    <string name="no_personal_data">沒有應用程式取得個人資料</string>
     <string name="more_count">+%d</string>
-    <string name="other_categories">其他資料</string>
-    <plurals name="category_count">
-        <item quantity="other">%d 類</item>
+    <string name="section_jail">監獄</string>
+    <plurals name="isolated_asked">
+        <item quantity="other">%d 個已隔離的應用程式要求了個人資料</item>
     </plurals>
 
-    <plurals name="category_group_read_files">
-        <item quantity="other">%d 個應用程式讀取了檔案</item>
-    </plurals>
+    <string name="group_obtained">已取得</string>
     <plurals name="category_group_looked_only">
         <item quantity="other">%d 個應用程式僅查找了檔案</item>
     </plurals>

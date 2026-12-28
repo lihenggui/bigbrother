@@ -123,11 +123,12 @@ private fun rateText(rate: AccessRate): String = when (rate) {
     is AccessRate.EveryMinutes -> pluralStringResource(R.plurals.access_rate_every_minutes, rate.minutes, rate.minutes)
 }
 
-/** "Read 2×", "Read 2×, denied", "Read 3× (1× denied)". */
+/** "Read 2×", "Read 2×, denied", "Read 3× (1× denied)", "Read 2×, withheld". */
 @Composable
 private fun countText(count: AccessCount): String {
     val label = kindLabel(count.kind)
     return when {
+        count.withheld -> stringResource(R.string.access_withheld, label, count.allowed)
         count.allowed == 0 -> stringResource(R.string.access_blocked, label, count.denied)
         count.denied > 0 -> stringResource(R.string.access_partly_blocked, label, count.allowed + count.denied, count.denied)
         else -> stringResource(R.string.access_allowed, label, count.allowed)
@@ -137,8 +138,13 @@ private fun countText(count: AccessCount): String {
 @Composable
 private fun kindLabel(kind: AccessKind): String = when (kind) {
     is AccessKind.Performed -> actionLabel(kind.action, kind.viaProvider)
+
     is AccessKind.Clipboard -> stringResource(kind.use.label)
-    AccessKind.Used -> stringResource(R.string.action_used)
+
+    is AccessKind.Permission -> {
+        val source = stringResource(R.string.source_permissions)
+        kind.use?.let { source + stringResource(R.string.time_separator) + stringResource(it.label) } ?: source
+    }
 }
 
 /** What an access to the clipboard did, as a verb: "Read", "Watched", "Written". */

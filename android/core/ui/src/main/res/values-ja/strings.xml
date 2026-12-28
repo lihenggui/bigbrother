@@ -14,7 +14,8 @@
      along with this program. If not, see <https://www.gnu.org/licenses/>.
 -->
 <resources>
-    <string name="isolated_process_uid">隔離されたプロセス（UID %d)</string>
+    <string name="process_uid">プロセス（UID %d）</string>
+    <string name="unknown_processes">不明なアプリのプロセス</string>
     <string name="back">戻る</string>
     <string name="retry">再試行</string>
     <string name="settings_write_failed">設定を保存できませんでした</string>
@@ -96,6 +97,9 @@
     <string name="category_network">ネットワークと近くのデバイス</string>
     <string name="category_device_profile">デバイスフィンガープリント</string>
     <string name="category_environment">環境検出</string>
+    <string name="kinds_tracking">追跡とプロファイリング</string>
+    <string name="kinds_device">デバイスフィンガープリントと環境検出</string>
+    <string name="kinds_other">その他</string>
 
     <string name="range_hour">過去1時間</string>
     <string name="range_day">過去24時間</string>
@@ -118,6 +122,10 @@
     <plurals name="app_count">
         <item quantity="other">%d個のアプリ</item>
     </plurals>
+    <string name="isolated_apps">隔離中のアプリ</string>
+    <string name="isolated_apps_note">空のデータまたは隔離ストレージが返されました。</string>
+    <string name="summary_isolated">隔離中</string>
+    <string name="not_obtained">未取得</string>
 
     <plurals name="clipboard_read">
         <item quantity="other">%d回読み取り</item>
@@ -233,15 +241,35 @@
     <string name="jail_item_nearby_devices">付近のデバイス</string>
     <string name="jail_item_notification_content">通知の内容</string>
     <string name="jail_item_screen_content">画面の内容</string>
+    <string name="jail_item_storage_on">隔離ストレージ</string>
+    <string name="jail_item_cpu_info_on">チップモデル非表示</string>
+    <string name="jail_item_contacts_on">空のリスト</string>
+    <string name="jail_item_messages_on">空のリスト</string>
+    <string name="jail_item_calendar_on">空のカレンダー</string>
+    <string name="jail_item_clipboard_on">空</string>
+    <string name="jail_item_location_on">位置情報なし</string>
+    <string name="jail_item_camera_on">利用不可</string>
+    <string name="jail_item_microphone_on">無音</string>
+    <string name="jail_item_body_sensors_on">データなし</string>
+    <string name="jail_item_device_ids_on">仮想ID</string>
+    <string name="jail_item_installed_apps_on">システムアプリと自分自身のみ</string>
+    <string name="withheld_accounts">自身のアカウントと共有されたアカウントのみ</string>
+    <string name="withheld_installed_apps">システムアプリ、表示するアプリ、自分自身のみ</string>
+    <string name="jail_item_nearby_devices_on">デバイスなし</string>
+    <string name="jail_item_notification_content_on">アクセス不可</string>
+    <string name="jail_item_screen_content_on">アクセス不可</string>
+    <string name="jail_network_blocked_detail">接続と名前解決は直ちに失敗します</string>
     <string name="jail_network_block">ネットワークをブロック</string>
     <string name="jail_network_record">接続を記録</string>
     <string name="jail_preset_balanced">バランス</string>
-    <string name="jail_all_items_on">すべての項目がオン</string>
+    <string name="jail_preset_strict">厳格</string>
     <string name="jail_no_items_on">すべての項目がオフ</string>
     <string name="jail_items_off">オフ：%1$s</string>
+    <string name="jail_items_custom">カスタム：%1$s</string>
     <string name="jail_items_not_in_effect">無効：%1$s</string>
     <string name="jail_checking_app_ops">Androidの制限を確認中…</string>
     <string name="jail_mode_selected_photos">選択した写真と動画のみ</string>
+    <string name="jail_mode_coarse">おおよその現在地</string>
     <string name="jail_mode_photos">写真と動画を許可</string>
     <string name="jail_summary_no_network">ネットワークなし</string>
     <string name="jail_summary_recording">接続を記録中</string>

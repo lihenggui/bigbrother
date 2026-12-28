@@ -55,11 +55,11 @@ import li.mercury.bigbrother.core.ui.animatedRow
 import li.mercury.bigbrother.core.ui.appDisplayName
 import li.mercury.bigbrother.core.ui.appLabelArgument
 import li.mercury.bigbrother.core.ui.appNameWithUser
-import li.mercury.bigbrother.core.ui.categoriesSummary
+import li.mercury.bigbrother.core.ui.appResultForms
 import li.mercury.bigbrother.core.ui.collectionLabel
-import li.mercury.bigbrother.core.ui.dataCategories
 import li.mercury.bigbrother.core.ui.isolateLtr
 import li.mercury.bigbrother.core.ui.ltrContent
+import li.mercury.bigbrother.core.ui.onlyWithheldPersonalData
 import li.mercury.bigbrother.core.ui.otherUser
 import li.mercury.bigbrother.core.ui.rawTextSemantics
 import li.mercury.bigbrother.core.ui.shortTime
@@ -140,7 +140,8 @@ private fun ResultList(results: SearchUiState, onResultClick: (SearchDestination
                 AppListItem(
                     app = app,
                     info = results.appInfo[app.packageName],
-                    supporting = categoriesSummary(app.dataCategories()),
+                    supporting = appResultForms(app),
+                    isolated = app.onlyWithheldPersonalData,
                     trailing = shortTime(app.lastSeen),
                     index = index,
                     count = results.apps.size,

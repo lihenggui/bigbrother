@@ -55,12 +55,6 @@
         <item quantity="one">Queried once, %2$d entries</item>
         <item quantity="other">Queried %1$d times, up to %2$d entries</item>
     </plurals>
-    <!-- A media library query in the range shown, without how many times:
-         the most entries one listing returned. -->
-    <plurals name="query_up_to">
-        <item quantity="one">Queried, up to %d entry</item>
-        <item quantity="other">Queried, up to %d entries</item>
-    </plurals>
 
     <string name="internal_storage">Internal storage</string>
     <!-- %d: Android user number for this storage volume. -->
@@ -74,6 +68,8 @@
     <string name="access_allowed">%1$s %2$d×</string>
     <string name="access_blocked">%1$s %2$d×, denied</string>
     <string name="access_partly_blocked">%1$s %2$d× (%3$d× denied)</string>
+    <!-- Security: As access_blocked, for an app that got nothing real, being isolated in Jail. -->
+    <string name="access_withheld">%1$s %2$d×, withheld</string>
     <!-- How often the accesses of a run came, after what they did: "Executed 12× · About once a minute".
          A run is accesses no more than 5 minutes apart, so the average gap is at most 5 minutes:
          %d is accesses per minute (2 or more), or the minutes between accesses (2 to 5). -->
@@ -200,11 +196,38 @@
     <string name="info_copied">Copied</string>
     <!-- Marks a row done by one of the app's sandboxed (isolated) processes, such as a web renderer. -->
     <string name="source_isolated">Isolated process</string>
+    <!-- Sections of an app's page, by how what the app asked for ended: it got the data. -->
+    <string name="section_obtained">Personal data obtained</string>
+    <!-- Security: The app is isolated in Jail. Its requests went through but returned nothing real. -->
+    <string name="section_withheld">Withheld data</string>
+    <!-- The system refused the app every time. -->
+    <!-- The remaining kinds of data and records. -->
+    <string name="section_other">Other</string>
+    <!-- How many kinds of data a row that opens stands for. -->
+    <plurals name="item_count">
+        <item quantity="one">%d item</item>
+        <item quantity="other">%d items</item>
+    </plurals>
+    <!-- How often an app obtained one kind of data within an hour, on its own under the name of the data. -->
+    <plurals name="times">
+        <item quantity="one">%d time</item>
+        <item quantity="other">%d times</item>
+    </plurals>
+    <!-- %1$s: how often or what the app obtained, such as "3 times" or "3 files". %2$d: how many further times the system refused. -->
+    <plurals name="more_denied">
+        <item quantity="one">%1$s, %2$d more denied</item>
+        <item quantity="other">%1$s, %2$d more denied</item>
+    </plurals>
+    <!-- Security: %1$s: how often or what the app obtained, such as "3 times" or "3 files". %2$d: how many further times it got nothing real, being isolated in Jail. -->
+    <plurals name="more_withheld">
+        <item quantity="one">%1$s, %2$d more withheld</item>
+        <item quantity="other">%1$s, %2$d more withheld</item>
+    </plurals>
+    <!-- Security: The app got nothing real, being isolated in Jail. Followed by how often: "Withheld · 3 times". -->
+    <string name="withheld">Withheld</string>
+    <!-- Security: The app was isolated from this data later. %s: when it last got it, such as "2 hr. ago". -->
+    <string name="last_obtained">Last obtained %s</string>
 
-    <!-- App page. -->
-    <!-- After a section's name: when the latest access in it happened. %s is a time or date. -->
-    <!-- %s: the time or date of the last recorded access. -->
-    <string name="last_access">Last %s</string>
     <plurals name="files_read">
         <item quantity="one">Read %d file</item>
         <item quantity="other">Read %d files</item>
@@ -287,9 +310,8 @@
     <string name="expanded">Expanded</string>
     <string name="collapsed">Collapsed</string>
 
-    <!-- View mode switch and compact time range selector on the app detail page. -->
-    <string name="app_detail_mode_timeline">Timeline</string>
-    <string name="app_detail_mode_categories">By category</string>
+    <!-- Row at the end of an app's page, and the title of the page it opens: every record in time order. -->
+    <string name="all_records">All records</string>
     <string name="range_short_hour">1h</string>
     <string name="range_short_day">24h</string>
     <string name="range_short_week">7d</string>
@@ -298,8 +320,6 @@
     <!-- Per-app chronological timeline headings, summaries and activity chart. -->
     <string name="timeline_today">Today</string>
     <string name="timeline_yesterday">Yesterday</string>
-    <!-- Shown under the time range when an entry was summarized at hourly granularity. -->
-    <string name="timeline_hourly_summary">Hourly summary</string>
     <!-- Empty state when a single period selected in the activity chart has no records. -->
     <string name="timeline_focused_empty">No records in this period</string>
     <string name="timeline_chart_hourly">Hourly activity</string>
@@ -321,11 +341,7 @@
     <string name="timeline_chart_all_periods">All periods</string>
     <!-- %1$s: formatted allowed count. %2$s: formatted denied count. -->
     <string name="timeline_chart_period_counts">%1$s allowed, %2$s denied</string>
-    <!-- Action-oriented titles for shared-storage timeline rows and file burst sheet. -->
-    <string name="timeline_files_read_title">Read files</string>
     <string name="timeline_files_opened_title">Opened files</string>
-    <string name="timeline_files_looked_title">Looked for files</string>
-    <string name="timeline_files_access_title">File access</string>
     <string name="timeline_files_looked_section">Looked for</string>
     <!-- Specific record detail labels shown in timeline previews and the record sheet. -->
     <string name="detail_app_not_installed">Not installed</string>
@@ -357,10 +373,6 @@
     <string name="timeline_partly_denied">%1$s (%2$s denied)</string>
     <!-- %1$s: localized action label such as "Modified" or "Probed". %2$s: formatted occurrence count. -->
     <string name="timeline_action_times">%1$s %2$s×</string>
-    <plurals name="timeline_hour_count">
-        <item quantity="one">%d event</item>
-        <item quantity="other">%d events</item>
-    </plurals>
     <plurals name="timeline_paths_looked">
         <item quantity="one">Looked for %d path</item>
         <item quantity="other">Looked for %d paths</item>
@@ -368,10 +380,6 @@
     <plurals name="timeline_queried_times">
         <item quantity="one">Queried %d time</item>
         <item quantity="other">Queried %d times</item>
-    </plurals>
-    <plurals name="timeline_returned_entries">
-        <item quantity="one">up to %d entry</item>
-        <item quantity="other">up to %d entries</item>
     </plurals>
     <plurals name="timeline_media_opened">
         <item quantity="one">Opened %d file</item>

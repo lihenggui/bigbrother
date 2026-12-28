@@ -41,6 +41,7 @@ use super::{
 };
 
 mod commands;
+mod held;
 mod listing;
 mod transactions;
 
@@ -110,6 +111,7 @@ pub struct Sandbox {
     /// often in a row carrying out such a change has failed.
     pub(super) next_settle: Option<Instant>,
     pub(super) settle_failures: u32,
+    pub(super) held: held::HeldTimes,
 }
 
 impl Sandbox {
@@ -159,6 +161,7 @@ impl Sandbox {
                 .collect(),
             next_recovery: None,
             last_recovery: 0,
+            held: held::HeldTimes::load(writer),
             next_settle: None,
             settle_failures: 0,
         })

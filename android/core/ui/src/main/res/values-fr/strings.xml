@@ -14,7 +14,8 @@
      along with this program. If not, see <https://www.gnu.org/licenses/>.
 -->
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <string name="isolated_process_uid">Processus isolé (UID %d)</string>
+    <string name="process_uid">Processus (UID %d)</string>
+    <string name="unknown_processes">Processus d’applications inconnues</string>
     <string name="back">Retour</string>
     <string name="retry">Réessayez</string>
     <string name="settings_write_failed">Impossible d\'enregistrer le paramètre</string>
@@ -96,6 +97,9 @@
     <string name="category_network">Réseau et appareils à proximité</string>
     <string name="category_device_profile">Empreinte digitale de l\'appareil</string>
     <string name="category_environment">Détection d\'environnement</string>
+    <string name="kinds_tracking">Suivi et profilage</string>
+    <string name="kinds_device">Empreinte digitale de l\'appareil et détection d\'environnement</string>
+    <string name="kinds_other">Autre</string>
 
     <string name="range_hour">Dernière heure</string>
     <string name="range_day">Dernières 24 heures</string>
@@ -124,6 +128,10 @@
         <item quantity="many">%d applications</item>
         <item quantity="other">%d applications</item>
     </plurals>
+    <string name="isolated_apps">Applications isolées</string>
+    <string name="isolated_apps_note">Elles ont obtenu des données vides ou un stockage isolé.</string>
+    <string name="summary_isolated">Isolée</string>
+    <string name="not_obtained">Non obtenu</string>
 
     <!-- Clipboard summaries are only shown for positive counts, so the one form means one here. -->
     <plurals name="clipboard_read">
@@ -250,15 +258,35 @@
     <string name="jail_item_nearby_devices">Appareils à proximité</string>
     <string name="jail_item_notification_content">Contenu des notifications</string>
     <string name="jail_item_screen_content">Contenu de l\'écran</string>
+    <string name="jail_item_storage_on">Stockage isolé</string>
+    <string name="jail_item_cpu_info_on">Modèle de puce masqué</string>
+    <string name="jail_item_contacts_on">Liste vide</string>
+    <string name="jail_item_messages_on">Liste vide</string>
+    <string name="jail_item_calendar_on">Calendrier vide</string>
+    <string name="jail_item_clipboard_on">Vide</string>
+    <string name="jail_item_location_on">Aucune position</string>
+    <string name="jail_item_camera_on">Indisponible</string>
+    <string name="jail_item_microphone_on">Sans son</string>
+    <string name="jail_item_body_sensors_on">Aucune donnée</string>
+    <string name="jail_item_device_ids_on">ID virtuel</string>
+    <string name="jail_item_installed_apps_on">Uniquement les applis système et elle-même</string>
+    <string name="withheld_accounts">Uniquement ses comptes et les comptes partagés</string>
+    <string name="withheld_installed_apps">Uniquement elle-même et les applis système et visibles</string>
+    <string name="jail_item_nearby_devices_on">Aucun trouvé</string>
+    <string name="jail_item_notification_content_on">Pas d\'accès</string>
+    <string name="jail_item_screen_content_on">Pas d\'accès</string>
+    <string name="jail_network_blocked_detail">Les connexions et les résolutions de noms échouent immédiatement</string>
     <string name="jail_network_block">Bloquer le réseau</string>
     <string name="jail_network_record">Enregistrer les connexions</string>
     <string name="jail_preset_balanced">Équilibré</string>
-    <string name="jail_all_items_on">Tous les éléments activés</string>
+    <string name="jail_preset_strict">Strict</string>
     <string name="jail_no_items_on">Tous les éléments désactivés</string>
     <string name="jail_items_off">Désactivé : %1$s</string>
+    <string name="jail_items_custom">Personnalisé : %1$s</string>
     <string name="jail_items_not_in_effect">Sans effet : %1$s</string>
     <string name="jail_checking_app_ops">Vérification des restrictions Android…</string>
     <string name="jail_mode_selected_photos">Photos et vidéos sélectionnées</string>
+    <string name="jail_mode_coarse">Position approximative</string>
     <string name="jail_mode_photos">Autoriser les photos et vidéos</string>
     <string name="jail_summary_no_network">Pas de réseau</string>
     <string name="jail_summary_recording">Connexions en cours d’enregistrement</string>

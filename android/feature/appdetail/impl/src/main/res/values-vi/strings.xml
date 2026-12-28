@@ -40,9 +40,6 @@
     <plurals name="access_query">
         <item quantity="other">Truy vấn %1$d lần, tối đa %2$d mục</item>
     </plurals>
-    <plurals name="query_up_to">
-        <item quantity="other">Truy vấn, tối đa %d mục</item>
-    </plurals>
 
     <string name="internal_storage">Bộ nhớ trong</string>
     <string name="internal_storage_user">Bộ nhớ trong (người dùng %d)</string>
@@ -52,6 +49,7 @@
     <string name="access_allowed">%1$s %2$d×</string>
     <string name="access_blocked">%1$s %2$d×, bị từ chối</string>
     <string name="access_partly_blocked">%1$s %2$d× (%3$d× bị từ chối)</string>
+    <string name="access_withheld">%1$s %2$d×, đã cách ly</string>
     <string name="access_rate_once_a_minute">Khoảng mỗi phút một lần</string>
     <plurals name="access_rate_per_minute">
         <item quantity="other">Khoảng %d lần mỗi phút</item>
@@ -132,8 +130,24 @@
     <string name="info_launch">Mở ứng dụng</string>
     <string name="info_copied">Đã sao chép</string>
     <string name="source_isolated">Tiến trình cách ly</string>
+    <string name="section_obtained">Dữ liệu cá nhân đã lấy được</string>
+    <string name="section_withheld">Dữ liệu đã cách ly</string>
+    <string name="section_other">Khác</string>
+    <plurals name="item_count">
+        <item quantity="other">%d mục</item>
+    </plurals>
+    <plurals name="times">
+        <item quantity="other">%d lần</item>
+    </plurals>
+    <plurals name="more_denied">
+        <item quantity="other">%1$s, thêm %2$d lần bị từ chối</item>
+    </plurals>
+    <plurals name="more_withheld">
+        <item quantity="other">%1$s, thêm %2$d lần bị cách ly</item>
+    </plurals>
+    <string name="withheld">Đã cách ly</string>
+    <string name="last_obtained">Lấy được lần cuối: %s</string>
 
-    <string name="last_access">Truy cập lần cuối: %s</string>
     <plurals name="files_read">
         <item quantity="other">Đã đọc %d tệp</item>
     </plurals>
@@ -189,8 +203,7 @@
     <string name="duration_days_hours">%1$d ngày %2$d giờ</string>
     <string name="expanded">Đã mở rộng</string>
     <string name="collapsed">Đã thu gọn</string>
-    <string name="app_detail_mode_timeline">Dòng thời gian</string>
-    <string name="app_detail_mode_categories">Theo danh mục</string>
+    <string name="all_records">Tất cả bản ghi</string>
     <string name="range_short_hour">1 giờ</string>
     <string name="range_short_day">24 giờ</string>
     <string name="range_short_week">7 ngày</string>
@@ -198,7 +211,6 @@
 
     <string name="timeline_today">Hôm nay</string>
     <string name="timeline_yesterday">Hôm qua</string>
-    <string name="timeline_hourly_summary">Tóm tắt theo giờ</string>
     <string name="timeline_focused_empty">Không có bản ghi trong khoảng thời gian này</string>
     <string name="timeline_chart_hourly">Hoạt động theo giờ</string>
     <string name="timeline_chart_daily">Hoạt động theo ngày</string>
@@ -215,10 +227,7 @@
     <string name="timeline_chart_choose_period">Chọn khoảng thời gian</string>
     <string name="timeline_chart_all_periods">Mọi khoảng thời gian</string>
     <string name="timeline_chart_period_counts">%1$s được phép, %2$s bị từ chối</string>
-    <string name="timeline_files_read_title">Đã đọc tệp</string>
     <string name="timeline_files_opened_title">Đã mở tệp</string>
-    <string name="timeline_files_looked_title">Đã tìm tệp</string>
-    <string name="timeline_files_access_title">Truy cập tệp</string>
     <string name="timeline_files_looked_section">Đã tìm</string>
     <string name="detail_app_not_installed">Chưa cài đặt</string>
     <string name="detail_phone_imei">IMEI</string>
@@ -247,17 +256,11 @@
     <string name="detail_collection_calendars">Lịch</string>
     <string name="timeline_partly_denied">%1$s (%2$s bị từ chối)</string>
     <string name="timeline_action_times">%1$s %2$s lần</string>
-    <plurals name="timeline_hour_count">
-        <item quantity="other">%d hoạt động</item>
-    </plurals>
     <plurals name="timeline_paths_looked">
         <item quantity="other">Tìm %d đường dẫn</item>
     </plurals>
     <plurals name="timeline_queried_times">
         <item quantity="other">Truy vấn %d lần</item>
-    </plurals>
-    <plurals name="timeline_returned_entries">
-        <item quantity="other">tối đa %d mục</item>
     </plurals>
     <plurals name="timeline_media_opened">
         <item quantity="other">Mở %d tệp</item>

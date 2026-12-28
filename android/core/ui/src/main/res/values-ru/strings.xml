@@ -14,7 +14,8 @@
      along with this program. If not, see <https://www.gnu.org/licenses/>.
 -->
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <string name="isolated_process_uid">Изолированный процесс (UID %d)</string>
+    <string name="process_uid">Процесс (UID %d)</string>
+    <string name="unknown_processes">Процессы неизвестных приложений</string>
     <string name="back">Назад</string>
     <string name="retry">Попробуйте еще раз</string>
     <string name="settings_write_failed">Не удалось сохранить настройку</string>
@@ -96,6 +97,9 @@
     <string name="category_network">Сеть и ближайшие устройства</string>
     <string name="category_device_profile">Отпечаток устройства</string>
     <string name="category_environment">Проверка среды выполнения</string>
+    <string name="kinds_tracking">Отслеживание и профилирование</string>
+    <string name="kinds_device">Отпечаток устройства и проверка среды выполнения</string>
+    <string name="kinds_other">Другое</string>
 
     <string name="range_hour">Последний час</string>
     <string name="range_day">Последние 24 часа</string>
@@ -127,6 +131,10 @@
         <item quantity="many">%d приложений</item>
         <item quantity="other">%d приложений</item>
     </plurals>
+    <string name="isolated_apps">Изолированные приложения</string>
+    <string name="isolated_apps_note">Получили пустые данные или изолированное хранилище.</string>
+    <string name="summary_isolated">Изолировано</string>
+    <string name="not_obtained">Не получено</string>
 
     <!-- Clipboard summaries keep the default format contract. In Russian, the one form can
          match several positive counts, so it names the action without claiming a count. -->
@@ -259,15 +267,35 @@
     <string name="jail_item_nearby_devices">Устройства поблизости</string>
     <string name="jail_item_notification_content">Содержание уведомления</string>
     <string name="jail_item_screen_content">Содержимое экрана</string>
+    <string name="jail_item_storage_on">Изолированное хранилище</string>
+    <string name="jail_item_cpu_info_on">Модель чипа скрыта</string>
+    <string name="jail_item_contacts_on">Пустой список</string>
+    <string name="jail_item_messages_on">Пустой список</string>
+    <string name="jail_item_calendar_on">Пустой календарь</string>
+    <string name="jail_item_clipboard_on">Пусто</string>
+    <string name="jail_item_location_on">Нет местоположения</string>
+    <string name="jail_item_camera_on">Недоступно</string>
+    <string name="jail_item_microphone_on">Без звука</string>
+    <string name="jail_item_body_sensors_on">Нет данных</string>
+    <string name="jail_item_device_ids_on">Вирт. ID</string>
+    <string name="jail_item_installed_apps_on">Только системные приложения и само приложение</string>
+    <string name="withheld_accounts">Только собственные и общие аккаунты</string>
+    <string name="withheld_installed_apps">Только системные и видимые приложения и само приложение</string>
+    <string name="jail_item_nearby_devices_on">Ничего не найдено</string>
+    <string name="jail_item_notification_content_on">Нет доступа</string>
+    <string name="jail_item_screen_content_on">Нет доступа</string>
+    <string name="jail_network_blocked_detail">Подключения и запросы на разрешение имён сразу отклоняются</string>
     <string name="jail_network_block">Блокировать сеть</string>
     <string name="jail_network_record">Запись соединений</string>
     <string name="jail_preset_balanced">Сбалансированный</string>
-    <string name="jail_all_items_on">Все пункты включены</string>
+    <string name="jail_preset_strict">Строгий</string>
     <string name="jail_no_items_on">Все пункты выключены</string>
     <string name="jail_items_off">Выключено: %1$s</string>
+    <string name="jail_items_custom">Свой режим: %1$s</string>
     <string name="jail_items_not_in_effect">Не действует: %1$s</string>
     <string name="jail_checking_app_ops">Проверка ограничений Android…</string>
     <string name="jail_mode_selected_photos">Выбранные фото и видео</string>
+    <string name="jail_mode_coarse">Приблизительное местоположение</string>
     <string name="jail_mode_photos">Разрешить фото и видео</string>
     <string name="jail_summary_no_network">Нет сети</string>
     <string name="jail_summary_recording">Идёт запись соединений</string>

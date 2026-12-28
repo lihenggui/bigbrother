@@ -23,7 +23,7 @@
     <string name="guide_access_title">Suivre les accès aux données personnelles</string>
     <string name="guide_access_body">Big Brother enregistre les données lues par chaque application et le moment de leur lecture : fichiers, position, presse-papiers et identifiants de l’appareil. Les journaux sont conservés uniquement sur cet appareil.</string>
     <string name="guide_timeline_title">Consulter la chronologie</string>
-    <string name="guide_timeline_body">La chronologie regroupe les accès par heure et par application. Ouvrez une entrée pour voir ses détails.</string>
+    <string name="guide_timeline_body">La chronologie indique quand chaque application a accédé à des données personnelles. Ouvrez une entrée pour voir ses détails.</string>
     <string name="guide_jail_title">Isoler les applications sélectionnées</string>
     <string name="guide_jail_body">Une application isolée en prison dispose de son propre stockage, d’un presse-papiers vide et d’un ID d’appareil virtuel. Chaque option est modifiable séparément.</string>
     <string name="guide_skip">Passer</string>

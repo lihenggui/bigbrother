@@ -14,26 +14,27 @@
      along with this program. If not, see <https://www.gnu.org/licenses/>.
 -->
 <resources>
-    <plurals name="readers_label">
-        <item quantity="one">uygulama dosya okudu</item>
-        <item quantity="other">uygulama dosya okudu</item>
+    <plurals name="personal_apps_label">
+        <item quantity="one">uygulama kişisel veri elde etti</item>
+        <item quantity="other">uygulama kişisel veri elde etti</item>
     </plurals>
-    <string name="no_reads">Hiçbir uygulama dosya okumadı</string>
-    <plurals name="looked_only">
-        <item quantity="one">%d uygulama daha dosyaları okumadan aradı</item>
-        <item quantity="other">%d uygulama daha dosyaları okumadan aradı</item>
+    <plurals name="personal_system_apps_label">
+        <item quantity="one">sistem uygulaması kişisel veri elde etti</item>
+        <item quantity="other">sistem uygulaması kişisel veri elde etti</item>
     </plurals>
+    <plurals name="system_apps_too">
+        <item quantity="one">Ayrıca %d sistem uygulaması</item>
+        <item quantity="other">Ayrıca %d sistem uygulaması</item>
+    </plurals>
+    <string name="no_personal_data">Hiçbir uygulama kişisel veri elde etmedi</string>
     <string name="more_count">+%d</string>
-    <string name="other_categories">Diğer veriler</string>
-    <plurals name="category_count">
-        <item quantity="one">%d çeşit</item>
-        <item quantity="other">%d çeşit</item>
+    <string name="section_jail">Hapishane</string>
+    <plurals name="isolated_asked">
+        <item quantity="one">%d yalıtılmış uygulama kişisel veri istedi</item>
+        <item quantity="other">%d yalıtılmış uygulama kişisel veri istedi</item>
     </plurals>
 
-    <plurals name="category_group_read_files">
-        <item quantity="one">%d uygulama dosya okudu</item>
-        <item quantity="other">%d uygulama dosya okudu</item>
-    </plurals>
+    <string name="group_obtained">Elde edildi</string>
     <plurals name="category_group_looked_only">
         <item quantity="one">%d uygulama yalnızca dosyaları aradı</item>
         <item quantity="other">%d uygulama yalnızca dosyaları aradı</item>

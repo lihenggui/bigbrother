@@ -258,6 +258,7 @@ impl Sandbox {
                     self.snapshot_write().remove(&uid);
                     self.awaiting_storage.remove(&uid);
                     self.auto.forget_uid(uid);
+                    self.held.forget(uid);
                     self.pending_net_refresh.retain(|pending| *pending != uid);
                     // Nothing saved for the old installation may be applied
                     // to the one the uid belongs to now.

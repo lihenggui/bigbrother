@@ -188,6 +188,17 @@ data class AppSummary(
     val topics: List<String> = emptyList(),
     /** Those of [topics] it obtained at least once, rather than was refused or did not find. */
     val obtained: List<String> = emptyList(),
+    /**
+     * Those of [topics] it asked for while isolated from them, which gave it
+     * nothing, and did not obtain at another time.
+     */
+    val withheld: List<String> = emptyList(),
+    /** Files it opened in its isolated storage; not in [filesRead], [filesFound] or [folders]. */
+    val filesWithheld: Int = 0,
+    /** Collections, as of the media library, whose contents it was given. */
+    val collectionsRead: Int = counts[Category.PROVIDER] ?: 0,
+    /** Collections that were empty for it, being isolated. */
+    val collectionsWithheld: Int = 0,
 ) {
     /** Android user the app runs as. */
     val userId: Int get() = userIdOf(uid)
@@ -238,6 +249,12 @@ data class Access(
     val allowedOn: Occasions = Occasions.NONE,
     /** When the system refused it. */
     val deniedOn: Occasions = Occasions.NONE,
+    /** The app was isolated from this every time, so it got nothing. */
+    val withheld: Boolean = false,
+    /** When it was last allowed and the app got it, if not at [lastSeen]. */
+    val lastObtained: Long? = null,
+    /** When the app last got nothing for being isolated from this, if it got something before that. */
+    val lastWithheld: Long? = null,
 )
 
 /**
@@ -277,6 +294,8 @@ data class AccessPeriod(
     val time: Long,
     /** The record it is of, among those whose histories were read together. */
     val subject: String? = null,
+    /** The app was isolated from this, so it got nothing. */
+    val withheld: Boolean = false,
 )
 
 /**
@@ -312,6 +331,8 @@ data class TimelineEntry(
      * other kinds.
      */
     val subjects: List<SubjectCount> = emptyList(),
+    /** The app was isolated from this every time, so it got nothing. */
+    val withheld: Boolean = false,
 ) {
     /** Whether the daemon could not trace this isolated process to an app. */
     val isUnattributedIsolated: Boolean get() = isUnattributedIsolated(uid, packageName)
@@ -468,6 +489,8 @@ data class AppTimelineEntry(
     val subjects: List<SubjectCount> = emptyList(),
     /** True when the daemon truncated [subjects] to its per-entry cap. */
     val subjectsTruncated: Boolean = false,
+    /** The app was isolated from this every time, so it got nothing. */
+    val withheld: Boolean = false,
 ) {
     /** Done by one of the app's isolated processes rather than by the app itself. */
     val fromIsolated: Boolean get() = Action.isFromIsolated(modes)

@@ -39,7 +39,7 @@ import li.mercury.bigbrother.core.screenshottesting.captureMultiDevice
 import li.mercury.bigbrother.core.screenshottesting.captureStoreScreenshot
 import li.mercury.bigbrother.core.screenshottesting.screenshotName
 import li.mercury.bigbrother.core.testing.data.sampleScopes
-import li.mercury.bigbrother.core.ui.readFiles
+import li.mercury.bigbrother.core.ui.personalDataObtained
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -92,7 +92,7 @@ class OverviewScreenScreenshotTests {
     }
 
     @Test
-    fun givenDemoRecords_whenShownOnEachDevice_thenCategoriesFillColumns() {
+    fun givenDemoRecords_whenShownOnEachDevice_thenKindsFillColumns() {
         composeTestRule.captureMultiDevice("Overview") { Overview() }
     }
 
@@ -121,12 +121,32 @@ class OverviewScreenScreenshotTests {
     }
 
     @Test
-    fun givenOnlyLookups_whenShown_thenSaysNoAppReadFiles() {
-        capturePhone("OverviewLookedOnly") {
+    fun givenNoPersonalDataObtained_whenShown_thenSaysSoAboveTheOtherData() {
+        capturePhone("OverviewNoPersonalData") {
             Overview { _ ->
                 val records = DemoRecords(clock)
                 val shown = AppVisibility(showSystemApps = false, ownPackage = "li.mercury.bigbrother").visibleApps(AppRecords(records.apps, records.appInfo)).apps
-                overviewState(records, shown.filter { !it.readFiles })
+                overviewState(records, shown.filter { it.personalDataObtained().isEmpty() })
+            }
+        }
+    }
+
+    @Test
+    fun givenSystemAppsShown_whenShown_thenCountsThemApart() {
+        capturePhone("OverviewSystemApps") {
+            Overview { _ ->
+                val records = DemoRecords(clock)
+                overviewState(records, records.apps)
+            }
+        }
+    }
+
+    @Test
+    fun givenOnlySystemAppsObtainedPersonalData_whenShown_thenCountsThem() {
+        capturePhone("OverviewOnlySystemApps") {
+            Overview { _ ->
+                val records = DemoRecords(clock)
+                overviewState(records, records.apps.filter { records.appInfo[it.packageName]?.isSystem == true })
             }
         }
     }
@@ -241,7 +261,9 @@ class OverviewScreenScreenshotTests {
                 state = remember(records) { state(overviewState(records, shown)) },
                 onRange = {},
                 onRefresh = {},
-                onOpenCategory = {},
+                onOpenKind = {},
+                onOpenApps = {},
+                onOpenJail = {},
                 onInstallModule = {},
                 onUpdateModule = {},
                 onStartDaemon = {},
@@ -249,16 +271,12 @@ class OverviewScreenScreenshotTests {
         }
     }
 
-    private fun overviewState(records: DemoRecords, apps: List<AppSummary>): OverviewUiState {
-        val (files, categories) = overviewOf(apps)
-        return OverviewUiState(
-            range = TimeRange.DAY,
-            files = files,
-            categories = categories,
-            appInfo = records.appInfo,
-            recording = true,
-        )
-    }
+    private fun overviewState(records: DemoRecords, apps: List<AppSummary>) = OverviewUiState(
+        range = TimeRange.DAY,
+        summary = overviewOf(apps, records.appInfo),
+        appInfo = records.appInfo,
+        recording = true,
+    )
 
     private companion object {
         val MODULE_SETUPS = listOf(

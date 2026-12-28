@@ -29,9 +29,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.Contacts
@@ -60,7 +60,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
@@ -79,7 +78,6 @@ import li.mercury.bigbrother.core.model.InstalledApp
 import li.mercury.bigbrother.core.model.LoadFailure
 import li.mercury.bigbrother.core.model.SandboxHookState
 import li.mercury.bigbrother.core.model.SandboxItem
-import li.mercury.bigbrother.core.model.SandboxMode
 import li.mercury.bigbrother.core.model.SandboxStatus
 import li.mercury.bigbrother.core.ui.ContentKind
 import li.mercury.bigbrother.core.ui.FadeThrough
@@ -87,16 +85,11 @@ import li.mercury.bigbrother.core.ui.LoadFailureMessage
 import li.mercury.bigbrother.core.ui.LocalShowsDetailBesideList
 import li.mercury.bigbrother.core.ui.LocalWallClock
 import li.mercury.bigbrother.core.ui.Pop
-import li.mercury.bigbrother.core.ui.SectionHeader
 import li.mercury.bigbrother.core.ui.animatedRow
 import li.mercury.bigbrother.core.ui.appLabelArgument
-import li.mercury.bigbrother.core.ui.appLabelStyle
-import li.mercury.bigbrother.core.ui.appNameWithUser
 import li.mercury.bigbrother.core.ui.failureReason
-import li.mercury.bigbrother.core.ui.itemsSummary
-import li.mercury.bigbrother.core.ui.relativeTime
-import li.mercury.bigbrother.core.ui.sandboxedAppSummary
-import li.mercury.bigbrother.core.ui.R as UiR
+import li.mercury.bigbrother.core.ui.globalSummary
+import li.mercury.bigbrother.core.ui.title
 
 /**
  * The jail: the apps the user put in the sandbox, the global settings, and
@@ -208,7 +201,7 @@ private fun JailList(
     state: JailUiState,
     apps: List<IsolatedApp>,
     padding: PaddingValues,
-    listState: androidx.compose.foundation.lazy.LazyListState,
+    listState: LazyListState,
     selectedUid: Int?,
     settingsSelected: Boolean,
     onOpenApp: (IsolatedApp) -> Unit,
@@ -220,12 +213,11 @@ private fun JailList(
     var tick by remember(clock) { mutableIntStateOf(0) }
     val nowMillis = remember(clock, apps, tick) { clock.millis() }
     val nowSeconds = nowMillis / 1_000L
-    val (newlyIsolated, otherIsolated) = remember(apps, nowSeconds) {
-        val (fresh, rest) = apps.partition { it.isNewlyAutoIsolated(nowSeconds) }
-        fresh.sortedWith(compareByDescending<IsolatedApp> { it.app.autoIsolatedAt ?: Long.MIN_VALUE }.thenBy { it.name }) to rest
-    }
-    LaunchedEffect(newlyIsolated, clock) {
-        if (newlyIsolated.isEmpty()) return@LaunchedEffect
+    val sections = remember(apps, state.requests, nowSeconds) { jailSections(apps, state.requests, nowSeconds) }
+    // Both sections name apps for a limited time only.
+    val expires = sections.newlyIsolated.isNotEmpty() || sections.requesting.isNotEmpty()
+    LaunchedEffect(expires, clock) {
+        if (!expires) return@LaunchedEffect
         while (true) {
             delay(60_000L)
             tick++
@@ -246,14 +238,11 @@ private fun JailList(
         verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
     ) {
         sandboxWarnings(state.status, state.systemScope)
-        item(key = "settings", contentType = "section") { SectionHeader(stringResource(R.string.jail_section_settings), Modifier.animatedRow(this, MaterialTheme.motionScheme)) }
         item(key = "global", contentType = "link") {
-            val globalSummary = withVisibleCount(itemsSummary(effectiveGlobal), effectiveGlobal[SandboxItem.INSTALLED_APPS])
-            val supporting = if (state.autoIsolate) {
-                listOf(globalSummary, stringResource(R.string.jail_summary_auto_isolate)).joinToString(stringResource(R.string.jail_summary_separator))
-            } else {
-                globalSummary
-            }
+            val supporting = listOfNotNull(
+                globalSummary(effectiveGlobal),
+                stringResource(R.string.jail_summary_auto_isolate).takeIf { state.autoIsolate },
+            ).joinToString(stringResource(R.string.jail_summary_separator))
             LinkRow(
                 title = stringResource(R.string.jail_global_settings),
                 supporting = supporting,
@@ -268,62 +257,13 @@ private fun JailList(
         if (apps.isEmpty()) {
             item(key = "empty", contentType = "empty") { EmptyJail(onAdd, Modifier.animatedRow(this, MaterialTheme.motionScheme)) }
         } else {
-            if (newlyIsolated.isNotEmpty()) {
-                item(key = "newly_isolated", contentType = "section") {
-                    SectionHeader(stringResource(R.string.jail_section_newly_isolated), Modifier.animatedRow(this, MaterialTheme.motionScheme), trailing = newlyIsolated.size.toString())
-                }
-                isolatedAppRows(newlyIsolated, beside, selectedUid, nowMillis, showAutoAge = true, onOpenApp = onOpenApp)
-            }
-            if (otherIsolated.isNotEmpty()) {
-                item(key = "isolated", contentType = "section") {
-                    SectionHeader(stringResource(R.string.jail_section_isolated), Modifier.animatedRow(this, MaterialTheme.motionScheme), trailing = otherIsolated.size.toString())
-                }
-                isolatedAppRows(otherIsolated, beside, selectedUid, nowMillis, showAutoAge = false, onOpenApp = onOpenApp)
-            }
+            appSections(sections, effectiveGlobal, nowMillis, selectedUid.takeIf { beside }, beside, onOpenApp)
         }
-    }
-}
-
-@Composable
-private fun withVisibleCount(summary: String, mode: SandboxMode?): String {
-    if (mode !is SandboxMode.Allow) return summary
-    return listOf(summary, stringResource(R.string.jail_visible_extra, mode.packages.size)).joinToString(stringResource(R.string.jail_summary_separator))
-}
-
-private fun androidx.compose.foundation.lazy.LazyListScope.isolatedAppRows(
-    apps: List<IsolatedApp>,
-    beside: Boolean,
-    selectedUid: Int?,
-    nowMillis: Long,
-    showAutoAge: Boolean,
-    onOpenApp: (IsolatedApp) -> Unit,
-) {
-    itemsIndexed(apps, key = { _, app -> app.app.uid }, contentType = { _, _ -> "isolated-app" }) { index, app ->
-        val summary = withVisibleCount(sandboxedAppSummary(app.app), app.app.modeOf(SandboxItem.INSTALLED_APPS).takeIf { app.app.notInEffect.isEmpty() })
-        val supporting = if (showAutoAge && app.app.autoIsolatedAt != null) {
-            listOf(
-                stringResource(R.string.jail_auto_isolated_age, relativeTime(app.app.autoIsolatedAt!!, nowMillis)),
-                summary,
-            ).joinToString(stringResource(R.string.jail_summary_separator))
-        } else {
-            summary
-        }
-        LinkRow(
-            title = appNameWithUser(app.name, app.otherUser, app.app.packageName),
-            titleStyle = { appLabelStyle(app.name, app.app.packageName, app.otherUser) },
-            supporting = supporting,
-            onClick = { onOpenApp(app) },
-            index = index,
-            count = apps.size,
-            leading = { IsolatedAppIcon(app.info, app.name) },
-            selected = if (beside) app.app.uid == selectedUid else null,
-            modifier = Modifier.animatedRow(this, MaterialTheme.motionScheme),
-        )
     }
 }
 
 /** What is not in effect on this device, said before anything else. */
-private fun androidx.compose.foundation.lazy.LazyListScope.sandboxWarnings(status: SandboxStatus?, systemScope: HookScope) {
+private fun LazyListScope.sandboxWarnings(status: SandboxStatus?, systemScope: HookScope) {
     if (status == null) return
     val unmet = status.unmetHooks()
     if (unmet.isNotEmpty()) {

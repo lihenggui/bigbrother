@@ -23,7 +23,7 @@
     <string name="guide_access_title">Theo dõi truy cập dữ liệu cá nhân</string>
     <string name="guide_access_body">Big Brother ghi lại thời điểm từng ứng dụng đọc tệp, vị trí, bảng nhớ tạm và mã nhận dạng thiết bị. Nhật ký chỉ lưu trên thiết bị này.</string>
     <string name="guide_timeline_title">Xem dòng thời gian</string>
-    <string name="guide_timeline_body">Dòng thời gian nhóm lượt truy cập theo giờ và ứng dụng. Mở một mục để xem chi tiết.</string>
+    <string name="guide_timeline_body">Dòng thời gian cho biết mỗi ứng dụng truy cập dữ liệu cá nhân khi nào. Mở một mục để xem chi tiết.</string>
     <string name="guide_jail_title">Cách ly ứng dụng đã chọn</string>
     <string name="guide_jail_body">Khi được cách ly trong nhà tù, ứng dụng có bộ nhớ riêng, bảng nhớ tạm trống và ID thiết bị ảo. Có thể thay đổi từng mục riêng.</string>
     <string name="guide_skip">Bỏ qua</string>

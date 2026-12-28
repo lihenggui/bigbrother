@@ -21,6 +21,7 @@ import androidx.navigation3.runtime.NavKey
 import li.mercury.bigbrother.core.navigation.NavigationState
 import li.mercury.bigbrother.core.navigation.Navigator
 import li.mercury.bigbrother.feature.appdetail.api.navigation.AppDetailNavKey
+import li.mercury.bigbrother.feature.appdetail.api.navigation.AppRecordsNavKey
 import li.mercury.bigbrother.feature.appdetail.api.navigation.RecordNavKey
 import li.mercury.bigbrother.feature.jail.api.navigation.JailAppNavKey
 import li.mercury.bigbrother.feature.jail.api.navigation.JailNavKey
@@ -73,9 +74,11 @@ class ShownBesideListTest {
 
     @Test
     fun givenRecordsOpenedFromAppPage_whenListShown_thenAppStillMarked() {
-        val stack = listOf(JailNavKey, notes, AppDetailNavKey(10156, "com.example.notes", 24), RecordNavKey(10156, "com.example.notes", 24, "contacts", "PROVIDER"))
+        val stack = listOf(JailNavKey, notes, AppDetailNavKey(10156, "com.example.notes", 24), RecordNavKey(10156, "com.example.notes", 24, "contacts"))
 
         assertEquals(notes, shownBesideList(stack))
+        val allRecords = listOf(JailNavKey, notes, AppDetailNavKey(10156, "com.example.notes", 24), AppRecordsNavKey(10156, "com.example.notes", 24))
+        assertEquals(notes, shownBesideList(allRecords))
     }
 
     @Test

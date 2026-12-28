@@ -217,6 +217,16 @@ class BbdSandboxTest {
     }
 
     @Test
+    fun givenRecentActivityOfEveryApp_whenRead_thenKeyedByUid() = runTest {
+        val shell = TestBbdRootShell("""{"apps":[{"uid":10156,"package":"com.example.notes","items":{"clipboard":1700000100}},{"uid":1010187,"package":"com.example.weather","items":{"location":1700000200,"future_item":1}}]}""")
+
+        val recent = RootShellBbdDataSource(shell, Dispatchers.Unconfined).getSandboxRecentActivities(hours = 168)
+
+        assertEquals(mapOf(10156 to mapOf(SandboxItem.CLIPBOARD to 1_700_000_100L), 1_010_187 to mapOf(SandboxItem.LOCATION to 1_700_000_200L)), recent)
+        assertContains(shell.lines.single(), "sandbox recent --hours 168 --json;")
+    }
+
+    @Test
     fun givenSandboxListWithAutoIsolatedTimestamp_whenRead_thenParsesOptionalTimestamp() = runTest {
         val base = parseJsonObject(bbdFixture("sandbox-apps"))
         val apps = base.getValue("apps").jsonArray

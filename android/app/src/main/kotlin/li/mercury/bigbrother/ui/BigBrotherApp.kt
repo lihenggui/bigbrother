@@ -52,7 +52,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
@@ -83,8 +86,10 @@ import li.mercury.bigbrother.core.ui.LocalShowsDetailBesideList
 import li.mercury.bigbrother.feature.appdetail.api.navigation.navigateToAppDetail
 import li.mercury.bigbrother.feature.appdetail.impl.navigation.appDetailEntries
 import li.mercury.bigbrother.feature.applist.api.navigation.AppListNavKey
+import li.mercury.bigbrother.feature.applist.api.navigation.navigateToAppList
 import li.mercury.bigbrother.feature.applist.impl.navigation.appListEntry
 import li.mercury.bigbrother.feature.jail.api.navigation.JailNavKey
+import li.mercury.bigbrother.feature.jail.api.navigation.navigateToJail
 import li.mercury.bigbrother.feature.jail.api.navigation.navigateToJailApp
 import li.mercury.bigbrother.feature.jail.impl.navigation.jailEntries
 import li.mercury.bigbrother.feature.overview.api.navigation.CategoryNavKey
@@ -140,12 +145,21 @@ private class TransitionHint {
  */
 @Composable
 fun BigBrotherApp(recordingStopped: Boolean, modifier: Modifier = Modifier) {
+    // The overview's count is of the app list in its default order.
+    var appListResets by rememberSaveable { mutableIntStateOf(0) }
     BigBrotherNavigation(
         recordingStopped = recordingStopped,
         modifier = modifier,
         registerEntries = { navigator ->
-            overviewEntries(navigator)
-            appListEntry(navigator)
+            overviewEntries(
+                navigator = navigator,
+                onOpenApps = {
+                    appListResets++
+                    navigator.navigateToAppList()
+                },
+                onOpenJail = navigator::navigateToJail,
+            )
+            appListEntry(navigator, resets = { appListResets })
             timelineEntry(navigator)
             jailEntries(navigator)
             appDetailEntries(navigator, navigator::navigateToJailApp)

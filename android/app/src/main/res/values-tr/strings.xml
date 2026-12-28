@@ -23,7 +23,7 @@
     <string name="guide_access_title">Kişisel verilere erişimi izle</string>
     <string name="guide_access_body">Big Brother her uygulamanın hangi verileri ne zaman okuduğunu kaydeder: dosyalar, konum, pano ve cihaz tanımlayıcıları. Kayıtlar yalnızca bu cihazda saklanır.</string>
     <string name="guide_timeline_title">Zaman çizelgesini görüntüle</string>
-    <string name="guide_timeline_body">Zaman çizelgesi erişimleri saate ve uygulamaya göre gruplandırır. Ayrıntılar için bir kayıt açın.</string>
+    <string name="guide_timeline_body">Zaman çizelgesi, her uygulamanın kişisel verilere ne zaman eriştiğini gösterir. Ayrıntılar için bir kayıt açın.</string>
     <string name="guide_jail_title">Seçili uygulamaları yalıt</string>
     <string name="guide_jail_body">Hapishanede yalıtılan uygulamaya ayrı depolama alanı, boş bir pano ve sanal cihaz kimliği sağlanır. Her öğe bağımsız olarak değiştirilebilir.</string>
     <string name="guide_skip">Atla</string>

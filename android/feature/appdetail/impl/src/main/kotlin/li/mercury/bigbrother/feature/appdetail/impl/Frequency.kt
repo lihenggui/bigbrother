@@ -18,6 +18,7 @@ package li.mercury.bigbrother.feature.appdetail.impl
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import li.mercury.bigbrother.core.model.Occasions
@@ -80,13 +81,24 @@ internal fun frequency(occasions: Occasions, range: TimeRange): Frequency? = whe
  */
 @Composable
 internal fun withFrequency(what: String, occasions: Occasions, range: TimeRange): String {
-    val frequency = remember(occasions, range) { frequency(occasions, range) } ?: return what
-    val often = when (frequency) {
-        Frequency.EveryDay -> stringResource(R.string.frequency_every_day)
-        is Frequency.DaysOfWeek -> pluralStringResource(R.plurals.frequency_days_of_week, frequency.days, frequency.days)
-        Frequency.EveryHour -> stringResource(R.string.frequency_every_hour)
-        is Frequency.HoursOfDay -> pluralStringResource(R.plurals.frequency_hours_of_day, frequency.hours, frequency.hours)
-        is Frequency.Days -> pluralStringResource(R.plurals.frequency_days, frequency.days, frequency.days)
-    }
+    val often = howOften(occasions, range) ?: return what
     return what + stringResource(R.string.time_separator) + often
+}
+
+/** How often in [range], on its own: "On 4 of 7 days"; null when that is not known. */
+@Composable
+internal fun frequencyAlone(occasions: Occasions, range: TimeRange): String? {
+    val locale = LocalLocale.current.platformLocale
+    // Elsewhere it follows other words, so it is translated without a capital.
+    return howOften(occasions, range)?.replaceFirstChar { it.titlecase(locale) }
+}
+
+@Composable
+private fun howOften(occasions: Occasions, range: TimeRange): String? = when (val frequency = remember(occasions, range) { frequency(occasions, range) }) {
+    null -> null
+    Frequency.EveryDay -> stringResource(R.string.frequency_every_day)
+    is Frequency.DaysOfWeek -> pluralStringResource(R.plurals.frequency_days_of_week, frequency.days, frequency.days)
+    Frequency.EveryHour -> stringResource(R.string.frequency_every_hour)
+    is Frequency.HoursOfDay -> pluralStringResource(R.plurals.frequency_hours_of_day, frequency.hours, frequency.hours)
+    is Frequency.Days -> pluralStringResource(R.plurals.frequency_days, frequency.days, frequency.days)
 }

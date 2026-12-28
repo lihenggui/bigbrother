@@ -563,12 +563,14 @@ async fn run_sandbox(
                 handle_new_starts(uid, &mut new_starts, &mut live.sandbox, &store, &mut packages);
             }
         }
+        live.sandbox.note_held(&store, &packages, clock::now());
     }
     // Stop the relay and detach recording covers without marking `net_names`
     // unsupported on this device: the daemon is shutting down normally.
     live.stop_relay();
     control::unlisten_commands(&db);
     live.sandbox.keep_found(&store);
+    live.sandbox.keep_held(&store);
 }
 
 fn maintenance_deadline(sandbox: &mut Sandbox, at: Instant, wall: i64) -> Option<Instant> {
@@ -579,6 +581,7 @@ fn maintenance_deadline(sandbox: &mut Sandbox, at: Instant, wall: i64) -> Option
         sandbox.next_settle(),
         sandbox.next_contacts_renewal(),
         sandbox.next_network_work(at, wall),
+        sandbox.next_held_look(),
     ]
     .into_iter()
     .flatten()

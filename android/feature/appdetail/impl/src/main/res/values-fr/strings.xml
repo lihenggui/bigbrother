@@ -42,11 +42,6 @@
         <item quantity="many">Interrogé %1$d fois, jusqu\'à %2$d entrées</item>
         <item quantity="other">Interrogé %1$d fois, jusqu\'à %2$d entrées</item>
     </plurals>
-    <plurals name="query_up_to">
-        <item quantity="one">Interrogé, jusqu\'à %d entrée</item>
-        <item quantity="many">Interrogé, jusqu\'à %d entrées</item>
-        <item quantity="other">Interrogé, jusqu\'à %d entrées</item>
-    </plurals>
 
     <string name="internal_storage">Stockage interne</string>
     <string name="internal_storage_user">Stockage interne (utilisateur %d)</string>
@@ -56,6 +51,7 @@
     <string name="access_allowed">%1$s %2$d×</string>
     <string name="access_blocked">%1$s %2$d×, accès refusé</string>
     <string name="access_partly_blocked">%1$s %2$d× (%3$d× refusé)</string>
+    <string name="access_withheld">%1$s %2$d×, isolé</string>
     <string name="access_rate_once_a_minute">Environ une fois par minute</string>
     <plurals name="access_rate_per_minute">
         <item quantity="one">Environ %d fois par minute</item>
@@ -166,8 +162,32 @@
     <string name="info_launch">Ouvrir l\'application</string>
     <string name="info_copied">Copié</string>
     <string name="source_isolated">Processus isolé</string>
+    <string name="section_obtained">Données personnelles obtenues</string>
+    <string name="section_withheld">Données isolées</string>
+    <string name="section_other">Autres</string>
+    <plurals name="item_count">
+        <item quantity="one">%d élément</item>
+        <item quantity="many">%d éléments</item>
+        <item quantity="other">%d éléments</item>
+    </plurals>
+    <plurals name="times">
+        <item quantity="one">%d fois</item>
+        <item quantity="many">%d fois</item>
+        <item quantity="other">%d fois</item>
+    </plurals>
+    <plurals name="more_denied">
+        <item quantity="one">%1$s, %2$d fois de plus refusé</item>
+        <item quantity="many">%1$s, %2$d fois de plus refusé</item>
+        <item quantity="other">%1$s, %2$d fois de plus refusé</item>
+    </plurals>
+    <plurals name="more_withheld">
+        <item quantity="one">%1$s, %2$d fois de plus isolé</item>
+        <item quantity="many">%1$s, %2$d fois de plus isolé</item>
+        <item quantity="other">%1$s, %2$d fois de plus isolé</item>
+    </plurals>
+    <string name="withheld">Isolé</string>
+    <string name="last_obtained">Dernière obtention : %s</string>
 
-    <string name="last_access">Dernier accès : %s</string>
     <plurals name="files_read">
         <item quantity="one">%d fichier lu</item>
         <item quantity="many">%d fichiers lus</item>
@@ -227,12 +247,10 @@
     <string name="duration_days_hours">%1$d j %2$d h</string>
     <string name="expanded">Développé</string>
     <string name="collapsed">Réduit</string>
-    <string name="app_detail_mode_timeline">Chronologie</string>
-    <string name="app_detail_mode_categories">Par catégorie</string>
+    <string name="all_records">Tous les enregistrements</string>
 
     <string name="timeline_today">Aujourd’hui</string>
     <string name="timeline_yesterday">Hier</string>
-    <string name="timeline_hourly_summary">Résumé horaire</string>
     <string name="timeline_focused_empty">Aucun enregistrement sur cette période</string>
     <string name="timeline_chart_hourly">Activité par heure</string>
     <string name="timeline_chart_daily">Activité par jour</string>
@@ -253,10 +271,7 @@
     <string name="timeline_chart_choose_period">Choisir une période</string>
     <string name="timeline_chart_all_periods">Toutes les périodes</string>
     <string name="timeline_chart_period_counts">Autorisé : %1$s, refusé : %2$s</string>
-    <string name="timeline_files_read_title">Fichiers lus</string>
     <string name="timeline_files_opened_title">Fichiers ouverts</string>
-    <string name="timeline_files_looked_title">Fichiers recherchés</string>
-    <string name="timeline_files_access_title">Accès aux fichiers</string>
     <string name="timeline_files_looked_section">Recherchés</string>
     <string name="detail_app_not_installed">Non installée</string>
     <string name="detail_phone_imei">IMEI</string>
@@ -285,11 +300,6 @@
     <string name="detail_collection_calendars">Calendriers</string>
     <string name="timeline_partly_denied">%1$s (refusé : %2$s)</string>
     <string name="timeline_action_times">%1$s %2$s×</string>
-    <plurals name="timeline_hour_count">
-        <item quantity="one">%d événement</item>
-        <item quantity="many">%d événements</item>
-        <item quantity="other">%d événements</item>
-    </plurals>
     <plurals name="timeline_paths_looked">
         <item quantity="one">%d chemin recherché</item>
         <item quantity="many">%d chemins recherchés</item>
@@ -299,11 +309,6 @@
         <item quantity="one">Interrogé %d fois</item>
         <item quantity="many">Interrogé %d fois</item>
         <item quantity="other">Interrogé %d fois</item>
-    </plurals>
-    <plurals name="timeline_returned_entries">
-        <item quantity="one">jusqu’à %d entrée</item>
-        <item quantity="many">jusqu’à %d entrées</item>
-        <item quantity="other">jusqu’à %d entrées</item>
     </plurals>
     <plurals name="timeline_media_opened">
         <item quantity="one">%d fichier ouvert</item>

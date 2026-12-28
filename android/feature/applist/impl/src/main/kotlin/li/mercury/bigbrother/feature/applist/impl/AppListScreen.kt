@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
@@ -49,7 +48,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -59,7 +57,6 @@ import li.mercury.bigbrother.core.designsystem.component.BigBrotherPullToRefresh
 import li.mercury.bigbrother.core.model.AppInfo
 import li.mercury.bigbrother.core.model.AppSummary
 import li.mercury.bigbrother.core.model.TimeRange
-import li.mercury.bigbrother.core.ui.AppListItem
 import li.mercury.bigbrother.core.ui.ContentKind
 import li.mercury.bigbrother.core.ui.DataCategory
 import li.mercury.bigbrother.core.ui.FadeThrough
@@ -67,16 +64,12 @@ import li.mercury.bigbrother.core.ui.LoadFailureMessage
 import li.mercury.bigbrother.core.ui.MenuFilterChip
 import li.mercury.bigbrother.core.ui.Message
 import li.mercury.bigbrother.core.ui.Reveal
-import li.mercury.bigbrother.core.ui.SectionHeader
 import li.mercury.bigbrother.core.ui.TimeRangeChip
 import li.mercury.bigbrother.core.ui.UserSettingsWriter
 import li.mercury.bigbrother.core.ui.animatedRow
 import li.mercury.bigbrother.core.ui.appDisplayName
-import li.mercury.bigbrother.core.ui.categoriesSummary
-import li.mercury.bigbrother.core.ui.categoryDetail
 import li.mercury.bigbrother.core.ui.rememberMenuOptions
 import li.mercury.bigbrother.core.ui.rememberSettingsWriteSnackbar
-import li.mercury.bigbrother.core.ui.shortTime
 import li.mercury.bigbrother.core.ui.R as UiR
 
 @Composable
@@ -126,7 +119,7 @@ internal fun AppListScreen(
     onShowSystemApps: (Boolean) -> Unit,
     onSettingsWriteResult: (UserSettingsWriter.Failure, Boolean) -> Unit = { _, _ -> },
 ) {
-    val (state, filter, groups, categories) = presentation
+    val (state, filter, sections, categories) = presentation
     val (sort, category) = filter
     val snackbar = rememberSettingsWriteSnackbar(state.message, onSettingsWriteResult)
 
@@ -139,7 +132,7 @@ internal fun AppListScreen(
                 .fillMaxSize()
                 .padding(top = padding.calculateTopPadding()),
         ) {
-            Reveal(state.failure == null && groups != null) {
+            Reveal(state.failure == null && sections != null) {
                 Filters(
                     range = state.range,
                     onRange = onRange,
@@ -157,16 +150,16 @@ internal fun AppListScreen(
                 onRefresh = onRefresh,
                 modifier = Modifier.fillMaxSize(),
             ) {
-                FadeThrough(presentation, kind = { ContentKind.of(it.state.failure, it.groups) }) { shown ->
+                FadeThrough(presentation, kind = { ContentKind.of(it.state.failure, it.sections) }) { shown ->
                     val shownState = shown.state
-                    val shownGroups = shown.groups
+                    val shownSections = shown.sections
                     when {
                         shownState.failure != null -> LoadFailureMessage(shownState.failure, onRetry = onRefresh)
 
-                        shownGroups == null -> BigBrotherLoadingIndicator(Modifier.fillMaxSize())
+                        shownSections == null -> BigBrotherLoadingIndicator(Modifier.fillMaxSize())
 
                         else -> AppList(
-                            groups = shownGroups,
+                            sections = shownSections,
                             padding = padding,
                             appInfo = shownState.appInfo,
                             sort = shown.filter.sort,
@@ -241,7 +234,7 @@ private fun Filters(
 
 @Composable
 private fun AppList(
-    groups: List<Pair<Int?, List<AppListEntry>>>,
+    sections: List<AppListSection>,
     padding: PaddingValues,
     appInfo: Map<String, AppInfo>,
     sort: SortOrder,
@@ -265,41 +258,22 @@ private fun AppList(
             listState.requestScrollToItem(0)
         }
     }
+    var expanded by rememberSaveable { mutableStateOf(emptyList<AppGroup>()) }
+    val rows = AppRows(appInfo, category, selectedUid, onOpen)
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         state = listState,
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp + padding.calculateBottomPadding()),
         verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
     ) {
-        if (groups.all { (_, members) -> members.isEmpty() }) {
+        if (sections.all { it.apps.isEmpty() }) {
             item(key = "empty", contentType = "empty") {
                 EmptyAppList(hiddenApps, category, onShowSystemApps, Modifier.animatedRow(this, MaterialTheme.motionScheme).fillParentMaxHeight(0.7f))
             }
         }
-        for ((title, members) in groups) {
-            if (title != null) {
-                item(key = "header:$title", contentType = "section") { SectionHeader(pluralStringResource(title, members.size, members.size), Modifier.animatedRow(this, MaterialTheme.motionScheme)) }
-            }
-            itemsIndexed(members, key = { _, entry -> entry.app.uid }, contentType = { _, _ -> "app" }) { index, entry ->
-                AppListItem(
-                    app = entry.app,
-                    info = appInfo[entry.app.packageName],
-                    // With a category selected, the row says what within it
-                    // was accessed; otherwise, which categories.
-                    supporting = if (category != null) {
-                        listOfNotNull(categoryDetail(entry.app, category))
-                    } else {
-                        categoriesSummary(entry.categories)
-                    },
-                    trailing = shortTime(entry.app.lastSeen),
-                    index = index,
-                    count = members.size,
-                    selected = entry.app.uid == selectedUid,
-                    onClick = { onOpen(entry.app) },
-                    modifier = Modifier.animatedRow(this, MaterialTheme.motionScheme),
-                )
-            }
-        }
+        val (folded, listed) = sections.partition { it.group?.folded == true }
+        for (section in listed) listedSection(section, rows)
+        foldedSections(folded, expanded, onToggle = { expanded = if (it in expanded) expanded - it else expanded + it }, rows)
     }
 }
 

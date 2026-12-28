@@ -68,7 +68,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.toSize
 import li.mercury.bigbrother.R
-import li.mercury.bigbrother.feature.jail.impl.R as JailR
+import li.mercury.bigbrother.core.ui.R as UiR
 import li.mercury.bigbrother.feature.timeline.impl.R as TimelineR
 
 /** A sample app: its name, what it read, when, and its own launcher colours. */
@@ -88,9 +88,9 @@ private val sampleApps = listOf(
 private class Isolated(val label: Int, val value: Int, val icon: ImageVector)
 
 private val isolatedData = listOf(
-    Isolated(R.string.guide_clipboard, JailR.string.jail_item_clipboard_on, Icons.Outlined.ContentPaste),
-    Isolated(R.string.guide_device_id, JailR.string.jail_item_device_ids_on, Icons.Outlined.Fingerprint),
-    Isolated(R.string.guide_files, JailR.string.jail_item_storage_on, Icons.Outlined.Folder),
+    Isolated(R.string.guide_clipboard, UiR.string.jail_item_clipboard_on, Icons.Outlined.ContentPaste),
+    Isolated(R.string.guide_device_id, UiR.string.jail_item_device_ids_on, Icons.Outlined.Fingerprint),
+    Isolated(R.string.guide_files, UiR.string.jail_item_storage_on, Icons.Outlined.Folder),
 )
 
 @Composable

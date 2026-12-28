@@ -17,14 +17,19 @@
 package li.mercury.bigbrother.feature.appdetail.impl
 
 import li.mercury.bigbrother.core.model.Action
+import li.mercury.bigbrother.core.model.Category
 import li.mercury.bigbrother.core.testing.data.testAccess
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class FilesSummaryTest {
     @Test
-    fun givenReadsInSeveralFolders_whenSummarised_thenRankedByFilesReadAndNamedBelowVolume() {
-        val folders = topFolders(
+    fun givenReadsInSeveralFolders_whenSummarised_thenNamesTheOneWithMostFilesBelowItsVolume() {
+        val summary = filesSummary(
             listOf(
                 testAccess("/storage/emulated/0/DCIM/Camera/a.jpg"),
                 testAccess("/storage/emulated/0/DCIM/Camera/b.jpg"),
@@ -35,15 +40,14 @@ class FilesSummaryTest {
                 testAccess("/storage/emulated/0/Music/d.mp3", action = Action.PROBE),
                 testAccess("/storage/emulated/0/Documents/e.txt", allowed = 0, denied = 1),
             ),
-            limit = 3,
         )
-        assertEquals(listOf("DCIM/Camera" to 2, "Download" to 1), folders.map { it.label to it.filesRead })
-        assertEquals("/storage/emulated/0/DCIM/Camera", folders.first().path)
+        assertEquals(FolderSummary("DCIM/Camera", files = 2), summary?.mainFolder)
+        assertEquals(9, summary?.lastObtained)
     }
 
     @Test
-    fun givenSeveralActionsOnOnePath_whenTotalled_thenPathCountsOnce() {
-        val totals = fileTotals(
+    fun givenSeveralActionsOnOnePath_whenSummarised_thenPathCountsOnce() {
+        val summary = filesSummary(
             listOf(
                 testAccess("/storage/emulated/0/DCIM/a.jpg"),
                 testAccess("/storage/emulated/0/DCIM/a.jpg", action = Action.PROBE),
@@ -51,6 +55,50 @@ class FilesSummaryTest {
                 testAccess("/storage/emulated/0/x", allowed = 0, denied = 1),
             ),
         )
-        assertEquals(FileTotals(read = 1, lookedFor = 2), totals)
+        assertEquals(1, summary?.mainFolder?.files)
+        assertEquals(2, summary?.lookedFor)
+    }
+
+    @Test
+    fun givenFilesOnlyLookedForOrRefused_whenSummarised_thenNothingObtained() {
+        val looked = filesSummary(listOf(testAccess("/storage/emulated/0/Music", action = Action.LIST)))
+        val refused = filesSummary(listOf(testAccess(MEDIA, category = Category.PROVIDER, allowed = 0, denied = 1)))
+
+        assertFalse(assertNotNull(looked).obtained)
+        assertFalse(looked.refused)
+        assertFalse(assertNotNull(refused).obtained)
+        assertTrue(refused.refused)
+    }
+
+    @Test
+    fun givenFilesOpenedInIsolatedStorage_whenSummarised_thenWithheldAndNoFolderNamed() {
+        val withheld = testAccess("/storage/emulated/0/DCIM/a.jpg", lastSeen = 7).copy(withheld = true)
+        val summary = assertNotNull(filesSummary(listOf(withheld)))
+
+        assertFalse(summary.obtained)
+        assertTrue(summary.withheld)
+        assertNull(summary.mainFolder)
+        assertEquals(7, summary.lastWithheld)
+    }
+
+    @Test
+    fun givenMediaLibraryObtainedUntilIsolated_whenSummarised_thenBothWithTheirTimes() {
+        val media = testAccess(MEDIA, category = Category.PROVIDER, action = Action.QUERY, lastSeen = 9).copy(lastObtained = 4, lastWithheld = 9)
+        val summary = assertNotNull(filesSummary(listOf(media)))
+
+        assertTrue(summary.obtained)
+        assertTrue(summary.withheld)
+        assertEquals(4, summary.lastObtained)
+        assertEquals(9, summary.lastWithheld)
+        assertNull(summary.mainFolder)
+    }
+
+    @Test
+    fun givenNoFiles_whenSummarised_thenNull() {
+        assertNull(filesSummary(listOf(testAccess("/proc/cpuinfo", category = Category.SYSTEM))))
+    }
+
+    private companion object {
+        const val MEDIA = "content://media/external/images/media"
     }
 }

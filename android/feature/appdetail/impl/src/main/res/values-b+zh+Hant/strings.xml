@@ -40,9 +40,6 @@
     <plurals name="access_query">
         <item quantity="other">查詢 %1$d 次，單次最多回傳 %2$d 條</item>
     </plurals>
-    <plurals name="query_up_to">
-        <item quantity="other">查詢，單次最多回傳 %d 條</item>
-    </plurals>
 
     <string name="internal_storage">內部儲存空間</string>
     <string name="internal_storage_user">內部儲存空間（使用者 %d）</string>
@@ -52,6 +49,7 @@
     <string name="access_allowed">%1$s %2$d 次</string>
     <string name="access_blocked">%1$s %2$d 次，均遭拒絕</string>
     <string name="access_partly_blocked">%1$s %2$d 次（%3$d 次被拒絕）</string>
+    <string name="access_withheld">%1$s %2$d 次，已隔離</string>
     <string name="access_rate_once_a_minute">約每分鐘 1 次</string>
     <plurals name="access_rate_per_minute">
         <item quantity="other">約每分鐘 %d 次</item>
@@ -132,8 +130,24 @@
     <string name="info_launch">開啟應用程式</string>
     <string name="info_copied">已複製</string>
     <string name="source_isolated">隔離程序</string>
+    <string name="section_obtained">已取得的個人資料</string>
+    <string name="section_withheld">已隔離的資料</string>
+    <string name="section_other">其他</string>
+    <plurals name="item_count">
+        <item quantity="other">%d 項</item>
+    </plurals>
+    <plurals name="times">
+        <item quantity="other">%d 次</item>
+    </plurals>
+    <plurals name="more_denied">
+        <item quantity="other">%1$s，另有 %2$d 次被拒絕</item>
+    </plurals>
+    <plurals name="more_withheld">
+        <item quantity="other">%1$s，另有 %2$d 次已隔離</item>
+    </plurals>
+    <string name="withheld">已隔離</string>
+    <string name="last_obtained">最近一次取得：%s</string>
 
-    <string name="last_access">最近 %s</string>
     <plurals name="files_read">
         <item quantity="other">讀取 %d 個檔案</item>
     </plurals>
@@ -189,8 +203,7 @@
     <string name="duration_days_hours">%1$d 天 %2$d 小時</string>
     <string name="expanded">已展開</string>
     <string name="collapsed">已收合</string>
-    <string name="app_detail_mode_timeline">時間軸</string>
-    <string name="app_detail_mode_categories">依分類</string>
+    <string name="all_records">所有記錄</string>
     <string name="range_short_hour">1小時</string>
     <string name="range_short_day">24小時</string>
     <string name="range_short_week">7天</string>
@@ -198,7 +211,6 @@
 
     <string name="timeline_today">今天</string>
     <string name="timeline_yesterday">昨天</string>
-    <string name="timeline_hourly_summary">每小時彙總</string>
     <string name="timeline_focused_empty">此時段沒有記錄</string>
     <string name="timeline_chart_hourly">每小時活動分布</string>
     <string name="timeline_chart_daily">每日活動分布</string>
@@ -215,10 +227,7 @@
     <string name="timeline_chart_choose_period">選擇時段</string>
     <string name="timeline_chart_all_periods">全部時段</string>
     <string name="timeline_chart_period_counts">允許 %1$s 次，被拒 %2$s 次</string>
-    <string name="timeline_files_read_title">讀取檔案</string>
     <string name="timeline_files_opened_title">開啟檔案</string>
-    <string name="timeline_files_looked_title">查找檔案</string>
-    <string name="timeline_files_access_title">存取檔案</string>
     <string name="timeline_files_looked_section">查找過的路徑</string>
     <string name="detail_app_not_installed">未安裝</string>
     <string name="detail_phone_imei">IMEI</string>
@@ -247,17 +256,11 @@
     <string name="detail_collection_calendars">日曆清單</string>
     <string name="timeline_partly_denied">%1$s（%2$s 次被拒）</string>
     <string name="timeline_action_times">%1$s %2$s 次</string>
-    <plurals name="timeline_hour_count">
-        <item quantity="other">%d 筆活動</item>
-    </plurals>
     <plurals name="timeline_paths_looked">
         <item quantity="other">查找了 %d 個路徑</item>
     </plurals>
     <plurals name="timeline_queried_times">
         <item quantity="other">查詢 %d 次</item>
-    </plurals>
-    <plurals name="timeline_returned_entries">
-        <item quantity="other">單次最多傳回 %d 筆</item>
     </plurals>
     <plurals name="timeline_media_opened">
         <item quantity="other">開啟 %d 個檔案</item>

@@ -40,9 +40,6 @@
     <plurals name="access_query">
         <item quantity="other">%1$d번 쿼리됨, 최대 %2$d개 항목</item>
     </plurals>
-    <plurals name="query_up_to">
-        <item quantity="other">쿼리됨, 최대 %d개 항목</item>
-    </plurals>
 
     <string name="internal_storage">내부 저장소</string>
     <string name="internal_storage_user">내부 저장소(사용자 %d)</string>
@@ -52,6 +49,7 @@
     <string name="access_allowed">%1$s %2$d×</string>
     <string name="access_blocked">%1$s %2$d×, 거부됨</string>
     <string name="access_partly_blocked">%1$s %2$d× (%3$d× 거부됨)</string>
+    <string name="access_withheld">%1$s %2$d×, 격리됨</string>
     <string name="access_rate_once_a_minute">1분에 약 1회</string>
     <plurals name="access_rate_per_minute">
         <item quantity="other">1분에 약 %d회</item>
@@ -132,8 +130,24 @@
     <string name="info_launch">앱 열기</string>
     <string name="info_copied">복사됨</string>
     <string name="source_isolated">격리된 프로세스</string>
+    <string name="section_obtained">획득한 개인 데이터</string>
+    <string name="section_withheld">격리된 데이터</string>
+    <string name="section_other">기타</string>
+    <plurals name="item_count">
+        <item quantity="other">%d개 항목</item>
+    </plurals>
+    <plurals name="times">
+        <item quantity="other">%d회</item>
+    </plurals>
+    <plurals name="more_denied">
+        <item quantity="other">%1$s, 추가로 %2$d회 거부됨</item>
+    </plurals>
+    <plurals name="more_withheld">
+        <item quantity="other">%1$s, 추가로 %2$d회 격리됨</item>
+    </plurals>
+    <string name="withheld">격리됨</string>
+    <string name="last_obtained">마지막 획득: %s</string>
 
-    <string name="last_access">마지막 접근: %s</string>
     <plurals name="files_read">
         <item quantity="other">%d개 파일 읽기</item>
     </plurals>
@@ -189,8 +203,7 @@
     <string name="duration_days_hours">%1$d일 %2$d시간</string>
     <string name="expanded">펼쳐짐</string>
     <string name="collapsed">접힘</string>
-    <string name="app_detail_mode_timeline">타임라인</string>
-    <string name="app_detail_mode_categories">카테고리별</string>
+    <string name="all_records">모든 기록</string>
     <string name="range_short_hour">1시간</string>
     <string name="range_short_day">24시간</string>
     <string name="range_short_week">7일</string>
@@ -198,7 +211,6 @@
 
     <string name="timeline_today">오늘</string>
     <string name="timeline_yesterday">어제</string>
-    <string name="timeline_hourly_summary">시간별 요약</string>
     <string name="timeline_focused_empty">이 기간의 기록이 없습니다</string>
     <string name="timeline_chart_hourly">시간별 활동</string>
     <string name="timeline_chart_daily">일별 활동</string>
@@ -215,10 +227,7 @@
     <string name="timeline_chart_choose_period">기간 선택</string>
     <string name="timeline_chart_all_periods">모든 기간</string>
     <string name="timeline_chart_period_counts">허용 %1$s회, 거부 %2$s회</string>
-    <string name="timeline_files_read_title">파일 읽기</string>
     <string name="timeline_files_opened_title">파일 열기</string>
-    <string name="timeline_files_looked_title">파일 탐색</string>
-    <string name="timeline_files_access_title">파일 접근</string>
     <string name="timeline_files_looked_section">탐색한 경로</string>
     <string name="detail_app_not_installed">설치되지 않음</string>
     <string name="detail_phone_imei">IMEI</string>
@@ -247,17 +256,11 @@
     <string name="detail_collection_calendars">캘린더</string>
     <string name="timeline_partly_denied">%1$s (%2$s회 거부)</string>
     <string name="timeline_action_times">%1$s %2$s회</string>
-    <plurals name="timeline_hour_count">
-        <item quantity="other">활동 %d건</item>
-    </plurals>
     <plurals name="timeline_paths_looked">
         <item quantity="other">경로 %d개 탐색</item>
     </plurals>
     <plurals name="timeline_queried_times">
         <item quantity="other">%d회 조회</item>
-    </plurals>
-    <plurals name="timeline_returned_entries">
-        <item quantity="other">최대 %d개 항목</item>
     </plurals>
     <plurals name="timeline_media_opened">
         <item quantity="other">파일 %d개 열기</item>

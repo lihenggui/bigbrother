@@ -65,6 +65,9 @@ interface SandboxRepository {
     /** Latest access timestamp (epochSeconds) per sandbox item within the last [hours] for this installation. */
     suspend fun getRecentActivity(packageName: String, userId: Int, hours: Int = 1): Map<SandboxItem, Long>
 
+    /** [getRecentActivity] of every isolated app that asked for anything, by uid. */
+    suspend fun getRecentActivities(hours: Int): Map<Int, Map<SandboxItem, Long>>
+
     /** Puts an app, with every package that shares its uid, in the sandbox. Batch callers can defer the list read. */
     suspend fun isolate(packageName: String, userId: Int, refresh: Boolean = true)
 
@@ -119,8 +122,14 @@ internal class RootSandboxRepository @Inject constructor(
 
     override suspend fun refresh(): Unit = withContext(defaultDispatcher) {
         readLock.withLock {
-            readApps()
-            publishGlobal(bbd.getSandboxGlobal())
+            val apps = bbd.listSandboxApps().map { it.asExternalModel() }
+            // The apps are told apart by how they differ from the global
+            // settings, so those are published first; without them, the apps still are.
+            try {
+                publishGlobal(bbd.getSandboxGlobal())
+            } finally {
+                _apps.value = apps
+            }
         }
     }
 
@@ -134,6 +143,8 @@ internal class RootSandboxRepository @Inject constructor(
     override suspend fun getStatus(): SandboxStatus = bbd.getSandboxStatus().asExternalModel()
 
     override suspend fun getRecentActivity(packageName: String, userId: Int, hours: Int): Map<SandboxItem, Long> = bbd.getSandboxRecentActivity(packageName, userId, hours)
+
+    override suspend fun getRecentActivities(hours: Int): Map<Int, Map<SandboxItem, Long>> = bbd.getSandboxRecentActivities(hours)
 
     override suspend fun isolate(packageName: String, userId: Int, refresh: Boolean) {
         bbd.enableSandbox(packageName, userId)

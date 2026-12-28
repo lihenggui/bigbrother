@@ -47,6 +47,9 @@ import li.mercury.bigbrother.core.model.labelOrPackageName
 import timber.log.Timber
 import javax.inject.Inject
 
+/** How far back the list looks for what isolated apps asked for. */
+internal const val REQUESTS_HOURS: Int = 7 * 24
+
 /** Window during which an auto-isolated app stays highlighted at the top of Jail. */
 internal const val NEWLY_ISOLATED_WINDOW_SECONDS: Long = 24L * 3600L
 
@@ -73,6 +76,8 @@ data class JailUiState(
     val apps: List<IsolatedApp>? = null,
     val global: Map<SandboxItem, SandboxMode> = emptyMap(),
     val autoIsolate: Boolean = false,
+    /** When each app, by uid, last asked for the data of each item, within [REQUESTS_HOURS]. */
+    val requests: Map<Int, Map<SandboxItem, Long>> = emptyMap(),
     /** Null until known; as it bears on the apps in the sandbox. */
     val status: SandboxStatus? = null,
     val refreshing: Boolean = false,
@@ -151,7 +156,23 @@ class JailViewModel @Inject constructor(
                 load.update { it.copy(status = status, refreshing = false, failure = null) }
             } catch (e: RecordsException) {
                 load.update { it.copy(refreshing = false, failure = e.toLoadFailure()) }
+                return@launch
             }
+            readRequests()
+        }
+    }
+
+    /**
+     * The list is useful without them, so a failure leaves them out. Those read
+     * before may be of an earlier isolation of the app and are not kept.
+     */
+    private suspend fun readRequests() {
+        try {
+            val requests = sandboxRepository.getRecentActivities(REQUESTS_HOURS)
+            load.update { it.copy(requests = requests) }
+        } catch (e: RecordsException) {
+            load.update { it.copy(requests = emptyMap()) }
+            Timber.w("Requests of the isolated apps not read: %s", e.toLoadFailure())
         }
     }
 
@@ -211,6 +232,7 @@ class JailViewModel @Inject constructor(
                 withContext(NonCancellable) {
                     try {
                         sandboxRepository.refresh()
+                        readRequests()
                     } catch (e: RecordsException) {
                         Timber.w("Sandbox batch made, lists not read again: %s", e.toLoadFailure())
                     }

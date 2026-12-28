@@ -45,7 +45,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -54,17 +53,12 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
-import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onFirst
-import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
@@ -81,15 +75,15 @@ import li.mercury.bigbrother.core.screenshottesting.captureMultiDevice
 import li.mercury.bigbrother.core.screenshottesting.captureStoreScreenshot
 import li.mercury.bigbrother.core.testing.repository.TestAccessRepository
 import li.mercury.bigbrother.core.testing.repository.TestAppInfoRepository
-import li.mercury.bigbrother.core.testing.repository.TestFileAccessRepository
 import li.mercury.bigbrother.core.testing.repository.TestInstalledAppRepository
 import li.mercury.bigbrother.core.testing.repository.TestSandboxRepository
 import li.mercury.bigbrother.core.testing.repository.TestUserDataRepository
 import li.mercury.bigbrother.core.testing.repository.testSearchRecordsUseCase
 import li.mercury.bigbrother.core.ui.LocalShowsDetailBesideList
 import li.mercury.bigbrother.feature.appdetail.api.navigation.AppDetailNavKey
+import li.mercury.bigbrother.feature.appdetail.api.navigation.AppRecordsNavKey
 import li.mercury.bigbrother.feature.appdetail.api.navigation.navigateToAppDetail
-import li.mercury.bigbrother.feature.appdetail.impl.AppDetailMode
+import li.mercury.bigbrother.feature.appdetail.api.navigation.navigateToAppRecords
 import li.mercury.bigbrother.feature.appdetail.impl.AppDetailScreen
 import li.mercury.bigbrother.feature.appdetail.impl.AppDetailViewModel
 import li.mercury.bigbrother.feature.applist.api.navigation.AppListNavKey
@@ -290,7 +284,7 @@ class ListDetailScreenshotTests {
 
         val settings = composeTestRule.onNodeWithContentDescription("Settings").fetchSemanticsNode().boundsInRoot
         assertTrue("Settings is at the end of the pane before the hinge", settings.right in 460f..500f)
-        val detail = composeTestRule.onNodeWithText("Hourly activity").fetchSemanticsNode().boundsInRoot
+        val detail = composeTestRule.onNodeWithText("24h").fetchSemanticsNode().boundsInRoot
         assertTrue("The detail pane begins after the hinge", detail.left >= 520f)
     }
 
@@ -328,7 +322,13 @@ class ListDetailScreenshotTests {
                         }
                         entry<TimelineNavKey>(metadata = ListDetailSceneStrategy.listPane()) { Text("Timeline content") }
                         entry<JailNavKey>(metadata = ListDetailSceneStrategy.listPane()) { Text("Jail content") }
-                        entry<AppDetailNavKey>(metadata = ListDetailSceneStrategy.detailPane()) { Text("App detail") }
+                        entry<AppDetailNavKey>(metadata = ListDetailSceneStrategy.detailPane()) { key ->
+                            Text(
+                                text = "App detail",
+                                modifier = Modifier.clickable { navigator.navigateToAppRecords(key.uid, key.packageName, TimeRange.ALL) },
+                            )
+                        }
+                        entry<AppRecordsNavKey>(metadata = ListDetailSceneStrategy.detailPane()) { Text("App records") }
                     },
                     searchBar = { SearchBar() },
                 )
@@ -337,49 +337,29 @@ class ListDetailScreenshotTests {
     }
 
     @Test
-    @Config(qualifiers = "en-rUS-w1280dp-h800dp")
-    fun givenExpandedListDetail_whenTimelineRowTapped_thenDeliversObservationMetadata() {
-        val timelineEntries = DemoRecords(clock).appTimeline(DemoApp.WEATHER).entries
-        val expectedLocation = timelineEntries.first { it.topic == "location" }
-        val expectedFolder = timelineEntries.first { it.folder == "DCIM" }
-        var openedRecord: List<Any?>? = null
-        var openedFile: List<Any?>? = null
-        composeTestRule.setContent {
-            BigBrotherTheme {
-                ListDetail(
-                    onOpenFiles = { location, range, _, fromFocused, targetPath, targetTimestamp, targetEndTimestamp ->
-                        openedFile = listOf(location, range, fromFocused, targetPath, targetTimestamp, targetEndTimestamp)
-                    },
-                    onOpenRecord = { topic, _, range, fromFocused, entryId, targetTimestamp, targetEndTimestamp ->
-                        openedRecord = listOf(topic, range, fromFocused, entryId, targetTimestamp, targetEndTimestamp)
-                    },
-                )
-            }
-        }
-        composeTestRule.waitForIdle()
-        composeTestRule.onAllNodesWithText("Location").onFirst().performClick()
-        kotlin.test.assertEquals(
-            listOf("location", TimeRange.DAY, false, expectedLocation.id, expectedLocation.firstSeen, expectedLocation.lastSeen),
-            openedRecord,
-        )
+    @Config(qualifiers = "en-rUS-w412dp-h880dp")
+    fun givenPhoneAppRecords_whenGoingBack_thenReturnsToTheAppPageThenTheList() {
+        showNavigation()
+        openApp()
+        composeTestRule.onNodeWithText("App detail").performClick()
+        composeTestRule.onNodeWithText("App records").assertIsDisplayed()
+        composeTestRule.runOnIdle { composeTestRule.activity.onBackPressedDispatcher.onBackPressed() }
+        composeTestRule.onNodeWithText("App detail").assertIsDisplayed()
+        composeTestRule.runOnIdle { composeTestRule.activity.onBackPressedDispatcher.onBackPressed() }
+        composeTestRule.onNodeWithText("Open app").assertIsDisplayed()
+    }
 
-        // Scroll the detail pane's LazyColumn to the DCIM storage burst, open its quick sheet, and navigate to all files.
-        composeTestRule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollToIndex)).onLast()
-            .performScrollToNode(hasText("Read files"))
-        composeTestRule.onAllNodesWithText("Read files").onFirst().performClick()
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("All file records").assertIsDisplayed().performClick()
-        kotlin.test.assertEquals(
-            listOf(
-                "/storage/emulated/0/DCIM",
-                TimeRange.DAY,
-                false,
-                expectedFolder.samplePath,
-                expectedFolder.firstSeen,
-                expectedFolder.lastSeen,
-            ),
-            openedFile,
-        )
+    @Test
+    @Config(qualifiers = "en-rUS-w1000dp-h800dp")
+    fun givenTabletAppRecordsBesideList_whenPickingAnApp_thenItsPageTakesThePane() {
+        showNavigation()
+        openApp()
+        composeTestRule.onNodeWithText("App detail").performClick()
+        composeTestRule.onNodeWithText("App records").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Open app").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Open app").performClick()
+        composeTestRule.onNodeWithText("App records").assertDoesNotExist()
+        composeTestRule.onNodeWithText("App detail").assertIsDisplayed()
     }
 
     /**
@@ -392,24 +372,6 @@ class ListDetailScreenshotTests {
     private fun ListDetail(
         fitWindow: Boolean = false,
         hinge: Rect? = null,
-        onOpenFiles: (
-            location: String?,
-            range: TimeRange,
-            showAllAccess: Boolean,
-            fromFocusedPeriod: Boolean,
-            targetPath: String?,
-            targetTimestamp: Long?,
-            targetEndTimestamp: Long?,
-        ) -> Unit = { _, _, _, _, _, _, _ -> },
-        onOpenRecord: (
-            topic: String,
-            source: String,
-            range: TimeRange,
-            fromFocusedPeriod: Boolean,
-            entryId: String?,
-            targetTimestamp: Long?,
-            targetEndTimestamp: Long?,
-        ) -> Unit = { _, _, _, _, _, _, _ -> },
     ) {
         val records = remember { DemoRecords(clock) }
         val appInfoRepository = remember {
@@ -429,12 +391,10 @@ class ListDetailScreenshotTests {
                 accessRepository = TestAccessRepository(
                     apps = records.apps,
                     accesses = records.accesses(DemoApp.WEATHER),
-                    appTimelinePages = mapOf(null to records.appTimeline(DemoApp.WEATHER)),
                 ),
                 appInfoRepository = appInfoRepository,
                 installedAppRepository = TestInstalledAppRepository(),
                 sandboxRepository = TestSandboxRepository(),
-                fileAccessRepository = TestFileAccessRepository(),
                 ownPackage = ApplicationProvider.getApplicationContext<Application>().packageName,
                 currentUserId = 0,
                 defaultDispatcher = Dispatchers.Unconfined,
@@ -442,7 +402,6 @@ class ListDetailScreenshotTests {
                 uid = DemoApp.WEATHER.uid,
                 packageName = DemoApp.WEATHER.packageName,
                 initialRange = TimeRange.DAY,
-                initialMode = AppDetailMode.TIMELINE,
             )
         }
         val adaptiveInfo = currentWindowAdaptiveInfoV2()
@@ -500,8 +459,9 @@ class ListDetailScreenshotTests {
                                     focusCategory = null,
                                     openRecord = null,
                                     onBack = {},
-                                    onOpenFiles = onOpenFiles,
-                                    onOpenRecord = onOpenRecord,
+                                    onOpenFiles = { _, _, _, _, _, _, _ -> },
+                                    onOpenRecord = { _, _, _, _, _, _ -> },
+                                    onOpenAllRecords = {},
                                     onRangeChange = {},
                                     onOpenJail = {},
                                     viewModel = detailViewModel,

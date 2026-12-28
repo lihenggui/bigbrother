@@ -21,6 +21,7 @@ import android.provider.Settings
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.ZoneOffset
@@ -46,6 +47,23 @@ class ClockTimeTest {
         Settings.System.putString(context.contentResolver, Settings.System.TIME_12_24, "24")
         assertEquals("15:04:05", formatClockTime(context, time, includeSeconds = true))
         assertEquals("15:04", formatClockTime(context, time))
+    }
+
+    @Test
+    fun givenTwoTimes_whenFormattedAsASpan_thenOneTimeWithinAMinuteAndTheDayPeriodOnce() {
+        val app = RuntimeEnvironment.getApplication()
+        val config = Configuration(app.resources.configuration).apply { setLocale(Locale.US) }
+        val context = app.createConfigurationContext(config)
+        fun at(hour: Int, minute: Int, second: Int = 0) = LocalDateTime.of(2026, 1, 2, hour, minute, second).toInstant(ZoneOffset.UTC)
+        fun span(first: Instant, last: Instant) = formatClockSpan(context, first, last, ZoneOffset.UTC).replace(Regex("""[\s\p{Zs}]+"""), " ")
+
+        Settings.System.putString(context.contentResolver, Settings.System.TIME_12_24, "24")
+        assertEquals("20:12 – 20:58", span(at(20, 12), at(20, 58)))
+        assertEquals("20:12", span(at(20, 12, 5), at(20, 12, 50)))
+
+        Settings.System.putString(context.contentResolver, Settings.System.TIME_12_24, "12")
+        assertEquals("8:12 – 8:58 PM", span(at(20, 12), at(20, 58)))
+        assertEquals("8:12 PM", span(at(20, 12), at(20, 12)))
     }
 
     @Test

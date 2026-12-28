@@ -24,16 +24,10 @@
         <item quantity="one">Persönliche Daten · %d App</item>
         <item quantity="other">Persönliche Daten · %d Apps</item>
     </plurals>
-    <plurals name="list_group_tracking">
-        <item quantity="one">Tracking und Profilbildung · %d App</item>
-        <item quantity="other">Tracking und Profilbildung · %d Apps</item>
-    </plurals>
-    <plurals name="list_group_environment">
-        <item quantity="one">Umgebungserkennung · %d App</item>
-        <item quantity="other">Umgebungserkennung · %d Apps</item>
-    </plurals>
-    <plurals name="list_group_other">
-        <item quantity="one">Sonstiges · %d App</item>
-        <item quantity="other">Sonstiges · %d Apps</item>
+    <string name="section_system_apps">System-Apps</string>
+    <string name="section_no_personal_data">Keine persönlichen Daten erhalten</string>
+    <plurals name="process_count">
+        <item quantity="one">%d Prozess</item>
+        <item quantity="other">%d Prozesse</item>
     </plurals>
 </resources>

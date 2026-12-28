@@ -38,6 +38,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class BbdAccessTest {
     @Test
@@ -55,6 +56,9 @@ class BbdAccessTest {
         assertEquals("/storage/emulated/0/Download/file.txt", access.path)
         assertEquals(Occasions(days = 5, hours = 1), access.allowedOn)
         assertEquals(Occasions.NONE, access.deniedOn)
+        assertTrue(access.withheld)
+        assertEquals(1L, access.lastObtained)
+        assertEquals(2L, access.lastWithheld)
         assertContains(shell.lines.single(), "bbd files --uid 10234 --limit 100 --offset 5 --cat storage --cat provider --topic='/proc/it'\\''s' --hours 1;")
         assertEquals("bbd files", shell.labels.single())
     }
@@ -69,8 +73,12 @@ class BbdAccessTest {
         assertEquals(3, app.counts[Category.STORAGE])
         assertEquals(2, app.filesRead)
         assertEquals(listOf("Download"), app.folders)
-        assertEquals(listOf("camera", "device_serial"), app.topics)
+        assertEquals(listOf("camera", "contacts", "device_serial"), app.topics)
         assertEquals(listOf("camera"), app.obtained)
+        assertEquals(listOf("contacts"), app.withheld)
+        assertEquals(4, app.filesWithheld)
+        assertEquals(1, app.collectionsRead)
+        assertEquals(2, app.collectionsWithheld)
         assertEquals(1, app.filesFound)
         assertContains(shell.lines.single(), "bbd apps;")
     }
@@ -82,6 +90,7 @@ class BbdAccessTest {
         val app = RootShellBbdDataSource(shell, Dispatchers.Unconfined).getApps(TimeRange.ALL).single()
 
         assertEquals(listOf("camera"), app.obtained)
+        assertEquals(emptyList(), app.withheld)
         assertEquals(0, app.filesFound)
     }
 
@@ -176,6 +185,7 @@ class BbdAccessTest {
 
         assertEquals(3600L, page.nextBefore)
         assertEquals(listOf(BbdSubjectCount("example", 1L, 0L)), page.entries.single().subjects)
+        assertTrue(page.entries.single().withheld)
         assertContains(shell.lines.single(), "timeline --limit 40 --before 7200 --hours 24;")
     }
 

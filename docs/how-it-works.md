@@ -139,6 +139,10 @@ app      reads the daemon's JSON output as root
   for events sent to the service, window reads, screenshots and key events.
   The daemon samples the op with other permission uses to avoid a callback
   for each use. Uses close together make one period.
+- Records of an isolated process (a web page's renderer, for one) go to the app
+  it belongs to, found by its parent or its name. The uids of the processes
+  forked from an app's own zygote are set aside for that app while the zygote
+  runs, so those that exit before they are looked up are its too.
 - For personal data, a record keeps the collection asked for
   (`content://sms/inbox`).
 - PackageManager identifies preinstalled provider UIDs. The daemon opens

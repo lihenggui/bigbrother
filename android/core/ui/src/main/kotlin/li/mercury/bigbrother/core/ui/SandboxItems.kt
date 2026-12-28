@@ -79,6 +79,59 @@ val SandboxItem.title: Int
         SandboxItem.NETWORK_RECORD -> R.string.jail_network_record
     }
 
+/** What the app gets with the item on, in a few words. */
+@get:StringRes
+val SandboxItem.onLabel: Int
+    get() = when (this) {
+        SandboxItem.STORAGE -> R.string.jail_item_storage_on
+        SandboxItem.CPU_INFO -> R.string.jail_item_cpu_info_on
+        SandboxItem.CONTACTS -> R.string.jail_item_contacts_on
+        SandboxItem.MESSAGES -> R.string.jail_item_messages_on
+        SandboxItem.CALENDAR -> R.string.jail_item_calendar_on
+        SandboxItem.CLIPBOARD, SandboxItem.ACCOUNTS -> R.string.jail_item_clipboard_on
+        SandboxItem.LOCATION -> R.string.jail_item_location_on
+        SandboxItem.CAMERA -> R.string.jail_item_camera_on
+        SandboxItem.MICROPHONE -> R.string.jail_item_microphone_on
+        SandboxItem.BODY_SENSORS -> R.string.jail_item_body_sensors_on
+        SandboxItem.DEVICE_IDS -> R.string.jail_item_device_ids_on
+        SandboxItem.INSTALLED_APPS -> R.string.jail_item_installed_apps_on
+        SandboxItem.NEARBY_DEVICES -> R.string.jail_item_nearby_devices_on
+        SandboxItem.NOTIFICATION_CONTENT -> R.string.jail_item_notification_content_on
+        SandboxItem.SCREEN_CONTENT -> R.string.jail_item_screen_content_on
+        SandboxItem.NETWORK -> R.string.jail_network_blocked_detail
+        SandboxItem.NETWORK_RECORD -> R.string.jail_summary_recording
+    }
+
+/** The item that keeps from an app the kind of data with a topic id, as in `bbd/src/report/withheld.rs`; null if none is sure to. */
+fun sandboxItemOf(topic: String): SandboxItem? = when (topic) {
+    "contacts" -> SandboxItem.CONTACTS
+    "messages", "call_log" -> SandboxItem.MESSAGES
+    "calendar" -> SandboxItem.CALENDAR
+    "accounts" -> SandboxItem.ACCOUNTS
+    "clipboard" -> SandboxItem.CLIPBOARD
+    "location", "wifi_info" -> SandboxItem.LOCATION
+    "camera" -> SandboxItem.CAMERA
+    "microphone" -> SandboxItem.MICROPHONE
+    "android_id", "phone_identity" -> SandboxItem.DEVICE_IDS
+    "installed_apps", "app_probe", "usage_stats" -> SandboxItem.INSTALLED_APPS
+    "nearby_devices" -> SandboxItem.NEARBY_DEVICES
+    else -> null
+}
+
+/** What an isolated app got when it asked for a kind of data by topic id, or null where no short name fits. */
+@StringRes
+fun withheldAnswer(topic: String): Int? = when (topic) {
+    // Their item says something else than what an app gets when it asks for them.
+    "wifi_info", "phone_identity", "usage_stats" -> null
+
+    "accounts" -> R.string.withheld_accounts
+
+    // Whichever apps were made visible at the time.
+    "installed_apps", "app_probe" -> R.string.withheld_installed_apps
+
+    else -> sandboxItemOf(topic)?.onLabel
+}
+
 /** Clipboard consent depends on the installed hook. Storage media modes require the matching Android media APIs. */
 fun isModeSupported(mode: SandboxMode, sdkInt: Int = Build.VERSION.SDK_INT): Boolean = when (mode) {
     SandboxMode.SELECTED_PHOTOS -> sdkInt >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
@@ -123,50 +176,74 @@ fun matchingGlobalPreset(
     return GlobalPreset.entries.firstOrNull { it.modes(sdkInt) == effective }
 }
 
-/**
- * What applies to an app, in one line: which items are off, if any, then
- * whether it is kept from the network and whether its connections are
- * recorded. What is so by default is not said.
- */
+/** How the global settings isolate, in one line: the preset they match, or what differs from the strict one. */
 @Composable
-fun itemsSummary(items: Map<SandboxItem, SandboxMode>): String {
-    val off = ITEM_ORDER.filter { items[it] == SandboxMode.OFF }
-    val balanced = off.isEmpty() && matchingGlobalPreset(items) == GlobalPreset.BALANCED
-    val isolation = when {
-        balanced -> stringResource(R.string.jail_preset_balanced)
-        off.isEmpty() -> stringResource(R.string.jail_all_items_on)
-        off.size == ITEM_ORDER.size -> stringResource(R.string.jail_no_items_on)
-        else -> stringResource(R.string.jail_items_off, off.map { stringResource(it.title) }.joinToString(stringResource(R.string.summary_separator)))
+fun globalSummary(global: Map<SandboxItem, SandboxMode>): String {
+    val preset = when (matchingGlobalPreset(global)) {
+        GlobalPreset.BALANCED -> stringResource(R.string.jail_preset_balanced)
+        GlobalPreset.STRICT -> stringResource(R.string.jail_preset_strict)
+        null -> null
     }
-    val storageMode = items[SandboxItem.STORAGE]
-    val storageExtra = when {
-        balanced -> null
-        storageMode == SandboxMode.SELECTED_PHOTOS && isModeSupported(SandboxMode.SELECTED_PHOTOS) -> R.string.jail_mode_selected_photos
-        storageMode == SandboxMode.PHOTOS && isModeSupported(SandboxMode.PHOTOS) -> R.string.jail_mode_photos
-        else -> null
-    }
-    val extras = listOfNotNull(
-        storageExtra?.let { stringResource(it) },
-        stringResource(R.string.jail_summary_no_network).takeIf { items[SandboxItem.NETWORK]?.isOn == true },
-        stringResource(R.string.jail_summary_recording).takeIf { items[SandboxItem.NETWORK_RECORD]?.isOn == true },
+    val rest = itemsDifference(
+        items = if (preset == null) global else global.filterKeys { it in NETWORK_ITEMS },
+        from = GlobalPreset.STRICT.modes(),
     )
-    return (listOf(isolation) + extras).joinToString(stringResource(R.string.dot_separator))
+    return listOfNotNull(preset, rest).joinToString(stringResource(R.string.dot_separator))
 }
 
 /**
- * What applies to an isolated app, in one line, as far as it is in effect:
- * items that are on but not enforced are named before anything is claimed,
- * and while Android's restrictions are still being read back, that is said.
+ * How [items] differ from [from], in one line: which are off, whether the
+ * app is kept from the network and its connections are recorded, and which
+ * are set in another way. Null when nothing does.
  */
 @Composable
-fun sandboxedAppSummary(app: SandboxedApp): String {
+private fun itemsDifference(items: Map<SandboxItem, SandboxMode>, from: Map<SandboxItem, SandboxMode>): String? {
+    val changed = (ITEM_ORDER + NETWORK_ITEMS).filter { item -> (items[item] ?: from[item] ?: item.default) != (from[item] ?: item.default) }
+    val off = changed.filter { items[it] == SandboxMode.OFF }
+    val network = changed.filter { it in NETWORK_ITEMS && it !in off }
+    val named = changed.mapNotNull { item -> items[item]?.nameAlone?.let { item to it } }
+    val custom = changed - off.toSet() - network.toSet() - named.map { it.first }.toSet()
+    val parts = listOfNotNull(
+        when {
+            off.isEmpty() -> null
+            off.containsAll(ITEM_ORDER) -> stringResource(R.string.jail_no_items_on)
+            else -> stringResource(R.string.jail_items_off, titles(off))
+        },
+        stringResource(R.string.jail_summary_no_network).takeIf { SandboxItem.NETWORK in network },
+        stringResource(R.string.jail_summary_recording).takeIf { SandboxItem.NETWORK_RECORD in network },
+    ) + named.map { stringResource(it.second) } + listOfNotNull(
+        if (custom.isEmpty()) null else stringResource(R.string.jail_items_custom, titles(custom)),
+    )
+    return parts.takeIf { it.isNotEmpty() }?.joinToString(stringResource(R.string.dot_separator))
+}
+
+/** The name of a mode that says which item it is of. */
+private val SandboxMode.nameAlone: Int?
+    get() = when (this) {
+        SandboxMode.COARSE -> R.string.jail_mode_coarse
+        SandboxMode.SELECTED_PHOTOS -> R.string.jail_mode_selected_photos.takeIf { isModeSupported(this) }
+        SandboxMode.PHOTOS -> R.string.jail_mode_photos.takeIf { isModeSupported(this) }
+        else -> null
+    }
+
+@Composable
+private fun titles(items: List<SandboxItem>): String = items.map { stringResource(it.title) }.joinToString(stringResource(R.string.summary_separator))
+
+/**
+ * What sets an isolated app apart, in one line: items that are on but not
+ * enforced, before anything else, or else how its settings differ from the
+ * [global] ones. While Android's restrictions are still being read back,
+ * that is said. Null when it is isolated as every other app is.
+ */
+@Composable
+fun sandboxedAppSummary(app: SandboxedApp, global: Map<SandboxItem, SandboxMode>): String? {
     val notInEffect = app.notInEffect
     val named = (ITEM_ORDER + NETWORK_ITEMS).filter { it in notInEffect }
     val checking = app.appOpsChecking && named.all { it.failing(app.unmet.getValue(it)) == setOf(SandboxPart.APP_OPS) }
     return when {
-        named.isEmpty() -> itemsSummary(app.items)
+        named.isEmpty() -> itemsDifference(app.settings, global)
         checking -> stringResource(R.string.jail_checking_app_ops)
-        else -> stringResource(R.string.jail_items_not_in_effect, named.map { stringResource(it.title) }.joinToString(stringResource(R.string.summary_separator)))
+        else -> stringResource(R.string.jail_items_not_in_effect, titles(named))
     }
 }
 

@@ -23,7 +23,7 @@
     <string name="guide_access_title">Monitorar o acesso a dados pessoais</string>
     <string name="guide_access_body">Big Brother registra quais dados cada app lê e quando: arquivos, localização, área de transferência e identificadores do dispositivo. Os registros ficam apenas neste dispositivo.</string>
     <string name="guide_timeline_title">Consultar a linha do tempo</string>
-    <string name="guide_timeline_body">A linha do tempo agrupa os acessos por hora e por app. Abra um registro para ver os detalhes.</string>
+    <string name="guide_timeline_body">A linha do tempo mostra quando cada app acessou dados pessoais. Abra um registro para ver os detalhes.</string>
     <string name="guide_jail_title">Isolar apps selecionados</string>
     <string name="guide_jail_body">Ao isolar um app na prisão, ele recebe armazenamento próprio, uma área de transferência vazia e um ID de dispositivo virtual. Cada item pode ser alterado separadamente.</string>
     <string name="guide_skip">Pular</string>

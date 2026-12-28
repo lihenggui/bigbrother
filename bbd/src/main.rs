@@ -384,11 +384,12 @@ enum SandboxCommand {
         #[arg(value_enum)]
         state: Option<Switch>,
     },
-    /// Latest recorded access per sandbox item for one isolated app.
+    /// Latest recorded access per sandbox item for one isolated app, or for
+    /// each of them without a package.
     Recent {
-        package: String,
+        package: Option<String>,
         /// Android user the app is installed for.
-        #[arg(long, default_value_t = 0)]
+        #[arg(long, default_value_t = 0, requires = "package")]
         user: u32,
         /// Only the last N hours.
         #[arg(long, default_value_t = 1)]
@@ -514,7 +515,7 @@ fn sandbox_command(db: &Path, command: SandboxCommand, json: bool) -> anyhow::Re
             user,
             hours,
         } => {
-            return sandbox_recent::command(db, &package, user, since(Some(hours)), json);
+            return sandbox_recent::command(db, package.as_deref(), user, since(Some(hours)), json);
         }
         SandboxCommand::Storage { command } => {
             return storage_command(db, command, json);
@@ -717,7 +718,7 @@ fn main() -> anyhow::Result<()> {
             sandbox: !no_provider_events,
         }),
         Command::Apps { hours } => {
-            print_json(&report::apps(&store::Reader::open(&cli.db)?, since(hours))?)
+            print_json(&report::apps(&report_reader(&cli.db)?, since(hours))?)
         }
         Command::Files {
             uid,
@@ -729,7 +730,7 @@ fn main() -> anyhow::Result<()> {
             limit,
             offset,
         } => print_json(&report::files(
-            &store::Reader::open(&cli.db)?,
+            &report_reader(&cli.db)?,
             &uid,
             &cat,
             topic.as_deref(),
@@ -744,7 +745,7 @@ fn main() -> anyhow::Result<()> {
             before,
             limit,
         } => print_json(&report::timeline(
-            &store::Reader::open(&cli.db)?,
+            &report_reader(&cli.db)?,
             since(hours),
             // Through the current hour.
             before.unwrap_or_else(|| now() + 1),
@@ -772,6 +773,20 @@ fn main() -> anyhow::Result<()> {
         Command::SandboxTeardownMediafs => teardown_mediafs(&cli.db),
         Command::Mediafs(args) => sandbox::mediafs::run(args),
     }
+}
+
+/// The records, with when isolation was in force for the apps. Without it,
+/// nothing is reported as withheld.
+fn report_reader(db: &Path) -> anyhow::Result<store::Reader> {
+    let reader = store::Reader::open(db)?;
+    let held = match store::SandboxReader::open(db).and_then(|sandbox| sandbox.held_spans()) {
+        Ok(held) => held,
+        Err(e) => {
+            eprintln!("bbd: warning: cannot read when apps were isolated: {e:#}");
+            Vec::new()
+        }
+    };
+    Ok(reader.with_held(held))
 }
 
 fn teardown_mediafs(db: &Path) -> anyhow::Result<()> {
@@ -802,7 +817,7 @@ fn print_app_timeline(db: &Path, args: AppTimelineArgs) -> anyhow::Result<()> {
     };
     let until_ts = args.until.unwrap_or(now_ts + 1);
     print_json(&report::app_timeline(
-        &store::Reader::open(db)?,
+        &report_reader(db)?,
         report::AppTimelineQuery {
             uid: args.uid,
             since: since_ts,
@@ -815,8 +830,13 @@ fn print_app_timeline(db: &Path, args: AppTimelineArgs) -> anyhow::Result<()> {
 }
 
 fn print_history(db: &Path, args: HistoryArgs) -> anyhow::Result<()> {
-    let reader = store::Reader::open(db)?;
-    print_json(&reader.history_of(args.uid, &args.path, since(args.hours), args.isolated)?)
+    print_json(&report::history(
+        &report_reader(db)?,
+        args.uid,
+        &args.path,
+        since(args.hours),
+        args.isolated,
+    )?)
 }
 
 fn read_stats(db: &Path, status_only: bool) -> anyhow::Result<StatsOutput> {
@@ -989,6 +1009,21 @@ mod tests {
         assert!(status.get("rows").is_none());
         assert!(read_stats(&db, false).is_err());
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn recent_requests_of_every_app_take_no_user() {
+        let parses = |args: &[&str]| {
+            Cli::try_parse_from(
+                ["bbd", "sandbox", "recent"]
+                    .into_iter()
+                    .chain(args.iter().copied()),
+            )
+            .is_ok()
+        };
+        assert!(parses(&[]));
+        assert!(parses(&["com.example", "--user", "10"]));
+        assert!(!parses(&["--user", "10"]));
     }
 
     #[test]

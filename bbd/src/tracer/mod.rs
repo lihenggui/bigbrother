@@ -169,6 +169,9 @@ pub(super) struct Tracer {
     awaiting_result: HashMap<u32, PendingCall>,
     /// (pid, isolated uid) -> the app it was attributed to, and when last seen.
     isolated_owners: HashMap<(u32, u32), (u32, Instant)>,
+    /// Block of isolated uids -> the app zygote it was set aside for, and
+    /// the app.
+    app_zygotes: HashMap<u32, (u32, u32)>,
     /// Owners of the pids looked up in the current batch of events: an app
     /// scanning `/proc` opens several files of each process.
     pid_owners: HashMap<u32, u32>,
@@ -219,6 +222,7 @@ impl Tracer {
             user_activity: 0,
             awaiting_result: HashMap::new(),
             isolated_owners: HashMap::new(),
+            app_zygotes: HashMap::new(),
             pid_owners: HashMap::new(),
             verbose,
             explain_discards,

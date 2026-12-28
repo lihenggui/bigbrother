@@ -14,31 +14,35 @@
      along with this program. If not, see <https://www.gnu.org/licenses/>.
 -->
 <resources>
-    <!-- Files card: the number of apps comes first, in large type, then this. -->
-    <plurals name="readers_label">
-        <item quantity="one">app read files</item>
-        <item quantity="other">apps read files</item>
+    <!-- Main card: the number of apps comes first, in large type, then this. -->
+    <plurals name="personal_apps_label">
+        <item quantity="one">app obtained personal data</item>
+        <item quantity="other">apps obtained personal data</item>
     </plurals>
-    <string name="no_reads">No app read files</string>
-    <!-- Apps that listed, probed or watched files, or were denied, without reading any. -->
-    <plurals name="looked_only">
-        <item quantity="one">%d more app looked for files without reading them</item>
-        <item quantity="other">%d more apps looked for files without reading them</item>
+    <!-- The same when only system apps did. -->
+    <plurals name="personal_system_apps_label">
+        <item quantity="one">system app obtained personal data</item>
+        <item quantity="other">system apps obtained personal data</item>
     </plurals>
+    <!-- Below the number of apps: the system apps that did the same. -->
+    <plurals name="system_apps_too">
+        <item quantity="one">%d system app too</item>
+        <item quantity="other">%d system apps too</item>
+    </plurals>
+    <string name="no_personal_data">No app obtained personal data</string>
     <!-- Apps beyond those whose icons are shown. -->
     <string name="more_count">+%d</string>
-    <!-- Heading for types of access other than those shown on the main cards. -->
-    <string name="other_categories">Other data</string>
-    <plurals name="category_count">
-        <item quantity="one">%d kind</item>
-        <item quantity="other">%d kinds</item>
+    <!-- Heading: as the Jail tab is named. -->
+    <string name="section_jail">Jail</string>
+    <!-- Isolated apps that asked for personal data and did not get it. -->
+    <plurals name="isolated_asked">
+        <item quantity="one">%d isolated app asked for personal data</item>
+        <item quantity="other">%d isolated apps asked for personal data</item>
     </plurals>
 
-    <!-- Groups on the files page. -->
-    <plurals name="category_group_read_files">
-        <item quantity="one">%d app read files</item>
-        <item quantity="other">%d apps read files</item>
-    </plurals>
+    <!-- Heading: the apps that obtained the data. -->
+    <string name="group_obtained">Obtained</string>
+    <!-- Heading: the apps that asked for the data and were refused, or that did not find any. -->
     <plurals name="category_group_looked_only">
         <item quantity="one">%d app only looked for files</item>
         <item quantity="other">%d apps only looked for files</item>

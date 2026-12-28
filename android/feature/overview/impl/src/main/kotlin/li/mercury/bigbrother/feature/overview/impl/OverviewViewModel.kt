@@ -71,8 +71,7 @@ sealed interface ModuleSetup {
 data class OverviewUiState(
     val range: TimeRange = TimeRange.DAY,
     /** The overview of the apps shown; null until the first load finishes. */
-    val files: FilesOverview? = null,
-    val categories: List<CategoryOverview> = emptyList(),
+    val summary: OverviewSummary? = null,
     /** Names and icons by package name. */
     val appInfo: Map<String, AppInfo> = emptyMap(),
     /** Whether the daemon is recording; null until known. */
@@ -138,10 +137,10 @@ class OverviewViewModel @Inject constructor(
         }
         val content = combine(load, getAppVisibility()) { loaded, visibility ->
             val records = loaded.records ?: return@combine loaded.ui
-            val (files, categories) = withContext(defaultDispatcher) {
-                overviewOf(visibility.visibleApps(records).apps)
+            val summary = withContext(defaultDispatcher) {
+                overviewOf(visibility.visibleApps(records).apps, records.appInfo)
             }
-            loaded.ui.copy(files = files, categories = categories, appInfo = records.appInfo)
+            loaded.ui.copy(summary = summary, appInfo = records.appInfo)
         }
         val showReminder = userDataRepository.userData.map { it.showScopeReminder }.distinctUntilChanged()
         combine(content, moduleUpdater.state, settingsWriter.message, monitor.scopes, showReminder) { state, update, message, scopes, show ->

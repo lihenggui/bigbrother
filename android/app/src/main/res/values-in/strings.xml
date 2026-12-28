@@ -23,7 +23,7 @@
     <string name="guide_access_title">Pantau akses ke data pribadi</string>
     <string name="guide_access_body">Big Brother mencatat data yang dibaca setiap aplikasi dan waktunya: file, lokasi, papan klip, dan ID perangkat. Catatan hanya disimpan di perangkat ini.</string>
     <string name="guide_timeline_title">Lihat linimasa</string>
-    <string name="guide_timeline_body">Linimasa mengelompokkan akses menurut jam dan aplikasi. Buka catatan untuk melihat detailnya.</string>
+    <string name="guide_timeline_body">Linimasa menampilkan waktu setiap aplikasi mengakses data pribadi. Buka catatan untuk melihat detailnya.</string>
     <string name="guide_jail_title">Isolasi aplikasi yang dipilih</string>
     <string name="guide_jail_body">Isolasi di Penjara memberi aplikasi penyimpanan tersendiri, papan klip kosong, dan ID perangkat virtual. Setiap item dapat diubah secara terpisah.</string>
     <string name="guide_skip">Lewati</string>

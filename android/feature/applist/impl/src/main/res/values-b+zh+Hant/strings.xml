@@ -23,13 +23,9 @@
     <plurals name="list_group_personal">
         <item quantity="other">個人資料 · %d 個應用程式</item>
     </plurals>
-    <plurals name="list_group_tracking">
-        <item quantity="other">追蹤與剖析 · %d 個應用程式</item>
-    </plurals>
-    <plurals name="list_group_environment">
-        <item quantity="other">執行環境偵測 · %d 個應用程式</item>
-    </plurals>
-    <plurals name="list_group_other">
-        <item quantity="other">其他 · %d 個應用程式</item>
+    <string name="section_system_apps">系統應用程式</string>
+    <string name="section_no_personal_data">未取得個人資料</string>
+    <plurals name="process_count">
+        <item quantity="other">%d 個程序</item>
     </plurals>
 </resources>

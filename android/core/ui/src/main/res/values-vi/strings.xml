@@ -14,7 +14,8 @@
      along with this program. If not, see <https://www.gnu.org/licenses/>.
 -->
 <resources>
-    <string name="isolated_process_uid">Tiến trình cách ly (UID %d)</string>
+    <string name="process_uid">Tiến trình (UID %d)</string>
+    <string name="unknown_processes">Tiến trình của ứng dụng không xác định</string>
     <string name="back">Quay lại</string>
     <string name="retry">Thử lại</string>
     <string name="settings_write_failed">Không thể lưu cài đặt</string>
@@ -96,6 +97,9 @@
     <string name="category_network">Mạng và các thiết bị lân cận</string>
     <string name="category_device_profile">Vân tay thiết bị</string>
     <string name="category_environment">Phát hiện môi trường</string>
+    <string name="kinds_tracking">Theo dõi và lập hồ sơ</string>
+    <string name="kinds_device">Vân tay thiết bị và phát hiện môi trường</string>
+    <string name="kinds_other">Khác</string>
 
     <string name="range_hour">1 giờ qua</string>
     <string name="range_day">24 giờ qua</string>
@@ -118,6 +122,10 @@
     <plurals name="app_count">
         <item quantity="other">%d ứng dụng</item>
     </plurals>
+    <string name="isolated_apps">Ứng dụng bị cách ly</string>
+    <string name="isolated_apps_note">Nhận được dữ liệu trống hoặc bộ nhớ cách ly.</string>
+    <string name="summary_isolated">Đã cách ly</string>
+    <string name="not_obtained">Không lấy được</string>
 
     <plurals name="clipboard_read">
         <item quantity="other">Đã đọc %d lần</item>
@@ -233,15 +241,35 @@
     <string name="jail_item_nearby_devices">Thiết bị ở gần</string>
     <string name="jail_item_notification_content">Nội dung thông báo</string>
     <string name="jail_item_screen_content">Nội dung màn hình</string>
+    <string name="jail_item_storage_on">Bộ nhớ cách ly</string>
+    <string name="jail_item_cpu_info_on">Mô hình chip ẩn</string>
+    <string name="jail_item_contacts_on">Danh sách trống</string>
+    <string name="jail_item_messages_on">Danh sách trống</string>
+    <string name="jail_item_calendar_on">lịch trống</string>
+    <string name="jail_item_clipboard_on">trống</string>
+    <string name="jail_item_location_on">Không có vị trí</string>
+    <string name="jail_item_camera_on">Không có sẵn</string>
+    <string name="jail_item_microphone_on">Không có âm thanh</string>
+    <string name="jail_item_body_sensors_on">Không có dữ liệu</string>
+    <string name="jail_item_device_ids_on">ID ảo</string>
+    <string name="jail_item_installed_apps_on">Chỉ ứng dụng hệ thống và chính nó</string>
+    <string name="withheld_accounts">Chỉ tài khoản của chính nó và tài khoản được chia sẻ</string>
+    <string name="withheld_installed_apps">Chỉ ứng dụng hệ thống, ứng dụng hiển thị và chính nó</string>
+    <string name="jail_item_nearby_devices_on">Không tìm thấy</string>
+    <string name="jail_item_notification_content_on">Không có quyền truy cập</string>
+    <string name="jail_item_screen_content_on">Không có quyền truy cập</string>
+    <string name="jail_network_blocked_detail">Các kết nối và truy vấn tên thất bại ngay</string>
     <string name="jail_network_block">Chặn mạng</string>
     <string name="jail_network_record">Ghi lại kết nối</string>
     <string name="jail_preset_balanced">Cân bằng</string>
-    <string name="jail_all_items_on">Bật tất cả mục</string>
+    <string name="jail_preset_strict">Nghiêm ngặt</string>
     <string name="jail_no_items_on">Tắt tất cả mục</string>
     <string name="jail_items_off">Đã tắt: %1$s</string>
+    <string name="jail_items_custom">Tùy chỉnh: %1$s</string>
     <string name="jail_items_not_in_effect">Không có hiệu lực: %1$s</string>
     <string name="jail_checking_app_ops">Đang kiểm tra hạn chế của Android…</string>
     <string name="jail_mode_selected_photos">Ảnh và video đã chọn</string>
+    <string name="jail_mode_coarse">Vị trí ước chừng</string>
     <string name="jail_mode_photos">Cho phép ảnh và video</string>
     <string name="jail_summary_no_network">Không có mạng</string>
     <string name="jail_summary_recording">Đang ghi nhật ký kết nối</string>

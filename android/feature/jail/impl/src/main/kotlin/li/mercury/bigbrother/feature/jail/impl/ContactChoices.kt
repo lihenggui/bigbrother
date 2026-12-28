@@ -41,6 +41,7 @@ import li.mercury.bigbrother.core.model.LoadFailure
 import li.mercury.bigbrother.core.model.SandboxItem
 import li.mercury.bigbrother.core.model.SandboxMode
 import li.mercury.bigbrother.core.model.SandboxPart
+import li.mercury.bigbrother.core.ui.R as UiR
 
 internal class ContactControls(
     val global: Boolean = true,
@@ -127,7 +128,7 @@ internal fun contactControls(
 @Composable
 internal fun ContactChoices(mode: SandboxMode, controls: ContactControls, onChoose: (SandboxMode?) -> Unit) {
     val selected = mode is SandboxMode.SelectedContacts
-    val empty = stringResource(R.string.jail_item_contacts_on)
+    val empty = stringResource(UiR.string.jail_item_contacts_on)
     val chooseEmpty = confirmSelectionLoss(false, selected && !controls.inherited, empty) { onChoose(SandboxMode.ON) }
     Column {
         Column(Modifier.selectableGroup()) {

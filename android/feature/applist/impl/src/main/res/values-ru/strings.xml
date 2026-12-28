@@ -26,22 +26,12 @@
         <item quantity="many">Персональные данные · %d приложений</item>
         <item quantity="other">Персональные данные · %d приложений</item>
     </plurals>
-    <plurals name="list_group_tracking">
-        <item quantity="one">Отслеживание и профилирование · %d приложение</item>
-        <item quantity="few">Отслеживание и профилирование · %d приложения</item>
-        <item quantity="many">Отслеживание и профилирование · %d приложений</item>
-        <item quantity="other">Отслеживание и профилирование · %d приложений</item>
-    </plurals>
-    <plurals name="list_group_environment">
-        <item quantity="one">Проверка среды выполнения · %d приложение</item>
-        <item quantity="few">Проверка среды выполнения · %d приложения</item>
-        <item quantity="many">Проверка среды выполнения · %d приложений</item>
-        <item quantity="other">Проверка среды выполнения · %d приложений</item>
-    </plurals>
-    <plurals name="list_group_other">
-        <item quantity="one">Другое · %d приложение</item>
-        <item quantity="few">Другое · %d приложения</item>
-        <item quantity="many">Другое · %d приложений</item>
-        <item quantity="other">Другое · %d приложений</item>
+    <string name="section_system_apps">Системные приложения</string>
+    <string name="section_no_personal_data">Персональные данные не получены</string>
+    <plurals name="process_count">
+        <item quantity="one">%d процесс</item>
+        <item quantity="few">%d процесса</item>
+        <item quantity="many">%d процессов</item>
+        <item quantity="other">%d процессов</item>
     </plurals>
 </resources>

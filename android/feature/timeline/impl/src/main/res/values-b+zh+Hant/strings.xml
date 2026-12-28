@@ -18,20 +18,10 @@
     <string name="records_access">讀取與存取</string>
     <string name="records_all">所有記錄</string>
     <string name="timeline_empty">無記錄</string>
+    <string name="load_earlier">載入更早的記錄</string>
     <string name="today">今天</string>
     <string name="yesterday">昨天</string>
-    <plurals name="read_files">
-        <item quantity="other">讀取 %d 個檔案</item>
-    </plurals>
-    <plurals name="looked_for_paths">
-        <item quantity="other">尋找 %d 個路徑</item>
-    </plurals>
-    <string name="media_queried">查詢媒體庫</string>
-    <plurals name="media_opened">
-        <item quantity="other">經媒體庫開啟 %d 個檔案</item>
-    </plurals>
-    <plurals name="media_denied">
-        <item quantity="other">媒體庫存取被拒絕 %d 次</item>
-    </plurals>
-    <string name="denied">已拒絕</string>
+    <string name="time_span">%1$s–%2$s</string>
+    <string name="looked_for_files">查找檔案</string>
+    <string name="denied">被拒絕</string>
 </resources>

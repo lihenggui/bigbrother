@@ -18,20 +18,10 @@
     <string name="records_access">읽기 및 접근</string>
     <string name="records_all">모든 기록</string>
     <string name="timeline_empty">기록 없음</string>
+    <string name="load_earlier">이전 기록 불러오기</string>
     <string name="today">오늘</string>
     <string name="yesterday">어제</string>
-    <plurals name="read_files">
-        <item quantity="other">%d개 파일 읽기</item>
-    </plurals>
-    <plurals name="looked_for_paths">
-        <item quantity="other">경로 %d개 확인</item>
-    </plurals>
-    <string name="media_queried">미디어 라이브러리를 쿼리했습니다</string>
-    <plurals name="media_opened">
-        <item quantity="other">미디어 라이브러리를 통해 %d개 파일을 열었습니다</item>
-    </plurals>
-    <plurals name="media_denied">
-        <item quantity="other">미디어 라이브러리 접근 %d회 거부됨</item>
-    </plurals>
+    <string name="time_span">%1$s–%2$s</string>
+    <string name="looked_for_files">파일 탐색</string>
     <string name="denied">거부됨</string>
 </resources>

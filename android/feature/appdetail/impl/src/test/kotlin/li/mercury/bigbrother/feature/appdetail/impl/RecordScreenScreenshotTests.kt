@@ -22,6 +22,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import li.mercury.bigbrother.core.model.Access
@@ -73,6 +75,60 @@ class RecordScreenScreenshotTests {
     @Config(qualifiers = "en-rUS")
     fun givenClipboardReadAndWritten_whenShownOnPhone_thenMatchesGolden() {
         capturePhone("ClipboardRecord") { Record(DemoApp.KEYBOARD, CLIPBOARD) }
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS")
+    fun givenIsolatedFromTheClipboard_whenShown_thenSaysItWasWithheld() {
+        capturePhone("ClipboardRecordWithheld") { Record(DemoApp.SHOPPING, CLIPBOARD) }
+        composeTestRule.onNodeWithText("Withheld · 4 times", substring = true).assertExists()
+        composeTestRule.onNodeWithText("Read 3×, withheld", substring = true).assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS")
+    fun givenObtainedUntilIsolated_whenShown_thenSaysWhenItWasLastObtained() {
+        capturePhone("ClipboardRecordWithheldSince") {
+            val records = remember { DemoRecords(clock) }
+            val obtained = clock.todayAt(11, 5)
+            val accesses = records.accesses(DemoApp.SHOPPING).filter { it.path == CLIPBOARD_READ }.map { it.copy(withheld = false, lastObtained = obtained, lastWithheld = it.lastSeen) }
+            val isolated = obtained + clock.at(HISTORY_DAY.atStartOfDay()) - clock.todayAt(0, 0)
+            Record(DemoApp.SHOPPING, CLIPBOARD) {
+                it.copy(
+                    group = groupOf(CLIPBOARD, accesses),
+                    runs = accessRuns(
+                        records.history(DemoApp.SHOPPING, CLIPBOARD, HISTORY_DAY).filter { period -> period.subject == CLIPBOARD_READ }
+                            .map { period -> period.copy(withheld = period.time > isolated) },
+                    ),
+                )
+            }
+        }
+        composeTestRule.onNodeWithText("Withheld · ", substring = true).assertExists()
+        composeTestRule.onNodeWithText("Last obtained", substring = true).assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS")
+    fun givenRefusedBeforeAndWhileIsolated_whenShown_thenSaysWithheldWithoutACount() {
+        capturePhone("ClipboardRecordRefused") {
+            val records = remember { DemoRecords(clock) }
+            val accesses = records.accesses(DemoApp.SHOPPING).map { access ->
+                if (access.category == Category.PERMISSION) {
+                    access.copy(allowed = 0, denied = 2, withheld = false)
+                } else {
+                    access.copy(withheld = false, lastObtained = clock.todayAt(11, 5), lastWithheld = access.lastSeen)
+                }
+            }
+            Record(DemoApp.SHOPPING, CLIPBOARD) { it.copy(group = groupOf(CLIPBOARD, accesses)) }
+        }
+        composeTestRule.onNodeWithText("Withheld · 1 hour ago", substring = true).assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS")
+    fun givenLocationInPermissionRecordsToo_whenShown_thenEachEntrySaysWhereItIsFrom() {
+        capturePhone("LocationRecord") { Record(DemoApp.WEATHER, "location") }
+        composeTestRule.onAllNodesWithText("Permission usage", substring = true).onFirst().assertExists()
     }
 
     @Test
@@ -149,7 +205,7 @@ class RecordScreenScreenshotTests {
                     val refused = listOf(CLIPBOARD_READ, CLIPBOARD_LISTEN, CLIPBOARD_WRITE).map { subject ->
                         AccessPeriod(Action.CALL, viaProvider = false, allowed = 0, denied = 2, time = time, subject = subject)
                     }
-                    it.copy(runs = accessRuns(refused, fromPermissions = false))
+                    it.copy(runs = accessRuns(refused))
                 }
             }
         }
@@ -194,8 +250,7 @@ class RecordScreenScreenshotTests {
     private fun Record(app: DemoApp, topic: String, state: (RecordUiState) -> RecordUiState = { it }) {
         val records = remember { DemoRecords(clock) }
         val group = remember {
-            groupByCategory(records.accesses(app)).values.flatten()
-                .first { it.topic == topic && it.source == RecordSource.APP }
+            groupOf(topic, records.accesses(app))!!
         }
         RecordScreen(
             state = state(
@@ -203,7 +258,7 @@ class RecordScreenScreenshotTests {
                     appInfo = records.appInfo.getValue(app.packageName),
                     group = group,
                     details = sheetDetails(group),
-                    runs = accessRuns(records.history(app, topic, HISTORY_DAY), group.fromPermissions),
+                    runs = accessRuns(records.history(app, topic, HISTORY_DAY)),
                     sensorSessions = records.sensorSessions(app).takeIf { topic == SENSORS },
                     loaded = true,
                 ),
@@ -241,13 +296,13 @@ class RecordScreenScreenshotTests {
                 topic = "system_properties",
             )
         }
-        val group = groupByCategory(accesses).values.flatten().single()
+        val group = groupByTopic(accesses).single()
         RecordScreen(
             state = RecordUiState(
                 appInfo = records.appInfo.getValue(DemoApp.NEWS.packageName),
                 group = group,
                 details = sheetDetails(group),
-                runs = accessRuns(periods, fromPermissions = false),
+                runs = accessRuns(periods),
                 loaded = true,
             ),
             uid = DemoApp.NEWS.uid,
@@ -269,7 +324,7 @@ class RecordScreenScreenshotTests {
         val sessions = records.screenSessions(app)
         val starts = sessions.filter { it.kind == screenSessionKind(topic) }.map { it.start }
         val access = Access(Category.SERVICE, path, Action.CALL, viaProvider = false, items = 0, allowed = starts.size, denied = 0, lastSeen = starts.max(), topic = topic)
-        val group = groupByCategory(listOf(access)).values.flatten().single()
+        val group = groupByTopic(listOf(access)).single()
         // The list of each access shows the date: a fixed day, not the day of the test.
         val shift = clock.at(HISTORY_DAY.atStartOfDay()) - clock.todayAt(0, 0)
         RecordScreen(
@@ -278,7 +333,7 @@ class RecordScreenScreenshotTests {
                     appInfo = records.appInfo.getValue(app.packageName),
                     group = group,
                     details = sheetDetails(group),
-                    runs = accessRuns(starts.map { AccessPeriod(Action.CALL, viaProvider = false, allowed = 1, denied = 0, time = it + shift, subject = null) }, fromPermissions = false),
+                    runs = accessRuns(starts.map { AccessPeriod(Action.CALL, viaProvider = false, allowed = 1, denied = 0, time = it + shift, subject = null) }),
                     screenSessions = sessions,
                     loaded = true,
                 ),

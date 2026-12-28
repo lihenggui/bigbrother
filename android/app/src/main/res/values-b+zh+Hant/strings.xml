@@ -23,7 +23,7 @@
     <string name="guide_access_title">監測個人資料存取</string>
     <string name="guide_access_body">Big Brother 會記錄各應用程式在何時讀取檔案、位置、剪貼簿和裝置識別碼。存取記錄只會儲存在這部裝置上。</string>
     <string name="guide_timeline_title">查看存取時間軸</string>
-    <string name="guide_timeline_body">時間軸會依小時和應用程式整理存取記錄。開啟記錄即可查看詳細資料。</string>
+    <string name="guide_timeline_body">時間軸會顯示各應用程式存取個人資料的時間。開啟記錄即可查看詳細資料。</string>
     <string name="guide_jail_title">隔離指定應用程式</string>
     <string name="guide_jail_body">在監獄中隔離應用程式，可讓它使用獨立的儲存空間、空白的剪貼簿和虛擬裝置 ID。每個隔離項目都可個別設定。</string>
     <string name="guide_skip">跳過</string>

@@ -14,7 +14,8 @@
      along with this program. If not, see <https://www.gnu.org/licenses/>.
 -->
 <resources>
-    <string name="isolated_process_uid">격리된 프로세스(UID %d)</string>
+    <string name="process_uid">프로세스(UID %d)</string>
+    <string name="unknown_processes">알 수 없는 앱의 프로세스</string>
     <string name="back">뒤로</string>
     <string name="retry">다시 시도하세요</string>
     <string name="settings_write_failed">설정을 저장할 수 없습니다</string>
@@ -96,6 +97,9 @@
     <string name="category_network">네트워크 및 근처 기기</string>
     <string name="category_device_profile">기기 지문</string>
     <string name="category_environment">환경 감지</string>
+    <string name="kinds_tracking">추적 및 프로파일링</string>
+    <string name="kinds_device">기기 지문 및 환경 감지</string>
+    <string name="kinds_other">기타</string>
 
     <string name="range_hour">지난 1시간</string>
     <string name="range_day">지난 24시간</string>
@@ -118,6 +122,10 @@
     <plurals name="app_count">
         <item quantity="other">앱 %d개</item>
     </plurals>
+    <string name="isolated_apps">격리된 앱</string>
+    <string name="isolated_apps_note">빈 데이터 또는 격리 저장공간이 반환되었습니다.</string>
+    <string name="summary_isolated">격리됨</string>
+    <string name="not_obtained">획득하지 못함</string>
 
     <plurals name="clipboard_read">
         <item quantity="other">%d회 읽음</item>
@@ -233,15 +241,35 @@
     <string name="jail_item_nearby_devices">근처 기기</string>
     <string name="jail_item_notification_content">알림 내용</string>
     <string name="jail_item_screen_content">화면 내용</string>
+    <string name="jail_item_storage_on">격리 저장공간</string>
+    <string name="jail_item_cpu_info_on">칩 모델 숨김</string>
+    <string name="jail_item_contacts_on">빈 목록</string>
+    <string name="jail_item_messages_on">빈 목록</string>
+    <string name="jail_item_calendar_on">빈 달력</string>
+    <string name="jail_item_clipboard_on">비어 있음</string>
+    <string name="jail_item_location_on">위치 없음</string>
+    <string name="jail_item_camera_on">이용 불가</string>
+    <string name="jail_item_microphone_on">무음</string>
+    <string name="jail_item_body_sensors_on">데이터 없음</string>
+    <string name="jail_item_device_ids_on">가상 ID</string>
+    <string name="jail_item_installed_apps_on">시스템 앱과 자기 자신만</string>
+    <string name="withheld_accounts">자체 계정과 공유된 계정만</string>
+    <string name="withheld_installed_apps">시스템 앱, 표시할 앱, 자기 자신만</string>
+    <string name="jail_item_nearby_devices_on">찾을 수 없음</string>
+    <string name="jail_item_notification_content_on">접근 불가</string>
+    <string name="jail_item_screen_content_on">접근 불가</string>
+    <string name="jail_network_blocked_detail">연결 및 이름 조회가 즉시 실패합니다</string>
     <string name="jail_network_block">네트워크 차단</string>
     <string name="jail_network_record">연결 기록</string>
     <string name="jail_preset_balanced">균형</string>
-    <string name="jail_all_items_on">모든 항목 사용</string>
+    <string name="jail_preset_strict">엄격</string>
     <string name="jail_no_items_on">모든 항목 사용 안함</string>
     <string name="jail_items_off">사용 안함: %1$s</string>
+    <string name="jail_items_custom">맞춤: %1$s</string>
     <string name="jail_items_not_in_effect">적용되지 않음: %1$s</string>
     <string name="jail_checking_app_ops">Android 제한사항 확인 중…</string>
     <string name="jail_mode_selected_photos">선택한 사진 및 동영상</string>
+    <string name="jail_mode_coarse">대략적인 위치</string>
     <string name="jail_mode_photos">사진 및 동영상 허용</string>
     <string name="jail_summary_no_network">네트워크 없음</string>
     <string name="jail_summary_recording">연결 기록 중</string>

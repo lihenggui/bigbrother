@@ -448,6 +448,38 @@ failure keeps the daemon from restarting the running app on its own.
 A recording cover by itself never holds the app. The deadline timer is
 armed only while a start is held.
 
+### What was withheld
+
+A record tells what an app asked for, and not what an isolated app got for an
+answer. The daemon therefore writes down, in `sandbox.db`, when each item was in
+force for each app: from the time it finds every part of the item in place, to
+the last time it did. It looks once a minute and after each change, then every
+second for up to 10 s until the system reports the app ops again. It writes
+when something changed, when it stops, and otherwise every 30 minutes, so that
+after the daemon was killed it is known until when the items were in force. When
+the clock is set back, the times that come again are forgotten, and what comes
+into force counts only from after the latest record.
+
+`bbd apps`, `files`, `history`, `timeline` and `app-timeline` report a request
+as `withheld` when the item for that data was in force from before the first
+access of the record to after its last one. These count as obtained:
+
+- what was asked for in a mode that gives the app some of the data (`coarse`,
+  `photos`).
+- a lookup of an app that was among the exceptions to `installed_apps` at any
+  time in the last 90 days.
+- a permission the system says was used, and a query that returned something.
+- a file the user picked for the app.
+
+A withheld list of installed apps still has the system's apps, the app itself
+and the exceptions, and a withheld list of accounts has those the app manages
+or other apps let it see.
+
+`files` adds `obtained_ts`, when the app last got something, if the last access
+was withheld or refused. `withheld_ts` is when it was last kept from what it had
+got before. Records are kept by the hour, so both can be off by up to an hour
+where isolation came into force or ended within one.
+
 ### Photo and video projection
 
 For `storage=photos` on Android 13+, the daemon runs a per-app FUSE server

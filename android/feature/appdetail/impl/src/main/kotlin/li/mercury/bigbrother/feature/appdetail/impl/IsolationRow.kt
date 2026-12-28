@@ -57,7 +57,8 @@ internal fun IsolationRow(
             shapes = ListItemDefaults.segmentedShapes(0, 1),
             colors = ListItemDefaults.segmentedColors(),
             leadingContent = leading,
-            supportingContent = { Text(sandboxedAppSummary(isolation.app)) },
+            supportingContent = sandboxedAppSummary(isolation.app, isolation.global)?.let { { Text(it) } },
+            verticalAlignment = Alignment.CenterVertically,
             trailingContent = { OpenChevron() },
         ) {
             Text(stringResource(R.string.isolation_isolated))

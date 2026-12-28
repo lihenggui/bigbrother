@@ -18,10 +18,8 @@ package li.mercury.bigbrother.feature.applist.impl
 
 import li.mercury.bigbrother.core.model.AppSummary
 import li.mercury.bigbrother.core.model.Category
-import li.mercury.bigbrother.core.ui.Tier
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNull
 
 class SensitivityTest {
     @Test
@@ -62,8 +60,6 @@ class SensitivityTest {
         val found = app(2, counts = mapOf(Category.STORAGE to 1), filesFound = 1)
         val missedOnly = app(3, counts = mapOf(Category.STORAGE to 2))
 
-        assertEquals(Tier.ENVIRONMENT, found.sensitivity().highest)
-        assertNull(missedOnly.sensitivity().highest)
         // The two that found a file tie, so the more recent one leads.
         assertEquals(listOf(2, 1, 3), sorted(foundAndMissed, found, missedOnly))
     }
@@ -82,42 +78,6 @@ class SensitivityTest {
         val refused = app(2, refused = listOf("contacts", "location", "device_serial"))
 
         assertEquals(listOf(1, 2), sorted(refused, battery))
-        assertNull(refused.sensitivity().highest)
-    }
-
-    @Test
-    fun givenUserFiles_whenRanked_thenReadsAndTheMediaLibraryArePersonalAndFoundFilesAChecks() {
-        val reader = app(1, counts = mapOf(Category.STORAGE to 2), filesRead = 1)
-        val media = app(2, counts = mapOf(Category.PROVIDER to 1))
-        val prober = app(3, counts = mapOf(Category.STORAGE to 1), filesFound = 1)
-
-        assertEquals(Tier.PERSONAL, reader.sensitivity().highest)
-        assertEquals(Tier.PERSONAL, media.sensitivity().highest)
-        assertEquals(Tier.ENVIRONMENT, prober.sensitivity().highest)
-    }
-
-    @Test
-    fun givenAppsOfEveryTier_whenPresented_thenGroupedByTheirMostSensitiveTierInOrder() {
-        val apps = listOf(
-            app(1, obtained = listOf("battery")),
-            app(2, obtained = listOf("root_check")),
-            app(3, obtained = listOf("running_apps")),
-            app(4, refused = listOf("contacts")),
-            app(5, obtained = listOf("sensors", "location")),
-            app(6, obtained = listOf("virtual_display")),
-        )
-
-        val groups = AppListUiState(apps = apps).present(AppListFilter()) { app, _ -> app.packageName }.groups!!
-
-        assertEquals(
-            listOf(
-                R.plurals.list_group_personal to listOf(5),
-                R.plurals.list_group_tracking to listOf(6, 3),
-                R.plurals.list_group_environment to listOf(2),
-                R.plurals.list_group_other to listOf(1, 4),
-            ),
-            groups.map { (title, entries) -> title to entries.map { it.app.uid } },
-        )
     }
 
     /** As the list sorts them: most recent first where the kinds tie. */

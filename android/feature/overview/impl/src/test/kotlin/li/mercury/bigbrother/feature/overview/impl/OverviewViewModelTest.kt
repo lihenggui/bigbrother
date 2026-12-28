@@ -213,8 +213,8 @@ class OverviewViewModelTest {
         val viewModel = collectedViewModel()
         advanceUntilIdle()
 
-        val files = viewModel.uiState.value.files
-        assertEquals(listOf("com.example.notes"), files?.readers?.map { it.packageName })
+        val summary = viewModel.uiState.value.summary
+        assertEquals(listOf("com.example.notes"), summary?.personalApps?.map { it.packageName })
         assertEquals(true, viewModel.uiState.value.recording)
         assertEquals(null, viewModel.uiState.value.recordingPause)
     }
@@ -269,10 +269,9 @@ class OverviewViewModelTest {
         userDataRepository.setShowSystemApps(true)
         advanceUntilIdle()
 
-        assertEquals(
-            listOf("com.android.gallery", "com.example.notes"),
-            viewModel.uiState.value.files?.readers?.map { it.packageName },
-        )
+        val summary = viewModel.uiState.value.summary
+        assertEquals(listOf("com.example.notes"), summary?.personalApps?.map { it.packageName })
+        assertEquals(listOf("com.android.gallery"), summary?.systemApps?.map { it.packageName })
         assertEquals(reads, accessRepository.appReads)
     }
 
@@ -284,7 +283,7 @@ class OverviewViewModelTest {
 
         assertEquals(1, moduleRepository.updates)
         assertEquals(ModuleUpdate.Idle, viewModel.uiState.value.moduleUpdate)
-        assertEquals(listOf("com.example.notes"), viewModel.uiState.value.files?.readers?.map { it.packageName })
+        assertEquals(listOf("com.example.notes"), viewModel.uiState.value.summary?.personalApps?.map { it.packageName })
     }
 
     @Test
@@ -493,7 +492,7 @@ class OverviewViewModelTest {
         advanceUntilIdle()
 
         assertEquals(LoadFailure.NoRoot, viewModel.uiState.value.failure)
-        assertNull(viewModel.uiState.value.files)
+        assertNull(viewModel.uiState.value.summary)
         assertEquals(0, moduleRepository.updates)
     }
 

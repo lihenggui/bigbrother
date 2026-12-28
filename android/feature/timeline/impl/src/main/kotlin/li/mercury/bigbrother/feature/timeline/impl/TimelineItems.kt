@@ -25,25 +25,16 @@ import li.mercury.bigbrother.core.ui.dataCategoryOf
 import java.time.Instant
 import java.time.ZoneId
 
-/** What the timeline shows. */
-data class TimelineFilter(
-    /** Only this kind of data; null for all. */
-    val category: DataCategory? = null,
-    /**
-     * Also entries in which an app only looked for files: listed folders,
-     * probed paths, watched them, or was refused. Nearly every app does it,
-     * so it is left out unless asked for.
-     */
-    val includeLookups: Boolean = false,
-)
-
 /** The data category of a timeline entry. */
 val TimelineEntry.dataCategory: DataCategory get() = dataCategoryOf(topic, category)
 
-/** The app of an entry, as the list rows show it. */
-fun TimelineEntry.toAppSummary(): AppSummary = AppSummary(uid = uid, packageName = packageName, counts = emptyMap(), lastSeen = lastSeen)
+/** The app of a row, as the list rows show it. */
+fun TimelineItem.Row.toAppSummary(): AppSummary = AppSummary(uid = first.uid, packageName = first.packageName, counts = emptyMap(), lastSeen = lastSeen)
 
-/** One row of the timeline, in order: a day, an hour within it, or an entry. */
+/** Whose entry it is: the uid of an app that was removed can belong to another since. */
+internal val TimelineEntry.app: Pair<Int, String> get() = uid to packageName
+
+/** One row of the timeline, in order: a day, or a run of accesses within it. */
 @Immutable
 sealed interface TimelineItem {
     val key: String
@@ -52,61 +43,85 @@ sealed interface TimelineItem {
         override val key: String get() = "day:$dayStart"
     }
 
-    data class Hour(val hourStart: Long) : TimelineItem {
-        override val key: String get() = "hour:$hourStart"
-    }
-
     /**
-     * What one app did within the hour: its entries, the most sensitive
-     * kind of data first.
+     * What came of one app's accesses in hours that follow each other: those
+     * [entries] that ended in [outcome], files first, then by kind of data.
+     *
+     * @param runStart the latest hour of the run. Older pages extend a run
+     *   into the past, which must not make it another row.
      */
-    data class Row(val entries: List<TimelineEntry>, val index: Int, val count: Int) : TimelineItem {
+    data class Row(
+        val runStart: Long,
+        val outcome: EntryOutcome,
+        val entries: List<TimelineEntry>,
+        val index: Int = 0,
+        val count: Int = 1,
+    ) : TimelineItem {
         val first: TimelineEntry get() = entries.first()
-        val lastSeen: Long get() = entries.maxOf { it.lastSeen }
+        val firstSeen: Long = entries.minOf { it.firstSeen }
+        val lastSeen: Long = entries.maxOf { it.lastSeen }
 
-        override val key: String get() = "app:${first.hourStart}:${first.uid}"
+        /** The start of the earliest hour in it. */
+        val since: Long get() = entries.minOf { it.hourStart }
+
+        override val key: String get() = "app:$runStart:${first.uid}:${first.packageName}:$outcome"
     }
 }
 
 /**
- * The visible entries [filter] lets through, arranged under a header per
- * day and per hour. [dayStartOf] gives the start of the local day of a time.
+ * The visible [entries] that [filter] lets through, most recent first, under
+ * a header per day. An app's entries of the same or adjacent hours of a day
+ * make a run, with a row for each way they ended. [dayStartOf] gives the
+ * start of the local day of a time.
  */
 fun timelineItems(
     entries: List<TimelineEntry>,
     filter: TimelineFilter,
     dayStartOf: (Long) -> Long,
 ): List<TimelineItem> {
-    val shown = entries.filter { entry ->
-        (filter.category == null || entry.dataCategory == filter.category) &&
-            (filter.includeLookups || !entry.onlyLookedForFiles)
-    }
+    val dayOf = HashMap<Long, Long>()
+    val shown = entries.withOutcomes().filter { (entry, outcome) -> filter.shows(entry, outcome) }
     return buildList {
-        var day: Long? = null
-        for ((hour, inHour) in shown.groupBy { it.hourStart }) {
-            val dayStart = dayStartOf(hour)
-            if (dayStart != day) {
-                add(TimelineItem.Day(dayStart))
-                day = dayStart
-            }
-            add(TimelineItem.Hour(hour))
-            // One row per app, in the order of its latest activity.
-            val apps = inHour.groupBy { it.uid }.values
-                .map { mine -> mine.sortedWith(compareBy<TimelineEntry> { it.dataCategory }.thenByDescending { it.lastSeen }) }
-                .sortedByDescending { mine -> mine.maxOf { it.lastSeen } }
-            apps.forEachIndexed { index, mine -> add(TimelineItem.Row(mine, index, apps.size)) }
+        for ((day, ofDay) in shown.groupBy { (entry, _) -> dayOf.getOrPut(entry.hourStart) { dayStartOf(entry.hourStart) } }.toSortedMap(reverseOrder())) {
+            add(TimelineItem.Day(day))
+            val rows = ofDay.groupBy { (entry, _) -> entry.app }.values
+                .flatMap { mine -> runsOf(mine).flatMap(::rowsOf) }
+                .sortedWith(LATEST_FIRST)
+            rows.forEachIndexed { index, row -> add(row.copy(index = index, count = rows.size)) }
         }
     }
 }
 
-/** The shortest time range that still covers an entry, for opening its app. */
-fun rangeCovering(entry: TimelineEntry, now: Long): TimeRange {
-    val age = now - entry.hourStart
+private val LATEST_FIRST = compareByDescending<TimelineItem.Row> { it.lastSeen }.thenBy { it.first.uid }.thenBy { it.first.packageName }.thenBy { it.outcome }
+
+private val FILES_FIRST = compareBy<TimelineEntry>({ it.dataCategory }, { it.category }, { it.topic }).thenByDescending { it.hourStart }
+
+/** Splits one app's entries of a day where an hour or more lies between them. */
+private fun runsOf(entries: List<OutcomeEntry>): List<List<OutcomeEntry>> {
+    val runs = mutableListOf<MutableList<OutcomeEntry>>()
+    var previous: Long? = null
+    for (entry in entries.sortedByDescending { it.entry.hourStart }) {
+        val hour = entry.entry.hourStart
+        if (previous == null || previous - hour > SECONDS_PER_HOUR) runs += mutableListOf<OutcomeEntry>()
+        runs.last() += entry
+        previous = hour
+    }
+    return runs
+}
+
+private fun rowsOf(run: List<OutcomeEntry>): List<TimelineItem.Row> = run.groupBy({ it.outcome }, { it.entry })
+    .map { (outcome, entries) -> TimelineItem.Row(run.first().entry.hourStart, outcome, entries.sortedWith(FILES_FIRST)) }
+
+/** The shortest time range that still covers the hours from [since], for opening the app. */
+fun rangeCovering(since: Long, now: Long): TimeRange {
+    val age = now - since
     return TimeRange.entries
         .filter { it != TimeRange.ALL }
-        .firstOrNull { age <= it.hours * 3600L }
+        .firstOrNull { age <= it.hours * SECONDS_PER_HOUR }
         ?: TimeRange.ALL
 }
+
+private const val SECONDS_PER_HOUR = 3600L
 
 internal data class TimelinePresentation(
     val state: TimelineUiState = TimelineUiState(),

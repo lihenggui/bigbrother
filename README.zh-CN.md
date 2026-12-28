@@ -9,9 +9,9 @@
 Big Brother 记录已 root 的 Android 手机上各个应用对数据的访问：打开了哪些文件，什么时候使用相机、麦克风或位置，哪些应用在收集设备标识符或已安装应用列表。**监狱**功能可以让应用照常运行，同时用空数据或虚拟数据代替你的真实数据。
 
 <p>
-  <img src="fastlane/metadata/android/zh-CN/images/phoneScreenshots/1_overview.png" width="24%" alt="概览：读取过文件的应用，以及被访问的其他数据类别">
-  <img src="fastlane/metadata/android/zh-CN/images/phoneScreenshots/2_app_detail.png" width="24%" alt="应用详情：读取文件的目录和访问的其他数据">
-  <img src="fastlane/metadata/android/zh-CN/images/phoneScreenshots/3_timeline.png" width="24%" alt="时间线：按小时展示各应用的行为">
+  <img src="fastlane/metadata/android/zh-CN/images/phoneScreenshots/1_overview.png" width="24%" alt="概览：获取了个人数据的应用数量，以及每类数据由哪些应用获取">
+  <img src="fastlane/metadata/android/zh-CN/images/phoneScreenshots/2_app_detail.png" width="24%" alt="应用详情：已获取和未获取的个人数据">
+  <img src="fastlane/metadata/android/zh-CN/images/phoneScreenshots/3_timeline.png" width="24%" alt="时间线：各应用获取个人数据的时间">
   <img src="android/feature/jail/impl/src/test/screenshots/JailAppRecentActivity_phone_zh.png" width="24%" alt="监狱：单应用的隔离设置与近期访问动态">
 </p>
 <p>
@@ -22,7 +22,7 @@ Big Brother 记录已 root 的 Android 手机上各个应用对数据的访问�
 
 ## 能做什么
 
-**记录**涵盖共享存储中的文件、设备标识符、剪贴板、传感器、录屏、敏感权限，以及 root 与模拟器检测。可以按应用、小时或数据类别查看，也可以搜索。记录保存在本机，最长 30 天。
+**记录**涵盖共享存储中的文件、设备标识符、剪贴板、传感器、录屏、敏感权限，以及 root 与模拟器检测。可以按应用、时间或数据类别查看，也可以搜索。记录保存在本机，最长 30 天。
 
 **监狱**里的应用看到的是独立的空存储、空的通讯录和日历，以及专用的虚拟 Android ID，权限在系统中仍显示为已授权。每个隔离项都可以统一设置，也可以按应用单独设置。还可以禁止应用联网、记录它连接了哪里，或只阻止某个域名。
 

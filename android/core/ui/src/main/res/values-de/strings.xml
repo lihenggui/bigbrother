@@ -14,7 +14,8 @@
      along with this program. If not, see <https://www.gnu.org/licenses/>.
 -->
 <resources>
-    <string name="isolated_process_uid">Isolierter Prozess (UID %d)</string>
+    <string name="process_uid">Prozess (UID %d)</string>
+    <string name="unknown_processes">Prozesse unbekannter Apps</string>
     <string name="back">Zurück</string>
     <string name="retry">Versuchen Sie es erneut</string>
     <string name="settings_write_failed">Die Einstellung konnte nicht gespeichert werden</string>
@@ -96,6 +97,9 @@
     <string name="category_network">Netzwerk und Geräte in der Nähe</string>
     <string name="category_device_profile">Fingerabdruck des Geräts</string>
     <string name="category_environment">Umgebungserkennung</string>
+    <string name="kinds_tracking">Tracking und Profilbildung</string>
+    <string name="kinds_device">Fingerabdruck des Geräts und Umgebungserkennung</string>
+    <string name="kinds_other">Sonstiges</string>
 
     <string name="range_hour">Letzte Stunde</string>
     <string name="range_day">Letzte 24 Stunden</string>
@@ -121,6 +125,10 @@
         <item quantity="one">%d App</item>
         <item quantity="other">%d Apps</item>
     </plurals>
+    <string name="isolated_apps">Isolierte Apps</string>
+    <string name="isolated_apps_note">Sie erhielten leere Daten oder isolierten Speicher.</string>
+    <string name="summary_isolated">Isoliert</string>
+    <string name="not_obtained">Nicht erhalten</string>
 
     <plurals name="clipboard_read">
         <item quantity="one">Einmal gelesen</item>
@@ -241,15 +249,35 @@
     <string name="jail_item_nearby_devices">Geräte in der Nähe</string>
     <string name="jail_item_notification_content">Benachrichtigungsinhalt</string>
     <string name="jail_item_screen_content">Bildschirminhalt</string>
+    <string name="jail_item_storage_on">Isolierter Speicher</string>
+    <string name="jail_item_cpu_info_on">Chipmodell ausgeblendet</string>
+    <string name="jail_item_contacts_on">Leere Liste</string>
+    <string name="jail_item_messages_on">Leere Liste</string>
+    <string name="jail_item_calendar_on">Leerer Kalender</string>
+    <string name="jail_item_clipboard_on">Leer</string>
+    <string name="jail_item_location_on">Kein Standort</string>
+    <string name="jail_item_camera_on">Nicht verfügbar</string>
+    <string name="jail_item_microphone_on">Stumm</string>
+    <string name="jail_item_body_sensors_on">Keine Daten</string>
+    <string name="jail_item_device_ids_on">Virtuelle ID</string>
+    <string name="jail_item_installed_apps_on">Nur System-Apps und die App selbst</string>
+    <string name="withheld_accounts">Nur eigene und geteilte Konten</string>
+    <string name="withheld_installed_apps">Nur System-Apps, sichtbare Apps und die App selbst</string>
+    <string name="jail_item_nearby_devices_on">Keine gefunden</string>
+    <string name="jail_item_notification_content_on">Kein Zugriff</string>
+    <string name="jail_item_screen_content_on">Kein Zugriff</string>
+    <string name="jail_network_blocked_detail">Verbindungen und Namensanfragen schlagen sofort fehl</string>
     <string name="jail_network_block">Netzwerk sperren</string>
     <string name="jail_network_record">Verbindungen aufzeichnen</string>
     <string name="jail_preset_balanced">Ausgewogen</string>
-    <string name="jail_all_items_on">Alle Elemente an</string>
+    <string name="jail_preset_strict">Streng</string>
     <string name="jail_no_items_on">Alle Elemente aus</string>
     <string name="jail_items_off">Aus: %1$s</string>
+    <string name="jail_items_custom">Angepasst: %1$s</string>
     <string name="jail_items_not_in_effect">Nicht aktiv: %1$s</string>
     <string name="jail_checking_app_ops">Android-Einschränkung wird überprüft…</string>
     <string name="jail_mode_selected_photos">Ausgewählte Fotos und Videos</string>
+    <string name="jail_mode_coarse">Ungefährer Standort</string>
     <string name="jail_mode_photos">Fotos und Videos zulassen</string>
     <string name="jail_summary_no_network">Kein Netzwerk</string>
     <string name="jail_summary_recording">Verbindungen werden aufgezeichnet</string>

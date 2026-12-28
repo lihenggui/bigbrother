@@ -49,7 +49,7 @@ fun appDisplayName(app: AppSummary, info: AppInfo?): String = appDisplayName(app
 
 /** [appDisplayName] outside composition, for sorting and searching by name. */
 fun appDisplayName(app: AppSummary, info: AppInfo?, resources: Resources): String = if (info == null && app.packageName.isEmpty()) {
-    resources.getString(R.string.isolated_process_uid, app.uid)
+    resources.getString(R.string.process_uid, app.uid)
 } else {
     info.labelOrPackageName(app.packageName)
 }

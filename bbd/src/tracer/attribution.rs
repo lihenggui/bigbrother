@@ -23,7 +23,7 @@ use bb_common::FIRST_APPLICATION_UID;
 
 use super::Tracer;
 use crate::{
-    packages::{FIRST_ISOLATED_APP_ID, Packages, app_id_of, user_of},
+    packages::{FIRST_ISOLATED_APP_ID, Packages, app_id_of, app_zygote_block, user_of},
     proc::{parent_pid, real_uid, uid_of_pid},
     record::{MODE_ISOLATED, Mode},
 };
@@ -39,8 +39,9 @@ impl Tracer {
     /// The app a process should be attributed to, and [`MODE_ISOLATED`] if
     /// it was traced from one of the app's isolated processes (0 otherwise).
     /// Isolated processes run under a uid of their own. Best effort: when
-    /// the process is gone and its uid was not seen recently, the record
-    /// stays under the isolated uid, without the flag.
+    /// the process is gone, its uid was not seen recently and it is not
+    /// known whose zygote it came from, the record stays under the isolated
+    /// uid, without the flag.
     pub(super) fn owner_uid(&mut self, uid: u32, pid: u32) -> (u32, Mode) {
         if app_id_of(uid) < FIRST_ISOLATED_APP_ID {
             return (uid, 0);
@@ -52,8 +53,11 @@ impl Tracer {
             *seen = now;
             return (*owner, MODE_ISOLATED);
         }
-        if let Some(owner) = isolated_owner(&self.packages, uid, pid) {
+        if let Some(Owner { uid: owner, zygote }) = isolated_owner(&self.packages, uid, pid) {
             self.remember_isolated_owner(pid, uid, owner, now);
+            if let Some((block, zygote)) = app_zygote_block(uid).zip(zygote) {
+                self.app_zygotes.insert(block, (zygote, owner));
+            }
             return (owner, MODE_ISOLATED);
         }
         // The process has exited: fall back on the owner found for another
@@ -62,7 +66,16 @@ impl Tracer {
             .iter()
             .filter(|((_, isolated), _)| *isolated == uid)
             .max_by_key(|(_, (_, seen))| *seen)
-            .map_or((uid, 0), |(_, (owner, _))| (*owner, MODE_ISOLATED))
+            .map(|(_, (owner, _))| *owner)
+            .or_else(|| self.app_zygote_owner(uid))
+            .map_or((uid, 0), |owner| (owner, MODE_ISOLATED))
+    }
+
+    /// The app whose zygote the uids around `uid` were set aside for. They
+    /// are its own for as long as the zygote runs.
+    fn app_zygote_owner(&self, uid: u32) -> Option<u32> {
+        let &(zygote, owner) = self.app_zygotes.get(&app_zygote_block(uid)?)?;
+        (uid_of_pid(zygote) == Some(owner)).then_some(owner)
     }
 
     pub(super) fn remember_isolated_owner(&mut self, pid: u32, uid: u32, owner: u32, now: Instant) {
@@ -77,7 +90,15 @@ impl Tracer {
         let now = Instant::now();
         self.isolated_owners
             .retain(|_, (_, seen)| now.duration_since(*seen) < ISOLATED_OWNER_TTL);
+        self.app_zygotes
+            .retain(|_, (zygote, owner)| uid_of_pid(*zygote) == Some(*owner));
     }
+}
+
+struct Owner {
+    uid: u32,
+    /// The app's own zygote, if the process was forked from it.
+    zygote: Option<u32>,
 }
 
 /// The owner of a live isolated process. One forked from an app zygote has
@@ -85,19 +106,23 @@ impl Tracer {
 /// the first moment. Otherwise the process's name says which app it belongs
 /// to. A pid may already belong to another process, so it must still run as
 /// `uid`.
-fn isolated_owner(packages: &Packages, uid: u32, pid: u32) -> Option<u32> {
+fn isolated_owner(packages: &Packages, uid: u32, pid: u32) -> Option<Owner> {
     let status = fs::read(format!("/proc/{pid}/status")).ok()?;
     if real_uid(&status) != Some(uid) {
         return None;
     }
-    let parent = parent_pid(&status).and_then(uid_of_pid);
-    if let Some(parent) = parent
+    let zygote = parent_pid(&status);
+    if let Some(parent) = zygote.and_then(uid_of_pid)
         && user_of(parent) == user_of(uid)
         && (FIRST_APPLICATION_UID..FIRST_ISOLATED_APP_ID).contains(&app_id_of(parent))
     {
-        return Some(parent);
+        return Some(Owner {
+            uid: parent,
+            zygote,
+        });
     }
     let cmdline = fs::read(format!("/proc/{pid}/cmdline")).ok()?;
     let name = cmdline.split(|&b| b == 0).next()?;
-    packages.owner_of_isolated(uid, std::str::from_utf8(name).ok()?)
+    let uid = packages.owner_of_isolated(uid, std::str::from_utf8(name).ok()?)?;
+    Some(Owner { uid, zygote: None })
 }
