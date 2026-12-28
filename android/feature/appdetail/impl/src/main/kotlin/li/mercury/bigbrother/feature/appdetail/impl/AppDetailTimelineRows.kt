@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Folder
@@ -29,6 +28,7 @@ import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -45,7 +45,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import li.mercury.bigbrother.core.designsystem.component.ShapedIcon
@@ -200,7 +199,7 @@ private fun TimelineEntryRow(
 /**
  * Decoupled 2-to-3-row layout inside a segmented card: the compact timestamp shares
  * only the headline row, giving the supporting summary and optional 1-line detail
- * preview the full width of the card.
+ * preview the full width of the card. Every line under the headline has one style.
  */
 @Composable
 private fun TimelineEntryCardBody(entry: AppTimelineEntry, zone: ZoneId) {
@@ -243,43 +242,16 @@ private fun TimelineEntryCardBody(entry: AppTimelineEntry, zone: ZoneId) {
                     maxLines = 1,
                 )
             }
-            CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant) {
+            CompositionLocalProvider(
+                LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant,
+                LocalTextStyle provides MaterialTheme.typography.bodyMedium,
+            ) {
                 EntrySupporting(entry)
-            }
-            if (preview != null) {
-                EntryDetailPreview(preview)
+                if (preview != null) {
+                    Text(text = preview, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
         }
-    }
-}
-
-@Composable
-private fun EntryDetailPreview(preview: TimelinePreview) {
-    if (preview.monospace) {
-        Surface(
-            modifier = Modifier.padding(top = 4.dp),
-            shape = RoundedCornerShape(8.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        ) {
-            Text(
-                text = preview.text,
-                style = MaterialTheme.typography.bodySmall.ltrContent(),
-                fontFamily = FontFamily.Monospace,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-            )
-        }
-    } else {
-        Text(
-            text = preview.text,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.outline,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 2.dp),
-        )
     }
 }
 

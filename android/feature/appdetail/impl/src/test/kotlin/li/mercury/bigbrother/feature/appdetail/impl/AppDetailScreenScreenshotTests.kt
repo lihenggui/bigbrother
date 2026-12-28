@@ -1055,7 +1055,7 @@ class AppDetailScreenScreenshotTests {
             }
         }
         composeTestRule.onNodeWithText("Looked for 1 app not on this device").assertExists()
-        composeTestRule.onNodeWithText("com.example.missing").assertExists()
+        composeTestRule.onNodeWithText(isolateLtr("com.example.missing")).assertExists()
     }
 
     @Test

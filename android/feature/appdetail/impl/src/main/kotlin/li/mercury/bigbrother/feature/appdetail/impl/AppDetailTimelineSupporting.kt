@@ -16,7 +16,6 @@
 
 package li.mercury.bigbrother.feature.appdetail.impl
 
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -84,7 +83,6 @@ private fun StorageSupporting(entry: AppTimelineEntry, suffix: String, separator
         val withDenied = appendDeniedIfAny(openSummary, entry.denied)
         Text(
             text = withDenied + folderSuffix + suffix,
-            style = MaterialTheme.typography.bodyMedium,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
@@ -96,7 +94,6 @@ private fun StorageSupporting(entry: AppTimelineEntry, suffix: String, separator
     } else {
         Text(
             text = appendDeniedIfAny(looked, entry.denied) + folderSuffix + suffix,
-            style = MaterialTheme.typography.bodyMedium,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
@@ -117,7 +114,6 @@ private fun ProviderSupporting(entry: AppTimelineEntry, suffix: String, separato
     }
     Text(
         text = appendDeniedIfAny(summary, entry.denied) + suffix,
-        style = MaterialTheme.typography.bodyMedium,
         maxLines = 2,
         overflow = TextOverflow.Ellipsis,
     )
@@ -142,7 +138,6 @@ private fun TopicSupporting(entry: AppTimelineEntry, suffix: String, separator: 
             }
             Text(
                 text = withDenied + suffix,
-                style = MaterialTheme.typography.bodyMedium,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -161,7 +156,6 @@ private fun TopicSupporting(entry: AppTimelineEntry, suffix: String, separator: 
     val base = formatActionSummary(entry, separator)
     Text(
         text = appendDeniedIfAny(base, entry.denied) + suffix,
-        style = MaterialTheme.typography.bodyMedium,
         maxLines = 2,
         overflow = TextOverflow.Ellipsis,
     )

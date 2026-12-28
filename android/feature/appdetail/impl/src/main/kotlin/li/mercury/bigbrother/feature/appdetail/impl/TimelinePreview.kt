@@ -25,12 +25,6 @@ import li.mercury.bigbrother.core.model.Category
 import li.mercury.bigbrother.core.ui.isolateLtr
 import li.mercury.bigbrother.core.ui.R as UiR
 
-/** One-line concrete preview shown under a timeline entry's summary when available. */
-internal data class TimelinePreview(
-    val text: String,
-    val monospace: Boolean = false,
-)
-
 /**
  * Human-readable label for a specific binder method, app-op or personal-data
  * collection path stored by the daemon, or null when the topic title already
@@ -97,7 +91,7 @@ private fun personalCollectionLabel(authorityAndSegment: String): Int? = when (a
 
 /** Builds a single-line concrete preview for [entry], or null when nothing adds signal. */
 @Composable
-internal fun timelineEntryPreview(entry: AppTimelineEntry): TimelinePreview? {
+internal fun timelineEntryPreview(entry: AppTimelineEntry): String? {
     if (entry.category == Category.STORAGE) return storagePreview(entry)
     val topic = entry.topic ?: return null
     if (topic == CLIPBOARD_TOPIC || topic == SENSORS_TOPIC || entry.subjects.isEmpty()) return null
@@ -106,12 +100,11 @@ internal fun timelineEntryPreview(entry: AppTimelineEntry): TimelinePreview? {
     val labels = entry.subjects.mapNotNull { subjectSpecificLabel(it.path) }.distinct()
     if (labels.isEmpty()) return null
     val separator = stringResource(UiR.string.dot_separator)
-    val text = labels.take(PREVIEW_NAMED_COUNT).map { stringResource(it) }.joinToString(separator)
-    return TimelinePreview(text = text, monospace = false)
+    return labels.take(PREVIEW_NAMED_COUNT).map { stringResource(it) }.joinToString(separator)
 }
 
 @Composable
-private fun storagePreview(entry: AppTimelineEntry): TimelinePreview? {
+private fun storagePreview(entry: AppTimelineEntry): String? {
     val names = if (entry.subjects.isNotEmpty()) {
         val openedCount = entry.filesRead.coerceAtMost(entry.subjects.size.toLong()).toInt()
         val source = if (openedCount > 0) entry.subjects.take(openedCount) else entry.subjects
@@ -122,8 +115,7 @@ private fun storagePreview(entry: AppTimelineEntry): TimelinePreview? {
     if (names.isEmpty()) return null
     val total = if (entry.filesRead > 0L) entry.filesRead.toInt() else entry.paths.toInt()
     val shown = names.take(PREVIEW_NAMED_COUNT).map(::isolateLtr)
-    val text = formatPreviewList(shown, total, stringResource(UiR.string.summary_separator))
-    return TimelinePreview(text = text, monospace = false)
+    return formatPreviewList(shown, total, stringResource(UiR.string.summary_separator))
 }
 
 @Composable
@@ -131,40 +123,37 @@ private fun formatDetailPreview(
     details: List<RecordDetail>,
     totalPaths: Int,
     truncated: Boolean,
-): TimelinePreview? {
+): String? {
     val properties = details.filterIsInstance<RecordDetail.Property>()
     if (properties.isNotEmpty() && properties.size == details.size) {
         val labels = properties.map { prop ->
             propertyName(prop.property)?.let { stringResource(it) } ?: isolateLtr(prop.property)
         }.distinct()
         val total = if (truncated) maxOf(totalPaths, labels.size) else labels.size
-        val text = formatPreviewList(
+        return formatPreviewList(
             shown = labels.take(PREVIEW_NAMED_COUNT),
             total = total,
             separator = stringResource(UiR.string.dot_separator),
         )
-        return TimelinePreview(text = text, monospace = false)
     }
     val rawItems = details.map { detail ->
         when (detail) {
-            is RecordDetail.App -> detail.packageName
-            is RecordDetail.Property -> detail.property
-            is RecordDetail.Plain -> detail.text
+            is RecordDetail.App -> isolateLtr(detail.packageName)
+            is RecordDetail.Property -> isolateLtr(detail.property)
+            is RecordDetail.Plain -> isolateLtr(detail.text)
             is RecordDetail.Labeled -> stringResource(detail.labelRes)
         }
     }.distinct()
     if (rawItems.isEmpty()) return null
-    val isMonospace = details.any { it is RecordDetail.Plain || it is RecordDetail.App }
     // Multiple Binder methods can reference the same package or label, so only trust
     // `totalPaths` as a distinct-item count when subjects are plain 1:1 records.
     val oneToOnePaths = details.none { it is RecordDetail.App || it is RecordDetail.Labeled }
     val total = if (truncated && oneToOnePaths) maxOf(totalPaths, rawItems.size) else rawItems.size
-    val text = formatPreviewList(
+    return formatPreviewList(
         shown = rawItems.take(PREVIEW_NAMED_COUNT),
         total = total,
         separator = stringResource(UiR.string.dot_separator),
     )
-    return TimelinePreview(text = text, monospace = isMonospace)
 }
 
 @Composable
