@@ -34,10 +34,13 @@ app      reads the daemon's JSON output as root
   `bbd`), which can ask for more: 4096 for opens and 1024 for each of the
   others. The daemon removes them when it stops, and at its next start if it
   was killed.
-- Opens are probed at `do_sys_openat2`, which the open syscalls share. The
+- Opens are probed at `do_filp_open`, which the open syscalls share. The
   `lkm4ctr` module hooks their entry functions and recognizes its own calls by
   the return address, so a return probe there makes it recurse until the stack
-  overflows.
+  overflows. `do_sys_openat2`, between the two, is inlined on arm64 6.18
+  kernels. An exec also opens its program through `do_filp_open`; the probes
+  skip those opens. Opens refused earlier, such as when the app has no file
+  descriptor left, are not recorded.
 - The probes on security hooks attach to SELinux's hook functions, which
   the kernel calls through its table of security modules. The
   `security_*` functions that call them can be inlined into their callers,

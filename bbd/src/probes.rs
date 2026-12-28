@@ -112,9 +112,8 @@ pub fn load_probes_with(backend: Backend) -> anyhow::Result<Probes> {
         .with_context(|| format!("attaching kprobe {hook}"))?;
     eprintln!("bbd: file_open on {hook}");
 
-    // Syscall probes: one entry program per argument layout plus a shared
-    // return program, attached to each syscall function this kernel has.
-    // The return program is shared by every feature that reports outcomes.
+    // Syscall probes: one entry program per argument layout plus a return
+    // program, attached to each syscall function this kernel has.
     returns::remove_stale_events()?;
     let mut returns = Vec::new();
     let mut files = vec![("file_open", hook)];
@@ -211,11 +210,12 @@ pub fn attach_feature(
         !plan.is_empty(),
         "this kernel has none of the functions it attaches to"
     );
-    let mut loaded = HashSet::new();
-    for (name, _) in &plan {
-        if !loaded.insert(*name) {
-            continue;
-        }
+    let programs: HashSet<_> = plan
+        .iter()
+        .map(|(name, _)| *name)
+        .chain(feature.return_program)
+        .collect();
+    for name in programs {
         let program = kprobe(ebpf, name)?;
         if program.fd().is_err() {
             program
@@ -230,9 +230,9 @@ pub fn attach_feature(
     let attached = (|| -> anyhow::Result<()> {
         for (entry, function) in &plan {
             // The return first: a call seen to begin is then seen to end.
-            if feature.with_return {
-                let probe = ReturnProbe::attach(kprobe(ebpf, "sys_ret")?, function)
-                    .with_context(|| format!("attaching sys_ret to {function}"))?;
+            if let Some(name) = feature.return_program {
+                let probe = ReturnProbe::attach(kprobe(ebpf, name)?, function)
+                    .with_context(|| format!("attaching {name} to {function}"))?;
                 returns.push(probe);
             }
             let link = kprobe(ebpf, entry)?

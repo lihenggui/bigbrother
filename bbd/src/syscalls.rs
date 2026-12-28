@@ -47,9 +47,9 @@ pub struct Feature {
     /// Stable id, reported by `bbd stats` as `coverage_<name>`.
     pub name: &'static str,
     pub table: Table,
-    /// Whether the shared return program is attached as well, to report the
+    /// The program attached to the return of each function, to report the
     /// call's outcome.
-    pub with_return: bool,
+    pub return_program: Option<&'static str>,
     /// Kernel struct offsets (`bb_common::OFF_*`) its programs read.
     pub offsets: &'static [usize],
     /// The functions of each entry are the same call reached at different
@@ -58,11 +58,14 @@ pub struct Feature {
     pub alternatives: bool,
 }
 
+/// The return program of calls that return an integer.
+const SYS_RET: Option<&str> = Some("sys_ret");
+
 /// The file probes. Unlike the others these are required.
 pub const FILES: Feature = Feature {
     name: "files",
     table: TABLE,
-    with_return: true,
+    return_program: SYS_RET,
     offsets: &[],
     alternatives: false,
 };
@@ -72,35 +75,35 @@ pub const FEATURES: &[Feature] = &[
     Feature {
         name: "opens",
         table: &[("enter_open", &[OPEN])],
-        with_return: true,
-        offsets: &[],
+        return_program: Some("open_ret"),
+        offsets: &[bb_common::OFF_FILENAME_UPTR, bb_common::OFF_OPEN_FLAGS],
         alternatives: false,
     },
     Feature {
         name: "exec",
         table: EXEC_TABLE,
-        with_return: true,
+        return_program: SYS_RET,
         offsets: &[],
         alternatives: false,
     },
     Feature {
         name: "network",
         table: NETWORK_TABLE,
-        with_return: false,
+        return_program: None,
         offsets: &[],
         alternatives: false,
     },
     Feature {
         name: "process",
         table: PROCESS_TABLE,
-        with_return: true,
+        return_program: SYS_RET,
         offsets: &[],
         alternatives: false,
     },
     Feature {
         name: "netlink",
         table: NETLINK_TABLE,
-        with_return: true,
+        return_program: SYS_RET,
         offsets: &[
             bb_common::OFF_SOCK_PROTOCOL,
             bb_common::OFF_SKB_DATA,
@@ -110,15 +113,16 @@ pub const FEATURES: &[Feature] = &[
     },
 ];
 
-/// Shared by the open syscalls, 32-bit ones included.
-pub const OPEN: &str = "do_sys_openat2";
+/// Shared by the open syscalls, 32-bit ones included. Functions closer to
+/// them are inlined on some kernels.
+pub const OPEN: &str = "do_filp_open";
 
 /// The sandbox's gate (see `sandbox::gate`): not a recorder, and attached
 /// apart from the others, once the sandbox is ready to answer it.
 pub const GATE: Feature = Feature {
     name: "sandbox",
     table: GATE_TABLE,
-    with_return: false,
+    return_program: None,
     offsets: &[bb_common::OFF_TASK_START],
     alternatives: false,
 };

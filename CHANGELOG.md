@@ -9,6 +9,10 @@
 - When the records near their size limit, remove files that apps only looked
   for first, and the exact times of sensitive accesses last.
 
+### Fixed
+
+- Record failed file opens on arm64 devices with kernel 6.18.
+
 ## [v0.7.7] - 2026-12-25
 
 ### Fixed

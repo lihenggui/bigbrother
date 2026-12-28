@@ -200,8 +200,8 @@ mod tests {
     #[test]
     fn opens_get_the_most_instances() {
         assert_eq!(
-            definition("r1_f", "do_sys_openat2"),
-            "r4096:bbd/r1_f do_sys_openat2\n"
+            definition("r1_f", "do_filp_open"),
+            "r4096:bbd/r1_f do_filp_open\n"
         );
         assert_eq!(
             definition("r1_f", "__x64_sys_newfstatat"),
@@ -212,12 +212,12 @@ mod tests {
     #[test]
     fn only_the_daemons_own_events_are_removed() {
         let events = "p:kprobes/p_do_sys_open_0 do_sys_open\n\
-                      r4096:bbd/r12_do_sys_openat2 do_sys_openat2\n\
+                      r4096:bbd/r12_do_filp_open do_filp_open\n\
                       r:perfetto_kretprobes/bbd bbd/other\n\
                       r1024:bbd/r12___x64_sys_statx __x64_sys_statx\n";
         let own: Vec<_> = own_events(events).collect();
-        assert_eq!(own, ["r12_do_sys_openat2", "r12___x64_sys_statx"]);
-        assert_eq!(removal(own[0]), "-:bbd/r12_do_sys_openat2\n");
+        assert_eq!(own, ["r12_do_filp_open", "r12___x64_sys_statx"]);
+        assert_eq!(removal(own[0]), "-:bbd/r12_do_filp_open\n");
     }
 
     #[test]

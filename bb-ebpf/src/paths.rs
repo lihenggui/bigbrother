@@ -23,23 +23,29 @@ use aya_ebpf::{
     programs::{ProbeContext, RetProbeContext},
 };
 use bb_common::{
-    EV_EXEC, EV_PATH, EV_RESULT, EXEC_ARG_CAP, EXEC_ARGS, ExecEvent, OP_OPEN, OP_PAIRED, OP_PROBE,
-    OP_WATCH, PATH_CAP, PathEvent, ResultEvent,
+    EV_EXEC, EV_PATH, EV_RESULT, EXEC_ARG_CAP, EXEC_ARGS, ExecEvent, OFF_FILENAME_UPTR,
+    OFF_OPEN_FLAGS, OP_OPEN, OP_PAIRED, OP_PROBE, OP_WATCH, PATH_CAP, PathEvent, ResultEvent,
     filter::{HEAD_LEN, is_interesting},
 };
 
 use crate::{
-    common::{EVENTS, Scratch, arch, count_drop, header, read_at, should_trace, wakeup_flags},
+    common::{
+        EVENTS, OFFSETS, Scratch, arch, count_drop, header, read_at, should_trace, wakeup_flags,
+    },
     pending::{self, Pending},
 };
 
 const AT_FDCWD: i32 = -100;
+/// Set by the kernel on opens made by an exec. Userspace cannot set it.
+const FMODE_EXEC: u32 = 0x20;
+/// The largest errno the kernel encodes in a returned pointer.
+const MAX_ERRNO: i64 = 4095;
 
 type PathScratch = Scratch<PathEvent, PATH_CAP>;
 
 bb_common::assert_no_padding!(PathScratch { event, data });
 
-/// Where `sys_ret` assembles a path event: most paths are far shorter than
+/// Where a return program assembles a path event: most paths are far shorter than
 /// `PATH_CAP`, and only the bytes used go to the ring buffer.
 #[map]
 static PATH_SCRATCH: PerCpuArray<PathScratch> = PerCpuArray::with_max_entries(1, 0);
@@ -78,7 +84,7 @@ fn syscall_enter(ctx: &ProbeContext, op: u32, shape: Shape) -> Result<(), i32> {
         dfd,
         flags: 0,
         op,
-        _pad: 0,
+        nested: 0,
         call_ns: 0,
     };
     pending::remember(bpf_get_current_pid_tgid(), pending)
@@ -87,9 +93,10 @@ fn syscall_enter(ctx: &ProbeContext, op: u32, shape: Shape) -> Result<(), i32> {
 // One entry program per argument layout; the daemon attaches each to every
 // function with that layout (see `bbd/src/syscalls.rs`).
 
-/// `do_sys_openat2(int dfd, const char __user *filename, struct open_how *how)`,
+/// `do_filp_open(int dfd, struct filename *pathname, const struct open_flags *op)`,
 /// shared by the open syscalls. A return probe on `__arm64_sys_openat` makes
-/// the lkm4ctr module recurse.
+/// the lkm4ctr module recurse, and `do_sys_openat2` is inlined on arm64 6.18
+/// kernels.
 #[kprobe]
 pub fn enter_open(ctx: ProbeContext) -> u32 {
     let _ = try_enter_open(&ctx);
@@ -100,14 +107,23 @@ fn try_enter_open(ctx: &ProbeContext) -> Result<(), i32> {
     if !should_trace(bpf_get_current_uid_gid() as u32) {
         return Ok(());
     }
+    let off = OFFSETS.load();
+    let name: *const u8 = ctx.arg(1).ok_or(-1)?;
     let how: *const u8 = ctx.arg(2).ok_or(-1)?;
+    let flags = unsafe { read_at::<u32>(how, off[OFF_OPEN_FLAGS])? };
+    let path_ptr = unsafe { read_at::<u64>(name, off[OFF_FILENAME_UPTR])? };
+    // Skip the program an exec opens, as the exec awaits its own result, and
+    // opens by the kernel itself, which have no user pointer.
+    if flags & FMODE_EXEC != 0 || path_ptr == 0 {
+        pending::nest_open(bpf_get_current_pid_tgid());
+        return Ok(());
+    }
     let pending = Pending {
-        path_ptr: ctx.arg(1).ok_or(-1)?,
+        path_ptr,
         dfd: ctx.arg(0).ok_or(-1)?,
-        // `struct open_how` begins with `__u64 flags`.
-        flags: unsafe { read_at::<u64>(how, 0) }.unwrap_or(0) as u32,
+        flags,
         op: OP_OPEN,
-        _pad: 0,
+        nested: 0,
         call_ns: 0,
     };
     pending::remember(bpf_get_current_pid_tgid(), pending)
@@ -143,7 +159,7 @@ pub(super) fn expect_result(pid_tgid: u64, call_ns: u64) -> Result<(), i32> {
         dfd: AT_FDCWD,
         flags: 0,
         op: OP_PAIRED,
-        _pad: 0,
+        nested: 0,
         call_ns,
     };
     pending::remember(pid_tgid, pending)
@@ -256,12 +272,40 @@ fn try_sys_ret(ctx: &RetProbeContext) -> Result<(), i32> {
         return Ok(());
     }
     let pid_tgid = bpf_get_current_pid_tgid();
-    let Some(pending) = pending::take(pid_tgid) else {
+    let Some(pending) = pending::take_call(pid_tgid) else {
         return Ok(());
     };
+    report_call(uid, pid_tgid, &pending, ctx.ret::<i64>() as i32)
+}
 
-    let ret = ctx.ret::<i64>() as i32;
+/// Return of `do_filp_open`: a `struct file *`, or a negative errno.
+#[kretprobe]
+pub fn open_ret(ctx: RetProbeContext) -> u32 {
+    let _ = try_open_ret(&ctx);
+    0
+}
 
+fn try_open_ret(ctx: &RetProbeContext) -> Result<(), i32> {
+    let uid = bpf_get_current_uid_gid() as u32;
+    if !should_trace(uid) {
+        return Ok(());
+    }
+    let pid_tgid = bpf_get_current_pid_tgid();
+    let Some(pending) = pending::take_open(pid_tgid) else {
+        return Ok(());
+    };
+    let file = ctx.ret::<i64>();
+    let ret = if (-MAX_ERRNO..0).contains(&file) {
+        file as i32
+    } else {
+        0
+    };
+    report_call(uid, pid_tgid, &pending, ret)
+}
+
+/// Report a tracked call and its result `ret`.
+#[inline(always)]
+fn report_call(uid: u32, pid_tgid: u64, pending: &Pending, ret: i32) -> Result<(), i32> {
     // `file_open` already reported the real file; just attach the result.
     if pending.call_ns != 0 {
         let Some(mut entry) = EVENTS.reserve::<ResultEvent>(0) else {
@@ -282,7 +326,12 @@ fn try_sys_ret(ctx: &RetProbeContext) -> Result<(), i32> {
     if pending.op == OP_OPEN && ret >= 0 {
         return Ok(());
     }
+    report_path(uid, pid_tgid, pending, ret)
+}
 
+/// Report the path of a call, if it is of interest.
+#[inline(always)]
+fn report_path(uid: u32, pid_tgid: u64, pending: &Pending, ret: i32) -> Result<(), i32> {
     // The path is read here rather than at entry: BPF can't fault user pages
     // in, and by now the kernel has touched the string.
     let mut head = [0u8; HEAD_LEN];

@@ -384,6 +384,8 @@ impl Btf {
             ),
             (bb_common::OFF_SK_UID, "sock", &["sk_uid"], 4),
             (bb_common::OFF_TCP_ACKED, "tcp_sock", &["bytes_acked"], 8),
+            (bb_common::OFF_FILENAME_UPTR, "filename", &["uptr"], ptr),
+            (bb_common::OFF_OPEN_FLAGS, "open_flags", &["open_flag"], 4),
             (
                 bb_common::OFF_TCP_RECEIVED,
                 "tcp_sock",
