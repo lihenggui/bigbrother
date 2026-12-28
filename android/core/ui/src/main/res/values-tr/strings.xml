@@ -96,6 +96,8 @@
     <string name="category_network">Ağ ve yakındaki cihazlar</string>
     <string name="category_device_profile">Cihaz parmak izi</string>
     <string name="category_environment">Ortam algılama</string>
+    <string name="kinds_tracking">İzleme ve profil oluşturma</string>
+    <string name="kinds_device">Cihaz parmak izi ve ortam algılama</string>
 
     <string name="range_hour">Son saat</string>
     <string name="range_day">Son 24 saat</string>

@@ -96,6 +96,8 @@
     <string name="category_network">Réseau et appareils à proximité</string>
     <string name="category_device_profile">Empreinte digitale de l\'appareil</string>
     <string name="category_environment">Détection d\'environnement</string>
+    <string name="kinds_tracking">Suivi et profilage</string>
+    <string name="kinds_device">Empreinte digitale de l\'appareil et détection d\'environnement</string>
 
     <string name="range_hour">Dernière heure</string>
     <string name="range_day">Dernières 24 heures</string>

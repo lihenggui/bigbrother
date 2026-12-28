@@ -96,6 +96,8 @@
     <string name="category_network">Rede e dispositivos próximos</string>
     <string name="category_device_profile">Impressão digital do dispositivo</string>
     <string name="category_environment">Detecção de ambiente</string>
+    <string name="kinds_tracking">Rastreamento e perfil</string>
+    <string name="kinds_device">Impressão digital do dispositivo e detecção de ambiente</string>
 
     <string name="range_hour">Última hora</string>
     <string name="range_day">Últimas 24 horas</string>

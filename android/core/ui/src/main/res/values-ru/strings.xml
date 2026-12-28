@@ -96,6 +96,8 @@
     <string name="category_network">Сеть и ближайшие устройства</string>
     <string name="category_device_profile">Отпечаток устройства</string>
     <string name="category_environment">Проверка среды выполнения</string>
+    <string name="kinds_tracking">Отслеживание и профилирование</string>
+    <string name="kinds_device">Отпечаток устройства и проверка среды выполнения</string>
 
     <string name="range_hour">Последний час</string>
     <string name="range_day">Последние 24 часа</string>

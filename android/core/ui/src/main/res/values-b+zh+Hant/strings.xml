@@ -96,6 +96,8 @@
     <string name="category_network">網路與附近裝置</string>
     <string name="category_device_profile">裝置指紋</string>
     <string name="category_environment">執行環境偵測</string>
+    <string name="kinds_tracking">追蹤與剖析</string>
+    <string name="kinds_device">裝置指紋與執行環境偵測</string>
 
     <string name="range_hour">最近 1 小時</string>
     <string name="range_day">最近 24 小時</string>

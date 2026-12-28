@@ -96,6 +96,8 @@
     <string name="category_network">Netzwerk und Geräte in der Nähe</string>
     <string name="category_device_profile">Fingerabdruck des Geräts</string>
     <string name="category_environment">Umgebungserkennung</string>
+    <string name="kinds_tracking">Tracking und Profilbildung</string>
+    <string name="kinds_device">Fingerabdruck des Geräts und Umgebungserkennung</string>
 
     <string name="range_hour">Letzte Stunde</string>
     <string name="range_day">Letzte 24 Stunden</string>

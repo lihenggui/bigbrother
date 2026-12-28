@@ -96,6 +96,8 @@
     <string name="category_network">Red y dispositivos cercanos</string>
     <string name="category_device_profile">Huella digital del dispositivo</string>
     <string name="category_environment">Detección de entorno</string>
+    <string name="kinds_tracking">Seguimiento y perfiles</string>
+    <string name="kinds_device">Huella digital del dispositivo y detección de entorno</string>
 
     <string name="range_hour">Última hora</string>
     <string name="range_day">Últimas 24 horas</string>

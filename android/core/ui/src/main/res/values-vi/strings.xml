@@ -96,6 +96,8 @@
     <string name="category_network">Mạng và các thiết bị lân cận</string>
     <string name="category_device_profile">Vân tay thiết bị</string>
     <string name="category_environment">Phát hiện môi trường</string>
+    <string name="kinds_tracking">Theo dõi và lập hồ sơ</string>
+    <string name="kinds_device">Vân tay thiết bị và phát hiện môi trường</string>
 
     <string name="range_hour">1 giờ qua</string>
     <string name="range_day">24 giờ qua</string>

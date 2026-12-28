@@ -114,6 +114,8 @@
     <string name="category_network">Network and nearby devices</string>
     <string name="category_device_profile">Device fingerprint</string>
     <string name="category_environment">Environment detection</string>
+    <string name="kinds_tracking">Tracking and profiling</string>
+    <string name="kinds_device">Device fingerprint and environment detection</string>
 
     <!-- Selectable time ranges. -->
     <string name="range_hour">Last hour</string>

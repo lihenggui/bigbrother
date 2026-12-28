@@ -96,6 +96,8 @@
     <string name="category_network">Jaringan dan perangkat di sekitar</string>
     <string name="category_device_profile">Sidik jari perangkat</string>
     <string name="category_environment">Deteksi lingkungan</string>
+    <string name="kinds_tracking">Pelacakan dan pembuatan profil</string>
+    <string name="kinds_device">Sidik jari perangkat dan deteksi lingkungan</string>
 
     <string name="range_hour">Jam terakhir</string>
     <string name="range_day">24 jam terakhir</string>

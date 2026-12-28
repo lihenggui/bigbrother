@@ -96,6 +96,8 @@
     <string name="category_network">ネットワークと近くのデバイス</string>
     <string name="category_device_profile">デバイスフィンガープリント</string>
     <string name="category_environment">環境検出</string>
+    <string name="kinds_tracking">追跡とプロファイリング</string>
+    <string name="kinds_device">デバイスフィンガープリントと環境検出</string>
 
     <string name="range_hour">過去1時間</string>
     <string name="range_day">過去24時間</string>
