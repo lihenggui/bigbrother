@@ -14,7 +14,8 @@
      along with this program. If not, see <https://www.gnu.org/licenses/>.
 -->
 <resources>
-    <string name="isolated_process_uid">Isolierter Prozess (UID %d)</string>
+    <string name="process_uid">Prozess (UID %d)</string>
+    <string name="unknown_processes">Prozesse unbekannter Apps</string>
     <string name="back">Zurück</string>
     <string name="retry">Versuchen Sie es erneut</string>
     <string name="settings_write_failed">Die Einstellung konnte nicht gespeichert werden</string>
@@ -98,6 +99,7 @@
     <string name="category_environment">Umgebungserkennung</string>
     <string name="kinds_tracking">Tracking und Profilbildung</string>
     <string name="kinds_device">Fingerabdruck des Geräts und Umgebungserkennung</string>
+    <string name="kinds_other">Sonstiges</string>
 
     <string name="range_hour">Letzte Stunde</string>
     <string name="range_day">Letzte 24 Stunden</string>
@@ -123,6 +125,9 @@
         <item quantity="one">%d App</item>
         <item quantity="other">%d Apps</item>
     </plurals>
+    <string name="isolated_apps">Isolierte Apps</string>
+    <string name="isolated_apps_note">Sie erhielten leere Daten oder isolierten Speicher.</string>
+    <string name="summary_isolated">Isoliert</string>
     <string name="not_obtained">Nicht erhalten</string>
 
     <plurals name="clipboard_read">

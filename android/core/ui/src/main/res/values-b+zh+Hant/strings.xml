@@ -14,7 +14,8 @@
      along with this program. If not, see <https://www.gnu.org/licenses/>.
 -->
 <resources>
-    <string name="isolated_process_uid">隔離程序（UID %d）</string>
+    <string name="process_uid">程序（UID %d）</string>
+    <string name="unknown_processes">未歸屬應用程式的程序</string>
     <string name="back">返回</string>
     <string name="retry">重試</string>
     <string name="settings_write_failed">無法儲存設定</string>
@@ -98,6 +99,7 @@
     <string name="category_environment">執行環境偵測</string>
     <string name="kinds_tracking">追蹤與剖析</string>
     <string name="kinds_device">裝置指紋與執行環境偵測</string>
+    <string name="kinds_other">其他</string>
 
     <string name="range_hour">最近 1 小時</string>
     <string name="range_day">最近 24 小時</string>
@@ -120,6 +122,9 @@
     <plurals name="app_count">
         <item quantity="other">%d 個應用程式</item>
     </plurals>
+    <string name="isolated_apps">已隔離的應用程式</string>
+    <string name="isolated_apps_note">返回空資料或隔離儲存空間的內容。</string>
+    <string name="summary_isolated">已隔離</string>
     <string name="not_obtained">未取得</string>
 
     <plurals name="clipboard_read">

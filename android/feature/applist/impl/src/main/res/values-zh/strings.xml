@@ -23,13 +23,9 @@
     <plurals name="list_group_personal">
         <item quantity="other">个人数据 · %d 个应用</item>
     </plurals>
-    <plurals name="list_group_tracking">
-        <item quantity="other">追踪与画像 · %d 个应用</item>
-    </plurals>
-    <plurals name="list_group_environment">
-        <item quantity="other">运行环境检测 · %d 个应用</item>
-    </plurals>
-    <plurals name="list_group_other">
-        <item quantity="other">其他 · %d 个应用</item>
+    <string name="section_system_apps">系统应用</string>
+    <string name="section_no_personal_data">未获取个人数据</string>
+    <plurals name="process_count">
+        <item quantity="other">%d 个进程</item>
     </plurals>
 </resources>

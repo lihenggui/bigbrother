@@ -80,7 +80,7 @@ internal fun LazyListScope.appSections(
         }
     }
     if (others.isNotEmpty()) {
-        val title = if (newlyIsolated.isEmpty() && requesting.isEmpty()) R.string.jail_section_isolated else R.string.jail_section_other_isolated
+        val title = if (newlyIsolated.isEmpty() && requesting.isEmpty()) UiR.string.isolated_apps else R.string.jail_section_other_isolated
         sectionHeader("isolated", title) { others.size.toString() }
         itemsIndexed(others, key = { _, app -> app.app.uid }, contentType = { _, _ -> "isolated-app" }) { index, app ->
             IsolatedAppRow(app, sandboxedAppSummary(app.app, global), index, others.size, selectedUid, selectable, onOpenApp)

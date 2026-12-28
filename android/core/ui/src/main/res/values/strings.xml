@@ -15,8 +15,9 @@
 -->
 <resources>
 
-    <!-- An isolated process that could not be traced to its app; the uid tells them apart. -->
-    <string name="isolated_process_uid">Isolated process (UID %d)</string>
+    <!-- A process that could not be traced to its app; the uid tells them apart. -->
+    <string name="process_uid">Process (UID %d)</string>
+    <string name="unknown_processes">Processes of unknown apps</string>
     <string name="back">Back</string>
     <string name="retry">Try again</string>
     <string name="settings_write_failed">Couldn’t save the setting</string>
@@ -116,6 +117,8 @@
     <string name="category_environment">Environment detection</string>
     <string name="kinds_tracking">Tracking and profiling</string>
     <string name="kinds_device">Device fingerprint and environment detection</string>
+    <!-- Beside the kinds of data above: everything else. -->
+    <string name="kinds_other">Other</string>
 
     <!-- Selectable time ranges. -->
     <string name="range_hour">Last hour</string>
@@ -152,6 +155,12 @@
         <item quantity="one">%d app</item>
         <item quantity="other">%d apps</item>
     </plurals>
+    <!-- Heading: the apps in the jail. -->
+    <string name="isolated_apps">Isolated apps</string>
+    <!-- Under the heading of isolated apps: what they were given in place of the data. -->
+    <string name="isolated_apps_note">They got empty data or isolated storage.</string>
+    <!-- After the data an app in the jail asked for without getting it: "Clipboard, Location · Isolated". -->
+    <string name="summary_isolated">Isolated</string>
     <string name="not_obtained">Not obtained</string>
     <!-- Between parts of a supporting line: "Location · 3 apps". -->
     <string name="dot_separator" translatable="false">" · "</string>

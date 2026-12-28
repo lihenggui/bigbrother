@@ -14,7 +14,6 @@
      along with this program. If not, see <https://www.gnu.org/licenses/>.
 -->
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <string name="jail_section_isolated">Applications isolées</string>
     <string name="jail_section_other_isolated">Autres applications isolées</string>
     <string name="jail_section_requests">Demandes de données personnelles</string>
     <string name="jail_add_apps">Ajouter</string>

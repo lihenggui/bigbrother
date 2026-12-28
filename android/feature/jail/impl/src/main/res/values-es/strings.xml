@@ -14,7 +14,6 @@
      along with this program. If not, see <https://www.gnu.org/licenses/>.
 -->
 <resources>
-    <string name="jail_section_isolated">Aplicaciones aisladas</string>
     <string name="jail_section_other_isolated">Otras aplicaciones aisladas</string>
     <string name="jail_section_requests">Solicitudes de datos personales</string>
     <string name="jail_add_apps">Añadir</string>

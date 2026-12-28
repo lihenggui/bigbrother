@@ -14,9 +14,6 @@
      along with this program. If not, see <https://www.gnu.org/licenses/>.
 -->
 <resources>
-    <!-- The jail's list of apps. -->
-    <!-- Heading for apps assigned to Jail. -->
-    <string name="jail_section_isolated">Isolated apps</string>
     <string name="jail_section_other_isolated">Other isolated apps</string>
     <string name="jail_section_requests">Personal data requests</string>
     <!-- Heading for Jail settings. -->

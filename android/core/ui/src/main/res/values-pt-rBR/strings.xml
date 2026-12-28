@@ -14,7 +14,8 @@
      along with this program. If not, see <https://www.gnu.org/licenses/>.
 -->
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <string name="isolated_process_uid">Processo isolado (UID %d)</string>
+    <string name="process_uid">Processo (UID %d)</string>
+    <string name="unknown_processes">Processos de apps desconhecidos</string>
     <string name="back">Voltar</string>
     <string name="retry">Tente novamente</string>
     <string name="settings_write_failed">Não foi possível salvar a configuração</string>
@@ -98,6 +99,7 @@
     <string name="category_environment">Detecção de ambiente</string>
     <string name="kinds_tracking">Rastreamento e perfil</string>
     <string name="kinds_device">Impressão digital do dispositivo e detecção de ambiente</string>
+    <string name="kinds_other">Outros</string>
 
     <string name="range_hour">Última hora</string>
     <string name="range_day">Últimas 24 horas</string>
@@ -126,6 +128,9 @@
         <item quantity="many">%d apps</item>
         <item quantity="other">%d apps</item>
     </plurals>
+    <string name="isolated_apps">Apps isolados</string>
+    <string name="isolated_apps_note">Receberam dados vazios ou armazenamento isolado.</string>
+    <string name="summary_isolated">Isolado</string>
     <string name="not_obtained">Não obtido</string>
 
     <!-- Clipboard summaries are only shown for positive counts, so the one form means one here. -->

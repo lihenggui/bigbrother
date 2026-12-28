@@ -14,7 +14,6 @@
      along with this program. If not, see <https://www.gnu.org/licenses/>.
 -->
 <resources>
-    <string name="jail_section_isolated">격리된 앱</string>
     <string name="jail_section_other_isolated">기타 격리된 앱</string>
     <string name="jail_section_requests">개인 데이터 요청</string>
     <string name="jail_add_apps">앱 추가</string>

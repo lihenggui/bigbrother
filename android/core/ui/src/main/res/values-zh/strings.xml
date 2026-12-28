@@ -15,7 +15,8 @@
 -->
 <resources>
 
-    <string name="isolated_process_uid">隔离进程（UID %d）</string>
+    <string name="process_uid">进程（UID %d）</string>
+    <string name="unknown_processes">未归属应用的进程</string>
     <string name="back">返回</string>
     <string name="retry">重试</string>
     <string name="settings_write_failed">无法保存设置</string>
@@ -99,6 +100,7 @@
     <string name="category_environment">运行环境检测</string>
     <string name="kinds_tracking">追踪与画像</string>
     <string name="kinds_device">设备指纹与运行环境检测</string>
+    <string name="kinds_other">其他</string>
 
     <string name="range_hour">最近 1 小时</string>
     <string name="range_day">最近 24 小时</string>
@@ -121,6 +123,9 @@
     <plurals name="app_count">
         <item quantity="other">%d 个应用</item>
     </plurals>
+    <string name="isolated_apps">已隔离的应用</string>
+    <string name="isolated_apps_note">返回空数据或隔离存储内容。</string>
+    <string name="summary_isolated">已隔离</string>
     <string name="not_obtained">未获取</string>
 
     <plurals name="clipboard_read">

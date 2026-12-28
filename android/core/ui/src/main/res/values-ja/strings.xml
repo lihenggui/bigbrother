@@ -14,7 +14,8 @@
      along with this program. If not, see <https://www.gnu.org/licenses/>.
 -->
 <resources>
-    <string name="isolated_process_uid">隔離されたプロセス（UID %d)</string>
+    <string name="process_uid">プロセス（UID %d）</string>
+    <string name="unknown_processes">不明なアプリのプロセス</string>
     <string name="back">戻る</string>
     <string name="retry">再試行</string>
     <string name="settings_write_failed">設定を保存できませんでした</string>
@@ -98,6 +99,7 @@
     <string name="category_environment">環境検出</string>
     <string name="kinds_tracking">追跡とプロファイリング</string>
     <string name="kinds_device">デバイスフィンガープリントと環境検出</string>
+    <string name="kinds_other">その他</string>
 
     <string name="range_hour">過去1時間</string>
     <string name="range_day">過去24時間</string>
@@ -120,6 +122,9 @@
     <plurals name="app_count">
         <item quantity="other">%d個のアプリ</item>
     </plurals>
+    <string name="isolated_apps">隔離中のアプリ</string>
+    <string name="isolated_apps_note">空のデータまたは隔離ストレージが返されました。</string>
+    <string name="summary_isolated">隔離中</string>
     <string name="not_obtained">未取得</string>
 
     <plurals name="clipboard_read">

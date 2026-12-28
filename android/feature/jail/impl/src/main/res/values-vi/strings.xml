@@ -14,7 +14,6 @@
      along with this program. If not, see <https://www.gnu.org/licenses/>.
 -->
 <resources>
-    <string name="jail_section_isolated">Ứng dụng bị cách ly</string>
     <string name="jail_section_other_isolated">Ứng dụng bị cách ly khác</string>
     <string name="jail_section_requests">Yêu cầu dữ liệu cá nhân</string>
     <string name="jail_add_apps">Thêm ứng dụng</string>

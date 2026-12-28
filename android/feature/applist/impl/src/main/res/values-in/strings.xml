@@ -23,13 +23,9 @@
     <plurals name="list_group_personal">
         <item quantity="other">Data pribadi · %d aplikasi</item>
     </plurals>
-    <plurals name="list_group_tracking">
-        <item quantity="other">Pelacakan dan pembuatan profil · %d aplikasi</item>
-    </plurals>
-    <plurals name="list_group_environment">
-        <item quantity="other">Deteksi lingkungan · %d aplikasi</item>
-    </plurals>
-    <plurals name="list_group_other">
-        <item quantity="other">Lainnya · %d aplikasi</item>
+    <string name="section_system_apps">Aplikasi sistem</string>
+    <string name="section_no_personal_data">Tidak memperoleh data pribadi</string>
+    <plurals name="process_count">
+        <item quantity="other">%d proses</item>
     </plurals>
 </resources>

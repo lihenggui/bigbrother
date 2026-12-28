@@ -19,22 +19,30 @@ package li.mercury.bigbrother.core.ui
 import li.mercury.bigbrother.core.model.AppSummary
 
 /** The names of the personal data an app obtained: files first, then in the order of [DataCategory]. */
-fun AppSummary.personalDataObtained(): List<Int> = personalData(readFiles, obtained)
+fun AppSummary.personalDataObtained(): List<Int> = personalKindsObtained().map { it.title }
+
+/** The personal data an app obtained, in the order of [personalDataObtained]. */
+fun AppSummary.personalKindsObtained(): List<DataKind> = personalKinds(KindOutcome.OBTAINED, obtained)
 
 /** The names of the personal data an app asked for and was only kept from, being isolated. */
-fun AppSummary.personalDataWithheld(): List<Int> = personalData(!readFiles && (filesWithheld > 0 || collectionsWithheld > 0), withheld)
+fun AppSummary.personalDataWithheld(): List<Int> = personalKinds(KindOutcome.WITHHELD, withheld).map { it.title }
+
+/** Whether these are the records of a process that no app is known for, and that obtained no personal data. Lists keep them apart from apps. */
+val AppSummary.isUnknownProcess: Boolean
+    get() = isUnattributedIsolated && personalDataObtained().isEmpty()
 
 /** Whether an app obtained what recognizes the device over time or profiles its owner. */
 val AppSummary.obtainedTracking: Boolean
-    get() = obtained.any { topicTier(it) == Tier.TRACKING }
+    get() = outcomeOf(DataKind.Tracking) == KindOutcome.OBTAINED
 
 /** Whether an app obtained what describes the device, or found out what is on it. */
 val AppSummary.obtainedDeviceFacts: Boolean
-    get() = filesFound > 0 || obtained.any { topicTier(it).let { tier -> tier == Tier.ENVIRONMENT || tier == Tier.DEVICE } }
+    get() = outcomeOf(DataKind.DeviceFacts) == KindOutcome.OBTAINED
 
-private fun personalData(files: Boolean, topics: List<String>): List<Int> = buildList {
-    if (files) add(DataCategory.FILES.title)
-    topics.filter { topicTier(it) == Tier.PERSONAL }
-        .sortedBy { topicCategory(it) }
-        .mapNotNullTo(this) { topicTitle(it) }
-}
+/** Files first, then by category; topics of one category in a fixed order, so that every list agrees. */
+val PERSONAL_KIND_ORDER: Comparator<DataKind> = compareBy({ it.category }, { it.id })
+
+private fun AppSummary.personalKinds(outcome: KindOutcome, topics: List<String>): List<DataKind> = buildList {
+    if (outcomeOf(DataKind.Files) == outcome) add(DataKind.Files)
+    topics.filter { topicTier(it) == Tier.PERSONAL }.mapTo(this) { DataKind.Topic(it) }
+}.sortedWith(PERSONAL_KIND_ORDER)

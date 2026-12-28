@@ -14,7 +14,6 @@
      along with this program. If not, see <https://www.gnu.org/licenses/>.
 -->
 <resources>
-    <string name="jail_section_isolated">已隔離的應用程式</string>
     <string name="jail_section_other_isolated">其他已隔離的應用程式</string>
     <string name="jail_section_requests">個人資料請求</string>
     <string name="jail_add_apps">新增應用程式</string>

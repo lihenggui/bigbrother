@@ -14,7 +14,8 @@
      along with this program. If not, see <https://www.gnu.org/licenses/>.
 -->
 <resources>
-    <string name="isolated_process_uid">Tiến trình cách ly (UID %d)</string>
+    <string name="process_uid">Tiến trình (UID %d)</string>
+    <string name="unknown_processes">Tiến trình của ứng dụng không xác định</string>
     <string name="back">Quay lại</string>
     <string name="retry">Thử lại</string>
     <string name="settings_write_failed">Không thể lưu cài đặt</string>
@@ -98,6 +99,7 @@
     <string name="category_environment">Phát hiện môi trường</string>
     <string name="kinds_tracking">Theo dõi và lập hồ sơ</string>
     <string name="kinds_device">Vân tay thiết bị và phát hiện môi trường</string>
+    <string name="kinds_other">Khác</string>
 
     <string name="range_hour">1 giờ qua</string>
     <string name="range_day">24 giờ qua</string>
@@ -120,6 +122,9 @@
     <plurals name="app_count">
         <item quantity="other">%d ứng dụng</item>
     </plurals>
+    <string name="isolated_apps">Ứng dụng bị cách ly</string>
+    <string name="isolated_apps_note">Nhận được dữ liệu trống hoặc bộ nhớ cách ly.</string>
+    <string name="summary_isolated">Đã cách ly</string>
     <string name="not_obtained">Không lấy được</string>
 
     <plurals name="clipboard_read">

@@ -41,8 +41,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import li.mercury.bigbrother.core.designsystem.icon.CageIcons
 import li.mercury.bigbrother.core.model.AppInfo
 import li.mercury.bigbrother.core.model.AppSummary
 
@@ -53,12 +55,13 @@ import li.mercury.bigbrother.core.model.AppSummary
 val LocalShowsDetailBesideList = compositionLocalOf { false }
 
 /**
- * A row naming an app: its icon, its name and, below, one line of
+ * A row naming an app: its icon, its name and, below, a line of
  * [supporting] text, with [trailing] text such as a time at the end.
  * [supporting] lists forms of that line, longest first; the row shows the
- * first that fits, so a count such as "and 3 more" is not cut off. [badge]
- * marks the icon with a kind of data. Part of a segmented list: [index] and
- * [count] place it in its group.
+ * first that fits, so a count such as "and 3 more" is not cut off, or lets
+ * the shortest wrap.
+ * [isolated] marks the icon with the jail's cage, and [badge] with a kind of data. Part of a segmented list:
+ * [index] and [count] place it in its group.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -72,6 +75,7 @@ fun AppListItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     selected: Boolean = false,
+    isolated: Boolean = false,
     badge: ImageVector? = null,
     supportingIsTechnical: Boolean = false,
 ) {
@@ -84,11 +88,13 @@ fun AppListItem(
         modifier = modifier,
         shapes = ListItemDefaults.segmentedShapes(index, count),
         colors = ListItemDefaults.segmentedColors(),
-        leadingContent = { BadgedAppIcon(app, info, name, badge = badge) },
+        leadingContent = { BadgedAppIcon(app, info, name, badge = badge ?: CageIcons.Badge.takeIf { isolated }, badgeIsKind = badge != null) },
         supportingContent = supporting.takeIf { it.isNotEmpty() }?.let {
             { FirstFittingLine(it, LocalTextStyle.current.ltrContent(supportingIsTechnical)) }
         },
-        trailingContent = trailing?.let { { Text(it, style = MaterialTheme.typography.labelMedium) } },
+        trailingContent = trailing?.let {
+            { Text(it, textAlign = TextAlign.End, style = MaterialTheme.typography.labelMedium) }
+        },
     ) {
         Text(
             displayName,
@@ -100,11 +106,11 @@ fun AppListItem(
     }
 }
 
-/** The first of [forms] that fits on one line, or the last one, cut off. */
+/** The first of [forms], longest first, that fits on one line, or the last one, wrapped. */
 @Composable
 fun FirstFittingLine(forms: List<String>, style: TextStyle = LocalTextStyle.current) {
     if (forms.size == 1) {
-        OneLine(forms.single(), style)
+        ShortText(forms.single(), style)
         return
     }
     val measurer = rememberTextMeasurer()
@@ -114,13 +120,13 @@ fun FirstFittingLine(forms: List<String>, style: TextStyle = LocalTextStyle.curr
             forms.firstOrNull { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width <= width } ?: forms.last()
         }
         // Screen readers have no width to fit: they get the fullest form.
-        OneLine(text, style, spoken = forms.first())
+        ShortText(text, style, spoken = forms.first())
     }
 }
 
 @Composable
-private fun OneLine(text: String, style: TextStyle, spoken: String = text) {
-    Text(text, modifier = Modifier.rawTextSemantics(text, spoken), maxLines = 1, overflow = TextOverflow.Ellipsis, style = style)
+private fun ShortText(text: String, style: TextStyle, spoken: String = text) {
+    Text(text, modifier = Modifier.rawTextSemantics(text, spoken), maxLines = 3, overflow = TextOverflow.Ellipsis, style = style)
 }
 
 /** The Android user an app runs as when that is not the main one; an isolated process's name already gives its uid. */
@@ -135,7 +141,11 @@ val AppSummary.otherUser: Int?
 @Composable
 fun appNameWithUser(name: String, otherUser: Int?, packageName: String): String = if (otherUser == null) name else stringResource(R.string.app_name_with_user, appLabelArgument(name, packageName), otherUser)
 
-/** An app's icon, with a work badge for another Android user and an optional badge for a kind of data. */
+/**
+ * An app's icon, with an optional [badge], else a work badge for another
+ * Android user. A badge for a kind of data ([badgeIsKind]) is toned down
+ * from those that say what the app is.
+ */
 @Composable
 fun BadgedAppIcon(
     app: AppSummary,
@@ -143,12 +153,13 @@ fun BadgedAppIcon(
     name: String,
     modifier: Modifier = Modifier,
     badge: ImageVector? = null,
+    badgeIsKind: Boolean = true,
 ) {
     Box(modifier) {
         AppIcon(info, name, size = 40.dp)
         val corner = badge ?: Icons.Filled.Work.takeIf { app.otherUser != null }
         if (corner != null) {
-            val isUser = badge == null
+            val ofApp = badge == null || !badgeIsKind
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
@@ -164,7 +175,7 @@ fun BadgedAppIcon(
                         .size(18.dp)
                         .clip(CircleShape)
                         .background(
-                            if (isUser) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondaryContainer,
+                            if (ofApp) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondaryContainer,
                         ),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -172,7 +183,7 @@ fun BadgedAppIcon(
                         imageVector = corner,
                         contentDescription = null,
                         modifier = Modifier.size(12.dp),
-                        tint = if (isUser) {
+                        tint = if (ofApp) {
                             MaterialTheme.colorScheme.onTertiary
                         } else {
                             MaterialTheme.colorScheme.onSecondaryContainer

@@ -14,7 +14,6 @@
      along with this program. If not, see <https://www.gnu.org/licenses/>.
 -->
 <resources>
-    <string name="jail_section_isolated">隔離中のアプリ</string>
     <string name="jail_section_other_isolated">その他の隔離中のアプリ</string>
     <string name="jail_section_requests">個人データのリクエスト</string>
     <string name="jail_add_apps">追加</string>

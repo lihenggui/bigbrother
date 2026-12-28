@@ -14,7 +14,8 @@
      along with this program. If not, see <https://www.gnu.org/licenses/>.
 -->
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <string name="isolated_process_uid">Изолированный процесс (UID %d)</string>
+    <string name="process_uid">Процесс (UID %d)</string>
+    <string name="unknown_processes">Процессы неизвестных приложений</string>
     <string name="back">Назад</string>
     <string name="retry">Попробуйте еще раз</string>
     <string name="settings_write_failed">Не удалось сохранить настройку</string>
@@ -98,6 +99,7 @@
     <string name="category_environment">Проверка среды выполнения</string>
     <string name="kinds_tracking">Отслеживание и профилирование</string>
     <string name="kinds_device">Отпечаток устройства и проверка среды выполнения</string>
+    <string name="kinds_other">Другое</string>
 
     <string name="range_hour">Последний час</string>
     <string name="range_day">Последние 24 часа</string>
@@ -129,6 +131,9 @@
         <item quantity="many">%d приложений</item>
         <item quantity="other">%d приложений</item>
     </plurals>
+    <string name="isolated_apps">Изолированные приложения</string>
+    <string name="isolated_apps_note">Получили пустые данные или изолированное хранилище.</string>
+    <string name="summary_isolated">Изолировано</string>
     <string name="not_obtained">Не получено</string>
 
     <!-- Clipboard summaries keep the default format contract. In Russian, the one form can

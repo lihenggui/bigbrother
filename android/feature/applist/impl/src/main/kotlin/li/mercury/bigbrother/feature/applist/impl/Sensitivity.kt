@@ -30,9 +30,6 @@ import li.mercury.bigbrother.core.ui.topicTier
  * it says how an app is written more than what it learns.
  */
 internal class Sensitivity(private val obtained: IntArray, private val missed: IntArray) : Comparable<Sensitivity> {
-    /** The most sensitive tier it obtained anything in, or null when it obtained nothing. */
-    val highest: Tier? = Tier.entries.firstOrNull { obtained[it.ordinal] > 0 }
-
     /** More sensitive first. */
     override fun compareTo(other: Sensitivity): Int {
         for (tier in Tier.entries) {

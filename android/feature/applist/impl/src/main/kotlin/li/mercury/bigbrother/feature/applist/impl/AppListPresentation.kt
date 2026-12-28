@@ -16,12 +16,15 @@
 
 package li.mercury.bigbrother.feature.applist.impl
 
-import androidx.annotation.PluralsRes
 import li.mercury.bigbrother.core.model.AppInfo
 import li.mercury.bigbrother.core.model.AppSummary
 import li.mercury.bigbrother.core.ui.DataCategory
-import li.mercury.bigbrother.core.ui.Tier
 import li.mercury.bigbrother.core.ui.dataCategories
+import li.mercury.bigbrother.core.ui.isUnknownProcess
+import li.mercury.bigbrother.core.ui.obtainedDeviceFacts
+import li.mercury.bigbrother.core.ui.obtainedTracking
+import li.mercury.bigbrother.core.ui.personalDataObtained
+import li.mercury.bigbrother.core.ui.personalDataWithheld
 
 /** How the app list is ordered. */
 internal enum class SortOrder(val label: Int) {
@@ -31,50 +34,68 @@ internal enum class SortOrder(val label: Int) {
     NAME(R.string.sort_name),
 }
 
-/** An app with the categories of private data it accessed, computed once per load. */
-internal data class AppListEntry(val app: AppSummary, val categories: List<DataCategory>) {
-    val sensitivity: Sensitivity = app.sensitivity()
+/** Where an app stands in sensitivity order, by the result of what it asked for. Each app is in exactly one. */
+internal enum class AppGroup(
+    /** Shown as one row that expands to the apps, since none of them obtained personal data. */
+    val folded: Boolean = false,
+) {
+    PERSONAL,
+    PERSONAL_SYSTEM,
+
+    /** Isolated apps that obtained no personal data, but asked for some. */
+    WITHHELD,
+    TRACKING(folded = true),
+    DEVICE(folded = true),
+    NOTHING(folded = true),
+
+    /** Processes that could not be traced to an app. */
+    PROCESSES(folded = true),
 }
+
+internal fun AppSummary.group(isSystem: Boolean): AppGroup = when {
+    personalDataObtained().isNotEmpty() -> if (isSystem) AppGroup.PERSONAL_SYSTEM else AppGroup.PERSONAL
+    isUnknownProcess -> AppGroup.PROCESSES
+    personalDataWithheld().isNotEmpty() -> AppGroup.WITHHELD
+    obtainedTracking -> AppGroup.TRACKING
+    obtainedDeviceFacts -> AppGroup.DEVICE
+    else -> AppGroup.NOTHING
+}
+
+/** Apps listed together: one [group], or, in the other orders, all of them. */
+internal data class AppListSection(val group: AppGroup?, val apps: List<AppSummary>)
 
 internal data class AppListFilter(val sort: SortOrder = SortOrder.SENSITIVITY, val category: DataCategory? = null)
 
 internal data class AppListPresentation(
     val state: AppListUiState = AppListUiState(),
     val filter: AppListFilter = AppListFilter(),
-    val groups: List<Pair<Int?, List<AppListEntry>>>? = null,
+    val sections: List<AppListSection>? = null,
     val categories: List<DataCategory> = emptyList(),
 )
 
 internal fun AppListUiState.present(filter: AppListFilter, displayName: (AppSummary, AppInfo?) -> String): AppListPresentation {
-    val entries = apps?.map { AppListEntry(it, it.dataCategories()) } ?: return AppListPresentation(this, filter)
+    val entries = apps?.map { it to it.dataCategories() } ?: return AppListPresentation(this, filter)
     val (sort, category) = filter
     // A category stays in the menu when nothing is left in it, so that the
     // filter can always be cleared where it was set.
-    val present = DataCategory.entries.filter { c -> c == category || entries.any { c in it.categories } }
-    val matching = entries.filter { category == null || category in it.categories }
+    val present = DataCategory.entries.filter { c -> c == category || entries.any { (_, categories) -> c in categories } }
+    val matching = entries.filter { (_, categories) -> category == null || category in categories }.map { it.first }
     val shown = when (sort) {
-        SortOrder.SENSITIVITY -> matching.sortedWith(compareBy<AppListEntry> { it.sensitivity }.thenByDescending { it.app.lastSeen })
+        SortOrder.SENSITIVITY -> matching.map { it to it.sensitivity() }
+            .sortedWith(compareBy<Pair<AppSummary, Sensitivity>> { it.second }.thenByDescending { it.first.lastSeen })
+            .map { it.first }
 
         // The daemon already lists the most recent first.
         SortOrder.RECENT -> matching
 
-        SortOrder.NAME -> matching.sortedBy { displayName(it.app, appInfo[it.app.packageName]).lowercase() }
+        SortOrder.NAME -> matching.sortedBy { displayName(it, appInfo[it.packageName]).lowercase() }
     }
-    // In sensitivity order the apps form a group for the most sensitive
-    // tier they obtained anything in, which says why they come where they
-    // do. Those that obtained only device facts, or nothing, go together.
-    val groups: List<Pair<Int?, List<AppListEntry>>> = if (sort == SortOrder.SENSITIVITY && category == null) {
-        shown.groupBy { it.sensitivity.highest.groupTitle() }.map { (title, apps) -> title to apps }
+    val sections = if (sort == SortOrder.SENSITIVITY && category == null) {
+        shown.groupBy { it.group(isSystem = appInfo[it.packageName]?.isSystem == true) }
+            .toSortedMap()
+            .map { (group, members) -> AppListSection(group, members) }
     } else {
-        listOf(null to shown)
+        listOf(AppListSection(null, shown))
     }
-    return AppListPresentation(this, filter, groups, present)
-}
-
-@PluralsRes
-private fun Tier?.groupTitle(): Int = when (this) {
-    Tier.PERSONAL -> R.plurals.list_group_personal
-    Tier.TRACKING -> R.plurals.list_group_tracking
-    Tier.ENVIRONMENT -> R.plurals.list_group_environment
-    Tier.DEVICE, null -> R.plurals.list_group_other
+    return AppListPresentation(this, filter, sections, present)
 }

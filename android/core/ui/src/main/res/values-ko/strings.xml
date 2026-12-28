@@ -14,7 +14,8 @@
      along with this program. If not, see <https://www.gnu.org/licenses/>.
 -->
 <resources>
-    <string name="isolated_process_uid">격리된 프로세스(UID %d)</string>
+    <string name="process_uid">프로세스(UID %d)</string>
+    <string name="unknown_processes">알 수 없는 앱의 프로세스</string>
     <string name="back">뒤로</string>
     <string name="retry">다시 시도하세요</string>
     <string name="settings_write_failed">설정을 저장할 수 없습니다</string>
@@ -98,6 +99,7 @@
     <string name="category_environment">환경 감지</string>
     <string name="kinds_tracking">추적 및 프로파일링</string>
     <string name="kinds_device">기기 지문 및 환경 감지</string>
+    <string name="kinds_other">기타</string>
 
     <string name="range_hour">지난 1시간</string>
     <string name="range_day">지난 24시간</string>
@@ -120,6 +122,9 @@
     <plurals name="app_count">
         <item quantity="other">앱 %d개</item>
     </plurals>
+    <string name="isolated_apps">격리된 앱</string>
+    <string name="isolated_apps_note">빈 데이터 또는 격리 저장공간이 반환되었습니다.</string>
+    <string name="summary_isolated">격리됨</string>
     <string name="not_obtained">획득하지 못함</string>
 
     <plurals name="clipboard_read">

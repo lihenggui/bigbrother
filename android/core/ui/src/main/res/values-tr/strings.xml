@@ -14,7 +14,8 @@
      along with this program. If not, see <https://www.gnu.org/licenses/>.
 -->
 <resources>
-    <string name="isolated_process_uid">Yalıtılmış süreç (UID %d)</string>
+    <string name="process_uid">Süreç (UID %d)</string>
+    <string name="unknown_processes">Bilinmeyen uygulamaların süreçleri</string>
     <string name="back">Geri</string>
     <string name="retry">Tekrar dene</string>
     <string name="settings_write_failed">Ayar kaydedilemedi</string>
@@ -98,6 +99,7 @@
     <string name="category_environment">Ortam algılama</string>
     <string name="kinds_tracking">İzleme ve profil oluşturma</string>
     <string name="kinds_device">Cihaz parmak izi ve ortam algılama</string>
+    <string name="kinds_other">Diğer</string>
 
     <string name="range_hour">Son saat</string>
     <string name="range_day">Son 24 saat</string>
@@ -123,6 +125,9 @@
         <item quantity="one">%d uygulama</item>
         <item quantity="other">%d uygulama</item>
     </plurals>
+    <string name="isolated_apps">Yalıtılmış uygulamalar</string>
+    <string name="isolated_apps_note">Boş veri veya yalıtılmış depolama aldılar.</string>
+    <string name="summary_isolated">Yalıtıldı</string>
     <string name="not_obtained">Elde edilmedi</string>
 
     <plurals name="clipboard_read">
