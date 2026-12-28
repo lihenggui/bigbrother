@@ -28,9 +28,9 @@ import li.mercury.bigbrother.core.model.sensorsUsed
 /** How many names a summary spells out before counting the rest. */
 private const val NAMED_IN_SUMMARY = 2
 
-/** "A, B and 3 more", or null for an empty list. [total] counts names not in [names] too. */
+/** "A, B and 3 more", or null for an empty list. [total] counts names not in [names] too; at most [most] are spelled out. */
 @Composable
-fun namedList(names: List<String>, total: Int = names.size): String? = namedListForms(names, total).firstOrNull()
+fun namedList(names: List<String>, total: Int = names.size, most: Int = NAMED_IN_SUMMARY): String? = namedListForms(names, total, most).firstOrNull()
 
 /**
  * [namedList] in each length it can take, longest first: "A, B and 3 more",
@@ -38,9 +38,9 @@ fun namedList(names: List<String>, total: Int = names.size): String? = namedList
  * (see [AppListItem]). Empty for an empty list.
  */
 @Composable
-fun namedListForms(names: List<String>, total: Int = names.size): List<String> {
+fun namedListForms(names: List<String>, total: Int = names.size, most: Int = NAMED_IN_SUMMARY): List<String> {
     val separator = stringResource(R.string.summary_separator)
-    return (minOf(names.size, NAMED_IN_SUMMARY) downTo 1).map { count ->
+    return (minOf(names.size, most) downTo 1).map { count ->
         val named = names.take(count).joinToString(separator)
         val more = total - count
         if (more > 0) pluralStringResource(R.plurals.summary_more, more, named, more) else named

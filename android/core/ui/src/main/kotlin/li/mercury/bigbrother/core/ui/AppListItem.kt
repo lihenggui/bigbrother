@@ -102,7 +102,7 @@ fun AppListItem(
 
 /** The first of [forms] that fits on one line, or the last one, cut off. */
 @Composable
-private fun FirstFittingLine(forms: List<String>, style: TextStyle) {
+fun FirstFittingLine(forms: List<String>, style: TextStyle = LocalTextStyle.current) {
     if (forms.size == 1) {
         OneLine(forms.single(), style)
         return

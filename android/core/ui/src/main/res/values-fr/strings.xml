@@ -253,12 +253,14 @@
     <string name="jail_network_block">Bloquer le réseau</string>
     <string name="jail_network_record">Enregistrer les connexions</string>
     <string name="jail_preset_balanced">Équilibré</string>
-    <string name="jail_all_items_on">Tous les éléments activés</string>
+    <string name="jail_preset_strict">Strict</string>
     <string name="jail_no_items_on">Tous les éléments désactivés</string>
     <string name="jail_items_off">Désactivé : %1$s</string>
+    <string name="jail_items_custom">Personnalisé : %1$s</string>
     <string name="jail_items_not_in_effect">Sans effet : %1$s</string>
     <string name="jail_checking_app_ops">Vérification des restrictions Android…</string>
     <string name="jail_mode_selected_photos">Photos et vidéos sélectionnées</string>
+    <string name="jail_mode_coarse">Position approximative</string>
     <string name="jail_mode_photos">Autoriser les photos et vidéos</string>
     <string name="jail_summary_no_network">Pas de réseau</string>
     <string name="jail_summary_recording">Connexions en cours d’enregistrement</string>

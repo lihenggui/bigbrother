@@ -81,6 +81,8 @@ internal interface BbdDataSource {
 
     suspend fun getSandboxRecentActivity(packageName: String, userId: Int, hours: Int = 1): Map<SandboxItem, Long>
 
+    suspend fun getSandboxRecentActivities(hours: Int): Map<Int, Map<SandboxItem, Long>>
+
     suspend fun enableSandbox(packageName: String, userId: Int)
 
     suspend fun disableSandbox(

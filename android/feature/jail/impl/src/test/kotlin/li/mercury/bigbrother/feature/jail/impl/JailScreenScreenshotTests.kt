@@ -84,13 +84,18 @@ class JailScreenScreenshotTests {
 
     @Test
     fun givenIsolatedApps_whenShownOnEachDevice_thenMatchesGolden() {
-        composeTestRule.captureMultiDevice("Jail") { Jail(isolatedApps()) }
+        composeTestRule.captureMultiDevice("Jail") { Jail(jail()) }
+    }
+
+    @Test
+    fun givenNoRequestsRead_whenShown_thenListsAppsInOneSection() {
+        capturePhone("JailNoRequests") { Jail(jail().copy(requests = emptyMap())) }
     }
 
     @Test
     fun givenIsolatedApps_whenShownInDarkTheme_thenMatchesGolden() {
         composeTestRule.captureForDevice("phone_dark", DefaultTestDevices.PHONE.spec, "Jail", darkMode = true) {
-            Jail(isolatedApps())
+            Jail(jail())
         }
     }
 
@@ -643,6 +648,17 @@ class JailScreenScreenshotTests {
             IsolatedApp(sandboxedApp(app, created, settings), app.appInfo(locale))
         }.sortedByName { it.name }
     }
+
+    /** Two apps that asked for personal data, and one that asked only for what every app does. */
+    private fun jail() = JailUiState(
+        apps = isolatedApps(),
+        requests = mapOf(
+            DemoApp.SHOPPING.uid to mapOf(SandboxItem.CLIPBOARD to clock.todayAt(14, 36), SandboxItem.CONTACTS to clock.todayAt(9, 5)),
+            DemoApp.WEATHER.uid to mapOf(SandboxItem.LOCATION to clock.todayAt(14, 41) - 2 * 24 * 60 * 60L),
+            DemoApp.FLASHLIGHT.uid to mapOf(SandboxItem.INSTALLED_APPS to clock.todayAt(14, 8)),
+        ),
+        status = FULL_STATUS,
+    )
 
     @Composable
     private fun Jail(apps: List<IsolatedApp>, status: SandboxStatus = FULL_STATUS) {

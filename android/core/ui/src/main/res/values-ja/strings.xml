@@ -236,12 +236,14 @@
     <string name="jail_network_block">ネットワークをブロック</string>
     <string name="jail_network_record">接続を記録</string>
     <string name="jail_preset_balanced">バランス</string>
-    <string name="jail_all_items_on">すべての項目がオン</string>
+    <string name="jail_preset_strict">厳格</string>
     <string name="jail_no_items_on">すべての項目がオフ</string>
     <string name="jail_items_off">オフ：%1$s</string>
+    <string name="jail_items_custom">カスタム：%1$s</string>
     <string name="jail_items_not_in_effect">無効：%1$s</string>
     <string name="jail_checking_app_ops">Androidの制限を確認中…</string>
     <string name="jail_mode_selected_photos">選択した写真と動画のみ</string>
+    <string name="jail_mode_coarse">おおよその現在地</string>
     <string name="jail_mode_photos">写真と動画を許可</string>
     <string name="jail_summary_no_network">ネットワークなし</string>
     <string name="jail_summary_recording">接続を記録中</string>

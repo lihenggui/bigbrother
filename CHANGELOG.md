@@ -4,6 +4,8 @@
 
 ### Changed
 
+- List in Jail which isolated apps asked for personal data in the last 7 days.
+  The other apps show only how their settings differ from the global ones.
 - Write about half as much to storage while recording.
 - Open the file list and the activity chart of apps with many records faster.
 - When the records near their size limit, remove files that apps only looked

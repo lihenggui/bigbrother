@@ -244,12 +244,14 @@
     <string name="jail_network_block">Netzwerk sperren</string>
     <string name="jail_network_record">Verbindungen aufzeichnen</string>
     <string name="jail_preset_balanced">Ausgewogen</string>
-    <string name="jail_all_items_on">Alle Elemente an</string>
+    <string name="jail_preset_strict">Streng</string>
     <string name="jail_no_items_on">Alle Elemente aus</string>
     <string name="jail_items_off">Aus: %1$s</string>
+    <string name="jail_items_custom">Angepasst: %1$s</string>
     <string name="jail_items_not_in_effect">Nicht aktiv: %1$s</string>
     <string name="jail_checking_app_ops">Android-Einschränkung wird überprüft…</string>
     <string name="jail_mode_selected_photos">Ausgewählte Fotos und Videos</string>
+    <string name="jail_mode_coarse">Ungefährer Standort</string>
     <string name="jail_mode_photos">Fotos und Videos zulassen</string>
     <string name="jail_summary_no_network">Kein Netzwerk</string>
     <string name="jail_summary_recording">Verbindungen werden aufgezeichnet</string>

@@ -15,7 +15,8 @@
 -->
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="jail_section_isolated">Applications isolées</string>
-    <string name="jail_section_settings">Paramètres de la prison</string>
+    <string name="jail_section_other_isolated">Autres applications isolées</string>
+    <string name="jail_section_requests">Demandes de données personnelles</string>
     <string name="jail_add_apps">Ajouter</string>
     <string name="jail_global_settings">Paramètres globaux</string>
     <string name="jail_empty_title">Pas d\'applications isolées</string>
@@ -105,7 +106,6 @@
     <string name="jail_auto_isolated_age">Isolée automatiquement · %1$s</string>
     <string name="jail_summary_auto_isolate">Isolation auto activée</string>
     <string name="jail_preset_title">Préréglage par défaut</string>
-    <string name="jail_preset_strict">Strict</string>
     <string name="jail_preset_balanced_summary">Appareil photo, micro et position en cours d\'utilisation ; médias sélectionnés ; reste isolé.</string>
     <string name="jail_preset_balanced_summary_legacy">Appareil photo, micro et position en cours d\'utilisation ; reste isolé.</string>
     <string name="jail_preset_strict_summary">Isole tout ci-dessous. « Bloquer le réseau » reste inchangé.</string>
@@ -223,7 +223,6 @@
     <string name="jail_visible_detail">La liste inclut aussi les applications sélectionnées qu’Android autorise à voir. Les statistiques d’utilisation restent bloquées.</string>
     <string name="jail_visible_off">Android décide</string>
     <string name="jail_visible_off_detail">Activez l’isolation pour choisir les applis visibles.</string>
-    <string name="jail_visible_extra">Applis en plus · %1$d</string>
     <string name="jail_visible_reset">Rétablir le paramètre global</string>
     <string name="jail_visible_inherited">Suit les réglages globaux</string>
     <string name="jail_visible_global">Les applis suivant les réglages globaux voient aussi</string>
@@ -246,7 +245,6 @@
     <string name="jail_item_screen_content_on">Pas d\'accès</string>
     <string name="jail_item_screen_content_on_detail">Les services d’accessibilité sont désactivés (rétablis à la fin de l’isolement), la capture privilégiée est bloquée et les nouvelles autorisations d’enregistrement demandent confirmation.</string>
 
-    <string name="jail_mode_coarse">Position approximative</string>
     <string name="jail_mode_coarse_detail">La position précise est désactivée. Seule la position approximative est disponible.</string>
     <string name="jail_mode_foreground">Seulement lors de l\'utilisation de l\'application</string>
     <string name="jail_mode_foreground_detail">Disponible lorsque l\'application est en cours d\'utilisation, pas en arrière-plan.</string>

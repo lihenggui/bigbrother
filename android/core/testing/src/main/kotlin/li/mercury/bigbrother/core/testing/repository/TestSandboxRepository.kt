@@ -50,7 +50,10 @@ class TestSandboxRepository(
     /** Recent access timestamps per package for [getRecentActivity]. */
     var recentActivity: Map<String, Map<SandboxItem, Long>> = emptyMap()
 
-    /** Thrown by [getRecentActivity] while set. */
+    /** Recent access timestamps per uid for [getRecentActivities]. */
+    var recentActivities: Map<Int, Map<SandboxItem, Long>> = emptyMap()
+
+    /** Thrown by [getRecentActivity] and [getRecentActivities] while set. */
     var recentActivityFailure: RecordsException? = null
 
     /** Packages that cannot be put in the sandbox, with what trying throws. */
@@ -104,6 +107,12 @@ class TestSandboxRepository(
         check()
         recentActivityFailure?.let { throw it }
         return recentActivity[packageName].orEmpty()
+    }
+
+    override suspend fun getRecentActivities(hours: Int): Map<Int, Map<SandboxItem, Long>> {
+        check()
+        recentActivityFailure?.let { throw it }
+        return recentActivities
     }
 
     override suspend fun isolate(packageName: String, userId: Int, refresh: Boolean) {

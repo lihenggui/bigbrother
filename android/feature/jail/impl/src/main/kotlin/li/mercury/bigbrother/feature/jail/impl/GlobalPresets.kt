@@ -135,7 +135,7 @@ private fun GlobalPresetButtons(
             }
             val label = when (preset) {
                 GlobalPreset.BALANCED -> stringResource(UiR.string.jail_preset_balanced)
-                GlobalPreset.STRICT -> stringResource(R.string.jail_preset_strict)
+                GlobalPreset.STRICT -> stringResource(UiR.string.jail_preset_strict)
             }
             ToggleButton(
                 checked = isSelected,

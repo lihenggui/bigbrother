@@ -15,7 +15,8 @@
 -->
 <resources>
     <string name="jail_section_isolated">隔離中のアプリ</string>
-    <string name="jail_section_settings">監獄の設定</string>
+    <string name="jail_section_other_isolated">その他の隔離中のアプリ</string>
+    <string name="jail_section_requests">個人データのリクエスト</string>
     <string name="jail_add_apps">追加</string>
     <string name="jail_global_settings">共通設定</string>
     <string name="jail_empty_title">隔離中のアプリはありません</string>
@@ -95,7 +96,6 @@
     <string name="jail_auto_isolated_age">自動隔離 · %1$s</string>
     <string name="jail_summary_auto_isolate">自動隔離オン</string>
     <string name="jail_preset_title">デフォルトプリセット</string>
-    <string name="jail_preset_strict">厳格</string>
     <string name="jail_preset_balanced_summary">カメラ・マイク・位置情報は使用中のみ、メディアは選択項目のみ、他は隔離します。</string>
     <string name="jail_preset_balanced_summary_legacy">カメラ・マイク・位置情報は使用中のみ、他は隔離します。</string>
     <string name="jail_preset_strict_summary">下の項目をすべて隔離します。ネットワークのブロックは維持されます。</string>
@@ -197,7 +197,6 @@
     <string name="jail_visible_detail">選択したアプリのうち、Android が表示を許可しているものも一覧に含まれます。使用状況の統計は引き続き読み取れません。</string>
     <string name="jail_visible_off">Android が決定</string>
     <string name="jail_visible_off_detail">隔離をオンにすると表示するアプリを選択できます。</string>
-    <string name="jail_visible_extra">追加で選択したアプリ %1$d 件</string>
     <string name="jail_visible_reset">共通設定に戻す</string>
     <string name="jail_visible_inherited">共通設定に従う</string>
     <string name="jail_visible_global">共通設定に従うアプリに追加で表示</string>
@@ -220,7 +219,6 @@
     <string name="jail_item_screen_content_on">アクセス不可</string>
     <string name="jail_item_screen_content_on_detail">ユーザー補助サービスがオフになり（隔離解除時に元に戻ります）、特権画面録画をブロックし、新しい画面録画の許可には確認を求めます。</string>
 
-    <string name="jail_mode_coarse">おおよその現在地</string>
     <string name="jail_mode_coarse_detail">正確な位置情報はオフです。おおよその現在地のみ取得できます。</string>
     <string name="jail_mode_foreground">アプリの使用中のみ</string>
     <string name="jail_mode_foreground_detail">アプリの使用中のみ利用できます。バックグラウンドでは利用できません。</string>

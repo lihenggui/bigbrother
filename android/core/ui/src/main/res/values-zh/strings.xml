@@ -237,12 +237,14 @@
     <string name="jail_network_block">禁止联网</string>
     <string name="jail_network_record">记录网络连接</string>
     <string name="jail_preset_balanced">日常均衡</string>
-    <string name="jail_all_items_on">全部项目开启</string>
+    <string name="jail_preset_strict">严格隔离</string>
     <string name="jail_no_items_on">全部项目关闭</string>
     <string name="jail_items_off">已关闭：%1$s</string>
+    <string name="jail_items_custom">自定义：%1$s</string>
     <string name="jail_items_not_in_effect">未生效：%1$s</string>
     <string name="jail_checking_app_ops">正在验证 Android 限制…</string>
     <string name="jail_mode_selected_photos">仅选定照片和视频</string>
+    <string name="jail_mode_coarse">大致位置</string>
     <string name="jail_mode_photos">允许照片和视频</string>
     <string name="jail_summary_no_network">禁止联网</string>
     <string name="jail_summary_recording">正在记录连接</string>

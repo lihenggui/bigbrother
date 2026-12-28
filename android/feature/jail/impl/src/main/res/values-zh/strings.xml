@@ -15,7 +15,8 @@
 -->
 <resources>
     <string name="jail_section_isolated">已隔离的应用</string>
-    <string name="jail_section_settings">设置</string>
+    <string name="jail_section_other_isolated">其他已隔离的应用</string>
+    <string name="jail_section_requests">个人数据请求</string>
     <string name="jail_add_apps">添加应用</string>
     <string name="jail_global_settings">全局设置</string>
     <string name="jail_empty_title">没有已隔离的应用</string>
@@ -95,7 +96,6 @@
     <string name="jail_auto_isolated_age">自动隔离 · %1$s</string>
     <string name="jail_summary_auto_isolate">自动隔离已开启</string>
     <string name="jail_preset_title">默认策略</string>
-    <string name="jail_preset_strict">严格隔离</string>
     <string name="jail_preset_balanced_summary">相机、麦克风和位置仅在使用期间允许，媒体仅限选定项，其余隔离。</string>
     <string name="jail_preset_balanced_summary_legacy">相机、麦克风和位置仅在使用期间允许，其余项目隔离。</string>
     <string name="jail_preset_strict_summary">隔离下方所有项目，禁止联网保持不变。</string>
@@ -201,7 +201,6 @@
     <string name="jail_visible_detail">只能查看 Android 原本允许查看的应用，仍无法读取应用使用统计。</string>
     <string name="jail_visible_off">由 Android 决定</string>
     <string name="jail_visible_off_detail">开启隔离后可选择可见应用。</string>
-    <string name="jail_visible_extra">额外可见 %1$d 个应用</string>
     <string name="jail_visible_reset">恢复为全局设置</string>
     <string name="jail_visible_inherited">跟随全局设置</string>
     <string name="jail_visible_global">跟随全局设置的应用可额外查看</string>
@@ -224,7 +223,6 @@
     <string name="jail_item_screen_content_on">无法读取</string>
     <string name="jail_item_screen_content_on_detail">无障碍服务停用（解除隔离后恢复），阻止特权录屏，新的录屏授权需要确认。</string>
 
-    <string name="jail_mode_coarse">大致位置</string>
     <string name="jail_mode_coarse_detail">确切位置已关闭，仅能获取大致位置。</string>
     <string name="jail_mode_foreground">仅在使用期间允许</string>
     <string name="jail_mode_foreground_detail">应用使用期间可用，在后台时不可用。</string>

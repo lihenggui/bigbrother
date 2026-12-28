@@ -22,6 +22,8 @@ import li.mercury.bigbrother.core.model.AppSummary
 import li.mercury.bigbrother.core.model.AppTimelineEntry
 import li.mercury.bigbrother.core.model.LoadFailure
 import li.mercury.bigbrother.core.model.PackageDetails
+import li.mercury.bigbrother.core.model.SandboxItem
+import li.mercury.bigbrother.core.model.SandboxMode
 import li.mercury.bigbrother.core.model.SandboxedApp
 import li.mercury.bigbrother.core.model.TimeRange
 import li.mercury.bigbrother.core.model.TimeWindow
@@ -169,8 +171,8 @@ internal fun AppDetailUiState.present(zone: ZoneId): AppDetailPresentation {
 internal sealed interface Isolation {
     data object NotIsolated : Isolation
 
-    /** In the jail, as [app] reports what applies to it and what is in effect. */
-    data class Isolated(val app: SandboxedApp) : Isolation
+    /** In the jail, as [app] reports what applies to it and what is in effect; [global] applies where it has no setting of its own. */
+    data class Isolated(val app: SandboxedApp, val global: Map<SandboxItem, SandboxMode> = emptyMap()) : Isolation
 }
 
 internal sealed interface JailAction {

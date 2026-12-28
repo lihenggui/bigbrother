@@ -59,6 +59,8 @@ import li.mercury.bigbrother.core.model.AppSummary
 import li.mercury.bigbrother.core.model.AppTimelineEntry
 import li.mercury.bigbrother.core.model.AppTimelinePage
 import li.mercury.bigbrother.core.model.LoadFailure
+import li.mercury.bigbrother.core.model.SandboxItem
+import li.mercury.bigbrother.core.model.SandboxMode
 import li.mercury.bigbrother.core.model.SandboxedApp
 import li.mercury.bigbrother.core.model.TimeRange
 import li.mercury.bigbrother.core.model.TimeWindow
@@ -169,10 +171,12 @@ class AppDetailViewModel @AssistedInject constructor(
                 }
         }
         launch {
-            combine(sandboxRead, sandboxRepository.apps) { read, apps -> apps?.takeIf { read || it !== unreadApps } }
+            combine(sandboxRead, sandboxRepository.apps, sandboxRepository.global) { read, apps, global ->
+                apps?.takeIf { read || it !== unreadApps }?.let { it to global.orEmpty() }
+            }
                 .filterNotNull()
-                .collect { apps ->
-                    val isolation = withContext(defaultDispatcher) { isolationOf(apps) }
+                .collect { (apps, global) ->
+                    val isolation = withContext(defaultDispatcher) { isolationOf(apps, global) }
                     mutableUiState.update { it.copy(isolation = isolation) }
                 }
         }
@@ -441,7 +445,7 @@ class AppDetailViewModel @AssistedInject constructor(
 
     // Matched by uid alone: an app of another Android user is isolated under
     // its own uid, though the package manager here describes this user's copy.
-    private fun isolationOf(apps: List<SandboxedApp>): Isolation = apps.firstOrNull { it.uid == uid && it.enabled }?.let(Isolation::Isolated) ?: Isolation.NotIsolated
+    private fun isolationOf(apps: List<SandboxedApp>, global: Map<SandboxItem, SandboxMode>): Isolation = apps.firstOrNull { it.uid == uid && it.enabled }?.let { Isolation.Isolated(it, global) } ?: Isolation.NotIsolated
 
     private suspend fun loadAccesses(range: TimeRange, forceRefresh: Boolean) {
         try {

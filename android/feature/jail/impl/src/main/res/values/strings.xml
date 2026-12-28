@@ -17,8 +17,9 @@
     <!-- The jail's list of apps. -->
     <!-- Heading for apps assigned to Jail. -->
     <string name="jail_section_isolated">Isolated apps</string>
+    <string name="jail_section_other_isolated">Other isolated apps</string>
+    <string name="jail_section_requests">Personal data requests</string>
     <!-- Heading for Jail settings. -->
-    <string name="jail_section_settings">Settings</string>
     <!-- Opens the chooser for apps to isolate. -->
     <string name="jail_add_apps">Add apps</string>
     <!-- Defaults for apps that have no override. -->
@@ -162,7 +163,6 @@
     <!-- Heading for one-tap global isolation presets. -->
     <string name="jail_preset_title">Default preset</string>
     <!-- Strict global isolation preset name. -->
-    <string name="jail_preset_strict">Strict</string>
     <!-- Security: Balanced preset summary on Android 14+ with selected photos. -->
     <string name="jail_preset_balanced_summary">Camera, mic and location only while in use; selected photos and videos; other items isolated.</string>
     <!-- Security: Balanced preset summary on Android 13 and older without selected photos. -->
@@ -320,7 +320,6 @@
     <string name="jail_visible_detail">Android still limits which apps are visible. Jail blocks access to usage statistics.</string>
     <string name="jail_visible_off">Android decides</string>
     <string name="jail_visible_off_detail">Turn on isolation to choose visible apps.</string>
-    <string name="jail_visible_extra">Additional apps selected · %1$d</string>
     <string name="jail_visible_reset">Reset to global setting</string>
     <string name="jail_visible_inherited">Follows global settings</string>
     <string name="jail_visible_global">Apps using global settings can also see</string>
@@ -351,7 +350,6 @@
 
     <!-- The other modes of an item. -->
     <!-- Security: Android allows approximate location. Use the system Settings term. -->
-    <string name="jail_mode_coarse">Approximate location</string>
     <!-- Security: Only precise location is withheld. -->
     <string name="jail_mode_coarse_detail">Precise location turned off; only an approximate location is available.</string>
     <!-- Security: Android allows access only while the app is in use. Use the system Settings term. -->

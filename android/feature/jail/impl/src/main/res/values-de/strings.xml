@@ -15,7 +15,8 @@
 -->
 <resources>
     <string name="jail_section_isolated">Isolierte Apps</string>
-    <string name="jail_section_settings">Gefängniseinstellungen</string>
+    <string name="jail_section_other_isolated">Weitere isolierte Apps</string>
+    <string name="jail_section_requests">Anfragen nach persönlichen Daten</string>
     <string name="jail_add_apps">Hinzufügen</string>
     <string name="jail_global_settings">Globale Einstellungen</string>
     <string name="jail_empty_title">Keine isolierten Apps</string>
@@ -100,7 +101,6 @@
     <string name="jail_auto_isolated_age">Automatisch isoliert · %1$s</string>
     <string name="jail_summary_auto_isolate">Auto-Isolation aktiv</string>
     <string name="jail_preset_title">Standard-Voreinstellung</string>
-    <string name="jail_preset_strict">Streng</string>
     <string name="jail_preset_balanced_summary">Kamera, Mikrofon und Standort nur bei Nutzung; ausgewählte Medien; Rest isoliert.</string>
     <string name="jail_preset_balanced_summary_legacy">Kamera, Mikrofon und Standort nur bei Nutzung; Rest isoliert.</string>
     <string name="jail_preset_strict_summary">Isoliert alle Punkte unten. „Netzwerk sperren“ bleibt unverändert.</string>
@@ -210,7 +210,6 @@
     <string name="jail_visible_detail">Die Liste enthält auch ausgewählte Apps, die Android bereits anzeigt. Nutzungsstatistiken bleiben gesperrt.</string>
     <string name="jail_visible_off">Android entscheidet</string>
     <string name="jail_visible_off_detail">Isolation aktivieren, um sichtbare Apps auszuwählen.</string>
-    <string name="jail_visible_extra">Zusätzlich ausgewählt · %1$d</string>
     <string name="jail_visible_reset">Auf globale Einstellung zurücksetzen</string>
     <string name="jail_visible_inherited">Wie in den globalen Einstellungen</string>
     <string name="jail_visible_global">Apps mit globalen Einstellungen sehen zusätzlich</string>
@@ -233,7 +232,6 @@
     <string name="jail_item_screen_content_on">Kein Zugriff</string>
     <string name="jail_item_screen_content_on_detail">Bedienungshilfen sind aus (nach Ende der Isolation wiederhergestellt), privilegierte Bildschirmaufnahmen werden blockiert und neue Aufnahmefreigaben erfordern eine Bestätigung.</string>
 
-    <string name="jail_mode_coarse">Ungefährer Standort</string>
     <string name="jail_mode_coarse_detail">Präziser Standort ausgeschaltet; Es ist nur ein ungefährer Standort verfügbar.</string>
     <string name="jail_mode_foreground">Nur während der App-Nutzung</string>
     <string name="jail_mode_foreground_detail">Verfügbar, während die App verwendet wird, nicht im Hintergrund.</string>

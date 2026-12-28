@@ -140,7 +140,7 @@ internal fun modeLabel(item: SandboxItem, mode: SandboxMode): String = when (mod
 
     SandboxMode.ON -> stringResource(item.onLabel)
 
-    SandboxMode.COARSE -> stringResource(R.string.jail_mode_coarse)
+    SandboxMode.COARSE -> stringResource(UiR.string.jail_mode_coarse)
 
     SandboxMode.FOREGROUND -> stringResource(R.string.jail_mode_foreground)
 

@@ -212,7 +212,7 @@ class JailPresetsScreenshotTests {
                 }
             }
         }
-        composeTestRule.onNodeWithText("All items on · Selected photos and videos").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Selected photos and videos").assertIsDisplayed()
     }
 
     @Test
@@ -248,7 +248,7 @@ class JailPresetsScreenshotTests {
                 }
             }
         }
-        composeTestRule.onNodeWithText("All items on · Allow photos and videos").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Allow photos and videos").assertIsDisplayed()
     }
 
     @androidx.compose.runtime.Composable

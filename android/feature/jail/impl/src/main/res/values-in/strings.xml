@@ -15,7 +15,8 @@
 -->
 <resources>
     <string name="jail_section_isolated">Aplikasi terisolasi</string>
-    <string name="jail_section_settings">Setelan Penjara</string>
+    <string name="jail_section_other_isolated">Aplikasi terisolasi lainnya</string>
+    <string name="jail_section_requests">Permintaan data pribadi</string>
     <string name="jail_add_apps">Tambahkan aplikasi</string>
     <string name="jail_global_settings">Setelan global</string>
     <string name="jail_empty_title">Tidak ada aplikasi yang terisolasi</string>
@@ -95,7 +96,6 @@
     <string name="jail_auto_isolated_age">Diisolasi otomatis · %1$s</string>
     <string name="jail_summary_auto_isolate">Isolasi otomatis aktif</string>
     <string name="jail_preset_title">Preset bawaan</string>
-    <string name="jail_preset_strict">Ketat</string>
     <string name="jail_preset_balanced_summary">Kamera, mikrofon, dan lokasi hanya saat digunakan; media terpilih; lainnya diisolasi.</string>
     <string name="jail_preset_balanced_summary_legacy">Kamera, mikrofon, dan lokasi hanya saat digunakan; lainnya diisolasi.</string>
     <string name="jail_preset_strict_summary">Mengisolasi semua item di bawah. Blokir jaringan tetap.</string>
@@ -197,7 +197,6 @@
     <string name="jail_visible_detail">Daftar juga mencakup aplikasi pilihan yang diizinkan Android untuk dilihat. Statistik penggunaan tetap diblokir.</string>
     <string name="jail_visible_off">Ditentukan Android</string>
     <string name="jail_visible_off_detail">Aktifkan isolasi untuk memilih aplikasi yang terlihat.</string>
-    <string name="jail_visible_extra">Aplikasi tambahan · %1$d</string>
     <string name="jail_visible_reset">Setel ulang ke setelan global</string>
     <string name="jail_visible_inherited">Mengikuti setelan global</string>
     <string name="jail_visible_global">Aplikasi dengan setelan global juga dapat melihat</string>
@@ -220,7 +219,6 @@
     <string name="jail_item_screen_content_on">Tidak ada akses</string>
     <string name="jail_item_screen_content_on_detail">Layanan aksesibilitas dimatikan (dipulihkan saat isolasi berakhir), perekaman layar istimewa diblokir, dan izin perekaman layar baru meminta konfirmasi.</string>
 
-    <string name="jail_mode_coarse">Perkiraan lokasi</string>
     <string name="jail_mode_coarse_detail">Lokasi tepatnya dimatikan; hanya perkiraan lokasi yang tersedia.</string>
     <string name="jail_mode_foreground">Hanya saat menggunakan aplikasi</string>
     <string name="jail_mode_foreground_detail">Tersedia saat aplikasi sedang digunakan, bukan di latar belakang.</string>

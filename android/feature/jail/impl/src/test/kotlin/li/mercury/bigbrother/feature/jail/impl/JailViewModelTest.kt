@@ -25,6 +25,7 @@ import li.mercury.bigbrother.core.model.AppIconSource
 import li.mercury.bigbrother.core.model.AppInfo
 import li.mercury.bigbrother.core.model.InstalledApp
 import li.mercury.bigbrother.core.model.LoadFailure
+import li.mercury.bigbrother.core.model.SandboxItem
 import li.mercury.bigbrother.core.model.SandboxedApp
 import li.mercury.bigbrother.core.testing.MainDispatcherRule
 import li.mercury.bigbrother.core.testing.repository.TestAppInfoRepository
@@ -66,6 +67,44 @@ class JailViewModelTest {
         assertEquals(listOf("Arctic Weather", "Notes"), viewModel.uiState.value.apps?.map { it.name })
         assertNotNull(viewModel.uiState.value.status)
         assertEquals(false, viewModel.uiState.value.autoIsolate)
+    }
+
+    @Test
+    fun givenRequests_whenRefreshed_thenReadForEveryApp() = runTest {
+        val requests = mapOf(10156 to mapOf(SandboxItem.CLIPBOARD to 1_700_000_100L))
+        sandboxRepository.recentActivities = requests
+        val viewModel = viewModel()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+
+        viewModel.refresh()
+
+        assertEquals(requests, viewModel.uiState.value.requests)
+    }
+
+    @Test
+    fun givenRequestsReadBefore_whenNoLongerReadable_thenNotKept() = runTest {
+        sandboxRepository.recentActivities = mapOf(10156 to mapOf(SandboxItem.CLIPBOARD to 1_700_000_100L))
+        val viewModel = viewModel()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+        viewModel.refresh()
+        sandboxRepository.recentActivityFailure = RecordsException.CommandFailed()
+
+        viewModel.refresh()
+
+        assertEquals(emptyMap(), viewModel.uiState.value.requests)
+    }
+
+    @Test
+    fun givenRequestsNotReadable_whenRefreshed_thenAppsListedWithoutThem() = runTest {
+        sandboxRepository.recentActivityFailure = RecordsException.CommandFailed()
+        val viewModel = viewModel()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+
+        viewModel.refresh()
+
+        assertEquals(2, viewModel.uiState.value.apps?.size)
+        assertEquals(emptyMap(), viewModel.uiState.value.requests)
+        assertNull(viewModel.uiState.value.failure)
     }
 
     @Test

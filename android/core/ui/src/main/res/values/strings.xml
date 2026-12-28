@@ -307,12 +307,13 @@
     <string name="jail_network_record">Record connections</string>
     <!-- Balanced global isolation preset name. -->
     <string name="jail_preset_balanced">Balanced</string>
+    <string name="jail_preset_strict">Strict</string>
     <!-- Security: Summary of an app’s isolation selections. -->
-    <string name="jail_all_items_on">All items on</string>
     <!-- Security: No isolation item is enabled for this app. -->
     <string name="jail_no_items_on">All items off</string>
     <!-- Security: %1$s lists the isolation items that are off. -->
     <string name="jail_items_off">Off: %1$s</string>
+    <string name="jail_items_custom">Custom: %1$s</string>
     <!-- Security: %1$s lists the isolation items that are on but not enforced on this device. -->
     <string name="jail_items_not_in_effect">Not in effect: %1$s</string>
     <!-- Security: Android restriction readback is pending. -->
@@ -320,6 +321,7 @@
     <!-- Security: Android 14+ allows reading only user-selected photos and videos. Use the system Settings term. -->
     <string name="jail_mode_selected_photos">Selected photos and videos</string>
     <!-- Security: Android 13+ allows reading the photo and video library while keeping other files isolated. -->
+    <string name="jail_mode_coarse">Approximate location</string>
     <string name="jail_mode_photos">Allow photos and videos</string>
     <!-- Security: Compact app summary for an app whose network is blocked. -->
     <string name="jail_summary_no_network">No network</string>

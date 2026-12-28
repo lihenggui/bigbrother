@@ -110,6 +110,17 @@ private data class RawSandboxRecent(
 )
 
 @Serializable
+private data class RawSandboxRecentApps(
+    val apps: List<RawSandboxRecentApp>,
+)
+
+@Serializable
+private data class RawSandboxRecentApp(
+    val uid: Int,
+    val items: JsonObject,
+)
+
+@Serializable
 internal data class SandboxImportHeader(
     val uid: Int,
     @SerialName("package") val packageName: String,
@@ -179,7 +190,12 @@ internal fun parseBbdSandboxedApps(raw: String): List<BbdSandboxedApp> {
 }
 
 /** Latest access timestamps by sandbox item; unknown item ids are ignored. */
-internal fun parseSandboxRecentActivity(raw: String): Map<SandboxItem, Long> = bbdJson.decodeFromString<RawSandboxRecent>(raw).items.entries.mapNotNull { (key, value) ->
+internal fun parseSandboxRecentActivity(raw: String): Map<SandboxItem, Long> = bbdJson.decodeFromString<RawSandboxRecent>(raw).items.toTimestamps()
+
+/** [parseSandboxRecentActivity] of every isolated app that asked for anything, by uid. */
+internal fun parseSandboxRecentActivities(raw: String): Map<Int, Map<SandboxItem, Long>> = bbdJson.decodeFromString<RawSandboxRecentApps>(raw).apps.associate { it.uid to it.items.toTimestamps() }
+
+private fun JsonObject.toTimestamps(): Map<SandboxItem, Long> = entries.mapNotNull { (key, value) ->
     val item = SandboxItem.fromId(key) ?: return@mapNotNull null
     val ts = (value as? JsonPrimitive)?.longOrNull ?: throw SerializationException("expected timestamp for $key")
     item to ts

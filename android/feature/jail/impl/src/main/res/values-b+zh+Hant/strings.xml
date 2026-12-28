@@ -15,7 +15,8 @@
 -->
 <resources>
     <string name="jail_section_isolated">已隔離的應用程式</string>
-    <string name="jail_section_settings">監獄設定</string>
+    <string name="jail_section_other_isolated">其他已隔離的應用程式</string>
+    <string name="jail_section_requests">個人資料請求</string>
     <string name="jail_add_apps">新增應用程式</string>
     <string name="jail_global_settings">全域設定</string>
     <string name="jail_empty_title">沒有已隔離的應用程式</string>
@@ -95,7 +96,6 @@
     <string name="jail_auto_isolated_age">自動隔離 · %1$s</string>
     <string name="jail_summary_auto_isolate">自動隔離已開啟</string>
     <string name="jail_preset_title">預設策略</string>
-    <string name="jail_preset_strict">嚴格隔離</string>
     <string name="jail_preset_balanced_summary">相機、麥克風與位置僅限使用時允許，媒體僅限選取項目，其餘隔離。</string>
     <string name="jail_preset_balanced_summary_legacy">相機、麥克風與位置僅限使用時允許，其餘項目隔離。</string>
     <string name="jail_preset_strict_summary">隔離下方所有項目，禁止連網維持不變。</string>
@@ -197,7 +197,6 @@
     <string name="jail_visible_detail">清單也會列出 Android 允許查看的指定應用程式。仍無法讀取使用統計資料。</string>
     <string name="jail_visible_off">由 Android 決定</string>
     <string name="jail_visible_off_detail">開啟隔離後即可選取可見的應用程式。</string>
-    <string name="jail_visible_extra">額外可見 %1$d 個應用程式</string>
     <string name="jail_visible_reset">恢復為全域設定</string>
     <string name="jail_visible_inherited">沿用全域設定</string>
     <string name="jail_visible_global">沿用全域設定的應用程式可額外查看</string>
@@ -220,7 +219,6 @@
     <string name="jail_item_screen_content_on">無法讀取</string>
     <string name="jail_item_screen_content_on_detail">無障礙服務已關閉（解除隔離後即恢復），封鎖特權錄影，新的錄影授權需要確認。</string>
 
-    <string name="jail_mode_coarse">大概位置</string>
     <string name="jail_mode_coarse_detail">確切位置已關閉，僅能取得大概位置。</string>
     <string name="jail_mode_foreground">僅限使用應用程式時</string>
     <string name="jail_mode_foreground_detail">應用程式使用期間可用，在背景時不可用。</string>

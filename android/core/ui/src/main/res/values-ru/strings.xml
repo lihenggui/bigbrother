@@ -262,12 +262,14 @@
     <string name="jail_network_block">Блокировать сеть</string>
     <string name="jail_network_record">Запись соединений</string>
     <string name="jail_preset_balanced">Сбалансированный</string>
-    <string name="jail_all_items_on">Все пункты включены</string>
+    <string name="jail_preset_strict">Строгий</string>
     <string name="jail_no_items_on">Все пункты выключены</string>
     <string name="jail_items_off">Выключено: %1$s</string>
+    <string name="jail_items_custom">Свой режим: %1$s</string>
     <string name="jail_items_not_in_effect">Не действует: %1$s</string>
     <string name="jail_checking_app_ops">Проверка ограничений Android…</string>
     <string name="jail_mode_selected_photos">Выбранные фото и видео</string>
+    <string name="jail_mode_coarse">Приблизительное местоположение</string>
     <string name="jail_mode_photos">Разрешить фото и видео</string>
     <string name="jail_summary_no_network">Нет сети</string>
     <string name="jail_summary_recording">Идёт запись соединений</string>

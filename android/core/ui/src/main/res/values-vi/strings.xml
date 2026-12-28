@@ -236,12 +236,14 @@
     <string name="jail_network_block">Chặn mạng</string>
     <string name="jail_network_record">Ghi lại kết nối</string>
     <string name="jail_preset_balanced">Cân bằng</string>
-    <string name="jail_all_items_on">Bật tất cả mục</string>
+    <string name="jail_preset_strict">Nghiêm ngặt</string>
     <string name="jail_no_items_on">Tắt tất cả mục</string>
     <string name="jail_items_off">Đã tắt: %1$s</string>
+    <string name="jail_items_custom">Tùy chỉnh: %1$s</string>
     <string name="jail_items_not_in_effect">Không có hiệu lực: %1$s</string>
     <string name="jail_checking_app_ops">Đang kiểm tra hạn chế của Android…</string>
     <string name="jail_mode_selected_photos">Ảnh và video đã chọn</string>
+    <string name="jail_mode_coarse">Vị trí ước chừng</string>
     <string name="jail_mode_photos">Cho phép ảnh và video</string>
     <string name="jail_summary_no_network">Không có mạng</string>
     <string name="jail_summary_recording">Đang ghi nhật ký kết nối</string>
