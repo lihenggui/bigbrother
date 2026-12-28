@@ -113,7 +113,10 @@ pub struct Reader {
 impl Reader {
     /// Open the telemetry database (`bb.db`) read-only.
     pub fn open(path: &Path) -> anyhow::Result<Self> {
-        let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
+        // Without NO_MUTEX SQLite takes a lock for every column a report reads.
+        // One thread at a time uses a connection: the type is not `Sync`.
+        let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+        let conn = Connection::open_with_flags(path, flags)
             .with_context(|| format!("opening {} (has the daemon run yet?)", path.display()))?;
         if !has_schema(&conn)? {
             anyhow::bail!(
