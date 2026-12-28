@@ -384,11 +384,12 @@ enum SandboxCommand {
         #[arg(value_enum)]
         state: Option<Switch>,
     },
-    /// Latest recorded access per sandbox item for one isolated app.
+    /// Latest recorded access per sandbox item for one isolated app, or for
+    /// each of them without a package.
     Recent {
-        package: String,
+        package: Option<String>,
         /// Android user the app is installed for.
-        #[arg(long, default_value_t = 0)]
+        #[arg(long, default_value_t = 0, requires = "package")]
         user: u32,
         /// Only the last N hours.
         #[arg(long, default_value_t = 1)]
@@ -514,7 +515,7 @@ fn sandbox_command(db: &Path, command: SandboxCommand, json: bool) -> anyhow::Re
             user,
             hours,
         } => {
-            return sandbox_recent::command(db, &package, user, since(Some(hours)), json);
+            return sandbox_recent::command(db, package.as_deref(), user, since(Some(hours)), json);
         }
         SandboxCommand::Storage { command } => {
             return storage_command(db, command, json);
@@ -989,6 +990,21 @@ mod tests {
         assert!(status.get("rows").is_none());
         assert!(read_stats(&db, false).is_err());
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn recent_requests_of_every_app_take_no_user() {
+        let parses = |args: &[&str]| {
+            Cli::try_parse_from(
+                ["bbd", "sandbox", "recent"]
+                    .into_iter()
+                    .chain(args.iter().copied()),
+            )
+            .is_ok()
+        };
+        assert!(parses(&[]));
+        assert!(parses(&["com.example", "--user", "10"]));
+        assert!(!parses(&["--user", "10"]));
     }
 
     #[test]

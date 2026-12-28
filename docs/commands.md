@@ -50,7 +50,7 @@ checked whether it exists, 16 watched it.
 | `bbd sandbox global [<item>=<mode> ...]` | Show or change the global settings |
 | `bbd sandbox set <package> <item>=<mode> ...` | Change items for one app |
 | `bbd sandbox auto [on\|off]` | Show or switch the isolation of newly installed apps |
-| `bbd sandbox recent <package> [--hours <n>]` | When an app last asked for the data of each item; the last hour by default |
+| `bbd sandbox recent [<package>] [--hours <n>]` | When an app, or each isolated app, last asked for the data of each item; the last hour by default |
 
 ### Items and modes
 
