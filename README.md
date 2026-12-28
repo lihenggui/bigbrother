@@ -13,9 +13,9 @@ Its **Jail** tab lets an app keep running while it gets empty or made-up data
 in place of yours.
 
 <p>
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1_overview.png" width="24%" alt="Overview: the apps that read files, and the other kinds of data accessed">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2_app_detail.png" width="24%" alt="App detail: the folders it read files in, and the data it asked for">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3_timeline.png" width="24%" alt="Timeline: each app's activity by the hour">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1_overview.png" width="24%" alt="Overview: how many apps obtained personal data, and which apps obtained each kind">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2_app_detail.png" width="24%" alt="App detail: the personal data the app obtained, and what it did not get">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3_timeline.png" width="24%" alt="Timeline: when each app obtained personal data">
   <img src="android/feature/jail/impl/src/test/screenshots/JailAppRecentActivity_phone.png" width="24%" alt="Jail: per-app isolation settings and recent access activity">
 </p>
 <p>
@@ -28,7 +28,7 @@ The apps and records in the screenshots are sample data.
 
 Recording covers files on shared storage, device identifiers, the clipboard,
 sensors, screen capture, sensitive permissions, and checks for root or an
-emulator. You can browse the records by app, by hour or by kind of data, and
+emulator. You can browse the records by app, by time or by kind of data, and
 search them. They are kept for up to 30 days on the device.
 
 An app in Jail sees its own empty storage, an empty contact list and calendar,

@@ -10,11 +10,17 @@ English | [简体中文](guide.zh-CN.md)
 
 ## Reading the records
 
-**Overview** sums up a period by kind of data. **Apps** lists the apps by how
-sensitive the data they got is: personal data such as files, messages and
-location first, then data that can track or profile you, checks for root or an
-emulator, and other device information. **Timeline** shows the same records by
-hour. Tap an app to see its files, the other data it asked for and the times.
+**Overview** shows how many apps obtained personal data in a period, and which
+ones obtained each kind. **Apps** lists the apps that obtained personal data,
+such as files, messages or the location, with system apps and isolated apps in
+sections of their own. Below them are the apps that obtained only data that can
+track or profile you, or that describes the device. **Timeline** shows when each
+app obtained personal data, or was kept from it by isolation. Choose **All
+data** there for everything else, including what Android refused.
+
+Tap an app to see what it obtained, what isolation withheld from it and what
+Android refused. **All records**, at the end of that page, has every access by
+hour.
 
 ### What the words mean
 
@@ -25,6 +31,7 @@ hour. Tap an app to see its files, the other data it asked for and the times.
 | Denied | Android refused the access, so the app got no data. |
 | Read via provider, Queried | A part of Android, such as the media library, opened a file or ran a query for the app. |
 | Used | The app used a permission, such as the camera. |
+| Withheld | The app was isolated when it asked, and got empty or made-up data. Records made by v0.7.7 and earlier do not say so. |
 
 ### When to look closer
 
