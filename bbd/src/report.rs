@@ -27,7 +27,7 @@ use crate::{
     paths,
     record::{Category, FILE_OPEN, Mode, NOT_FILE_OPEN},
     rules,
-    store::Reader,
+    store::{Reader, recorded_rows},
     topic,
 };
 
@@ -165,18 +165,20 @@ fn cat_mask(cats: &[Category]) -> Option<i64> {
 /// can be inferred. A mixed row has no provable outcome in that case.
 /// Provider result sizes are hourly maxima, unavailable for split rows.
 fn access_window(since: i64) -> String {
-    access_window_for(since, "")
+    access_window_of(since, "access", "access")
 }
 
-fn access_window_for(since: i64, uid_clause: &str) -> String {
+/// The same for the rows a join with `access` picks: `all` of them, and
+/// those of the hour that `since` is in.
+fn access_window_of(since: i64, all: &str, first_hour: &str) -> String {
     if since <= 0 {
-        return "access".into();
+        return all.into();
     }
     format!(
         "(SELECT access.hour, access.uid, access.pkg_id, access.cat, access.path_id, access.mode,
                  access.ok, access.fail, access.first_ts, access.last_ts, access.items
-            FROM access
-            WHERE access.hour >= ?1 / 3600 AND access.first_ts >= ?1 {uid_clause}
+            FROM {all}
+            WHERE access.hour >= ?1 / 3600 AND access.first_ts >= ?1
           UNION ALL
           SELECT hour, uid, pkg_id, cat, path_id, mode,
                  slice_ok(s), slice_fail(s), slice_first(s), slice_last(s), 0
@@ -184,11 +186,11 @@ fn access_window_for(since: i64, uid_clause: &str) -> String {
                 WITH sliced AS MATERIALIZED (
                     SELECT access.hour, access.uid, access.pkg_id, access.cat, access.path_id, access.mode,
                            detail_slice(access.hour, d.data, ?1, access.ok, access.fail, access.last_ts) AS s
-                      FROM access
+                      FROM {first_hour}
                       LEFT JOIN detail d
                         ON d.hour = access.hour AND d.uid = access.uid
                        AND d.path_id = access.path_id AND d.mode = access.mode
-                     WHERE access.hour = ?1 / 3600 AND access.first_ts < ?1 AND access.last_ts >= ?1 {uid_clause}
+                     WHERE access.hour = ?1 / 3600 AND access.first_ts < ?1 AND +access.last_ts >= ?1
                 )
                 SELECT hour, uid, pkg_id, cat, path_id, mode, s
                   FROM sliced
@@ -208,6 +210,7 @@ fn count_folder(counts: &mut HashMap<String, u32>, folder: &str) {
 
 mod app_timeline;
 mod apps;
+mod recent;
 mod search;
 
 pub use app_timeline::{AppTimelineQuery, DEFAULT_LIMIT, MAX_LIMIT, app_timeline};
@@ -239,14 +242,28 @@ pub fn files(
             return Ok(page);
         }
     }
-    let (sql, uid_params) = files_query(conn, uids, since, global)?;
-    let mut stmt = conn.prepare(&sql)?;
+    // A flush between finding the page and totalling it must not change it.
+    let tx = conn.unchecked_transaction()?;
+    let page = if global || search::wide(uids) {
+        None
+    } else {
+        let filters = recent::Filters {
+            since,
+            prefix,
+            cats,
+            contains,
+            topic,
+        };
+        recent::keys(&tx, uids, &filters, limit.saturating_add(offset) as usize)?
+    };
+    let (sql, picked) = files_query(&tx, uids, since, global, page.as_deref())?;
+    let mut stmt = tx.prepare(&sql)?;
     let filters: [&dyn ToSql; 7] = [&since, &prefix, &cats, &contains, &limit, &offset, &topic];
     let rows = stmt.query_map(
         params_from_iter(
             filters
                 .into_iter()
-                .chain(uid_params.iter().map(|uid| uid as &dyn ToSql)),
+                .chain(picked.iter().map(|value| value as &dyn ToSql)),
         ),
         file_row,
     )?;
@@ -326,13 +343,8 @@ fn uid_filter(
     Ok((filter, params))
 }
 
-fn files_query(
-    conn: &Connection,
-    uids: &[u32],
-    since: i64,
-    global: bool,
-) -> anyhow::Result<(String, Vec<Value>)> {
-    // The topic of a path, or the path itself if it has none.
+/// `topic_key(path)`: the topic of a path, or the path itself if it has none.
+fn register_topic_key(conn: &Connection) -> rusqlite::Result<()> {
     conn.create_scalar_function(
         "topic_key",
         1,
@@ -341,27 +353,51 @@ fn files_query(
             let path = ctx.get_raw(0).as_str()?;
             Ok(rules::topic_of(path).unwrap_or(path).to_owned())
         },
-    )?;
-    // A broad search that could not fill its page from recent rows should
-    // scan the table once. Disqualify the secondary indexes in GROUP BY
-    // as well as WHERE or SQLite still walks access_uid_last for ordering.
-    let scan = global && search::wide(uids);
+    )
+}
+
+/// The query, and its parameters from `?8` on. `page` limits it to these
+/// keys, which must include every one the page can show.
+fn files_query(
+    conn: &Connection,
+    uids: &[u32],
+    since: i64,
+    global: bool,
+    page: Option<&[recent::Key]>,
+) -> anyhow::Result<(String, Vec<Value>)> {
+    register_topic_key(conn)?;
+    // A report on all apps, or a broad search that could not fill its page
+    // from recent rows, should scan the table once. Disqualify the secondary
+    // indexes in GROUP BY as well as WHERE or SQLite still walks one of them
+    // for ordering.
+    let scan = since <= 0 && (uids.is_empty() || (global && search::wide(uids)));
     let uid = if scan { "+access.uid" } else { "access.uid" };
     let path_id = if scan {
         "+access.path_id"
     } else {
         "access.path_id"
     };
-    let last = if scan {
-        "+access.last_ts"
+    let (source, filter, params) = if let Some(keys) = page {
+        let keys = Value::from(serde_json::to_string(keys)?);
+        let rows = recent::ROWS_OF_KEYS;
+        (
+            access_window_of(since, rows, rows),
+            String::new(),
+            vec![keys],
+        )
+    } else if global || uids.is_empty() {
+        // A search over a few apps looks up the rows of the matching paths.
+        let (filter, params) = uid_filter(conn, uids, 7, uid)?;
+        (access_window(since), filter, params)
     } else {
-        "access.last_ts"
-    };
-    let (filter, params) = uid_filter(conn, uids, 7, uid)?;
-    let (inner_uid_filter, _) = if !scan && since > 0 && !uids.is_empty() {
-        uid_filter(conn, uids, 7, "access.uid")?
-    } else {
-        (String::new(), Vec::new())
+        let (picked, params) = uid_filter(conn, uids, 7, "uid")?;
+        let since_hour = since.div_euclid(HOUR);
+        let source = access_window_of(
+            since,
+            &recorded_rows(&format!("hour >= {since_hour} {picked}")),
+            &recorded_rows(&format!("hour = {since_hour} {picked}")),
+        );
+        (source, String::new(), params)
     };
     let occasions = occasion_columns();
     // Global searches compare each interned path once. Use a zero limit
@@ -393,15 +429,14 @@ fn files_query(
         "{matches} SELECT access.uid, max(pkg.name), access.cat, {path} AS name, access.mode,
                 sum(access.ok), sum(access.fail), min(access.first_ts), max(access.last_ts),
                 max(access.items), {occasions}
-             FROM {} CROSS JOIN package pkg ON pkg.id = access.pkg_id {join}
-             WHERE {last} >= ?1
+             FROM {source} CROSS JOIN package pkg ON pkg.id = access.pkg_id {join}
+             WHERE +access.last_ts >= ?1
                AND (?3 IS NULL OR ((1 << access.cat) & ?3) != 0)
                AND (?7 IS NULL OR topic_key({path}) = ?7)
                {text} {filter}
              GROUP BY {uid}, {path_id}, access.mode
              ORDER BY max(access.last_ts) DESC, name, access.uid, access.mode
-             LIMIT {limit} OFFSET ?6",
-        access_window_for(since, &inner_uid_filter),
+             LIMIT {limit} OFFSET ?6"
     );
     Ok((sql, params))
 }

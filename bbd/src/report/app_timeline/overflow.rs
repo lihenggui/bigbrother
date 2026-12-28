@@ -44,43 +44,51 @@ fn cat_name(code: u8) -> &'static str {
 const FNV64_OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
 const FNV64_PRIME: u64 = 0x1000_0000_01b3;
 
-/// Whole-hour overflow SQL using `access_uid_last` in descending order without
-/// a temporary sort (`+a.hour` keeps SQLite on the index's trailing PK order).
+/// Whole-hour overflow SQL using `access_last` in descending order without a
+/// temporary sort (`+` keeps SQLite on the index's trailing PK order). The
+/// index is read on its own as `k` so that the other apps' keys of the hour
+/// are passed over without a lookup of their rows.
 pub(super) const OVERFLOW_FIRST_SQL: &str = "
 SELECT a.last_ts, a.hour, a.path_id, a.mode, a.cat, a.ok, a.fail, a.first_ts, a.items
-FROM access a INDEXED BY access_uid_last
-WHERE a.uid = ?1
-  AND a.last_ts >= ?2
-  AND a.last_ts < ?3
-  AND +a.hour = ?4
-ORDER BY a.uid DESC, a.last_ts DESC, a.hour DESC, a.path_id DESC, a.mode DESC
+FROM access k INDEXED BY access_last
+CROSS JOIN access a
+  ON a.hour = k.hour AND a.uid = k.uid AND a.path_id = k.path_id AND a.mode = k.mode
+WHERE +k.uid = ?1
+  AND k.last_ts >= ?2
+  AND k.last_ts < ?3
+  AND +k.hour = ?4
+ORDER BY k.last_ts DESC, k.hour DESC, k.uid DESC, k.path_id DESC, k.mode DESC
 ";
 
-/// Direct tuple-seek continuation for equal-timestamp ties on `access_uid_last`.
-/// Seeks directly to `(uid, last_ts, hour, path_id, mode)` in O(log N) for both
+/// Direct tuple-seek continuation for equal-timestamp ties on `access_last`.
+/// Seeks directly to `(last_ts, hour, uid, path_id, mode)` in O(log N) for both
 /// dense and sparse ties with zero temporary sorting.
 pub(super) const OVERFLOW_TIE_SQL: &str = "
 SELECT a.last_ts, a.hour, a.path_id, a.mode, a.cat, a.ok, a.fail, a.first_ts, a.items
-FROM access a INDEXED BY access_uid_last
-WHERE a.uid = ?1
-  AND a.last_ts = ?2
-  AND +a.hour = ?3
-  AND (a.hour, a.path_id, a.mode) < (?3, ?4, ?5)
-ORDER BY a.uid DESC, a.last_ts DESC, a.hour DESC, a.path_id DESC, a.mode DESC
+FROM access k INDEXED BY access_last
+CROSS JOIN access a
+  ON a.hour = k.hour AND a.uid = k.uid AND a.path_id = k.path_id AND a.mode = k.mode
+WHERE k.last_ts = ?2
+  AND (k.hour, k.uid, k.path_id, k.mode) < (?3, ?1, ?4, ?5)
+  AND +k.uid = ?1
+  AND +k.hour = ?3
+ORDER BY k.last_ts DESC, k.hour DESC, k.uid DESC, k.path_id DESC, k.mode DESC
 ";
 
 /// Direct tuple-seek scan of the consumed prefix `>= anchor` in a whole
 /// oversized hour. Omitting a separate `last_ts >= ?2` predicate allows SQLite
-/// to establish the lower bound directly on `(last_ts, hour, path_id, mode)`
+/// to establish the lower bound directly on `(last_ts, hour, uid, path_id, mode)`
 /// without scanning unread keys in the anchor's timestamp tie.
 pub(super) const WHOLE_PREFIX_SQL: &str = "
 SELECT a.path_id, a.mode, a.cat, a.ok, a.fail, a.first_ts, a.last_ts, a.items, p.path
-FROM access a INDEXED BY access_uid_last
+FROM access k INDEXED BY access_last
+CROSS JOIN access a
+  ON a.hour = k.hour AND a.uid = k.uid AND a.path_id = k.path_id AND a.mode = k.mode
 LEFT JOIN path p ON p.id = a.path_id
-WHERE a.uid = ?1
-  AND a.last_ts < ?3
-  AND +a.hour = ?4
-  AND (a.last_ts, a.hour, a.path_id, a.mode) >= (?2, ?4, ?5, ?6)
+WHERE +k.uid = ?1
+  AND k.last_ts < ?3
+  AND +k.hour = ?4
+  AND (k.last_ts, k.hour, k.uid, k.path_id, k.mode) >= (?2, ?4, ?1, ?5, ?6)
 ";
 
 /// Primary-key scan for a clipped oversized hour where effective in-range
@@ -406,7 +414,7 @@ pub(super) fn has_any_clipped_reportable(
 }
 
 /// Stream hourly rows for an oversized hour until `budget` is exhausted or the
-/// hour completes. Whole hours stream via `access_uid_last` using native tuple
+/// hour completes. Whole hours stream via `access_last` using native tuple
 /// seeks; clipped hours use a bounded top-`limit + 1` selection over effective
 /// in-range timestamps while verifying the consumed prefix in one pass.
 pub(super) fn stream_overflow_hour(

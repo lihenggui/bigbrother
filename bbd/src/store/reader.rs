@@ -106,6 +106,16 @@ pub struct Stats {
     pub newest_ts: Option<i64>,
 }
 
+/// SQL for the `access` rows of the apps and hours that `picked`, a
+/// condition on `uid` and `hour`, selects. The rows are stored by hour and
+/// then by app, so reading those of one app takes the hours it has any in.
+pub fn recorded_rows(picked: &str) -> String {
+    format!(
+        "(SELECT DISTINCT uid, hour FROM usage_bucket WHERE {picked}) AS recorded
+         CROSS JOIN access ON access.hour = recorded.hour AND access.uid = recorded.uid"
+    )
+}
+
 pub struct Reader {
     conn: Connection,
 }

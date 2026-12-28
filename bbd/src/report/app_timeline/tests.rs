@@ -22,7 +22,6 @@ use std::{
 use rusqlite::StatementStatus;
 
 use super::{
-    activity::ACTIVITY_FULL_HOURS_SQL,
     expand::{EXPAND_HOUR_SQL, MAX_HOUR_EVENT_ROWS, MAX_HOUR_KEYS},
     overflow::{CLIPPED_OVERFLOW_SQL, OVERFLOW_FIRST_SQL, OVERFLOW_TIE_SQL, WHOLE_PREFIX_SQL},
     rows::MAX_SUBJECTS,
@@ -195,7 +194,7 @@ fn assert_plan_no_temp_sort(conn: &Connection, sql: &str, args: &[i64], expected
 }
 
 #[test]
-fn query_plans_use_existing_v17_indexes_without_temp_sorts() {
+fn query_plans_seek_the_hours_of_an_app_without_temp_sorts() {
     let tmp = TempDb::new("plans");
     let mut w = Writer::open(tmp.path()).unwrap();
     w.record(
@@ -222,31 +221,25 @@ fn query_plans_use_existing_v17_indexes_without_temp_sorts() {
         conn,
         OVERFLOW_FIRST_SQL,
         &[10100, HOUR, 2 * HOUR, 1],
-        "USING INDEX access_uid_last",
+        "USING COVERING INDEX access_last (last_ts>? AND last_ts<?)",
     );
     assert_plan_no_temp_sort(
         conn,
         OVERFLOW_TIE_SQL,
         &[10100, HOUR + 10, 1, 10, 1],
-        "USING INDEX access_uid_last (uid=? AND last_ts=? AND (hour,path_id,mode)<(?,?,?))",
+        "USING COVERING INDEX access_last (last_ts=? AND (hour,uid,path_id,mode)<(?,?,?,?))",
     );
     assert_plan_no_temp_sort(
         conn,
         WHOLE_PREFIX_SQL,
         &[10100, HOUR + 10, 2 * HOUR, 1, 10, 1],
-        "USING INDEX access_uid_last (uid=? AND (last_ts,hour,path_id,mode)>(?,?,?,?) AND last_ts<?)",
+        "USING COVERING INDEX access_last ((last_ts,hour,uid,path_id,mode)>(?,?,?,?,?) AND last_ts<?)",
     );
     assert_plan_no_temp_sort(
         conn,
         CLIPPED_OVERFLOW_SQL,
         &[1, 10100, HOUR, 2 * HOUR],
         "USING PRIMARY KEY (hour=? AND uid=?)",
-    );
-    assert_plan_no_temp_sort(
-        conn,
-        ACTIVITY_FULL_HOURS_SQL,
-        &[10100, 0, 2 * HOUR],
-        "USING INDEX access_uid_last",
     );
 }
 

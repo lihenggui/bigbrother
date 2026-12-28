@@ -18,7 +18,7 @@
 //! single-second `implicit = 1` rows and packed `detail` histories establish
 //! exact bursts whenever they account for an aggregate key completely. Dense
 //! hours that exceed internal expansion caps degrade explicitly to keyset-paged
-//! hourly rows over `access_uid_last` (for whole hours) or bounded top-k
+//! hourly rows over `access_last` (for whole hours) or bounded top-k
 //! selection over effective in-range timestamps (for clipped hours).
 
 mod activity;
@@ -29,7 +29,7 @@ mod rows;
 
 use std::io;
 
-use rusqlite::{Connection, OptionalExtension as _, params};
+use rusqlite::{Connection, params};
 use serde::Serialize;
 
 use self::{
@@ -438,43 +438,26 @@ fn next_populated_hour(
     until: i64,
     max_hour: i64,
 ) -> anyhow::Result<Option<i64>> {
+    let mut newest = conn.prepare_cached(
+        "SELECT max(hour) FROM usage_bucket WHERE uid = ?1 AND hour >= ?2 AND hour <= ?3",
+    )?;
+    // The rows of a clipped hour can all be outside the range.
+    let mut overlapping = conn.prepare_cached(
+        "SELECT 1 FROM access
+         WHERE hour = ?1 AND uid = ?2 AND +last_ts >= ?3 AND first_ts < ?4
+         LIMIT 1",
+    )?;
     let min_hour = since / HOUR;
-    if max_hour < min_hour {
-        return Ok(None);
-    }
-    let until_hour = (until - 1) / HOUR;
-    let mut cap = max_hour.min(until_hour);
-    // An upper-clipped hour may hold rows whose `last_ts >= until` while
-    // `first_ts < until`, so check it through the `(hour, uid)` primary key.
-    if cap == until_hour && until % HOUR != 0 {
-        let hit: Option<i64> = conn
-            .query_row(
-                "SELECT 1 FROM access
-                 WHERE hour = ?1 AND uid = ?2 AND +last_ts >= ?3 AND first_ts < ?4
-                 LIMIT 1",
-                params![until_hour, uid, since, until],
-                |r| r.get(0),
-            )
-            .optional()?;
-        if hit.is_some() {
-            return Ok(Some(until_hour));
+    let mut cap = max_hour.min((until - 1) / HOUR);
+    while cap >= min_hour {
+        let hour: Option<i64> = newest.query_row(params![uid, min_hour, cap], |r| r.get(0))?;
+        let Some(hour) = hour else { break };
+        if overlapping.exists(params![hour, uid, since, until])? {
+            return Ok(Some(hour));
         }
-        cap -= 1;
+        cap = hour - 1;
     }
-    if cap < min_hour {
-        return Ok(None);
-    }
-    let (_, upper_ts) = hour_bounds(cap)?;
-    Ok(conn
-        .query_row(
-            "SELECT hour FROM access
-             WHERE uid = ?1 AND last_ts >= ?2 AND last_ts < ?3
-             ORDER BY last_ts DESC
-             LIMIT 1",
-            params![uid, since, upper_ts],
-            |r| r.get(0),
-        )
-        .optional()?)
+    Ok(None)
 }
 
 /// Find the next older hour `<= max_hour` that is guaranteed to yield at least

@@ -107,6 +107,9 @@ top.
   tiered eviction (`store/budget/evict.rs`): bulk probes first, the exact times
   of sensitive records last, so recording does not stall when the budget is
   reached.
+- `usage_bucket` counts the records per hour, app and eviction tier. Reports
+  read an app's records through it (`store::recorded_rows`), so every
+  transaction that changes `access` must update it in the same transaction.
 - Control-plane SQLite at `/data/adb/big_brother/sandbox.db`
   (`synchronous = FULL`, WAL, no telemetry cap or eviction) holds Jail
   configuration, saved grants, AppOps undo journals, retired installs, and

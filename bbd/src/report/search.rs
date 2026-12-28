@@ -22,8 +22,8 @@ use crate::record::Mode;
 
 use super::{FileRow, file_row, occasion_columns, uid_filter};
 
-// For small UID lists, grouping the matching rows from access_uid_last
-// is cheaper than seeking each page key in every hour. No UIDs means all.
+// For small UID lists, reading the hours of each app is cheaper than
+// seeking each page key in every hour. No UIDs means all.
 const MIN_UIDS: usize = 8;
 
 // Cap primary-key probes per hour independently of the pagination offset.
@@ -339,7 +339,7 @@ mod tests {
                 "{plan}"
             );
 
-            let (sql, uids) = files_query(conn, VISIBLE, 0, true).unwrap();
+            let (sql, uids) = files_query(conn, VISIBLE, 0, true, None).unwrap();
             let topic = [Value::Null];
             let plan = explain(
                 conn,
