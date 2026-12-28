@@ -60,7 +60,7 @@ val LocalShowsDetailBesideList = compositionLocalOf { false }
  * [supporting] lists forms of that line, longest first; the row shows the
  * first that fits, so a count such as "and 3 more" is not cut off, or lets
  * the shortest wrap.
- * [isolated] marks the icon with the jail's cage, and [badge] with a kind of data. Part of a segmented list:
+ * [isolated] marks the icon with the jail's cage. Part of a segmented list:
  * [index] and [count] place it in its group.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -76,7 +76,6 @@ fun AppListItem(
     modifier: Modifier = Modifier,
     selected: Boolean = false,
     isolated: Boolean = false,
-    badge: ImageVector? = null,
     supportingIsTechnical: Boolean = false,
 ) {
     val name = appDisplayName(app, info)
@@ -88,7 +87,7 @@ fun AppListItem(
         modifier = modifier,
         shapes = ListItemDefaults.segmentedShapes(index, count),
         colors = ListItemDefaults.segmentedColors(),
-        leadingContent = { BadgedAppIcon(app, info, name, badge = badge ?: CageIcons.Badge.takeIf { isolated }, badgeIsKind = badge != null) },
+        leadingContent = { BadgedAppIcon(app, info, name, badge = CageIcons.Badge.takeIf { isolated }, badgeIsKind = false) },
         supportingContent = supporting.takeIf { it.isNotEmpty() }?.let {
             { FirstFittingLine(it, LocalTextStyle.current.ltrContent(supportingIsTechnical)) }
         },

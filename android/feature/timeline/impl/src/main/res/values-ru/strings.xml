@@ -18,32 +18,10 @@
     <string name="records_access">Чтение и доступ</string>
     <string name="records_all">Все записи</string>
     <string name="timeline_empty">Нет записей</string>
+    <string name="load_earlier">Загрузить более ранние записи</string>
     <string name="today">Сегодня</string>
     <string name="yesterday">Вчера</string>
-    <plurals name="read_files">
-        <item quantity="one">Прочитано %d файл</item>
-        <item quantity="few">Прочитано %d файла</item>
-        <item quantity="many">Прочитано %d файлов</item>
-        <item quantity="other">Прочитано %d файлов</item>
-    </plurals>
-    <plurals name="looked_for_paths">
-        <item quantity="one">Проверено %d путь</item>
-        <item quantity="few">Проверено %d пути</item>
-        <item quantity="many">Проверено %d путей</item>
-        <item quantity="other">Проверено %d путей</item>
-    </plurals>
-    <string name="media_queried">Запросил медиатеку</string>
-    <plurals name="media_opened">
-        <item quantity="one">Через медиатеку открыто %d файл</item>
-        <item quantity="few">Через медиатеку открыто %d файла</item>
-        <item quantity="many">Через медиатеку открыто %d файлов</item>
-        <item quantity="other">Через медиатеку открыто %d файлов</item>
-    </plurals>
-    <plurals name="media_denied">
-        <item quantity="one">Отказы в медиатеке: %d</item>
-        <item quantity="few">Отказы в медиатеке: %d</item>
-        <item quantity="many">Отказы в медиатеке: %d</item>
-        <item quantity="other">Отказы в медиатеке: %d</item>
-    </plurals>
+    <string name="time_span">%1$s–%2$s</string>
+    <string name="looked_for_files">Поиск файлов</string>
     <string name="denied">Отказано</string>
 </resources>

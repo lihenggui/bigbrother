@@ -18,20 +18,10 @@
     <string name="records_access">Lượt đọc và truy cập</string>
     <string name="records_all">Tất cả nhật ký truy cập</string>
     <string name="timeline_empty">Chưa có nhật ký</string>
+    <string name="load_earlier">Tải nhật ký cũ hơn</string>
     <string name="today">hôm nay</string>
     <string name="yesterday">Hôm qua</string>
-    <plurals name="read_files">
-        <item quantity="other">Đã đọc %d tệp</item>
-    </plurals>
-    <plurals name="looked_for_paths">
-        <item quantity="other">Đã kiểm tra %d đường dẫn</item>
-    </plurals>
-    <string name="media_queried">Truy vấn thư viện phương tiện</string>
-    <plurals name="media_opened">
-        <item quantity="other">Đã mở %d tệp qua thư viện phương tiện</item>
-    </plurals>
-    <plurals name="media_denied">
-        <item quantity="other">Quyền truy cập thư viện phương tiện bị từ chối %d lần</item>
-    </plurals>
+    <string name="time_span">%1$s–%2$s</string>
+    <string name="looked_for_files">Đã tìm tệp</string>
     <string name="denied">Bị từ chối</string>
 </resources>

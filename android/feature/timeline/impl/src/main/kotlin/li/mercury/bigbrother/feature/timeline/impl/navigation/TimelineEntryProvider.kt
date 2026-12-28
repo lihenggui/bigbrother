@@ -29,7 +29,7 @@ import li.mercury.bigbrother.feature.timeline.api.navigation.TimelineNavKey
 import li.mercury.bigbrother.feature.timeline.impl.TimelineScreen
 import li.mercury.bigbrother.feature.timeline.impl.TimelineViewModel
 
-/** Registers the timeline as a list pane: an entry opens its app beside it, on the app's timeline. */
+/** Registers the timeline as a list pane: a row opens its app beside it. */
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
 fun EntryProviderScope<NavKey>.timelineEntry(navigator: Navigator) {
     entry<TimelineNavKey>(
@@ -38,8 +38,8 @@ fun EntryProviderScope<NavKey>.timelineEntry(navigator: Navigator) {
         val open = navigator.state.currentSubStack.firstOrNull { it is AppDetailNavKey } as? AppDetailNavKey
         TimelineScreen(
             selectedUid = open?.uid,
-            onOpenEntry = { entry, range ->
-                navigator.navigateToAppDetail(entry.uid, entry.packageName, range)
+            onOpenRow = { row, range ->
+                navigator.navigateToAppDetail(row.first.uid, row.first.packageName, range)
             },
             viewModel = hiltViewModel<TimelineViewModel>(),
         )

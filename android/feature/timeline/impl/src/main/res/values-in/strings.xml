@@ -18,20 +18,10 @@
     <string name="records_access">Pembacaan dan akses</string>
     <string name="records_all">Semua catatan</string>
     <string name="timeline_empty">Tidak ada catatan</string>
+    <string name="load_earlier">Muat catatan sebelumnya</string>
     <string name="today">Hari ini</string>
     <string name="yesterday">Kemarin</string>
-    <plurals name="read_files">
-        <item quantity="other">%d file dibaca</item>
-    </plurals>
-    <plurals name="looked_for_paths">
-        <item quantity="other">Mencari %d jalur</item>
-    </plurals>
-    <string name="media_queried">Perpustakaan media dikueri</string>
-    <plurals name="media_opened">
-        <item quantity="other">Membuka %d file melalui perpustakaan media</item>
-    </plurals>
-    <plurals name="media_denied">
-        <item quantity="other">Akses perpustakaan media ditolak %d kali</item>
-    </plurals>
+    <string name="time_span">%1$s–%2$s</string>
+    <string name="looked_for_files">Mencari file</string>
     <string name="denied">Ditolak</string>
 </resources>

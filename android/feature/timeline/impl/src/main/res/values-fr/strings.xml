@@ -18,28 +18,10 @@
     <string name="records_access">Lectures et accès</string>
     <string name="records_all">Tous les journaux</string>
     <string name="timeline_empty">Aucun enregistrement</string>
+    <string name="load_earlier">Charger les enregistrements précédents</string>
     <string name="today">Aujourd\'hui</string>
     <string name="yesterday">Hier</string>
-    <plurals name="read_files">
-        <item quantity="one">%d fichier lu</item>
-        <item quantity="many">%d fichiers lus</item>
-        <item quantity="other">%d fichiers lus</item>
-    </plurals>
-    <plurals name="looked_for_paths">
-        <item quantity="one">%d chemin vérifié</item>
-        <item quantity="many">%d chemins vérifiés</item>
-        <item quantity="other">%d chemins vérifiés</item>
-    </plurals>
-    <string name="media_queried">Requête dans la médiathèque</string>
-    <plurals name="media_opened">
-        <item quantity="one">Ouvert %d fichier via la médiathèque</item>
-        <item quantity="many">Ouvert %d fichiers via la médiathèque</item>
-        <item quantity="other">Ouvert %d fichiers via la médiathèque</item>
-    </plurals>
-    <plurals name="media_denied">
-        <item quantity="one">%d accès à la médiathèque refusé</item>
-        <item quantity="many">%d accès à la médiathèque refusés</item>
-        <item quantity="other">%d accès à la médiathèque refusés</item>
-    </plurals>
+    <string name="time_span">%1$s–%2$s</string>
+    <string name="looked_for_files">Fichiers recherchés</string>
     <string name="denied">Refusé</string>
 </resources>

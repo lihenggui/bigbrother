@@ -18,24 +18,10 @@
     <string name="records_access">Lese- und Zugriffe</string>
     <string name="records_all">Alle Einträge</string>
     <string name="timeline_empty">Keine Aufzeichnungen</string>
+    <string name="load_earlier">Frühere Aufzeichnungen laden</string>
     <string name="today">Heute</string>
     <string name="yesterday">Gestern</string>
-    <plurals name="read_files">
-        <item quantity="one">%d Datei gelesen</item>
-        <item quantity="other">%d Dateien gelesen</item>
-    </plurals>
-    <plurals name="looked_for_paths">
-        <item quantity="one">%d Pfad geprüft</item>
-        <item quantity="other">%d Pfade geprüft</item>
-    </plurals>
-    <string name="media_queried">Habe die Medienbibliothek abgefragt</string>
-    <plurals name="media_opened">
-        <item quantity="one">%d Datei über die Medienbibliothek geöffnet</item>
-        <item quantity="other">%d Dateien über die Medienbibliothek geöffnet</item>
-    </plurals>
-    <plurals name="media_denied">
-        <item quantity="one">Medienbibliothek: %d Zugriff verweigert</item>
-        <item quantity="other">Medienbibliothek: %d Zugriffe verweigert</item>
-    </plurals>
+    <string name="time_span">%1$s–%2$s</string>
+    <string name="looked_for_files">Nach Dateien gesucht</string>
     <string name="denied">Abgelehnt</string>
 </resources>
