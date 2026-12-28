@@ -50,7 +50,7 @@ struct Agg {
     ok: u32,
     fail: u32,
     // Nonempty and in timestamp order, including out-of-order arrivals.
-    seconds: SmallVec<[Second; 1]>,
+    seconds: SmallVec<Second, 1>,
     items: u32,
 }
 

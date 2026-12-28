@@ -196,7 +196,7 @@ fn write_access_rows(
     for (k, a) in entries {
         let path_id = path_ids[k.path];
         let pkg_id = pkg_ids[a.pkg.as_str()];
-        let incoming: SmallVec<[DetailObs; 4]> = a
+        let incoming: SmallVec<DetailObs, 4> = a
             .seconds
             .iter()
             .map(|s| DetailObs {
