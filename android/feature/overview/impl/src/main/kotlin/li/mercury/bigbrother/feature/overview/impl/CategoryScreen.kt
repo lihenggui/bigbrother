@@ -17,10 +17,12 @@
 package li.mercury.bigbrother.feature.overview.impl
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -36,7 +38,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.pluralStringResource
@@ -50,20 +51,20 @@ import li.mercury.bigbrother.core.model.AppSummary
 import li.mercury.bigbrother.core.model.TimeRange
 import li.mercury.bigbrother.core.ui.AppListItem
 import li.mercury.bigbrother.core.ui.ContentKind
-import li.mercury.bigbrother.core.ui.DataCategory
+import li.mercury.bigbrother.core.ui.DataKind
 import li.mercury.bigbrother.core.ui.FadeThrough
+import li.mercury.bigbrother.core.ui.KindOutcome
 import li.mercury.bigbrother.core.ui.LoadFailureMessage
 import li.mercury.bigbrother.core.ui.Message
 import li.mercury.bigbrother.core.ui.Note
 import li.mercury.bigbrother.core.ui.SectionHeader
 import li.mercury.bigbrother.core.ui.animatedRow
-import li.mercury.bigbrother.core.ui.categoryDetail
+import li.mercury.bigbrother.core.ui.kindDetail
 import li.mercury.bigbrother.core.ui.label
-import li.mercury.bigbrother.core.ui.readFiles
 import li.mercury.bigbrother.core.ui.shortTime
 import li.mercury.bigbrother.core.ui.R as UiR
 
-/** The apps that accessed one kind of data, and what each accessed within it. */
+/** The apps that asked for one kind of data, by what they got of it. */
 @Composable
 fun CategoryScreen(
     selectedUid: Int?,
@@ -95,14 +96,14 @@ internal fun CategoryScreen(
         containerColor = background,
         topBar = {
             MediumFlexibleTopAppBar(
-                title = { Text(stringResource(state.category.title)) },
+                title = { Text(stringResource(state.kind.title)) },
                 subtitle = { Text(stringResource(state.range.label)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(UiR.string.back))
                     }
                 },
-                actions = { ShapedIcon(state.category.icon, Modifier.padding(end = 12.dp)) },
+                actions = { ShapedIcon(state.kind.icon, Modifier.padding(end = 12.dp)) },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = background, scrolledContainerColor = background),
                 scrollBehavior = scrollBehavior,
             )
@@ -113,29 +114,20 @@ internal fun CategoryScreen(
             when {
                 shown.failure != null -> LoadFailureMessage(shown.failure, onRetry, Modifier.padding(padding))
                 apps == null -> BigBrotherLoadingIndicator(Modifier.fillMaxSize().padding(padding))
-                else -> AppsByCategory(shown, apps, selectedUid, padding, onOpenApp)
+                else -> AppsByOutcome(shown, apps, selectedUid, padding, onOpenApp)
             }
         }
     }
 }
 
 @Composable
-private fun AppsByCategory(
+private fun AppsByOutcome(
     state: CategoryUiState,
-    apps: List<AppSummary>,
+    apps: Map<KindOutcome, List<AppSummary>>,
     selectedUid: Int?,
     padding: PaddingValues,
     onOpenApp: (AppSummary, TimeRange) -> Unit,
 ) {
-    // For files, the apps that read some are told apart from those that only looked.
-    val groups = remember(apps, state.category) {
-        if (state.category == DataCategory.FILES) {
-            val (read, looked) = apps.partition { it.readFiles }
-            listOf(R.plurals.category_group_read_files to read, R.plurals.category_group_looked_only to looked)
-        } else {
-            listOf(null to apps)
-        }.filter { (_, members) -> members.isNotEmpty() }
-    }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
@@ -146,32 +138,69 @@ private fun AppsByCategory(
         ),
         verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
     ) {
-        if (apps.isEmpty()) {
+        if (apps.isEmpty() && state.processes.isEmpty()) {
             item(key = "empty", contentType = "empty") {
                 Message(stringResource(UiR.string.empty_title), "", Modifier.animatedRow(this, MaterialTheme.motionScheme).fillParentMaxHeight(0.7f))
             }
         }
-        for ((title, members) in groups) {
-            if (title != null) {
-                item(key = "header:$title", contentType = "section") {
-                    SectionHeader(pluralStringResource(title, members.size, members.size), Modifier.animatedRow(this, MaterialTheme.motionScheme))
-                }
+        for ((outcome, members) in apps) {
+            item(key = "header:$outcome", contentType = "section") {
+                OutcomeHeader(outcome, state.kind, members.size, Modifier.animatedRow(this, MaterialTheme.motionScheme))
             }
-            if (title == R.plurals.category_group_looked_only) {
-                item(key = "note:$title", contentType = "note") { Note(stringResource(R.string.looked_only_note), Modifier.animatedRow(this, MaterialTheme.motionScheme)) }
-            }
-            itemsIndexed(members, key = { _, app -> app.uid }, contentType = { _, _ -> "app" }) { index, app ->
-                AppListItem(
-                    app = app,
-                    info = state.appInfo[app.packageName],
-                    supporting = listOfNotNull(categoryDetail(app, state.category)),
-                    trailing = shortTime(app.lastSeen),
-                    index = index,
-                    count = members.size,
-                    selected = app.uid == selectedUid,
-                    onClick = { onOpenApp(app, state.range) },
-                    modifier = Modifier.animatedRow(this, MaterialTheme.motionScheme),
+            appRows(members, state, selectedUid, isolated = outcome == KindOutcome.WITHHELD, onOpenApp)
+        }
+        if (state.processes.isNotEmpty()) {
+            item(key = "header:processes", contentType = "section") {
+                SectionHeader(
+                    stringResource(UiR.string.unknown_processes),
+                    Modifier.animatedRow(this, MaterialTheme.motionScheme),
+                    trailing = state.processes.size.toString(),
                 )
+            }
+            appRows(state.processes, state, selectedUid, isolated = false, onOpenApp)
+        }
+    }
+}
+
+private fun LazyListScope.appRows(
+    apps: List<AppSummary>,
+    state: CategoryUiState,
+    selectedUid: Int?,
+    isolated: Boolean,
+    onOpenApp: (AppSummary, TimeRange) -> Unit,
+) {
+    itemsIndexed(apps, key = { _, app -> app.uid }, contentType = { _, _ -> "app" }) { index, app ->
+        AppListItem(
+            app = app,
+            info = state.appInfo[app.packageName],
+            supporting = kindDetail(app, state.kind),
+            trailing = shortTime(app.lastSeen),
+            index = index,
+            count = apps.size,
+            selected = app.uid == selectedUid,
+            isolated = isolated,
+            onClick = { onOpenApp(app, state.range) },
+            modifier = Modifier.animatedRow(this, MaterialTheme.motionScheme),
+        )
+    }
+}
+
+@Composable
+private fun OutcomeHeader(outcome: KindOutcome, kind: DataKind, count: Int, modifier: Modifier = Modifier) {
+    Column(modifier) {
+        when (outcome) {
+            KindOutcome.OBTAINED -> SectionHeader(stringResource(R.string.group_obtained), trailing = count.toString())
+
+            KindOutcome.WITHHELD -> {
+                SectionHeader(stringResource(UiR.string.isolated_apps), trailing = count.toString())
+                Note(stringResource(UiR.string.isolated_apps_note))
+            }
+
+            KindOutcome.NOT_OBTAINED -> if (kind == DataKind.Files) {
+                SectionHeader(pluralStringResource(R.plurals.category_group_looked_only, count, count))
+                Note(stringResource(R.string.looked_only_note))
+            } else {
+                SectionHeader(stringResource(UiR.string.not_obtained), trailing = count.toString())
             }
         }
     }

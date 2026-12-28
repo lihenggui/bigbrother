@@ -14,22 +14,23 @@
      along with this program. If not, see <https://www.gnu.org/licenses/>.
 -->
 <resources>
-    <plurals name="readers_label">
-        <item quantity="other">ứng dụng đọc tệp</item>
+    <plurals name="personal_apps_label">
+        <item quantity="other">ứng dụng đã lấy dữ liệu cá nhân</item>
     </plurals>
-    <string name="no_reads">Không có ứng dụng nào đọc tệp</string>
-    <plurals name="looked_only">
-        <item quantity="other">Thêm %d ứng dụng tìm kiếm tệp mà không đọc chúng</item>
+    <plurals name="personal_system_apps_label">
+        <item quantity="other">ứng dụng hệ thống đã lấy dữ liệu cá nhân</item>
     </plurals>
+    <plurals name="system_apps_too">
+        <item quantity="other">Và %d ứng dụng hệ thống</item>
+    </plurals>
+    <string name="no_personal_data">Không có ứng dụng nào lấy dữ liệu cá nhân</string>
     <string name="more_count">+%d</string>
-    <string name="other_categories">Dữ liệu khác</string>
-    <plurals name="category_count">
-        <item quantity="other">%d loại</item>
+    <string name="section_jail">Nhà tù</string>
+    <plurals name="isolated_asked">
+        <item quantity="other">%d ứng dụng bị cách ly đã yêu cầu dữ liệu cá nhân</item>
     </plurals>
 
-    <plurals name="category_group_read_files">
-        <item quantity="other">%d ứng dụng đọc file</item>
-    </plurals>
+    <string name="group_obtained">Đã lấy</string>
     <plurals name="category_group_looked_only">
         <item quantity="other">%d ứng dụng chỉ tìm kiếm tệp</item>
     </plurals>

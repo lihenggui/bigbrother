@@ -47,19 +47,28 @@ import li.mercury.bigbrother.core.model.AppInfo
 import li.mercury.bigbrother.core.model.AppSummary
 import li.mercury.bigbrother.core.model.LoadFailure
 import li.mercury.bigbrother.core.model.TimeRange
-import li.mercury.bigbrother.core.ui.DataCategory
-import li.mercury.bigbrother.core.ui.dataCategories
-import li.mercury.bigbrother.core.ui.readFiles
+import li.mercury.bigbrother.core.ui.DataKind
+import li.mercury.bigbrother.core.ui.KindOutcome
+import li.mercury.bigbrother.core.ui.isUnknownProcess
+import li.mercury.bigbrother.core.ui.outcomeOf
 
 @Immutable
 data class CategoryUiState(
-    val category: DataCategory,
+    val kind: DataKind,
     val range: TimeRange = TimeRange.DAY,
-    /** Apps that accessed the category, in the order listed; null until loaded. */
-    val apps: List<AppSummary>? = null,
+    /** The apps that asked for the kind, by what they got, in the order listed; null until loaded. */
+    val apps: Map<KindOutcome, List<AppSummary>>? = null,
+    /** Processes that asked for it and that no app is known for. */
+    val processes: List<AppSummary> = emptyList(),
     val appInfo: Map<String, AppInfo> = emptyMap(),
     val failure: LoadFailure? = null,
 )
+
+/** The apps that asked for [kind], those that obtained it first, each group in the order the overview names them. */
+internal fun appsByOutcome(apps: List<AppSummary>, kind: DataKind, appInfo: Map<String, AppInfo>): Map<KindOutcome, List<AppSummary>> = apps.userAppsFirst(appInfo)
+    .mapNotNull { app -> app.outcomeOf(kind)?.let { it to app } }
+    .groupBy({ it.first }, { it.second })
+    .toSortedMap()
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel(assistedFactory = CategoryViewModel.Factory::class)
@@ -67,7 +76,7 @@ class CategoryViewModel @AssistedInject constructor(
     private val getAppRecords: GetAppRecordsUseCase,
     getAppVisibility: GetAppVisibilityUseCase,
     userDataRepository: UserDataRepository,
-    @Assisted private val category: DataCategory,
+    @Assisted private val kind: DataKind,
 ) : ViewModel() {
     private val refreshes = MutableStateFlow(0L)
 
@@ -83,7 +92,7 @@ class CategoryViewModel @AssistedInject constructor(
     }
 
     val uiState: StateFlow<CategoryUiState> = combine(records, getAppVisibility(), ::present)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CategoryUiState(category))
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CategoryUiState(kind))
 
     /** Reload when the screen is shown again if the records are stale or the last load failed. */
     fun refreshIfStale() {
@@ -109,15 +118,15 @@ class CategoryViewModel @AssistedInject constructor(
     }
 
     private fun present(load: CategoryLoad, visibility: AppVisibility): CategoryUiState {
-        val records = load.records ?: return CategoryUiState(category, load.range, emptyList(), failure = load.failure)
-        val shown = visibility.visibleApps(records).apps
-            .filter { category in it.dataCategories() }
-            // For files, apps that read some come before those that only looked.
-            .sortedWith(
-                compareByDescending<AppSummary> { category == DataCategory.FILES && it.readFiles }
-                    .thenByDescending { it.lastSeen },
-            )
-        return CategoryUiState(category, load.range, shown, records.appInfo)
+        val records = load.records ?: return CategoryUiState(kind, load.range, emptyMap(), failure = load.failure)
+        val (processes, apps) = visibility.visibleApps(records).apps.partition { it.isUnknownProcess }
+        return CategoryUiState(
+            kind = kind,
+            range = load.range,
+            apps = appsByOutcome(apps, kind, records.appInfo),
+            processes = processes.filter { it.outcomeOf(kind) != null },
+            appInfo = records.appInfo,
+        )
     }
 
     private data class CategoryLoad(
@@ -135,7 +144,7 @@ class CategoryViewModel @AssistedInject constructor(
 
     @AssistedFactory
     interface Factory {
-        fun create(category: DataCategory): CategoryViewModel
+        fun create(kind: DataKind): CategoryViewModel
     }
 
     private companion object {

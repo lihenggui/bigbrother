@@ -22,7 +22,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import li.mercury.bigbrother.core.domain.AppRecords
 import li.mercury.bigbrother.core.domain.AppVisibility
-import li.mercury.bigbrother.core.model.AppSummary
 import li.mercury.bigbrother.core.screenshottesting.DefaultTestDevices
 import li.mercury.bigbrother.core.screenshottesting.DemoApp
 import li.mercury.bigbrother.core.screenshottesting.DemoClockRule
@@ -32,8 +31,7 @@ import li.mercury.bigbrother.core.screenshottesting.captureForDevice
 import li.mercury.bigbrother.core.screenshottesting.captureMultiDevice
 import li.mercury.bigbrother.core.screenshottesting.screenshotName
 import li.mercury.bigbrother.core.ui.DataCategory
-import li.mercury.bigbrother.core.ui.dataCategories
-import li.mercury.bigbrother.core.ui.readFiles
+import li.mercury.bigbrother.core.ui.DataKind
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -53,22 +51,32 @@ class CategoryScreenScreenshotTests {
 
     @Test
     fun givenAppsThatReadAndLookedForFiles_whenShownOnEachDevice_thenGroupedByWhetherTheyRead() {
-        composeTestRule.captureMultiDevice("CategoryFiles") { Category(DataCategory.FILES, selected = DemoApp.WEATHER) }
+        composeTestRule.captureMultiDevice("CategoryFiles") { Category(DataKind.Files, selected = DemoApp.WEATHER) }
     }
 
     @Test
-    fun givenAppsThatAccessedDeviceIds_whenShown_thenListedWithWhatEachAccessed() {
-        capturePhone("CategoryDeviceIds") { Category(DataCategory.DEVICE_IDS) }
+    fun givenIsolatedApp_whenATopicIsShown_thenListedApartFromAppsThatObtainedIt() {
+        capturePhone("CategoryClipboard") { Category(DataKind.Topic("clipboard")) }
+    }
+
+    @Test
+    fun givenAppsThatObtainedTrackingData_whenShown_thenListedWithWhatEachObtained() {
+        capturePhone("CategoryTracking") { Category(DataKind.Tracking) }
+    }
+
+    @Test
+    fun givenCategoryFromSearch_whenShown_thenListsItsTopics() {
+        capturePhone("CategoryDeviceIds") { Category(DataKind.InCategory(DataCategory.DEVICE_IDS)) }
     }
 
     @Test
     fun givenNoAppInCategory_whenShown_thenSaysNothingIsRecorded() {
-        capturePhone("CategoryEmpty") { Category(CategoryUiState(DataCategory.FILES, apps = emptyList())) }
+        capturePhone("CategoryEmpty") { Category(CategoryUiState(DataKind.Files, apps = emptyMap())) }
     }
 
     @Test
     fun givenFirstLoadRunning_whenShown_thenShowsLoadingIndicator() {
-        capturePhone("CategoryLoading") { Category(CategoryUiState(DataCategory.FILES)) }
+        capturePhone("CategoryLoading") { Category(CategoryUiState(DataKind.Files)) }
     }
 
     @Test
@@ -76,7 +84,7 @@ class CategoryScreenScreenshotTests {
         val failure = DemoLoadFailure
         capturePhone("CategoryFailure${failure.screenshotName}") {
             // As the view model leaves it after a failed load.
-            Category(CategoryUiState(DataCategory.FILES, apps = emptyList(), failure = failure))
+            Category(CategoryUiState(DataKind.Files, apps = emptyMap(), failure = failure))
         }
     }
 
@@ -84,18 +92,12 @@ class CategoryScreenScreenshotTests {
         composeTestRule.captureForDevice("phone", DefaultTestDevices.PHONE.spec, name, body = body)
     }
 
-    /** The demo apps that accessed [category], ordered as the view model orders them. */
+    /** The demo apps that asked for [kind], grouped as the view model groups them. */
     @Composable
-    private fun Category(category: DataCategory, selected: DemoApp? = null) {
+    private fun Category(kind: DataKind, selected: DemoApp? = null) {
         val records = remember { DemoRecords(clock) }
-        val apps = AppVisibility(showSystemApps = false, ownPackage = "li.mercury.bigbrother")
-            .visibleApps(AppRecords(records.apps, records.appInfo)).apps
-            .filter { category in it.dataCategories() }
-            .sortedWith(
-                compareByDescending<AppSummary> { category == DataCategory.FILES && it.readFiles }
-                    .thenByDescending { it.lastSeen },
-            )
-        Category(CategoryUiState(category, apps = apps, appInfo = records.appInfo), selected?.uid)
+        val apps = AppVisibility(showSystemApps = false, ownPackage = "li.mercury.bigbrother").visibleApps(AppRecords(records.apps, records.appInfo)).apps
+        Category(CategoryUiState(kind, apps = appsByOutcome(apps, kind, records.appInfo), appInfo = records.appInfo), selected?.uid)
     }
 
     @Composable

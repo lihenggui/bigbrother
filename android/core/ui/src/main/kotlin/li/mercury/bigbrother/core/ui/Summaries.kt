@@ -167,32 +167,3 @@ private fun filesDetail(app: AppSummary): List<String> {
 /** "6 files". */
 @Composable
 fun fileCount(count: Int): String = pluralStringResource(R.plurals.summary_storage, count, count)
-
-/** What the app accessed within [category]: folders for files, item names for the rest. */
-@Composable
-fun categoryDetail(app: AppSummary, category: DataCategory): String? {
-    if (category == DataCategory.FILES) {
-        val parts = buildList {
-            if (app.folders.isNotEmpty()) {
-                namedList(app.folders.map(::isolateLtr), total = app.folderCount)?.let(::add)
-            } else if (app.count(Category.STORAGE) > 0) {
-                add(
-                    pluralStringResource(
-                        R.plurals.summary_storage,
-                        app.count(Category.STORAGE),
-                        app.count(Category.STORAGE),
-                    ),
-                )
-            }
-            if (app.collectionsRead > 0) add(stringResource(R.string.summary_media_library))
-        }
-        val summary = parts.takeIf { it.isNotEmpty() }?.joinToString(stringResource(R.string.summary_separator))
-            ?: return null
-        // Folders an app only listed, or was refused, are marked as such.
-        return if (app.readFiles) summary else stringResource(R.string.summary_not_read, summary)
-    }
-    val titles = app.topics
-        .filter { (topicCategory(it) ?: DataCategory.DEVICE_PROFILE) == category }
-        .map { topic -> topicTitle(topic)?.let { stringResource(it) } ?: isolateLtr(topic) }
-    return namedList(titles)
-}

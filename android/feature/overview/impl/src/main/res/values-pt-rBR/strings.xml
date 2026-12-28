@@ -14,31 +14,31 @@
      along with this program. If not, see <https://www.gnu.org/licenses/>.
 -->
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <!-- The count is displayed in a separate label. -->
-    <plurals name="readers_label" tools:ignore="ImpliedQuantity">
-        <item quantity="one">app leu arquivos</item>
-        <item quantity="many">apps leram arquivos</item>
-        <item quantity="other">apps leram arquivos</item>
+    <plurals name="personal_apps_label" tools:ignore="ImpliedQuantity">
+        <item quantity="one">app obteve dados pessoais</item>
+        <item quantity="many">apps obtiveram dados pessoais</item>
+        <item quantity="other">apps obtiveram dados pessoais</item>
     </plurals>
-    <string name="no_reads">Nenhum app lê arquivos</string>
-    <plurals name="looked_only">
-        <item quantity="one">Mais %d app procurou arquivos sem lê-los</item>
-        <item quantity="many">Mais %d apps procuraram arquivos sem lê-los</item>
-        <item quantity="other">Mais %d apps procuraram arquivos sem lê-los</item>
+    <plurals name="personal_system_apps_label" tools:ignore="ImpliedQuantity">
+        <item quantity="one">app do sistema obteve dados pessoais</item>
+        <item quantity="many">apps do sistema obtiveram dados pessoais</item>
+        <item quantity="other">apps do sistema obtiveram dados pessoais</item>
     </plurals>
+    <plurals name="system_apps_too">
+        <item quantity="one">Também %d app do sistema</item>
+        <item quantity="many">Também %d apps do sistema</item>
+        <item quantity="other">Também %d apps do sistema</item>
+    </plurals>
+    <string name="no_personal_data">Nenhum app obteve dados pessoais</string>
     <string name="more_count">+%d</string>
-    <string name="other_categories">Outros dados</string>
-    <plurals name="category_count">
-        <item quantity="one">%d tipo</item>
-        <item quantity="many">%d tipos</item>
-        <item quantity="other">%d tipos</item>
+    <string name="section_jail">Prisão</string>
+    <plurals name="isolated_asked">
+        <item quantity="one">%d app isolado solicitou dados pessoais</item>
+        <item quantity="many">%d apps isolados solicitaram dados pessoais</item>
+        <item quantity="other">%d apps isolados solicitaram dados pessoais</item>
     </plurals>
 
-    <plurals name="category_group_read_files">
-        <item quantity="one">%d app leu arquivos</item>
-        <item quantity="many">%d apps leram arquivos</item>
-        <item quantity="other">%d apps leram arquivos</item>
-    </plurals>
+    <string name="group_obtained">Obtidos</string>
     <plurals name="category_group_looked_only">
         <item quantity="one">%d app procurou apenas arquivos</item>
         <item quantity="many">%d apps procuraram apenas arquivos</item>

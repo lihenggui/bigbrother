@@ -14,22 +14,23 @@
      along with this program. If not, see <https://www.gnu.org/licenses/>.
 -->
 <resources>
-    <plurals name="readers_label">
-        <item quantity="other">aplikasi membaca file</item>
+    <plurals name="personal_apps_label">
+        <item quantity="other">aplikasi memperoleh data pribadi</item>
     </plurals>
-    <string name="no_reads">Tidak ada aplikasi yang membaca file</string>
-    <plurals name="looked_only">
-        <item quantity="other">%d aplikasi lainnya mencari file tanpa membacanya</item>
+    <plurals name="personal_system_apps_label">
+        <item quantity="other">aplikasi sistem memperoleh data pribadi</item>
     </plurals>
+    <plurals name="system_apps_too">
+        <item quantity="other">Ditambah %d aplikasi sistem</item>
+    </plurals>
+    <string name="no_personal_data">Tidak ada aplikasi yang memperoleh data pribadi</string>
     <string name="more_count">+%d</string>
-    <string name="other_categories">Data lainnya</string>
-    <plurals name="category_count">
-        <item quantity="other">%d jenis</item>
+    <string name="section_jail">Penjara</string>
+    <plurals name="isolated_asked">
+        <item quantity="other">%d aplikasi terisolasi meminta data pribadi</item>
     </plurals>
 
-    <plurals name="category_group_read_files">
-        <item quantity="other">%d aplikasi membaca file</item>
-    </plurals>
+    <string name="group_obtained">Diperoleh</string>
     <plurals name="category_group_looked_only">
         <item quantity="other">%d aplikasi hanya mencari file</item>
     </plurals>

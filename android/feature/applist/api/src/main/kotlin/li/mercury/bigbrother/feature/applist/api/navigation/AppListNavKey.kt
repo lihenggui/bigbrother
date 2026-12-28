@@ -18,7 +18,14 @@ package li.mercury.bigbrother.feature.applist.api.navigation
 
 import androidx.navigation3.runtime.NavKey
 import kotlinx.serialization.Serializable
+import li.mercury.bigbrother.core.navigation.Navigator
 
-/** The list of apps that have records. The app's start destination. */
+/** The list of apps that have records. */
 @Serializable
 data object AppListNavKey : NavKey
+
+/** Opens the list itself, in place of an app left open from it. */
+fun Navigator.navigateToAppList() {
+    if (state.currentTopLevelKey != AppListNavKey) navigate(AppListNavKey)
+    state.currentSubStack.removeAll { it != AppListNavKey }
+}

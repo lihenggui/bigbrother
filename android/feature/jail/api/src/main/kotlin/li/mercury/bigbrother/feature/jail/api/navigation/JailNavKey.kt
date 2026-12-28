@@ -68,6 +68,12 @@ data class JailDestinationNavKey(
     val rangeHours: Int,
 ) : NavKey
 
+/** Opens the list of isolated apps, in place of everything opened from it. */
+fun Navigator.navigateToJail() {
+    if (state.currentTopLevelKey != JailNavKey) navigate(JailNavKey)
+    state.currentSubStack.removeAll { it != JailNavKey }
+}
+
 /** Opens an app's network activity above its page. */
 fun Navigator.navigateToJailNetwork(uid: Int, packageName: String) {
     state.currentSubStack.removeAll { it is JailNetworkNavKey || it is JailDestinationNavKey }

@@ -14,31 +14,31 @@
      along with this program. If not, see <https://www.gnu.org/licenses/>.
 -->
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <!-- The count is displayed in a separate label. -->
-    <plurals name="readers_label" tools:ignore="ImpliedQuantity">
-        <item quantity="one">application a lu des fichiers</item>
-        <item quantity="many">applications ont lu des fichiers</item>
-        <item quantity="other">applications ont lu des fichiers</item>
+    <plurals name="personal_apps_label" tools:ignore="ImpliedQuantity">
+        <item quantity="one">application a obtenu des données personnelles</item>
+        <item quantity="many">applications ont obtenu des données personnelles</item>
+        <item quantity="other">applications ont obtenu des données personnelles</item>
     </plurals>
-    <string name="no_reads">Aucune application ne lit les fichiers</string>
-    <plurals name="looked_only">
-        <item quantity="one">%d autre application recherchait des fichiers sans les lire</item>
-        <item quantity="many">%d autres applications recherchaient des fichiers sans les lire</item>
-        <item quantity="other">%d autres applications recherchaient des fichiers sans les lire</item>
+    <plurals name="personal_system_apps_label" tools:ignore="ImpliedQuantity">
+        <item quantity="one">application système a obtenu des données personnelles</item>
+        <item quantity="many">applications système ont obtenu des données personnelles</item>
+        <item quantity="other">applications système ont obtenu des données personnelles</item>
     </plurals>
+    <plurals name="system_apps_too">
+        <item quantity="one">Et %d application système</item>
+        <item quantity="many">Et %d applications système</item>
+        <item quantity="other">Et %d applications système</item>
+    </plurals>
+    <string name="no_personal_data">Aucune application n’a obtenu de données personnelles</string>
     <string name="more_count">+%d</string>
-    <string name="other_categories">Autres données</string>
-    <plurals name="category_count">
-        <item quantity="one">%d sorte</item>
-        <item quantity="many">%d sortes</item>
-        <item quantity="other">%d sortes</item>
+    <string name="section_jail">Prison</string>
+    <plurals name="isolated_asked">
+        <item quantity="one">%d application isolée a demandé des données personnelles</item>
+        <item quantity="many">%d applications isolées ont demandé des données personnelles</item>
+        <item quantity="other">%d applications isolées ont demandé des données personnelles</item>
     </plurals>
 
-    <plurals name="category_group_read_files">
-        <item quantity="one">%d application a lu des fichiers</item>
-        <item quantity="many">%d applications ont lu des fichiers</item>
-        <item quantity="other">%d applications ont lu des fichiers</item>
-    </plurals>
+    <string name="group_obtained">Obtenues</string>
     <plurals name="category_group_looked_only">
         <item quantity="one">%d application recherchait uniquement des fichiers</item>
         <item quantity="many">%d applications recherchaient uniquement des fichiers</item>

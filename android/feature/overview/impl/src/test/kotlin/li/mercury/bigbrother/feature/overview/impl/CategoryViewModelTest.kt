@@ -28,6 +28,7 @@ import li.mercury.bigbrother.core.domain.GetAppRecordsUseCase
 import li.mercury.bigbrother.core.domain.GetAppVisibilityUseCase
 import li.mercury.bigbrother.core.model.AppIconSource
 import li.mercury.bigbrother.core.model.AppInfo
+import li.mercury.bigbrother.core.model.AppSummary
 import li.mercury.bigbrother.core.model.Category
 import li.mercury.bigbrother.core.model.LoadFailure
 import li.mercury.bigbrother.core.model.TimeRange
@@ -37,7 +38,8 @@ import li.mercury.bigbrother.core.testing.data.testAppSummary
 import li.mercury.bigbrother.core.testing.repository.TestAccessRepository
 import li.mercury.bigbrother.core.testing.repository.TestAppInfoRepository
 import li.mercury.bigbrother.core.testing.repository.TestUserDataRepository
-import li.mercury.bigbrother.core.ui.DataCategory
+import li.mercury.bigbrother.core.ui.DataKind
+import li.mercury.bigbrother.core.ui.KindOutcome
 import org.junit.Rule
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -68,15 +70,28 @@ class CategoryViewModelTest {
         val viewModel = collectState()
         runCurrent()
 
-        assertEquals(DataCategory.FILES, viewModel.uiState.value.category)
+        assertEquals(DataKind.Files, viewModel.uiState.value.kind)
         assertEquals(TimeRange.WEEK, viewModel.uiState.value.range)
-        assertEquals(listOf(newerRead, olderRead, lookup), viewModel.uiState.value.apps)
+        assertEquals(readAndLooked(newerRead, olderRead), viewModel.uiState.value.apps)
 
         settings.setShowSystemApps(true)
         runCurrent()
 
-        assertEquals(listOf(system, newerRead, olderRead, lookup), viewModel.uiState.value.apps)
+        assertEquals(readAndLooked(newerRead, olderRead, system), viewModel.uiState.value.apps)
         assertEquals(1, access.appReads)
+    }
+
+    @Test
+    fun givenProcessOfAnUnknownApp_whenLoaded_thenListedApartUnlessItObtainedPersonalData() = runTest {
+        settings.setShowSystemApps(true)
+        val looked = testAppSummary(99001, "", mapOf(Category.STORAGE to 1), lastSeen = 600)
+        val read = testAppSummary(99002, "", mapOf(Category.STORAGE to 1), lastSeen = 700, filesRead = 1)
+        access.apps = listOf(olderRead, looked, read)
+        val viewModel = collectState()
+        runCurrent()
+
+        assertEquals(listOf(looked), viewModel.uiState.value.processes)
+        assertEquals(mapOf(KindOutcome.OBTAINED to listOf(read, olderRead)), viewModel.uiState.value.apps)
     }
 
     @Test
@@ -86,13 +101,13 @@ class CategoryViewModelTest {
         runCurrent()
 
         assertEquals(LoadFailure.NoRoot, viewModel.uiState.value.failure)
-        assertEquals(emptyList(), viewModel.uiState.value.apps)
+        assertEquals(emptyMap(), viewModel.uiState.value.apps)
 
         access.failure = null
         viewModel.refresh()
         runCurrent()
 
-        assertEquals(listOf(newerRead, olderRead, lookup), viewModel.uiState.value.apps)
+        assertEquals(readAndLooked(newerRead, olderRead), viewModel.uiState.value.apps)
         assertNull(viewModel.uiState.value.failure)
     }
 
@@ -138,7 +153,7 @@ class CategoryViewModelTest {
         runCurrent()
 
         assertNull(viewModel.uiState.value.failure)
-        assertEquals(listOf(newerRead, olderRead, lookup), viewModel.uiState.value.apps)
+        assertEquals(readAndLooked(newerRead, olderRead), viewModel.uiState.value.apps)
     }
 
     @Test
@@ -158,14 +173,16 @@ class CategoryViewModelTest {
         ShadowSystemClock.advanceBy(Duration.ofSeconds(10))
         collectBriefly()
         assertEquals(2, access.appReads)
-        assertEquals(listOf(newerRead, olderRead, lookup), viewModel.uiState.value.apps)
+        assertEquals(readAndLooked(newerRead, olderRead), viewModel.uiState.value.apps)
     }
+
+    private fun readAndLooked(vararg read: AppSummary) = mapOf(KindOutcome.OBTAINED to read.toList(), KindOutcome.NOT_OBTAINED to listOf(lookup))
 
     private fun viewModel() = CategoryViewModel(
         GetAppRecordsUseCase(access, appInfo),
         GetAppVisibilityUseCase(settings, "com.example.recorder"),
         settings,
-        DataCategory.FILES,
+        DataKind.Files,
     )
 
     private fun TestScope.collectState(): CategoryViewModel {

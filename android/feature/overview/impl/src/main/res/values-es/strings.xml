@@ -14,30 +14,31 @@
      along with this program. If not, see <https://www.gnu.org/licenses/>.
 -->
 <resources>
-    <plurals name="readers_label">
-        <item quantity="one">aplicación leyó archivos</item>
-        <item quantity="many">aplicaciones leyeron archivos</item>
-        <item quantity="other">aplicaciones leyeron archivos</item>
+    <plurals name="personal_apps_label">
+        <item quantity="one">aplicación obtuvo datos personales</item>
+        <item quantity="many">aplicaciones obtuvieron datos personales</item>
+        <item quantity="other">aplicaciones obtuvieron datos personales</item>
     </plurals>
-    <string name="no_reads">Ninguna aplicación lee archivos</string>
-    <plurals name="looked_only">
-        <item quantity="one">%d aplicación más buscó archivos sin leerlos</item>
-        <item quantity="many">%d aplicaciones más buscaron archivos sin leerlos</item>
-        <item quantity="other">%d aplicaciones más buscaron archivos sin leerlos</item>
+    <plurals name="personal_system_apps_label">
+        <item quantity="one">aplicación del sistema obtuvo datos personales</item>
+        <item quantity="many">aplicaciones del sistema obtuvieron datos personales</item>
+        <item quantity="other">aplicaciones del sistema obtuvieron datos personales</item>
     </plurals>
+    <plurals name="system_apps_too">
+        <item quantity="one">También %d aplicación del sistema</item>
+        <item quantity="many">También %d aplicaciones del sistema</item>
+        <item quantity="other">También %d aplicaciones del sistema</item>
+    </plurals>
+    <string name="no_personal_data">Ninguna aplicación obtuvo datos personales</string>
     <string name="more_count">+%d</string>
-    <string name="other_categories">Otros datos</string>
-    <plurals name="category_count">
-        <item quantity="one">%d tipo</item>
-        <item quantity="many">%d tipos</item>
-        <item quantity="other">%d tipos</item>
+    <string name="section_jail">Cárcel</string>
+    <plurals name="isolated_asked">
+        <item quantity="one">%d aplicación aislada solicitó datos personales</item>
+        <item quantity="many">%d aplicaciones aisladas solicitaron datos personales</item>
+        <item quantity="other">%d aplicaciones aisladas solicitaron datos personales</item>
     </plurals>
 
-    <plurals name="category_group_read_files">
-        <item quantity="one">%d aplicación leyó archivos</item>
-        <item quantity="many">%d aplicaciones leyeron archivos</item>
-        <item quantity="other">%d aplicaciones leyeron archivos</item>
-    </plurals>
+    <string name="group_obtained">Obtenidos</string>
     <plurals name="category_group_looked_only">
         <item quantity="one">%d aplicación solo buscaba archivos</item>
         <item quantity="many">%d aplicaciones solo buscaban archivos</item>

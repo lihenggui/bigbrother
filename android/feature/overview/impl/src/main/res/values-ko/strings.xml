@@ -14,22 +14,23 @@
      along with this program. If not, see <https://www.gnu.org/licenses/>.
 -->
 <resources>
-    <plurals name="readers_label">
-        <item quantity="other">앱이 파일을 읽습니다</item>
+    <plurals name="personal_apps_label">
+        <item quantity="other">개 앱이 개인 데이터를 획득함</item>
     </plurals>
-    <string name="no_reads">앱에서 읽은 파일이 없습니다</string>
-    <plurals name="looked_only">
-        <item quantity="other">%d개의 추가 앱이 파일을 읽지 않고 파일을 찾았습니다</item>
+    <plurals name="personal_system_apps_label">
+        <item quantity="other">개 시스템 앱이 개인 데이터를 획득함</item>
     </plurals>
+    <plurals name="system_apps_too">
+        <item quantity="other">시스템 앱 %d개 별도</item>
+    </plurals>
+    <string name="no_personal_data">개인 데이터를 획득한 앱이 없습니다</string>
     <string name="more_count">+%d</string>
-    <string name="other_categories">기타 데이터</string>
-    <plurals name="category_count">
-        <item quantity="other">%d종</item>
+    <string name="section_jail">감옥</string>
+    <plurals name="isolated_asked">
+        <item quantity="other">격리된 앱 %d개가 개인 데이터를 요청함</item>
     </plurals>
 
-    <plurals name="category_group_read_files">
-        <item quantity="other">%d개의 앱이 파일을 읽습니다</item>
-    </plurals>
+    <string name="group_obtained">획득함</string>
     <plurals name="category_group_looked_only">
         <item quantity="other">%d개의 앱은 파일만 찾았습니다</item>
     </plurals>
