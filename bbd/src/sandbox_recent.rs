@@ -38,7 +38,7 @@ use crate::{
     topic,
 };
 
-const CLIPBOARD_WRITES: &[&str] = &[
+pub(crate) const CLIPBOARD_WRITES: &[&str] = &[
     "appop:android:write_clipboard",
     "binder:android.content.IClipboard/setPrimaryClip",
     "binder:android.content.IClipboard/setPrimaryClipAsPackage",

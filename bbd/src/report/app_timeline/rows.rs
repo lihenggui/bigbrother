@@ -99,6 +99,9 @@ pub(super) struct DisplayKey {
     pub(super) topic: Option<&'static str>,
     pub(super) scope: DisplayScope,
     pub(super) isolated: bool,
+    /// Isolation does not keep it from the app, unlike others of its kind.
+    /// Apart from them, so that an entry is withheld as a whole or not at all.
+    pub(super) let_through: bool,
 }
 
 impl DisplayKey {
@@ -121,7 +124,8 @@ impl DisplayKey {
                 hash128_bytes(&mut h, &path_id.to_le_bytes());
             }
         }
-        hash128_bytes(&mut h, &[u8::from(self.isolated)]);
+        let flags = u8::from(self.isolated) | u8::from(self.let_through) << 1;
+        hash128_bytes(&mut h, &[flags]);
         h
     }
 }
@@ -314,6 +318,8 @@ pub(super) struct RowBuilder<'a> {
     /// `(is_open_rank, ts, path_id)` for representative sample selection.
     sample: Option<(u8, i64, i64)>,
     subjects: BTreeMap<i64, (i64, i64)>,
+    /// When user files were first and last opened.
+    opened: Option<(i64, i64)>,
 }
 
 impl<'a> RowBuilder<'a> {
@@ -328,6 +334,7 @@ impl<'a> RowBuilder<'a> {
             modes: 0,
             sample: None,
             subjects: BTreeMap::new(),
+            opened: None,
         }
     }
 
@@ -335,6 +342,10 @@ impl<'a> RowBuilder<'a> {
         let is_storage = self.key.cat == Category::Storage.as_str();
         let is_open =
             is_storage && obs.ok > 0 && obs.mode & NOT_FILE_OPEN == 0 && obs.mode & FILE_OPEN != 0;
+        if is_open {
+            let (first, last) = self.opened.unwrap_or((obs.first_ts, obs.last_ts));
+            self.opened = Some((first.min(obs.first_ts), last.max(obs.last_ts)));
+        }
         if !matches!(self.key.scope, DisplayScope::Path(_)) {
             let entry = self.path_flags.entry(obs.path_id).or_default();
             *entry |= FLAG_TOUCHED;
@@ -425,12 +436,15 @@ impl<'a> RowBuilder<'a> {
             fail: self.fail,
             modes: self.modes,
             items,
+            returned: items.is_some(),
+            opened: self.opened,
             folder: folder_summary.folder,
             folders: folder_summary.folders,
             folder_count: folder_summary.folder_count,
             sample_path,
             subjects,
             subjects_truncated,
+            withheld: false,
         })
     }
 }

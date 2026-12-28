@@ -718,7 +718,7 @@ fn main() -> anyhow::Result<()> {
             sandbox: !no_provider_events,
         }),
         Command::Apps { hours } => {
-            print_json(&report::apps(&store::Reader::open(&cli.db)?, since(hours))?)
+            print_json(&report::apps(&report_reader(&cli.db)?, since(hours))?)
         }
         Command::Files {
             uid,
@@ -730,7 +730,7 @@ fn main() -> anyhow::Result<()> {
             limit,
             offset,
         } => print_json(&report::files(
-            &store::Reader::open(&cli.db)?,
+            &report_reader(&cli.db)?,
             &uid,
             &cat,
             topic.as_deref(),
@@ -745,7 +745,7 @@ fn main() -> anyhow::Result<()> {
             before,
             limit,
         } => print_json(&report::timeline(
-            &store::Reader::open(&cli.db)?,
+            &report_reader(&cli.db)?,
             since(hours),
             // Through the current hour.
             before.unwrap_or_else(|| now() + 1),
@@ -773,6 +773,20 @@ fn main() -> anyhow::Result<()> {
         Command::SandboxTeardownMediafs => teardown_mediafs(&cli.db),
         Command::Mediafs(args) => sandbox::mediafs::run(args),
     }
+}
+
+/// The records, with when isolation was in force for the apps. Without it,
+/// nothing is reported as withheld.
+fn report_reader(db: &Path) -> anyhow::Result<store::Reader> {
+    let reader = store::Reader::open(db)?;
+    let held = match store::SandboxReader::open(db).and_then(|sandbox| sandbox.held_spans()) {
+        Ok(held) => held,
+        Err(e) => {
+            eprintln!("bbd: warning: cannot read when apps were isolated: {e:#}");
+            Vec::new()
+        }
+    };
+    Ok(reader.with_held(held))
 }
 
 fn teardown_mediafs(db: &Path) -> anyhow::Result<()> {
@@ -803,7 +817,7 @@ fn print_app_timeline(db: &Path, args: AppTimelineArgs) -> anyhow::Result<()> {
     };
     let until_ts = args.until.unwrap_or(now_ts + 1);
     print_json(&report::app_timeline(
-        &store::Reader::open(db)?,
+        &report_reader(db)?,
         report::AppTimelineQuery {
             uid: args.uid,
             since: since_ts,
@@ -816,8 +830,13 @@ fn print_app_timeline(db: &Path, args: AppTimelineArgs) -> anyhow::Result<()> {
 }
 
 fn print_history(db: &Path, args: HistoryArgs) -> anyhow::Result<()> {
-    let reader = store::Reader::open(db)?;
-    print_json(&reader.history_of(args.uid, &args.path, since(args.hours), args.isolated)?)
+    print_json(&report::history(
+        &report_reader(db)?,
+        args.uid,
+        &args.path,
+        since(args.hours),
+        args.isolated,
+    )?)
 }
 
 fn read_stats(db: &Path, status_only: bool) -> anyhow::Result<StatsOutput> {

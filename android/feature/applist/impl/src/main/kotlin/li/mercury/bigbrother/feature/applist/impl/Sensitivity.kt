@@ -64,7 +64,7 @@ internal fun AppSummary.sensitivity(): Sensitivity {
     if (filesRead > 0) obtained[Tier.PERSONAL.ordinal]++
     // The daemon records each query of the media library and what it opened
     // through it as the system served them.
-    if (count(Category.PROVIDER) > 0) obtained[Tier.PERSONAL.ordinal]++
+    if (collectionsRead > 0) obtained[Tier.PERSONAL.ordinal]++
     when {
         filesFound > 0 -> obtained[Tier.ENVIRONMENT.ordinal]++
         count(Category.STORAGE) > filesRead -> missed[Tier.ENVIRONMENT.ordinal]++

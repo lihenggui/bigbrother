@@ -24,11 +24,12 @@ use serde::Serialize;
 
 use crate::{
     clock::HOUR,
-    record::{MODE_ISOLATED, Mode, is_high_rate},
+    record::{Category, MODE_ISOLATED, Mode, is_high_rate},
 };
 
 use super::{
     detail::{self, SliceSummary},
+    held::HeldSpan,
     schema::{SCHEMA_VERSION, has_schema, require_schema},
     screen::BOOT_ID_META,
 };
@@ -75,6 +76,15 @@ pub struct HistoryRow {
     /// Which path it is of, when the histories of several are merged.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
+    /// The app's isolation was in force, so it got nothing.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub withheld: bool,
+    #[serde(skip)]
+    pub cat: Category,
+    /// Most entries a query of the same hour returned, or -1 if not known
+    /// how many.
+    #[serde(skip)]
+    pub items: i64,
 }
 
 /// One period an app had a sensor on, as `bbd sensors` prints it.
@@ -118,6 +128,7 @@ pub fn recorded_rows(picked: &str) -> String {
 
 pub struct Reader {
     conn: Connection,
+    held: Vec<HeldSpan>,
 }
 
 impl Reader {
@@ -141,7 +152,21 @@ impl Reader {
             Bits,
         )?;
         register_detail_functions(&conn)?;
-        Ok(Self { conn })
+        Ok(Self {
+            conn,
+            held: Vec::new(),
+        })
+    }
+
+    /// Reports tell by `held`, when what was in force for the apps, which
+    /// requests got nothing.
+    pub fn with_held(mut self, held: Vec<HeldSpan>) -> Self {
+        self.held = held;
+        self
+    }
+
+    pub(crate) fn held(&self) -> &[HeldSpan] {
+        &self.held
     }
 
     /// Reports use the read-only, schema-checked telemetry connection.
@@ -175,7 +200,8 @@ impl Reader {
             .connection()
             .prepare_cached("SELECT id FROM path WHERE path = ?1")?;
         let mut stmt = self.connection().prepare_cached(
-            "SELECT a.hour, a.mode, a.ok, a.fail, a.first_ts, a.implicit, d.data
+            "SELECT a.hour, a.mode, a.ok, a.fail, a.first_ts, a.implicit, d.data,
+                    a.cat, a.items
              FROM access a
              LEFT JOIN detail d
                ON d.hour = a.hour AND d.uid = a.uid
@@ -211,25 +237,25 @@ impl Reader {
                 let fail: i64 = r.get(3)?;
                 let first_ts: i64 = r.get(4)?;
                 let implicit = r.get::<_, i64>(5)? != 0;
+                let cat = Category::from_code(r.get(7)?).unwrap_or(Category::Storage);
+                let items: i64 = r.get(8)?;
+                let row = |ts, ok, fail| HistoryRow {
+                    ts,
+                    mode,
+                    ok,
+                    fail,
+                    path: named.cloned(),
+                    withheld: false,
+                    cat,
+                    items,
+                };
                 if implicit {
                     if first_ts >= since {
-                        per_path.push(HistoryRow {
-                            ts: first_ts,
-                            mode,
-                            ok,
-                            fail,
-                            path: named.cloned(),
-                        });
+                        per_path.push(row(first_ts, ok, fail));
                     }
                 } else if let Some(blob) = r.get::<_, Option<Vec<u8>>>(6)? {
                     for obs in detail::decode_range(hour, &blob, since, i64::MAX)? {
-                        per_path.push(HistoryRow {
-                            ts: obs.ts,
-                            mode,
-                            ok: obs.ok,
-                            fail: obs.fail,
-                            path: named.cloned(),
-                        });
+                        per_path.push(row(obs.ts, obs.ok, obs.fail));
                     }
                 }
             }
@@ -348,7 +374,7 @@ fn register_detail_functions(conn: &Connection) -> rusqlite::Result<()> {
 mod tests {
     use super::*;
     use crate::{
-        record::{Category, MODE_READ, SensorSession},
+        record::{MODE_READ, SensorSession},
         store::{Counters, Writer},
     };
 

@@ -20,7 +20,7 @@ use rusqlite::{Connection, ToSql, params, params_from_iter, types::Value};
 
 use crate::record::Mode;
 
-use super::{FileRow, file_row, occasion_columns, uid_filter};
+use super::{FileRow, InForce, file_row, occasion_columns, uid_filter};
 
 // For small UID lists, reading the hours of each app is cheaper than
 // seeking each page key in every hour. No UIDs means all.
@@ -83,7 +83,7 @@ SELECT hour FROM hours WHERE hour <= ?1 LIMIT ?2";
 /// Sorted keys within each hour follow the clustered primary key. Apply
 /// the category filter again because an older hour may differ. Resolve
 /// timestamp ties and pagination only after calculating the totals.
-fn totals() -> String {
+fn totals(held: Option<&str>) -> String {
     format!(
         "WITH page AS MATERIALIZED (
     SELECT json_extract(value, '$[0]') AS uid, json_extract(value, '$[1]') AS path_id,
@@ -92,7 +92,7 @@ fn totals() -> String {
 SELECT access.uid, max(pkg.name), access.cat,
        (SELECT path FROM path WHERE id = access.path_id) AS name, access.mode,
        sum(access.ok), sum(access.fail), min(access.first_ts), max(access.last_ts),
-       max(access.items), {}
+       max(0, max(access.items)), {}
   FROM json_each(?4) AS hours CROSS JOIN page CROSS JOIN access
     ON (access.hour, access.uid, access.path_id, access.mode) =
        (hours.value, page.uid, page.path_id, page.mode)
@@ -101,7 +101,7 @@ SELECT access.uid, max(pkg.name), access.cat,
  GROUP BY access.uid, access.path_id, access.mode
  ORDER BY max(access.last_ts) DESC, name, access.uid, access.mode
  LIMIT ?5 OFFSET ?6",
-        occasion_columns()
+        occasion_columns(held)
     )
 }
 
@@ -121,6 +121,7 @@ pub(super) fn page(
     filters: [&dyn ToSql; 4],
     limit: u32,
     offset: u32,
+    in_force: &InForce,
 ) -> anyhow::Result<Option<Vec<FileRow>>> {
     if limit == 0 {
         return Ok(Some(Vec::new()));
@@ -144,7 +145,7 @@ pub(super) fn page(
     }
     let [since, _, cats, _] = filters;
     let rows = tx
-        .prepare(&totals())?
+        .prepare(&totals(in_force.column()))?
         .query_map(
             params![
                 serde_json::to_string(&page.keys)?,
@@ -154,7 +155,7 @@ pub(super) fn page(
                 limit,
                 page.offset
             ],
-            file_row,
+            |r| file_row(r, in_force),
         )?
         .collect::<Result<_, _>>()?;
     tx.commit()?;
@@ -339,7 +340,7 @@ mod tests {
                 "{plan}"
             );
 
-            let (sql, uids) = files_query(conn, VISIBLE, 0, true, None).unwrap();
+            let (sql, uids) = files_query(conn, VISIBLE, 0, true, None, None).unwrap();
             let topic = [Value::Null];
             let plan = explain(
                 conn,
@@ -352,7 +353,7 @@ mod tests {
         assert!(plan.contains("PRIMARY KEY (hour>?)"), "{plan}");
         let plan = explain(
             conn,
-            &totals(),
+            &totals(None),
             params!["[[10100,1,1]]", 0, CATS, "[1]", 100, 0],
         );
         assert!(
@@ -401,7 +402,11 @@ mod tests {
         assert!(!rows.into_iter().any(|matched| matched));
         assert!(stmt.get_status(StatementStatus::VmStep) < 100 * (MAX_RECENT as i32 + 1));
         drop(stmt);
-        assert!(page(conn, VISIBLE, filters, 100, 0).unwrap().is_none());
+        assert!(
+            page(conn, VISIBLE, filters, 100, 0, &InForce::default())
+                .unwrap()
+                .is_none()
+        );
         let result = files(
             &r,
             VISIBLE,
@@ -441,9 +446,16 @@ mod tests {
         let r = Reader::open(&db).unwrap();
         let filters: [&dyn ToSql; 4] = [&0, &Value::Null, &CATS, &"dcim"];
         assert!(
-            page(r.connection(), VISIBLE, filters, 100, 0)
-                .unwrap()
-                .is_none()
+            page(
+                r.connection(),
+                VISIBLE,
+                filters,
+                100,
+                0,
+                &InForce::default()
+            )
+            .unwrap()
+            .is_none()
         );
         let result = files(
             &r,
@@ -514,7 +526,7 @@ mod tests {
                     (100, 3990),
                     (1, 3),
                 ] {
-                    let result = page(conn, uids, filters, limit, offset)
+                    let result = page(conn, uids, filters, limit, offset, &InForce::default())
                         .unwrap()
                         .expect("bounded tie");
                     let expected = &all[offset as usize..(limit + offset) as usize];
@@ -553,9 +565,16 @@ mod tests {
         .unwrap();
         let reader = Reader::open(&db).unwrap();
         let filters: [&dyn ToSql; 4] = [&0, &Value::Null, &CATS, &"data"];
-        let result = page(reader.connection(), VISIBLE, filters, 1, 0)
-            .unwrap()
-            .unwrap();
+        let result = page(
+            reader.connection(),
+            VISIBLE,
+            filters,
+            1,
+            0,
+            &InForce::default(),
+        )
+        .unwrap()
+        .unwrap();
         assert_eq!(result[0].path, "/data/1");
         seed.execute(
             "INSERT INTO access VALUES(1,10200,1,0,1,8,1,0,3600,3600,0,1)",
@@ -563,9 +582,16 @@ mod tests {
         )
         .unwrap();
         assert!(
-            page(reader.connection(), VISIBLE, filters, 1, 0)
-                .unwrap()
-                .is_none()
+            page(
+                reader.connection(),
+                VISIBLE,
+                filters,
+                1,
+                0,
+                &InForce::default()
+            )
+            .unwrap()
+            .is_none()
         );
         let result = files(
             &reader,

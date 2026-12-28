@@ -536,6 +536,12 @@ pub fn asked_package(subject: &str) -> Option<&str> {
         .map(|(_, package)| package)
 }
 
+/// As [`asked_package`], also for one that was not installed as far as the
+/// daemon knew.
+pub fn looked_up_package(subject: &str) -> Option<&str> {
+    asked_package(subject).map(|package| package.strip_prefix(ABSENT).unwrap_or(package))
+}
+
 /// A stored call about a package, marked as asking about one that is not
 /// installed.
 pub fn mark_absent(subject: &str) -> Option<String> {

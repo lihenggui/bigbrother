@@ -909,7 +909,9 @@ fn rejects_malformed_out_of_range_and_exhausted_cursors_without_panicking() {
         );
     }
 
-    let fp = match expand::expand_hour(r.connection(), 10100, 1, 0, 2 * HOUR).unwrap() {
+    let fp = match expand::expand_hour(r.connection(), 10100, 1, 0, 2 * HOUR, &InForce::default())
+        .unwrap()
+    {
         expand::ExpandOutcome::Normal { fingerprint, .. } => fingerprint,
         expand::ExpandOutcome::Oversized => panic!("expected normal hour"),
     };

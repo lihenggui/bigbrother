@@ -200,7 +200,7 @@ mod tests {
     use super::*;
     use crate::{
         record::{Category, MODE_PROBE, MODE_READ},
-        report::{file_row, files, files_query},
+        report::{InForce, file_row, files, files_query},
         store::{Reader, Writer},
     };
 
@@ -238,7 +238,7 @@ mod tests {
         offset: u32,
     ) -> serde_json::Value {
         let conn = reader.connection();
-        let (sql, picked) = files_query(conn, uids, filters.since, false, None).unwrap();
+        let (sql, picked) = files_query(conn, uids, filters.since, false, None, None).unwrap();
         let fixed: [&dyn ToSql; 7] = [
             &filters.since,
             &filters.prefix,
@@ -254,7 +254,9 @@ mod tests {
         let rows = conn
             .prepare(&sql)
             .unwrap()
-            .query_map(params_from_iter(params), file_row)
+            .query_map(params_from_iter(params), |r| {
+                file_row(r, &InForce::default())
+            })
             .unwrap()
             .collect::<rusqlite::Result<Vec<_>>>()
             .unwrap();

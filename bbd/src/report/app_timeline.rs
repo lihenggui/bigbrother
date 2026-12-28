@@ -39,8 +39,12 @@ use self::{
         OverflowResult, has_any_clipped_reportable, stream_overflow_hour, verify_overflow_cursor,
     },
 };
-use super::SubjectCount;
-use crate::{clock::HOUR, record::Mode, store::Reader};
+use super::{Accesses, InForce, SubjectCount};
+use crate::{
+    clock::HOUR,
+    record::{Category, Mode},
+    store::Reader,
+};
 
 /// Default number of timeline entries per page.
 pub const DEFAULT_LIMIT: u16 = 100;
@@ -116,6 +120,13 @@ pub struct AppTimelineRow {
     /// Most entries a single provider query returned, only when attributable.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub items: Option<i64>,
+    /// A query may have returned something, whether or not `items` tells
+    /// how much.
+    #[serde(skip)]
+    returned: bool,
+    /// When the first and the last of the files read were opened, if known.
+    #[serde(skip)]
+    opened: Option<(i64, i64)>,
     /// Primary top-level shared-storage directory for user files, when inside one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub folder: Option<String>,
@@ -136,6 +147,9 @@ pub struct AppTimelineRow {
     /// True when `subjects` was truncated to its per-entry cap.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub subjects_truncated: bool,
+    /// The app's isolation was in force every time, so it got nothing.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub withheld: bool,
 }
 
 /// Input parameters for [`app_timeline`].
@@ -393,15 +407,19 @@ pub(super) struct PageBudget {
     max_bytes: usize,
     bytes: usize,
     pub(super) entries: Vec<AppTimelineRow>,
+    uid: u32,
+    in_force: InForce,
 }
 
 impl PageBudget {
-    fn new(limit: usize, max_bytes: usize) -> Self {
+    fn new(limit: usize, max_bytes: usize, uid: u32, in_force: InForce) -> Self {
         Self {
             limit,
             max_bytes,
             bytes: 0,
             entries: Vec::with_capacity(limit.min(128)),
+            uid,
+            in_force,
         }
     }
 
@@ -415,10 +433,11 @@ impl PageBudget {
 
     /// Append `row` if within both entry and byte caps (the first entry on a
     /// page is always accepted so pagination guarantees forward progress).
-    pub(super) fn try_push(&mut self, row: AppTimelineRow) -> anyhow::Result<bool> {
+    pub(super) fn try_push(&mut self, mut row: AppTimelineRow) -> anyhow::Result<bool> {
         if self.entries.len() >= self.limit {
             return Ok(false);
         }
+        row.withheld = was_withheld(&self.in_force, self.uid, &row);
         let encoded = json_byte_len(&row)? + usize::from(!self.entries.is_empty());
         if !self.entries.is_empty() && self.bytes.saturating_add(encoded) > self.max_bytes {
             return Ok(false);
@@ -426,6 +445,36 @@ impl PageBudget {
         self.bytes = self.bytes.saturating_add(encoded);
         self.entries.push(row);
         Ok(true)
+    }
+}
+
+/// An entry covers an hour at most, so what was in force from its first to
+/// its last access was so all the time. That files were looked for before says
+/// nothing about those opened.
+fn was_withheld(in_force: &InForce, uid: u32, row: &AppTimelineRow) -> bool {
+    let Some(cat) = Category::parse(&row.cat) else {
+        return false;
+    };
+    let (first_ts, last_ts) = row.opened.unwrap_or((row.first_ts, row.last_ts));
+    let held = in_force.during(&Accesses {
+        uid,
+        cat,
+        ok: row.ok,
+        items: i64::from(row.returned),
+        first_ts,
+        last_ts,
+    });
+    if held == 0 {
+        return false;
+    }
+    let keeps = |path: &str| {
+        in_force
+            .items_of(uid, cat, path, row.topic, row.modes)
+            .is_some_and(|items| held & items != 0)
+    };
+    match row.subjects.as_deref() {
+        Some(subjects @ [_, ..]) => subjects.iter().any(|subject| keeps(&subject.path)),
+        _ => keeps(row.sample_path.as_deref().unwrap_or_default()),
     }
 }
 
@@ -474,7 +523,8 @@ fn find_next_reportable_hour(
         if !is_clipped_hour(hour, since, until) {
             return Ok(Some(hour));
         }
-        match expand_hour(conn, uid, hour, since, until)? {
+        // Isolation divides the entries, and makes none.
+        match expand_hour(conn, uid, hour, since, until, &InForce::default())? {
             ExpandOutcome::Normal { entries, .. } if entries.is_empty() => {
                 if hour == 0 {
                     return Ok(None);
@@ -524,7 +574,7 @@ impl PageContext<'_> {
                     hour,
                     offset,
                     fingerprint,
-                } => match expand_hour(self.conn, self.uid, hour, self.since, self.until)? {
+                } => match self.expand(hour, budget)? {
                     ExpandOutcome::Normal {
                         entries,
                         fingerprint: live_fp,
@@ -551,7 +601,7 @@ impl PageContext<'_> {
                     else {
                         break;
                     };
-                    match expand_hour(self.conn, self.uid, hour, self.since, self.until)? {
+                    match self.expand(hour, budget)? {
                         ExpandOutcome::Normal {
                             entries,
                             fingerprint,
@@ -576,6 +626,11 @@ impl PageContext<'_> {
             }
         }
         Ok(Ok(next_pos))
+    }
+
+    fn expand(&self, hour: i64, budget: &PageBudget) -> anyhow::Result<ExpandOutcome> {
+        let in_force = &budget.in_force;
+        expand_hour(self.conn, self.uid, hour, self.since, self.until, in_force)
     }
 
     fn consume_normal(
@@ -692,7 +747,12 @@ fn app_timeline_internal(
 
     let overhead = response_overhead_bytes(query.uid, since, until, activity.as_deref())?;
     let entry_budget = max_bytes.saturating_sub(overhead);
-    let mut budget = PageBudget::new(usize::from(query.limit), entry_budget);
+    let mut budget = PageBudget::new(
+        usize::from(query.limit),
+        entry_budget,
+        query.uid,
+        InForce::of(reader),
+    );
     let ctx = PageContext {
         conn: &tx,
         uid: query.uid,

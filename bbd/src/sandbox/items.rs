@@ -135,7 +135,7 @@ impl Item {
     ];
 
     /// The name the item goes by in the database, in commands and in JSON.
-    pub fn name(self) -> &'static str {
+    pub const fn name(self) -> &'static str {
         match self {
             Item::Storage => "storage",
             Item::CpuInfo => "cpu_info",

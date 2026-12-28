@@ -61,7 +61,7 @@ fun overviewOf(apps: List<AppSummary>): Pair<FilesOverview, List<CategoryOvervie
     val files = FilesOverview(
         readers = readers,
         folders = folders,
-        mediaLibrary = readers.any { it.count(Category.PROVIDER) > 0 },
+        mediaLibrary = readers.any { it.collectionsRead > 0 },
         lookedOnly = apps.count { !it.readFiles && it.count(Category.STORAGE) > 0 },
     )
     val categories = apps

@@ -53,13 +53,11 @@ impl Sandbox {
             .sandbox_entries()?
             .into_iter()
             .map(|entry| {
-                let held = status.held_ops.get(&entry.uid);
                 let in_place = in_place(&status, entry.uid, packages);
                 let settings = Settings::parse(&entry.settings);
                 let items = settings.over(&global);
                 let unmet = if entry.enabled {
-                    let mut unmet =
-                        items.unmet(&in_place, |op| held.is_some_and(|held| held.contains(op)));
+                    let mut unmet = unmet_of(&status, entry.uid, &items, packages);
                     annotate_unmet(&status, entry.uid, &mut unmet);
                     unmet
                 } else {
@@ -106,6 +104,19 @@ impl Sandbox {
             hook_health: status.hook.health,
         })
     }
+}
+
+/// The parts of the app's items that are on but not in place.
+pub(super) fn unmet_of(
+    status: &Status,
+    uid: u32,
+    items: &Settings,
+    packages: &crate::packages::Packages,
+) -> BTreeMap<Item, Vec<Part>> {
+    let held = status.held_ops.get(&uid);
+    items.unmet(&in_place(status, uid, packages), |op| {
+        held.is_some_and(|held| held.contains(op))
+    })
 }
 
 fn in_place(status: &Status, uid: u32, packages: &crate::packages::Packages) -> InPlace {

@@ -39,7 +39,7 @@ fn files_queries_read_only_the_hours_of_their_apps() {
     let conn = reader.connection();
     for since in [0, 90] {
         for uids in [&[10100][..], &[10100, 10200]] {
-            let (sql, uids) = files_query(conn, uids, since, false, None).unwrap();
+            let (sql, uids) = files_query(conn, uids, since, false, None, None).unwrap();
             let mut plan = conn.prepare(&format!("EXPLAIN QUERY PLAN {sql}")).unwrap();
             let params = [
                 Value::from(since),
@@ -91,7 +91,7 @@ fn a_search_over_a_few_apps_looks_up_the_matching_paths() {
     let writer = Writer::open(&db).unwrap();
     let reader = Reader::open(&db).unwrap();
     let conn = reader.connection();
-    let (sql, uids) = files_query(conn, &[10100, 10200], 0, true, None).unwrap();
+    let (sql, uids) = files_query(conn, &[10100, 10200], 0, true, None, None).unwrap();
     let params = [
         Value::from(0),
         Value::Null,
@@ -1057,5 +1057,539 @@ fn search_pages_preserve_ties_totals_and_filters_across_sparse_hours() {
         }
     }
     drop((r, w));
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+const CONTACTS: &str = "content://com.android.contacts/contacts";
+const READ_CLIPBOARD: &str = "binder:android.content.IClipboard/getPrimaryClip";
+const WRITE_CLIPBOARD: &str = "binder:android.content.IClipboard/setPrimaryClip";
+const OWN_FILE: &str = "/storage/emulated/0/DCIM/own.jpg";
+const PICKED_FILE: &str = "/storage/emulated/0/Download/picked.pdf";
+const PICKED: Mode = MODE_READ | crate::record::MODE_VIA_PROVIDER;
+const SET: Mode = MODE_CALL | crate::record::MODE_WRITE;
+
+/// What an app did, some of it before its isolation was in force at 1000.
+/// Contacts are asked for once before and once after. No item keeps from the
+/// app what it finds out by running a program.
+#[rustfmt::skip]
+const RECORDS: [(Category, &str, Mode, bool, i64); 11] = [
+    (Category::Service, READ_CLIPBOARD, MODE_CALL, true, 1500),
+    (Category::Permission, "appop:android:camera", MODE_READ, false, 1500),
+    (Category::Personal, CONTACTS, MODE_QUERY, true, 900),
+    (Category::Personal, CONTACTS, MODE_QUERY, true, 1600),
+    (Category::Storage, OWN_FILE, MODE_READ, true, 1500),
+    (Category::Storage, PICKED_FILE, PICKED, true, 1500),
+    (Category::Service, WRITE_CLIPBOARD, SET, true, 5000),
+    (Category::Provider, "content://media/external/images", MODE_QUERY, true, 1500),
+    (Category::Provider, "content://media/external/video", MODE_QUERY, false, 1500),
+    (Category::Provider, "content://com.example.tree/tree", MODE_QUERY, true, 1500),
+    (Category::Command, "exec:pm list packages", MODE_EXEC, true, 1500),
+];
+
+/// [`RECORDS`] of an isolated app, and the same of one that is not.
+fn isolated_reader(name: &str) -> (std::path::PathBuf, Reader) {
+    let dir = std::env::temp_dir().join(format!("bbd-test-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let db = dir.join("bb.db");
+    let mut writer = Writer::open(&db).unwrap();
+    for uid in [10100, 10200] {
+        for (cat, path, mode, ok, at) in RECORDS {
+            writer.record(uid, "com.a", cat, path.into(), mode, ok, at, 0);
+        }
+    }
+    writer.flush(&Counters::default(), 5000).unwrap();
+    let held = [
+        "clipboard",
+        "camera",
+        "contacts",
+        "storage",
+        "files",
+        "installed_apps",
+    ];
+    let reader = Reader::open(&db)
+        .unwrap()
+        .with_held(vec![crate::store::HeldSpan {
+            uid: 10100,
+            items: held.iter().map(ToString::to_string).collect(),
+            started: 1000,
+            ended: None,
+        }]);
+    (dir, reader)
+}
+
+#[test]
+fn apps_tell_what_isolation_withheld_from_what_was_obtained() {
+    let (dir, reader) = isolated_reader("withheld-apps");
+    let rows = apps(&reader, 0).unwrap();
+    let isolated = rows.iter().find(|app| app.uid == 10100).unwrap();
+    assert_eq!(isolated.withheld, [topic::CAMERA, topic::CLIPBOARD]);
+    assert!(isolated.obtained.contains(&topic::CONTACTS));
+    assert!(!isolated.obtained.contains(&topic::CLIPBOARD));
+    assert_eq!((isolated.files_read, isolated.files_withheld), (1, 1));
+    assert_eq!(isolated.folders, ["Download"]);
+    let other = rows.iter().find(|app| app.uid == 10200).unwrap();
+    assert!(other.withheld.is_empty() && other.obtained.contains(&topic::CLIPBOARD));
+    assert_eq!((other.files_read, other.files_withheld), (2, 0));
+    assert_eq!(
+        (isolated.collections_read, isolated.collections_withheld),
+        (1, 2)
+    );
+    assert_eq!((other.collections_read, other.collections_withheld), (2, 0));
+    drop(reader);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn an_answer_with_data_counts_as_obtained_whatever_was_in_force() {
+    let dir = std::env::temp_dir().join(format!("bbd-test-answered-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let db = dir.join("bb.db");
+    let mut writer = Writer::open(&db).unwrap();
+    for (cat, path, mode, items) in [
+        (Category::Permission, "appop:android:camera", MODE_READ, 0),
+        (Category::Personal, CONTACTS, MODE_QUERY, 12),
+        (
+            Category::Provider,
+            "content://media/external/images",
+            MODE_QUERY,
+            3,
+        ),
+    ] {
+        writer.record(10100, "com.a", cat, path.into(), mode, true, 1500, items);
+    }
+    writer.flush(&Counters::default(), 1500).unwrap();
+    let reader = Reader::open(&db)
+        .unwrap()
+        .with_held(vec![crate::store::HeldSpan {
+            uid: 10100,
+            items: ["camera", "contacts", "storage"].map(String::from).into(),
+            started: 1000,
+            ended: Some(2000),
+        }]);
+    let app = &apps(&reader, 0).unwrap()[0];
+    assert_eq!(app.obtained, [topic::CAMERA, topic::CONTACTS]);
+    assert!(app.withheld.is_empty());
+    assert_eq!((app.collections_read, app.collections_withheld), (1, 0));
+    let rows = files(&reader, &[10100], &[], None, None, None, 0, 10, 0).unwrap();
+    assert!(
+        rows.iter()
+            .all(|row| !row.withheld && row.obtained_ts.is_none())
+    );
+    let page = timeline(&reader, 0, 6000, 100).unwrap();
+    assert!(page.entries.iter().all(|row| !row.withheld));
+    let query = AppTimelineQuery {
+        uid: 10100,
+        since: 0,
+        until: 6000,
+        cursor: None,
+        limit: 100,
+        include_activity: false,
+    };
+    let page = app_timeline(&reader, query).unwrap();
+    assert!(page.entries.len() == 3 && page.entries.iter().all(|row| !row.withheld));
+    drop((reader, writer));
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn part_of_an_hour_in_which_a_query_returned_something_counts_as_obtained() {
+    let dir = std::env::temp_dir().join(format!("bbd-test-part-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let db = dir.join("bb.db");
+    let mut writer = Writer::open(&db).unwrap();
+    let images = "content://media/external/images";
+    let video = "content://media/external/video";
+    let picked = "content://media/picker/0/item";
+    for (path, mode, at, items) in [
+        (images, MODE_QUERY, 1200, 1),
+        (images, MODE_QUERY, 2000, 800),
+        (video, MODE_QUERY, 1200, 0),
+        (video, MODE_QUERY, 2000, 0),
+        (picked, PICKED, 2000, 0),
+    ] {
+        writer.record(
+            10100,
+            "com.a",
+            Category::Provider,
+            path.into(),
+            mode,
+            true,
+            at,
+            items,
+        );
+    }
+    writer.flush(&Counters::default(), 3000).unwrap();
+    let reader = Reader::open(&db)
+        .unwrap()
+        .with_held(vec![crate::store::HeldSpan {
+            uid: 10100,
+            items: ["storage".to_owned()].into(),
+            started: 1000,
+            ended: Some(3000),
+        }]);
+    for since in [0, 1500] {
+        let app = &apps(&reader, since).unwrap()[0];
+        assert_eq!((app.collections_read, app.collections_withheld), (2, 1));
+        let rows = files(&reader, &[10100], &[], None, None, None, since, 10, 0).unwrap();
+        let mut found: Vec<_> = rows
+            .iter()
+            .map(|row| (row.path.as_str(), row.items, row.withheld))
+            .collect();
+        found.sort_unstable();
+        // How much was returned is not known for part of the hour.
+        let most = if since == 0 { 800 } else { 0 };
+        assert_eq!(
+            found,
+            [(images, most, false), (video, 0, true), (picked, 0, false)]
+        );
+        let query = AppTimelineQuery {
+            uid: 10100,
+            since,
+            until: 6000,
+            cursor: None,
+            limit: 100,
+            include_activity: false,
+        };
+        for row in app_timeline(&reader, query).unwrap().entries {
+            assert_eq!(row.withheld, row.sample_path.as_deref() == Some(video));
+        }
+    }
+    drop((reader, writer));
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn files_tell_when_something_was_last_obtained_and_last_withheld() {
+    let dir = std::env::temp_dir().join(format!("bbd-test-last-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let db = dir.join("bb.db");
+    let mut writer = Writer::open(&db).unwrap();
+    let clipboard = "binder:android.content.IClipboard/getPrimaryClip";
+    let location = "binder:android.location.ILocationManager/getLastLocation";
+    let camera = "appop:android:camera";
+    for (cat, path, mode, ok, at) in [
+        // In the hour in which the isolation came into force.
+        (Category::Service, clipboard, MODE_CALL, true, 1000),
+        (Category::Service, clipboard, MODE_CALL, true, 1800),
+        (Category::Service, clipboard, MODE_CALL, true, 2500),
+        // Withheld, and obtained again after the isolation ended.
+        (Category::Service, location, MODE_CALL, true, 2500),
+        (Category::Service, location, MODE_CALL, true, 9000),
+        // Refused since, by the system.
+        (Category::Permission, camera, MODE_READ, true, 1000),
+        (Category::Permission, camera, MODE_READ, false, 9000),
+    ] {
+        writer.record(10100, "com.a", cat, path.into(), mode, ok, at, 0);
+    }
+    writer.flush(&Counters::default(), 9000).unwrap();
+    let reader = Reader::open(&db)
+        .unwrap()
+        .with_held(vec![crate::store::HeldSpan {
+            uid: 10100,
+            items: ["clipboard", "location"].map(String::from).into(),
+            started: 2000,
+            ended: Some(4000),
+        }]);
+    let rows = files(&reader, &[10100], &[], None, None, None, 0, 10, 0).unwrap();
+    let last = |path: &str| {
+        let row = rows.iter().find(|row| row.path == path).unwrap();
+        (row.withheld, row.obtained_ts, row.withheld_ts)
+    };
+    assert_eq!(last(clipboard), (false, Some(1000), Some(2500)));
+    assert_eq!(last(location), (false, None, None));
+    assert_eq!(last(camera), (false, Some(1000), None));
+
+    // The history tells of each time on its own, whichever paths it is of.
+    for paths in [&[clipboard][..], &[clipboard, location]] {
+        let paths: Vec<_> = paths.iter().map(|path| (*path).to_owned()).collect();
+        let withheld: Vec<_> = history(&reader, 10100, &paths, 0, None)
+            .unwrap()
+            .into_iter()
+            .map(|row| (row.ts, row.withheld))
+            .filter(|&(ts, _)| ts < 9000)
+            .collect();
+        assert_eq!(withheld[0], (2500, true));
+        assert_eq!(
+            withheld[withheld.len() - 2..],
+            [(1800, false), (1000, false)]
+        );
+    }
+    drop((reader, writer));
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn files_and_timelines_mark_the_requests_that_got_nothing() {
+    let (dir, reader) = isolated_reader("withheld-rows");
+    let marked = |uid| -> Vec<String> {
+        let rows = files(&reader, &[uid], &[], None, None, None, 0, 100, 0).unwrap();
+        let mut paths: Vec<_> = rows
+            .into_iter()
+            .filter(|row| row.withheld)
+            .map(|row| row.path)
+            .collect();
+        paths.sort();
+        paths
+    };
+    assert_eq!(
+        marked(10100),
+        [
+            "/storage/emulated/0/DCIM/own.jpg",
+            "appop:android:camera",
+            "binder:android.content.IClipboard/getPrimaryClip",
+            "content://media/external/images",
+            "content://media/external/video",
+        ]
+    );
+    assert!(marked(10200).is_empty());
+    let contacts = |uid| {
+        let rows = files(&reader, &[uid], &[], None, None, None, 0, 100, 0).unwrap();
+        let row = rows
+            .into_iter()
+            .find(|row| row.topic == Some(topic::CONTACTS))
+            .unwrap();
+        (row.withheld, row.obtained_ts, row.last_ts)
+    };
+    // Got before the isolation, and asked for again after.
+    assert_eq!(contacts(10100), (false, Some(900), 1600));
+    assert_eq!(contacts(10200), (false, None, 1600));
+
+    let page = timeline(&reader, 0, 6000, 100).unwrap();
+    let mut topics: Vec<_> = page
+        .entries
+        .iter()
+        .filter(|row| row.withheld)
+        .map(|row| (row.uid, row.hour_ts, row.topic))
+        .collect();
+    topics.sort();
+    assert_eq!(
+        topics,
+        [
+            (10100, 0, Some(topic::CAMERA)),
+            (10100, 0, Some(topic::CLIPBOARD))
+        ]
+    );
+
+    let query = AppTimelineQuery {
+        uid: 10100,
+        since: 0,
+        until: 6000,
+        cursor: None,
+        limit: 100,
+        include_activity: false,
+    };
+    let mut entries: Vec<_> = app_timeline(&reader, query)
+        .unwrap()
+        .entries
+        .into_iter()
+        .filter(|row| row.withheld)
+        .map(|row| (row.topic, row.first_ts))
+        .collect();
+    entries.sort();
+    // The two times it asked for contacts are entries of their own.
+    assert_eq!(
+        entries,
+        [
+            // The media library's collections.
+            (None, 1500),
+            (None, 1500),
+            (Some(topic::CAMERA), 1500),
+            (Some(topic::CLIPBOARD), 1500),
+            (Some(topic::CONTACTS), 1600),
+        ]
+    );
+    drop(reader);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// Successful accesses of one app, some of whose items were in force since
+/// `started`.
+fn reader_with(
+    name: &str,
+    records: &[(Category, &str, Mode, i64)],
+    items: &[&str],
+    started: i64,
+) -> (std::path::PathBuf, Reader) {
+    let dir = std::env::temp_dir().join(format!("bbd-test-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let db = dir.join("bb.db");
+    let mut writer = Writer::open(&db).unwrap();
+    for &(cat, path, mode, at) in records {
+        writer.record(10100, "com.a", cat, path.into(), mode, true, at, 0);
+    }
+    writer.flush(&Counters::default(), 9000).unwrap();
+    let reader = Reader::open(&db)
+        .unwrap()
+        .with_held(vec![crate::store::HeldSpan {
+            uid: 10100,
+            items: items.iter().map(ToString::to_string).collect(),
+            started,
+            ended: None,
+        }]);
+    (dir, reader)
+}
+
+/// The entries of the app's own timeline as the paths they name and whether
+/// they were withheld.
+fn told_apart(reader: &Reader) -> Vec<(Vec<String>, bool)> {
+    let query = AppTimelineQuery {
+        uid: 10100,
+        since: 0,
+        until: 9000,
+        cursor: None,
+        limit: 100,
+        include_activity: false,
+    };
+    let mut entries: Vec<_> = app_timeline(reader, query)
+        .unwrap()
+        .entries
+        .into_iter()
+        .map(|row| {
+            let subjects = row.subjects.unwrap_or_default();
+            let mut paths: Vec<_> = subjects.into_iter().map(|subject| subject.path).collect();
+            paths.sort();
+            (paths, row.withheld)
+        })
+        .collect();
+    entries.sort();
+    entries
+}
+
+#[test]
+fn a_file_found_before_isolation_and_opened_during_it_is_not_obtained() {
+    let photo = "/storage/emulated/0/DCIM/photo.jpg";
+    let other = "/storage/emulated/0/Download/list.txt";
+    let found = (Category::Storage, photo, MODE_PROBE, 1000);
+    let opened = (Category::Storage, photo, MODE_READ, 2000);
+    let (dir, reader) = reader_with("found-first", &[found, opened], &["files"], 1500);
+    let app = &apps(&reader, 0).unwrap()[0];
+    assert_eq!((app.files_read, app.files_withheld), (0, 1));
+    let row = &timeline(&reader, 0, 9000, 100).unwrap().entries[0];
+    assert_eq!((row.files_read, row.withheld), (1, true));
+    assert_eq!(row.folder.as_deref(), Some("DCIM"));
+    drop(reader);
+    std::fs::remove_dir_all(dir).unwrap();
+
+    // So close together that the app's timeline has one entry for both.
+    let at_once = [
+        (Category::Storage, photo, MODE_PROBE, 1450),
+        (Category::Storage, photo, MODE_READ, 1550),
+    ];
+    let (dir, reader) = reader_with("found-just-before", &at_once, &["files"], 1500);
+    assert_eq!(told_apart(&reader), [(vec![photo.to_owned()], true)]);
+    drop(reader);
+    std::fs::remove_dir_all(dir).unwrap();
+
+    // Another file was opened before.
+    let read = (Category::Storage, other, MODE_READ, 1000);
+    let (dir, reader) = reader_with("read-first", &[found, opened, read], &["files"], 1500);
+    let app = &apps(&reader, 0).unwrap()[0];
+    assert_eq!((app.files_read, app.files_withheld), (1, 1));
+    let row = &timeline(&reader, 0, 9000, 100).unwrap().entries[0];
+    assert_eq!((row.files_read, row.withheld), (1, false));
+    assert_eq!(row.folder.as_deref(), Some("Download"));
+    drop(reader);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn an_app_that_an_isolated_one_may_see_is_not_withheld() {
+    let friend = "binder:android.content.pm.IPackageManager/getPackageInfo#com.friend";
+    // The daemon had yet to hear that it was installed.
+    let new_friend = "binder:android.content.pm.IPackageManager/getPackageInfo#!com.newfriend";
+    let stranger = "binder:android.content.pm.IPackageManager/getPackageInfo#com.stranger";
+    let list = "binder:android.content.pm.IPackageManager/getInstalledPackages";
+    let records =
+        [friend, new_friend, stranger, list].map(|path| (Category::Service, path, MODE_CALL, 2000));
+    let items = [
+        "installed_apps",
+        "visible:com.friend",
+        "visible:com.newfriend",
+    ];
+    let (dir, reader) = reader_with("visible", &records, &items, 1000);
+    let rows = files(&reader, &[10100], &[], None, None, None, 0, 10, 0).unwrap();
+    let mut obtained: Vec<_> = rows
+        .iter()
+        .filter(|row| !row.withheld)
+        .map(|row| row.path.as_str())
+        .collect();
+    obtained.sort_unstable();
+    assert_eq!(obtained, [new_friend, friend]);
+    assert!(apps(&reader, 0).unwrap()[0].withheld.is_empty());
+    assert_eq!(
+        told_apart(&reader),
+        [
+            (vec![list.to_owned(), stranger.to_owned()], true),
+            (vec![new_friend.to_owned()], false),
+            (vec![friend.to_owned()], false),
+        ]
+    );
+    drop(reader);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn a_clipboard_write_is_told_apart_from_the_read_that_was_withheld() {
+    let records = [
+        (Category::Service, READ_CLIPBOARD, MODE_CALL, 2000),
+        (Category::Service, WRITE_CLIPBOARD, SET, 2010),
+    ];
+    let (dir, reader) = reader_with("clipboard-both", &records, &["clipboard"], 1000);
+    let entries = told_apart(&reader);
+    assert_eq!(
+        entries,
+        [
+            (vec![READ_CLIPBOARD.to_owned()], true),
+            (vec![WRITE_CLIPBOARD.to_owned()], false),
+        ]
+    );
+    drop(reader);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn a_photo_opened_during_isolation_does_not_hide_the_contacts_read_before() {
+    let records = [
+        (Category::Personal, CONTACTS, MODE_QUERY, 1000),
+        (Category::Personal, CONTACTS, MODE_READ, 2000),
+    ];
+    let (dir, reader) = reader_with("contact-photo", &records, &["contacts"], 1500);
+    let app = &apps(&reader, 0).unwrap()[0];
+    assert_eq!(
+        (&app.obtained[..], app.withheld.len()),
+        (&[topic::CONTACTS][..], 0)
+    );
+    drop(reader);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn a_refusal_counts_as_withheld_only_if_all_came_during_isolation() {
+    let dir = std::env::temp_dir().join(format!("bbd-test-refusals-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let db = dir.join("bb.db");
+    let mut writer = Writer::open(&db).unwrap();
+    let (cat, camera) = (Category::Permission, "appop:android:camera");
+    for (uid, at) in [(10100, 1000), (10100, 6000), (10200, 6000)] {
+        writer.record(uid, "com.a", cat, camera.into(), MODE_READ, false, at, 0);
+    }
+    writer.flush(&Counters::default(), 9000).unwrap();
+    let span = |uid| crate::store::HeldSpan {
+        uid,
+        items: ["camera".to_owned()].into(),
+        started: 5000,
+        ended: None,
+    };
+    let reader = Reader::open(&db)
+        .unwrap()
+        .with_held(vec![span(10100), span(10200)]);
+    for (uid, withheld) in [(10100, false), (10200, true)] {
+        let rows = files(&reader, &[uid], &[], None, None, None, 0, 10, 0).unwrap();
+        assert_eq!((rows.len(), rows[0].withheld), (1, withheld));
+        let apps = apps(&reader, 0).unwrap();
+        let app = apps.iter().find(|app| app.uid == uid).unwrap();
+        assert_eq!((app.withheld.len() == 1, app.obtained.len()), (withheld, 0));
+    }
+    drop((reader, writer));
     std::fs::remove_dir_all(dir).unwrap();
 }

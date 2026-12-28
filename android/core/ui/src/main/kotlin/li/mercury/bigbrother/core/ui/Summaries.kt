@@ -80,7 +80,7 @@ fun categoriesSummary(categories: List<DataCategory>): List<String> = namedListF
 
 /** Whether an app read any user file, directly or through the media library. */
 val AppSummary.readFiles: Boolean
-    get() = filesRead > 0 || count(Category.PROVIDER) > 0
+    get() = filesRead > 0 || collectionsRead > 0
 
 /** What the app accessed within [category]: folders for files, item names for the rest. */
 @Composable
@@ -98,7 +98,7 @@ fun categoryDetail(app: AppSummary, category: DataCategory): String? {
                     ),
                 )
             }
-            if (app.count(Category.PROVIDER) > 0) add(stringResource(R.string.summary_media_library))
+            if (app.collectionsRead > 0) add(stringResource(R.string.summary_media_library))
         }
         val summary = parts.takeIf { it.isNotEmpty() }?.joinToString(stringResource(R.string.summary_separator))
             ?: return null

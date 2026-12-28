@@ -47,6 +47,10 @@ internal data class BbdAppSummary(
     val folderCount: Int,
     val topics: List<String>,
     val obtained: List<String>,
+    val withheld: List<String> = emptyList(),
+    val filesWithheld: Int = 0,
+    val collectionsRead: Int = 0,
+    val collectionsWithheld: Int = 0,
 )
 
 internal fun BbdAppSummary.asExternalModel(): AppSummary = AppSummary(
@@ -60,6 +64,10 @@ internal fun BbdAppSummary.asExternalModel(): AppSummary = AppSummary(
     folderCount = folderCount,
     topics = topics,
     obtained = obtained,
+    withheld = withheld,
+    filesWithheld = filesWithheld,
+    collectionsRead = collectionsRead,
+    collectionsWithheld = collectionsWithheld,
 )
 
 internal data class BbdAccess(
@@ -73,6 +81,9 @@ internal data class BbdAccess(
     val topic: String?,
     val allowedOn: Occasions,
     val deniedOn: Occasions,
+    val withheld: Boolean = false,
+    val lastObtained: Long? = null,
+    val lastWithheld: Long? = null,
 )
 
 internal fun BbdAccess.asExternalModel(): Access = Access(
@@ -88,6 +99,9 @@ internal fun BbdAccess.asExternalModel(): Access = Access(
     fromIsolated = Action.isFromIsolated(mode),
     allowedOn = allowedOn,
     deniedOn = deniedOn,
+    withheld = withheld,
+    lastObtained = lastObtained,
+    lastWithheld = lastWithheld,
 )
 
 internal data class BbdPathMatch(
@@ -108,6 +122,7 @@ internal data class BbdAccessPeriod(
     val denied: Int,
     val time: Long,
     val subject: String?,
+    val withheld: Boolean = false,
 )
 
 internal fun BbdAccessPeriod.asExternalModel(onlyPath: String?): AccessPeriod = AccessPeriod(
@@ -117,6 +132,7 @@ internal fun BbdAccessPeriod.asExternalModel(onlyPath: String?): AccessPeriod = 
     subject = subject ?: onlyPath,
     action = Action.fromMode(mode),
     viaProvider = Action.isViaProvider(mode),
+    withheld = withheld,
 )
 
 internal data class BbdSensorSession(
@@ -171,6 +187,7 @@ internal data class BbdTimelineEntry(
     val firstSeen: Long,
     val lastSeen: Long,
     val subjects: List<BbdSubjectCount>,
+    val withheld: Boolean = false,
 )
 
 internal fun BbdTimelineEntry.asExternalModel(): TimelineEntry = TimelineEntry(
@@ -189,6 +206,7 @@ internal fun BbdTimelineEntry.asExternalModel(): TimelineEntry = TimelineEntry(
     firstSeen = firstSeen,
     lastSeen = lastSeen,
     subjects = subjects.map(BbdSubjectCount::asExternalModel),
+    withheld = withheld,
 )
 
 internal data class BbdTimelineActivityBucket(
@@ -241,6 +259,7 @@ internal data class BbdAppTimelineEntry(
     val samplePath: String?,
     val subjects: List<BbdSubjectCount>,
     val subjectsTruncated: Boolean = false,
+    val withheld: Boolean = false,
 )
 
 internal fun BbdAppTimelineEntry.asExternalModel(): AppTimelineEntry = AppTimelineEntry(
@@ -263,6 +282,7 @@ internal fun BbdAppTimelineEntry.asExternalModel(): AppTimelineEntry = AppTimeli
     samplePath = samplePath,
     subjects = subjects.map(BbdSubjectCount::asExternalModel),
     subjectsTruncated = subjectsTruncated,
+    withheld = withheld,
 )
 
 internal data class BbdSubjectCount(

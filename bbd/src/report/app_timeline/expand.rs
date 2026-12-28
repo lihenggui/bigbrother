@@ -30,6 +30,7 @@ use super::{
 };
 use crate::{
     record::{Category, MODE_ISOLATED, Mode},
+    report::InForce,
     store::detail,
 };
 
@@ -151,6 +152,7 @@ pub(super) fn expand_hour(
     hour: i64,
     since: i64,
     until: i64,
+    in_force: &InForce,
 ) -> anyhow::Result<ExpandOutcome> {
     let end_inclusive = until.saturating_sub(1);
     let mut stmt = conn.prepare_cached(EXPAND_HOUR_SQL)?;
@@ -208,7 +210,7 @@ pub(super) fn expand_hour(
     }
 
     let mut paths = PathCache::new(conn)?;
-    let entries = build_hour_entries(hour, resolved, &mut paths)?;
+    let entries = build_hour_entries(uid, hour, resolved, &mut paths, in_force)?;
     let fingerprint = fingerprint_entries(&entries);
     Ok(ExpandOutcome::Normal {
         entries,
@@ -217,9 +219,11 @@ pub(super) fn expand_hour(
 }
 
 fn build_hour_entries(
+    uid: u32,
     hour: i64,
     resolved: Vec<ResolvedKey>,
     paths: &mut PathCache<'_>,
+    in_force: &InForce,
 ) -> rusqlite::Result<Vec<AppTimelineRow>> {
     let mut groups: HashMap<DisplayKey, Vec<ResolvedKey>> = HashMap::new();
     for item in resolved {
@@ -234,6 +238,7 @@ fn build_hour_entries(
             topic: meta.topic,
             scope,
             isolated: item.row.mode & MODE_ISOLATED != 0,
+            let_through: in_force.lets_through(uid, &meta.path),
         };
         groups.entry(key).or_default().push(item);
     }
@@ -363,7 +368,9 @@ fn emit_bursts(
             acc.first_ts, acc.last_ts
         );
         let items = if attributable { max_items } else { None };
-        out.push(acc.finish(id, Granularity::Burst, None, items, paths)?);
+        let mut row = acc.finish(id, Granularity::Burst, None, items, paths)?;
+        row.returned |= !attributable;
+        out.push(row);
     }
     Ok(())
 }
@@ -434,5 +441,7 @@ fn emit_hourly_group(
     }
     let id = format!("h:{hour}:{:032x}", key.group_hash());
     let items = if attributable { max_items } else { None };
-    acc.finish(id, Granularity::Hour, Some(hour_start(hour)), items, paths)
+    let mut row = acc.finish(id, Granularity::Hour, Some(hour_start(hour)), items, paths)?;
+    row.returned |= !attributable;
+    Ok(row)
 }

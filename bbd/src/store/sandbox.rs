@@ -41,7 +41,7 @@ const SANDBOX_VACUUM_PAGES: u32 = 256;
 pub struct SandboxStore {
     pub(super) conn: Connection,
     path: PathBuf,
-    telemetry_db: PathBuf,
+    pub(super) telemetry_db: PathBuf,
     /// Notifies the telemetry writer to drop buffered `net_dest` rows and
     /// drain `net_clear_pending` for cleared or retired UIDs.
     net_cleared: Option<mpsc::Sender<super::net::Clear>>,
@@ -99,6 +99,7 @@ impl SandboxStore {
         let now = crate::clock::now();
         self.write_sandbox(|tx| {
             Self::write_sandbox_entry(tx, &retired)?;
+            Self::forget_held(tx, entry.uid)?;
             tx.execute("DELETE FROM net_rule WHERE uid = ?1", params![entry.uid])?;
             tx.execute(
                 "DELETE FROM net_recording WHERE uid = ?1",
