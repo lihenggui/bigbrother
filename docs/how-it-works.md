@@ -132,9 +132,10 @@ app      reads the daemon's JSON output as root
   identifiers before queueing a record.
 - Telemetry has a 4 MiB in-memory buffer budget and a 256 MiB database budget.
   Records are kept for 30 days when they fit within the budget. When the
-  database approaches 256 MiB, the daemon checkpoints the WAL and evicts the
-  oldest telemetry in bounded batches (per-second history first, then oldest
-  hourly aggregates) down to 208 MiB so recording keeps running. Recording
+  database approaches 256 MiB, the daemon checkpoints the WAL and evicts older
+  telemetry in bounded batches down to 208 MiB so recording keeps running. The
+  files apps only looked for go first, starting with the app that has the most
+  records, and the exact times of sensitive accesses go last. Recording
   pauses only when device free space drops below 64 MiB or the budget cannot be
   reclaimed (such as a pinned WAL), and sandbox recovery writes always keep a
   separate allowance.
@@ -191,23 +192,6 @@ removes itself at the next boot.
 When the app is updated, it compares the installed module with the one it
 carries, by version code and, for the same version, by the daemon's SHA-256,
 and replaces an older or different module in place (`module/sync.sh`).
-
-## All-time app summaries
-
-Global search and the all-time app list use a summary of each app's activity
-per path and category. The daemon keeps it in `bb.db.summary` alongside
-`bb.db`. It refers to paths by ID. Its 64 MiB limit is separate from the
-256 MiB budget for recordings. SQLite may need temporary journal space while
-updating it.
-
-After a flush commits, a background worker adds the new counts. The worker
-rebuilds the summary from the retained records after a deletion or a missed
-batch, since deleting a record can change which files an app successfully
-opened. The app report uses the summary only when its revision matches the
-recording snapshot. During a rebuild, or when the summary is full or
-unavailable, the report groups the original records directly. Time ranges
-always use the originals. If the summary reaches its cap or storage runs
-low, the worker discards it to make room for recordings.
 
 ## Time ranges in reports
 

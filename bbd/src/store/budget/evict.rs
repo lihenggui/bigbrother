@@ -14,14 +14,17 @@
 
 //! Fair, tiered telemetry eviction under byte-budget pressure.
 //!
-//! Order of reclamation:
-//! 1. Packed `detail` blobs older than the last hour (`TIER_BULK_PROBE`, then
-//!    `TIER_STANDARD`, then `TIER_SENSITIVE`), choosing the heaviest UID first.
-//! 2. `TIER_BULK_PROBE` hourly `access` rows, heaviest UID first (oldest hours).
-//! 3. If `TIER_SENSITIVE` exceeds its reserve, trim the heaviest sensitive UID;
-//!    otherwise evict `TIER_STANDARD` (heaviest UID first) and auxiliary tables
-//!    (`sensor_session`, `screen_session`, `net_dest`) in timestamp order.
-//! 4. Last-resort fallback: strip remaining `< 1h` `detail` blobs, then strict
+//! Bulk probes go entirely before any other record loses the exact times of
+//! its accesses, and sensitive records lose theirs last. Order of reclamation
+//! for records older than the last hour, the heaviest UID of a tier first:
+//! 1. `TIER_BULK_PROBE`: packed `detail` blobs, then hourly `access` rows.
+//! 2. `TIER_STANDARD` `detail` blobs.
+//! 3. While `TIER_SENSITIVE` exceeds its reserve, trim the `detail` blobs and
+//!    then the rows of the heaviest sensitive UID; otherwise evict
+//!    `TIER_STANDARD` rows and auxiliary tables (`sensor_session`,
+//!    `screen_session`, `net_dest`) in timestamp order.
+//! 4. `TIER_SENSITIVE` `detail` blobs.
+//! 5. Last-resort fallback: strip remaining `< 1h` `detail` blobs, then strict
 //!    timestamp FIFO across any remaining telemetry so recording never stalls.
 
 use std::collections::HashMap;
@@ -53,59 +56,56 @@ pub(super) fn evict_one_batch_with_budget(
 ) -> anyhow::Result<(usize, bool)> {
     let recent_floor = now.saturating_sub(HOUR);
     let recent_hour = recent_floor.div_euclid(HOUR);
-    if let Some(removed) = evict_old_detail_batch(conn, recent_hour)? {
+    if let Some(removed) = evict_detail_batch(conn, TIER_BULK_PROBE, recent_hour)? {
         return Ok((removed, false));
     }
     if let Some(removed) = evict_tier_access_batch(conn, TIER_BULK_PROBE, recent_hour)? {
         return Ok((removed, true));
     }
+    if let Some(removed) = evict_detail_batch(conn, TIER_STANDARD, recent_hour)? {
+        return Ok((removed, false));
+    }
     let sensitive_reserve = (budget_bytes / 8).min(SENSITIVE_RESERVE_BYTES) as i64;
-    if sensitive_charge(conn)? > sensitive_reserve
-        && let Some(removed) = evict_tier_access_batch(conn, TIER_SENSITIVE, recent_hour)?
-    {
-        return Ok((removed, true));
+    if sensitive_charge(conn)? > sensitive_reserve {
+        // The history of a record is worth less than the record.
+        if let Some(removed) = evict_detail_batch(conn, TIER_SENSITIVE, recent_hour)? {
+            return Ok((removed, false));
+        }
+        if let Some(removed) = evict_tier_access_batch(conn, TIER_SENSITIVE, recent_hour)? {
+            return Ok((removed, true));
+        }
     }
     if let Some(outcome) = evict_standard_or_aux(conn, recent_hour, recent_floor)? {
         return Ok(outcome);
     }
-    if let Some(removed) = evict_any_detail_batch(conn)? {
+    if let Some(removed) = evict_detail_batch(conn, TIER_SENSITIVE, recent_hour)? {
         return Ok((removed, false));
+    }
+    for tier in [TIER_BULK_PROBE, TIER_STANDARD, TIER_SENSITIVE] {
+        if let Some(removed) = evict_detail_batch(conn, tier, i64::MAX)? {
+            return Ok((removed, false));
+        }
     }
     evict_fifo_fallback(conn)
 }
 
-fn evict_old_detail_batch(conn: &Connection, recent_hour: i64) -> anyhow::Result<Option<usize>> {
-    for tier in [TIER_BULK_PROBE, TIER_STANDARD, TIER_SENSITIVE] {
-        loop {
-            let Some(uid) = heaviest_detail_uid(conn, tier, recent_hour)? else {
-                break;
-            };
-            let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
-            let removed = delete_detail_for_uid(&tx, uid, tier, Some(recent_hour))?;
-            tx.commit()?;
-            if removed > 0 {
-                return Ok(Some(removed));
-            }
+/// Strip one batch of a tier's `detail` blobs from hours before `before_hour`.
+fn evict_detail_batch(
+    conn: &Connection,
+    tier: u8,
+    before_hour: i64,
+) -> anyhow::Result<Option<usize>> {
+    loop {
+        let Some(uid) = heaviest_detail_uid(conn, tier, before_hour)? else {
+            return Ok(None);
+        };
+        let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
+        let removed = delete_detail_for_uid(&tx, uid, tier, before_hour)?;
+        tx.commit()?;
+        if removed > 0 {
+            return Ok(Some(removed));
         }
     }
-    Ok(None)
-}
-
-fn evict_any_detail_batch(conn: &Connection) -> anyhow::Result<Option<usize>> {
-    for tier in [TIER_BULK_PROBE, TIER_STANDARD, TIER_SENSITIVE] {
-        loop {
-            let Some(uid) = heaviest_detail_uid(conn, tier, i64::MAX)? else {
-                break;
-            };
-            let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
-            let removed = delete_detail_for_uid(&tx, uid, tier, None)?;
-            tx.commit()?;
-            if removed > 0 {
-                return Ok(Some(removed));
-            }
-        }
-    }
-    Ok(None)
 }
 
 fn heaviest_detail_uid(
@@ -131,9 +131,9 @@ fn delete_detail_for_uid(
     tx: &Transaction<'_>,
     uid: u32,
     tier: u8,
-    before_hour: Option<i64>,
+    before_hour: i64,
 ) -> rusqlite::Result<usize> {
-    let hours = detail_hours_for_uid(tx, uid, tier, before_hour.unwrap_or(i64::MAX))?;
+    let hours = detail_hours_for_uid(tx, uid, tier, before_hour)?;
     let mut del_detail = tx.prepare_cached(
         "DELETE FROM detail
          WHERE hour = ?1 AND uid = ?2 AND path_id = ?3 AND mode = ?4",
@@ -197,7 +197,7 @@ fn detail_hours_for_uid(
 ) -> rusqlite::Result<Vec<i64>> {
     let mut stmt = tx.prepare_cached(
         "SELECT hour
-         FROM usage_bucket
+         FROM usage_bucket INDEXED BY usage_bucket_uid_hour
          WHERE uid = ?1 AND tier = ?2 AND hour < ?3 AND detail_bytes > 0
          ORDER BY hour ASC",
     )?;
@@ -268,7 +268,7 @@ fn delete_access_for_uid_tier(
 ) -> rusqlite::Result<usize> {
     let mut hour_stmt = tx.prepare_cached(
         "SELECT hour
-         FROM usage_bucket
+         FROM usage_bucket INDEXED BY usage_bucket_uid_hour
          WHERE uid = ?1 AND tier = ?2 AND hour < ?3 AND row_count > 0
          ORDER BY hour ASC",
     )?;

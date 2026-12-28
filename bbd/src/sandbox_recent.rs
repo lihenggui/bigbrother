@@ -34,7 +34,7 @@ use crate::{
     record::Category,
     rules,
     sandbox_item::Item,
-    store::{Reader, SandboxEntry, SandboxReader},
+    store::{Reader, SandboxEntry, SandboxReader, recorded_rows},
     topic,
 };
 
@@ -61,6 +61,9 @@ const BODY_SENSOR_TYPES: &[&str] = &[
 ];
 
 const SENSOR_ENABLE_PREFIX: &str = "binder:android.gui.SensorEventConnection/enableDisable@";
+
+/// The hours of app `?1` that can hold records from `?2` on.
+const APP_SINCE: &str = "uid = ?1 AND hour >= ?2 / 3600";
 
 #[derive(Debug, Default, PartialEq, Eq, Serialize)]
 pub struct RecentActivity {
@@ -145,11 +148,12 @@ fn find_active_entry(
 }
 
 fn latest_storage(reader: &Reader, uid: u32, since: i64) -> anyhow::Result<Option<i64>> {
-    let mut stmt = reader.connection().prepare(
-        "SELECT max(last_ts)
-         FROM access
-         WHERE uid = ?1 AND last_ts >= ?2 AND cat IN (?3, ?4)",
-    )?;
+    let mut stmt = reader.connection().prepare(&format!(
+        "SELECT max(access.last_ts)
+         FROM {}
+         WHERE access.last_ts >= ?2 AND access.cat IN (?3, ?4)",
+        recorded_rows(APP_SINCE)
+    ))?;
     let latest: Option<i64> = stmt.query_row(
         params![
             uid,
@@ -168,14 +172,14 @@ fn collect_non_storage(
     since: i64,
     items: &mut BTreeMap<Item, i64>,
 ) -> anyhow::Result<()> {
-    let mut stmt = reader.connection().prepare(
+    let mut stmt = reader.connection().prepare(&format!(
         "SELECT access.cat, path.path, max(access.last_ts)
-         FROM access
-         JOIN path ON path.id = access.path_id
-         WHERE access.uid = ?1 AND access.last_ts >= ?2
-           AND access.cat IN (?3, ?4, ?5, ?6)
+         FROM {}
+         CROSS JOIN path ON path.id = access.path_id
+         WHERE access.last_ts >= ?2 AND access.cat IN (?3, ?4, ?5, ?6)
          GROUP BY access.cat, access.path_id",
-    )?;
+        recorded_rows(APP_SINCE)
+    ))?;
     let rows = stmt.query_map(
         params![
             uid,

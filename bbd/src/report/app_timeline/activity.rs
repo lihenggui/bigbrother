@@ -21,20 +21,21 @@ use rusqlite::{Connection, OptionalExtension as _, Statement, params};
 use super::{
     ActivityBucket,
     evidence::{KeyEvidence, KeyStats, SecondObs, evaluate_key},
-    hour_bounds, hour_start,
+    hour_start,
 };
-use crate::{clock::HOUR, record::Mode, store::detail};
+use crate::{
+    clock::HOUR,
+    record::Mode,
+    store::{detail, recorded_rows},
+};
 
-/// Full-hour activity totals query using `access_uid_last` without `GROUP BY`
-/// temporary sorting.
-pub(super) const ACTIVITY_FULL_HOURS_SQL: &str = "
-SELECT hour, ok, fail
-FROM access INDEXED BY access_uid_last
-WHERE uid = ?1
-  AND last_ts >= ?2
-  AND last_ts < ?3
-ORDER BY last_ts DESC
-";
+/// Every row of an app in the hours from `?2` to `?3`.
+pub(super) fn full_hours_sql() -> String {
+    format!(
+        "SELECT access.hour, access.ok, access.fail FROM {}",
+        recorded_rows("uid = ?1 AND hour BETWEEN ?2 AND ?3")
+    )
+}
 
 pub(super) const SINGLE_KEY_DETAIL_SQL: &str = "
 SELECT data FROM detail
@@ -113,10 +114,8 @@ pub(super) fn read_activity(
     };
 
     if full_start_hour <= full_end_hour {
-        let (min_ts, _) = hour_bounds(full_start_hour)?;
-        let (_, max_ts) = hour_bounds(full_end_hour)?;
-        let mut stmt = conn.prepare_cached(ACTIVITY_FULL_HOURS_SQL)?;
-        let mut rows = stmt.query(params![uid, min_ts, max_ts])?;
+        let mut stmt = conn.prepare(&full_hours_sql())?;
+        let mut rows = stmt.query(params![uid, full_start_hour, full_end_hour])?;
         while let Some(row) = rows.next()? {
             let hour: i64 = row.get(0)?;
             let ok: i64 = row.get(1)?;

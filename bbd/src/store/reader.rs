@@ -106,6 +106,16 @@ pub struct Stats {
     pub newest_ts: Option<i64>,
 }
 
+/// SQL for the `access` rows of the apps and hours that `picked`, a
+/// condition on `uid` and `hour`, selects. The rows are stored by hour and
+/// then by app, so reading those of one app takes the hours it has any in.
+pub fn recorded_rows(picked: &str) -> String {
+    format!(
+        "(SELECT DISTINCT uid, hour FROM usage_bucket WHERE {picked}) AS recorded
+         CROSS JOIN access ON access.hour = recorded.hour AND access.uid = recorded.uid"
+    )
+}
+
 pub struct Reader {
     conn: Connection,
 }
@@ -113,7 +123,10 @@ pub struct Reader {
 impl Reader {
     /// Open the telemetry database (`bb.db`) read-only.
     pub fn open(path: &Path) -> anyhow::Result<Self> {
-        let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
+        // Without NO_MUTEX SQLite takes a lock for every column a report reads.
+        // One thread at a time uses a connection: the type is not `Sync`.
+        let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+        let conn = Connection::open_with_flags(path, flags)
             .with_context(|| format!("opening {} (has the daemon run yet?)", path.display()))?;
         if !has_schema(&conn)? {
             anyhow::bail!(
@@ -274,12 +287,10 @@ impl Reader {
             "SELECT key, value FROM meta
              WHERE key NOT GLOB 'sandbox_session:*'
                AND key NOT GLOB 'sandbox_auto_added:*'
-               AND key NOT IN (?1, ?2)",
+               AND key != ?1",
         )?;
         let meta = stmt
-            .query_map([BOOT_ID_META, super::revision::KEY], |r| {
-                Ok((r.get(0)?, r.get(1)?))
-            })?
+            .query_map([BOOT_ID_META], |r| Ok((r.get(0)?, r.get(1)?)))?
             .collect::<Result<_, _>>()?;
         Ok(meta)
     }

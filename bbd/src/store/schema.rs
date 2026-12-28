@@ -19,7 +19,8 @@ use rusqlite::{Connection, TransactionBehavior};
 use super::budget::{FREE_RESERVE, checkpoint_truncate, file_bytes, has_free_space};
 
 /// Schema version stored in `bb.db`'s `user_version`. Bump it when the layout changes.
-pub(super) const SCHEMA_VERSION: i32 = 18;
+pub(super) const SCHEMA_VERSION: i32 = 19;
+pub(super) const V18_SCHEMA: i32 = 18;
 /// The first schema without the control plane, which `sandbox.db` holds
 /// from it on; later ones are reached from it by adding to it.
 pub(super) const SPLIT_SCHEMA: i32 = 16;
@@ -48,7 +49,7 @@ pub(super) const LEGACY_LAST_UNIFIED_SCHEMA: i32 = 15;
 /// had looked none up). `sent` and `recv` are the bytes of the connections
 /// that ended in the hour and were counted, `counted` how many those were:
 /// not every connection is. `refused` are the attempts the sandbox refused.
-pub(super) const V18_TABLES: &str = "
+pub(super) const TABLES: &str = "
 CREATE TABLE package (
     id   INTEGER PRIMARY KEY,
     name TEXT NOT NULL UNIQUE
@@ -84,14 +85,16 @@ CREATE TABLE detail (
     FOREIGN KEY (hour, uid, path_id, mode)
         REFERENCES access (hour, uid, path_id, mode) ON DELETE CASCADE
 );
+-- By hour first, as `access` is: a flush changes one hour, whose rows are
+-- then together on a few pages.
 CREATE TABLE usage_bucket (
+    hour         INTEGER NOT NULL,
     uid          INTEGER NOT NULL,
     tier         INTEGER NOT NULL, -- 0=bulk_probe, 1=standard, 2=sensitive
-    hour         INTEGER NOT NULL,
     row_count    INTEGER NOT NULL,
     detail_bytes INTEGER NOT NULL,
     charge_bytes INTEGER NOT NULL,
-    PRIMARY KEY (uid, tier, hour)
+    PRIMARY KEY (hour, uid, tier)
 ) WITHOUT ROWID;
 CREATE TABLE meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL) WITHOUT ROWID;
 CREATE TABLE sensor_session (
@@ -132,10 +135,10 @@ CREATE TABLE net_dest (
 ) WITHOUT ROWID;
 ";
 
-pub(super) const V18_INDEXES: &str = "
-CREATE INDEX access_uid_last ON access (uid, last_ts);
+pub(super) const INDEXES: &str = "
 CREATE INDEX access_last ON access (last_ts);
 CREATE INDEX access_path ON access (path_id, uid, hour, mode);
+CREATE INDEX usage_bucket_uid_hour ON usage_bucket (uid, hour);
 CREATE INDEX usage_bucket_tier_hour ON usage_bucket (tier, hour, uid);
 CREATE INDEX sensor_session_end ON sensor_session (end_ts);
 CREATE INDEX screen_session_end ON screen_session (end_ts);
@@ -245,7 +248,7 @@ pub(super) fn supported_version(conn: &Connection) -> anyhow::Result<Option<i32>
 }
 
 /// Initialize an empty telemetry database to `SCHEMA_VERSION`. Existing
-/// v12–v17 databases must migrate first via `sandbox_schema::migrate_if_legacy`
+/// v12–v18 databases must migrate first via `sandbox_schema::migrate_if_legacy`
 /// and `migrate_v18::migrate_on_disk_if_needed`.
 pub(super) fn create_telemetry_schema(conn: &mut Connection) -> anyhow::Result<()> {
     if version_of(conn)? == SCHEMA_VERSION {
@@ -258,8 +261,8 @@ pub(super) fn create_telemetry_schema(conn: &mut Connection) -> anyhow::Result<(
     match supported_version(&tx)? {
         Some(SCHEMA_VERSION) => Ok(()),
         None => {
-            tx.execute_batch(V18_TABLES)?;
-            tx.execute_batch(V18_INDEXES)?;
+            tx.execute_batch(TABLES)?;
+            tx.execute_batch(INDEXES)?;
             tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
             tx.commit()?;
             Ok(())
@@ -683,14 +686,14 @@ mod tests {
                 .screen_sessions(10100, 0)
                 .unwrap_err()
                 .to_string()
-                .contains("requires migration to 18")
+                .contains("requires migration to 19")
         );
         assert!(
             report::apps(reader, 0)
                 .err()
                 .expect("legacy schema cannot run v18 reports")
                 .to_string()
-                .contains("requires migration to 18")
+                .contains("requires migration to 19")
         );
         assert!(
             reader
@@ -698,7 +701,7 @@ mod tests {
                 .err()
                 .expect("legacy schema cannot run v18 history")
                 .to_string()
-                .contains("requires migration to 18")
+                .contains("requires migration to 19")
         );
     }
 

@@ -21,19 +21,18 @@
 mod budget;
 pub(crate) mod detail;
 mod migrate_v18;
+mod migrate_v19;
 mod reader;
-mod revision;
 mod sandbox;
 mod sandbox_schema;
 mod schema;
 mod screen;
-pub(crate) mod summary;
 mod writer;
 
 pub mod net;
 
 pub use budget::{FREE_RESERVE, PauseReason, has_free_space};
-pub use reader::{Reader, Stats};
+pub use reader::{Reader, Stats, recorded_rows};
 pub use sandbox::{AppOpsUndo, KnownApp, KnownKind, SandboxEntry, SandboxReader, SandboxStore};
 pub use sandbox_schema::{check_module_database, sandbox_path};
 pub use writer::{Counters, Writer};

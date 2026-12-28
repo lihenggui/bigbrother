@@ -12,9 +12,10 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
-//! Crash-safe schema v16/v17 → v18 telemetry migration.
+//! Crash-safe migration of telemetry schema v16/v17, which kept every second in
+//! a row of its own, to the current schema.
 //!
-//! For on-disk databases, builds the compacted v18 database in a sibling
+//! For on-disk databases, builds the compacted database in a sibling
 //! staging file (`auto_vacuum = INCREMENTAL`, secondary indexes created after
 //! bulk load), fsyncs it, checkpoints the source out of WAL mode so no stale
 //! WAL frames can ever replay onto the replacement, and atomically renames the
@@ -33,18 +34,15 @@ use rusqlite::{Connection, OpenFlags, OptionalExtension as _, Transaction, param
 
 use crate::{
     clock::HOUR,
-    record::{Category, FILE_OPEN, Mode, NOT_FILE_OPEN},
+    record::{Category, Mode},
 };
 
 use super::{
-    budget::{
-        ACCESS_ROW_CHARGE, DETAIL_ROW_OVERHEAD, TIER_BULK_PROBE, TIER_SENSITIVE, TIER_STANDARD,
-        has_free_space, v18_migration_scratch_bytes,
-    },
+    budget::{has_free_space, v18_migration_scratch_bytes},
     detail::{DetailObs, encode},
-    revision,
+    migrate_v19,
     sandbox_schema::{sync_parent_dir, table_exists, with_init_lock},
-    schema::{SCHEMA_VERSION, SPLIT_SCHEMA, V18_INDEXES, V18_TABLES, supported_version},
+    schema::{INDEXES, SCHEMA_VERSION, SPLIT_SCHEMA, TABLES, V18_SCHEMA, supported_version},
 };
 
 fn staging_path(db: &Path) -> PathBuf {
@@ -70,8 +68,9 @@ fn cleanup_sqlite_files(path: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Migrate an on-disk v16/v17 `bb.db` to v18 atomically via a staging file.
-/// No-op for absent, empty, `:memory:`, or already-v18 databases.
+/// Migrate an on-disk `bb.db` from v16 on to the current schema: v18 in place,
+/// what came before atomically via a staging file.
+/// No-op for absent, empty, `:memory:`, or current databases.
 pub(super) fn migrate_on_disk_if_needed(db: &Path) -> anyhow::Result<()> {
     if db == Path::new(":memory:") || !db.try_exists()? {
         return Ok(());
@@ -85,8 +84,10 @@ fn migrate_on_disk_locked(db: &Path) -> anyhow::Result<()> {
     let Some(version) = supported_version(&src)? else {
         return Ok(());
     };
-    if version == SCHEMA_VERSION {
-        return Ok(());
+    match version {
+        SCHEMA_VERSION => return Ok(()),
+        V18_SCHEMA => return migrate_v19::upgrade(src),
+        _ => {}
     }
     anyhow::ensure!(
         version >= SPLIT_SCHEMA,
@@ -165,13 +166,11 @@ fn build_staging_db(src_path: &Path, staging_path: &Path, has_screen: bool) -> a
     )?;
 
     let tx = dst.transaction()?;
-    tx.execute_batch(V18_TABLES)?;
+    tx.execute_batch(TABLES)?;
     copy_aux_tables(&tx, has_screen)?;
-    // Defensively invalidate any summary cache revision alongside FORMAT bump.
-    tx.execute("DELETE FROM meta WHERE key = ?1", [revision::KEY])?;
     migrate_access_and_events(&tx)?;
-    populate_usage_buckets(&tx)?;
-    tx.execute_batch(V18_INDEXES)?;
+    migrate_v19::populate_usage_buckets(&tx)?;
+    tx.execute_batch(INDEXES)?;
     tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
     tx.commit()?;
 
@@ -378,48 +377,12 @@ fn flush_event_group(
     Ok(())
 }
 
-pub(super) fn populate_usage_buckets(tx: &Transaction<'_>) -> anyhow::Result<()> {
-    tx.execute(
-        "INSERT INTO usage_bucket (uid, tier, hour, row_count, detail_bytes, charge_bytes)
-         SELECT a.uid,
-                CASE
-                    WHEN a.cat = ?1 AND (a.mode & ?2) != 0 AND (a.mode & ?3) = 0 THEN ?4
-                    WHEN a.cat IN (?5, ?6, ?7, ?8, ?9) THEN ?10
-                    ELSE ?11
-                END AS tier,
-                a.hour,
-                count(*),
-                coalesce(sum(CASE WHEN d.data IS NULL THEN 0 ELSE length(d.data) + ?12 END), 0),
-                count(*) * ?13 + coalesce(sum(CASE WHEN d.data IS NULL THEN 0 ELSE length(d.data) + ?12 END), 0)
-           FROM access a
-           LEFT JOIN detail d
-             ON d.hour = a.hour AND d.uid = a.uid AND d.path_id = a.path_id AND d.mode = a.mode
-          GROUP BY a.uid, tier, a.hour",
-        params![
-            i64::from(Category::Storage.code()),
-            i64::from(NOT_FILE_OPEN),
-            i64::from(FILE_OPEN),
-            i64::from(TIER_BULK_PROBE),
-            i64::from(Category::Device.code()),
-            i64::from(Category::Command.code()),
-            i64::from(Category::Personal.code()),
-            i64::from(Category::Service.code()),
-            i64::from(Category::Permission.code()),
-            i64::from(TIER_SENSITIVE),
-            i64::from(TIER_STANDARD),
-            DETAIL_ROW_OVERHEAD,
-            ACCESS_ROW_CHARGE,
-        ],
-    )?;
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::{
         report::{self, AppTimelineQuery},
-        store::{Reader, Writer},
+        store::{Reader, Writer, budget::DETAIL_ROW_OVERHEAD},
     };
 
     const V17_FIXTURE_SCHEMA: &str = "

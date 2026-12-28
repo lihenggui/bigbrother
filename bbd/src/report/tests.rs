@@ -20,7 +20,7 @@ use crate::{
 };
 
 #[test]
-fn files_queries_search_the_uid_and_timestamp_index() {
+fn files_queries_read_only_the_hours_of_their_apps() {
     let dir = std::env::temp_dir().join(format!("bbd-test-files-plan-{}", std::process::id()));
     let db = dir.join("bb.db");
     let mut writer = Writer::open(&db).unwrap();
@@ -39,7 +39,7 @@ fn files_queries_search_the_uid_and_timestamp_index() {
     let conn = reader.connection();
     for since in [0, 90] {
         for uids in [&[10100][..], &[10100, 10200]] {
-            let (sql, uids) = files_query(conn, uids, since, false).unwrap();
+            let (sql, uids) = files_query(conn, uids, since, false, None).unwrap();
             let mut plan = conn.prepare(&format!("EXPLAIN QUERY PLAN {sql}")).unwrap();
             let params = [
                 Value::from(since),
@@ -57,10 +57,15 @@ fn files_queries_search_the_uid_and_timestamp_index() {
                 .unwrap()
                 .collect::<rusqlite::Result<_>>()
                 .unwrap();
+            let access: Vec<_> = steps
+                .iter()
+                .filter(|step| step.contains(" access "))
+                .collect();
             assert!(
-                steps
-                    .iter()
-                    .any(|step| step.contains("SEARCH access USING INDEX access_uid_last")),
+                !access.is_empty()
+                    && access
+                        .iter()
+                        .all(|step| step.contains("USING PRIMARY KEY (hour=? AND uid=?")),
                 "{steps:?}"
             );
         }
@@ -74,6 +79,42 @@ fn files_queries_search_the_uid_and_timestamp_index() {
         files(&reader, &[10200, 10300], &[], None, None, None, 0, 10, 0)
             .unwrap()
             .is_empty()
+    );
+    drop((reader, writer));
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn a_search_over_a_few_apps_looks_up_the_matching_paths() {
+    let dir = std::env::temp_dir().join(format!("bbd-few-apps-plan-{}", std::process::id()));
+    let db = dir.join("bb.db");
+    let writer = Writer::open(&db).unwrap();
+    let reader = Reader::open(&db).unwrap();
+    let conn = reader.connection();
+    let (sql, uids) = files_query(conn, &[10100, 10200], 0, true, None).unwrap();
+    let params = [
+        Value::from(0),
+        Value::Null,
+        Value::Null,
+        Value::from("jpg".to_owned()),
+        Value::from(10),
+        Value::from(0),
+        Value::Null,
+    ];
+    let steps: Vec<String> = conn
+        .prepare(&format!("EXPLAIN QUERY PLAN {sql}"))
+        .unwrap()
+        .query_map(params_from_iter(params.iter().chain(&uids)), |row| {
+            row.get(3)
+        })
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    assert!(
+        steps.iter().any(
+            |step| step.contains("SEARCH access USING INDEX access_path (path_id=? AND uid=?)")
+        ),
+        "{steps:?}"
     );
     drop((reader, writer));
     std::fs::remove_dir_all(dir).unwrap();
@@ -675,6 +716,30 @@ fn summaries_tell_what_an_app_obtained_apart_from_what_it_was_refused() {
 }
 
 #[test]
+fn a_request_a_refusal_and_a_success_each_change_what_an_app_obtained() {
+    let dir = std::env::temp_dir().join(format!("bbd-asked-{}", std::process::id()));
+    let db = dir.join("bb.db");
+    let mut w = Writer::open(&db).unwrap();
+    let r = Reader::open(&db).unwrap();
+    let request = "binder:android.content.IClipboard/getPrimaryClip";
+    let answer = "appop:android:read_clipboard";
+    // An hour apart: what an app is told of depends on all its rows.
+    for (hour, cat, path, mode, ok, obtained) in [
+        (1, Category::Service, request, MODE_CALL, true, true),
+        (2, Category::Permission, answer, MODE_READ, false, false),
+        (3, Category::Permission, answer, MODE_READ, true, true),
+    ] {
+        w.record(10100, "com.a", cat, path.into(), mode, ok, hour * 3600, 0);
+        w.flush(&Counters::default(), hour * 3600).unwrap();
+        let app = &apps(&r, 0).unwrap()[0];
+        assert_eq!(app.topics, [topic::CLIPBOARD]);
+        assert_eq!(!app.obtained.is_empty(), obtained, "hour {hour}");
+    }
+    drop((r, w));
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn reports_use_only_the_part_of_the_hour_inside_the_range() {
     let dir = std::env::temp_dir().join(format!("bbd-range-{}", std::process::id()));
     let db = dir.join("bb.db");
@@ -808,11 +873,9 @@ fn short_summaries_do_not_scan_older_hours() {
     w.flush(&Counters::default(), 720 * 3600).unwrap();
     let r = Reader::open(&db).unwrap();
     let since = 719 * 3600 + 1;
-    let sql = app_rows_sql(since);
+    let sql = apps::rows_sql(since);
     let mut stmt = r.connection().prepare(&sql).unwrap();
-    let mut rows = stmt
-        .query(params![since, NOT_FILE_OPEN, FILE_OPEN, ASKED])
-        .unwrap();
+    let mut rows = stmt.query(params![since]).unwrap();
     while rows.next().unwrap().is_some() {}
     drop(rows);
     assert_eq!(
@@ -850,15 +913,13 @@ fn all_time_summaries_read_the_clustered_rows_without_timestamp_lookups() {
     let db = dir.join("bb.db");
     let w = Writer::open(&db).unwrap();
     let r = Reader::open(&db).unwrap();
-    let sql = app_rows_sql(0);
+    let sql = apps::rows_sql(0);
     let mut plan = r
         .connection()
         .prepare(&format!("EXPLAIN QUERY PLAN {sql}"))
         .unwrap();
     let steps = plan
-        .query_map(params![0, NOT_FILE_OPEN, FILE_OPEN, ASKED], |row| {
-            row.get(3)
-        })
+        .query_map(params![0], |row| row.get(3))
         .unwrap()
         .collect::<rusqlite::Result<Vec<String>>>()
         .unwrap();
