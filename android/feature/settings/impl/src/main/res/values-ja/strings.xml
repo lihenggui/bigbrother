@@ -23,6 +23,7 @@
     <string name="retention">記録は30日間保存されます</string>
     <string name="coverage_title">このデバイスではサポートされていません</string>
     <string name="feature_files">ファイルを開く操作</string>
+    <string name="feature_access">ファイルアクセスの確認</string>
     <string name="feature_exec">コマンドの実行</string>
     <string name="feature_network">ローカルネットワーク接続</string>
     <string name="feature_process">プロセスメモリアクセス</string>

@@ -41,6 +41,13 @@ app      reads the daemon's JSON output as root
   kernels. An exec also opens its program through `do_filp_open`; the probes
   skip those opens. Opens refused earlier, such as when the app has no file
   descriptor left, are not recorded.
+- `faccessat` is probed at the return of its path lookup: `user_path_at`, or
+  `filename_lookup` before 6.12. A probe slows its function down, and some
+  apps detect this by timing `faccessat` with invalid arguments. Those calls
+  fail before the lookup and run at normal speed.
+  Other calls share the lookup, so the program checks the system call number
+  in the registers saved on the kernel stack. It records the result of the
+  lookup: a file that exists counts as found, even if access is denied.
 - The probes on security hooks attach to SELinux's hook functions, which
   the kernel calls through its table of security modules. The
   `security_*` functions that call them can be inlined into their callers,
@@ -76,10 +83,11 @@ app      reads the daemon's JSON output as root
   allows it. A probe can attach and still never run, when the function it
   is on has been inlined into its callers, so after attaching, the daemon
   checks that each one fires: a child process that takes uid 70000, which
-  the probes trace and no app has, opens `/proc/version`, checks access to
-  it, execs `/`, connects a UDP socket to the loopback address, calls
-  `process_vm_readv` on the daemon, asks netlink for the interfaces and opens
-  `/proc/version` as a directory, which fails.
+  the probes trace and no app has, opens `/proc/version`, reads its
+  metadata, execs `/`, connects a UDP socket to the loopback address, calls
+  `process_vm_readv` on the daemon, asks netlink for the interfaces, opens
+  `/proc/version` as a directory, which fails, and checks access to
+  `/proc/cpuinfo`.
   Its events are counted, not recorded. `bbd stats` reports as active
   (`coverage_*`) what is attached and fired, and the app says which kinds
   of activity are not recorded on the device. `bbd selftest` runs the same

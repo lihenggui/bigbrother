@@ -121,6 +121,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenScopes: () -> Unit, viewModel: Sett
 /** Name of a kind of activity the daemon reports as `coverage_<id>`. */
 internal fun featureLabel(id: String): Int? = when (id) {
     "files", "opens" -> R.string.feature_files
+    "access" -> R.string.feature_access
     "exec" -> R.string.feature_exec
     "network" -> R.string.feature_network
     "process" -> R.string.feature_process

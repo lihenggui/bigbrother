@@ -23,6 +23,7 @@
     <string name="retention">Registros conservados durante 30 días</string>
     <string name="coverage_title">No compatible con este dispositivo</string>
     <string name="feature_files">Archivos abiertos</string>
+    <string name="feature_access">Comprobaciones de acceso a archivos</string>
     <string name="feature_exec">Ejecución de comando</string>
     <string name="feature_network">Conexiones de red locales</string>
     <string name="feature_process">Acceso a la memoria de proceso</string>

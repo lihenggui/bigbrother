@@ -30,7 +30,8 @@ use bb_common::{
 
 use crate::{
     common::{
-        EVENTS, OFFSETS, Scratch, arch, count_drop, header, read_at, should_trace, wakeup_flags,
+        EVENTS, OFFSETS, Scratch, arch, count_drop, current_syscall, header, read_at, should_trace,
+        wakeup_flags,
     },
     pending::{self, Pending},
 };
@@ -45,8 +46,8 @@ type PathScratch = Scratch<PathEvent, PATH_CAP>;
 
 bb_common::assert_no_padding!(PathScratch { event, data });
 
-/// Where a return program assembles a path event: most paths are far shorter than
-/// `PATH_CAP`, and only the bytes used go to the ring buffer.
+/// Where a return program assembles a path event: most paths are far shorter
+/// than `PATH_CAP`, and only the bytes used go to the ring buffer.
 #[map]
 static PATH_SCRATCH: PerCpuArray<PathScratch> = PerCpuArray::with_max_entries(1, 0);
 
@@ -136,7 +137,7 @@ pub fn enter_probe(ctx: ProbeContext) -> u32 {
     0
 }
 
-/// newfstatat / statx / faccessat / readlinkat (dfd, path, ...)
+/// newfstatat / statx / faccessat2 / readlinkat (dfd, path, ...)
 #[kprobe]
 pub fn enter_probe_at(ctx: ProbeContext) -> u32 {
     let _ = syscall_enter(&ctx, OP_PROBE, Shape::DfdPath1);
@@ -301,6 +302,42 @@ fn try_open_ret(ctx: &RetProbeContext) -> Result<(), i32> {
         0
     };
     report_call(uid, pid_tgid, &pending, ret)
+}
+
+/// Return of the path lookup inside faccessat(dfd, path, mode). Calls with
+/// invalid arguments, which apps time to detect a probe, fail before it.
+/// A file that exists counts as found, even if `mode` is denied.
+#[kretprobe]
+pub fn access_ret(ctx: RetProbeContext) -> u32 {
+    let _ = try_access_ret(&ctx);
+    0
+}
+
+fn try_access_ret(ctx: &RetProbeContext) -> Result<(), i32> {
+    let uid = bpf_get_current_uid_gid() as u32;
+    if !should_trace(uid) {
+        return Ok(());
+    }
+    // Other system calls share this function.
+    let (number, regs) = unsafe { current_syscall()? };
+    if !arch::FACCESSAT.contains(&number) {
+        return Ok(());
+    }
+    let [dfd, path_ptr] = unsafe { arch::path_args(regs)? };
+    let call = Pending {
+        path_ptr,
+        dfd: dfd as i32,
+        flags: 0,
+        op: OP_PROBE,
+        nested: 0,
+        call_ns: 0,
+    };
+    report_path(
+        uid,
+        bpf_get_current_pid_tgid(),
+        &call,
+        ctx.ret::<i64>() as i32,
+    )
 }
 
 /// Report a tracked call and its result `ret`.

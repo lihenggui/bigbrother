@@ -27,6 +27,8 @@
     <!-- Security: These kinds of access cannot be recorded on this device. -->
     <string name="coverage_title">Not supported on this device</string>
     <string name="feature_files">Files opened</string>
+    <!-- Checks of whether a file exists or may be read, written or run. -->
+    <string name="feature_access">File access checks</string>
     <string name="feature_exec">Command execution</string>
     <string name="feature_network">Local network connections</string>
     <string name="feature_process">Process memory access</string>

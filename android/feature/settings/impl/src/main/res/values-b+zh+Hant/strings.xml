@@ -23,6 +23,7 @@
     <string name="retention">記錄保留 30 天</string>
     <string name="coverage_title">本裝置不支援</string>
     <string name="feature_files">檔案開啟</string>
+    <string name="feature_access">檔案存取檢查</string>
     <string name="feature_exec">命令執行</string>
     <string name="feature_network">本地網路連線</string>
     <string name="feature_process">程序記憶體存取</string>

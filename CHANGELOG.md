@@ -8,9 +8,13 @@
 - Open the file list and the activity chart of apps with many records faster.
 - When the records near their size limit, remove files that apps only looked
   for first, and the exact times of sensitive accesses last.
+- Record a `faccessat` check as successful if the file exists, even if access
+  is denied.
 
 ### Fixed
 
+- Fix some apps closing at startup while Big Brother is recording. They time
+  `faccessat` to detect a probe, which is now at the path lookup inside it.
 - Record failed file opens on arm64 devices with kernel 6.18.
 
 ## [v0.7.7] - 2026-12-25

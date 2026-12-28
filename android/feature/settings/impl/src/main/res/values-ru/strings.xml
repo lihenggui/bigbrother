@@ -23,6 +23,7 @@
     <string name="retention">Записи хранятся 30 дней</string>
     <string name="coverage_title">Не поддерживается на этом устройстве</string>
     <string name="feature_files">Файлы открыты</string>
+    <string name="feature_access">Проверки доступа к файлам</string>
     <string name="feature_exec">Выполнение команды</string>
     <string name="feature_network">Подключения к локальной сети</string>
     <string name="feature_process">Доступ к памяти процесса</string>

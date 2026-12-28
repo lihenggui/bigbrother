@@ -35,6 +35,16 @@ pub const VMLINUX_BTF: &str = "/sys/kernel/btf/vmlinux";
 
 const BTF_MAGIC: u16 = 0xeb9f;
 
+/// Kernel stack size on arm64 and x86_64, which BTF does not record. With
+/// another size, as under software KASAN, the user registers are elsewhere
+/// and the self-check may find the probe silent.
+const THREAD_SIZE: u32 = 16 * 1024;
+/// Field of `struct pt_regs` that holds the system call number, and its size.
+#[cfg(target_arch = "aarch64")]
+const SYSCALL_NR: (&str, u32) = ("syscallno", 4);
+#[cfg(target_arch = "x86_64")]
+const SYSCALL_NR: (&str, u32) = ("orig_ax", 8);
+
 const KIND_INT: u32 = 1;
 const KIND_PTR: u32 = 2;
 const KIND_ARRAY: u32 = 3;
@@ -245,6 +255,15 @@ impl Btf {
         None
     }
 
+    fn struct_named(&self, name: &str) -> Option<&Type> {
+        // Forward declarations share the name but have no members.
+        self.types.iter().find(|t| {
+            t.kind == KIND_STRUCT
+                && !t.members.is_empty()
+                && self.name(t.name_off) == name.as_bytes()
+        })
+    }
+
     /// Byte offset of `path` (e.g. `["f_path", "dentry"]`) inside the named
     /// struct.
     #[cfg(test)]
@@ -263,15 +282,8 @@ impl Btf {
         expected_size: Option<u32>,
     ) -> anyhow::Result<u32> {
         let describe = || format!("struct {struct_name} field {}", path.join("."));
-        // Forward declarations share the name but have no members.
         let mut ty = self
-            .types
-            .iter()
-            .find(|t| {
-                t.kind == KIND_STRUCT
-                    && !t.members.is_empty()
-                    && self.name(t.name_off) == struct_name.as_bytes()
-            })
+            .struct_named(struct_name)
             .ok_or_else(|| anyhow!("struct {struct_name} not found in kernel BTF"))?;
         let root_size = ty.ref_type;
         let mut bits: u32 = 0;
@@ -386,6 +398,13 @@ impl Btf {
             (bb_common::OFF_TCP_ACKED, "tcp_sock", &["bytes_acked"], 8),
             (bb_common::OFF_FILENAME_UPTR, "filename", &["uptr"], ptr),
             (bb_common::OFF_OPEN_FLAGS, "open_flags", &["open_flag"], 4),
+            (bb_common::OFF_TASK_STACK, "task_struct", &["stack"], ptr),
+            (
+                bb_common::OFF_SYSCALL_NR,
+                "pt_regs",
+                &[SYSCALL_NR.0],
+                SYSCALL_NR.1,
+            ),
             (
                 bb_common::OFF_TCP_RECEIVED,
                 "tcp_sock",
@@ -397,6 +416,10 @@ impl Btf {
                 .offset_of_sized(name, path, size)
                 .unwrap_or(OFF_MISSING);
         }
+        offsets[bb_common::OFF_USER_REGS] = self
+            .struct_named("pt_regs")
+            .and_then(|regs| THREAD_SIZE.checked_sub(regs.ref_type))
+            .unwrap_or(OFF_MISSING);
         Ok(offsets)
     }
 }

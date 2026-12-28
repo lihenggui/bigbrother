@@ -23,6 +23,7 @@
     <string name="retention">Aufzeichnungen werden 30 Tage lang aufbewahrt</string>
     <string name="coverage_title">Wird auf diesem Gerät nicht unterstützt</string>
     <string name="feature_files">Dateien geöffnet</string>
+    <string name="feature_access">Prüfung des Dateizugriffs</string>
     <string name="feature_exec">Befehlsausführung</string>
     <string name="feature_network">Lokale Netzwerkverbindungen</string>
     <string name="feature_process">Zugriff auf den Prozessspeicher</string>

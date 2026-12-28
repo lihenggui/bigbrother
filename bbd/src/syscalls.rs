@@ -79,6 +79,18 @@ pub const FEATURES: &[Feature] = &[
         offsets: &[bb_common::OFF_FILENAME_UPTR, bb_common::OFF_OPEN_FLAGS],
         alternatives: false,
     },
+    // faccessat, recorded at its path lookup (see `LOOKUP_TABLE`).
+    Feature {
+        name: "access",
+        table: LOOKUP_TABLE,
+        return_program: None,
+        offsets: &[
+            bb_common::OFF_TASK_STACK,
+            bb_common::OFF_USER_REGS,
+            bb_common::OFF_SYSCALL_NR,
+        ],
+        alternatives: true,
+    },
     Feature {
         name: "exec",
         table: EXEC_TABLE,
@@ -146,6 +158,11 @@ const NETLINK_TABLE: Table = &[(
     &["selinux_netlink_send", "security_netlink_send"],
 )];
 
+/// The path lookup inside `faccessat`. Apps detect a probe on the entry
+/// function by timing calls with invalid arguments, which fail before this.
+/// `filename_lookup` can be inlined from 6.12 on, where `user_path_at` is not.
+const LOOKUP_TABLE: Table = &[("access_ret", &["user_path_at", "filename_lookup"])];
+
 /// The hook `file_open` attaches to, best first (see the module
 /// documentation).
 const FILE_OPEN_HOOKS: &[&str] = &["selinux_file_open", "security_file_open"];
@@ -194,7 +211,6 @@ const TABLE: Table = &[
             "__arm64_sys_newfstatat",
             "__arm64_sys_fstatat64",
             "__arm64_sys_statx",
-            "__arm64_sys_faccessat",
             "__arm64_sys_faccessat2",
             "__arm64_sys_readlinkat",
         ],
@@ -269,7 +285,6 @@ const TABLE: Table = &[
         &[
             "__x64_sys_newfstatat",
             "__x64_sys_statx",
-            "__x64_sys_faccessat",
             "__x64_sys_faccessat2",
             "__x64_sys_readlinkat",
         ],
@@ -404,7 +419,7 @@ mod tests {
             .chain(FEATURES.iter().flat_map(|feature| feature.table.iter()))
         {
             assert!(
-                program.starts_with("enter_") || *program == "gate_setresuid",
+                program.starts_with("enter_") || ["access_ret", "gate_setresuid"].contains(program),
                 "{program}"
             );
             assert!(!functions.is_empty());
@@ -423,6 +438,7 @@ mod tests {
             plans,
             [
                 ("opens", 0),
+                ("access", 0),
                 ("exec", 0),
                 ("network", 1),
                 ("process", 0),
@@ -433,6 +449,29 @@ mod tests {
 
     fn netlink() -> &'static Feature {
         FEATURES.iter().find(|f| f.name == "netlink").unwrap()
+    }
+
+    #[test]
+    fn faccessat_is_probed_at_one_lookup_and_not_at_its_entry() {
+        let access = FEATURES.iter().find(|f| f.name == "access").unwrap();
+        let has = |functions: &[&str]| {
+            let text: String = functions.iter().map(|f| format!("0 T {f}\n")).collect();
+            attach_plan(access, &parse_kallsyms(text.as_bytes()).unwrap(), true)
+        };
+        // Up to 6.6, and from 6.12 on.
+        assert_eq!(
+            has(&["filename_lookup", "user_path_at_empty"]),
+            [("access_ret", "filename_lookup")]
+        );
+        assert_eq!(
+            has(&["filename_lookup", "user_path_at"]),
+            [("access_ret", "user_path_at")]
+        );
+        assert!(
+            wanted_symbols()
+                .iter()
+                .all(|function| !function.ends_with("sys_faccessat"))
+        );
     }
 
     #[test]

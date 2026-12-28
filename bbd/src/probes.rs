@@ -20,7 +20,7 @@ use anyhow::Context as _;
 use aya::{
     EbpfLoader,
     maps::{HashMap as BpfHashMap, MapData, PerCpuArray},
-    programs::{KProbe, Program, RawTracePoint},
+    programs::{KProbe, ProbeKind, Program, RawTracePoint},
 };
 use bb_common::{BinderKey, BinderValue, OFF_COUNT, OFF_MISSING};
 
@@ -235,7 +235,14 @@ pub fn attach_feature(
                     .with_context(|| format!("attaching {name} to {function}"))?;
                 returns.push(probe);
             }
-            let link = kprobe(ebpf, entry)?
+            let program = kprobe(ebpf, entry)?;
+            if matches!(program.kind(), ProbeKind::Return) {
+                let probe = ReturnProbe::attach(program, function)
+                    .with_context(|| format!("attaching {entry} to {function}"))?;
+                returns.push(probe);
+                continue;
+            }
+            let link = program
                 .attach(function, 0)
                 .with_context(|| format!("attaching {entry} to {function}"))?;
             links.push((*entry, link));

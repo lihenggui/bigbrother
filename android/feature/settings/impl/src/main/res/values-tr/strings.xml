@@ -23,6 +23,7 @@
     <string name="retention">Kayıtlar 30 gün süreyle saklandı</string>
     <string name="coverage_title">Bu cihazda desteklenmiyor</string>
     <string name="feature_files">Dosyalar açıldı</string>
+    <string name="feature_access">Dosya erişim denetimleri</string>
     <string name="feature_exec">Komut yürütme</string>
     <string name="feature_network">Yerel ağ bağlantıları</string>
     <string name="feature_process">İşlem belleği erişimi</string>
