@@ -189,8 +189,7 @@
     <string name="duration_days_hours">%1$d日%2$d時間</string>
     <string name="expanded">展開済み</string>
     <string name="collapsed">折りたたみ済み</string>
-    <string name="app_detail_mode_timeline">タイムライン</string>
-    <string name="app_detail_mode_categories">カテゴリ別</string>
+    <string name="all_records">すべての記録</string>
     <string name="range_short_hour">1時間</string>
     <string name="range_short_day">24時間</string>
     <string name="range_short_week">7日</string>

@@ -22,7 +22,7 @@ import li.mercury.bigbrother.core.model.TimeRange
 import li.mercury.bigbrother.core.navigation.Navigator
 
 /**
- * Everything one app touched, by kind of data.
+ * What one app accessed, by kind of data.
  *
  * @param uid the app's uid, which also identifies the Android user it runs as.
  * @param packageName the app's package, empty for an isolated process.
@@ -37,6 +37,10 @@ data class AppDetailNavKey(
     val rangeHours: Int,
     val category: String? = null,
 ) : NavKey
+
+/** Every record of one app in time order, opened from its page. */
+@Serializable
+data class AppRecordsNavKey(val uid: Int, val packageName: String, val rangeHours: Int) : NavKey
 
 /**
  * One app's files, browsed as folders.
@@ -78,8 +82,14 @@ data class RecordNavKey(
 fun Navigator.navigateToAppDetail(uid: Int, packageName: String, range: TimeRange, category: String? = null) {
     // Only one app is open at a time. Without this, picking app after app in
     // the two-pane layout would stack their screens.
-    state.currentSubStack.removeAll { it is AppDetailNavKey || it is AppFilesNavKey || it is RecordNavKey }
+    state.currentSubStack.removeAll { it is AppDetailNavKey || it is AppRecordsNavKey || it is AppFilesNavKey || it is RecordNavKey }
     navigate(AppDetailNavKey(uid, packageName, range.hours, category))
+}
+
+fun Navigator.navigateToAppRecords(uid: Int, packageName: String, range: TimeRange) {
+    // What is open beside the app's page belongs to that page.
+    state.currentSubStack.removeAll { it is AppRecordsNavKey || it is AppFilesNavKey || it is RecordNavKey }
+    navigate(AppRecordsNavKey(uid, packageName, range.hours))
 }
 
 fun Navigator.navigateToAppFiles(

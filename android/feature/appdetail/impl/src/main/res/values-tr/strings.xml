@@ -208,8 +208,7 @@
     <string name="duration_days_hours">%1$d gün %2$d sa</string>
     <string name="expanded">Genişletildi</string>
     <string name="collapsed">Daraltıldı</string>
-    <string name="app_detail_mode_timeline">Zaman çizelgesi</string>
-    <string name="app_detail_mode_categories">Kategoriye göre</string>
+    <string name="all_records">Tüm kayıtlar</string>
 
     <string name="timeline_today">Bugün</string>
     <string name="timeline_yesterday">Dün</string>

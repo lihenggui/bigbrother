@@ -48,6 +48,11 @@ internal sealed interface Item {
         override val key: String get() = "topic:${group.key}"
     }
 
+    /** Leads to the page of every record. */
+    data object AllRecords : Item {
+        override val key: String get() = "all-records"
+    }
+
     data class Info(val label: Int, val value: String, val index: Int, val count: Int) : Item {
         override val key: String get() = "info:$label"
     }
@@ -86,6 +91,7 @@ internal fun summarizeAccesses(accesses: List<Access>): AppDetailRecords {
             add(Item.Header(category.title, groups.maxOf { it.lastSeen }, category))
             groups.forEachIndexed { i, group -> add(Item.Topic(group, i, groups.size)) }
         }
+        if (accesses.isNotEmpty()) add(Item.AllRecords)
     }
     return AppDetailRecords(items, accesses.isEmpty())
 }

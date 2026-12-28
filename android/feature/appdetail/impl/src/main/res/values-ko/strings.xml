@@ -189,8 +189,7 @@
     <string name="duration_days_hours">%1$d일 %2$d시간</string>
     <string name="expanded">펼쳐짐</string>
     <string name="collapsed">접힘</string>
-    <string name="app_detail_mode_timeline">타임라인</string>
-    <string name="app_detail_mode_categories">카테고리별</string>
+    <string name="all_records">모든 기록</string>
     <string name="range_short_hour">1시간</string>
     <string name="range_short_day">24시간</string>
     <string name="range_short_week">7일</string>

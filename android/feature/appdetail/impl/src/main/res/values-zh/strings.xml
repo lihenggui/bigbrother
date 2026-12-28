@@ -190,8 +190,7 @@
     <string name="expanded">已展开</string>
     <string name="collapsed">已收起</string>
 
-    <string name="app_detail_mode_timeline">时间线</string>
-    <string name="app_detail_mode_categories">按分类</string>
+    <string name="all_records">全部记录</string>
     <string name="range_short_hour">1小时</string>
     <string name="range_short_day">24小时</string>
     <string name="range_short_week">7天</string>

@@ -17,16 +17,11 @@
 package li.mercury.bigbrother.feature.appdetail.impl
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
@@ -34,6 +29,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.outlined.AccountTree
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -62,9 +58,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import li.mercury.bigbrother.core.designsystem.component.BigBrotherLoadingIndicator
 import li.mercury.bigbrother.core.model.Action
-import li.mercury.bigbrother.core.model.AppTimelineEntry
 import li.mercury.bigbrother.core.model.TimeRange
-import li.mercury.bigbrother.core.model.TimeWindow
 import li.mercury.bigbrother.core.ui.LoadFailureMessage
 import li.mercury.bigbrother.core.ui.Message
 import li.mercury.bigbrother.core.ui.OpenChevron
@@ -78,7 +72,6 @@ import li.mercury.bigbrother.core.ui.ltrContent
 import li.mercury.bigbrother.core.ui.pluralSelector
 import li.mercury.bigbrother.core.ui.rawTextSemantics
 import li.mercury.bigbrother.core.ui.shortTime
-import java.time.LocalDate
 import li.mercury.bigbrother.core.ui.R as UiR
 
 @Composable
@@ -104,30 +97,22 @@ private fun buildInfoItems(state: AppDetailUiState): List<Item> {
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun AppDetailList(
-    presentation: AppDetailPresentation,
-    today: LocalDate,
+    state: AppDetailUiState,
     padding: PaddingValues,
     focusCategory: String?,
     openRecord: String?,
-    selectedTimelineEntryId: String?,
     onRetry: () -> Unit,
-    onMode: (AppDetailMode) -> Unit,
     onRange: (TimeRange) -> Unit,
-    onSelectTimelineWindow: (TimeWindow?, Long?) -> Unit,
-    onLoadMoreTimeline: () -> Unit,
-    onOpenFiles: OpenTimelineFilesCallback,
-    onInspectFiles: (AppTimelineEntry) -> Unit,
+    onOpenFiles: (location: String?, showAllAccess: Boolean) -> Unit,
     onOpenRecord: (topic: String, source: String) -> Unit,
-    onOpenTimelineRecord: OpenTimelineRecordCallback,
+    onOpenAllRecords: () -> Unit,
     onOpenJail: (packageName: String) -> Unit,
     onIsolate: () -> Unit,
 ) {
-    val state = presentation.state
     val records = state.records?.takeUnless { state.loadingRecords }
     val info = buildInfoItems(state)
     val listState = rememberLazyListState()
-    CategoryFocusEffect(state.mode, records, focusCategory, listState)
-    TimelinePagingEffect(state.mode, state.timeline, presentation.timelineItems.size, listState, onLoadMoreTimeline)
+    CategoryFocusEffect(records, focusCategory, listState)
     val motion = MaterialTheme.motionScheme
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -142,57 +127,24 @@ internal fun AppDetailList(
     ) {
         // One item, so that what joins the header later never lands above the first visible row.
         item(key = HEADER_KEY, contentType = "header") {
-            AppDetailHeader(state, onMode, onRange, onOpenJail, onIsolate, Modifier.animatedRow(this, motion))
+            AppDetailHeader(state, onRange, onOpenJail, onIsolate, Modifier.animatedRow(this, motion))
         }
-        when (state.mode) {
-            AppDetailMode.TIMELINE -> timelineContentRows(
-                state = state,
-                chart = presentation.timelineChart,
-                items = presentation.timelineItems,
-                info = info,
-                zone = presentation.zone,
-                today = today,
-                selectedTimelineEntryId = selectedTimelineEntryId,
-                onRetry = onRetry,
-                onSelectWindow = onSelectTimelineWindow,
-                onLoadMore = onLoadMoreTimeline,
-                onOpenFiles = onOpenFiles,
-                onInspectFiles = onInspectFiles,
-                onOpenTimelineRecord = onOpenTimelineRecord,
-            )
-
-            AppDetailMode.CATEGORIES -> categoryContentRows(
-                state,
-                records,
-                info,
-                openRecord,
-                onRetry,
-                { location, showAll -> onOpenFiles(location, showAll, null, null, null) },
-                onOpenRecord,
-            )
-        }
+        recordContentRows(state, records, info, openRecord, onRetry, onOpenFiles, onOpenRecord, onOpenAllRecords)
     }
 }
 
 @Composable
-private fun CategoryFocusEffect(
-    mode: AppDetailMode,
-    records: AppDetailRecords?,
-    focusCategory: String?,
-    listState: LazyListState,
-) {
+private fun CategoryFocusEffect(records: AppDetailRecords?, focusCategory: String?, listState: LazyListState) {
     // Opened for one kind of data, the page starts at it, once.
     var focused by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(mode, records, focusCategory) {
-        if (focused || mode != AppDetailMode.CATEGORIES || focusCategory == null || records == null) {
-            return@LaunchedEffect
-        }
+    LaunchedEffect(records, focusCategory) {
+        if (focused || focusCategory == null || records == null) return@LaunchedEffect
         records.indexOf(focusCategory)?.let { listState.scrollToItem(records.listIndex(it)) }
         focused = true
     }
 }
 
-private fun LazyListScope.categoryContentRows(
+private fun LazyListScope.recordContentRows(
     state: AppDetailUiState,
     records: AppDetailRecords?,
     info: List<Item>,
@@ -200,6 +152,7 @@ private fun LazyListScope.categoryContentRows(
     onRetry: () -> Unit,
     onOpenFiles: (location: String?, showAllAccess: Boolean) -> Unit,
     onOpenRecord: (topic: String, source: String) -> Unit,
+    onOpenAllRecords: () -> Unit,
 ) {
     val failure = state.failure
     when {
@@ -213,15 +166,14 @@ private fun LazyListScope.categoryContentRows(
             LoadFailureMessage(failure, onRetry, Modifier.animatedRow(this, MaterialTheme.motionScheme).fillParentMaxHeight(0.7f))
         }
 
-        records != null -> recordRows(records, info, state, openRecord, onOpenFiles, onOpenRecord)
+        records != null -> recordRows(records, info, state, openRecord, onOpenFiles, onOpenRecord, onOpenAllRecords)
     }
 }
 
-/** What stays above the records: isolation status, view mode switch, and time range. */
+/** What stays above the records: the isolation status and the time range. */
 @Composable
 private fun AppDetailHeader(
     state: AppDetailUiState,
-    onMode: (AppDetailMode) -> Unit,
     onRange: (TimeRange) -> Unit,
     onOpenJail: (packageName: String) -> Unit,
     onIsolate: () -> Unit,
@@ -245,32 +197,10 @@ private fun AppDetailHeader(
                 )
             }
         }
-        val controlsTop = if (isolation == null) 8.dp else 0.dp
-        BoxWithConstraints(
-            Modifier
-                .fillMaxWidth()
-                .padding(top = controlsTop),
-        ) {
-            if (maxWidth >= WIDE_CONTROLS_MIN_WIDTH) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    AppDetailModeToggle(state.mode, onMode, Modifier.weight(1f))
-                    AppDetailRangeSelector(state.range, onRange, Modifier.widthIn(max = 280.dp).weight(1f))
-                }
-            } else {
-                Column(Modifier.fillMaxWidth()) {
-                    AppDetailModeToggle(state.mode, onMode)
-                    Spacer(Modifier.height(8.dp))
-                    AppDetailRangeSelector(state.range, onRange)
-                }
-            }
-        }
+        AppDetailRangeSelector(state.range, onRange, Modifier.padding(top = if (isolation == null) 8.dp else 0.dp))
     }
 }
 
-private val WIDE_CONTROLS_MIN_WIDTH = 560.dp
 private const val HEADER_KEY = "header"
 
 /** The position in the list of [index] in [AppDetailRecords.items]: after the header, and the message of an empty range. */
@@ -283,6 +213,7 @@ private fun LazyListScope.recordRows(
     openRecord: String?,
     onOpenFiles: (location: String?, showAllAccess: Boolean) -> Unit,
     onOpenRecord: (topic: String, source: String) -> Unit,
+    onOpenAllRecords: () -> Unit,
 ) {
     if (records.empty) {
         item(key = "empty", contentType = "empty") {
@@ -296,7 +227,7 @@ private fun LazyListScope.recordRows(
         contentType = { itemAt(it).javaClass },
     ) { index ->
         val modifier = Modifier.animatedRow(this, MaterialTheme.motionScheme)
-        AppDetailRow(itemAt(index), state.range, openRecord, state.app.packageName, onOpenFiles, onOpenRecord, modifier)
+        AppDetailRow(itemAt(index), state.range, openRecord, state.app.packageName, onOpenFiles, onOpenRecord, onOpenAllRecords, modifier)
     }
     if (state.truncated) {
         item(key = "truncated", contentType = "note") {
@@ -318,6 +249,7 @@ private fun AppDetailRow(
     launchPackage: String,
     onOpenFiles: (location: String?, showAllAccess: Boolean) -> Unit,
     onOpenRecord: (topic: String, source: String) -> Unit,
+    onOpenAllRecords: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     when (item) {
@@ -342,6 +274,8 @@ private fun AppDetailRow(
             onOpen = { onOpenRecord(item.group.topic, item.group.source.name) },
             modifier = modifier,
         )
+
+        Item.AllRecords -> AllRecordsRow(onOpenAllRecords, modifier.padding(top = 12.dp))
 
         is Item.Info -> InfoRow(item.label, item.value, item.index, item.count, modifier)
 
@@ -450,6 +384,22 @@ private fun BrowseFilesRow(item: Item.BrowseFiles, onClick: () -> Unit, modifier
         trailingContent = { OpenChevron() },
     ) {
         Text(stringResource(R.string.browse_files))
+    }
+}
+
+/** Leads to every record in time order. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun AllRecordsRow(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    ListItem(
+        onClick = onClick,
+        modifier = modifier,
+        shapes = ListItemDefaults.segmentedShapes(0, 1),
+        colors = ListItemDefaults.segmentedColors(),
+        leadingContent = { Icon(Icons.Outlined.History, contentDescription = null) },
+        trailingContent = { OpenChevron() },
+    ) {
+        Text(stringResource(R.string.all_records))
     }
 }
 

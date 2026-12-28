@@ -17,13 +17,18 @@
 package li.mercury.bigbrother.feature.appdetail.impl
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -41,24 +46,75 @@ import androidx.compose.ui.unit.dp
 import li.mercury.bigbrother.core.designsystem.component.BigBrotherLoadingIndicator
 import li.mercury.bigbrother.core.model.AppTimelineEntry
 import li.mercury.bigbrother.core.model.LoadFailure
+import li.mercury.bigbrother.core.model.TimeRange
 import li.mercury.bigbrother.core.model.TimeWindow
 import li.mercury.bigbrother.core.ui.InlineMessage
 import li.mercury.bigbrother.core.ui.LoadFailureMessage
 import li.mercury.bigbrother.core.ui.Message
-import li.mercury.bigbrother.core.ui.SectionHeader
 import li.mercury.bigbrother.core.ui.animatedRow
 import li.mercury.bigbrother.core.ui.failureTitle
 import java.time.LocalDate
 import java.time.ZoneId
 import li.mercury.bigbrother.core.ui.R as UiR
 
+/**
+ * The page under its title: the range, which stays whatever the records do,
+ * then the chart and the records, or the loader or why they could not be
+ * read.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun TimelinePagingEffect(
-    mode: AppDetailMode,
-    timeline: AppDetailTimelineState,
+internal fun AppRecordsList(
+    presentation: AppRecordsPresentation,
+    today: LocalDate,
+    padding: PaddingValues,
+    selectedEntryId: String?,
+    onRetry: () -> Unit,
+    onRange: (TimeRange) -> Unit,
+    onSelectWindow: (TimeWindow?, Long?) -> Unit,
+    onLoadMore: () -> Unit,
+    onOpenFiles: OpenTimelineFilesCallback,
+    onInspectFiles: (AppTimelineEntry) -> Unit,
+    onOpenRecord: OpenTimelineRecordCallback,
+) {
+    val state = presentation.state
+    val listState = rememberLazyListState()
+    TimelinePagingEffect(state.timeline, presentation.items.size, listState, onLoadMore)
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        state = listState,
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            end = 16.dp,
+            top = padding.calculateTopPadding() + 8.dp,
+            bottom = 24.dp + padding.calculateBottomPadding(),
+        ),
+        verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+    ) {
+        item(key = "range", contentType = "range") { AppDetailRangeSelector(state.range, onRange) }
+        timelineContentRows(
+            state = state,
+            chart = presentation.chart,
+            items = presentation.items,
+            zone = presentation.zone,
+            today = today,
+            selectedEntryId = selectedEntryId,
+            onRetry = onRetry,
+            onSelectWindow = onSelectWindow,
+            onLoadMore = onLoadMore,
+            onOpenFiles = onOpenFiles,
+            onInspectFiles = onInspectFiles,
+            onOpenRecord = onOpenRecord,
+        )
+    }
+}
+
+@Composable
+private fun TimelinePagingEffect(
+    timeline: AppRecordsTimeline,
     itemCount: Int,
     listState: LazyListState,
-    onLoadMoreTimeline: () -> Unit,
+    onLoadMore: () -> Unit,
 ) {
     val nearTimelineEnd by remember {
         derivedStateOf {
@@ -67,36 +123,32 @@ internal fun TimelinePagingEffect(
             last >= layout.totalItemsCount - TIMELINE_LOAD_AHEAD
         }
     }
-    LaunchedEffect(mode, nearTimelineEnd, timeline.nextCursor, itemCount, timeline.loadMoreFailure) {
-        if (mode == AppDetailMode.TIMELINE && nearTimelineEnd &&
-            timeline.nextCursor != null && timeline.loadMoreFailure == null
-        ) {
-            onLoadMoreTimeline()
+    LaunchedEffect(nearTimelineEnd, timeline.nextCursor, itemCount, timeline.loadMoreFailure) {
+        if (nearTimelineEnd && timeline.nextCursor != null && timeline.loadMoreFailure == null) {
+            onLoadMore()
         }
     }
 }
 
 private const val TIMELINE_LOAD_AHEAD = 15
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-internal fun LazyListScope.timelineContentRows(
-    state: AppDetailUiState,
+private fun LazyListScope.timelineContentRows(
+    state: AppRecordsUiState,
     chart: AppTimelineChart?,
     items: List<AppTimelineItem>,
-    info: List<Item>,
     zone: ZoneId,
     today: LocalDate,
-    selectedTimelineEntryId: String?,
+    selectedEntryId: String?,
     onRetry: () -> Unit,
     onSelectWindow: (TimeWindow?, Long?) -> Unit,
     onLoadMore: () -> Unit,
     onOpenFiles: OpenTimelineFilesCallback,
     onInspectFiles: (AppTimelineEntry) -> Unit,
-    onOpenTimelineRecord: OpenTimelineRecordCallback,
+    onOpenRecord: OpenTimelineRecordCallback,
 ) {
     val timeline = state.timeline
     when {
-        state.loadingTimeline -> item(key = "timeline:loading", contentType = "loading") {
+        state.loading -> item(key = "timeline:loading", contentType = "loading") {
             BigBrotherLoadingIndicator(
                 Modifier.animatedRow(this, MaterialTheme.motionScheme).fillMaxWidth().padding(vertical = 96.dp),
             )
@@ -113,7 +165,7 @@ internal fun LazyListScope.timelineContentRows(
         else -> {
             if (chart != null) {
                 item(key = "timeline:chart", contentType = "chart") {
-                    AppDetailActivityChart(
+                    AppRecordsChart(
                         chart = chart,
                         zone = zone,
                         today = today,
@@ -138,34 +190,32 @@ internal fun LazyListScope.timelineContentRows(
             timelineBodyRows(
                 state = state,
                 items = items,
-                info = info,
                 zone = zone,
                 today = today,
-                selectedTimelineEntryId = selectedTimelineEntryId,
+                selectedEntryId = selectedEntryId,
                 onRetry = onRetry,
                 onSelectWindow = onSelectWindow,
                 onLoadMore = onLoadMore,
                 onOpenFiles = onOpenFiles,
                 onInspectFiles = onInspectFiles,
-                onOpenTimelineRecord = onOpenTimelineRecord,
+                onOpenRecord = onOpenRecord,
             )
         }
     }
 }
 
 private fun LazyListScope.timelineBodyRows(
-    state: AppDetailUiState,
+    state: AppRecordsUiState,
     items: List<AppTimelineItem>,
-    info: List<Item>,
     zone: ZoneId,
     today: LocalDate,
-    selectedTimelineEntryId: String?,
+    selectedEntryId: String?,
     onRetry: () -> Unit,
     onSelectWindow: (TimeWindow?, Long?) -> Unit,
     onLoadMore: () -> Unit,
     onOpenFiles: OpenTimelineFilesCallback,
     onInspectFiles: (AppTimelineEntry) -> Unit,
-    onOpenTimelineRecord: OpenTimelineRecordCallback,
+    onOpenRecord: OpenTimelineRecordCallback,
 ) {
     val timeline = state.timeline
     when {
@@ -202,7 +252,6 @@ private fun LazyListScope.timelineBodyRows(
                     )
                 }
             }
-            if (timeline.focusedWindow == null) infoSectionRows(info, state.app.packageName)
         }
 
         else -> {
@@ -211,36 +260,14 @@ private fun LazyListScope.timelineBodyRows(
                     item = item,
                     zone = zone,
                     today = today,
-                    selectedEntryId = selectedTimelineEntryId,
+                    selectedEntryId = selectedEntryId,
                     onOpenFiles = onOpenFiles,
                     onInspectFiles = onInspectFiles,
-                    onOpenRecord = onOpenTimelineRecord,
+                    onOpenRecord = onOpenRecord,
                     modifier = Modifier.animatedRow(this, MaterialTheme.motionScheme),
                 )
             }
             timelinePagingFooter(timeline.loadingMore, timeline.loadMoreFailure, onLoadMore)
-            if (timeline.nextCursor == null && timeline.focusedWindow == null) {
-                infoSectionRows(info, state.app.packageName)
-            }
-        }
-    }
-}
-
-private fun LazyListScope.infoSectionRows(info: List<Item>, launchPackage: String) {
-    items(info, key = { it.key }, contentType = { it.javaClass }) { item ->
-        val modifier = Modifier.animatedRow(this, MaterialTheme.motionScheme)
-        when (item) {
-            is Item.Header -> SectionHeader(
-                title = stringResource(item.title),
-                trailing = null,
-                modifier = modifier.padding(top = 8.dp),
-            )
-
-            is Item.Info -> InfoRow(item.label, item.value, item.index, item.count, modifier)
-
-            Item.Launch -> LaunchButton(launchPackage, modifier)
-
-            else -> Unit
         }
     }
 }

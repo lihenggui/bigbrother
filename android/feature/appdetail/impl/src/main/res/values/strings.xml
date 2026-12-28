@@ -287,9 +287,8 @@
     <string name="expanded">Expanded</string>
     <string name="collapsed">Collapsed</string>
 
-    <!-- View mode switch and compact time range selector on the app detail page. -->
-    <string name="app_detail_mode_timeline">Timeline</string>
-    <string name="app_detail_mode_categories">By category</string>
+    <!-- Row at the end of an app's page, and the title of the page it opens: every record in time order. -->
+    <string name="all_records">All records</string>
     <string name="range_short_hour">1h</string>
     <string name="range_short_day">24h</string>
     <string name="range_short_week">7d</string>

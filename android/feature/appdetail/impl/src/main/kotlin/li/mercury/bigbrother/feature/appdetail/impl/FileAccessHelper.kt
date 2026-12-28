@@ -34,7 +34,7 @@ import li.mercury.bigbrother.core.ui.openFile
 
 /**
  * Shared cancellation-safe handler for obtaining all-files access before opening
- * a recorded file path, used by both [AppFilesViewModel] and [AppDetailViewModel].
+ * a recorded file path, used by both [AppFilesViewModel] and [AppRecordsViewModel].
  */
 internal class FileAccessRequester(
     private val fileAccessRepository: FileAccessRepository,

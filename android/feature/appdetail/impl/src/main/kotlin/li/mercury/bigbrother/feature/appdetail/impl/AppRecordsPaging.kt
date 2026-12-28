@@ -166,7 +166,7 @@ private data class ChartCacheMeta(
 )
 
 /**
- * Off-main-thread presentation cache shared by [AppDetailViewModel.present]:
+ * Off-main-thread presentation cache of [AppRecordsViewModel.present]:
  * incrementally appends paginated timeline pages and rebuilds the activity
  * chart only when its inputs or time zone change.
  */
@@ -182,10 +182,7 @@ internal class TimelinePresentationCache(
     private var cachedChartMeta: ChartCacheMeta? = null
     private var cachedChart: AppTimelineChart? = null
 
-    fun present(state: AppDetailUiState, zone: ZoneId): AppDetailPresentation {
-        if (state.mode != AppDetailMode.TIMELINE) return AppDetailPresentation(state, zone)
-        return AppDetailPresentation(state, zone, presentItems(state.timeline.entries, zone), presentChart(state, zone))
-    }
+    fun present(state: AppRecordsUiState, zone: ZoneId): AppRecordsPresentation = AppRecordsPresentation(state, zone, presentItems(state.timeline.entries, zone), presentChart(state, zone))
 
     private fun presentItems(entries: List<AppTimelineEntry>?, zone: ZoneId): List<AppTimelineItem> {
         if (entries === cachedEntries && zone == cachedItemsZone) return cachedItems
@@ -208,7 +205,7 @@ internal class TimelinePresentationCache(
         return built
     }
 
-    private fun presentChart(state: AppDetailUiState, zone: ZoneId): AppTimelineChart? {
+    private fun presentChart(state: AppRecordsUiState, zone: ZoneId): AppTimelineChart? {
         val timeline = state.timeline
         val meta = ChartCacheMeta(
             range = timeline.loadedRange ?: state.range,

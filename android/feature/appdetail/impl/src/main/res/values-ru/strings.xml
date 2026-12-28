@@ -246,8 +246,7 @@
     <string name="duration_days_hours">%1$d дн. %2$d ч</string>
     <string name="expanded">Развёрнуто</string>
     <string name="collapsed">Свёрнуто</string>
-    <string name="app_detail_mode_timeline">Хронология</string>
-    <string name="app_detail_mode_categories">По категориям</string>
+    <string name="all_records">Все записи</string>
 
     <string name="timeline_today">Сегодня</string>
     <string name="timeline_yesterday">Вчера</string>

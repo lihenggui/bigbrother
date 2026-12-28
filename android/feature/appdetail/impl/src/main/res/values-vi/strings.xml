@@ -189,8 +189,7 @@
     <string name="duration_days_hours">%1$d ngày %2$d giờ</string>
     <string name="expanded">Đã mở rộng</string>
     <string name="collapsed">Đã thu gọn</string>
-    <string name="app_detail_mode_timeline">Dòng thời gian</string>
-    <string name="app_detail_mode_categories">Theo danh mục</string>
+    <string name="all_records">Tất cả bản ghi</string>
     <string name="range_short_hour">1 giờ</string>
     <string name="range_short_day">24 giờ</string>
     <string name="range_short_week">7 ngày</string>

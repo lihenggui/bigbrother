@@ -31,7 +31,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-class AppDetailTimelineItemsTest {
+class AppRecordsItemsTest {
     @Test
     fun givenNewestFirstEntriesAcrossDaysAndHours_whenBuilt_thenGroupsWithSegmentedIndices() {
         val zone = ZoneId.of("UTC")

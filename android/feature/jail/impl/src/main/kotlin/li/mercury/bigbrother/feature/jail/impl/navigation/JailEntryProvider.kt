@@ -28,6 +28,7 @@ import li.mercury.bigbrother.core.navigation.Navigator
 import li.mercury.bigbrother.core.ui.DetailPlaceholder
 import li.mercury.bigbrother.feature.appdetail.api.navigation.AppDetailNavKey
 import li.mercury.bigbrother.feature.appdetail.api.navigation.AppFilesNavKey
+import li.mercury.bigbrother.feature.appdetail.api.navigation.AppRecordsNavKey
 import li.mercury.bigbrother.feature.appdetail.api.navigation.RecordNavKey
 import li.mercury.bigbrother.feature.appdetail.api.navigation.navigateToAppDetail
 import li.mercury.bigbrother.feature.jail.api.navigation.JailAppNavKey
@@ -171,6 +172,7 @@ private fun List<NavKey>.isSettingsSubStack(): Boolean = isEmpty() ||
 /** The uid of the app whose records, storage or network this screen shows, if it is one of them. */
 private fun NavKey.recordsOf(): Int? = when (this) {
     is AppDetailNavKey -> uid
+    is AppRecordsNavKey -> uid
     is AppFilesNavKey -> uid
     is RecordNavKey -> uid
     is JailNetworkNavKey -> uid

@@ -227,8 +227,7 @@
     <string name="duration_days_hours">%1$d d %2$d h</string>
     <string name="expanded">Expandido</string>
     <string name="collapsed">Contraído</string>
-    <string name="app_detail_mode_timeline">Cronología</string>
-    <string name="app_detail_mode_categories">Por categoría</string>
+    <string name="all_records">Todos los registros</string>
 
     <string name="timeline_today">Hoy</string>
     <string name="timeline_yesterday">Ayer</string>

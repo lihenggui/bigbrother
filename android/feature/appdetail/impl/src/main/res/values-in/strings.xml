@@ -189,8 +189,7 @@
     <string name="duration_days_hours">%1$d hr %2$d j</string>
     <string name="expanded">Diperluas</string>
     <string name="collapsed">Diciutkan</string>
-    <string name="app_detail_mode_timeline">Linimasa</string>
-    <string name="app_detail_mode_categories">Menurut kategori</string>
+    <string name="all_records">Semua catatan</string>
     <string name="range_short_hour">1 jam</string>
     <string name="range_short_day">24 jam</string>
     <string name="range_short_week">7 hari</string>

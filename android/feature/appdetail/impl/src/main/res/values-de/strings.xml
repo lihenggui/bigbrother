@@ -208,8 +208,7 @@
     <string name="duration_days_hours">%1$d d %2$d h</string>
     <string name="expanded">Ausgeklappt</string>
     <string name="collapsed">Eingeklappt</string>
-    <string name="app_detail_mode_timeline">Zeitleiste</string>
-    <string name="app_detail_mode_categories">Nach Kategorie</string>
+    <string name="all_records">Alle Einträge</string>
 
     <string name="timeline_today">Heute</string>
     <string name="timeline_yesterday">Gestern</string>
