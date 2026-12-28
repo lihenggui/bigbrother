@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [v0.8.0] - 2026-12-28
+
+### Added
+
+- Add missing module scopes from **Settings › LSPosed or Vector module**. The
+  framework asks for approval in a notification.
+
 ### Changed
 
 - Sum up on an app's page what it obtained, what isolation withheld and what
@@ -14,6 +21,7 @@
   isolation withheld, and join the consecutive accesses of an app.
 - List in Jail which isolated apps asked for personal data in the last 7 days.
   The other apps show only how their settings differ from the global ones.
+- Ask for a device restart after an update only if the update changed the hook.
 - Write about half as much to storage while recording.
 - Open the file list and the activity chart of apps with many records faster.
 - When the records near their size limit, remove files that apps only looked
@@ -509,7 +517,8 @@
   as an APK.
 - Update the installed module from the app without rebooting.
 
-[Unreleased]: https://github.com/lihenggui/bigbrother/compare/v0.7.7...main
+[Unreleased]: https://github.com/lihenggui/bigbrother/compare/v0.8.0...main
+[v0.8.0]: https://github.com/lihenggui/bigbrother/compare/v0.7.7...v0.8.0
 [v0.7.7]: https://github.com/lihenggui/bigbrother/compare/v0.7.6...v0.7.7
 [v0.7.6]: https://github.com/lihenggui/bigbrother/compare/v0.7.5...v0.7.6
 [v0.7.5]: https://github.com/lihenggui/bigbrother/compare/v0.7.4...v0.7.5
