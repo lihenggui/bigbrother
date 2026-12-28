@@ -30,7 +30,7 @@
     <string name="guide_access_title">Monitor access to personal data</string>
     <string name="guide_access_body">Big Brother records which data each app reads and when: files, location, the clipboard and device identifiers. Records are stored only on this device.</string>
     <string name="guide_timeline_title">View the timeline</string>
-    <string name="guide_timeline_body">The timeline groups access by hour and by app. Open an entry for details.</string>
+    <string name="guide_timeline_body">The timeline shows when each app accessed personal data. Open an entry for details.</string>
     <string name="guide_jail_title">Isolate selected apps</string>
     <!-- Security: Describes the example isolation choices on the first-launch guide. -->
     <string name="guide_jail_body">Isolation gives an app its own storage, an empty clipboard and a virtual device ID. Each item can be changed separately.</string>

@@ -23,7 +23,7 @@
     <string name="guide_access_title">Consultar accesos a datos personales</string>
     <string name="guide_access_body">Big Brother registra qué datos lee cada aplicación y cuándo: archivos, ubicación, portapapeles e identificadores del dispositivo. Los registros solo se guardan en este dispositivo.</string>
     <string name="guide_timeline_title">Consultar la cronología</string>
-    <string name="guide_timeline_body">La cronología agrupa los accesos por hora y por aplicación. Abre un registro para ver sus detalles.</string>
+    <string name="guide_timeline_body">La cronología muestra cuándo accedió cada aplicación a datos personales. Abre un registro para ver sus detalles.</string>
     <string name="guide_jail_title">Aislar aplicaciones seleccionadas</string>
     <string name="guide_jail_body">Al aislar una aplicación en la cárcel, recibe almacenamiento propio, un portapapeles vacío y un ID de dispositivo virtual. Cada opción se puede ajustar por separado.</string>
     <string name="guide_skip">Saltar</string>

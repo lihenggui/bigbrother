@@ -23,7 +23,7 @@
     <string name="guide_access_title">個人データへのアクセスを確認</string>
     <string name="guide_access_body">Big Brotherは、各アプリがファイル、位置情報、クリップボード、デバイス識別子のどれをいつ読み取ったかを記録します。記録はこのデバイスにのみ保存されます。</string>
     <string name="guide_timeline_title">タイムラインを確認</string>
-    <string name="guide_timeline_body">タイムラインでは、アクセス記録を時間帯とアプリごとにまとめて表示します。詳しくは、記録を開いてください。</string>
+    <string name="guide_timeline_body">タイムラインには、各アプリが個人データにアクセスした時刻が表示されます。詳しくは、記録を開いてください。</string>
     <string name="guide_jail_title">アプリを選んで隔離</string>
     <string name="guide_jail_body">監獄で隔離したアプリには、専用ストレージ、空のクリップボード、仮想デバイスIDが割り当てられます。各項目は個別に変更できます。</string>
     <string name="guide_skip">スキップ</string>
