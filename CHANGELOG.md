@@ -13,6 +13,8 @@
 
 - Show an app its real device name again as soon as **Device identifiers** is
   turned off for it.
+- Keep an app with **Files and media** isolated from the files picked for it
+  before. On some systems, such as Android 13, it could still read them.
 - Record the programs an app starts when their name or arguments are not in
   memory yet at the call. Some searches for `su` were missed this way.
 - Record requests to system services, sensor use and the arguments of started

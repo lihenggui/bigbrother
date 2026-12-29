@@ -170,7 +170,7 @@ internal class SandboxHook(private val module: XposedInterface) {
         val health = healthOf.getValue(part)
         try {
             if (hook(part, health, classLoader)) return
-            log(Log.WARN, "sandbox ${part.label} hook found no target")
+            log(Log.WARN, "sandbox ${part.label} hook is not in place")
         } catch (_: Throwable) {
             log(Log.ERROR, "could not install the sandbox ${part.label} hook")
         }
@@ -245,6 +245,8 @@ internal class SandboxHook(private val module: XposedInterface) {
     private fun hookUriGrants(health: Health, classLoader: ClassLoader): Boolean {
         val grant = Class.forName(URI_PERMISSION_CLASS, false, classLoader)
         val method = grant.declaredMethods.asList().targets("getStrength") { it.matches("int", "int") }?.singleOrNull() ?: return false
+        val callers = Class.forName(URI_GRANTS_CLASS, false, classLoader).declaredMethods.asList()
+            .targets("checkUriPermissionLocked") { it.matches("boolean", GRANT_URI_CLASS, "int", "int") } ?: return false
         val field = { name: String ->
             grant.getDeclaredField(name).apply {
                 check(type == Int::class.javaPrimitiveType && !Modifier.isStatic(modifiers))
@@ -259,7 +261,7 @@ internal class SandboxHook(private val module: XposedInterface) {
             globalModeFlags = field("globalModeFlags"),
         )
         hookProtective(method, hooker)
-        return true
+        return deoptimize(callers)
     }
 
     @SuppressLint("PrivateApi")
@@ -362,7 +364,7 @@ internal class SandboxHook(private val module: XposedInterface) {
     private fun hookUsbState(health: Health, classLoader: ClassLoader): Boolean {
         val targets = UsbStateTargets.find(classLoader) ?: return false
         for ((method, hooker) in targets.hookers(health, list)) hookProtective(method, hooker)
-        return targets.callers.all(module::deoptimize)
+        return deoptimize(targets.callers)
     }
 
     private fun hookKeptAnswers(health: Health, classLoader: ClassLoader): Boolean {
@@ -370,6 +372,16 @@ internal class SandboxHook(private val module: XposedInterface) {
         val hooker = KeptAnswerHooker(health, kept) { worker.execute(::writeStatus) }
         for (method in checks) hookProtective(method, hooker)
         return true
+    }
+
+    /**
+     * Makes [callers] call the hooked method. The system may have compiled a
+     * short method into its callers, which then bypass the hook.
+     */
+    private fun deoptimize(callers: List<Method>): Boolean {
+        if (callers.all(module::deoptimize)) return true
+        log(Log.WARN, "could not deoptimize the callers of a hooked method")
+        return false
     }
 
     private fun hookProtective(method: Method, hooker: XposedInterface.Hooker) {
@@ -770,6 +782,8 @@ internal class SandboxHook(private val module: XposedInterface) {
 
         /** Android 11 and later. */
         const val URI_PERMISSION_CLASS = "com.android.server.uri.UriPermission"
+        const val URI_GRANTS_CLASS = "com.android.server.uri.UriGrantsManagerService"
+        const val GRANT_URI_CLASS = "com.android.server.uri.GrantUri"
 
         val FILTER_CLASSES = listOf(
             // Android 13 to 17.
