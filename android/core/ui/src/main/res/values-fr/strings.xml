@@ -77,6 +77,7 @@
     <string name="topic_android_id_title">Android ID</string>
     <string name="topic_drm_id_title">Identifiant d’appareil DRM</string>
     <string name="topic_device_name_title">Nom de l\'appareil</string>
+    <string name="topic_debugging_title">État du débogage</string>
     <string name="topic_camera_title">Appareil photo</string>
     <string name="topic_microphone_title">Micro</string>
     <string name="topic_nearby_devices_title">Appareils à proximité</string>
@@ -254,6 +255,7 @@
     <string name="jail_item_microphone">Micro</string>
     <string name="jail_item_body_sensors">Capteurs corporels et activité physique</string>
     <string name="jail_item_device_ids">Identifiants de l’appareil</string>
+    <string name="jail_item_debug_state">État du débogage</string>
     <string name="jail_item_installed_apps">Applications installées</string>
     <string name="jail_item_nearby_devices">Appareils à proximité</string>
     <string name="jail_item_notification_content">Contenu des notifications</string>
@@ -269,6 +271,7 @@
     <string name="jail_item_microphone_on">Sans son</string>
     <string name="jail_item_body_sensors_on">Aucune donnée</string>
     <string name="jail_item_device_ids_on">ID virtuel</string>
+    <string name="jail_item_debug_state_on">Affiché comme désactivé</string>
     <string name="jail_item_installed_apps_on">Uniquement les applis système et elle-même</string>
     <string name="withheld_accounts">Uniquement ses comptes et les comptes partagés</string>
     <string name="withheld_installed_apps">Uniquement elle-même et les applis système et visibles</string>

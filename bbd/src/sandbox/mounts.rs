@@ -23,6 +23,7 @@
 //!   provider's FUSE mount, which answers every lookup with a round trip.
 //! - Other volumes (SD cards) are hidden.
 //! - `/proc/cpuinfo` is replaced by a file that does not name the chip.
+//! - What tells of USB debugging is replaced too (`debugging`).
 //!
 //! [`apply`] is the order of the steps; [`Sys`] is what carries them out, so
 //! that the order can be tested without being root on a device.

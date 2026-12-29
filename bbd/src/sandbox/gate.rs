@@ -38,14 +38,14 @@ use std::{
 
 use anyhow::Context as _;
 use aya::maps::{Array, HashMap as BpfHashMap, MapData, MapError, RingBuf};
-use bb_common::{GATE_RECORD, GATE_REQUIRED};
 
 use super::{
     Effect, Entry, Resumed, Sandbox, Status,
     auto_admission::Admission,
+    debugging::{self, Unhidden},
     destinations::{Book, has_name_rules},
     dirs::{self, MEDIA_RW},
-    items::{Mounts, Settings, StorageMount},
+    items::{Mounts, Settings},
     items_of, mounts,
     names::Serving,
     resolver::{self, Cover},
@@ -58,61 +58,17 @@ use crate::{
 
 mod admission;
 mod health;
+mod hold;
 mod watchdog;
 
 use health::AdmissionHealth;
+pub(super) use hold::Resolver;
+use hold::{
+    Hold, NOT_HELD, adds_mounts, changes_allowed_when_closed, held, kind, recording_only, required,
+};
 
 /// Hold times kept for the 95th percentile `bbd sandbox status` reports.
 const HOLDS_KEPT: usize = 256;
-
-/// What the starts of an app are held for: its mounts, and what it finds
-/// at the socket of the system's resolver.
-type Hold = (Mounts, Resolver);
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Resolver {
-    None,
-    Block,
-    Names,
-    Record,
-}
-
-impl Resolver {
-    fn cover(self) -> Cover {
-        match self {
-            Self::None => Cover::None,
-            Self::Block => Cover::Null,
-            Self::Names | Self::Record => Cover::Relay,
-        }
-    }
-}
-
-fn recording_only((mounts, resolver): Hold) -> bool {
-    resolver == Resolver::Record && !mounts.any()
-}
-
-/// Starts that are not held.
-const NOT_HELD: Hold = (
-    Mounts {
-        storage: StorageMount::None,
-        cpu_info: false,
-    },
-    Resolver::None,
-);
-
-/// Whether starts are held at all for this.
-fn adds_mounts(before: Mounts, after: Mounts) -> bool {
-    (before.storage != after.storage && after.storage.is_active())
-        || (!before.cpu_info && after.cpu_info)
-}
-
-fn held(hold: Hold) -> bool {
-    hold.0.any() || hold.1 != Resolver::None
-}
-
-fn changes_allowed_when_closed(was: Hold, wanted: Hold) -> bool {
-    !held(wanted) || recording_only(wanted) || (!adds_mounts(was.0, wanted.0) && was.1 == wanted.1)
-}
 
 /// Called with the uid of an app that was let through.
 type Told = Box<dyn Fn(u32) + Send>;
@@ -129,6 +85,8 @@ struct Gated {
     resolver: Resolver,
     relay_failed: Option<Arc<AtomicBool>>,
     health: Mutex<AdmissionHealth>,
+    /// Its processes that can still tell that debugging is on.
+    unhidden: Arc<Unhidden>,
 }
 
 /// What the gate thread and the daemon's main loop share. Each update
@@ -202,6 +160,7 @@ pub struct Storage {
     uids: BpfHashMap<MapData, u32, u32>,
     watchdog: watchdog::Running,
     release_errors: Limited,
+    socket_errors: Limited,
     shared: Arc<Shared>,
     /// Whether the packet filter can enforce the Network item.
     network: bool,
@@ -252,6 +211,7 @@ impl Storage {
             uids,
             watchdog,
             release_errors: Limited::new(SANDBOX_INTERVAL, Policy::Shared),
+            socket_errors: Limited::new(SANDBOX_INTERVAL, Policy::Shared),
             shared,
             network: false,
             book,
@@ -261,6 +221,11 @@ impl Storage {
 
     pub fn recover(sandbox: Option<&Sandbox>) -> anyhow::Result<()> {
         watchdog::recover(sandbox)
+    }
+
+    /// Let go the starts a daemon that has ended held only for optional mounts.
+    pub fn release_optional() -> anyhow::Result<()> {
+        watchdog::release_optional()
     }
 
     pub fn watch_unlock(ebpf: &mut aya::Ebpf) -> anyhow::Result<()> {
@@ -369,33 +334,36 @@ impl Storage {
         }) {
             return Ok(());
         }
-        let health = apps
-            .get(&uid)
-            .filter(|app| {
-                mounts.any()
-                    && app.install_id == entry.install_id
-                    && app.package == entry.package
-                    && app.packages == packages
-                    && app.mounts == mounts
-            })
+        // The current policy, if the new one requires the same mounts.
+        let before = apps.get(&uid).filter(|app| {
+            app.install_id == entry.install_id
+                && app.package == entry.package
+                && app.packages == packages
+                && app.mounts.requires_same(mounts)
+        });
+        let health = before
+            .filter(|app| mounts.required() || app.resolver == resolver)
             .map_or_else(AdmissionHealth::default, |app| *lock(&app.health));
+        let relay_failed = before
+            .filter(|app| app.resolver == resolver)
+            .and_then(|app| app.relay_failed.clone())
+            .or_else(|| (resolver.cover() == Cover::Relay).then(Arc::default));
+        let unhidden = apps
+            .get(&uid)
+            .filter(|app| mounts.debugging && app.mounts.debugging)
+            .map_or_else(Arc::default, |app| app.unhidden.clone());
         let gated = Gated {
             package: entry.package.clone(),
             install_id: entry.install_id.clone(),
             packages: packages.to_vec(),
             mounts,
             resolver,
-            relay_failed: (resolver.cover() == Cover::Relay)
-                .then(|| Arc::new(AtomicBool::new(false))),
+            relay_failed,
             health: Mutex::new(health),
-        };
-        let kind = if recording_only((mounts, resolver)) {
-            GATE_RECORD
-        } else {
-            GATE_REQUIRED
+            unhidden,
         };
         self.uids
-            .insert(&uid, &kind, 0)
+            .insert(&uid, &kind((mounts, resolver)), 0)
             .context("adding the uid to the gate")?;
         apps.insert(uid, Arc::new(gated));
         Ok(())
@@ -490,8 +458,8 @@ impl Storage {
         wanted: Hold,
     ) -> anyhow::Result<()> {
         if let Err(e) = self.gate(entry, packages, wanted) {
-            if recording_only(wanted) && was == NOT_HELD {
-                eprintln!("bbd: sandbox: cannot hold starts for recording: {e:#}");
+            if !required(wanted) && was == NOT_HELD {
+                eprintln!("bbd: sandbox: cannot hold starts: {e:#}");
                 return Ok(());
             }
             return Err(e);
@@ -523,6 +491,17 @@ impl Storage {
         Err(e)
     }
 
+    /// Find the processes that started while no daemon hid debugging from them.
+    fn note_running(&self) {
+        let apps = read(&self.shared.apps);
+        if apps.values().any(|app| app.mounts.debugging) {
+            debugging::note_running(|uid| {
+                let app = apps.get(&uid).filter(|app| app.mounts.debugging)?;
+                Some(&app.unhidden)
+            });
+        }
+    }
+
     fn note_resolver(&mut self, uid: u32, covered: bool) {
         if covered {
             self.resolver_unknown.remove(&uid);
@@ -531,7 +510,15 @@ impl Storage {
         }
     }
 
-    fn set_resolver(&self, entry: &Entry, policy: Resolver) -> anyhow::Result<bool> {
+    fn set_resolver(&mut self, entry: &Entry, policy: Resolver) -> anyhow::Result<bool> {
+        // An app with the shared directory of sockets looks for the relay there.
+        if policy.cover() == Cover::Relay
+            && let Err(e) = debugging::sockets::sync_if_used()
+        {
+            self.socket_errors.log(format_args!(
+                "bbd: sandbox: cannot update the directory of sockets: {e}"
+            ));
+        }
         match policy {
             Resolver::Record => resolver::record(entry, &self.shared.relay),
             Resolver::Names => resolver::serve_names(entry, &self.shared.relay),
@@ -646,6 +633,7 @@ impl Effect for Storage {
                 }
             }
         }
+        self.note_running();
         let serving = self.shared.relay.alive();
         remove_recording_covers(
             apps.iter()
@@ -661,7 +649,7 @@ impl Effect for Storage {
         // A closed gate still refuses required starts until the uid is removed.
         read(&self.shared.apps)
             .values()
-            .any(|app| !recording_only((app.mounts, app.resolver)))
+            .any(|app| required((app.mounts, app.resolver)))
     }
 
     fn packages_updated(&mut self, app_ids: &BTreeSet<u32>) {
@@ -711,6 +699,11 @@ impl Effect for Storage {
         self.shared.report_gate(status);
         if status.gate {
             status
+                .debugging_uids
+                .extend(read(&self.shared.apps).iter().filter_map(|(&uid, app)| {
+                    (app.mounts.debugging && app.unhidden.none()).then_some(uid)
+                }));
+            status
                 .network_dns_uids
                 .extend(read(&self.shared.apps).iter().filter_map(|(&uid, app)| {
                     (app.resolver == Resolver::Block && !self.resolver_unknown.contains(&uid))
@@ -747,7 +740,7 @@ impl Effect for Unavailable {
 
     fn enable(&mut self, _: &mut Entry, _: &[String], items: &Settings) -> anyhow::Result<()> {
         anyhow::ensure!(
-            !items.mounts().any(),
+            !items.mounts().required(),
             "this kernel cannot hold starting apps; storage and CPU information cannot be sandboxed"
         );
         Ok(())
@@ -777,7 +770,10 @@ impl Effect for Unavailable {
                 .filter(|app| recording_cover_applies(&app.items, &self.0, app.entry.uid))
                 .map(|app| app.entry.clone()),
         );
-        let mounted = apps.iter().filter(|app| app.items.mounts().any()).count();
+        let mounted = apps
+            .iter()
+            .filter(|app| app.items.mounts().required())
+            .count();
         if mounted > 0 {
             eprintln!(
                 "bbd: warning: {mounted} sandboxed apps see the real storage: the gate is not available"
@@ -792,27 +788,6 @@ mod tests {
 
     use super::*;
     use crate::sandbox_item::{Item, Mode};
-
-    #[test]
-    fn a_closed_gate_allows_removing_required_mounts() {
-        let files = Mounts {
-            storage: StorageMount::Isolated,
-            cpu_info: false,
-        };
-        let record = (NOT_HELD.0, Resolver::Record);
-        assert!(changes_allowed_when_closed(
-            (files, Resolver::None),
-            NOT_HELD
-        ));
-        assert!(changes_allowed_when_closed(
-            (files, Resolver::Record),
-            record
-        ));
-        assert!(!changes_allowed_when_closed(
-            NOT_HELD,
-            (files, Resolver::None)
-        ));
-    }
 
     #[test]
     fn only_a_missing_gate_key_is_ignored() {

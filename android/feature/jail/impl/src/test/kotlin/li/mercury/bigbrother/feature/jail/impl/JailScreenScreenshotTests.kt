@@ -654,7 +654,7 @@ class JailScreenScreenshotTests {
         apps = isolatedApps(),
         requests = mapOf(
             DemoApp.SHOPPING.uid to mapOf(SandboxItem.CLIPBOARD to clock.todayAt(14, 36), SandboxItem.CONTACTS to clock.todayAt(9, 5)),
-            DemoApp.WEATHER.uid to mapOf(SandboxItem.LOCATION to clock.todayAt(14, 41) - 2 * 24 * 60 * 60L),
+            DemoApp.WEATHER.uid to mapOf(SandboxItem.LOCATION to clock.todayAt(8, 41)),
             DemoApp.FLASHLIGHT.uid to mapOf(SandboxItem.INSTALLED_APPS to clock.todayAt(14, 8)),
         ),
         status = FULL_STATUS,
@@ -752,6 +752,7 @@ class JailScreenScreenshotTests {
             netRecord = true,
             dnsNames = true,
             traffic = true,
+            hookHealth = mapOf(SandboxPart.USB_STATE_HOOK to SandboxHookState.WORKING),
         )
         val HOOKS_NOT_LOADED = setOf(
             SandboxPart.ANDROID_ID_HOOK,
@@ -763,6 +764,7 @@ class JailScreenScreenshotTests {
             SandboxPart.PROJECTION_HOOK,
             SandboxPart.GROUPS_HOOK,
             SandboxPart.KEPT_ANSWERS_HOOK,
+            SandboxPart.USB_STATE_HOOK,
         )
             .associateWith { SandboxHookState.NOT_LOADED }
         val NOTHING_IN_PLACE = SandboxStatus(gate = false, appOps = false, androidIdHook = false, appListHook = false, uriGrantsHook = false, adIdHook = false, permissionsHook = false, hookHealth = HOOKS_NOT_LOADED)

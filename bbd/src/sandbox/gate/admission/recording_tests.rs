@@ -37,6 +37,7 @@ fn recording_queue() -> (Worker, mpsc::Receiver<Work>) {
     let (recording, covers) = mpsc::sync_channel(1);
     (
         Worker {
+            let_go: Arc::default(),
             starts,
             results,
             recording: Some(recording),
@@ -52,11 +53,12 @@ fn mount_policy(resolver: Resolver) -> Arc<Gated> {
         packages: Vec::new(),
         mounts: Mounts {
             storage: crate::sandbox::items::StorageMount::Isolated,
-            cpu_info: false,
+            ..Default::default()
         },
         resolver,
         health: Default::default(),
         relay_failed: Some(Arc::default()),
+        unhidden: Arc::default(),
     })
 }
 
@@ -83,10 +85,8 @@ fn held_start(shared: &Shared) -> (Child, Work, Done) {
 }
 
 fn resumed(mut child: Child) -> bool {
-    let running = fs::read(format!("/proc/{}/stat", child.id()))
-        .ok()
-        .and_then(|stat| parse_stat(&stat)?.state_and_parent())
-        .is_some_and(|(state, _)| !matches!(state, 'T' | 'Z' | 'X'));
+    let running =
+        state_of(child.id() as i32).is_some_and(|state| !matches!(state, 'T' | 'Z' | 'X'));
     child.kill().unwrap();
     child.wait().unwrap();
     running

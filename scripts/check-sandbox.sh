@@ -50,7 +50,7 @@ MAX_HOLD_US=20000
 # Every item of the sandbox (`bbd/src/sandbox/items.rs`), each set to on,
 # back to the global settings, or off but for device_ids.
 ITEMS="storage cpu_info contacts messages calendar accounts clipboard location camera microphone
-body_sensors device_ids installed_apps nearby_devices notification_content screen_content"
+body_sensors device_ids debug_state installed_apps nearby_devices notification_content screen_content"
 ALL_ON="" ALL_GLOBAL="" ONLY_IDS=""
 for item in $ITEMS; do
     ALL_ON+=" $item=on"
@@ -499,6 +499,7 @@ check_if "$location" "$NO_LOCATION" "a location is had ($(seen "$outside" locati
 check "the real storage is visible" [ "$(seen "$outside" marker)" = real ]
 check "the chip is named in /proc/cpuinfo" [ "$(seen "$outside" cpu_named)" = true ]
 check "the notifications are given to the listener ($(listening))" [ "$(listening)" = "$LISTENER" ]
+check "USB debugging can be told ($(seen "$outside" debugging))" grep -q 'init.svc.adbd' <<<"$(seen "$outside" debugging)"
 # Without Google Play services, or with the ID deleted, there is none to
 # withhold.
 ad_id=no
@@ -649,6 +650,26 @@ if [[ "$(status_field app_list)" == true ]]; then
 else
     skip "the app list: the hook is not in place"
 fi
+
+# USB debugging is on, as this check runs over it. The hook hides it in the
+# settings and the broadcast, and the mounts everywhere else.
+debugging="$(seen "$inside" debugging)"
+if grep -q '"usb_state_hook":"working"' <<<"$status"; then
+    check "USB debugging cannot be told${debugging:+ ($debugging)}" [ -z "$debugging" ]
+    listed="$(as_root "$BBD sandbox list --json")"
+    # The line of the test app, after putting each app on a line of its own.
+    listed="${listed//'{"appops_checking"'/$'\n{"appops_checking"'}"
+    listed="$(grep '"enabled":true' <<<"$listed" | grep "\"package\":\"$PACKAGE\"" || true)"
+    not_in_effect="$(grep -o '"debug_state":\[[^]]*\]' <<<"$listed" || true)"
+    check "and it is reported as in effect${not_in_effect:+ ($not_in_effect)}" [ -n "$listed" -a -z "$not_in_effect" ]
+else
+    debugging="$(tr ',' '\n' <<<"$debugging" | grep -E 'init[.]|sys[.]usb|service[.]|^socket' | tr '\n' ' ' || true)"
+    check "USB debugging cannot be told from properties and sockets${debugging:+ ($debugging)}" [ -z "$debugging" ]
+    skip "the settings and broadcast of USB debugging: the hook is not in place"
+fi
+check "names can still be looked up ($(seen "$inside" resolver))" [ "$(seen "$inside" resolver)" = "$(seen "$outside" resolver)" ]
+check "USB debugging stays on for the system" \
+    [ "$(adb shell getprop init.svc.adbd | tr -d '\r')$(as_root "settings get global adb_enabled" | tr -d '\r')" = running1 ]
 
 if ((stress > 0)); then
     echo "$stress cold starts in the sandbox:"

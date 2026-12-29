@@ -56,7 +56,7 @@ while.
 | --- | --- |
 | Files | Every file an app opens on shared storage, with times and counts. Folder listings, existence checks and refusals are kept apart from reads. |
 | Device identifiers | Hardware addresses, serial numbers, Android ID, phone and SIM identifiers, and the DRM device ID |
-| Device state | Processor, kernel, battery, network state, other processes, and checks for root or an emulator |
+| Device state | Processor, kernel, battery, network state, other processes, whether debugging is on, and checks for root or an emulator |
 | Requests to Android | Installed and running apps, the clipboard, location, Wi-Fi networks, accounts and usage statistics. A request is recorded when the app sends it. |
 | Permissions | Use and refusal of the camera, microphone, location and other sensitive permissions. Android tells only when each was last used and last refused. Big Brother checks from time to time, and several uses between two checks count as one. |
 | Sensors | Which sensor was on, for how long and at what rate. 200 Hz and above is marked as high. |
@@ -96,6 +96,7 @@ Both leave the network as it is. Isolated apps can use it until you block it.
 | Notification content | No access to other apps' notifications | |
 | Screen content | Its accessibility services are off, and screen capture needs your consent | |
 | Device identifiers | An Android ID made for it, an advertising ID of zeros, no phone number | |
+| Debugging status | USB debugging, wireless debugging and developer options shown as off. Debugging itself keeps working. | |
 | Installed apps | Itself and system apps | Choose visible apps |
 | Processor information | The processor without its model name | |
 
@@ -187,7 +188,7 @@ apps.
 
 | Scope | Records | Jail |
 | --- | --- | --- |
-| System Framework | | Device identifiers, Installed apps and asking for the clipboard. Files you pick for an app open for that one use. Privileged permissions of preinstalled apps are withheld. Apps stop asking for permissions they already have. |
+| System Framework | | Device identifiers, Debugging status, Installed apps and asking for the clipboard. Files you pick for an app open for that one use. Privileged permissions of preinstalled apps are withheld. Apps stop asking for permissions they already have. |
 | Contacts Storage | Queries for contacts and the call log | Selected contacts only |
 | Media Storage | Files opened through the media library | |
 | External Storage | Files opened through the file picker | |

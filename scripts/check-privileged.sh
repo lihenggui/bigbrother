@@ -67,6 +67,7 @@ PERMISSIONS=(
     "android.permission.DUMP clipboard"
     "android.permission.DUMP accounts"
     "android.permission.DUMP device_ids"
+    "android.permission.DUMP debug_state"
     "android.permission.DUMP nearby_devices"
     "android.permission.DUMP screen_content"
     "android.permission.READ_LOGS installed_apps"
@@ -78,7 +79,7 @@ PERMISSIONS=(
 )
 # Every item of the sandbox (`bbd/src/sandbox/items.rs`).
 ITEMS="storage cpu_info contacts messages calendar accounts clipboard location camera microphone
-body_sensors device_ids installed_apps nearby_devices notification_content screen_content network
+body_sensors device_ids debug_state installed_apps nearby_devices notification_content screen_content network
 network_record"
 ALL_GLOBAL=""
 for item in $ITEMS; do ALL_GLOBAL+=" $item=global"; done

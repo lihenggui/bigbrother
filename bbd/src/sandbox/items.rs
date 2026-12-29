@@ -24,10 +24,13 @@
 //! which is off: an app put in the sandbox is not cut off by that alone.
 
 mod enforcement;
+mod parts;
 
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
+
+pub use parts::{InPlace, Part};
 
 use crate::sandbox_item::{Item, Mode};
 
@@ -35,13 +38,15 @@ use crate::sandbox_item::{Item, Mode};
 /// permissions it withholds ([`Item::withheld`]), in the order the sandbox
 /// list names them: the device identifiers (the app's own ANDROID_ID, and
 /// none of the services and providers that give identifiers), the
-/// installed apps (system, self and explicit exceptions) and storage (no file
-/// grant but those of the moment).
-pub const HOOKED: [Item; 4] = [
+/// installed apps (system, self and explicit exceptions), storage (no file
+/// grant but those of the moment) and USB debugging (off in the settings and
+/// in the state of the USB port).
+pub const HOOKED: [Item; 5] = [
     Item::DeviceIds,
     Item::InstalledApps,
     Item::Storage,
     Item::Clipboard,
+    Item::DebugState,
 ];
 
 /// The permission with which an app reads the advertising ID.
@@ -113,7 +118,7 @@ pub enum OpMode {
 }
 
 impl Item {
-    pub const ALL: [Item; 18] = [
+    pub const ALL: [Item; 19] = [
         Item::Storage,
         Item::CpuInfo,
         Item::Contacts,
@@ -126,6 +131,7 @@ impl Item {
         Item::Microphone,
         Item::BodySensors,
         Item::DeviceIds,
+        Item::DebugState,
         Item::InstalledApps,
         Item::NearbyDevices,
         Item::NotificationContent,
@@ -149,6 +155,7 @@ impl Item {
             Item::Microphone => "microphone",
             Item::BodySensors => "body_sensors",
             Item::DeviceIds => "device_ids",
+            Item::DebugState => "debug_state",
             Item::InstalledApps => "installed_apps",
             Item::NearbyDevices => "nearby_devices",
             Item::NotificationContent => "notification_content",
@@ -220,7 +227,7 @@ impl Item {
             ],
             Item::Accounts => &["android.permission.GET_ACCOUNTS_PRIVILEGED", DUMP],
             Item::Location | Item::NotificationContent => &[DUMP, READ_LOGS, READ_DROPBOX_DATA],
-            Item::NearbyDevices | Item::Clipboard => &[DUMP],
+            Item::NearbyDevices | Item::Clipboard | Item::DebugState => &[DUMP],
             // In the foreground too: none of these asks whether the app is
             // in the foreground.
             Item::Microphone => &[
@@ -254,10 +261,11 @@ impl Item {
     /// The app ops through which the item's data is handed out. The app ops
     /// helper (`AppOpsGuardProtocol.GUARDED_OPS`) knows every one of them.
     /// The notifications and the screen content go through no app op: the
-    /// system hands them to the app's services itself.
+    /// system hands them to the app's services itself. The state of USB
+    /// debugging has no app op either.
     pub fn ops(self) -> &'static [&'static str] {
         match self {
-            Item::NotificationContent | Item::ScreenContent => &[],
+            Item::NotificationContent | Item::ScreenContent | Item::DebugState => &[],
             Item::Storage => &[
                 "android:read_external_storage",
                 "android:write_external_storage",
@@ -364,137 +372,6 @@ pub struct Settings {
     limited: bool,
 }
 
-/// What carries out an item. Most items are only app ops; storage is app
-/// ops, mounts, and the system server hook withholding the file grants
-/// the app kept from before; the device identifiers and the installed
-/// apps are app ops and an answer of the hook; the network is the
-/// system's packet filter, and a mount over the resolver's socket.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Part {
-    Mounts,
-    MountStartFailed,
-    MountSetupFailed,
-    MountTimedOut,
-    MountLaunchRefused,
-    AppOps,
-    AppOpsUnknown,
-    AndroidIdHook,
-    AppListHook,
-    VisibleAppsHook,
-    UriGrantsHook,
-    ContactsHook,
-    ContactsUnknown,
-    ClipboardHook,
-    AdIdHook,
-    PermissionsHook,
-    LegacyAccessHook,
-    ProjectionHook,
-    GroupsHook,
-    KeptAnswersHook,
-    AudioAnswers,
-    PacketFilter,
-    DnsNames,
-    Recording,
-    AnswerKept,
-}
-
-impl Part {
-    pub fn name(self) -> &'static str {
-        match self {
-            Part::Mounts => "mounts",
-            Part::MountStartFailed => "mount_start_failed",
-            Part::MountSetupFailed => "mount_setup_failed",
-            Part::MountTimedOut => "mount_timed_out",
-            Part::MountLaunchRefused => "mount_launch_refused",
-            Part::AppOps => "app_ops",
-            Part::AppOpsUnknown => "app_ops_unknown",
-            Part::AndroidIdHook => "android_id_hook",
-            Part::AppListHook => "app_list_hook",
-            Part::VisibleAppsHook => "visible_apps_hook",
-            Part::ContactsHook => "contacts_hook",
-            Part::ContactsUnknown => "contacts_unknown",
-            Part::ClipboardHook => "clipboard_hook",
-            Part::UriGrantsHook => "uri_grants_hook",
-            Part::AdIdHook => "ad_id_hook",
-            Part::PermissionsHook => "permissions_hook",
-            Part::LegacyAccessHook => "legacy_access_hook",
-            Part::ProjectionHook => "projection_hook",
-            Part::GroupsHook => "groups_hook",
-            Part::KeptAnswersHook => "kept_answers_hook",
-            Part::AudioAnswers => "audio_answers",
-            Part::PacketFilter => "packet_filter",
-            Part::DnsNames => "dns_names",
-            Part::Recording => "recording",
-            Part::AnswerKept => "answer_kept",
-        }
-    }
-}
-
-/// Which parts are in place for an app: those that serve every app, and
-/// those of its own but its app ops, which `Settings::unmet` is given apart.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct InPlace {
-    pub mounts: bool,
-    pub android_id_hook: bool,
-    pub app_list_hook: bool,
-    pub visible_apps_hook: bool,
-    pub uri_grants_hook: bool,
-    pub contacts_hook: bool,
-    pub clipboard_hook: bool,
-    pub ad_id_hook: bool,
-    pub permissions_hook: bool,
-    /// `LegacyPermissionManagerService` refuses device identifiers and phone
-    /// number access granted through other means.
-    pub legacy_access_hook: bool,
-    /// audioserver has taken the permission hook's answers.
-    pub audio_answers: bool,
-    /// The hook answers whether an app may capture the screen without
-    /// asking ([`PROJECT_MEDIA_OP`]).
-    pub projection_hook: bool,
-    /// The hook leaves out of a starting process the groups of the
-    /// permissions it withholds ([`LOG_GROUP`]).
-    pub groups_hook: bool,
-    /// The hook sees the answers about [`KEPT`] native services are given.
-    pub kept_answers_hook: bool,
-    /// Which of [`KEPT`] a native service that still runs was told the app
-    /// holds.
-    pub kept: [bool; KEPT.len()],
-    pub packet_filter: bool,
-    pub network_dns: bool,
-    pub recording: bool,
-    pub dns_names: bool,
-    /// The helper read the app back recently: the app ops it is held to,
-    /// and the grants of the permissions items withhold.
-    pub readback: bool,
-}
-
-impl InPlace {
-    /// Which parts are missing to withhold [`Item::withheld`]'s `name` for
-    /// `item`. Empty when the hook keeps `name` from the app.
-    fn missing_for_withheld(&self, item: Item, name: &str) -> Vec<Part> {
-        let mut missing = Vec::new();
-        if name == PROJECT_MEDIA_OP {
-            if !self.projection_hook {
-                missing.push(Part::ProjectionHook);
-            }
-            return missing;
-        }
-        if !self.permissions_hook {
-            missing.push(Part::PermissionsHook);
-        } else if item == Item::Microphone && !self.audio_answers {
-            missing.push(Part::AudioAnswers);
-        }
-        if (name == READ_LOGS || name == READ_NETWORK_USAGE_HISTORY) && !self.groups_hook {
-            missing.push(Part::GroupsHook);
-        }
-        if KEPT.contains(&name) && !self.kept_answers_hook {
-            missing.push(Part::KeptAnswersHook);
-        }
-        missing
-    }
-}
-
 /// What the sandbox mounts over `/storage/emulated/<user>` for an app.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum StorageMount {
@@ -521,11 +398,24 @@ impl StorageMount {
 pub struct Mounts {
     pub storage: StorageMount,
     pub cpu_info: bool,
+    /// The property files and sockets that tell of USB debugging. An app
+    /// starts without these if they cannot be mounted.
+    pub debugging: bool,
 }
 
 impl Mounts {
-    pub fn any(self) -> bool {
+    /// Whether any is needed for the app to start.
+    pub fn required(self) -> bool {
         self.storage.is_active() || self.cpu_info
+    }
+
+    /// Whether the app needs the same to start with `other`.
+    pub fn requires_same(self, other: Self) -> bool {
+        let without = Self {
+            debugging: other.debugging,
+            ..self
+        };
+        without == other
     }
 }
 
@@ -720,6 +610,7 @@ impl Settings {
         Mounts {
             storage,
             cpu_info: self.mode(Item::CpuInfo) != Mode::Off,
+            debugging: self.mode(Item::DebugState) != Mode::Off,
         }
     }
 

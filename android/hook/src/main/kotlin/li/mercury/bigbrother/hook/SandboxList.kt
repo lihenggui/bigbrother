@@ -51,6 +51,9 @@ internal class SandboxList(
         /** The app ops [uid] is told its permissions allow. */
         fun selfOpsOf(uid: Int): Set<String> = entries[uid]?.selfOps.orEmpty()
 
+        /** The uids debugging is hidden from. */
+        val debuggingHiddenFrom: Set<Int> get() = entries.filterValues { it.hidesDebugging }.keys
+
         /** The permissions withheld from [uid]. */
         fun withheldFrom(uid: Int): Set<String> = entries[uid]?.withheldPermissions.orEmpty()
     }
@@ -59,11 +62,15 @@ internal class SandboxList(
     var snapshot = Snapshot()
         private set
 
-    fun androidIdOf(uid: Int): String? = snapshot.entries[uid]?.takeIf { it.ownAndroidId }?.androidId
     fun withholdsAdIdFrom(uid: Int): Boolean = snapshot.entries[uid]?.ownAndroidId == true
 
     /** Null leaves Android in charge. An empty set still hides every other user app. */
     fun visibleExceptions(uid: Int): Set<String>? = snapshot.entries[uid]?.takeIf { it.hidesApps }?.visiblePackages
+
+    /** How to answer [uid] about the settings, or null to leave them as they are. */
+    fun settingsPolicyOf(uid: Int): SettingsPolicy? = snapshot.entries[uid]?.settingsPolicy
+
+    fun hidesDebuggingFrom(uid: Int): Boolean = snapshot.entries[uid]?.hidesDebugging == true
     fun isolatesStorageOf(uid: Int): Boolean = snapshot.entries[uid]?.isolatesStorage == true
 
     /** Runs on the worker so a slow read never interrupts enforcement. */

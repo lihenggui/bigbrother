@@ -77,6 +77,7 @@
     <string name="topic_android_id_title">Android ID</string>
     <string name="topic_drm_id_title">Идентификатор устройства DRM</string>
     <string name="topic_device_name_title">Имя устройства</string>
+    <string name="topic_debugging_title">Состояние отладки</string>
     <string name="topic_camera_title">Камера</string>
     <string name="topic_microphone_title">Микрофон</string>
     <string name="topic_nearby_devices_title">Устройства поблизости</string>
@@ -263,6 +264,7 @@
     <string name="jail_item_microphone">Микрофон</string>
     <string name="jail_item_body_sensors">Нательные датчики и физическая активность</string>
     <string name="jail_item_device_ids">Идентификаторы устройства</string>
+    <string name="jail_item_debug_state">Состояние отладки</string>
     <string name="jail_item_installed_apps">Установленные приложения</string>
     <string name="jail_item_nearby_devices">Устройства поблизости</string>
     <string name="jail_item_notification_content">Содержание уведомления</string>
@@ -278,6 +280,7 @@
     <string name="jail_item_microphone_on">Без звука</string>
     <string name="jail_item_body_sensors_on">Нет данных</string>
     <string name="jail_item_device_ids_on">Вирт. ID</string>
+    <string name="jail_item_debug_state_on">Показана выключенной</string>
     <string name="jail_item_installed_apps_on">Только системные приложения и само приложение</string>
     <string name="withheld_accounts">Только собственные и общие аккаунты</string>
     <string name="withheld_installed_apps">Только системные и видимые приложения и само приложение</string>

@@ -77,6 +77,7 @@
     <string name="topic_android_id_title">Android ID</string>
     <string name="topic_drm_id_title">DRM-Geräte-ID</string>
     <string name="topic_device_name_title">Gerätename</string>
+    <string name="topic_debugging_title">Debugging-Status</string>
     <string name="topic_camera_title">Kamera</string>
     <string name="topic_microphone_title">Mikrofon</string>
     <string name="topic_nearby_devices_title">Geräte in der Nähe</string>
@@ -245,6 +246,7 @@
     <string name="jail_item_microphone">Mikrofon</string>
     <string name="jail_item_body_sensors">Körpersensoren und körperliche Aktivität</string>
     <string name="jail_item_device_ids">Gerätekennungen</string>
+    <string name="jail_item_debug_state">Debugging-Status</string>
     <string name="jail_item_installed_apps">Installierte Apps</string>
     <string name="jail_item_nearby_devices">Geräte in der Nähe</string>
     <string name="jail_item_notification_content">Benachrichtigungsinhalt</string>
@@ -260,6 +262,7 @@
     <string name="jail_item_microphone_on">Stumm</string>
     <string name="jail_item_body_sensors_on">Keine Daten</string>
     <string name="jail_item_device_ids_on">Virtuelle ID</string>
+    <string name="jail_item_debug_state_on">Als aus angezeigt</string>
     <string name="jail_item_installed_apps_on">Nur System-Apps und die App selbst</string>
     <string name="withheld_accounts">Nur eigene und geteilte Konten</string>
     <string name="withheld_installed_apps">Nur System-Apps, sichtbare Apps und die App selbst</string>

@@ -330,6 +330,7 @@ fn classify(cat: Category, path: &str) -> Option<Item> {
         // Binder package lookups targeting root managers are filtered by Installed apps.
         topic::ROOT_CHECK if cat == Category::Service => Some(Item::InstalledApps),
         topic::NEARBY_DEVICES => Some(Item::NearbyDevices),
+        topic::DEBUGGING => Some(Item::DebugState),
         _ => None,
     }
 }
@@ -437,6 +438,17 @@ mod tests {
     impl Drop for Fixture {
         fn drop(&mut self) {
             let _ = std::fs::remove_dir_all(&self.dir);
+        }
+    }
+
+    #[test]
+    fn debugging_settings_map_to_debug_state_item() {
+        for path in [
+            "setting:global/adb_enabled",
+            "setting:global/adb_wifi_enabled",
+            "setting:secure/development_settings_enabled",
+        ] {
+            assert_eq!(classify(Category::Service, path), Some(Item::DebugState));
         }
     }
 

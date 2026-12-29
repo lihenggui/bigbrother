@@ -60,6 +60,7 @@ internal fun Activity.reportSandboxView(view: (String, () -> Any?) -> Unit) {
     reportPersonalData(view)
     reportNetwork(view)
     reportIdentity(view)
+    reportDebugging(view)
 }
 
 private fun Activity.reportStorage(view: (String, () -> Any?) -> Unit) {

@@ -230,6 +230,9 @@ pub struct Status {
     pub network_dns_uids: BTreeSet<u32>,
     #[serde(skip)]
     pub recording_uids: BTreeSet<u32>,
+    /// Uids that found USB debugging off in the properties as they started.
+    #[serde(skip)]
+    pub debugging_uids: BTreeSet<u32>,
     /// Uids whose DNS uses the active relay.
     #[serde(skip)]
     pub dns_uids: BTreeSet<u32>,
@@ -303,6 +306,10 @@ pub struct HookHealth {
     /// The hook answers an app about its own app ops as its permissions say.
     #[serde(default)]
     pub self_ops_hook: HookState,
+    /// The hook leaves USB debugging out of the settings and of the
+    /// broadcast of the USB port's state.
+    #[serde(default)]
+    pub usb_state_hook: HookState,
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

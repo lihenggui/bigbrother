@@ -77,6 +77,7 @@
     <string name="topic_android_id_title">Android ID</string>
     <string name="topic_drm_id_title">ID thiết bị DRM</string>
     <string name="topic_device_name_title">Tên thiết bị</string>
+    <string name="topic_debugging_title">Trạng thái gỡ lỗi</string>
     <string name="topic_camera_title">Camera</string>
     <string name="topic_microphone_title">Micrô</string>
     <string name="topic_nearby_devices_title">Thiết bị ở gần</string>
@@ -237,6 +238,7 @@
     <string name="jail_item_microphone">Micrô</string>
     <string name="jail_item_body_sensors">Cảm biến cơ thể và hoạt động thể chất</string>
     <string name="jail_item_device_ids">Giá trị nhận dạng thiết bị</string>
+    <string name="jail_item_debug_state">Trạng thái gỡ lỗi</string>
     <string name="jail_item_installed_apps">Ứng dụng đã cài đặt</string>
     <string name="jail_item_nearby_devices">Thiết bị ở gần</string>
     <string name="jail_item_notification_content">Nội dung thông báo</string>
@@ -252,6 +254,7 @@
     <string name="jail_item_microphone_on">Không có âm thanh</string>
     <string name="jail_item_body_sensors_on">Không có dữ liệu</string>
     <string name="jail_item_device_ids_on">ID ảo</string>
+    <string name="jail_item_debug_state_on">Hiển thị là tắt</string>
     <string name="jail_item_installed_apps_on">Chỉ ứng dụng hệ thống và chính nó</string>
     <string name="withheld_accounts">Chỉ tài khoản của chính nó và tài khoản được chia sẻ</string>
     <string name="withheld_installed_apps">Chỉ ứng dụng hệ thống, ứng dụng hiển thị và chính nó</string>

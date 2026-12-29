@@ -46,7 +46,13 @@ enum class SandboxItemGroup(@StringRes val title: Int, val items: List<SandboxIt
     ),
     DEVICE(
         R.string.jail_group_device,
-        listOf(SandboxItem.DEVICE_IDS, SandboxItem.INSTALLED_APPS, SandboxItem.NEARBY_DEVICES, SandboxItem.CPU_INFO),
+        listOf(
+            SandboxItem.DEVICE_IDS,
+            SandboxItem.INSTALLED_APPS,
+            SandboxItem.NEARBY_DEVICES,
+            SandboxItem.CPU_INFO,
+            SandboxItem.DEBUG_STATE,
+        ),
     ),
 }
 
@@ -71,6 +77,7 @@ val SandboxItem.title: Int
         SandboxItem.MICROPHONE -> R.string.jail_item_microphone
         SandboxItem.BODY_SENSORS -> R.string.jail_item_body_sensors
         SandboxItem.DEVICE_IDS -> R.string.jail_item_device_ids
+        SandboxItem.DEBUG_STATE -> R.string.jail_item_debug_state
         SandboxItem.INSTALLED_APPS -> R.string.jail_item_installed_apps
         SandboxItem.NEARBY_DEVICES -> R.string.jail_item_nearby_devices
         SandboxItem.NOTIFICATION_CONTENT -> R.string.jail_item_notification_content
@@ -94,6 +101,7 @@ val SandboxItem.onLabel: Int
         SandboxItem.MICROPHONE -> R.string.jail_item_microphone_on
         SandboxItem.BODY_SENSORS -> R.string.jail_item_body_sensors_on
         SandboxItem.DEVICE_IDS -> R.string.jail_item_device_ids_on
+        SandboxItem.DEBUG_STATE -> R.string.jail_item_debug_state_on
         SandboxItem.INSTALLED_APPS -> R.string.jail_item_installed_apps_on
         SandboxItem.NEARBY_DEVICES -> R.string.jail_item_nearby_devices_on
         SandboxItem.NOTIFICATION_CONTENT -> R.string.jail_item_notification_content_on

@@ -127,6 +127,7 @@
     <string name="jail_not_in_effect_until_restart">Takes effect after the device restarts</string>
     <!-- Security: The audio service has not yet applied the permission hook's updated answers. -->
     <string name="jail_not_in_effect_audio_answers">Waiting for the audio service to apply restrictions</string>
+    <string name="jail_not_in_effect_debug_properties">Not in effect: restart the app, or turn off USB debugging</string>
     <!-- Security: The state of the framework restrictions cannot be verified. -->
     <string name="jail_hook_status_unknown">The status of the System Framework restrictions is unknown.</string>
     <!-- Security: The app has storage of its own, but keeps the files the user chose for it in the system file picker before it was isolated. -->
@@ -297,6 +298,7 @@
     <!-- Security: The app receives a substitute Android ID. -->
     <!-- Security: The app receives its own stable substitute for Android ID and loses access to the other listed identifiers. -->
     <string name="jail_item_device_ids_on_detail">A fixed virtual Android ID of its own; the advertising ID, phone number and phone state cannot be read.</string>
+    <string name="jail_item_debug_state_on_detail">USB debugging, wireless debugging and developer options read as off. Debugging itself keeps working.</string>
     <!-- Security: Visibility of other installed apps is restricted. -->
     <!-- Security: The list still includes the isolated app itself and system apps. -->
     <string name="jail_item_installed_apps_on_detail">Each isolated app can see only itself and system apps. Jail blocks access to usage statistics.</string>

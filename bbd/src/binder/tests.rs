@@ -178,6 +178,14 @@ fn only_reads_of_identifying_settings_are_recorded() {
         call("settings", "GET_global", "device_name").as_deref(),
         Some("setting:global/device_name")
     );
+    assert_eq!(
+        call("settings", "GET_global", "adb_enabled").as_deref(),
+        Some("setting:global/adb_enabled")
+    );
+    assert_eq!(
+        topic_of("setting:global/adb_enabled"),
+        Some(topic::DEBUGGING)
+    );
     // Other settings, other tables, other providers.
     assert_eq!(call("settings", "GET_system", "screen_brightness"), None);
     assert_eq!(call("settings", "GET_global", "android_id"), None);

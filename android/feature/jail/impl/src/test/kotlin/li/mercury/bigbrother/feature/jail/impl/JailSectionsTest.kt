@@ -62,7 +62,7 @@ class JailSectionsTest {
 
     @Test
     fun givenOnlyDeviceInformationRequested_whenSectioned_thenListedWithTheOthers() {
-        val requests = mapOf(10156 to mapOf(SandboxItem.DEVICE_IDS to now, SandboxItem.INSTALLED_APPS to now, SandboxItem.CPU_INFO to now))
+        val requests = mapOf(10156 to mapOf(SandboxItem.DEVICE_IDS to now, SandboxItem.INSTALLED_APPS to now, SandboxItem.CPU_INFO to now, SandboxItem.DEBUG_STATE to now))
 
         val sections = jailSections(listOf(notes), requests, now)
 

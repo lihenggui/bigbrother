@@ -79,6 +79,7 @@
     <string name="jail_hook_degraded">제한이 작동하지 않습니다. 기기를 다시 시작하세요.</string>
     <string name="jail_not_in_effect_until_restart">기기를 다시 시작하면 적용됨</string>
     <string name="jail_not_in_effect_audio_answers">오디오 서비스에 제한이 적용되기를 기다리는 중</string>
+    <string name="jail_not_in_effect_debug_properties">적용되지 않음: 앱을 다시 시작하거나 USB 디버깅을 끄세요</string>
     <string name="jail_hook_status_unknown">‘시스템 프레임워크’ 제한 상태를 알 수 없습니다.</string>
     <string name="jail_partly_in_effect_storage">일부 적용 중: 이전에 선택한 파일에는 계속 접근할 수 있음</string>
     <string name="jail_not_in_effect_mounts">적용되지 않음: 저장공간 격리가 실행 중이 아님</string>
@@ -178,6 +179,7 @@
     <string name="jail_item_microphone_on_detail">권한이 허용된 것으로 표시되지만 녹음에 소리가 들어가지 않습니다.</string>
     <string name="jail_item_body_sensors_on_detail">심박수, 걸음 수, 신체 활동은 사용할 수 없습니다.</string>
     <string name="jail_item_device_ids_on_detail">앱은 고정된 가상 Android ID를 개별적으로 받습니다. 광고 ID, 전화번호, 전화 상태는 읽을 수 없습니다.</string>
+    <string name="jail_item_debug_state_on_detail">USB 디버깅, 무선 디버깅, 개발자 옵션이 꺼진 것으로 표시됩니다. 디버깅 기능은 계속 작동합니다.</string>
     <string name="jail_item_installed_apps_on_detail">설치된 앱 목록에는 시스템 앱과 해당 앱 자체만 표시됩니다. 사용 통계는 읽을 수 없습니다.</string>
     <string name="jail_visible_count">시스템 앱과 자기 자신 + %1$d개</string>
     <string name="jail_visible_unavailable_hook">예외가 적용되지 않아 시스템 앱과 해당 앱 자체만 표시됩니다.</string>

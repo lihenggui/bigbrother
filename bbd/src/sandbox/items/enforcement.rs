@@ -26,6 +26,11 @@ impl Settings {
     /// grant it to the app.
     pub fn unmet(&self, parts: &InPlace, held: impl Fn(&str) -> bool) -> BTreeMap<Item, Vec<Part>> {
         let mut unmet = BTreeMap::new();
+        // The helper is asked only about an app it withholds something from.
+        let known = parts.readback
+            || Item::ALL
+                .into_iter()
+                .all(|item| self.held_for(item).is_empty());
         for item in Item::ALL {
             if self.mode(item) == Mode::Off {
                 continue;
@@ -65,21 +70,22 @@ impl Settings {
                     missing.push(Part::LegacyAccessHook);
                 }
             }
-            push_missing_withheld(parts, item, &held, &mut missing);
-            // A native service told the app holds one before keeps the
-            // answer until it restarts.
-            if KEPT
-                .iter()
-                .zip(parts.kept)
-                .any(|(name, kept)| kept && item.withheld().contains(name))
-            {
-                missing.push(Part::AnswerKept);
-            }
+            push_missing_withheld(parts, item, known, &held, &mut missing);
             if item == Item::InstalledApps {
                 if !parts.app_list_hook {
                     missing.push(Part::AppListHook);
                 } else if matches!(self.mode(item), Mode::Allow(_)) && !parts.visible_apps_hook {
                     missing.push(Part::VisibleAppsHook);
+                }
+            }
+            if item == Item::DebugState {
+                if !parts.usb_state_hook {
+                    missing.push(Part::UsbStateHook);
+                }
+                if !parts.mounts {
+                    missing.push(Part::Mounts);
+                } else if !parts.debug_properties {
+                    missing.push(Part::DebugProperties);
                 }
             }
             if item == Item::Network && !parts.packet_filter {
@@ -101,11 +107,12 @@ impl Settings {
 }
 
 /// Only the hook keeps a withheld permission from an app the system grants it;
-/// most apps are granted none of them. Until the helper reads the grants back,
-/// that is pending with the app ops.
+/// most apps are granted none of them. Until the grants are `known`, that is
+/// pending with the app ops.
 fn push_missing_withheld(
     parts: &InPlace,
     item: Item,
+    known: bool,
     held: &impl Fn(&str) -> bool,
     missing: &mut Vec<Part>,
 ) {
@@ -116,7 +123,7 @@ fn push_missing_withheld(
             continue;
         }
         any_not_withheld = true;
-        if parts.readback && !held(name) {
+        if known && !held(name) {
             for part in needed {
                 if !missing.contains(&part) {
                     missing.push(part);
@@ -124,7 +131,16 @@ fn push_missing_withheld(
             }
         }
     }
-    if any_not_withheld && !parts.readback && !missing.contains(&Part::AppOps) {
+    if any_not_withheld && !known && !missing.contains(&Part::AppOps) {
         missing.push(Part::AppOps);
+    }
+    // A native service told the app holds one before keeps the answer until it
+    // restarts.
+    if KEPT
+        .iter()
+        .zip(parts.kept)
+        .any(|(name, kept)| kept && item.withheld().contains(name))
+    {
+        missing.push(Part::AnswerKept);
     }
 }

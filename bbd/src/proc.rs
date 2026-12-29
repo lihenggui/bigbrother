@@ -46,6 +46,15 @@ pub fn pids() -> io::Result<Vec<i32>> {
     Ok(pids)
 }
 
+/// Move the calling thread into a mount namespace. It must not share its root
+/// directory with another thread.
+pub fn enter(namespace: &File) -> io::Result<()> {
+    if unsafe { libc::setns(namespace.as_raw_fd(), libc::CLONE_NEWNS) } != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
+}
+
 /// A process held by a descriptor, so that a signal meant for it cannot
 /// reach another process that was given its pid in the meantime.
 pub struct Process(OwnedFd);

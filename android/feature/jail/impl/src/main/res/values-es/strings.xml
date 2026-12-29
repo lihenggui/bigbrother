@@ -89,6 +89,7 @@
     <string name="jail_hook_degraded">Las restricciones han dejado de funcionar. Reinicia el dispositivo.</string>
     <string name="jail_not_in_effect_until_restart">Se aplicará al reiniciar el dispositivo</string>
     <string name="jail_not_in_effect_audio_answers">Esperando a que el servicio de audio aplique las restricciones</string>
+    <string name="jail_not_in_effect_debug_properties">Sin efecto: reinicia la aplicación o desactiva la depuración USB</string>
     <string name="jail_hook_status_unknown">Se desconoce el estado de las restricciones de «Framework del sistema».</string>
     <string name="jail_partly_in_effect_storage">En vigor parcialmente: los archivos elegidos antes siguen accesibles</string>
     <string name="jail_not_in_effect_mounts">Sin efecto: el aislamiento del almacenamiento no está activo</string>
@@ -204,6 +205,7 @@
     <string name="jail_item_microphone_on_detail">El permiso aparece como concedido. Las grabaciones no tienen sonido.</string>
     <string name="jail_item_body_sensors_on_detail">La frecuencia cardíaca, los pasos y la actividad física no están disponibles.</string>
     <string name="jail_item_device_ids_on_detail">La aplicación recibe un Android ID virtual propio y fijo. No puede leer el ID de publicidad, el número de teléfono ni el estado del teléfono.</string>
+    <string name="jail_item_debug_state_on_detail">La depuración por USB, la depuración inalámbrica y las opciones para desarrolladores aparecen desactivadas. La depuración sigue funcionando.</string>
     <string name="jail_item_installed_apps_on_detail">En la lista de aplicaciones instaladas solo aparecen las del sistema y la propia aplicación. No se pueden leer las estadísticas de uso.</string>
     <string name="jail_visible_count">Apps del sistema y la propia app + %1$d</string>
     <string name="jail_visible_unavailable_hook">Las excepciones no están activas. Solo se ven las aplicaciones del sistema y la propia aplicación.</string>

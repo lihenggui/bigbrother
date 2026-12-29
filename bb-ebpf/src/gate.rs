@@ -78,6 +78,7 @@ const SIGSTOP: u32 = 19;
 ///
 /// A child that needs a required mount is stopped only once the request
 /// can be supervised. Otherwise it is ended before it can run unmounted.
+/// One whose mounts are optional is stopped too, but never ended.
 ///
 /// While newly installed apps are put in the sandbox, a child taking the uid
 /// of an app the daemon has not dealt with yet is stopped and reported the

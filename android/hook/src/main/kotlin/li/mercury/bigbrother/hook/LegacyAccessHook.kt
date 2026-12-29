@@ -67,7 +67,7 @@ internal object LegacyAccessChecks {
     fun find(classLoader: ClassLoader): Map<Method, Int>? {
         val methods = Class.forName(SERVICE_CLASS, false, classLoader).declaredMethods.filter { it.name in ANSWERS && !Modifier.isStatic(it.modifiers) }
         if (methods.map { it.name }.toSet() != ANSWERS.keys) return null
-        if (!methods.all { isLegacyAccessCheck(HookSignature(it.returnType.typeName, it.parameterTypes.map { type -> type.typeName })) }) return null
+        if (!methods.all { isLegacyAccessCheck(it.signature()) }) return null
         return methods.associateWith { ANSWERS.getValue(it.name) }
     }
 }

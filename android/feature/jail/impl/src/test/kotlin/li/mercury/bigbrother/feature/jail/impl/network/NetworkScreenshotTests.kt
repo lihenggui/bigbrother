@@ -58,6 +58,7 @@ import li.mercury.bigbrother.core.model.LoadFailure
 import li.mercury.bigbrother.core.model.NetworkActivity
 import li.mercury.bigbrother.core.model.NetworkTarget
 import li.mercury.bigbrother.core.model.PortActivity
+import li.mercury.bigbrother.core.model.SandboxHookState
 import li.mercury.bigbrother.core.model.SandboxItem
 import li.mercury.bigbrother.core.model.SandboxMode
 import li.mercury.bigbrother.core.model.SandboxPart
@@ -165,6 +166,7 @@ class NetworkScreenshotTests {
                         uriGrantsHook = true,
                         adIdHook = true,
                         permissionsHook = true,
+                        hookHealth = mapOf(SandboxPart.USB_STATE_HOOK to SandboxHookState.WORKING),
                         network = false,
                     ),
                     isolated = 3,

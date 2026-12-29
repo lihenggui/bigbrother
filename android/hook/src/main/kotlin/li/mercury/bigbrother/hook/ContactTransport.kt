@@ -222,7 +222,7 @@ internal class ContactTransport(private val provider: Method?) {
         fun create(methods: List<Method>): ContactTransport? {
             for ((name, sig) in required) {
                 val method = methods.singleOrNull { it.name == name } ?: return null
-                if (HookSignature(method.returnType.typeName, method.parameterTypes.map { it.typeName }) != sig) return null
+                if (method.signature() != sig) return null
             }
             val provider = methods.singleOrNull { it.name == "getContentProvider" && it.parameterCount == 0 }
             return try {

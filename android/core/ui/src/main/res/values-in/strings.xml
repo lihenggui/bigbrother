@@ -77,6 +77,7 @@
     <string name="topic_android_id_title">Android ID</string>
     <string name="topic_drm_id_title">ID perangkat DRM</string>
     <string name="topic_device_name_title">Nama perangkat</string>
+    <string name="topic_debugging_title">Status proses debug</string>
     <string name="topic_camera_title">Kamera</string>
     <string name="topic_microphone_title">Mikrofon</string>
     <string name="topic_nearby_devices_title">Perangkat di sekitar</string>
@@ -237,6 +238,7 @@
     <string name="jail_item_microphone">Mikrofon</string>
     <string name="jail_item_body_sensors">Sensor tubuh dan aktivitas fisik</string>
     <string name="jail_item_device_ids">ID perangkat</string>
+    <string name="jail_item_debug_state">Status proses debug</string>
     <string name="jail_item_installed_apps">Aplikasi terinstal</string>
     <string name="jail_item_nearby_devices">Perangkat di sekitar</string>
     <string name="jail_item_notification_content">Konten pemberitahuan</string>
@@ -252,6 +254,7 @@
     <string name="jail_item_microphone_on">Tanpa suara</string>
     <string name="jail_item_body_sensors_on">Tidak ada data</string>
     <string name="jail_item_device_ids_on">ID virtual</string>
+    <string name="jail_item_debug_state_on">Tampil nonaktif</string>
     <string name="jail_item_installed_apps_on">Hanya aplikasi sistem dan aplikasi itu sendiri</string>
     <string name="withheld_accounts">Hanya akun miliknya dan akun yang dibagikan</string>
     <string name="withheld_installed_apps">Hanya aplikasi sistem, aplikasi terlihat, dan aplikasi itu sendiri</string>

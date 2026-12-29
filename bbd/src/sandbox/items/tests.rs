@@ -126,8 +126,80 @@ fn all_parts() -> InPlace {
         network_dns: true,
         recording: true,
         dns_names: true,
+        usb_state_hook: true,
+        debug_properties: true,
         readback: true,
     }
+}
+
+#[test]
+fn hiding_debugging_takes_the_hook_and_the_properties() {
+    let mut items = Settings::all_on();
+    for item in Item::ALL {
+        if item != Item::DebugState {
+            items.modes.insert(item, Mode::Off);
+        }
+    }
+    assert!(items.unmet(&all_parts(), |_| true).is_empty());
+    for (parts, missing) in [
+        (
+            InPlace {
+                usb_state_hook: false,
+                ..all_parts()
+            },
+            Part::UsbStateHook,
+        ),
+        (
+            InPlace {
+                debug_properties: false,
+                ..all_parts()
+            },
+            Part::DebugProperties,
+        ),
+    ] {
+        assert_eq!(
+            items.unmet(&parts, |_| true),
+            BTreeMap::from([(Item::DebugState, vec![missing])])
+        );
+        // No other item goes with it.
+        assert_eq!(Settings::all_on().unmet(&parts, |_| true).len(), 1);
+    }
+}
+
+#[test]
+fn an_app_held_to_nothing_does_not_wait_for_the_helper() {
+    let mut items = Settings::default();
+    for item in Item::ALL {
+        items.modes.insert(item, Mode::Off);
+    }
+    items.modes.insert(Item::DebugState, Mode::On);
+    let unread = InPlace {
+        readback: false,
+        ..all_parts()
+    };
+    assert!(items.unmet(&unread, |_| false).is_empty());
+    let unhooked = InPlace {
+        permissions_hook: false,
+        ..unread
+    };
+    assert_eq!(
+        items.unmet(&unhooked, |_| false),
+        BTreeMap::from([(Item::DebugState, vec![Part::PermissionsHook])])
+    );
+}
+
+#[test]
+fn hiding_debugging_changes_nothing_an_app_needs_to_start() {
+    let with = Settings::all_on().mounts();
+    let without = Mounts {
+        debugging: false,
+        ..with
+    };
+    assert!(with.debugging && with.requires_same(without));
+    assert!(!with.requires_same(Mounts {
+        cpu_info: false,
+        ..with
+    }));
 }
 
 #[test]
@@ -246,26 +318,8 @@ fn an_item_is_not_in_effect_while_a_native_service_keeps_an_answer_that_grants_i
 #[test]
 fn the_logs_are_kept_only_once_a_starting_process_is_left_without_their_group() {
     let parts = InPlace {
-        mounts: true,
-        android_id_hook: true,
-        app_list_hook: true,
-        visible_apps_hook: true,
-        uri_grants_hook: true,
-        contacts_hook: true,
-        clipboard_hook: true,
-        ad_id_hook: true,
-        permissions_hook: true,
-        legacy_access_hook: true,
-        audio_answers: true,
-        projection_hook: true,
         groups_hook: false,
-        kept_answers_hook: true,
-        kept: [false; 2],
-        packet_filter: true,
-        network_dns: true,
-        recording: true,
-        dns_names: true,
-        readback: true,
+        ..all_parts()
     };
     let items = Settings::all_on();
     // The dumps and DropBox ask only the permission.
@@ -315,26 +369,9 @@ fn the_logs_are_kept_only_once_a_starting_process_is_left_without_their_group() 
 #[test]
 fn the_projection_hook_is_needed_only_for_an_app_allowed_to_skip_the_question() {
     let parts = InPlace {
-        mounts: true,
-        android_id_hook: true,
-        app_list_hook: true,
-        visible_apps_hook: true,
-        uri_grants_hook: true,
-        contacts_hook: true,
-        clipboard_hook: true,
-        ad_id_hook: true,
-        permissions_hook: true,
-        legacy_access_hook: true,
-        audio_answers: true,
         projection_hook: false,
         groups_hook: false,
-        kept_answers_hook: true,
-        kept: [false; 2],
-        packet_filter: true,
-        network_dns: true,
-        recording: true,
-        dns_names: true,
-        readback: true,
+        ..all_parts()
     };
     let items = Settings::all_on();
     assert!(items.unmet(&parts, |_| true).is_empty());
@@ -364,26 +401,8 @@ fn the_projection_hook_is_needed_only_for_an_app_allowed_to_skip_the_question() 
 #[test]
 fn the_permission_hook_is_needed_only_where_the_system_gives_what_an_item_withholds() {
     let without_hook = InPlace {
-        mounts: true,
-        android_id_hook: true,
-        app_list_hook: true,
-        visible_apps_hook: true,
-        uri_grants_hook: true,
-        contacts_hook: true,
-        clipboard_hook: true,
-        ad_id_hook: true,
         permissions_hook: false,
-        legacy_access_hook: true,
-        audio_answers: true,
-        projection_hook: true,
-        groups_hook: true,
-        kept_answers_hook: true,
-        kept: [false; 2],
-        packet_filter: true,
-        network_dns: true,
-        recording: true,
-        dns_names: true,
-        readback: true,
+        ..all_parts()
     };
     let items = Settings::all_on();
     // An app given none of them: nothing to withhold, but the device
@@ -479,7 +498,7 @@ fn the_notifications_and_the_screen_are_taken_as_permissions_are() {
     assert_eq!(items.taken_permissions(), [NOTIFICATION_ACCESS]);
     assert!(items.op_targets().is_empty());
     assert!(items.any_on());
-    assert!(!items.mounts().any());
+    assert_eq!(items.mounts(), Mounts::default());
 
     own.set(Item::ScreenContent, Some(Mode::On)).unwrap();
     let items = own.over(&Settings::default());
@@ -535,7 +554,7 @@ fn with_every_item_off_nothing_is_done() {
     }
     let applies = off.over(&Settings::all_on());
     assert!(!applies.any_on());
-    assert!(!applies.mounts().any());
+    assert_eq!(applies.mounts(), Mounts::default());
     assert!(applies.hooked().is_empty());
     assert!(applies.op_targets().is_empty());
     assert!(applies.taken_permissions().is_empty());
@@ -553,7 +572,12 @@ fn the_hook_carries_out_its_items_that_are_on_in_list_order() {
     assert_eq!(own.over(&Settings::all_on()).hooked(), [Item::DeviceIds]);
     assert_eq!(
         Settings::all_on().hooked(),
-        [Item::DeviceIds, Item::InstalledApps, Item::Storage]
+        [
+            Item::DeviceIds,
+            Item::InstalledApps,
+            Item::Storage,
+            Item::DebugState
+        ]
     );
 }
 
@@ -652,7 +676,7 @@ fn foreground_holds_the_ops_in_the_foreground() {
     );
     assert!(foreground.taken_permissions().is_empty());
     assert!(foreground.any_on());
-    assert!(!foreground.mounts().any());
+    assert_eq!(foreground.mounts(), Mounts::default());
 }
 
 #[test]

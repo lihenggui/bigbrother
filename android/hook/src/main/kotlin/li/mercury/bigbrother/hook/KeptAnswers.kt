@@ -50,7 +50,7 @@ internal object NativePermissionChecks {
     fun find(classLoader: ClassLoader): List<Method>? = Class.forName(CONTROLLER_CLASS, false, classLoader).declaredMethods
         .filter { it.name == "checkPermission" && !Modifier.isStatic(it.modifiers) }
         .takeIf { methods ->
-            methods.isNotEmpty() && methods.all { isNativePermissionCheck(HookSignature(it.returnType.typeName, it.parameterTypes.map { type -> type.typeName })) }
+            methods.isNotEmpty() && methods.all { isNativePermissionCheck(it.signature()) }
         }
 }
 

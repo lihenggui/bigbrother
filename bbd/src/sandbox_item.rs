@@ -42,6 +42,8 @@ pub enum Item {
     BodySensors,
     /// ANDROID_ID, the phone number and the phone's state.
     DeviceIds,
+    /// Whether USB debugging and the developer options are on.
+    DebugState,
     /// The installed apps, and how they are used.
     InstalledApps,
     /// Bluetooth and Wi-Fi devices nearby.

@@ -248,7 +248,8 @@ enum Command {
     /// the daemon.
     #[command(hide = true)]
     SandboxRestoreLines,
-    /// Remove optional recording resolver covers after the daemon has exited.
+    /// Let optional starts go and remove optional recording resolver covers
+    /// after the daemon has exited.
     #[command(hide = true)]
     SandboxDetachCovers,
     /// Remove sandbox networking from the running device after stopping the daemon.
@@ -768,7 +769,7 @@ fn main() -> anyhow::Result<()> {
         Command::ModuleSync { paths } => lifecycle::sync(&paths),
         Command::ModuleExchange { staged, installed } => exchange_module(&staged, &installed),
         Command::SandboxRestoreLines => print_restore_lines(&cli.db),
-        Command::SandboxDetachCovers => sandbox::resolver::detach_recording_covers(&cli.db),
+        Command::SandboxDetachCovers => sandbox::detach_covers(&cli.db),
         Command::SandboxRemoveNetwork => sandbox::remove_network(&cli.db),
         Command::SandboxTeardownMediafs => teardown_mediafs(&cli.db),
         Command::Mediafs(args) => sandbox::mediafs::run(args),

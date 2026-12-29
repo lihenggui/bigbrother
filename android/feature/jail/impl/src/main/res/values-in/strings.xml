@@ -79,6 +79,7 @@
     <string name="jail_hook_degraded">Pembatasan berhenti berfungsi. Mulai ulang perangkat.</string>
     <string name="jail_not_in_effect_until_restart">Berlaku setelah perangkat dimulai ulang</string>
     <string name="jail_not_in_effect_audio_answers">Menunggu layanan audio menerapkan pembatasan</string>
+    <string name="jail_not_in_effect_debug_properties">Tidak berlaku: mulai ulang aplikasi, atau nonaktifkan proses debug USB</string>
     <string name="jail_hook_status_unknown">Status pembatasan untuk “Kerangka kerja sistem” tidak diketahui.</string>
     <string name="jail_partly_in_effect_storage">Berlaku sebagian: file yang dipilih sebelumnya masih dapat diakses</string>
     <string name="jail_not_in_effect_mounts">Tidak berlaku: isolasi penyimpanan tidak berjalan</string>
@@ -178,6 +179,7 @@
     <string name="jail_item_microphone_on_detail">Izin tampak diberikan, tetapi hasil rekaman tidak bersuara.</string>
     <string name="jail_item_body_sensors_on_detail">Detak jantung, jumlah langkah, dan aktivitas fisik tidak tersedia.</string>
     <string name="jail_item_device_ids_on_detail">Aplikasi mendapat Android ID virtual tetap untuk dirinya sendiri. ID iklan, nomor telepon, dan status telepon tidak dapat dibaca.</string>
+    <string name="jail_item_debug_state_on_detail">Proses debug USB, proses debug nirkabel, dan opsi developer tampil nonaktif. Proses debug tetap berfungsi.</string>
     <string name="jail_item_installed_apps_on_detail">Daftar aplikasi terinstal hanya menampilkan aplikasi sistem dan aplikasi itu sendiri. Statistik penggunaan tidak dapat dibaca.</string>
     <string name="jail_visible_count">Aplikasi sistem dan aplikasi itu sendiri + %1$d</string>
     <string name="jail_visible_unavailable_hook">Pengecualian tidak aktif. Hanya aplikasi sistem dan aplikasi itu sendiri yang terlihat.</string>

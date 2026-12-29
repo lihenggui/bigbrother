@@ -86,13 +86,13 @@ impl Restart {
     }
 
     fn restart_updated(&mut self, entry: &Entry, mounts: Mounts) {
-        if (!mounts.any() || self.ready(entry, mounts))
+        if (!mounts.required() || self.ready(entry, mounts))
             && end(
                 entry,
                 Which::All,
                 None,
                 self.mediafs_root.as_deref(),
-                || !mounts.any() || self.ready(entry, mounts),
+                || !mounts.required() || self.ready(entry, mounts),
             )
         {
             self.resumed
@@ -108,7 +108,7 @@ impl Restart {
         for app in apps {
             let entry = &app.entry;
             let mounts = app.items.mounts();
-            if !mounts.any() || !self.ready(entry, mounts) {
+            if !mounts.required() || !self.ready(entry, mounts) {
                 continue;
             }
             let policy = (entry.install_id.clone(), mounts);
@@ -128,7 +128,7 @@ impl Effect for Restart {
         // What the app read before is gone with the processes that hold it.
         // Those that started since the gate held them have their mounts.
         let mounts = items.mounts();
-        if mounts.any() {
+        if mounts.required() {
             if self.ready(entry, mounts)
                 && end(
                     entry,
@@ -634,7 +634,7 @@ mod tests {
     #[test]
     fn resuming_with_an_unavailable_gate_never_restarts_a_mounted_app() {
         let app = storage_app();
-        assert!(app.items.mounts().any());
+        assert!(app.items.mounts().required());
         let mut restarted = Vec::new();
         Restart::default().resume_with(&[app], |entry, _| {
             restarted.push(entry.uid);
@@ -661,7 +661,7 @@ mod tests {
         assert!(!needed(ZYGOTE_MOUNTS, true));
         let startup = Which::Lacking(Mounts {
             storage: StorageMount::Isolated,
-            cpu_info: false,
+            ..Default::default()
         });
         assert!(!needs_restart(
             &stand_in, &entry, startup, None, None, false
@@ -723,6 +723,7 @@ mod tests {
                 StorageMount::None
             },
             cpu_info,
+            ..Default::default()
         };
         assert!(has_mounts(
             &both,
@@ -803,11 +804,11 @@ mod tests {
         let entry = storage_app().entry;
         let photos = Which::Lacking(Mounts {
             storage: StorageMount::Photos,
-            cpu_info: false,
+            ..Default::default()
         });
         let isolated = Which::Lacking(Mounts {
             storage: StorageMount::Isolated,
-            cpu_info: false,
+            ..Default::default()
         });
         // Matching FUSE device is kept alive (e.g., across bbd run restarts).
         assert!(!needs_restart(

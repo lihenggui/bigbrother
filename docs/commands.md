@@ -73,6 +73,7 @@ Every item takes `on`, `off` (the app gets the real data) and, for one app,
 | `notification_content` | Notification content | |
 | `screen_content` | Screen content | |
 | `device_ids` | Device identifiers | |
+| `debug_state` | Debugging status | |
 | `installed_apps` | Installed apps | `allow:<package>+…` |
 | `cpu_info` | Processor information | |
 | `network` | Block network | |

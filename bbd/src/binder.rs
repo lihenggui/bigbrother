@@ -460,12 +460,20 @@ const CONTENT_PROVIDER: &str = "android.content.IContentProvider";
 /// Prefix of a stored settings read.
 pub const SETTING_SCHEME: &str = "setting:";
 
-/// (table, name, topic) of the settings that identify the device.
+/// (table, name, topic) of the settings that identify the device or tell
+/// whether it is being debugged.
 const SETTINGS: &[(&str, &str, &str)] = &[
     ("secure", "android_id", topic::ANDROID_ID),
     ("secure", "bluetooth_name", topic::DEVICE_NAME),
     ("secure", "bluetooth_address", topic::MAC_ADDRESS),
     ("global", "device_name", topic::DEVICE_NAME),
+    ("global", "adb_enabled", topic::DEBUGGING),
+    ("secure", "adb_enabled", topic::DEBUGGING),
+    ("system", "adb_enabled", topic::DEBUGGING),
+    ("global", "adb_wifi_enabled", topic::DEBUGGING),
+    ("global", "development_settings_enabled", topic::DEBUGGING),
+    ("secure", "development_settings_enabled", topic::DEBUGGING),
+    ("system", "development_settings_enabled", topic::DEBUGGING),
 ];
 
 /// Packages the framework itself looks up inside every app's process: the

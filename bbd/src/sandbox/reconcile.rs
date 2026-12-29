@@ -162,7 +162,7 @@ impl Sandbox {
             .values()
             .filter_map(|entry| {
                 let items = self.items(entry);
-                (items.mounts().any() && self.owns(entry)).then(|| Resumed {
+                (items.mounts().required() && self.owns(entry)).then(|| Resumed {
                     packages: Vec::new(),
                     entry: entry.clone(),
                     items,
