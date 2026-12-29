@@ -99,6 +99,8 @@ pub const ANDROID_ID: &str = "android_id";
 pub const DRM_ID: &str = "drm_id";
 /// The name the user gave the device.
 pub const DEVICE_NAME: &str = "device_name";
+/// Whether USB debugging, wireless debugging and developer options are on.
+pub const DEBUGGING: &str = "debugging";
 
 // The screen (`screen.rs`).
 /// Recorded or took pictures of the screen: a screen capture the user

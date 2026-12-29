@@ -78,6 +78,7 @@
     <string name="topic_android_id_title">Android ID</string>
     <string name="topic_drm_id_title">DRM 设备 ID</string>
     <string name="topic_device_name_title">设备名称</string>
+    <string name="topic_debugging_title">调试状态</string>
     <string name="topic_camera_title">相机</string>
     <string name="topic_microphone_title">麦克风</string>
     <string name="topic_nearby_devices_title">附近设备</string>

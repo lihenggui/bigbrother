@@ -7,6 +7,7 @@
 - Hide from isolated apps that USB debugging, wireless debugging and developer
   options are on. The new Jail item **Debugging status** is on by default, also
   for apps already isolated.
+- Record which apps read the debugging settings.
 
 ### Fixed
 

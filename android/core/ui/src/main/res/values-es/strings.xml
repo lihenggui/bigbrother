@@ -77,6 +77,7 @@
     <string name="topic_android_id_title">Android ID</string>
     <string name="topic_drm_id_title">ID de dispositivo DRM</string>
     <string name="topic_device_name_title">Nombre del dispositivo</string>
+    <string name="topic_debugging_title">Estado de depuración</string>
     <string name="topic_camera_title">Cámara</string>
     <string name="topic_microphone_title">Micrófono</string>
     <string name="topic_nearby_devices_title">Dispositivos cercanos</string>

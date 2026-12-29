@@ -56,7 +56,7 @@ while.
 | --- | --- |
 | Files | Every file an app opens on shared storage, with times and counts. Folder listings, existence checks and refusals are kept apart from reads. |
 | Device identifiers | Hardware addresses, serial numbers, Android ID, phone and SIM identifiers, and the DRM device ID |
-| Device state | Processor, kernel, battery, network state, other processes, and checks for root or an emulator |
+| Device state | Processor, kernel, battery, network state, other processes, whether debugging is on, and checks for root or an emulator |
 | Requests to Android | Installed and running apps, the clipboard, location, Wi-Fi networks, accounts and usage statistics. A request is recorded when the app sends it. |
 | Permissions | Use and refusal of the camera, microphone, location and other sensitive permissions. Android tells only when each was last used and last refused. Big Brother checks from time to time, and several uses between two checks count as one. |
 | Sensors | Which sensor was on, for how long and at what rate. 200 Hz and above is marked as high. |

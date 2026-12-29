@@ -216,11 +216,10 @@ pub(super) fn package_argument(args: &[u8]) -> Option<String> {
     (!name.is_empty() && valid).then_some(name)
 }
 
-/// The device-identifying setting a provider call reads, if that is what it
-/// is. The call's arguments are the caller's identity (of a length that
-/// varies), then the provider's authority, the method and its argument as
-/// strings. Rather than depend on the layout of the first, the three strings
-/// are looked for.
+/// The setting of [`SETTINGS`] a provider call reads, if it does. The call's
+/// arguments are the caller's identity (of a length that varies), then the
+/// provider's authority, the method and its argument as strings. Rather than
+/// depend on the layout of the first, the three strings are looked for.
 pub(super) fn setting_read(args: &[u8]) -> Option<String> {
     if !contains_string(args, SETTINGS_AUTHORITY) {
         return None;
