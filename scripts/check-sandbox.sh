@@ -528,6 +528,8 @@ status="$(as_root "$BBD sandbox status --json")"
 echo "  status  $status"
 check "the gate is in place" [ "$(status_field gate)" = true ]
 check "app ops are kept" [ "$(status_field appops)" = true ]
+unfit="$(grep -o '"[a-z_]*_hook":"incompatible"' <<<"$status" | cut -d'"' -f2 | tr '\n' ' ' || true)"
+check "no hook is incompatible with this system (${unfit:-none})" [ -z "$unfit" ]
 
 echo "in the sandbox:"
 run_canary
