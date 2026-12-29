@@ -38,6 +38,7 @@ import android.provider.ContactsContract
 import android.provider.MediaStore
 import android.provider.Settings
 import android.provider.Telephony
+import android.system.Os
 import java.io.File
 import java.io.IOException
 import java.net.ConnectException
@@ -184,7 +185,9 @@ private fun Activity.reportNetwork(view: (String, () -> Any?) -> Unit) {
             it.connect(LocalSocketAddress(RELAY, LocalSocketAddress.Namespace.FILESYSTEM))
             it.soTimeout = REACH_TIMEOUT_MS
             it.outputStream.write("getaddrinfo $RELAY_NAME ^ 1024 0 1 0 0\u0000".toByteArray())
-            if (it.inputStream.read() >= 0) "answered" else "closed"
+            // Not through the stream: on Android 12, one that is reset ends a
+            // debuggable app.
+            if (Os.read(it.fileDescriptor, ByteArray(1), 0, 1) > 0) "answered" else "closed"
         }
     }
 }
