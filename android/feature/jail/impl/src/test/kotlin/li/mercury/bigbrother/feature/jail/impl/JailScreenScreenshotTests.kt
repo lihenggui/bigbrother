@@ -654,7 +654,7 @@ class JailScreenScreenshotTests {
         apps = isolatedApps(),
         requests = mapOf(
             DemoApp.SHOPPING.uid to mapOf(SandboxItem.CLIPBOARD to clock.todayAt(14, 36), SandboxItem.CONTACTS to clock.todayAt(9, 5)),
-            DemoApp.WEATHER.uid to mapOf(SandboxItem.LOCATION to clock.todayAt(14, 41) - 2 * 24 * 60 * 60L),
+            DemoApp.WEATHER.uid to mapOf(SandboxItem.LOCATION to clock.todayAt(8, 41)),
             DemoApp.FLASHLIGHT.uid to mapOf(SandboxItem.INSTALLED_APPS to clock.todayAt(14, 8)),
         ),
         status = FULL_STATUS,
