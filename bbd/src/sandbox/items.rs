@@ -24,10 +24,13 @@
 //! which is off: an app put in the sandbox is not cut off by that alone.
 
 mod enforcement;
+mod parts;
 
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
+
+pub use parts::{InPlace, Part};
 
 use crate::sandbox_item::{Item, Mode};
 
@@ -362,137 +365,6 @@ pub struct Settings {
     /// carried out now, also to a daemon that starts later.
     #[serde(skip)]
     limited: bool,
-}
-
-/// What carries out an item. Most items are only app ops; storage is app
-/// ops, mounts, and the system server hook withholding the file grants
-/// the app kept from before; the device identifiers and the installed
-/// apps are app ops and an answer of the hook; the network is the
-/// system's packet filter, and a mount over the resolver's socket.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Part {
-    Mounts,
-    MountStartFailed,
-    MountSetupFailed,
-    MountTimedOut,
-    MountLaunchRefused,
-    AppOps,
-    AppOpsUnknown,
-    AndroidIdHook,
-    AppListHook,
-    VisibleAppsHook,
-    UriGrantsHook,
-    ContactsHook,
-    ContactsUnknown,
-    ClipboardHook,
-    AdIdHook,
-    PermissionsHook,
-    LegacyAccessHook,
-    ProjectionHook,
-    GroupsHook,
-    KeptAnswersHook,
-    AudioAnswers,
-    PacketFilter,
-    DnsNames,
-    Recording,
-    AnswerKept,
-}
-
-impl Part {
-    pub fn name(self) -> &'static str {
-        match self {
-            Part::Mounts => "mounts",
-            Part::MountStartFailed => "mount_start_failed",
-            Part::MountSetupFailed => "mount_setup_failed",
-            Part::MountTimedOut => "mount_timed_out",
-            Part::MountLaunchRefused => "mount_launch_refused",
-            Part::AppOps => "app_ops",
-            Part::AppOpsUnknown => "app_ops_unknown",
-            Part::AndroidIdHook => "android_id_hook",
-            Part::AppListHook => "app_list_hook",
-            Part::VisibleAppsHook => "visible_apps_hook",
-            Part::ContactsHook => "contacts_hook",
-            Part::ContactsUnknown => "contacts_unknown",
-            Part::ClipboardHook => "clipboard_hook",
-            Part::UriGrantsHook => "uri_grants_hook",
-            Part::AdIdHook => "ad_id_hook",
-            Part::PermissionsHook => "permissions_hook",
-            Part::LegacyAccessHook => "legacy_access_hook",
-            Part::ProjectionHook => "projection_hook",
-            Part::GroupsHook => "groups_hook",
-            Part::KeptAnswersHook => "kept_answers_hook",
-            Part::AudioAnswers => "audio_answers",
-            Part::PacketFilter => "packet_filter",
-            Part::DnsNames => "dns_names",
-            Part::Recording => "recording",
-            Part::AnswerKept => "answer_kept",
-        }
-    }
-}
-
-/// Which parts are in place for an app: those that serve every app, and
-/// those of its own but its app ops, which `Settings::unmet` is given apart.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct InPlace {
-    pub mounts: bool,
-    pub android_id_hook: bool,
-    pub app_list_hook: bool,
-    pub visible_apps_hook: bool,
-    pub uri_grants_hook: bool,
-    pub contacts_hook: bool,
-    pub clipboard_hook: bool,
-    pub ad_id_hook: bool,
-    pub permissions_hook: bool,
-    /// `LegacyPermissionManagerService` refuses device identifiers and phone
-    /// number access granted through other means.
-    pub legacy_access_hook: bool,
-    /// audioserver has taken the permission hook's answers.
-    pub audio_answers: bool,
-    /// The hook answers whether an app may capture the screen without
-    /// asking ([`PROJECT_MEDIA_OP`]).
-    pub projection_hook: bool,
-    /// The hook leaves out of a starting process the groups of the
-    /// permissions it withholds ([`LOG_GROUP`]).
-    pub groups_hook: bool,
-    /// The hook sees the answers about [`KEPT`] native services are given.
-    pub kept_answers_hook: bool,
-    /// Which of [`KEPT`] a native service that still runs was told the app
-    /// holds.
-    pub kept: [bool; KEPT.len()],
-    pub packet_filter: bool,
-    pub network_dns: bool,
-    pub recording: bool,
-    pub dns_names: bool,
-    /// The helper read the app back recently: the app ops it is held to,
-    /// and the grants of the permissions items withhold.
-    pub readback: bool,
-}
-
-impl InPlace {
-    /// Which parts are missing to withhold [`Item::withheld`]'s `name` for
-    /// `item`. Empty when the hook keeps `name` from the app.
-    fn missing_for_withheld(&self, item: Item, name: &str) -> Vec<Part> {
-        let mut missing = Vec::new();
-        if name == PROJECT_MEDIA_OP {
-            if !self.projection_hook {
-                missing.push(Part::ProjectionHook);
-            }
-            return missing;
-        }
-        if !self.permissions_hook {
-            missing.push(Part::PermissionsHook);
-        } else if item == Item::Microphone && !self.audio_answers {
-            missing.push(Part::AudioAnswers);
-        }
-        if (name == READ_LOGS || name == READ_NETWORK_USAGE_HISTORY) && !self.groups_hook {
-            missing.push(Part::GroupsHook);
-        }
-        if KEPT.contains(&name) && !self.kept_answers_hook {
-            missing.push(Part::KeptAnswersHook);
-        }
-        missing
-    }
 }
 
 /// What the sandbox mounts over `/storage/emulated/<user>` for an app.
