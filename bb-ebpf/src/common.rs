@@ -15,7 +15,9 @@
 
 use aya_ebpf::{
     Global,
-    helpers::{bpf_get_current_task, bpf_ktime_get_boot_ns, bpf_probe_read_kernel},
+    helpers::{
+        bpf_get_current_task, bpf_ktime_get_boot_ns, bpf_probe_read_kernel, bpf_probe_read_user,
+    },
     macros::map,
     maps::{Array, PerCpuArray, RingBuf},
 };
@@ -57,7 +59,7 @@ pub(super) fn should_trace(uid: u32) -> bool {
     uid % PER_USER_RANGE >= FIRST_APPLICATION_UID
 }
 
-const BPF_RB_NO_WAKEUP: u64 = 1;
+pub(super) const BPF_RB_NO_WAKEUP: u64 = 1;
 pub(super) const BPF_RB_FORCE_WAKEUP: u64 = 2;
 const BPF_RB_AVAIL_DATA: u64 = 0;
 /// Unread bytes in the ring buffer at which the daemon is woken immediately.
@@ -160,6 +162,12 @@ pub(super) unsafe fn read_at<T>(base: *const u8, offset: u32) -> Result<T, i32> 
     unsafe { bpf_probe_read_kernel(base.add(offset as usize) as *const T) }
 }
 
+/// Read a value from the app's memory.
+#[inline(always)]
+pub(super) unsafe fn read_user<T>(from: u64) -> Result<T, i32> {
+    unsafe { bpf_probe_read_user(arch::untagged(from) as *const T) }
+}
+
 /// Number and saved user registers of the system call in progress, for probes
 /// on functions inside it. `bpf_task_pt_regs` does the same but needs 5.15.
 #[inline(always)]
@@ -189,6 +197,15 @@ pub(super) mod arch {
         unsafe { super::read_at(regs, ARG_OFFSETS[0]) }
     }
 
+    /// The address without the tag that Android puts in the top byte of a
+    /// pointer to an app's heap. The processor ignores the tag, but kernels
+    /// from 6.1 on refuse it in `bpf_probe_read_user`. Reading a string works
+    /// with it.
+    #[inline(always)]
+    pub fn untagged(address: u64) -> u64 {
+        address & (u64::MAX >> 8)
+    }
+
     /// True when the caller is a 32-bit (AArch32) process.
     pub unsafe fn is_compat(regs: *const u8) -> bool {
         match unsafe { super::read_at::<u64>(regs, PSTATE_OFFSET) } {
@@ -209,6 +226,11 @@ pub(super) mod arch {
     pub unsafe fn path_args(regs: *const u8) -> Result<[u64; 2], i32> {
         let [si, di] = unsafe { super::read_at(regs, ARG_OFFSETS[1])? };
         Ok([di, si])
+    }
+
+    #[inline(always)]
+    pub fn untagged(address: u64) -> u64 {
+        address
     }
 
     pub unsafe fn is_compat(_regs: *const u8) -> bool {

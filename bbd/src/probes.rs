@@ -291,7 +291,8 @@ pub fn attach_feature(
     let attached = (|| -> anyhow::Result<()> {
         for (entry, function) in &plan {
             // The return first: a call seen to begin is then seen to end.
-            if let Some(name) = feature.return_program {
+            let inner = feature.inner.is_some_and(|(name, _)| name == *entry);
+            if let Some(name) = feature.return_program.filter(|_| !inner) {
                 let probe = ReturnProbe::attach(kprobe(ebpf, name)?, function)
                     .with_context(|| format!("attaching {name} to {function}"))?;
                 returns.push(probe);
@@ -510,7 +511,7 @@ mod tests {
                 .chain(
                     crate::syscalls::FEATURES
                         .iter()
-                        .flat_map(|feature| feature.table.iter()),
+                        .flat_map(|feature| feature.table.iter().chain(&feature.inner)),
                 )
             {
                 assert!(

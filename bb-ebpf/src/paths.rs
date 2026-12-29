@@ -14,24 +14,22 @@
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 use aya_ebpf::{
-    helpers::{
-        bpf_get_current_pid_tgid, bpf_get_current_uid_gid, bpf_probe_read_user,
-        bpf_probe_read_user_str_bytes,
-    },
+    helpers::{bpf_get_current_pid_tgid, bpf_get_current_uid_gid, bpf_probe_read_user_str_bytes},
     macros::{kprobe, kretprobe, map},
     maps::PerCpuArray,
     programs::{ProbeContext, RetProbeContext},
 };
 use bb_common::{
-    EV_EXEC, EV_PATH, EV_RESULT, EXEC_ARG_CAP, EXEC_ARGS, ExecEvent, OFF_FILENAME_UPTR,
-    OFF_OPEN_FLAGS, OP_OPEN, OP_PAIRED, OP_PROBE, OP_WATCH, PATH_CAP, PathEvent, ResultEvent,
+    EV_EXEC, EV_PATH, EV_RESULT, EXEC_ARG_CAP, EXEC_ARGS, EventHeader, ExecEvent,
+    OFF_FILENAME_UPTR, OFF_OPEN_FLAGS, OP_EXEC, OP_OPEN, OP_PAIRED, OP_PROBE, OP_WATCH, PATH_CAP,
+    PathEvent, ResultEvent,
     filter::{HEAD_LEN, is_interesting},
 };
 
 use crate::{
     common::{
-        EVENTS, OFFSETS, Scratch, arch, count_drop, current_syscall, header, read_at, should_trace,
-        wakeup_flags,
+        BPF_RB_NO_WAKEUP, EVENTS, OFFSETS, Scratch, arch, count_drop, current_syscall, header,
+        read_at, read_user, should_trace, wakeup_flags,
     },
     pending::{self, Pending},
 };
@@ -170,49 +168,82 @@ pub(super) fn expect_result(pid_tgid: u64, call_ns: u64) -> Result<(), i32> {
 
 /// Common body of the exec probes. `first` is the index of the path
 /// argument; the argument vector follows it.
+///
+/// The exec is reported here if its strings are in memory. One the caller has
+/// not used yet, such as a constant of its program, may not be, and BPF can't
+/// fault it in. `enter_creds_for_exec` or `exec_ret` then reports the exec.
 #[inline(always)]
-fn exec_enter(ctx: &ProbeContext, first: usize) -> Result<(), i32> {
+fn exec_enter(ctx: &ProbeContext, first: u32) -> Result<(), i32> {
     let uid = bpf_get_current_uid_gid() as u32;
     if !should_trace(uid) {
         return Ok(());
     }
     let regs: *const u8 = ctx.arg(0).ok_or(-1)?;
-    let path_ptr = unsafe { read_at::<u64>(regs, arch::ARG_OFFSETS[first])? };
-    let argv = unsafe { read_at::<u64>(regs, arch::ARG_OFFSETS[first + 1])? };
-    let compat = unsafe { arch::is_compat(regs) };
     let pid_tgid = bpf_get_current_pid_tgid();
+    let hdr = header(EV_EXEC, uid, pid_tgid);
+    if report_exec(hdr, regs, first, true)? {
+        return expect_result(pid_tgid, hdr.boot_ns());
+    }
+    let pending = Pending {
+        path_ptr: regs as u64,
+        dfd: first as i32,
+        flags: 0,
+        op: OP_EXEC,
+        nested: 0,
+        call_ns: 0,
+    };
+    pending::remember(pid_tgid, pending)
+}
+
+/// Report an exec that `exec_enter` left out, once the kernel has read its
+/// strings.
+#[inline(always)]
+fn report_late_exec(uid: u32, pid_tgid: u64, pending: &mut Pending) -> Result<(), i32> {
+    let mut hdr = header(EV_EXEC, uid, pid_tgid);
+    // The daemon matches the result by the time of the first report, which
+    // can be that of the program's file.
+    if pending.call_ns != 0 {
+        hdr.boot_ns_low = pending.call_ns as u32;
+        hdr.boot_ns_high = (pending.call_ns >> 32) as u32;
+    }
+    let regs = pending.path_ptr as *const u8;
+    if report_exec(hdr, regs, pending.dfd as u32, false)? {
+        pending.call_ns = hdr.boot_ns();
+        pending.op = OP_PAIRED;
+    }
+    Ok(())
+}
+
+/// Report the exec called with the user registers `regs`. Returns false, with
+/// nothing reported, if its path can't be read. With `all`, the same goes for
+/// its arguments.
+#[inline(always)]
+fn report_exec(hdr: EventHeader, regs: *const u8, first: u32, all: bool) -> Result<bool, i32> {
+    let args = arch::ARG_OFFSETS;
+    let [path_at, argv_at] = if first == 0 {
+        [args[0], args[1]]
+    } else {
+        [args[1], args[2]]
+    };
+    let path_ptr = unsafe { read_at::<u64>(regs, path_at)? };
+    let argv = unsafe { read_at::<u64>(regs, argv_at)? };
+    let compat = unsafe { arch::is_compat(regs) };
 
     let Some(mut entry) = EVENTS.reserve::<ExecEvent>(0) else {
         count_drop();
         return Err(-1);
     };
     let ev = entry.as_mut_ptr();
-    // Everything is read now, unlike the paths of the other probes: if the
-    // exec succeeds, the caller's memory is gone by the time it returns. The
-    // caller has only just written these strings, so they are present.
+    let mut unread = false;
     let mut argc = 0u32;
     // An empty argument vector has no argv[1] to read.
-    let mut ended = if argv == 0 {
-        true
-    } else {
-        let arg0 = unsafe {
-            if compat {
-                bpf_probe_read_user(argv as *const u32).map(u64::from)
-            } else {
-                bpf_probe_read_user(argv as *const u64)
-            }
-        }
-        .unwrap_or(0);
-        arg0 == 0
-    };
-    let hdr = header(EV_EXEC, uid, pid_tgid);
-    unsafe {
+    let mut ended = argv == 0
+        || unsafe { user_pointer(argv, 0, compat) }.unwrap_or_else(|_| {
+            unread = true;
+            0
+        }) == 0;
+    let path_len = unsafe {
         (*ev).hdr = hdr;
-        (*ev).path_len = match bpf_probe_read_user_str_bytes(path_ptr as *const u8, &mut (*ev).path)
-        {
-            Ok(s) => s.len() as u32 + 1,
-            Err(_) => 0,
-        };
         let mut i = 0;
         while i < EXEC_ARGS {
             let slot = core::slice::from_raw_parts_mut(
@@ -222,17 +253,15 @@ fn exec_enter(ctx: &ProbeContext, first: usize) -> Result<(), i32> {
             // The buffer is not zeroed; an unused slot must read as empty.
             slot[0] = 0;
             if !ended {
-                // argv[i + 1]: a 32-bit process passes 32-bit pointers.
-                let arg = if compat {
-                    bpf_probe_read_user((argv + (i as u64 + 1) * 4) as *const u32).map(|p| p as u64)
-                } else {
-                    bpf_probe_read_user((argv + (i as u64 + 1) * 8) as *const u64)
-                }
-                .unwrap_or(0);
+                let arg = user_pointer(argv, i as u64 + 1, compat).unwrap_or_else(|_| {
+                    unread = true;
+                    0
+                });
                 if arg == 0 {
                     ended = true;
                 } else {
                     if bpf_probe_read_user_str_bytes(arg as *const u8, slot).is_err() {
+                        unread = true;
                         slot[0] = 0;
                     }
                     argc = i as u32 + 1;
@@ -241,9 +270,32 @@ fn exec_enter(ctx: &ProbeContext, first: usize) -> Result<(), i32> {
             i += 1;
         }
         (*ev).argc = argc;
+        let path_len = match bpf_probe_read_user_str_bytes(path_ptr as *const u8, &mut (*ev).path) {
+            Ok(s) => s.len() as u32 + 1,
+            Err(_) => 0,
+        };
+        (*ev).path_len = path_len;
+        path_len
+    };
+    if path_len == 0 || (all && unread) {
+        entry.discard(BPF_RB_NO_WAKEUP);
+        return Ok(false);
     }
     entry.submit(wakeup_flags());
-    expect_result(pid_tgid, hdr.boot_ns())
+    Ok(true)
+}
+
+/// Element `i` of the vector of pointers at `at` in user memory. A 32-bit
+/// process passes 32-bit pointers.
+#[inline(always)]
+unsafe fn user_pointer(at: u64, i: u64, compat: bool) -> Result<u64, i32> {
+    unsafe {
+        if compat {
+            read_user::<u32>(at + i * 4).map(u64::from)
+        } else {
+            read_user(at + i * 8)
+        }
+    }
 }
 
 /// execve(path, argv, envp)
@@ -260,7 +312,59 @@ pub fn enter_execveat(ctx: ProbeContext) -> u32 {
     0
 }
 
-/// Return of any tracked syscall, and of the `netlink_send` security hook.
+/// selinux_bprm_creds_for_exec(struct linux_binprm *bprm), or
+/// security_bprm_creds_for_exec with the same argument.
+///
+/// The kernel calls it once per exec, after it has copied the strings and
+/// before it replaces the memory they are in. An exec that fails earlier is
+/// left to `exec_ret`.
+#[kprobe]
+pub fn enter_creds_for_exec(_ctx: ProbeContext) -> u32 {
+    let _ = try_enter_creds_for_exec();
+    0
+}
+
+fn try_enter_creds_for_exec() -> Result<(), i32> {
+    let uid = bpf_get_current_uid_gid() as u32;
+    if !should_trace(uid) {
+        return Ok(());
+    }
+    let pid_tgid = bpf_get_current_pid_tgid();
+    if let Some(pending) = pending::unreported_exec(pid_tgid) {
+        report_late_exec(uid, pid_tgid, unsafe { &mut *pending })?;
+    }
+    Ok(())
+}
+
+/// Return of an exec.
+#[kretprobe]
+pub fn exec_ret(ctx: RetProbeContext) -> u32 {
+    let _ = try_exec_ret(&ctx);
+    0
+}
+
+fn try_exec_ret(ctx: &RetProbeContext) -> Result<(), i32> {
+    let uid = bpf_get_current_uid_gid() as u32;
+    if !should_trace(uid) {
+        return Ok(());
+    }
+    let pid_tgid = bpf_get_current_pid_tgid();
+    let Some(mut pending) = pending::take_call(pid_tgid) else {
+        return Ok(());
+    };
+    let ret = ctx.ret::<i64>() as i32;
+    // After an exec that succeeded, the memory of the caller is gone.
+    if pending.op == OP_EXEC && ret < 0 {
+        // The program's file can still have been reported.
+        let _ = report_late_exec(uid, pid_tgid, &mut pending);
+    }
+    if pending.call_ns == 0 {
+        return Ok(());
+    }
+    report_result(uid, pid_tgid, pending.call_ns, ret)
+}
+
+/// Return of any other tracked syscall, and of the `netlink_send` security hook.
 #[kretprobe]
 pub fn sys_ret(ctx: RetProbeContext) -> u32 {
     let _ = try_sys_ret(&ctx);
@@ -345,17 +449,7 @@ fn try_access_ret(ctx: &RetProbeContext) -> Result<(), i32> {
 fn report_call(uid: u32, pid_tgid: u64, pending: &Pending, ret: i32) -> Result<(), i32> {
     // `file_open` already reported the real file; just attach the result.
     if pending.call_ns != 0 {
-        let Some(mut entry) = EVENTS.reserve::<ResultEvent>(0) else {
-            count_drop();
-            return Err(-1);
-        };
-        entry.write(ResultEvent {
-            hdr: header(EV_RESULT, uid, pid_tgid),
-            call: bb_common::CallId::new(pending.call_ns),
-            ret,
-        });
-        entry.submit(wakeup_flags());
-        return Ok(());
+        return report_result(uid, pid_tgid, pending.call_ns, ret);
     }
     // A successful open that `file_open` did not report was on a filesystem
     // it does not cover. A failed one never reached a file, so the string is
@@ -364,6 +458,22 @@ fn report_call(uid: u32, pid_tgid: u64, pending: &Pending, ret: i32) -> Result<(
         return Ok(());
     }
     report_path(uid, pid_tgid, pending, ret)
+}
+
+/// Report the result of a call first reported at `call_ns`.
+#[inline(always)]
+fn report_result(uid: u32, pid_tgid: u64, call_ns: u64, ret: i32) -> Result<(), i32> {
+    let Some(mut entry) = EVENTS.reserve::<ResultEvent>(0) else {
+        count_drop();
+        return Err(-1);
+    };
+    entry.write(ResultEvent {
+        hdr: header(EV_RESULT, uid, pid_tgid),
+        call: bb_common::CallId::new(call_ns),
+        ret,
+    });
+    entry.submit(wakeup_flags());
+    Ok(())
 }
 
 /// Report the path of a call, if it is of interest.
