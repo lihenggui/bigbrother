@@ -62,6 +62,24 @@ class SettingsHookTest {
     }
 
     @Test
+    fun givenTrackedDeviceNameRead_whenMasked_thenAppIsNotToldHowToKeepTheAnswer() {
+        ShadowBinder.setCallingUid(10_205)
+        val list = sandboxList("10205 00000000000000aa\nitems 10205 device_ids\n")
+        val hooker = SettingsCallHooker(SandboxHook.Health {}, list, neutralName = "Pixel 9")
+        val original = Bundle().apply {
+            putString("value", "Alice's Phone")
+            putBundle("_track_generation", Bundle())
+            putInt("_generation_index", 3)
+            putInt("_generation", 7)
+        }
+        val chain = TestHookChain(listOf(null, "settings", "GET_global", "device_name", null)) { original }
+
+        val result = hooker.intercept(chain) as Bundle
+        assertEquals(setOf("value"), result.keySet())
+        assertEquals(4, original.size())
+    }
+
+    @Test
     fun givenUnsetBluetoothName_whenRead_thenOriginalBundleReturnedUntouched() {
         ShadowBinder.setCallingUid(10_205)
         val list = sandboxList("10205 00000000000000aa\nitems 10205 device_ids\n")

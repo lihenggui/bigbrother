@@ -91,7 +91,11 @@ internal class SettingsCallHooker(
                 bundle
             } else {
                 // Copy into a new Bundle so any framework-held instance stays untouched.
-                Bundle(bundle).apply { putString(VALUE_KEY, replacement) }
+                Bundle(bundle).apply {
+                    putString(VALUE_KEY, replacement)
+                    // With these the app would cache the replacement until the setting itself changes.
+                    GENERATION_KEYS.forEach(::remove)
+                }
             }
         } catch (_: Throwable) {
             health.degrade("sandbox ANDROID_ID hook failed; passing calls through")
@@ -114,6 +118,9 @@ internal class SettingsCallHooker(
     private companion object {
         const val VALUE_KEY = "value"
         const val RESULT_SETTINGS_LIST = "result_settings_list"
+
+        /** `Settings.CALL_METHOD_*_KEY`: `NameValueCache` in the app caches a value only with these. */
+        val GENERATION_KEYS = arrayOf("_track_generation", "_generation_index", "_generation")
     }
 }
 
