@@ -184,6 +184,9 @@ pub const OP_WATCH: u32 = 2;
 /// A call that was reported when it was made; only its return value is
 /// still wanted.
 pub const OP_PAIRED: u32 = 3;
+/// An exec that is not reported yet, as its strings were not in memory when
+/// it was made.
+pub const OP_EXEC: u32 = 4;
 
 #[repr(C)]
 #[derive(Clone, Copy)]

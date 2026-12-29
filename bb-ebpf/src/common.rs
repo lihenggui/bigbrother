@@ -57,7 +57,7 @@ pub(super) fn should_trace(uid: u32) -> bool {
     uid % PER_USER_RANGE >= FIRST_APPLICATION_UID
 }
 
-const BPF_RB_NO_WAKEUP: u64 = 1;
+pub(super) const BPF_RB_NO_WAKEUP: u64 = 1;
 pub(super) const BPF_RB_FORCE_WAKEUP: u64 = 2;
 const BPF_RB_AVAIL_DATA: u64 = 0;
 /// Unread bytes in the ring buffer at which the daemon is woken immediately.

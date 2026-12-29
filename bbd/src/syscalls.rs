@@ -23,7 +23,7 @@
 //! required: the daemon does not start without them. Each of the others is
 //! attached if it can be and reported as missing if not.
 //!
-//! Two probes are on security hooks rather than syscalls. A `security_*`
+//! Three probes are on security hooks rather than syscalls. A `security_*`
 //! function is a small wrapper that link-time optimization can inline into
 //! its only caller: on the android13-5.15 kernels it is, and a probe on what
 //! is left of it attaches but never fires. SELinux's own hook functions are
@@ -50,6 +50,9 @@ pub struct Feature {
     /// The program attached to the return of each function, to report the
     /// call's outcome.
     pub return_program: Option<&'static str>,
+    /// A program for a later point of the same calls, and the functions it can
+    /// be attached to, best first. It has no return program.
+    pub inner: Option<(&'static str, &'static [&'static str])>,
     /// Kernel struct offsets (`bb_common::OFF_*`) its programs read.
     pub offsets: &'static [usize],
     /// The functions of each entry are the same call reached at different
@@ -66,6 +69,7 @@ pub const FILES: Feature = Feature {
     name: "files",
     table: TABLE,
     return_program: SYS_RET,
+    inner: None,
     offsets: &[],
     alternatives: false,
 };
@@ -76,6 +80,7 @@ pub const FEATURES: &[Feature] = &[
         name: "opens",
         table: &[("enter_open", &[OPEN])],
         return_program: Some("open_ret"),
+        inner: None,
         offsets: &[bb_common::OFF_FILENAME_UPTR, bb_common::OFF_OPEN_FLAGS],
         alternatives: false,
     },
@@ -84,6 +89,7 @@ pub const FEATURES: &[Feature] = &[
         name: "access",
         table: LOOKUP_TABLE,
         return_program: None,
+        inner: None,
         offsets: &[
             bb_common::OFF_TASK_STACK,
             bb_common::OFF_USER_REGS,
@@ -94,7 +100,8 @@ pub const FEATURES: &[Feature] = &[
     Feature {
         name: "exec",
         table: EXEC_TABLE,
-        return_program: SYS_RET,
+        return_program: Some("exec_ret"),
+        inner: Some(("enter_creds_for_exec", CREDS_FOR_EXEC_HOOKS)),
         offsets: &[],
         alternatives: false,
     },
@@ -102,6 +109,7 @@ pub const FEATURES: &[Feature] = &[
         name: "network",
         table: NETWORK_TABLE,
         return_program: None,
+        inner: None,
         offsets: &[],
         alternatives: false,
     },
@@ -109,6 +117,7 @@ pub const FEATURES: &[Feature] = &[
         name: "process",
         table: PROCESS_TABLE,
         return_program: SYS_RET,
+        inner: None,
         offsets: &[],
         alternatives: false,
     },
@@ -116,6 +125,7 @@ pub const FEATURES: &[Feature] = &[
         name: "netlink",
         table: NETLINK_TABLE,
         return_program: SYS_RET,
+        inner: None,
         offsets: &[
             bb_common::OFF_SOCK_PROTOCOL,
             bb_common::OFF_SKB_DATA,
@@ -123,6 +133,13 @@ pub const FEATURES: &[Feature] = &[
         ],
         alternatives: true,
     },
+];
+
+/// The security hook an exec reaches after the kernel has read its strings,
+/// best first (see the module documentation).
+const CREDS_FOR_EXEC_HOOKS: &[&str] = &[
+    "selinux_bprm_creds_for_exec",
+    "security_bprm_creds_for_exec",
 ];
 
 /// Shared by the open syscalls, 32-bit ones included. Functions closer to
@@ -135,6 +152,7 @@ pub const GATE: Feature = Feature {
     name: "sandbox",
     table: GATE_TABLE,
     return_program: None,
+    inner: None,
     offsets: &[bb_common::OFF_TASK_START],
     alternatives: false,
 };
@@ -336,7 +354,7 @@ fn wanted_symbols() -> HashSet<&'static str> {
     [&FILES, &GATE]
         .into_iter()
         .chain(FEATURES)
-        .flat_map(|feature| feature.table.iter())
+        .flat_map(|feature| feature.table.iter().chain(&feature.inner))
         .flat_map(|(_, functions)| functions.iter().copied())
         .chain(FILE_OPEN_HOOKS.iter().copied())
         .collect()
@@ -360,23 +378,32 @@ fn parse_kallsyms(mut text: impl BufRead) -> io::Result<HashSet<&'static str>> {
 
 /// (entry program, function) pairs to attach, limited to functions that
 /// exist and are called (`selinux` tells whether SELinux's are), and to the
-/// first of them for a feature of alternatives.
+/// first of them for a feature of alternatives. The feature's inner program
+/// comes first, on the first of its functions, as the others count on it.
 pub fn attach_plan(
     feature: &Feature,
     symbols: &HashSet<&'static str>,
     selinux: bool,
 ) -> Vec<(&'static str, &'static str)> {
     let take = if feature.alternatives { 1 } else { usize::MAX };
-    feature
+    let functions = |&(program, functions): &(&'static str, &'static [&'static str]), take| {
+        functions
+            .iter()
+            .filter(|f| usable(f, symbols, selinux))
+            .take(take)
+            .map(move |f| (program, *f))
+    };
+    let mut entries = feature
         .table
         .iter()
-        .flat_map(|(program, functions)| {
-            functions
-                .iter()
-                .filter(|f| usable(f, symbols, selinux))
-                .take(take)
-                .map(move |f| (*program, *f))
-        })
+        .flat_map(|entry| functions(entry, take))
+        .peekable();
+    // It completes what the others report, so it is not attached alone.
+    let inner = feature.inner.as_ref().filter(|_| entries.peek().is_some());
+    inner
+        .into_iter()
+        .flat_map(|inner| functions(inner, 1))
+        .chain(entries)
         .collect()
 }
 
@@ -420,11 +447,11 @@ mod tests {
 
     #[test]
     fn every_table_entry_names_a_real_program() {
-        for (program, functions) in TABLE
-            .iter()
-            .chain(GATE.table)
-            .chain(FEATURES.iter().flat_map(|feature| feature.table.iter()))
-        {
+        for (program, functions) in TABLE.iter().chain(GATE.table).chain(
+            FEATURES
+                .iter()
+                .flat_map(|feature| feature.table.iter().chain(&feature.inner)),
+        ) {
             assert!(
                 program.starts_with("enter_") || ["access_ret", "gate_setresuid"].contains(program),
                 "{program}"
@@ -452,6 +479,29 @@ mod tests {
                 ("netlink", 0)
             ]
         );
+    }
+
+    #[test]
+    fn an_exec_is_seen_again_at_one_security_hook() {
+        let exec = FEATURES.iter().find(|f| f.name == "exec").unwrap();
+        let entry = EXEC_TABLE[0].1[0];
+        let plan = |functions: &[&str], selinux| {
+            let text: String = functions.iter().map(|f| format!("0 t {f}\n")).collect();
+            attach_plan(exec, &parse_kallsyms(text.as_bytes()).unwrap(), selinux)
+        };
+        let [selinux, wrapper] = CREDS_FOR_EXEC_HOOKS else {
+            panic!("one hook and its wrapper");
+        };
+        let [at_entry, at_selinux, at_wrapper] = [
+            ("enter_execve", entry),
+            ("enter_creds_for_exec", *selinux),
+            ("enter_creds_for_exec", *wrapper),
+        ];
+        let all = [entry, *wrapper, *selinux];
+        assert_eq!(plan(&all, true), [at_selinux, at_entry]);
+        assert_eq!(plan(&all, false), [at_wrapper, at_entry]);
+        assert_eq!(plan(&[entry], true), [at_entry]);
+        assert_eq!(plan(&[*selinux], true), []);
     }
 
     fn netlink() -> &'static Feature {

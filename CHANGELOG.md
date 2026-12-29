@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Record the programs an app starts when their name or arguments are not in
+  memory yet at the call. Some searches for `su` were missed this way.
+
 ## [v0.8.0] - 2026-12-28
 
 ### Added

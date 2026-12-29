@@ -37,7 +37,9 @@
 //!
 //! * `enter_execve*` — the programs an app starts, with their arguments.
 //!   Reported at entry, because a successful exec replaces the memory the
-//!   arguments are in; `sys_ret` supplies the outcome.
+//!   arguments are in; `exec_ret` supplies the outcome. If they are not in
+//!   memory at entry, `enter_creds_for_exec`, on the security hook
+//!   `bprm_creds_for_exec`, reports them later in the same call.
 //! * `enter_connect` / `enter_sendto` / `enter_sendmsg` — connections and
 //!   datagrams to this device or the local network. Destinations on the internet are dropped
 //!   here.

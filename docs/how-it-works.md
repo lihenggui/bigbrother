@@ -41,6 +41,12 @@ app      reads the daemon's JSON output as root
   kernels. An exec also opens its program through `do_filp_open`; the probes
   skip those opens. Opens refused earlier, such as when the app has no file
   descriptor left, are not recorded.
+- The path and arguments of an exec are read at its entry if they are in
+  memory. A string the app has not used before, such as a constant of its
+  program, may not be, and a probe cannot load it. The kernel loads it during
+  the call, so the exec is then reported from the `bprm_creds_for_exec`
+  security hook, which runs before the app's memory is replaced, or from the
+  return of a call that fails before the hook.
 - `faccessat` is probed at the return of its path lookup. A probe slows its
   function down, and some apps detect this by timing `faccessat` with invalid
   arguments. Those calls fail before the lookup and run at normal speed.
@@ -95,8 +101,9 @@ app      reads the daemon's JSON output as root
   Its events are counted, not recorded. `bbd stats` reports as active
   (`coverage_*`) what is attached and fired, and the app says which kinds
   of activity are not recorded on the device. `bbd selftest` runs the same
-  check on its own, checks that an open's result arrives while 256 others
-  wait, and exits non-zero if a feature does not fire or the result is lost.
+  check on its own. It also checks that an open's result arrives while 256
+  others wait, and that an exec is reported when its strings are not in
+  memory. It exits non-zero if any of this fails.
 - Requests to system services are read from the binder transaction the app
   hands to the kernel: the interface name and the method's number, both part
   of binder's userspace format. Which number is which method differs between

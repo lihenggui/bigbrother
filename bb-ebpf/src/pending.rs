@@ -14,7 +14,7 @@
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 use aya_ebpf::{bindings::BPF_NOEXIST, macros::map, maps::LruHashMap};
-use bb_common::OP_OPEN;
+use bb_common::{OP_EXEC, OP_OPEN};
 
 use crate::common::count_missed_return;
 
@@ -23,7 +23,10 @@ const EEXIST: i32 = 17;
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub(super) struct Pending {
+    /// The path in user memory. For an `OP_EXEC`, the registers the call was
+    /// made with, in kernel memory.
     pub(super) path_ptr: u64,
+    /// For an `OP_EXEC`, which argument the path is.
     pub(super) dfd: i32,
     pub(super) flags: u32,
     pub(super) op: u32,
@@ -71,6 +74,12 @@ pub(super) fn remember(id: u64, pending: Pending) -> Result<(), i32> {
 #[inline(always)]
 pub(super) fn mark_reported(id: u64, now: u64) -> u64 {
     active(id).map_or(0, |pending| unsafe { (*pending).report(now) })
+}
+
+/// The exec this thread is in, if it is not reported yet.
+#[inline(always)]
+pub(super) fn unreported_exec(id: u64) -> Option<*mut Pending> {
+    active(id).filter(|pending| unsafe { (**pending).op } == OP_EXEC)
 }
 
 impl Pending {

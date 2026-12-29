@@ -32,8 +32,9 @@
 //! decides nothing.
 //!
 //! `bbd selftest` runs the same checks on probes of its own and says which
-//! features fire, and whether results still arrive while many opens wait
-//! ([`waiting`]).
+//! features fire, whether results still arrive while many opens wait
+//! ([`waiting`]), and whether an exec is reported with strings that are not
+//! in memory when it is made ([`untouched`]).
 
 use std::{
     ffi::CStr,
@@ -54,6 +55,7 @@ use crate::{
     syscalls::{self, Feature},
 };
 
+mod untouched;
 mod waiting;
 
 /// The uid the child takes: app id 70000 of user 0. The kernel side traces
@@ -558,6 +560,14 @@ pub fn command(backend: probes::Backend) -> anyhow::Result<bool> {
         if results { "ok" } else { "FAIL" },
         if results { "arrives" } else { "is lost" }
     );
+    let untouched = untouched::execs_reported(&mut ring)?;
+    for (exec, reported) in untouched {
+        println!(
+            "{} strings: an exec that {exec} is {} with strings not in memory",
+            if reported { "ok" } else { "FAIL" },
+            if reported { "reported" } else { "lost" }
+        );
+    }
     let extra = probes::verify_unloaded_programs(&mut probes.ebpf, &probes.offsets);
     for (name, verified) in &extra {
         match verified {
@@ -567,7 +577,10 @@ pub fn command(backend: probes::Backend) -> anyhow::Result<bool> {
     }
     let firing = states.iter().filter(|(_, s)| *s == State::Fires).count();
     let extra_ok = extra.iter().filter(|(_, r)| r.is_ok()).count();
-    let passed = results && firing == states.len() && extra_ok == extra.len();
+    let passed = results
+        && untouched.iter().all(|(_, reported)| *reported)
+        && firing == states.len()
+        && extra_ok == extra.len();
     println!(
         "selftest {}: {firing}/{} features fired, {extra_ok}/{} additional programs verified ({} ms)",
         if passed { "PASS" } else { "FAIL" },
