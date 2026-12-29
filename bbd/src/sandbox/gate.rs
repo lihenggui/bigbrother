@@ -45,7 +45,7 @@ use super::{
     auto_admission::Admission,
     destinations::{Book, has_name_rules},
     dirs::{self, MEDIA_RW},
-    items::{Mounts, Settings, StorageMount},
+    items::{Mounts, Settings},
     items_of, mounts,
     names::Serving,
     resolver::{self, Cover},
@@ -58,61 +58,15 @@ use crate::{
 
 mod admission;
 mod health;
+mod hold;
 mod watchdog;
 
 use health::AdmissionHealth;
+pub(super) use hold::Resolver;
+use hold::{Hold, NOT_HELD, adds_mounts, changes_allowed_when_closed, held, recording_only};
 
 /// Hold times kept for the 95th percentile `bbd sandbox status` reports.
 const HOLDS_KEPT: usize = 256;
-
-/// What the starts of an app are held for: its mounts, and what it finds
-/// at the socket of the system's resolver.
-type Hold = (Mounts, Resolver);
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Resolver {
-    None,
-    Block,
-    Names,
-    Record,
-}
-
-impl Resolver {
-    fn cover(self) -> Cover {
-        match self {
-            Self::None => Cover::None,
-            Self::Block => Cover::Null,
-            Self::Names | Self::Record => Cover::Relay,
-        }
-    }
-}
-
-fn recording_only((mounts, resolver): Hold) -> bool {
-    resolver == Resolver::Record && !mounts.any()
-}
-
-/// Starts that are not held.
-const NOT_HELD: Hold = (
-    Mounts {
-        storage: StorageMount::None,
-        cpu_info: false,
-    },
-    Resolver::None,
-);
-
-/// Whether starts are held at all for this.
-fn adds_mounts(before: Mounts, after: Mounts) -> bool {
-    (before.storage != after.storage && after.storage.is_active())
-        || (!before.cpu_info && after.cpu_info)
-}
-
-fn held(hold: Hold) -> bool {
-    hold.0.any() || hold.1 != Resolver::None
-}
-
-fn changes_allowed_when_closed(was: Hold, wanted: Hold) -> bool {
-    !held(wanted) || recording_only(wanted) || (!adds_mounts(was.0, wanted.0) && was.1 == wanted.1)
-}
 
 /// Called with the uid of an app that was let through.
 type Told = Box<dyn Fn(u32) + Send>;
@@ -792,27 +746,6 @@ mod tests {
 
     use super::*;
     use crate::sandbox_item::{Item, Mode};
-
-    #[test]
-    fn a_closed_gate_allows_removing_required_mounts() {
-        let files = Mounts {
-            storage: StorageMount::Isolated,
-            cpu_info: false,
-        };
-        let record = (NOT_HELD.0, Resolver::Record);
-        assert!(changes_allowed_when_closed(
-            (files, Resolver::None),
-            NOT_HELD
-        ));
-        assert!(changes_allowed_when_closed(
-            (files, Resolver::Record),
-            record
-        ));
-        assert!(!changes_allowed_when_closed(
-            NOT_HELD,
-            (files, Resolver::None)
-        ));
-    }
 
     #[test]
     fn only_a_missing_gate_key_is_ignored() {
