@@ -574,8 +574,10 @@ pub const GATE_RECORD: u32 = 2;
 pub const GATE_STORAGE_READY: u32 = 3;
 /// The kernel could not hold a start that needed required mounts.
 pub const GATE_MISSED: u32 = 4;
-/// The kernel could not hold a start for auto-isolation.
+/// The kernel could not hold a start for auto-isolation or optional mounts.
 pub const GATE_MISSED_NEW: u32 = 5;
+/// Mounts are made before the app starts, but it may start without them.
+pub const GATE_OPTIONAL: u32 = 6;
 
 pub const GATE_WAIT_NS: u64 = 3_000_000_000;
 

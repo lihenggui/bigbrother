@@ -51,7 +51,7 @@ class SandboxHookTest {
         val list = SandboxList(File(temporary.root, "sandbox"), {}, { _, _ -> })
         val hooker = SettingsQueryHooker(SandboxHook.Health {}, list, neutralName = "Pixel")
 
-        hooker.rewriteCursor(original, SettingsQuery.Table(SettingsTable.SECURE), "replacement", hidesApps = false).use { copy ->
+        hooker.rewriteCursor(original, SettingsQuery.Table(SettingsTable.SECURE), SettingsPolicy("replacement", hidesApps = false, hidesDebugging = false)).use { copy ->
             assertContentEquals(columns, copy.columnNames)
             assertTrue(copy.moveToFirst())
             assertEquals("replacement", copy.getString(1))

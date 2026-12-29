@@ -254,6 +254,7 @@
     <string name="jail_item_microphone">Microfone</string>
     <string name="jail_item_body_sensors">Sensores corporais e atividade física</string>
     <string name="jail_item_device_ids">Identificadores do dispositivo</string>
+    <string name="jail_item_debug_state">Status da depuração</string>
     <string name="jail_item_installed_apps">Apps instalados</string>
     <string name="jail_item_nearby_devices">Dispositivos por perto</string>
     <string name="jail_item_notification_content">Conteúdo de notificação</string>
@@ -269,6 +270,7 @@
     <string name="jail_item_microphone_on">Sem som</string>
     <string name="jail_item_body_sensors_on">Sem dados</string>
     <string name="jail_item_device_ids_on">ID virtual</string>
+    <string name="jail_item_debug_state_on">Aparece desativada</string>
     <string name="jail_item_installed_apps_on">Só apps do sistema e o próprio app</string>
     <string name="withheld_accounts">Só as contas próprias e compartilhadas</string>
     <string name="withheld_installed_apps">Só apps do sistema, apps visíveis e o próprio app</string>

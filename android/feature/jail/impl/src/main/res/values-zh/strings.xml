@@ -79,6 +79,7 @@
     <string name="jail_hook_degraded">限制已停止生效，请重启设备。</string>
     <string name="jail_not_in_effect_until_restart">重启设备后生效</string>
     <string name="jail_not_in_effect_audio_answers">正在等待音频服务应用限制</string>
+    <string name="jail_not_in_effect_debug_properties">未生效：请重启应用，或关闭 USB 调试</string>
     <string name="jail_hook_status_unknown">无法确定系统框架限制的状态。</string>
     <string name="jail_partly_in_effect_storage">部分生效：以前选过的文件仍可访问</string>
     <string name="jail_not_in_effect_mounts">未生效：存储隔离未运行</string>
@@ -182,6 +183,7 @@
     <string name="jail_item_microphone_on_detail">显示为已授权，录到的声音为静音。</string>
     <string name="jail_item_body_sensors_on_detail">无法获取心率、步数和运动状态。</string>
     <string name="jail_item_device_ids_on_detail">每个应用使用固定的虚拟 Android ID；广告 ID、电话号码和设备状态不可读取。</string>
+    <string name="jail_item_debug_state_on_detail">USB 调试、无线调试和开发者选项均显示为关闭，调试功能本身不受影响。</string>
     <string name="jail_item_installed_apps_on_detail">已安装应用列表仅包含系统应用及其自身；使用情况不可读取。</string>
     <string name="jail_visible_count">系统应用和自身 +\u00A0%1$d 个</string>
     <string name="jail_visible_unavailable_hook">所选应用仍不可见，仅保留系统应用和自身。</string>

@@ -77,6 +77,7 @@ class SandboxStatusTest {
             network = true,
             netRecord = true,
             dnsNames = true,
+            hookHealth = mapOf(SandboxPart.USB_STATE_HOOK to SandboxHookState.WORKING),
         )
         assertTrue(noPerms.lacks(SandboxPart.PERMISSIONS_HOOK))
         assertEquals(setOf(SandboxPart.PERMISSIONS_HOOK), noPerms.unmet(SandboxItem.DEVICE_IDS))
@@ -90,6 +91,20 @@ class SandboxStatusTest {
         for (item in SandboxItem.entries.filter { it != SandboxItem.DEVICE_IDS }) {
             assertEquals(emptySet(), noLegacy.unmet(item), item.name)
         }
+    }
+
+    @Test
+    fun givenOldHook_whenDebuggingIsHidden_thenOnlyThatItemLacksIt() {
+        val status = SandboxStatus(gate = true, appOps = true, androidIdHook = true, appListHook = true, uriGrantsHook = true, adIdHook = true, permissionsHook = true, network = true)
+
+        assertEquals(setOf(SandboxPart.USB_STATE_HOOK), status.unmet(SandboxItem.DEBUG_STATE))
+        for (item in SandboxItem.entries.filter { it != SandboxItem.DEBUG_STATE }) {
+            assertEquals(emptySet(), status.unmet(item), item.name)
+        }
+
+        val working = status.copy(hookHealth = mapOf(SandboxPart.USB_STATE_HOOK to SandboxHookState.WORKING))
+        assertEquals(emptySet(), working.unmet(SandboxItem.DEBUG_STATE))
+        assertEquals(setOf(SandboxPart.MOUNTS), working.copy(gate = false).unmet(SandboxItem.DEBUG_STATE))
     }
 
     @Test

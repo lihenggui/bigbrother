@@ -150,46 +150,42 @@ class SandboxRulesTest {
     }
 
     @Test
-    fun givenSettingsCallArguments_whenEvaluated_thenAppliesPerItemPolicy() {
+    fun givenSettingsKeys_whenEvaluated_thenAppliesPerItemPolicy() {
         assertEquals(
             SettingsAction.Replace("0123456789abcdef"),
-            settingsCallAction("settings", "GET_secure", "android_id", "0123456789abcdef", hidesApps = false, neutralName = "Pixel"),
+            settingsKeyAction(SettingsTable.SECURE, "android_id", SettingsPolicy("0123456789abcdef", hidesApps = false, hidesDebugging = false), neutralName = "Pixel"),
         )
         assertEquals(
             SettingsAction.MaskIfPresent("0123456789abcdef"),
-            settingsCallAction("settings", "GET_system", "android_id", "0123456789abcdef", hidesApps = false, neutralName = "Pixel"),
+            settingsKeyAction(SettingsTable.SYSTEM, "android_id", SettingsPolicy("0123456789abcdef", hidesApps = false, hidesDebugging = false), neutralName = "Pixel"),
         )
         assertEquals(
             SettingsAction.Pass,
-            settingsCallAction("settings", "GET_global", "android_id", "0123456789abcdef", hidesApps = false, neutralName = "Pixel"),
+            settingsKeyAction(SettingsTable.GLOBAL, "android_id", SettingsPolicy("0123456789abcdef", hidesApps = false, hidesDebugging = false), neutralName = "Pixel"),
         )
         assertEquals(
             SettingsAction.MaskIfPresent("Pixel"),
-            settingsCallAction("0@settings", "GET_global", "device_name", "0123456789abcdef", hidesApps = false, neutralName = "Pixel"),
+            settingsKeyAction(SettingsTable.GLOBAL, "device_name", SettingsPolicy("0123456789abcdef", hidesApps = false, hidesDebugging = false), neutralName = "Pixel"),
         )
         assertEquals(
             SettingsAction.MaskIfPresent("Pixel"),
-            settingsCallAction("settings", "GET_secure", "bluetooth_name", "0123456789abcdef", hidesApps = false, neutralName = "Pixel"),
+            settingsKeyAction(SettingsTable.SECURE, "bluetooth_name", SettingsPolicy("0123456789abcdef", hidesApps = false, hidesDebugging = false), neutralName = "Pixel"),
         )
         assertEquals(
             SettingsAction.Hide,
-            settingsCallAction("settings", "GET_secure", "ad_aaid", "0123456789abcdef", hidesApps = false, neutralName = "Pixel"),
+            settingsKeyAction(SettingsTable.SECURE, "ad_aaid", SettingsPolicy("0123456789abcdef", hidesApps = false, hidesDebugging = false), neutralName = "Pixel"),
         )
         assertEquals(
             SettingsAction.Hide,
-            settingsCallAction("settings", "GET_global", "virtualsim_account_rule_123", "0123456789abcdef", hidesApps = false, neutralName = "Pixel"),
+            settingsKeyAction(SettingsTable.GLOBAL, "virtualsim_account_rule_123", SettingsPolicy("0123456789abcdef", hidesApps = false, hidesDebugging = false), neutralName = "Pixel"),
         )
         assertEquals(
             SettingsAction.Hide,
-            settingsCallAction("settings", "GET_secure", "miui_home_hide_app_list", androidId = null, hidesApps = true, neutralName = "Pixel"),
+            settingsKeyAction(SettingsTable.SECURE, "miui_home_hide_app_list", SettingsPolicy(null, hidesApps = true, hidesDebugging = false), neutralName = "Pixel"),
         )
         assertEquals(
             SettingsAction.Pass,
-            settingsCallAction("settings", "GET_secure", "miui_home_hide_app_list", "0123456789abcdef", hidesApps = false, neutralName = "Pixel"),
-        )
-        assertEquals(
-            SettingsAction.Pass,
-            settingsCallAction("other", "GET_secure", "android_id", "0123456789abcdef", hidesApps = true, neutralName = "Pixel"),
+            settingsKeyAction(SettingsTable.SECURE, "miui_home_hide_app_list", SettingsPolicy("0123456789abcdef", hidesApps = false, hidesDebugging = false), neutralName = "Pixel"),
         )
         assertEquals("Android", neutralDeviceName("  "))
         assertEquals("Pixel 9", neutralDeviceName(" Pixel 9 "))
@@ -225,6 +221,7 @@ class SandboxRulesTest {
                     ownAndroidId = "device_ids" in parts,
                     hidesApps = "installed_apps" in parts,
                     isolatesStorage = "storage" in parts,
+                    hidesDebugging = "debug_state" in parts,
                     clipboard = if ("clipboard" in parts) {
                         val uid = parts[0].toInt()
                         val key = parts.firstOrNull { it.startsWith("ask=") }?.let { ClipboardKey(uid, it.substringAfter('=')) }
@@ -266,6 +263,7 @@ class SandboxRulesTest {
                 "groups",
                 "kept_answers",
                 "self_ops",
+                "usb_state",
                 "kept",
                 "boot",
                 "ack",
@@ -317,7 +315,7 @@ class SandboxRulesTest {
         assertEquals(listless, effectiveStates(working, listReady = false))
         for (part in HookPart.entries) {
             val affected = when (part) {
-                HookPart.ANDROID_ID -> setOf(part, HookPart.APP_LIST, HookPart.VISIBLE_APPS)
+                HookPart.ANDROID_ID -> setOf(part, HookPart.APP_LIST, HookPart.VISIBLE_APPS, HookPart.USB_STATE)
                 HookPart.APP_LIST -> setOf(part, HookPart.VISIBLE_APPS)
                 else -> setOf(part)
             }
@@ -349,6 +347,28 @@ class SandboxRulesTest {
         assertNull(check("int", "int", string, "int"))
         assertNull(check("int", string, "int", string))
         assertNull(check("int", "int", "int"))
+    }
+
+    @Test
+    fun givenBroadcastDeliveries_whenLocated_thenKnowsTheProcessAndIntentOfEachRelease() {
+        val string = "java.lang.String"
+        val process = "com.android.server.am.ProcessRecord"
+        val delivery = listOf(process, "android.content.IIntentReceiver", "android.content.Intent", "int", string, "android.os.Bundle", "boolean", "boolean")
+        fun locate(parameters: List<String>, returns: String = "void") = locateBroadcastDelivery(HookSignature(returns, parameters))
+
+        // Android 12, 13, and the older queue of 14.
+        assertEquals(DeliveryArguments(process = 0, intent = 2), locate(delivery + "int"))
+        assertEquals(DeliveryArguments(process = 0, intent = 2), locate(delivery + listOf("int", "int", "int")))
+        assertEquals(DeliveryArguments(process = 1, intent = 3), locate(listOf("com.android.server.am.BroadcastRecord") + delivery + listOf("boolean", "int")))
+        assertNull(locate(delivery, returns = "boolean"))
+        assertNull(locate(delivery.drop(1)))
+        assertNull(locate(delivery.map { if (it == process) "java.lang.Object" else it }))
+
+        val manifest = listOf("android.content.Intent", "android.content.pm.ActivityInfo", "android.content.res.CompatibilityInfo", "int", string, "android.os.Bundle")
+        assertTrue(isManifestDelivery(HookSignature("void", manifest + listOf("boolean", "int", "int"))))
+        assertFalse(isManifestDelivery(HookSignature("void", manifest.drop(1))))
+        assertTrue(isReceiverIntent(HookSignature("android.content.Intent", listOf("java.lang.Object"))))
+        assertFalse(isReceiverIntent(HookSignature("android.content.Intent", listOf("java.lang.Object", "int"))))
     }
 
     @Test

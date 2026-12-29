@@ -91,6 +91,12 @@ pub(super) const NETD: &str = "/dev/socket/dnsproxyd";
 /// app can read its own mounts.
 pub(super) const RELAY_SOCKET: &str = "/dev/socket/dnsproxyd_relay";
 
+/// The directory mounted over `/dev/socket` for apps that must not see adbd's
+/// socket. It is under `/dev`, because its hard links cannot leave the
+/// filesystem of the sockets. An app sees the name in its mounts, so it must
+/// not point to the sandbox.
+pub(super) const SHARED_SOCKETS: &str = "/dev/sockets/all";
+
 /// The most lookups relayed at once, for all apps and for one. One more
 /// is refused: the app's lookup fails, as it does when netd has too many.
 const MOST_AT_ONCE: usize = 64;

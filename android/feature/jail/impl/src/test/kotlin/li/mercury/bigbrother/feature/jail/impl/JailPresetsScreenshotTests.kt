@@ -26,8 +26,10 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import li.mercury.bigbrother.core.designsystem.theme.BigBrotherTheme
+import li.mercury.bigbrother.core.model.SandboxHookState
 import li.mercury.bigbrother.core.model.SandboxItem
 import li.mercury.bigbrother.core.model.SandboxMode
+import li.mercury.bigbrother.core.model.SandboxPart
 import li.mercury.bigbrother.core.model.SandboxStatus
 import li.mercury.bigbrother.core.model.SandboxedApp
 import li.mercury.bigbrother.core.screenshottesting.DefaultTestDevices
@@ -347,6 +349,7 @@ class JailPresetsScreenshotTests {
             uriGrantsHook = true,
             adIdHook = true,
             permissionsHook = true,
+            hookHealth = mapOf(SandboxPart.USB_STATE_HOOK to SandboxHookState.WORKING),
         )
     }
 }

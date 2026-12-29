@@ -52,7 +52,7 @@ use std::{
     ffi::CString,
     fs::{self, File},
     io,
-    os::{fd::AsRawFd as _, unix::fs::MetadataExt as _},
+    os::unix::fs::MetadataExt as _,
     path::Path,
 };
 
@@ -62,9 +62,12 @@ use super::{
     Entry, dirs,
     items::Settings,
     items_of,
-    names::{NETD as SOCKET, RELAY_SOCKET, Serving, SocketId, socket_id},
+    names::{NETD as SOCKET, RELAY_SOCKET, SHARED_SOCKETS, Serving, SocketId, socket_id},
 };
-use crate::{proc::Process, store::SandboxReader};
+use crate::{
+    proc::{Process, enter},
+    store::SandboxReader,
+};
 
 /// What is mounted over the socket: there in every namespace, of the same
 /// filesystem as the socket, and nothing can be connected to it.
@@ -129,6 +132,11 @@ fn found(mountinfo: &str) -> Mounted {
         return Mounted::Known(Cover::None);
     };
     let dev_path = |path: &'static str| path.strip_prefix("/dev");
+    // In the shared directory of sockets it is a link to the one in `/dev/socket`.
+    let linked = dev_path(SHARED_SOCKETS)
+        .and_then(|shared| root.strip_prefix(shared))
+        .map(|name| format!("/socket{name}"));
+    let root = linked.as_deref().unwrap_or(root);
     if dev_path(STAND_IN) == Some(root) {
         Mounted::Known(Cover::Null)
     } else if dev_path(RELAY_SOCKET) == Some(root) {
@@ -870,13 +878,6 @@ fn change_relay_here(
     Ok(true)
 }
 
-fn enter(namespace: &File) -> io::Result<()> {
-    if unsafe { libc::setns(namespace.as_raw_fd(), libc::CLONE_NEWNS) } != 0 {
-        return Err(io::Error::last_os_error());
-    }
-    Ok(())
-}
-
 pub(super) fn record_here(serving: SocketId) -> io::Result<()> {
     if socket_id(RELAY_SOCKET)? != serving {
         return Err(io::Error::other("the relay socket changed"));
@@ -993,6 +994,15 @@ mod tests {
             Mounted::StaleRelay
         );
         assert_eq!(found(&with("/zero")), Mounted::Other);
+        // In the shared directory of sockets.
+        assert_eq!(
+            found(&with("/sockets/all/dnsproxyd_relay")),
+            Mounted::Known(Cover::Relay)
+        );
+        assert_eq!(
+            found(&with("/sockets/all/dnsproxyd_relay//deleted")),
+            Mounted::StaleRelay
+        );
         // Another socket, or a directory that only begins the same.
         let other = format!(
             "{APP}19010 16380 0:18 /null /dev/socket/dnsproxyd2 rw master:2 - tmpfs tmpfs rw\n"

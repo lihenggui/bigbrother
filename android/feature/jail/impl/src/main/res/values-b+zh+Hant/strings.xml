@@ -79,6 +79,7 @@
     <string name="jail_hook_degraded">限制已停止生效。請重新啟動裝置。</string>
     <string name="jail_not_in_effect_until_restart">重新啟動裝置後生效</string>
     <string name="jail_not_in_effect_audio_answers">正在等待音訊服務套用限制</string>
+    <string name="jail_not_in_effect_debug_properties">未生效：請重新啟動應用程式，或關閉 USB 偵錯</string>
     <string name="jail_hook_status_unknown">「系統框架」限制的狀態未知。</string>
     <string name="jail_partly_in_effect_storage">部分生效：先前選擇的檔案仍可存取</string>
     <string name="jail_not_in_effect_mounts">未生效：儲存空間隔離未執行</string>
@@ -178,6 +179,7 @@
     <string name="jail_item_microphone_on_detail">權限顯示為已授予，但錄音沒有聲音。</string>
     <string name="jail_item_body_sensors_on_detail">無法取得心率、步數和健身運動資料。</string>
     <string name="jail_item_device_ids_on_detail">應用程式會取得專用且固定的虛擬 Android ID，無法讀取廣告 ID、電話號碼或電話狀態。</string>
+    <string name="jail_item_debug_state_on_detail">USB 偵錯、無線偵錯和開發人員選項均顯示為關閉，偵錯功能本身不受影響。</string>
     <string name="jail_item_installed_apps_on_detail">已安裝的應用程式清單只會列出系統應用程式和該應用程式本身。無法讀取使用統計資料。</string>
     <string name="jail_visible_count">系統應用程式和自身 + %1$d 個</string>
     <string name="jail_visible_unavailable_hook">允許清單未生效。只有系統應用程式和該應用程式本身可見。</string>

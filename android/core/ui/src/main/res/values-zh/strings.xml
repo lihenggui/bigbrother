@@ -238,6 +238,7 @@
     <string name="jail_item_microphone">麦克风</string>
     <string name="jail_item_body_sensors">身体传感器和健身运动</string>
     <string name="jail_item_device_ids">设备标识符</string>
+    <string name="jail_item_debug_state">调试状态</string>
     <string name="jail_item_installed_apps">已安装的应用</string>
     <string name="jail_item_nearby_devices">附近设备</string>
     <string name="jail_item_notification_content">通知内容</string>
@@ -253,6 +254,7 @@
     <string name="jail_item_microphone_on">静音</string>
     <string name="jail_item_body_sensors_on">无数据</string>
     <string name="jail_item_device_ids_on">虚拟 ID</string>
+    <string name="jail_item_debug_state_on">显示为关闭</string>
     <string name="jail_item_installed_apps_on">仅系统应用和自身</string>
     <string name="withheld_accounts">仅自有和共享的账户</string>
     <string name="withheld_installed_apps">仅系统应用、可见应用和自身</string>

@@ -72,6 +72,46 @@ internal fun isNativePermissionCheck(signature: HookSignature): Boolean = signat
 /** `ProcessList.computeGidsForProcess(mountExternal, uid, permGids, externalStorageAccess)`. */
 internal fun isGroupsComputation(signature: HookSignature): Boolean = signature.matches("int[]", "int", "int", "int[]", "boolean")
 
+/** `registerReceiverWithFeature`, which answers with the sticky broadcast the receiver is for. */
+internal fun isReceiverRegistration(signature: HookSignature): Boolean = signature.matches(
+    INTENT,
+    "android.app.IApplicationThread",
+    "java.lang.String",
+    "java.lang.String",
+    "java.lang.String",
+    INTENT_RECEIVER,
+    "android.content.IntentFilter",
+    "java.lang.String",
+    "int",
+    "int",
+)
+
+/** `BroadcastRecord.getReceiverIntent(receiver)`. */
+internal fun isReceiverIntent(signature: HookSignature): Boolean = signature.matches(INTENT, "java.lang.Object")
+
+/** The positions of the receiver's process and the intent in a delivery to a registered receiver. */
+internal data class DeliveryArguments(val process: Int, val intent: Int)
+
+/** `performReceiveLocked`, on Android 14 with the record of the broadcast first. */
+internal fun locateBroadcastDelivery(signature: HookSignature): DeliveryArguments? {
+    val process = if (signature.parameters.firstOrNull() == "com.android.server.am.BroadcastRecord") 1 else 0
+    val known = listOf("com.android.server.am.ProcessRecord", INTENT_RECEIVER, INTENT) + BROADCAST_RESULT
+    if (signature.returns != "void" || signature.parameters.drop(process).take(known.size) != known) return null
+    return DeliveryArguments(process, process + known.indexOf(INTENT))
+}
+
+/** `IApplicationThread.scheduleReceiver`, which gives a receiver of the manifest its broadcast. */
+internal fun isManifestDelivery(signature: HookSignature): Boolean {
+    val known = listOf(INTENT, "android.content.pm.ActivityInfo", "android.content.res.CompatibilityInfo") + BROADCAST_RESULT
+    return signature.returns == "void" && signature.parameters.take(known.size) == known
+}
+
+private const val INTENT = "android.content.Intent"
+private const val INTENT_RECEIVER = "android.content.IIntentReceiver"
+
+/** The result code, data and extras of a broadcast. */
+private val BROADCAST_RESULT = listOf("int", "java.lang.String", "android.os.Bundle")
+
 /** A check of `IAppOpsService`: the op first, then the uid and its package, or the attribution source. */
 internal fun locateOpCheck(signature: HookSignature): OpCheck? {
     val notes = when (signature.returns) {

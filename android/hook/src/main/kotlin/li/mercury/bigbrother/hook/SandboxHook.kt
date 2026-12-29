@@ -54,6 +54,9 @@ import java.util.concurrent.atomic.AtomicReference
  * - Whether the app holds the advertising ID permission, which Google Play
  *   services asks the permission manager before it gives the ID. An app
  *   with an Android ID of its own is said not to, and gets an ID of zeros.
+ * - Whether USB debugging is on, which some settings and the broadcast of the
+ *   USB port's state show to any app. A sandboxed app gets the answers it would
+ *   get with debugging off.
  * - Which services and providers the app reaches. One with an Android ID
  *   of its own finds none of those that give advertising and device
  *   identifiers, as on a device without them: Android's own advertising
@@ -82,6 +85,7 @@ internal class SandboxHook(private val module: XposedInterface) {
             when (part) {
                 HookPart.PERMISSIONS -> ::onPermissionsDegraded
                 HookPart.SELF_OPS -> ::onSelfOpsDegraded
+                HookPart.USB_STATE -> ::onUsbStateDegraded
                 else -> ::onDegraded
             },
         )
@@ -155,6 +159,7 @@ internal class SandboxHook(private val module: XposedInterface) {
             }
         }
         if (snapshot.selfOpsByUid != previous.selfOpsByUid && healthOf.getValue(HookPart.SELF_OPS).active) forgetOpAnswers()
+        if (snapshot.debuggingHiddenFrom != previous.debuggingHiddenFrom && healthOf.getValue(HookPart.USB_STATE).active) forgetUsbState()
         writeStatus()
     }
 
@@ -198,6 +203,8 @@ internal class SandboxHook(private val module: XposedInterface) {
         HookPart.KEPT_ANSWERS -> hookKeptAnswers(health, classLoader)
 
         HookPart.SELF_OPS -> hookSelfOps(health, classLoader)
+
+        HookPart.USB_STATE -> hookUsbState(health, classLoader)
     }
 
     @SuppressLint("PrivateApi")
@@ -352,6 +359,12 @@ internal class SandboxHook(private val module: XposedInterface) {
         return true
     }
 
+    private fun hookUsbState(health: Health, classLoader: ClassLoader): Boolean {
+        val targets = UsbStateTargets.find(classLoader) ?: return false
+        for ((method, hooker) in targets.hookers(health, list)) hookProtective(method, hooker)
+        return targets.callers.all(module::deoptimize)
+    }
+
     private fun hookKeptAnswers(health: Health, classLoader: ClassLoader): Boolean {
         val checks = NativePermissionChecks.find(classLoader) ?: return false
         val hooker = KeptAnswerHooker(health, kept) { worker.execute(::writeStatus) }
@@ -416,6 +429,14 @@ internal class SandboxHook(private val module: XposedInterface) {
         }
     }
 
+    private fun forgetUsbState() {
+        try {
+            forgetUsbStateAnswers()
+        } catch (_: Throwable) {
+            log(Log.ERROR, "could not clear the cached USB state")
+        }
+    }
+
     private fun onListError() {
         if (listErrorLogged.compareAndSet(false, true)) {
             log(Log.ERROR, "could not read the sandbox list")
@@ -460,6 +481,11 @@ internal class SandboxHook(private val module: XposedInterface) {
     private fun onSelfOpsDegraded(message: String) {
         onDegraded(message)
         worker.execute(::forgetOpAnswers)
+    }
+
+    private fun onUsbStateDegraded(message: String) {
+        onDegraded(message)
+        worker.execute(::forgetUsbState)
     }
 
     private fun onDegraded(message: String) {

@@ -88,15 +88,19 @@ internal fun parseSettingsQuery(pathSegments: List<String>): SettingsQuery? {
 /** Neutral replacement for user-set device and Bluetooth names. */
 internal fun neutralDeviceName(model: String?): String = model?.trim()?.takeIf { it.isNotEmpty() } ?: "Android"
 
+/**
+ * How the settings are answered for one sandboxed caller. With an [androidId],
+ * it gets that one and no other identifier. [hidesApps] hides the lists of
+ * apps, and [hidesDebugging] shows debugging as turned off.
+ */
+internal data class SettingsPolicy(val androidId: String?, val hidesApps: Boolean, val hidesDebugging: Boolean)
+
 /** Decides how a `SettingsProvider` key read should be handled for one sandboxed caller. */
-internal fun settingsKeyAction(
-    table: SettingsTable,
-    key: String?,
-    androidId: String?,
-    hidesApps: Boolean,
-    neutralName: String,
-): SettingsAction {
+internal fun settingsKeyAction(table: SettingsTable, key: String?, policy: SettingsPolicy, neutralName: String): SettingsAction {
     if (key.isNullOrEmpty()) return SettingsAction.Pass
+    // In any table: the provider redirects a key to the table it was moved to.
+    if (policy.hidesDebugging && key in DEBUGGING_KEYS) return SettingsAction.MaskIfPresent(TURNED_OFF)
+    val androidId = policy.androidId
     if (androidId != null) {
         if (table == SettingsTable.SECURE && key == "android_id") {
             return SettingsAction.Replace(androidId)
@@ -112,22 +116,8 @@ internal fun settingsKeyAction(
         if (key in DEVICE_NAME_KEYS) return SettingsAction.MaskIfPresent(neutralName)
         if (isHiddenIdentifierSetting(key)) return SettingsAction.Hide
     }
-    if (hidesApps && key in HIDDEN_PACKAGE_LIST_KEYS) return SettingsAction.Hide
+    if (policy.hidesApps && key in HIDDEN_PACKAGE_LIST_KEYS) return SettingsAction.Hide
     return SettingsAction.Pass
-}
-
-/** Decides how a `ContentProvider.Transport.call` on `settings` should be handled. */
-internal fun settingsCallAction(
-    authority: String?,
-    method: String?,
-    arg: String?,
-    androidId: String?,
-    hidesApps: Boolean,
-    neutralName: String,
-): SettingsAction {
-    if (!isSettingsAuthority(authority)) return SettingsAction.Pass
-    val table = SettingsTable.fromGetMethod(method) ?: return SettingsAction.Pass
-    return settingsKeyAction(table, arg, androidId, hidesApps, neutralName)
 }
 
 /**
@@ -137,8 +127,7 @@ internal fun settingsCallAction(
 internal fun rewriteSettingsListEntries(
     table: SettingsTable,
     entries: List<String>,
-    androidId: String?,
-    hidesApps: Boolean,
+    policy: SettingsPolicy,
     neutralName: String,
 ): ArrayList<String> {
     val result = ArrayList<String>(entries.size)
@@ -150,7 +139,7 @@ internal fun rewriteSettingsListEntries(
         }
         val key = entry.substring(0, separator)
         val value = entry.substring(separator + 1)
-        when (val action = settingsKeyAction(table, key, androidId, hidesApps, neutralName)) {
+        when (val action = settingsKeyAction(table, key, policy, neutralName)) {
             SettingsAction.Pass -> result.add(entry)
 
             SettingsAction.Hide -> Unit
@@ -176,6 +165,13 @@ private fun isHiddenIdentifierSetting(key: String): Boolean {
     }
     return false
 }
+
+/**
+ * AOSP keys that tell whether USB debugging, wireless debugging and the
+ * developer options are on. One never set stays absent: many devices have none.
+ */
+private val DEBUGGING_KEYS = setOf("adb_enabled", "adb_wifi_enabled", "development_settings_enabled")
+private const val TURNED_OFF = "0"
 
 /** AOSP keys that hold the user's custom name for the device. */
 private val DEVICE_NAME_KEYS = setOf("device_name", "bluetooth_name")

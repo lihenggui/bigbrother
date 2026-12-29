@@ -24,8 +24,8 @@ use std::{
 use anyhow::Context as _;
 use aya::maps::{Array, HashMap, Map, MapData, RingBuf};
 use bb_common::{
-    GATE_MISSED, GATE_MISSED_NEW, GATE_NEW, GATE_RECORD, GATE_REQUIRED, GATE_STORAGE_READY,
-    GATE_WAIT_NS, GateEvent, read_event,
+    GATE_MISSED, GATE_MISSED_NEW, GATE_NEW, GATE_OPTIONAL, GATE_RECORD, GATE_REQUIRED,
+    GATE_STORAGE_READY, GATE_WAIT_NS, GateEvent, read_event,
 };
 use tokio::{
     io::{Interest, unix::AsyncFd},
@@ -34,13 +34,15 @@ use tokio::{
 
 use super::{
     Gated, Shared,
-    admission::{Done, Held, Work, Worker, check_started_by_zygote, open_process, start_ticks},
-    recording_only,
+    admission::{
+        Done, Held, Work, Worker, check_started_by_zygote, open_process, start_ticks, state_of,
+    },
+    required,
 };
 use crate::{
     clock::clock_ns,
     log::{Limited, Policy, SANDBOX_INTERVAL},
-    proc::{Process, parse_stat, uid_of_pid},
+    proc::{Process, uid_of_pid},
     sandbox::{Sandbox, items::Part},
     sync::{lock, read},
 };
@@ -325,15 +327,16 @@ impl Completion {
     fn missed(&mut self, event: &GateEvent) {
         let work = self.work(*event);
         if event.kind == GATE_MISSED_NEW {
-            if work.policy.is_none() {
-                self.tell_unknown(event.uid);
+            match work.policy {
+                Some(policy) => policy.unhidden.started(event.pid, false),
+                None => self.tell_unknown(event.uid),
             }
             return;
         }
         if let Some(policy) = work
             .policy
             .as_ref()
-            .filter(|app| !recording_only((app.mounts, app.resolver)))
+            .filter(|app| required((app.mounts, app.resolver)))
         {
             lock(&policy.health).missed_stop();
             lock(&self.shared.stats).failed += 1;
@@ -410,6 +413,9 @@ impl Completion {
             }
             Err(e) => {
                 let signal = self.failure_signal(event, policy, Some(cause), verified_child);
+                if let Some(policy) = policy.filter(|app| app.mounts.debugging) {
+                    policy.unhidden.started(event.pid, false);
+                }
                 rescan = event.kind == GATE_NEW && read(&shared.auto).ends_queued_start(event.uid);
                 lock(&shared.stats).failed += 1;
                 self.log(event.uid, &e);
@@ -503,50 +509,74 @@ fn journal_events(journal: &Journal) -> Result<Vec<GateEvent>, aya::maps::MapErr
         .collect()
 }
 
-/// Only an exact, still-stopped generation in the previous daemon's
-/// journal belongs to this recovery. Debugger and app stops are untouched.
-pub(super) fn recover(sandbox: Option<&Sandbox>) -> anyhow::Result<()> {
+/// The journal of a daemon that has ended, if it left one.
+fn left_journal() -> anyhow::Result<Option<Journal>> {
     match fs::symlink_metadata(PIN) {
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
         result => {
             result.context("locating the gate journal")?;
         }
     }
-    let mut journal = Journal::try_from(Map::from_map_data(MapData::from_pin(PIN)?)?)?;
+    let map = Map::from_map_data(MapData::from_pin(PIN)?)?;
+    Ok(Some(Journal::try_from(map)?))
+}
+
+/// Only an exact, still-stopped generation in the previous daemon's
+/// journal belongs to this recovery. Debugger and app stops are untouched.
+pub(super) fn recover(sandbox: Option<&Sandbox>) -> anyhow::Result<()> {
+    let Some(mut journal) = left_journal()? else {
+        return Ok(());
+    };
     for event in journal_events(&journal)? {
-        if let Some(process) = open_process(&event)? {
-            let stat = fs::read(format!("/proc/{}/stat", event.pid));
-            // No signal may be sent without observing the old stop.
-            let stopped = stat
-                .as_deref()
-                .ok()
-                .and_then(parse_stat)
-                .and_then(|stat| stat.state_and_parent())
-                .is_some_and(|(state, _)| state == 'T');
-            if stopped {
-                let still_required = event.kind == GATE_REQUIRED
-                    && sandbox.is_some_and(|sandbox| {
-                        sandbox
-                            .snapshot_read()
-                            .get(&event.uid)
-                            .is_some_and(|entry| {
-                                sandbox.items(entry).mounts().any() && sandbox.owns(entry)
-                            })
-                    })
-                    && verified_child(&event);
-                signal_process(
-                    &process,
-                    if still_required {
-                        libc::SIGKILL
-                    } else {
-                        libc::SIGCONT
-                    },
-                )?;
-            }
-        }
-        journal.remove(&event.process_key())?;
+        settle(&mut journal, &event, || {
+            event.kind == GATE_REQUIRED
+                && sandbox.is_some_and(|sandbox| {
+                    sandbox
+                        .snapshot_read()
+                        .get(&event.uid)
+                        .is_some_and(|entry| {
+                            sandbox.items(entry).mounts().required() && sandbox.owns(entry)
+                        })
+                })
+                && verified_child(&event)
+        })?;
     }
     fs::remove_file(PIN).context("removing the old gate journal")
+}
+
+/// Let go the starts a daemon that has ended held only for optional mounts. The
+/// next daemon sees to the others, but can be minutes away.
+pub(super) fn release_optional() -> anyhow::Result<()> {
+    let Some(mut journal) = left_journal()? else {
+        return Ok(());
+    };
+    for event in journal_events(&journal)? {
+        if event.kind == GATE_OPTIONAL {
+            settle(&mut journal, &event, || false)?;
+        }
+    }
+    Ok(())
+}
+
+/// End the process of `event` if it is `still_required` to have its mounts, or
+/// let it go. Its entry is then removed from the journal.
+fn settle(
+    journal: &mut Journal,
+    event: &GateEvent,
+    still_required: impl FnOnce() -> bool,
+) -> anyhow::Result<()> {
+    // No signal may be sent without observing the old stop.
+    if let Some(process) = open_process(event)?
+        && state_of(event.pid as i32) == Some('T')
+    {
+        let signal = if still_required() {
+            libc::SIGKILL
+        } else {
+            libc::SIGCONT
+        };
+        signal_process(&process, signal)?;
+    }
+    journal.remove(&event.process_key()).map_err(Into::into)
 }
 
 #[cfg(test)]
@@ -602,10 +632,7 @@ mod tests {
     fn still_stopped(pid: u32) -> bool {
         let deadline = std::time::Instant::now() + Duration::from_secs(1);
         loop {
-            let stopped = fs::read(format!("/proc/{pid}/stat"))
-                .ok()
-                .and_then(|stat| parse_stat(&stat)?.state_and_parent())
-                .is_some_and(|(state, _)| state == 'T');
+            let stopped = state_of(pid as i32) == Some('T');
             if !stopped || std::time::Instant::now() >= deadline {
                 return stopped;
             }
@@ -671,6 +698,7 @@ mod tests {
             resolver: Resolver::None,
             health: Default::default(),
             relay_failed: None,
+            unhidden: Arc::default(),
         });
         write(&shared.apps).insert(uid, gated.clone());
         (app, gated)
@@ -695,6 +723,76 @@ mod tests {
             });
         }
         assert_eq!(sweeps, 2);
+    }
+
+    fn hiding_policy() -> Arc<Gated> {
+        Arc::new(Gated {
+            package: "com.example.app".into(),
+            install_id: "install".into(),
+            packages: Vec::new(),
+            mounts: crate::sandbox::items::Mounts {
+                debugging: true,
+                ..Default::default()
+            },
+            resolver: Resolver::Record,
+            health: Default::default(),
+            relay_failed: None,
+            unhidden: Arc::default(),
+        })
+    }
+
+    #[test]
+    fn a_start_the_kernel_could_not_stop_is_reported() {
+        let (_, shared, _) = keeper(Path::new("/unused"));
+        let event = GateEvent {
+            kind: GATE_MISSED_NEW,
+            ..new_app_start(std::process::id())
+        };
+        let policy = hiding_policy();
+        write(&shared.apps).insert(event.uid, policy.clone());
+        assert!(policy.unhidden.none());
+        Completion::new(shared.clone()).missed(&event);
+        assert!(!policy.unhidden.none());
+    }
+
+    #[test]
+    fn a_start_whose_optional_mounts_fail_goes_on_and_is_reported() {
+        let (_, shared, _) = keeper(Path::new("/unused"));
+        let mut child = std::process::Command::new("sleep")
+            .arg("30")
+            .spawn()
+            .unwrap();
+        let process = Process::open_proc(child.id()).unwrap();
+        process.signal(libc::SIGSTOP).unwrap();
+        super::super::admission::wait_stopped(child.id() as i32).unwrap();
+        let mut event = new_app_start(child.id());
+        event.kind = GATE_OPTIONAL;
+        let policy = hiding_policy();
+        write(&shared.apps).insert(event.uid, policy.clone());
+        assert!(policy.unhidden.none());
+        let mut completion = Completion::new(shared.clone());
+        let cause = Some(Part::MountSetupFailed);
+        let signal = completion.failure_signal(&event, Some(&policy), cause, |_| true);
+        assert_eq!(signal, libc::SIGCONT);
+        completion
+            .finish(
+                &event,
+                Some(&policy),
+                &process,
+                Err(anyhow::anyhow!("no mounts")),
+                Part::MountSetupFailed,
+            )
+            .unwrap();
+        assert!(!still_stopped(child.id()));
+        assert!(child.try_wait().unwrap().is_none());
+        assert!(!policy.unhidden.none());
+        assert!(lock(&policy.health).cause().is_none());
+        let mut status = Status::default();
+        shared.report_gate(&mut status);
+        assert!(status.mount_failures.is_empty());
+        assert!(status.mount_launch_refused.is_empty());
+        child.kill().unwrap();
+        child.wait().unwrap();
     }
 
     #[test]

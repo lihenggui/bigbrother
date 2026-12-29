@@ -17,7 +17,7 @@
 use std::{
     fs::{self, File},
     io,
-    os::{fd::AsRawFd, unix::fs::MetadataExt as _},
+    os::unix::fs::MetadataExt as _,
     path::{Path, PathBuf},
     sync::{Arc, atomic::Ordering, mpsc},
     time::{Duration, Instant},
@@ -29,8 +29,10 @@ use tokio::sync::mpsc as async_mpsc;
 
 use super::{Gated, Resolver, Shared, recording_only};
 use crate::{
-    proc::{Process, parse_stat, real_uid, uid_of_pid},
+    log::{Limited, Policy, SANDBOX_INTERVAL},
+    proc::{Process, enter, parse_stat, real_uid, uid_of_pid},
     sandbox::{
+        debugging::{Hider, LetGo, Start},
         dirs,
         items::Part,
         mediafs,
@@ -61,6 +63,14 @@ pub(super) struct Worker {
     pub starts: mpsc::SyncSender<Work>,
     pub results: async_mpsc::UnboundedReceiver<Done>,
     recording: Option<mpsc::SyncSender<Work>>,
+    let_go: Arc<LetGo>,
+}
+
+impl Drop for Worker {
+    fn drop(&mut self) {
+        // The held apps are let go next, and the thread may be working on one.
+        self.let_go.all();
+    }
 }
 
 impl Worker {
@@ -91,6 +101,7 @@ pub(super) fn start(shared: &Arc<Shared>, scratch: &Path) -> anyhow::Result<Work
     let (starts, work) = mpsc::sync_channel(1);
     let (done, results) = async_mpsc::unbounded_channel();
     let mut keeper = Keeper::new(shared.clone(), scratch);
+    let let_go = keeper.hider.let_go();
     std::thread::Builder::new()
         .name("mount-gate".into())
         .spawn(move || {
@@ -121,6 +132,7 @@ pub(super) fn start(shared: &Arc<Shared>, scratch: &Path) -> anyhow::Result<Work
         starts,
         results,
         recording: start_recording(shared, scratch),
+        let_go,
     })
 }
 
@@ -163,7 +175,9 @@ fn setup() -> anyhow::Result<(File, String)> {
 pub(super) struct Keeper {
     shared: Arc<Shared>,
     kernel: Kernel,
+    hider: Hider,
     mediafs_root: PathBuf,
+    unhidden: Limited,
 }
 
 pub(super) enum Held {
@@ -179,7 +193,9 @@ impl Keeper {
         Self {
             shared,
             kernel: Kernel::new(scratch),
+            hider: Hider::new(scratch),
             mediafs_root: scratch.with_file_name("mediafs"),
+            unhidden: Limited::new(SANDBOX_INTERVAL, Policy::Shared),
         }
     }
 
@@ -280,7 +296,13 @@ impl Keeper {
             let zygote = File::open(format!("/proc/{parent}/ns/mnt"))
                 .context("opening the parent namespace")?;
             check_namespace(&theirs, &zygote, home)?;
-            let covered = self.mount_for(event, gated, &theirs, home, cpuinfo, lost)?;
+            let start = Start {
+                pid: event.pid,
+                process,
+                namespace: &theirs,
+                mountinfo: &self.checked_mountinfo(event, gated)?,
+            };
+            let covered = self.mount_for(event, &start, gated, home, cpuinfo, lost)?;
             Ok((Held::Sandboxed, covered))
         })();
         if (recording || gated.resolver == Resolver::Names)
@@ -291,41 +313,52 @@ impl Keeper {
         result.map(|(held, _)| held)
     }
 
+    /// The cover over the resolver's socket the app must not start without.
+    fn required_cover(&self, gated: &Gated) -> Cover {
+        match gated.resolver {
+            Resolver::Record => Cover::None,
+            Resolver::Names if !self.shared.relay.alive() => Cover::Null,
+            resolver => resolver.cover(),
+        }
+    }
+
+    /// The mounts of a held app, or an error if one that is about to be made
+    /// would reach other processes. Read once, as it takes longer than making
+    /// the mounts if there are many. Empty if no mount depends on it.
+    fn checked_mountinfo(&self, event: &GateEvent, gated: &Gated) -> anyhow::Result<String> {
+        let recording = event.kind == GATE_RECORD;
+        let checks_resolver = recording || self.required_cover(gated) != Cover::None;
+        let checks_cpu_info = !recording && gated.mounts.cpu_info;
+        let hides_debugging = !recording && gated.mounts.debugging;
+        if !checks_resolver && !checks_cpu_info && !hides_debugging {
+            return Ok(String::new());
+        }
+        let mountinfo = match fs::read_to_string(format!("/proc/{}/mountinfo", event.pid)) {
+            // Debugging is then not hidden, and the app starts anyway.
+            Err(_) if !checks_resolver && !checks_cpu_info => String::new(),
+            read => read.context("reading its mounts")?,
+        };
+        let own = |path: &str| resolver::path_spreads(&mountinfo, path) == Some(false);
+        let scratch = self.kernel.scratch().to_string_lossy();
+        anyhow::ensure!(
+            (!checks_resolver || resolver::spreads(&mountinfo) == Some(false))
+                && (!checks_cpu_info || own(mounts::CPUINFO) && own(&scratch)),
+            "its mounts are shared with others"
+        );
+        Ok(mountinfo)
+    }
+
     fn mount_for(
         &mut self,
         event: &GateEvent,
+        start: &Start<'_>,
         gated: &Gated,
-        theirs: &File,
         home: &File,
         cpuinfo: &str,
         lost: &mut bool,
     ) -> anyhow::Result<bool> {
         let recording = event.kind == GATE_RECORD;
-        let required = match gated.resolver {
-            Resolver::Record => Cover::None,
-            Resolver::Names if !self.shared.relay.alive() => Cover::Null,
-            resolver => resolver.cover(),
-        };
-        let checks_resolver = recording || required != Cover::None;
-        let checks_cpu_info = !recording && gated.mounts.cpu_info;
-        if checks_resolver || checks_cpu_info {
-            let mountinfo = fs::read_to_string(format!("/proc/{}/mountinfo", event.pid))
-                .context("reading its mounts")?;
-            if checks_resolver {
-                anyhow::ensure!(
-                    resolver::spreads(&mountinfo) == Some(false),
-                    "its mounts are shared with others"
-                );
-            }
-            if checks_cpu_info {
-                let scratch = self.kernel.scratch().to_string_lossy();
-                anyhow::ensure!(
-                    resolver::path_spreads(&mountinfo, mounts::CPUINFO) == Some(false)
-                        && resolver::path_spreads(&mountinfo, &scratch) == Some(false),
-                    "its mounts are shared with others"
-                );
-            }
-        }
+        let required = self.required_cover(gated);
         self.kernel.mediafs_tree = if !recording && gated.mounts.storage.is_photos() {
             let generation = format!("{}-{}", event.uid, gated.install_id);
             // Fall back to the isolated sandbox directory if mediafs is unavailable.
@@ -338,7 +371,14 @@ impl Keeper {
         if *lost {
             anyhow::bail!("returning from mediafs namespace");
         }
-        enter(theirs).context("entering its namespace")?;
+        // This replaces the directory of the resolver's socket, so it comes
+        // before the socket is covered.
+        let hidden = (!recording && gated.mounts.debugging).then(|| self.hider.hide(start));
+        if let Err(e) = enter(start.namespace) {
+            self.kernel.mediafs_tree = None;
+            *lost = enter(home).is_err();
+            return Err(e).context("entering its namespace");
+        }
         let mounted = if recording {
             self.record_resolver(event.uid, gated)
         } else {
@@ -349,8 +389,26 @@ impl Keeper {
             *lost = true;
             return Err(e).context("returning from its namespace");
         }
+        if let Some(hidden) = hidden {
+            self.note_hidden(event.pid, gated, hidden);
+        }
         mounted
     }
+
+    /// Note whether debugging was hidden from an app. If it was not, the app
+    /// starts anyway.
+    fn note_hidden(&mut self, pid: u32, gated: &Gated, hidden: anyhow::Result<()>) {
+        let Err(e) = hidden else {
+            return gated.unhidden.started(pid, true);
+        };
+        // An app that was ended while held is no failure.
+        if !has_ended(state_of(pid as i32)) {
+            gated.unhidden.started(pid, false);
+            self.unhidden
+                .log(format_args!("bbd: sandbox: hiding debugging: {e:#}"));
+        }
+    }
+
     fn mount_required(
         &mut self,
         uid: u32,
@@ -515,16 +573,19 @@ fn own_namespace() -> anyhow::Result<File> {
     File::open("/proc/thread-self/ns/mnt").context("opening the daemon's mount namespace")
 }
 
-fn enter(namespace: &File) -> io::Result<()> {
-    if unsafe { libc::setns(namespace.as_raw_fd(), libc::CLONE_NEWNS) } != 0 {
-        return Err(io::Error::last_os_error());
-    }
-    Ok(())
-}
-
 /// Wait until the process has stopped.
 pub(super) fn wait_stopped(pid: i32) -> anyhow::Result<()> {
     wait_for_stop(pid, STOP_WAIT)
+}
+
+/// The state of a process, or `None` if it is gone.
+pub(super) fn state_of(pid: i32) -> Option<char> {
+    let stat = fs::read(format!("/proc/{pid}/stat")).ok()?;
+    Some(parse_stat(&stat)?.state_and_parent()?.0)
+}
+
+fn has_ended(state: Option<char>) -> bool {
+    matches!(state, None | Some('Z' | 'X'))
 }
 
 pub(super) fn wait_for_stop(pid: i32, timeout: Duration) -> anyhow::Result<()> {
@@ -532,15 +593,11 @@ pub(super) fn wait_for_stop(pid: i32, timeout: Duration) -> anyhow::Result<()> {
     let mut waits = 0u32;
     loop {
         // A disappearing proc entry is handled as an exited process.
-        let state = fs::read(format!("/proc/{pid}/stat"))
-            .ok()
-            .and_then(|stat| parse_stat(&stat)?.state_and_parent())
-            .map(|(state, _)| state);
-        match state {
+        match state_of(pid) {
             Some('T') => return Ok(()),
-            None | Some('Z' | 'X') => anyhow::bail!("it ended while held"),
-            Some(_) if Instant::now() > deadline => anyhow::bail!("it did not stop"),
-            Some(_) => {}
+            state if has_ended(state) => anyhow::bail!("it ended while held"),
+            _ if Instant::now() > deadline => anyhow::bail!("it did not stop"),
+            _ => {}
         }
         // It stops within microseconds; only a process that does not is
         // waited for at length, and then without spinning.
@@ -733,11 +790,12 @@ pub(super) mod tests {
             packages: Vec::new(),
             mounts: Mounts {
                 storage: crate::sandbox::items::StorageMount::Isolated,
-                cpu_info: false,
+                ..Default::default()
             },
             resolver: Resolver::None,
             health: Default::default(),
             relay_failed: None,
+            unhidden: Arc::default(),
         });
         write(&shared.apps).insert(event.uid, policy.clone());
         completion

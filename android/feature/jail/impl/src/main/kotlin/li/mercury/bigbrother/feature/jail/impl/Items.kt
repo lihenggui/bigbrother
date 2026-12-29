@@ -37,6 +37,7 @@ import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.ScreenshotMonitor
 import androidx.compose.material.icons.outlined.Sms
+import androidx.compose.material.icons.outlined.Usb
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.pluralStringResource
@@ -78,6 +79,7 @@ internal val SandboxItem.icon: ImageVector
         SandboxItem.MICROPHONE -> Icons.Outlined.Mic
         SandboxItem.BODY_SENSORS -> Icons.AutoMirrored.Outlined.DirectionsRun
         SandboxItem.DEVICE_IDS -> Icons.Outlined.Fingerprint
+        SandboxItem.DEBUG_STATE -> Icons.Outlined.Usb
         SandboxItem.INSTALLED_APPS -> Icons.Outlined.Apps
         SandboxItem.NEARBY_DEVICES -> Icons.Outlined.DevicesOther
         SandboxItem.NOTIFICATION_CONTENT -> Icons.Outlined.Notifications
@@ -101,6 +103,7 @@ private val SandboxItem.onDetail: Int
         SandboxItem.MICROPHONE -> R.string.jail_item_microphone_on_detail
         SandboxItem.BODY_SENSORS -> R.string.jail_item_body_sensors_on_detail
         SandboxItem.DEVICE_IDS -> R.string.jail_item_device_ids_on_detail
+        SandboxItem.DEBUG_STATE -> R.string.jail_item_debug_state_on_detail
         SandboxItem.INSTALLED_APPS -> R.string.jail_item_installed_apps_on_detail
         SandboxItem.NEARBY_DEVICES -> R.string.jail_item_nearby_devices_on_detail
         SandboxItem.NOTIFICATION_CONTENT -> R.string.jail_item_notification_content_on_detail
@@ -209,7 +212,7 @@ internal fun notInEffect(item: SandboxItem, unmet: Set<SandboxPart>, hookHealth:
 
     SandboxPart.MOUNT_TIMED_OUT in unmet -> R.string.jail_mount_timed_out
 
-    SandboxPart.MOUNTS in unmet -> R.string.jail_not_in_effect_mounts
+    SandboxPart.MOUNTS in unmet -> if (item == SandboxItem.STORAGE) R.string.jail_not_in_effect_mounts else R.string.jail_gate_missing
 
     unmet.any { it in HOOK_PARTS } -> when (hookFailure(unmet, hookHealth)) {
         SandboxHookState.NOT_LOADED -> {
@@ -229,6 +232,8 @@ internal fun notInEffect(item: SandboxItem, unmet: Set<SandboxPart>, hookHealth:
 
     SandboxPart.APP_OPS_UNKNOWN in unmet -> R.string.jail_app_ops_unknown
 
+    SandboxPart.DEBUG_PROPERTIES in unmet -> R.string.jail_not_in_effect_debug_properties
+
     else -> R.string.jail_not_in_effect_app_ops
 }
 
@@ -242,6 +247,7 @@ private val HOOK_PARTS = setOf(
     SandboxPart.PROJECTION_HOOK,
     SandboxPart.GROUPS_HOOK,
     SandboxPart.KEPT_ANSWERS_HOOK,
+    SandboxPart.USB_STATE_HOOK,
 )
 
 /** The hooks not in place on this device, whichever items need them. */

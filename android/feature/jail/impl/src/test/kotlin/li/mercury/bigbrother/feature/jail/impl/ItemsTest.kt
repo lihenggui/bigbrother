@@ -146,6 +146,17 @@ class ItemsTest {
     }
 
     @Test
+    fun givenAProcessThatStillSeesDebugging_whenTheItemIsUnavailable_thenSaysToRestartTheApp() {
+        val item = SandboxItem.DEBUG_STATE
+        val unmet = setOf(SandboxPart.DEBUG_PROPERTIES)
+        assertEquals(R.string.jail_not_in_effect_debug_properties, notInEffect(item, unmet, emptyMap()))
+        // A hook that is not there says more.
+        val health = mapOf(SandboxPart.USB_STATE_HOOK to SandboxHookState.INCOMPATIBLE)
+        assertEquals(R.string.jail_hook_incompatible, notInEffect(item, unmet + health.keys, health))
+        assertEquals(R.string.jail_gate_missing, notInEffect(item, setOf(SandboxPart.MOUNTS), emptyMap()))
+    }
+
+    @Test
     fun givenMissingAndDegradedHooks_whenAnItemNeedsBoth_thenShowsDegradation() {
         val health = mapOf(
             SandboxPart.ANDROID_ID_HOOK to SandboxHookState.NOT_LOADED,

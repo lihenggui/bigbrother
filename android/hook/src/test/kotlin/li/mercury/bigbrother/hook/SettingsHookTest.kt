@@ -124,8 +124,7 @@ class SettingsHookTest {
         hooker.rewriteCursor(
             original,
             SettingsQuery.Table(SettingsTable.SECURE),
-            androidId = "00000000000000aa",
-            hidesApps = true,
+            SettingsPolicy("00000000000000aa", hidesApps = true, hidesDebugging = false),
         ).use { copy ->
             val rows = mutableListOf<Pair<String, String?>>()
             while (copy.moveToNext()) rows += copy.getString(0) to copy.getString(1)
@@ -151,8 +150,7 @@ class SettingsHookTest {
         hooker.rewriteCursor(
             original,
             SettingsQuery.Row(SettingsTable.SECURE, "ad_aaid"),
-            androidId = "00000000000000aa",
-            hidesApps = false,
+            SettingsPolicy("00000000000000aa", hidesApps = false, hidesDebugging = false),
         ).use { copy ->
             assertEquals(0, copy.count)
         }
@@ -235,8 +233,7 @@ class SettingsHookTest {
         hooker.rewriteCursor(
             original,
             SettingsQuery.Table(SettingsTable.SECURE),
-            androidId = "00000000000000aa",
-            hidesApps = false,
+            SettingsPolicy("00000000000000aa", hidesApps = false, hidesDebugging = false),
         ).use { copy ->
             assertTrue(copy.moveToFirst())
             assertEquals("Pixel 9", copy.getString(1))
@@ -320,5 +317,50 @@ class SettingsHookTest {
         }
         assertFailsWith<SecurityException> { hooker.intercept(rejectedChain) }
         assertEquals(1, rejectedChain.originalCalls)
+    }
+
+    @Test
+    fun givenOnlyDebuggingHidden_whenSettingsAreRead_thenPresentOnesAreOffAndTheRestIsReal() {
+        ShadowBinder.setCallingUid(10_205)
+        val list = sandboxList("10205 00000000000000aa\nitems 10205 debug_state\n")
+        val hooker = SettingsCallHooker(SandboxHook.Health {}, list, neutralName = "Pixel 9")
+        fun read(method: String, key: String, value: String?): Bundle {
+            val chain = TestHookChain(listOf(null, "settings", method, key, null)) { Bundle().apply { putString("value", value) } }
+            return (hooker.intercept(chain) as Bundle).also { assertEquals(1, chain.originalCalls) }
+        }
+
+        for (key in listOf("adb_enabled", "adb_wifi_enabled", "development_settings_enabled")) {
+            assertEquals("0", read("GET_global", key, "1").getString("value"), key)
+            assertNull(read("GET_global", key, null).getString("value"), key)
+        }
+        assertEquals("0", read("GET_secure", "adb_enabled", "1").getString("value"))
+        assertEquals("Alice's Phone", read("GET_global", "device_name", "Alice's Phone").getString("value"))
+        assertEquals("real_id", read("GET_secure", "android_id", "real_id").getString("value"))
+
+        val lines = arrayListOf("adb_enabled=1", "device_name=Alice's Phone", "development_settings_enabled=1")
+        val all = TestHookChain(listOf(null, "settings", "LIST_global", null, null)) {
+            Bundle().apply { putStringArrayList("result_settings_list", lines) }
+        }
+        assertEquals<List<String>?>(
+            listOf("adb_enabled=0", "device_name=Alice's Phone", "development_settings_enabled=0"),
+            (hooker.intercept(all) as Bundle).getStringArrayList("result_settings_list"),
+        )
+    }
+
+    @Test
+    fun givenDebuggingHidden_whenQueriedThroughATableItMovedFrom_thenItIsOff() {
+        ShadowBinder.setCallingUid(10_205)
+        val list = sandboxList("10205 00000000000000aa\nitems 10205 debug_state\n")
+        val hooker = SettingsQueryHooker(SandboxHook.Health {}, list, neutralName = "Pixel 9")
+        for (table in listOf("global", "secure", "system")) {
+            val uri = Uri.parse("content://settings/$table/adb_enabled")
+            val chain = TestHookChain(listOf(null, uri, null, null, null)) {
+                MatrixCursor(arrayOf("name", "value")).apply { addRow(arrayOf("adb_enabled", "1")) }
+            }
+            (hooker.intercept(chain) as android.database.Cursor).use { rows ->
+                assertTrue(rows.moveToFirst())
+                assertEquals("0", rows.getString(1), table)
+            }
+        }
     }
 }

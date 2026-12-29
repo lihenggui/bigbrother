@@ -94,6 +94,7 @@
     <string name="jail_hook_degraded">Ограничения перестали действовать. Перезагрузите устройство.</string>
     <string name="jail_not_in_effect_until_restart">Вступит в силу после перезагрузки устройства</string>
     <string name="jail_not_in_effect_audio_answers">Ожидание применения ограничений аудиослужбой</string>
+    <string name="jail_not_in_effect_debug_properties">Не действует: перезапустите приложение или отключите отладку по USB</string>
     <string name="jail_hook_status_unknown">Состояние ограничений для области «Системный фреймворк» неизвестно.</string>
     <string name="jail_partly_in_effect_storage">Действует частично: ранее выбранные файлы остаются доступны</string>
     <string name="jail_not_in_effect_mounts">Не действует: изоляция хранилища не работает</string>
@@ -217,6 +218,7 @@
     <string name="jail_item_microphone_on_detail">Разрешение отображается как выданное. В записях нет звука.</string>
     <string name="jail_item_body_sensors_on_detail">Частота пульса, шаги и физическая активность недоступны.</string>
     <string name="jail_item_device_ids_on_detail">Приложение получает собственный постоянный виртуальный Android ID. Рекламный идентификатор, номер телефона и состояние телефона недоступны.</string>
+    <string name="jail_item_debug_state_on_detail">Отладка по USB, отладка по Wi-Fi и параметры разработчика показаны выключенными. Сама отладка продолжает работать.</string>
     <string name="jail_item_installed_apps_on_detail">В списке установленных приложений видны только системные приложения и само это приложение. Статистика использования недоступна.</string>
     <string name="jail_visible_count">Системные приложения и само приложение + %1$d</string>
     <string name="jail_visible_unavailable_hook">Исключения не действуют. Видны только системные приложения и само приложение.</string>

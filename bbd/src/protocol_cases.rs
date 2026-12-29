@@ -172,6 +172,7 @@ pub fn sandbox_status() -> Vec<Case> {
             "groups",
             "kept_answers",
             "self_ops",
+            "usb_state",
             "kept",
             "permissions",
             "legacy_access",

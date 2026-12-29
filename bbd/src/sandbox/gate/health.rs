@@ -16,7 +16,7 @@
 
 use std::sync::{Arc, atomic::Ordering};
 
-use super::{Gated, Shared, recording_only};
+use super::{Gated, Shared, required};
 use crate::{
     sandbox::{
         Entry, Status,
@@ -79,7 +79,7 @@ impl Shared {
         let apps = read(&self.apps);
         let Some(app) = apps
             .get(&uid)
-            .filter(|app| !recording_only((app.mounts, app.resolver)))
+            .filter(|app| required((app.mounts, app.resolver)))
         else {
             return false;
         };
@@ -102,13 +102,13 @@ impl Shared {
     pub(super) fn report_mounts(&self, status: &mut Status) {
         for (&uid, app) in read(&self.apps).iter() {
             let health = lock(&app.health);
-            let closed = !status.gate && app.mounts.any();
+            let closed = !status.gate && app.mounts.required();
             if let Some(cause) = health.cause().or(closed.then_some(Part::MountStartFailed)) {
                 status.mount_failures.insert(uid, cause);
             } else {
                 status.gated_uids.insert(uid);
             }
-            if app.mounts.any() && (closed || health.refuses_start()) {
+            if app.mounts.required() && (closed || health.refuses_start()) {
                 status.mount_launch_refused.insert(uid);
             }
         }

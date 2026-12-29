@@ -96,6 +96,7 @@ Both leave the network as it is. Isolated apps can use it until you block it.
 | Notification content | No access to other apps' notifications | |
 | Screen content | Its accessibility services are off, and screen capture needs your consent | |
 | Device identifiers | An Android ID made for it, an advertising ID of zeros, no phone number | |
+| Debugging status | USB debugging, wireless debugging and developer options shown as off. Debugging itself keeps working. | |
 | Installed apps | Itself and system apps | Choose visible apps |
 | Processor information | The processor without its model name | |
 
@@ -187,7 +188,7 @@ apps.
 
 | Scope | Records | Jail |
 | --- | --- | --- |
-| System Framework | | Device identifiers, Installed apps and asking for the clipboard. Files you pick for an app open for that one use. Privileged permissions of preinstalled apps are withheld. Apps stop asking for permissions they already have. |
+| System Framework | | Device identifiers, Debugging status, Installed apps and asking for the clipboard. Files you pick for an app open for that one use. Privileged permissions of preinstalled apps are withheld. Apps stop asking for permissions they already have. |
 | Contacts Storage | Queries for contacts and the call log | Selected contacts only |
 | Media Storage | Files opened through the media library | |
 | External Storage | Files opened through the file picker | |

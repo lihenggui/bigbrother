@@ -38,13 +38,15 @@ use crate::sandbox_item::{Item, Mode};
 /// permissions it withholds ([`Item::withheld`]), in the order the sandbox
 /// list names them: the device identifiers (the app's own ANDROID_ID, and
 /// none of the services and providers that give identifiers), the
-/// installed apps (system, self and explicit exceptions) and storage (no file
-/// grant but those of the moment).
-pub const HOOKED: [Item; 4] = [
+/// installed apps (system, self and explicit exceptions), storage (no file
+/// grant but those of the moment) and USB debugging (off in the settings and
+/// in the state of the USB port).
+pub const HOOKED: [Item; 5] = [
     Item::DeviceIds,
     Item::InstalledApps,
     Item::Storage,
     Item::Clipboard,
+    Item::DebugState,
 ];
 
 /// The permission with which an app reads the advertising ID.
@@ -116,7 +118,7 @@ pub enum OpMode {
 }
 
 impl Item {
-    pub const ALL: [Item; 18] = [
+    pub const ALL: [Item; 19] = [
         Item::Storage,
         Item::CpuInfo,
         Item::Contacts,
@@ -129,6 +131,7 @@ impl Item {
         Item::Microphone,
         Item::BodySensors,
         Item::DeviceIds,
+        Item::DebugState,
         Item::InstalledApps,
         Item::NearbyDevices,
         Item::NotificationContent,
@@ -152,6 +155,7 @@ impl Item {
             Item::Microphone => "microphone",
             Item::BodySensors => "body_sensors",
             Item::DeviceIds => "device_ids",
+            Item::DebugState => "debug_state",
             Item::InstalledApps => "installed_apps",
             Item::NearbyDevices => "nearby_devices",
             Item::NotificationContent => "notification_content",
@@ -223,7 +227,7 @@ impl Item {
             ],
             Item::Accounts => &["android.permission.GET_ACCOUNTS_PRIVILEGED", DUMP],
             Item::Location | Item::NotificationContent => &[DUMP, READ_LOGS, READ_DROPBOX_DATA],
-            Item::NearbyDevices | Item::Clipboard => &[DUMP],
+            Item::NearbyDevices | Item::Clipboard | Item::DebugState => &[DUMP],
             // In the foreground too: none of these asks whether the app is
             // in the foreground.
             Item::Microphone => &[
@@ -257,10 +261,11 @@ impl Item {
     /// The app ops through which the item's data is handed out. The app ops
     /// helper (`AppOpsGuardProtocol.GUARDED_OPS`) knows every one of them.
     /// The notifications and the screen content go through no app op: the
-    /// system hands them to the app's services itself.
+    /// system hands them to the app's services itself. The state of USB
+    /// debugging has no app op either.
     pub fn ops(self) -> &'static [&'static str] {
         match self {
-            Item::NotificationContent | Item::ScreenContent => &[],
+            Item::NotificationContent | Item::ScreenContent | Item::DebugState => &[],
             Item::Storage => &[
                 "android:read_external_storage",
                 "android:write_external_storage",
@@ -393,11 +398,24 @@ impl StorageMount {
 pub struct Mounts {
     pub storage: StorageMount,
     pub cpu_info: bool,
+    /// The property files and sockets that tell of USB debugging. An app
+    /// starts without these if they cannot be mounted.
+    pub debugging: bool,
 }
 
 impl Mounts {
-    pub fn any(self) -> bool {
+    /// Whether any is needed for the app to start.
+    pub fn required(self) -> bool {
         self.storage.is_active() || self.cpu_info
+    }
+
+    /// Whether the app needs the same to start with `other`.
+    pub fn requires_same(self, other: Self) -> bool {
+        let without = Self {
+            debugging: other.debugging,
+            ..self
+        };
+        without == other
     }
 }
 
@@ -592,6 +610,7 @@ impl Settings {
         Mounts {
             storage,
             cpu_info: self.mode(Item::CpuInfo) != Mode::Off,
+            debugging: self.mode(Item::DebugState) != Mode::Off,
         }
     }
 

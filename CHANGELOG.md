@@ -2,8 +2,16 @@
 
 ## [Unreleased]
 
+### Added
+
+- Hide from isolated apps that USB debugging, wireless debugging and developer
+  options are on. The new Jail item **Debugging status** is on by default, also
+  for apps already isolated.
+
 ### Fixed
 
+- Show an app its real device name again as soon as **Device identifiers** is
+  turned off for it.
 - Record the programs an app starts when their name or arguments are not in
   memory yet at the call. Some searches for `su` were missed this way.
 - Record requests to system services, sensor use and the arguments of started

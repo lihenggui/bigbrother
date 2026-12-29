@@ -51,6 +51,10 @@ pub enum Part {
     DnsNames,
     Recording,
     AnswerKept,
+    /// The broadcast of the USB port's state.
+    UsbStateHook,
+    /// The system properties and the directory of sockets.
+    DebugProperties,
 }
 
 impl Part {
@@ -81,6 +85,8 @@ impl Part {
             Part::DnsNames => "dns_names",
             Part::Recording => "recording",
             Part::AnswerKept => "answer_kept",
+            Part::UsbStateHook => "usb_state_hook",
+            Part::DebugProperties => "debug_properties",
         }
     }
 }
@@ -118,6 +124,10 @@ pub struct InPlace {
     pub network_dns: bool,
     pub recording: bool,
     pub dns_names: bool,
+    /// The hook leaves USB debugging out of the settings and the broadcast.
+    pub usb_state_hook: bool,
+    /// The app finds USB debugging off in the system properties.
+    pub debug_properties: bool,
     /// The helper read the app back recently: the app ops it is held to,
     /// and the grants of the permissions items withhold.
     pub readback: bool,

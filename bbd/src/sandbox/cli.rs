@@ -127,6 +127,13 @@ pub fn remove_network(db: &Path) -> anyhow::Result<()> {
     filters.and(covers)
 }
 
+/// Undo what would leave apps waiting for a daemon that has ended: the starts it
+/// held only for optional mounts, and the covers that lead to its relay.
+pub fn detach_covers(db: &Path) -> anyhow::Result<()> {
+    let starts = super::gate::Storage::release_optional();
+    super::resolver::detach_recording_covers(db).and(starts)
+}
+
 /// Send `request` to the daemon and print its answer: as the JSON line the
 /// daemon sent with `json`, otherwise for a person to read.
 pub fn command(db: &Path, request: Request, json: bool) -> anyhow::Result<()> {

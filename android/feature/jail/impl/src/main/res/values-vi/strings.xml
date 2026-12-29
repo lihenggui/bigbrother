@@ -79,6 +79,7 @@
     <string name="jail_hook_degraded">Các hạn chế đã ngừng hoạt động. Hãy khởi động lại thiết bị.</string>
     <string name="jail_not_in_effect_until_restart">Có hiệu lực sau khi khởi động lại thiết bị</string>
     <string name="jail_not_in_effect_audio_answers">Đang chờ dịch vụ âm thanh áp dụng hạn chế</string>
+    <string name="jail_not_in_effect_debug_properties">Không có hiệu lực: khởi động lại ứng dụng hoặc tắt gỡ lỗi USB</string>
     <string name="jail_hook_status_unknown">Không rõ trạng thái của các hạn chế trong “Framework Hệ thống”.</string>
     <string name="jail_partly_in_effect_storage">Có hiệu lực một phần: vẫn truy cập được các tệp đã chọn trước đó</string>
     <string name="jail_not_in_effect_mounts">Không có hiệu lực: tính năng cách ly bộ nhớ không chạy</string>
@@ -178,6 +179,7 @@
     <string name="jail_item_microphone_on_detail">Quyền hiển thị là đã cấp, nhưng bản ghi âm không có tiếng.</string>
     <string name="jail_item_body_sensors_on_detail">Nhịp tim, số bước và hoạt động thể chất không có sẵn.</string>
     <string name="jail_item_device_ids_on_detail">Ứng dụng nhận một Android ID ảo cố định riêng. Không đọc được mã nhận dạng quảng cáo, số điện thoại và trạng thái điện thoại.</string>
+    <string name="jail_item_debug_state_on_detail">Gỡ lỗi qua USB, gỡ lỗi qua Wi-Fi và tùy chọn cho nhà phát triển hiển thị là tắt. Tính năng gỡ lỗi vẫn hoạt động.</string>
     <string name="jail_item_installed_apps_on_detail">Danh sách ứng dụng đã cài đặt chỉ hiển thị ứng dụng hệ thống và chính ứng dụng đó. Không thể đọc số liệu sử dụng.</string>
     <string name="jail_visible_count">Ứng dụng hệ thống và chính nó + %1$d</string>
     <string name="jail_visible_unavailable_hook">Ngoại lệ chưa có hiệu lực. Chỉ ứng dụng hệ thống và chính ứng dụng đó được hiển thị.</string>

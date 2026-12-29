@@ -33,6 +33,7 @@ enum class SandboxItem(val id: String) {
     MICROPHONE("microphone"),
     BODY_SENSORS("body_sensors"),
     DEVICE_IDS("device_ids"),
+    DEBUG_STATE("debug_state"),
     INSTALLED_APPS("installed_apps"),
     NEARBY_DEVICES("nearby_devices"),
     NOTIFICATION_CONTENT("notification_content"),
@@ -82,6 +83,8 @@ enum class SandboxItem(val id: String) {
                 SandboxPart.PERMISSIONS_HOOK,
                 SandboxPart.LEGACY_ACCESS_HOOK,
             )
+
+            DEBUG_STATE -> setOf(SandboxPart.MOUNTS, SandboxPart.USB_STATE_HOOK)
 
             INSTALLED_APPS -> setOf(SandboxPart.APP_OPS, SandboxPart.APP_LIST_HOOK)
 
@@ -160,7 +163,7 @@ enum class SandboxItem(val id: String) {
 
             NETWORK, NETWORK_RECORD -> listOf("android.permission.INTERNET")
 
-            STORAGE, CPU_INFO, CLIPBOARD, ACCOUNTS, DEVICE_IDS, INSTALLED_APPS -> emptyList()
+            STORAGE, CPU_INFO, CLIPBOARD, ACCOUNTS, DEVICE_IDS, DEBUG_STATE, INSTALLED_APPS -> emptyList()
         }
 
     /** Whether an app whose manifest names [requested] can get this data. */
@@ -258,6 +261,15 @@ enum class SandboxPart(val id: String) {
      * until it restarts.
      */
     ANSWER_KEPT("answer_kept"),
+
+    /**
+     * The LSPosed hook in system_server that hides USB debugging in the
+     * settings and in the broadcast of the USB port's state.
+     */
+    USB_STATE_HOOK("usb_state_hook"),
+
+    /** A running process of the app still has system properties that show USB debugging. */
+    DEBUG_PROPERTIES("debug_properties"),
     ;
 
     companion object {
@@ -481,6 +493,7 @@ data class SandboxStatus(
         SandboxPart.MOUNT_TIMED_OUT,
         SandboxPart.MOUNT_LAUNCH_REFUSED,
         SandboxPart.ANSWER_KEPT,
+        SandboxPart.DEBUG_PROPERTIES,
         -> false
 
         SandboxPart.APP_OPS -> !appOps
@@ -491,7 +504,7 @@ data class SandboxStatus(
 
         SandboxPart.APP_LIST_HOOK -> !appListHook
 
-        SandboxPart.VISIBLE_APPS_HOOK, SandboxPart.CLIPBOARD_HOOK -> hookHealth[part] != SandboxHookState.WORKING
+        SandboxPart.VISIBLE_APPS_HOOK, SandboxPart.CLIPBOARD_HOOK, SandboxPart.USB_STATE_HOOK -> hookHealth[part] != SandboxHookState.WORKING
 
         SandboxPart.URI_GRANTS_HOOK -> !uriGrantsHook
 

@@ -24,6 +24,7 @@ has the new view.
 | Personal data | No access to calendar, messages, call log, accounts, location, clipboard, camera, microphone, body sensors, media, usage statistics, nearby devices | App ops set to "ignored" for the app's uid; for an approximate location, the precise location permission revoked | root |
 | Other apps' notifications, the screen | Nothing. Its notification listeners and accessibility services lose their access until the app leaves the sandbox | The access is revoked and restored | root |
 | Identity | A stable ANDROID_ID per app, an advertising ID of zeros and a filtered list of installed apps with optional exceptions | Hooks in system_server | LSPosed or Vector |
+| USB debugging | Off, with wireless debugging and developer options, in the settings, the USB broadcast, the system properties and `/dev/socket`. Debugging itself keeps working | Hooks in system_server for the settings and the broadcast; [mounts as the app starts](#usb-debugging) for the rest | root, plus LSPosed or Vector for the settings and the broadcast |
 | Network | No connection. Packets to other devices are refused at once and name lookups fail; connections within the device work. Off by default | A rule in the kernel's packet filter, which looks the socket's uid up in a list; a mount over the socket of the system's resolver in the app's processes | root |
 
 The mounts, the app ops and the packet filter work without LSPosed or Vector.
@@ -81,6 +82,7 @@ modes in the table. `foreground` works like Android's "only while using the app"
 | `microphone` | Silence; the sound of other apps and of calls cannot be recorded | off, on, foreground |
 | `body_sensors` | No body sensor or activity data, nor, from Android 16, heart rate, skin temperature or oxygen saturation | off, on |
 | `device_ids` | An ANDROID_ID of its own; an advertising ID of zeros; no phone number, phone state or MAC addresses | off, on |
+| `debug_state` | USB debugging, wireless debugging and developer options shown as off | off, on |
 | `installed_apps` | System apps, packages with the same app ID and any selected apps. No usage statistics | off, on, `allow:pkg.one+pkg.two` |
 | `nearby_devices` | No Bluetooth or Wi-Fi devices nearby | off, on |
 | `notification_content` | No notification access: other apps' notifications cannot be read; its own still show | off, on |
@@ -321,10 +323,10 @@ the refreshed listing before repeating the operation.
 ### Applying changes
 
 A change takes effect at once. The app's processes are ended when its mounts
-change (`storage`, `cpu_info`) or when an item that was off is turned on, so that
-data read before does not stay in memory. Making location coarse also ends them
-if the app had precise location, because Android ends an app when it revokes a
-permission.
+change (`storage`, `cpu_info`, `debug_state`) or when an item that was off is
+turned on, so that data read before does not stay in memory. Making location
+coarse also ends them if the app had precise location, because Android ends an
+app when it revokes a permission.
 
 `network`, `network_record` and blocked destinations end no process: open
 connections are refused from then on, and the running processes lose the
@@ -421,20 +423,22 @@ of the app has run by then, and nothing is mounted for it afterwards: this
 is the one moment at which what the app sees can be replaced.
 
 An eBPF program on `setresuid` (`gate_setresuid`) stops a child of zygote
-that is about to take a sandboxed uid with `storage` or `cpu_info` on, and
-reports it to the daemon. A
-thread of the daemon that does nothing else enters the child's mount
-namespace, makes the sandbox's mounts and lets the process continue. Apps
-that are not sandboxed pay for one hash lookup when they start, and the
-read of the switch for [newly installed apps](#newly-installed-apps).
+that is about to take a sandboxed uid with `storage`, `cpu_info` or
+`debug_state` on, and reports it to the daemon. The mount worker, a thread of
+the daemon that does nothing else, enters the child's mount namespace and makes
+the sandbox's mounts. The process then continues. Apps that are not sandboxed
+pay for one hash lookup when they start, and the read of the switch for
+[newly installed apps](#newly-installed-apps).
 
 A start is held for a few milliseconds.
 
 The kernel journals the PID and its start time before stopping it. An
 independent reader ends a stop after three seconds, or when the mount
 worker exits. A start that still requires mounts is ended. A start whose
-policy needs no mounts is resumed. The next daemon also checks the
-journal for starts left stopped by a crash.
+policy needs no mounts is resumed. So is one that needs them only for
+`debug_state`: the settings and the broadcast still show debugging as off, and
+Jail reports the item as not in effect. The next daemon also checks the journal
+for starts left stopped by a crash.
 
 While the kernel gate is attached, it ends a start registered for required
 mounts if it cannot hold the start for the daemon. The daemon also ends a
@@ -479,6 +483,35 @@ or other apps let it see.
 was withheld or refused. `withheld_ts` is when it was last kept from what it had
 got before. Records are kept by the hour, so both can be off by up to an hour
 where isolation came into force or ended within one.
+
+### USB debugging
+
+An app can tell from several places that USB debugging is on. With
+`debug_state` on, it finds this there:
+
+| Where | What the app finds | How |
+| --- | --- | --- |
+| The settings `adb_enabled`, `adb_wifi_enabled` and `development_settings_enabled` | `0`, if the setting exists | The hook on the settings provider |
+| The broadcast `android.hardware.usb.action.USB_STATE` | No `adb`; `mtp` if nothing else is left, as with debugging off | A hook on the delivery of broadcasts, including the sticky one |
+| `init.svc.adbd`, `service.adb.tcp.port`, `sys.usb.config`, `sys.usb.state`, `persist.sys.usb.config` | `stopped`, no port, no `adb` | Copies of their property files, mounted as the app starts |
+| `/dev/socket` | No `adbd` | A second directory with links to the other sockets, mounted as the app starts |
+
+An app gets the copies that match the property files at its start, so it sees
+every property in them as it was then. The daemon keeps the copies in a tmpfs in
+a mount namespace of its own, makes another only when a file has changed, and
+mounts them in the app's namespace. The directory of sockets is kept up to date
+for running apps. It is made under `/dev/sockets`, which only root can enter.
+
+An app is a child of zygote and inherits the property files zygote has mapped.
+A mount does not reach those, and the file of `persist.sys.usb.config` is
+always among them. bionic keeps the addresses of its mappings in tables. The
+daemon empties the entries of the copied files in that process's tables, and
+does so only while the app is held at its start. The process then maps each
+file again the next time it asks for a property in it, and gets the copy. Other
+processes read the true values.
+
+Connecting to the port of `adb tcpip` still works from an app that may use the
+network.
 
 ### Photo and video projection
 
@@ -798,7 +831,7 @@ not hold them:
 | `screen_content` | `MANAGE_MEDIA_PROJECTION` | Screen capture it grants itself, with no consent asked |
 | `screen_content` | `READ_FRAME_BUFFER` | Screenshots of the screen and of recent tasks |
 | `installed_apps`, `location`, `notification_content` | `READ_LOGS`, `READ_DROPBOX_DATA` | Every app's log, and the system's reports of what crashed or stopped answering (DropBox): the apps run, the notifications posted, the places |
-| `installed_apps`, `location`, `notification_content`, `accounts`, `clipboard`, `device_ids`, `nearby_devices`, `screen_content` | `DUMP` | The system services' dumps (`dumpsys`): the apps and their use, the last locations, the notifications, the accounts, the identifiers, the devices nearby, the windows and what they show |
+| `installed_apps`, `location`, `notification_content`, `accounts`, `clipboard`, `device_ids`, `debug_state`, `nearby_devices`, `screen_content` | `DUMP` | The system services' dumps (`dumpsys`): the apps and their use, the last locations, the notifications, the accounts, the identifiers, the state of the USB port, the devices nearby, the windows and what they show |
 
 The microphone's are withheld in the foreground too: none of these asks whether
 the app is in the foreground. `DUMP` stays withheld while any of its items is
@@ -944,8 +977,8 @@ persist one again at any time.
 
 The daemon lists the uids with hook items or withheld permissions in
 `/data/system/big_brother_sandbox`. The `items` line names active
-`device_ids`, `installed_apps`, `storage` and `clipboard` (only for
-`ask`), or `none` for an empty list. If the line is missing, the hook
+`device_ids`, `installed_apps`, `storage`, `debug_state` and `clipboard` (only
+for `ask`), or `none` for an empty list. If the line is missing, the hook
 assumes `device_ids` and `installed_apps` are active.
 
 A `visible <uid> <package>[+<package>]` line lists the exceptions for a
@@ -997,8 +1030,8 @@ minutes.
 - Isolated processes of a sandboxed app (a service declared
   `isolatedProcess`, a WebView renderer) run under uids of their own and
   are not given the mounts. Android gives them no shared storage, no
-  ANDROID_ID and no personal data; `/proc/cpuinfo` in them is the
-  device's.
+  ANDROID_ID, no settings and no personal data; `/proc/cpuinfo`, the system
+  properties and `/dev/socket` in them are the device's.
 - An app started before the user first unlocks the device, when its sandbox
   directory cannot be reached yet, gets empty, read-only storage in its
   place. When the kernel makes credential-encrypted storage accessible,

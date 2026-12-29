@@ -84,6 +84,7 @@
     <string name="jail_hook_degraded">Kısıtlamalar çalışmayı durdurdu. Cihazı yeniden başlatın.</string>
     <string name="jail_not_in_effect_until_restart">Cihaz yeniden başlatıldıktan sonra etkin olur</string>
     <string name="jail_not_in_effect_audio_answers">Ses hizmetinin kısıtlamaları uygulaması bekleniyor</string>
+    <string name="jail_not_in_effect_debug_properties">Etkin değil: uygulamayı yeniden başlatın veya USB hata ayıklamasını kapatın</string>
     <string name="jail_hook_status_unknown">“Sistem Çerçevesi” kısıtlamalarının durumu bilinmiyor.</string>
     <string name="jail_partly_in_effect_storage">Kısmen etkin: önceden seçilen dosyalara hâlâ erişilebilir</string>
     <string name="jail_not_in_effect_mounts">Etkin değil: depolama yalıtımı çalışmıyor</string>
@@ -191,6 +192,7 @@
     <string name="jail_item_microphone_on_detail">İzin verilmiş olarak görünür, ancak ses kayıtları sessizdir.</string>
     <string name="jail_item_body_sensors_on_detail">Kalp atış hızı, adımlar ve fiziksel aktivite mevcut değildir.</string>
     <string name="jail_item_device_ids_on_detail">Uygulama kendine ait sabit bir sanal Android ID alır. Reklam kimliği, telefon numarası ve telefon durumu okunamaz.</string>
+    <string name="jail_item_debug_state_on_detail">USB hata ayıklaması, kablosuz hata ayıklama ve geliştirici seçenekleri kapalı görünür. Hata ayıklama çalışmaya devam eder.</string>
     <string name="jail_item_installed_apps_on_detail">Yüklü uygulamalar listesinde yalnızca sistem uygulamaları ve uygulamanın kendisi görünür. Kullanım istatistikleri okunamaz.</string>
     <string name="jail_visible_count">Sistem uygulamaları ve kendisi + %1$d</string>
     <string name="jail_visible_unavailable_hook">İstisnalar etkin değil. Yalnızca sistem uygulamaları ve uygulamanın kendisi görünür.</string>

@@ -752,6 +752,7 @@ class JailScreenScreenshotTests {
             netRecord = true,
             dnsNames = true,
             traffic = true,
+            hookHealth = mapOf(SandboxPart.USB_STATE_HOOK to SandboxHookState.WORKING),
         )
         val HOOKS_NOT_LOADED = setOf(
             SandboxPart.ANDROID_ID_HOOK,
@@ -763,6 +764,7 @@ class JailScreenScreenshotTests {
             SandboxPart.PROJECTION_HOOK,
             SandboxPart.GROUPS_HOOK,
             SandboxPart.KEPT_ANSWERS_HOOK,
+            SandboxPart.USB_STATE_HOOK,
         )
             .associateWith { SandboxHookState.NOT_LOADED }
         val NOTHING_IN_PLACE = SandboxStatus(gate = false, appOps = false, androidIdHook = false, appListHook = false, uriGrantsHook = false, adIdHook = false, permissionsHook = false, hookHealth = HOOKS_NOT_LOADED)

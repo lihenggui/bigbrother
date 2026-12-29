@@ -120,10 +120,10 @@ class SandboxListTest {
         val list = list()
         list.reload()
         write("# def\n10205 0000000000000002\n")
-        assertEquals("0000000000000001", list.androidIdOf(10_205))
+        assertEquals("0000000000000001", list.settingsPolicyOf(10_205)?.androidId)
         list.reload()
         assertEquals("def", list.snapshot.revision)
-        assertEquals("0000000000000002", list.androidIdOf(10_205))
+        assertEquals("0000000000000002", list.settingsPolicyOf(10_205)?.androidId)
     }
 
     @Test
@@ -150,14 +150,14 @@ class SandboxListTest {
             file.writeText("# def\n10206 0123456789abcdef\n")
             File(directory, "packages.list").writeText("")
             assertTrue(checking.await(5, SECONDS))
-            val lookup = callers.submit<String?> { list.androidIdOf(10_205) }
+            val lookup = callers.submit<String?> { list.settingsPolicyOf(10_205)?.androidId }
             assertEquals("0123456789abcdef", lookup.get(2, SECONDS))
             assertTrue(list.withholdsAdIdFrom(10_205))
             assertEquals(emptySet(), list.visibleExceptions(10_205))
 
             release.countDown()
             assertEquals("def", loaded.poll(5, SECONDS))
-            assertNull(list.androidIdOf(10_205))
+            assertNull(list.settingsPolicyOf(10_205)?.androidId)
             assertEquals(emptySet(), list.visibleExceptions(10_206))
         } finally {
             release.countDown()
@@ -193,7 +193,7 @@ class SandboxListTest {
             assertEquals("def", loaded.poll(5, SECONDS))
             worker.submit {}.get(5, SECONDS)
             assertTrue(loaded.isEmpty())
-            assertNull(list.androidIdOf(10_205))
+            assertNull(list.settingsPolicyOf(10_205)?.androidId)
             assertEquals(emptySet(), list.visibleExceptions(10_206))
         } finally {
             release.countDown()
@@ -236,7 +236,7 @@ class SandboxListTest {
             firstWatch.close()
 
             assertEquals(HookState.DEGRADED, lost.poll(5, SECONDS))
-            assertEquals("0123456789abcdef", list.androidIdOf(10_205))
+            assertEquals("0123456789abcdef", list.settingsPolicyOf(10_205)?.androidId)
             assertTrue(list.snapshot.readable)
 
             write("# def\n10206 0123456789abcdef\n")

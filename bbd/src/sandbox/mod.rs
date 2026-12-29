@@ -68,6 +68,7 @@ pub mod auto;
 mod auto_admission;
 mod cli;
 pub mod contacts;
+pub mod debugging;
 pub mod destinations;
 pub(crate) mod dirs;
 mod effect;
@@ -91,7 +92,7 @@ mod tests;
 
 pub use crate::store::SandboxEntry as Entry;
 pub use answers::{HookStatus, Status};
-pub use cli::{command, remove_network, restore_lines};
+pub use cli::{command, detach_covers, remove_network, restore_lines};
 pub use effect::{Effect, Resumed};
 pub use engine::{Global, Sandbox, Snapshot, items_of};
 

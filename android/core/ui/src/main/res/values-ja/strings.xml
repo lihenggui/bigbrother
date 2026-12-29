@@ -237,6 +237,7 @@
     <string name="jail_item_microphone">マイク</string>
     <string name="jail_item_body_sensors">ボディセンサーと身体活動</string>
     <string name="jail_item_device_ids">デバイス識別子</string>
+    <string name="jail_item_debug_state">デバッグの状態</string>
     <string name="jail_item_installed_apps">インストール済みアプリ</string>
     <string name="jail_item_nearby_devices">付近のデバイス</string>
     <string name="jail_item_notification_content">通知の内容</string>
@@ -252,6 +253,7 @@
     <string name="jail_item_microphone_on">無音</string>
     <string name="jail_item_body_sensors_on">データなし</string>
     <string name="jail_item_device_ids_on">仮想ID</string>
+    <string name="jail_item_debug_state_on">オフとして表示</string>
     <string name="jail_item_installed_apps_on">システムアプリと自分自身のみ</string>
     <string name="withheld_accounts">自身のアカウントと共有されたアカウントのみ</string>
     <string name="withheld_installed_apps">システムアプリ、表示するアプリ、自分自身のみ</string>
