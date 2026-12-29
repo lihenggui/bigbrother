@@ -226,7 +226,7 @@
     <string name="invalid_period">Выберите более короткий, непустой временной диапазон.</string>
     <string name="module_version_unreadable">Установленную версию невозможно прочитать.</string>
     <string name="unsupported_architecture">Запись не поддерживает процессор этого устройства.</string>
-    <string name="kernel_btf_missing">В ядре отсутствует поддержка BTF. Требуется GKI 5.10 или новее.</string>
+    <string name="kernel_unsupported">Это ядро не поддерживается. Если вы установили стороннее ядро, верните исходное ядро устройства.</string>
     <string name="kernel_too_old">Требуется ядро 5.10 или новее.</string>
     <string name="module_archive_invalid">Файлы, необходимые для записи, не удалось прочитать из пакета приложения. Переустановите приложение.</string>
     <string name="database_incompatible">Эта версия не может читать существующие записи.</string>

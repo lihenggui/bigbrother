@@ -216,7 +216,7 @@
     <string name="invalid_period">Elija un intervalo de tiempo más corto y no vacío.</string>
     <string name="module_version_unreadable">No se pudo leer la versión instalada.</string>
     <string name="unsupported_architecture">El dispositivo tiene un procesador incompatible con el registro.</string>
-    <string name="kernel_btf_missing">El kernel carece de soporte BTF. Se requiere GKI 5.10 o posterior.</string>
+    <string name="kernel_unsupported">Este kernel no es compatible. Si instalaste un kernel personalizado, vuelve al original del dispositivo.</string>
     <string name="kernel_too_old">Se requiere Kernel 5.10 o posterior.</string>
     <string name="module_archive_invalid">Los archivos necesarios para el registro no se pudieron leer desde el paquete de la aplicación. Reinstale la aplicación.</string>
     <string name="database_incompatible">Esta versión no puede leer los registros existentes.</string>

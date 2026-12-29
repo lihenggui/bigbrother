@@ -217,7 +217,7 @@
     <string name="invalid_period">Choisissez une plage horaire plus courte et non vide.</string>
     <string name="module_version_unreadable">La version installée n\'a pas pu être lue.</string>
     <string name="unsupported_architecture">L\'enregistrement ne prend pas en charge le processeur de cet appareil.</string>
-    <string name="kernel_btf_missing">Le noyau ne prend pas en charge BTF. GKI 5.10 ou version ultérieure est requis.</string>
+    <string name="kernel_unsupported">Ce noyau n’est pas pris en charge. Si vous avez installé un noyau personnalisé, revenez à celui d’origine de l’appareil.</string>
     <string name="kernel_too_old">Le noyau 5.10 ou plus récent est requis.</string>
     <string name="module_archive_invalid">Les fichiers nécessaires à l\'enregistrement n\'ont pas pu être lus à partir du package d\'application. Réinstallez l\'application.</string>
     <string name="database_incompatible">Cette version ne peut pas lire les enregistrements existants.</string>

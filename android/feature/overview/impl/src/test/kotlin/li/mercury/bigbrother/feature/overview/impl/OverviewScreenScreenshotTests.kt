@@ -282,7 +282,7 @@ class OverviewScreenScreenshotTests {
         val MODULE_SETUPS = listOf(
             ModuleSetup.Idle,
             ModuleSetup.Installing,
-            ModuleSetup.Failed(LoadFailure.Operation.KERNEL_BTF_MISSING),
+            ModuleSetup.Failed(LoadFailure.Operation.KERNEL_UNSUPPORTED),
         )
 
         val START_FAILURES = mapOf(
@@ -295,7 +295,7 @@ class OverviewScreenScreenshotTests {
             "Updating" to ModuleUpdate.Updating,
             "Disabled" to ModuleUpdate.Failed(LoadFailure.Operation.MODULE_DISABLED),
             "NotReporting" to ModuleUpdate.Failed(LoadFailure.Operation.DAEMON_NOT_REPORTING),
-            "Failed" to ModuleUpdate.Failed(LoadFailure.Operation.KERNEL_BTF_MISSING),
+            "Failed" to ModuleUpdate.Failed(LoadFailure.Operation.KERNEL_UNSUPPORTED),
         )
     }
 }

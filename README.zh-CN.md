@@ -31,7 +31,7 @@ Big Brother 记录已 root 的 Android 手机上各个应用对数据的访问�
 ## 环境要求
 
 - Android 12 及以上，64 位手机、平板或模拟器（`arm64` 或 `x86_64`）
-- 内核 5.10 及以上并启用 BTF。出厂系统为 Android 12 及以上的设备大多符合；不确定时可以直接安装，点按**启用记录**后应用会检查并提示
+- 内核 5.10 及以上；除 `arm64` 设备的 5.10 内核外，还需启用 BTF。出厂系统为 Android 12 及以上的设备大多符合；不确定时可以直接安装，点按**启用记录**后应用会检查并提示
 - 通过 [KernelSU](https://kernelsu.org)、[Magisk](https://github.com/topjohnwu/Magisk) 或 [APatch](https://apatch.dev) 获取的 root 权限
 - 可选：[LSPosed](https://github.com/LSPosed/LSPosed) 或 [Vector](https://github.com/JingMatrix/Vector)（Xposed API 101 及以上），用于启用[这些功能](docs/guide.zh-CN.md#lsposed-或-vector-增加的功能)
 

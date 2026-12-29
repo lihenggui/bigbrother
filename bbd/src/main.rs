@@ -27,6 +27,7 @@ mod control;
 mod daemon;
 mod dir;
 mod helper;
+mod layout;
 mod lifecycle;
 mod log;
 mod mounts;
@@ -264,6 +265,10 @@ enum Command {
     /// Check the database before replacing the installed module.
     #[command(hide = true)]
     ModuleCheckDb,
+    /// Check that files can be recorded on this kernel before the module is
+    /// installed.
+    #[command(hide = true)]
+    ModuleCheckKernel,
     /// Stop the module processes before an update or removal.
     #[command(hide = true)]
     ModuleStop { module: PathBuf },
@@ -668,6 +673,7 @@ impl Command {
             Command::Run { .. }
             | Command::Sandbox { .. }
             | Command::ModuleCheckDb
+            | Command::ModuleCheckKernel
             | Command::ModuleStop { .. }
             | Command::ModuleSync { .. }
             | Command::ModuleExchange { .. }
@@ -754,15 +760,12 @@ fn main() -> anyhow::Result<()> {
         )?),
         Command::AppTimeline(args) => print_app_timeline(&cli.db, args),
         Command::History(args) => print_history(&cli.db, args),
-        Command::Sensors { uid, hours } => {
-            print_json(&store::Reader::open(&cli.db)?.sensor_sessions(uid, since(hours))?)
-        }
-        Command::Screen { uid, hours } => {
-            print_json(&store::Reader::open(&cli.db)?.screen_sessions(uid, since(hours))?)
-        }
+        Command::Sensors { uid, hours } => print_sensors(&cli.db, uid, hours),
+        Command::Screen { uid, hours } => print_screen(&cli.db, uid, hours),
         Command::Stats { status_only } => print_json(&read_stats(&cli.db, status_only)?),
         Command::Selftest { backend } => run_selftest(backend),
         Command::ModuleCheckDb => store::check_module_database(&cli.db),
+        Command::ModuleCheckKernel => layout::offsets(drop).map(drop),
         Command::Sandbox { json, command } => sandbox_command(&cli.db, command, json),
         Command::Net { json, command } => net_command(&cli.db, command, json),
         Command::ModuleStop { module } => lifecycle::stop(&module),
@@ -906,10 +909,18 @@ fn run_daemon(options: daemon::Options<'_>) -> anyhow::Result<()> {
 }
 
 fn run_selftest(backend: probes::Backend) -> anyhow::Result<()> {
-    if !selftest::command(backend)? {
+    if !selftest::command(backend, layout::offsets(drop)?)? {
         std::process::exit(1);
     }
     Ok(())
+}
+
+fn print_sensors(db: &Path, uid: u32, hours: Option<u32>) -> anyhow::Result<()> {
+    print_json(&store::Reader::open(db)?.sensor_sessions(uid, since(hours))?)
+}
+
+fn print_screen(db: &Path, uid: u32, hours: Option<u32>) -> anyhow::Result<()> {
+    print_json(&store::Reader::open(db)?.screen_sessions(uid, since(hours))?)
 }
 
 fn print_restore_lines(db: &Path) -> anyhow::Result<()> {
@@ -1039,6 +1050,7 @@ mod tests {
             &["run"][..],
             &["sandbox", "list"],
             &["module-check-db"],
+            &["module-check-kernel"],
             &["module-stop", "module"],
             &["module-sync", "path"],
             &["module-exchange", "staged", "installed"],

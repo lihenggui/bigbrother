@@ -123,7 +123,7 @@ pub const OFF_USER_REGS: usize = 24;
 pub const OFF_SYSCALL_NR: usize = 25;
 pub const OFF_COUNT: usize = 26;
 
-/// Stands in for an offset the running kernel's BTF does not have. Only the
+/// Stands in for an offset that is not known on the running kernel. Only the
 /// offsets of optional probes may be missing; such a probe is not attached.
 pub const OFF_MISSING: u32 = u32::MAX;
 

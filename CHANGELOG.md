@@ -8,6 +8,13 @@
   options are on. The new Jail item **Debugging status** is on by default, also
   for apps already isolated.
 - Record which apps read the debugging settings.
+- Support `arm64` devices whose 5.10 kernel has no BTF, such as those on Android's
+  `android12-5.10` kernels.
+
+### Changed
+
+- When the kernel is not supported, say to go back to the one the device came
+  with.
 
 ### Fixed
 

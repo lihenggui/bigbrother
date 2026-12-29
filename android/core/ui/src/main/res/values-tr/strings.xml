@@ -208,7 +208,7 @@
     <string name="invalid_period">Daha kısa, boş olmayan bir zaman aralığı seçin.</string>
     <string name="module_version_unreadable">Yüklenen sürüm okunamadı.</string>
     <string name="unsupported_architecture">Kayıt bu cihazın işlemcisini desteklemiyor.</string>
-    <string name="kernel_btf_missing">Çekirdek BTF desteğinden yoksundur. GKI 5.10 veya daha yenisi gereklidir.</string>
+    <string name="kernel_unsupported">Bu çekirdek desteklenmiyor. Özel bir çekirdek yüklediyseniz cihazın kendi çekirdeğine geri dönün.</string>
     <string name="kernel_too_old">Çekirdek 5.10 veya daha yenisi gereklidir.</string>
     <string name="module_archive_invalid">Kayıt için gereken dosyalar uygulama paketinden okunamadı. Uygulamayı yeniden yükleyin.</string>
     <string name="database_incompatible">Bu sürüm mevcut kayıtları okuyamıyor.</string>

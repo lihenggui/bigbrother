@@ -201,7 +201,7 @@
     <string name="invalid_period">请选择较短且非空的时间范围。</string>
     <string name="module_version_unreadable">无法读取已安装的版本。</string>
     <string name="unsupported_architecture">记录功能不支持此设备的处理器。</string>
-    <string name="kernel_btf_missing">内核缺少 BTF 支持，需要 GKI 5.10 或更新版本。</string>
+    <string name="kernel_unsupported">不支持当前内核。如果刷过第三方内核，请换回手机自带的内核。</string>
     <string name="kernel_too_old">需要 5.10 或更新版本的内核。</string>
     <string name="module_archive_invalid">无法从应用安装包读取记录所需的文件，请重新安装应用。</string>
     <string name="database_incompatible">此版本无法读取现有记录。</string>

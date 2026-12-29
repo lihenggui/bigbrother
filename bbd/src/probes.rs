@@ -24,7 +24,7 @@ use aya::{
 };
 use bb_common::{BinderKey, BinderValue, OFF_COUNT, OFF_MISSING};
 
-use crate::{btf::Btf, syscalls};
+use crate::syscalls;
 
 mod filter;
 mod returns;
@@ -67,12 +67,12 @@ pub enum Backend {
 
 /// Load the eBPF programs and attach the file probes and every optional
 /// feature the kernel allows. Fails only without the file probes.
-pub fn load_probes() -> anyhow::Result<Probes> {
-    load_probes_with(Backend::Auto)
+pub fn load_probes(offsets: [u32; OFF_COUNT]) -> anyhow::Result<Probes> {
+    load_probes_with(Backend::Auto, offsets)
 }
 
 /// Load the eBPF programs using the chosen `backend`.
-pub fn load_probes_with(backend: Backend) -> anyhow::Result<Probes> {
+pub fn load_probes_with(backend: Backend, offsets: [u32; OFF_COUNT]) -> anyhow::Result<Probes> {
     // Kernels before 5.11 account BPF memory against RLIMIT_MEMLOCK
     // (https://lwn.net/Articles/837122/); GKI 5.10 is one of them.
     let rlim = libc::rlimit {
@@ -83,7 +83,6 @@ pub fn load_probes_with(backend: Backend) -> anyhow::Result<Probes> {
         eprintln!("bbd: warning: could not raise RLIMIT_MEMLOCK");
     }
 
-    let offsets = Btf::from_kernel()?.kernel_offsets()?;
     let mut ebpf = match backend {
         Backend::Auto => match load_file_programs(MODERN_OBJECT, &offsets, true) {
             Ok(ebpf) => ebpf,
@@ -255,7 +254,7 @@ fn ensure_offsets(feature: &syscalls::Feature, offsets: &[u32]) -> anyhow::Resul
             .offsets
             .iter()
             .all(|&slot| offsets[slot] != OFF_MISSING),
-        "this kernel's type information lacks a field it reads"
+        "where a field it reads is on this kernel is not known"
     );
     Ok(())
 }

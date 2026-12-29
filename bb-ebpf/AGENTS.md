@@ -10,7 +10,10 @@ stay `GPL`, which the GPL-only helpers require.
 
 - Target GKI kernels from 5.10 on arm64 and x86_64. Use only helpers and
   program types those kernels have. Struct offsets are not compiled in: the
-  daemon reads them from BTF at startup (`bbd/src/btf.rs`) and passes them in.
+  daemon passes them in at startup, from BTF (`bbd/src/btf.rs`) or, on arm64
+  5.10 kernels without it, from its own table (`bbd/src/layout.rs`). A program
+  that reads another field needs its offset in both, and a check of what it
+  reads in `bbd/src/selftest.rs`.
 - Only the `file_open` probe (on the `file_open` security hook) is
   required. Every other probe must be optional: the daemon attaches what
   the kernel allows and reports the rest as unavailable (`coverage_*` in

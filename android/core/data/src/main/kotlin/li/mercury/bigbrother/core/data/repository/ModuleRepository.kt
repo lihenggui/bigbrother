@@ -321,7 +321,7 @@ internal fun moduleInstallerFailure(output: String, fallback: LoadFailure.Operat
         val message = line.trim().removePrefix("!").trim().removePrefix("Error: ")
         when {
             message.startsWith("Unsupported architecture:") -> return LoadFailure.Operation.UNSUPPORTED_ARCHITECTURE
-            message.startsWith("Kernel has no BTF ") -> return LoadFailure.Operation.KERNEL_BTF_MISSING
+            message.startsWith("Kernel ") && message.endsWith(" is not supported") -> return LoadFailure.Operation.KERNEL_UNSUPPORTED
             message.startsWith("Kernel ") && message.endsWith("is too old; 5.10 or newer required") -> return LoadFailure.Operation.KERNEL_TOO_OLD
             message.startsWith("Failed to extract ") || message.endsWith(" is missing from the archive") -> return LoadFailure.Operation.MODULE_ARCHIVE_INVALID
             message.startsWith("unsupported database schema ") -> return LoadFailure.Operation.DATABASE_INCOMPATIBLE

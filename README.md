@@ -42,9 +42,9 @@ The [user guide](docs/guide.md) explains the records and every Jail item.
 
 - Android 12 or later on a 64-bit phone, tablet or emulator (`arm64` or
   `x86_64`)
-- Kernel 5.10 or newer with BTF. Most devices that shipped with Android 12 or
-  later have it. If you are not sure, install the app: it checks when you tap
-  **Set up recording**
+- Kernel 5.10 or newer, with BTF unless it is an `arm64` 5.10 kernel. Most
+  devices that shipped with Android 12 or later qualify. If you are not sure,
+  install the app: it checks when you tap **Set up recording**
 - Root through [KernelSU](https://kernelsu.org),
   [Magisk](https://github.com/topjohnwu/Magisk) or
   [APatch](https://apatch.dev)

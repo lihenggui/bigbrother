@@ -51,7 +51,7 @@ use anyhow::Context as _;
 use aya::maps::{MapData, PerCpuArray, RingBuf};
 use bb_common::{
     EV_CONNECT, EV_EXEC, EV_FILE, EV_NETLINK, EV_PATH, EV_PROCESS, EventHeader, FileEvent,
-    NetlinkEvent, OP_OPEN, OP_PROBE, PathEvent, filter::NETLINK_SOCK_DIAG, read_event,
+    NetlinkEvent, OFF_COUNT, OP_OPEN, OP_PROBE, PathEvent, filter::NETLINK_SOCK_DIAG, read_event,
 };
 use rustix::fs::{fcntl_getfl, fstat, fstatfs, major, minor};
 
@@ -590,15 +590,35 @@ impl Calls {
 }
 
 /// What probes that serve no daemon did.
-struct Checked {
+pub struct Checked {
     states: Vec<(&'static str, State)>,
     gate: anyhow::Result<()>,
     traffic: anyhow::Result<()>,
     ring: RingBuf<MapData>,
+    dropped: PerCpuArray<MapData, u64>,
+    dropped_before: u64,
+}
+
+impl Checked {
+    /// Whether everything that was looked for of the feature was there.
+    pub fn confirms(&self, feature: &str) -> bool {
+        if feature == syscalls::GATE.name {
+            return self.gate.is_ok();
+        }
+        if feature == syscalls::TRAFFIC.name {
+            return self.traffic.is_ok();
+        }
+        self.states.contains(&(feature, State::Fires))
+    }
+
+    /// Whether events were dropped, which may have been the ones looked for.
+    pub fn lost(&self) -> bool {
+        dropped_events(&self.dropped) > self.dropped_before
+    }
 }
 
 /// Make the calls, with nothing else to read the events.
-fn check(probes: &mut Probes) -> anyhow::Result<Checked> {
+pub fn check(probes: &mut Probes) -> anyhow::Result<Checked> {
     let mut ring = RingBuf::try_from(
         probes
             .ebpf
@@ -627,14 +647,16 @@ fn check(probes: &mut Probes) -> anyhow::Result<Checked> {
         gate,
         traffic,
         ring,
+        dropped,
+        dropped_before,
     })
 }
 
 /// `bbd selftest`: attach the probes, make the calls and print what fired.
 /// Returns whether every feature fires.
-pub fn command(backend: probes::Backend) -> anyhow::Result<bool> {
+pub fn command(backend: probes::Backend, offsets: [u32; OFF_COUNT]) -> anyhow::Result<bool> {
     let started = Instant::now();
-    let mut probes = probes::load_probes_with(backend)?;
+    let mut probes = probes::load_probes_with(backend, offsets)?;
     let mut outcome = check(&mut probes)?;
     println!("kernel {}", kernel_release());
     for ((feature, attached), (_, state)) in probes.features.iter().zip(&outcome.states) {
@@ -705,7 +727,7 @@ pub fn command(backend: probes::Backend) -> anyhow::Result<bool> {
     Ok(passed)
 }
 
-fn kernel_release() -> String {
+pub fn kernel_release() -> String {
     // SAFETY: utsname is plain data, filled in by uname.
     let mut name: libc::utsname = unsafe { std::mem::zeroed() };
     if unsafe { libc::uname(&mut name) } != 0 {

@@ -35,6 +35,7 @@ use crate::{
     clock::now,
     control,
     helper::{Bridge, Supervisor},
+    layout,
     probes::{self, BinderWatch, Probes},
     proc::{process_alive, uid_of_pid},
     sandbox::appops::AppOps,
@@ -114,7 +115,7 @@ pub async fn run(opts: Options<'_>) -> anyhow::Result<()> {
         None
     };
 
-    let mut probes = probes::load_probes()?;
+    let mut probes = load_probes()?;
     let functions = probes
         .features
         .iter()
@@ -222,6 +223,14 @@ fn adopt_sensor_sessions(writer: &Writer) -> anyhow::Result<sensors::Sensors> {
         now(),
     );
     Ok(sensors)
+}
+
+fn load_probes() -> anyhow::Result<Probes> {
+    // Recording does not wait until the probes of the check are detached.
+    let offsets = layout::offsets(|probes| {
+        std::thread::spawn(move || drop(probes));
+    })?;
+    probes::load_probes(offsets)
 }
 
 fn run_probe_selfcheck(

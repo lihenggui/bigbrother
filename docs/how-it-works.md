@@ -63,9 +63,18 @@ app      reads the daemon's JSON output as root
   `security_*` functions that call them can be inlined into their callers,
   as they are on android13-5.15 kernels, and a probe on an inlined function
   attaches but never fires.
-- At startup, the probe loader in `bbd/src/probes.rs` reads kernel struct
-  offsets from BTF and passes them to the eBPF programs, so one binary works
-  across kernel versions. `bbd run` and `bbd selftest` share the loader.
+- At startup, the daemon reads kernel struct offsets from BTF and passes them
+  to the eBPF programs, so one binary works across kernel versions. `bbd run`
+  and `bbd selftest` share the loader in `bbd/src/probes.rs`.
+- Android's `android12-5.10` kernels have no BTF. Their struct layouts are
+  frozen, so the daemon has the offsets for arm64 built in
+  (`bbd/src/layout.rs`). A custom kernel can differ, so probes loaded only
+  for this check first read what a child process does: a file it opens, a
+  netlink request, its start time and its TCP connections to the daemon. The
+  daemon compares the events with what the system calls return. Features with
+  a mismatch are left off and reported as not covered. If opened files do not
+  match, the kernel is refused, also by the installer
+  (`bbd module-check-kernel`).
 - Network destinations are classified in the kernel; only loopback, private,
   link-local and multicast addresses leave it, without name lookups (port
   53) and the device's own ports 80 and 443, which an app reaches when a
