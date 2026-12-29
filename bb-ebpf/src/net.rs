@@ -23,9 +23,9 @@ use bb_common::filter::{
     NET_PUBLIC, ipv4_class, ipv4_mapped, ipv6_class, is_unrecorded_destination, netlink_matters,
 };
 use bb_common::{
-    AF_INET, AF_INET6, ConnectEvent, EV_CONNECT, EV_NETLINK, EV_TRAFFIC, NetRuleKey, NetlinkEvent,
-    OFF_SK_DADDR, OFF_SK_DPORT, OFF_SK_FAMILY, OFF_SK_UID, OFF_SK_V6_DADDR, OFF_SKB_DATA,
-    OFF_SKB_LEN, OFF_SOCK_PROTOCOL, OFF_TCP_ACKED, OFF_TCP_RECEIVED, TrafficEvent,
+    AF_INET, AF_INET6, ConnectEvent, EV_CONNECT, EV_NETLINK, EV_TRAFFIC, NOBODY, NetRuleKey,
+    NetlinkEvent, OFF_SK_DADDR, OFF_SK_DPORT, OFF_SK_FAMILY, OFF_SK_UID, OFF_SK_V6_DADDR,
+    OFF_SKB_DATA, OFF_SKB_LEN, OFF_SOCK_PROTOCOL, OFF_TCP_ACKED, OFF_TCP_RECEIVED, TrafficEvent,
 };
 
 use crate::{
@@ -343,8 +343,9 @@ fn try_sock_state(ctx: &RawTracePointContext) -> Result<(), i32> {
         return Ok(());
     };
     // Only what went to the internet is kept, as of the connections: an
-    // app talking to itself or to the local network fills no buffer.
-    if class != NET_PUBLIC {
+    // app talking to itself or to the local network fills no buffer. The
+    // self-test has only this device to talk to.
+    if class != NET_PUBLIC && uid != NOBODY {
         return Ok(());
     }
     let port = u16::from_be(unsafe { read_at::<u16>(sk, off[OFF_SK_DPORT])? });

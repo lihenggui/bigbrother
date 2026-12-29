@@ -29,7 +29,7 @@ use aya::maps::{MapData, RingBuf};
 use bb_common::{EV_FILE, EV_RESULT, EventHeader, FileEvent, ResultEvent, read_event};
 use rustix::fs::{CWD, FileType, Mode, mknodat};
 
-use super::{UID, exercise};
+use super::{Seen, UID, exercise};
 
 /// Well over the instances a return probe gets by default, `max(10, 2 * CPUs)`.
 const WAITING: usize = 256;
@@ -41,7 +41,7 @@ const SETTLE: Duration = Duration::from_millis(200);
 pub fn result_arrives(ring: &mut RingBuf<MapData>) -> anyhow::Result<bool> {
     let waiting = WaitingOpens::start().context("making opens wait")?;
     while ring.next().is_some() {}
-    let (_, child) = exercise();
+    let (_, Seen { child, .. }) = exercise();
     drop(waiting);
     let mut outcome = Outcome::default();
     while let Some(item) = ring.next() {

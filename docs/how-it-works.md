@@ -92,17 +92,18 @@ app      reads the daemon's JSON output as root
 - Only the file probes are required. The others are attached if the kernel
   allows it. A probe can attach and still never run, when the function it
   is on has been inlined into its callers, so after attaching, the daemon
-  checks that each one fires: a child process that takes uid 70000, which
-  the probes trace and no app has, opens `/proc/version`, reads its
-  metadata, execs `/`, connects a UDP socket to the loopback address, calls
-  `process_vm_readv` on the daemon, asks netlink for the interfaces, opens
-  `/proc/version` as a directory, which fails, and checks access to
-  `/proc/cpuinfo`.
+  checks that each one fires and reports what was done: a child process that
+  takes uid 70000, which the probes trace and no app has, opens
+  `/proc/sys/kernel/ostype`, reads the metadata of `/proc/version`, execs `/`,
+  connects a UDP socket to the loopback address, calls `process_vm_readv` on
+  the daemon, asks netlink about sockets, opens `/proc/version` as a
+  directory, which fails, and checks access to `/proc/cpuinfo`.
   Its events are counted, not recorded. `bbd stats` reports as active
   (`coverage_*`) what is attached and fired, and the app says which kinds
   of activity are not recorded on the device. `bbd selftest` runs the same
-  check on its own. It also checks that an open's result arrives while 256
-  others wait, and that an exec is reported when its strings are not in
+  check on its own. It also checks the start time the sandbox's gate reports,
+  the bytes counted for TCP connections, that an open's result arrives while
+  256 others wait, and that an exec is reported when its strings are not in
   memory. It exits non-zero if any of this fails.
 - Requests to system services are read from the binder transaction the app
   hands to the kernel: the interface name and the method's number, both part

@@ -249,6 +249,17 @@ fn keep_if_called(returns: &mut Vec<ReturnProbe>) -> anyhow::Result<()> {
     Ok(())
 }
 
+fn ensure_offsets(feature: &syscalls::Feature, offsets: &[u32]) -> anyhow::Result<()> {
+    anyhow::ensure!(
+        feature
+            .offsets
+            .iter()
+            .all(|&slot| offsets[slot] != OFF_MISSING),
+        "this kernel's type information lacks a field it reads"
+    );
+    Ok(())
+}
+
 /// Load and attach the probes of one optional feature. Returns the
 /// (program, kernel function) pairs attached.
 pub fn attach_feature(
@@ -259,13 +270,7 @@ pub fn attach_feature(
     selinux: bool,
     offsets: &[u32],
 ) -> anyhow::Result<Plan> {
-    anyhow::ensure!(
-        feature
-            .offsets
-            .iter()
-            .all(|&slot| offsets[slot] != OFF_MISSING),
-        "this kernel's type information lacks a field it reads"
-    );
+    ensure_offsets(feature, offsets)?;
     let plan = syscalls::attach_plan(feature, symbols, selinux);
     anyhow::ensure!(
         !plan.is_empty(),
@@ -323,26 +328,10 @@ pub fn attach_feature(
     Ok(plan)
 }
 
-const TRAFFIC_OFFSETS: &[usize] = &[
-    bb_common::OFF_SOCK_PROTOCOL,
-    bb_common::OFF_SK_FAMILY,
-    bb_common::OFF_SK_DADDR,
-    bb_common::OFF_SK_DPORT,
-    bb_common::OFF_SK_V6_DADDR,
-    bb_common::OFF_SK_UID,
-    bb_common::OFF_TCP_ACKED,
-    bb_common::OFF_TCP_RECEIVED,
-];
-
 /// Load and attach the program that reports what went over the TCP
 /// connections of the apps recorded, as each ends.
 pub fn attach_traffic(ebpf: &mut aya::Ebpf, offsets: &[u32]) -> anyhow::Result<()> {
-    anyhow::ensure!(
-        TRAFFIC_OFFSETS
-            .iter()
-            .all(|&slot| offsets[slot] != OFF_MISSING),
-        "this kernel's type information lacks a field it reads"
-    );
+    ensure_offsets(&syscalls::TRAFFIC, offsets)?;
     let program: &mut RawTracePoint = ebpf
         .program_mut("inet_sock_set_state")
         .context("program inet_sock_set_state missing from object")?
@@ -382,16 +371,8 @@ fn verify_one_program(
     offsets: &[u32; OFF_COUNT],
 ) -> anyhow::Result<()> {
     match name {
-        "inet_sock_set_state" => anyhow::ensure!(
-            TRAFFIC_OFFSETS
-                .iter()
-                .all(|&slot| offsets[slot] != OFF_MISSING),
-            "this kernel's type information lacks a field it reads"
-        ),
-        "gate_setresuid" => anyhow::ensure!(
-            offsets[bb_common::OFF_TASK_START] != OFF_MISSING,
-            "this kernel's type information lacks task_struct.start_boottime"
-        ),
+        "inet_sock_set_state" => ensure_offsets(&syscalls::TRAFFIC, offsets)?,
+        "gate_setresuid" => ensure_offsets(&syscalls::GATE, offsets)?,
         _ => {}
     }
     let program = ebpf

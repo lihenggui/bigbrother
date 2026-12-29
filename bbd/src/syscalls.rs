@@ -157,6 +157,26 @@ pub const GATE: Feature = Feature {
     alternatives: false,
 };
 
+/// The bytes of TCP connections. Its program is on a tracepoint
+/// (`probes::attach_traffic`).
+pub const TRAFFIC: Feature = Feature {
+    name: "traffic",
+    table: &[],
+    return_program: None,
+    inner: None,
+    offsets: &[
+        bb_common::OFF_SOCK_PROTOCOL,
+        bb_common::OFF_SK_FAMILY,
+        bb_common::OFF_SK_DADDR,
+        bb_common::OFF_SK_DPORT,
+        bb_common::OFF_SK_V6_DADDR,
+        bb_common::OFF_SK_UID,
+        bb_common::OFF_TCP_ACKED,
+        bb_common::OFF_TCP_RECEIVED,
+    ],
+    alternatives: false,
+};
+
 /// `setresuid`, which zygote's child calls to become the app. On arm64,
 /// 32-bit processes reach the same function through `setresuid32`; the
 /// second is the 16-bit call of the old 32-bit table.

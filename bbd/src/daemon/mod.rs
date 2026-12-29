@@ -236,8 +236,8 @@ fn run_probe_selfcheck(
     let checking = Instant::now();
     tracer.drain_pending(events.ring.get_mut());
     let dropped_before = events.dropped();
-    let (made, child) = selftest::exercise();
-    tracer.selftest = selftest::Seen::of(child);
+    let (made, seen) = selftest::exercise();
+    tracer.selftest = seen;
     tracer.drain_pending(events.ring.get_mut());
     let lost = events.dropped() > dropped_before;
     let seen = std::mem::take(&mut tracer.selftest);
@@ -245,7 +245,7 @@ fn run_probe_selfcheck(
     for ((feature, _), (_, state)) in probes.features.iter().zip(&states) {
         match state {
             selftest::State::Silent(function) => eprintln!(
-                "bbd: warning: not recording {}: the probe on {function} attached but did not fire",
+                "bbd: warning: not recording {}: the probe on {function} did not report a call as it was",
                 feature.name
             ),
             selftest::State::Unchecked(function) => eprintln!(
