@@ -22,7 +22,9 @@ stay `GPL`, which the GPL-only helpers require.
   a probe on it then attaches but never fires (`bbd/src/syscalls.rs`).
 - The verifier allows 512 bytes of stack. Assemble large events in a per-CPU
   scratch map (`common::Scratch`), bound every loop, and read kernel and user
-  memory only through the probe-read helpers.
+  memory only through the probe-read helpers. Read values from an app's memory
+  with `common::read_user`: a pointer to the heap has a tag on arm64, which
+  the helper itself refuses on kernels from 6.1 on.
 - Event layouts are shared with the daemon through `bb-common`: `#[repr(C)]`,
   4-byte fields, no padding. Change both sides together.
 - Every byte of a value passed from the stack to a helper (map keys and

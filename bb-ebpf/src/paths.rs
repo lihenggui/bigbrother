@@ -14,10 +14,7 @@
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 use aya_ebpf::{
-    helpers::{
-        bpf_get_current_pid_tgid, bpf_get_current_uid_gid, bpf_probe_read_user,
-        bpf_probe_read_user_str_bytes,
-    },
+    helpers::{bpf_get_current_pid_tgid, bpf_get_current_uid_gid, bpf_probe_read_user_str_bytes},
     macros::{kprobe, kretprobe, map},
     maps::PerCpuArray,
     programs::{ProbeContext, RetProbeContext},
@@ -32,7 +29,7 @@ use bb_common::{
 use crate::{
     common::{
         BPF_RB_NO_WAKEUP, EVENTS, OFFSETS, Scratch, arch, count_drop, current_syscall, header,
-        read_at, should_trace, wakeup_flags,
+        read_at, read_user, should_trace, wakeup_flags,
     },
     pending::{self, Pending},
 };
@@ -294,9 +291,9 @@ fn report_exec(hdr: EventHeader, regs: *const u8, first: u32, all: bool) -> Resu
 unsafe fn user_pointer(at: u64, i: u64, compat: bool) -> Result<u64, i32> {
     unsafe {
         if compat {
-            bpf_probe_read_user((at + i * 4) as *const u32).map(u64::from)
+            read_user::<u32>(at + i * 4).map(u64::from)
         } else {
-            bpf_probe_read_user((at + i * 8) as *const u64)
+            read_user(at + i * 8)
         }
     }
 }

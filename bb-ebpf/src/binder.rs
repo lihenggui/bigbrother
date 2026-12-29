@@ -20,8 +20,7 @@
 use aya_ebpf::{
     cty::c_void,
     helpers::{
-        bpf_get_current_pid_tgid, bpf_get_current_uid_gid, bpf_probe_read_user,
-        bpf_probe_read_user_buf, generated,
+        bpf_get_current_pid_tgid, bpf_get_current_uid_gid, bpf_probe_read_user_buf, generated,
     },
     macros::{map, raw_tracepoint},
     maps::{HashMap, PerCpuArray},
@@ -33,8 +32,8 @@ use bb_common::{
 };
 
 use crate::common::{
-    BPF_RB_FORCE_WAKEUP, Scratch, early_wakeup_due, header, note_early_wakeup, should_trace,
-    wakeup_flags,
+    BPF_RB_FORCE_WAKEUP, Scratch, arch, early_wakeup_due, header, note_early_wakeup, read_user,
+    should_trace, wakeup_flags,
 };
 
 /// The service methods to report, by interface (see bb-common). Filled by
@@ -89,14 +88,14 @@ fn try_binder_ioctl(ctx: &RawTracePointContext) -> Result<(), i32> {
     let arg: u64 = ctx.arg(1);
     // struct binder_write_read begins: write_size, write_consumed,
     // write_buffer, each 64 bits wide (for 32-bit processes too).
-    let bwr: [u64; 3] = unsafe { bpf_probe_read_user(arg as *const [u64; 3])? };
+    let bwr: [u64; 3] = unsafe { read_user(arg)? };
     let end = bwr[2].checked_add(bwr[0]).ok_or(-1)?;
     let mut at = bwr[2].checked_add(bwr[1]).ok_or(-1)?;
     for _ in 0..MAX_COMMANDS {
         if end.saturating_sub(at) < 4 {
             break;
         }
-        let command: u32 = unsafe { bpf_probe_read_user(at as *const u32)? };
+        let command: u32 = unsafe { read_user(at)? };
         // The size of a command's payload is encoded in the command.
         let step = 4 + u64::from((command >> 16) & 0x3fff);
         if step > end - at {
@@ -117,9 +116,9 @@ fn binder_transaction(transaction: u64, uid: u32) -> Result<(), i32> {
     // code and flags (4 each), sender pid and euid (4 each), data_size,
     // offsets_size, data buffer, offsets buffer (8 each). Only four fields
     // are wanted, and the stack is small.
-    let code: u32 = unsafe { bpf_probe_read_user((transaction + 16) as *const u32)? };
-    let size: u64 = unsafe { bpf_probe_read_user((transaction + 32) as *const u64)? };
-    let data: u64 = unsafe { bpf_probe_read_user((transaction + 48) as *const u64)? };
+    let code: u32 = unsafe { read_user(transaction + 16)? };
+    let size: u64 = unsafe { read_user(transaction + 32)? };
+    let data: u64 = unsafe { read_user(transaction + 48)? };
     if code >= BINDER_CODES {
         return Ok(());
     }
@@ -143,7 +142,7 @@ fn binder_transaction(transaction: u64, uid: u32) -> Result<(), i32> {
     }
     // The low half of the `target` union: the handle, for a call to another
     // process.
-    let target: u32 = unsafe { bpf_probe_read_user(transaction as *const u32)? };
+    let target: u32 = unsafe { read_user(transaction)? };
     // Per CPU, and this tracepoint is only reached from the ioctl, with
     // preemption off, so nothing else writes to it meanwhile.
     let ev = BINDER_SCRATCH.get_ptr_mut(0).ok_or(-1)?;
@@ -175,7 +174,7 @@ fn binder_interface(data: u64, size: u64, key: &mut BinderKey) -> Result<u64, i3
     if size < PARCEL_NAME_OFFSET {
         return Err(-1);
     }
-    let prefix: [u32; 4] = unsafe { bpf_probe_read_user(data as *const [u32; 4])? };
+    let prefix: [u32; 4] = unsafe { read_user(data)? };
     let len = prefix[3];
     if prefix[2] != PARCEL_HEADER_SYSTEM || !(BINDER_MIN_NAME..=BINDER_MAX_NAME).contains(&len) {
         return Err(-1);
@@ -197,11 +196,11 @@ fn binder_interface(data: u64, size: u64, key: &mut BinderKey) -> Result<u64, i3
     unsafe {
         let key_bytes = (key as *mut BinderKey).cast::<u8>();
         bpf_probe_read_user_buf(
-            name as *const u8,
+            arch::untagged(name) as *const u8,
             core::slice::from_raw_parts_mut(key_bytes.add(4), BINDER_KEY_HEAD),
         )?;
         bpf_probe_read_user_buf(
-            tail as *const u8,
+            arch::untagged(tail) as *const u8,
             core::slice::from_raw_parts_mut(key_bytes.add(4 + BINDER_KEY_HEAD), BINDER_KEY_TAIL),
         )?;
     }
@@ -229,7 +228,7 @@ unsafe fn read_binder_args(ev: *mut BinderScratch, data: u64, size: u64, args: u
         let read = generated::bpf_probe_read_user(
             (&raw mut (*ev).data).cast::<c_void>(),
             len as u32,
-            args as *const c_void,
+            arch::untagged(args) as *const c_void,
         );
         if read == 0 {
             (*ev).event.args_len = len as u32;

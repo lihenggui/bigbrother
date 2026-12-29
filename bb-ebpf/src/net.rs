@@ -14,9 +14,7 @@
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 use aya_ebpf::{
-    helpers::{
-        bpf_get_current_pid_tgid, bpf_get_current_uid_gid, bpf_ktime_get_ns, bpf_probe_read_user,
-    },
+    helpers::{bpf_get_current_pid_tgid, bpf_get_current_uid_gid, bpf_ktime_get_ns},
     macros::{kprobe, map, raw_tracepoint, socket_filter},
     maps::{HashMap, LruHashMap},
     programs::{ProbeContext, RawTracePointContext, SkBuffContext},
@@ -32,8 +30,8 @@ use bb_common::{
 
 use crate::{
     common::{
-        EVENTS, OFFSETS, REPORT_INTERVAL_NS, arch, count_drop, header, read_at, should_trace,
-        wakeup_flags,
+        EVENTS, OFFSETS, REPORT_INTERVAL_NS, arch, count_drop, header, read_at, read_user,
+        should_trace, wakeup_flags,
     },
     paths::expect_result,
 };
@@ -94,10 +92,10 @@ fn sendmsg_enter(ctx: &ProbeContext) -> Result<(), i32> {
     // struct msghdr begins with `void *msg_name; int msg_namelen;`, which
     // a 32-bit process lays out with a 32-bit pointer.
     let (sockaddr, len) = if unsafe { arch::is_compat(regs) } {
-        let head: [u32; 2] = unsafe { bpf_probe_read_user(msg as *const [u32; 2])? };
+        let head: [u32; 2] = unsafe { read_user(msg)? };
         (head[0] as u64, head[1] as u64)
     } else {
-        let head: [u64; 2] = unsafe { bpf_probe_read_user(msg as *const [u64; 2])? };
+        let head: [u64; 2] = unsafe { read_user(msg)? };
         (head[0], head[1] & 0xffff_ffff)
     };
     report_destination(uid, sockaddr, len)
@@ -114,7 +112,7 @@ fn report_destination(uid: u32, sockaddr: u64, len: u64) -> Result<(), i32> {
         return Ok(());
     }
     // Family, port and, for IPv4, the address.
-    let head: [u8; 8] = unsafe { bpf_probe_read_user(sockaddr as *const [u8; 8])? };
+    let head: [u8; 8] = unsafe { read_user(sockaddr)? };
     let family = u16::from_ne_bytes([head[0], head[1]]) as u32;
     let port = u16::from_be_bytes([head[2], head[3]]) as u32;
     if port == 0 {
@@ -129,7 +127,7 @@ fn report_destination(uid: u32, sockaddr: u64, len: u64) -> Result<(), i32> {
         addr[3] = v4[3];
         (ipv4_class(v4), ipv4_mapped(v4))
     } else if family == AF_INET6 && len >= SOCKADDR_IN6_LEN {
-        addr = unsafe { bpf_probe_read_user((sockaddr + SIN6_ADDR_OFFSET) as *const [u8; 16])? };
+        addr = unsafe { read_user(sockaddr + SIN6_ADDR_OFFSET)? };
         (ipv6_class(&addr), addr)
     } else {
         return Ok(());

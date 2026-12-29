@@ -14,6 +14,7 @@
 
 //! Whether an exec is reported when its strings are not in memory yet. The
 //! eBPF programs cannot load them and have to wait until the kernel does.
+//! On arm64 the pointers have a tag, as those to an app's heap do.
 
 use std::{
     fs::File,
@@ -122,13 +123,16 @@ impl Untouched {
     unsafe fn exec(&self) -> ! {
         unsafe {
             let uid = UID as libc::uid_t;
-            let path = self.start.cast::<libc::c_char>();
-            let argv = [path, path.add(ARGUMENT_AT), ptr::null_mut()];
+            let path = self.start.cast::<libc::c_char>().cast_const();
+            let argv = [tagged(path), tagged(path.add(ARGUMENT_AT)), ptr::null()];
+            #[cfg(target_arch = "aarch64")]
+            libc::syscall(libc::SYS_prctl, PR_SET_TAGGED_ADDR_CTRL, 1, 0, 0, 0);
             let envp: [*const libc::c_char; 1] = [ptr::null()];
             // The program opens /dev/null in its place.
             libc::syscall(libc::SYS_close, libc::STDOUT_FILENO);
             if libc::syscall(libc::SYS_setresuid, uid, uid, uid) == 0 {
-                libc::syscall(libc::SYS_execve, path, argv.as_ptr(), envp.as_ptr());
+                let argv = tagged(argv.as_ptr());
+                libc::syscall(libc::SYS_execve, tagged(path), argv, envp.as_ptr());
             }
             libc::_exit(1)
         }
@@ -139,6 +143,20 @@ impl Drop for Untouched {
     fn drop(&mut self) {
         // SAFETY: the mapping made in `new`, which nothing refers to now.
         unsafe { libc::munmap(self.start, self.len) };
+    }
+}
+
+/// Lets a process pass tagged pointers to the kernel. Android does this for
+/// every app.
+#[cfg(target_arch = "aarch64")]
+const PR_SET_TAGGED_ADDR_CTRL: libc::c_int = 55;
+
+/// `pointer` with the tag Android gives those to the heap.
+fn tagged<T>(pointer: *const T) -> *const T {
+    if cfg!(target_arch = "aarch64") {
+        pointer.map_addr(|address| address | 0xb4 << 56)
+    } else {
+        pointer
     }
 }
 
