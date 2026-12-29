@@ -44,7 +44,7 @@ internal object ProjectionChecks {
             ?: return null
         if (!stub.isAssignableFrom(binder)) return null
         return binder.declaredMethods.filter { it.name == "hasProjectionPermission" && !Modifier.isStatic(it.modifiers) }.takeIf { methods ->
-            methods.isNotEmpty() && methods.all { isProjectionPermissionCheck(HookSignature(it.returnType.typeName, it.parameterTypes.map { type -> type.typeName })) }
+            methods.isNotEmpty() && methods.all { isProjectionPermissionCheck(it.signature()) }
         }
     }
 }

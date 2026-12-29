@@ -98,7 +98,7 @@ internal class OpChecks private constructor(val transact: Method, private val ch
             val methods = Class.forName(SERVICE, false, classLoader).declaredMethods.filter { it.name in ALWAYS_THERE || it.name in PER_DEVICE }
             if (!methods.map { it.name }.containsAll(ALWAYS_THERE)) return null
             val checks = methods.associate { method ->
-                val check = locateOpCheck(HookSignature(method.returnType.typeName, method.parameterTypes.map { it.typeName })) ?: return null
+                val check = locateOpCheck(method.signature()) ?: return null
                 stub.getDeclaredField("TRANSACTION_${method.name}").apply { isAccessible = true }.getInt(null) to check
             }
             val int = Int::class.javaPrimitiveType

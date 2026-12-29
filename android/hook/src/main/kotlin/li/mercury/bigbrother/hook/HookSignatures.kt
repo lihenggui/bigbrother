@@ -16,10 +16,14 @@
 
 package li.mercury.bigbrother.hook
 
+import java.lang.reflect.Method
+
 /** Only use argument positions whose meaning is known for the whole declaration. */
 internal data class HookSignature(val returns: String, val parameters: List<String>) {
     fun matches(returns: String, vararg parameters: String): Boolean = this.returns == returns && this.parameters == parameters.asList()
 }
+
+internal fun Method.signature() = HookSignature(returnType.typeName, parameterTypes.map { it.typeName })
 
 internal data class FilterArguments(val callingUid: Int, val target: Int, val userId: Int)
 

@@ -35,7 +35,7 @@ internal object GroupsComputation {
     fun find(classLoader: ClassLoader): List<Method>? = Class.forName(PROCESS_LIST_CLASS, false, classLoader).declaredMethods
         .filter { it.name == "computeGidsForProcess" && !Modifier.isStatic(it.modifiers) }
         .takeIf { methods ->
-            methods.isNotEmpty() && methods.all { isGroupsComputation(HookSignature(it.returnType.typeName, it.parameterTypes.map { type -> type.typeName })) }
+            methods.isNotEmpty() && methods.all { isGroupsComputation(it.signature()) }
         }
 }
 

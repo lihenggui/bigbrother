@@ -392,8 +392,6 @@ internal class SandboxHook(private val module: XposedInterface) {
         methods.isNotEmpty() && methods.all { supported(it.signature()) }
     }
 
-    private fun Method.signature() = HookSignature(returnType.typeName, parameterTypes.map { it.typeName })
-
     /**
      * Has every process forget the answers to permission checks it keeps
      * (`PermissionManager`'s caches, keyed by the package information), as
