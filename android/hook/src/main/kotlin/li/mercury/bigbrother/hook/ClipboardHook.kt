@@ -60,6 +60,11 @@ internal class ClipboardHook(
         return true
     }
 
+    fun close() {
+        gate.cancelActive()
+        prompt?.close()
+    }
+
     private class Callback(private val call: (Chain) -> Any?) : XposedInterface.Hooker {
         override fun intercept(chain: Chain): Any? = call(chain)
     }

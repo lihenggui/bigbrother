@@ -104,7 +104,7 @@ class OverviewViewModel @Inject constructor(
     private val getAppVisibility: GetAppVisibilityUseCase,
     private val userDataRepository: UserDataRepository,
     @Dispatcher(DEFAULT) private val defaultDispatcher: CoroutineDispatcher,
-    hookStatusRepository: HookStatusRepository,
+    private val hookStatusRepository: HookStatusRepository,
 ) : ViewModel() {
     private val monitor = ScopeMonitor(hookStatusRepository.scopes)
     private val settingsWriter = UserSettingsWriter(viewModelScope) { Timber.w(it) }
@@ -182,6 +182,7 @@ class OverviewViewModel @Inject constructor(
             val shouldUpdate = moduleUpdater.shouldUpdate(failure)
             completed = request
             forced = request.refresh
+            replaceOldHooks()
             if (shouldUpdate) {
                 updateModule()
             } else if (failure == LoadFailure.Operation.COMMAND_FAILED && shouldStartAutomatically()) {
@@ -272,7 +273,16 @@ class OverviewViewModel @Inject constructor(
     }
 
     fun updateModule() {
-        runRecorderAction { moduleUpdater.updateInPlace() }
+        runRecorderAction {
+            moduleUpdater.updateInPlace()
+            // Not left to the next load of this screen: the user can be on another one.
+            replaceOldHooks()
+        }
+    }
+
+    /** With an older module, an old hook works and a new one may not. */
+    private suspend fun replaceOldHooks() {
+        if (moduleUpdater.isCurrent()) hookStatusRepository.replaceOldHooks()
     }
 
     fun setShowScopeReminder(show: Boolean) = settingsWriter.save(UserSettingsWriter.Setting.SHOW_SCOPE_REMINDER) {

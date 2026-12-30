@@ -33,6 +33,12 @@ class TestHookStatusRepository : HookStatusRepository {
     var ready: Boolean? = null
     override val scopes = framework.onStart { reads++ }
 
+    var replacesOldHooks = false
+        private set
+    override fun replaceOldHooks() {
+        replacesOldHooks = true
+    }
+
     /** The packages of each request, in order. A request waits for [answer]. */
     val requests = mutableListOf<Set<String>>()
     var answer = CompletableDeferred<Boolean>()

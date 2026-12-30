@@ -70,6 +70,9 @@ class ModuleUpdater @Inject constructor(
         needed
     }
 
+    /** Whether the installed module is known to be the one this app carries. */
+    suspend fun isCurrent(): Boolean = comparisonLock.withLock { moduleCurrent }
+
     suspend fun updateInPlace() {
         while (true) {
             val previous = update.value
@@ -80,6 +83,7 @@ class ModuleUpdater @Inject constructor(
         try {
             moduleRepository.updateInPlace()
             awaitRecording()
+            comparisonLock.withLock { moduleCurrent = true }
         } catch (e: RecordsException) {
             result = ModuleUpdate.Failed(e.toLoadFailure())
         } finally {

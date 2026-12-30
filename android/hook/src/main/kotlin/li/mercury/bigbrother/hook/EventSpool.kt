@@ -16,6 +16,7 @@
 
 package li.mercury.bigbrother.hook
 
+import li.mercury.bigbrother.hook.HookThreads.awaitEnd
 import java.io.File
 import java.io.FileOutputStream
 import java.util.concurrent.LinkedBlockingQueue
@@ -37,8 +38,12 @@ import java.util.concurrent.TimeUnit
 internal class EventSpool(private val directory: File) {
     private val queue = LinkedBlockingQueue<String>(QUEUE_CAPACITY)
 
-    init {
-        HookThreads.thread("big-brother-spool", daemon = true, block = ::writeLoop).start()
+    private val writer = HookThreads.thread("big-brother-spool", daemon = true, block = ::writeLoop).apply { start() }
+
+    /** Writes what is queued and ends the writer. */
+    fun close() {
+        writer.interrupt()
+        writer.awaitEnd()
     }
 
     fun addQuery(uid: Int, uri: String, items: Int) = add(queryLine(now(), uid, uri, items))
@@ -62,6 +67,8 @@ internal class EventSpool(private val directory: File) {
                 queue.drainTo(batch, 127)
                 write(batch)
             } catch (_: InterruptedException) {
+                queue.drainTo(batch)
+                if (batch.isNotEmpty()) runCatching { write(batch) }
                 return
             } catch (_: Throwable) {
                 // Losing a batch is acceptable; taking down the provider is not.

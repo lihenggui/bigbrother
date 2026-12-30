@@ -27,6 +27,7 @@ internal const val CONTACT_LEASE_MS = 30_000L
 internal class ContactLease(private val policies: ContactPolicies) {
     private val timer by lazy { Handler(Looper.getMainLooper()) }
     private var watch: Watch? = null
+    private var closed = false
 
     private inner class Watch(val owner: IBinder) :
         IBinder.DeathRecipient,
@@ -58,8 +59,16 @@ internal class ContactLease(private val policies: ContactPolicies) {
         }
     }
 
+    /** Also refuses a policy that is on its way: the daemon has to send it to the next hook. */
+    @Synchronized
+    fun close() {
+        closed = true
+        stop()
+    }
+
     @Synchronized
     fun exchange(action: String, rules: String, sent: Long, owner: IBinder): String {
+        check(!closed)
         val result = policies.exchange(action, rules, sent, owner, owner::isBinderAlive)
         if (action != "apply") return result
         if (rules.isEmpty()) {

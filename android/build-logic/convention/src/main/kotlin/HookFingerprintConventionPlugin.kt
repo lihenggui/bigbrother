@@ -39,8 +39,8 @@ import java.security.MessageDigest
 /**
  * Adds `BuildConfig.FINGERPRINT` to the hook module, a hash of the code that runs in the hooked processes.
  *
- * Those processes keep the hook they loaded until the device restarts. By comparing fingerprints, the app asks for a
- * restart only after an update that changed the hook.
+ * Those processes keep the hook they loaded until the app replaces it or the device restarts. By comparing
+ * fingerprints, the app does either only after an update that changed the hook.
  */
 class HookFingerprintConventionPlugin : Plugin<Project> {
     override fun apply(target: Project) {

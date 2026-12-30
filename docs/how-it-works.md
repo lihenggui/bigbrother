@@ -178,6 +178,9 @@ app      reads the daemon's JSON output as root
 - The LSPosed or Vector hook intercepts `ContentProvider.Transport` in the
   provider processes and takes the caller's uid from Binder. The observed apps
   are not hooked.
+- After an update that changed the hook, the app has the framework replace it in
+  the running processes (hot reload, libxposed API 102). It does so only once
+  the module is up to date, because the hook reads files the daemon writes.
 - The module has no `system/` overlay, no SELinux rules and no
   `post-fs-data` script. If a boot does not complete while the daemon is
   running, the module disables itself on the next boot; if a hooked provider

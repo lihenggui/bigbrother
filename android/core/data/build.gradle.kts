@@ -38,6 +38,8 @@ dependencies {
 
     testImplementation(projects.core.testing)
     testImplementation(libs.kotlin.test.junit)
+    // The binder interface behind the service, which has no public way to connect a test to it.
+    testImplementation(libs.libxposed.interfaces)
     testImplementation(libs.kotlinx.coroutines.test)
     // For repository tests that exercise Android framework APIs (PackageManager, Context, File).
     testImplementation(libs.robolectric)

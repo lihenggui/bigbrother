@@ -19,19 +19,23 @@ package li.mercury.bigbrother.core.data.repository
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.libxposed.service.HookedTarget
+import io.github.libxposed.service.HotReloadResult
 import io.github.libxposed.service.XposedService
 import io.github.libxposed.service.XposedServiceHelper
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import li.mercury.bigbrother.core.common.di.HookFingerprint
 import li.mercury.bigbrother.core.common.dispatchers.BigBrotherDispatchers.IO
 import li.mercury.bigbrother.core.common.dispatchers.Dispatcher
@@ -41,15 +45,26 @@ import li.mercury.bigbrother.core.data.root.RootShell
 import li.mercury.bigbrother.core.datastore.HookVersionsDataSource
 import li.mercury.bigbrother.core.model.HookManager
 import li.mercury.bigbrother.core.model.HookScopes
+import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.coroutines.resume
 
 /** Before this build, Vector looked for a package called "system" when the user approved it, and refused. */
 private const val VECTOR_ADDS_SYSTEM = 3085L
 
+/** Vector gives up after 30 seconds. */
+private const val RELOAD_TIMEOUT_MS = 35_000L
+
 interface HookStatusRepository {
     /** Collect again on resume to pick up changes made in the framework manager. */
     val scopes: Flow<HookScopes>
+
+    /**
+     * Has [scopes] load this app's hook into the processes that still run an older one, before it tells whether the
+     * device needs a restart. An update of the module comes first: the hook reads files the daemon writes.
+     */
+    fun replaceOldHooks()
 
     /** Asks the user to add [packages] to the module's scope. True once the framework reports all of them approved. */
     suspend fun requestScopes(packages: Set<String>): Boolean
@@ -81,13 +96,20 @@ internal class DefaultHookStatusRepository @Inject constructor(
 
     private val history = ScopeHistory()
     private val lock = Mutex()
+    private val replacing = MutableStateFlow(false)
 
-    override val scopes = services.map { connected ->
+    override fun replaceOldHooks() {
+        replacing.value = true
+    }
+
+    override val scopes = combine(services, replacing) { connected, replace ->
         // Several screens can be visible together. Keep the order of observations and
         // never infer a change from two reads that completed in the opposite order.
         lock.withLock {
             val sameHook = versionsWithSameHook()
-            val snapshots = connected.map { it.readScope(sameHook) }
+            // Finished even if the screen is left meanwhile: the next read then finds the outcome.
+            if (replace) withContext(NonCancellable) { connected.forEach { service -> readOrNull { service.replaceHooks(sameHook) } } }
+            val snapshots = connected.map { it.readScope(sameHook, replace) }
             var complete = true
             val targets = scopeTargets { authority ->
                 try {
@@ -139,7 +161,22 @@ internal class DefaultHookStatusRepository @Inject constructor(
     }
 }
 
-private fun XposedService.readScope(sameHook: Set<Long>): FrameworkScope {
+/** Loads this app's hook into the running processes that have another one. A process that refuses is not asked again. */
+internal suspend fun XposedService.replaceHooks(sameHook: Set<Long>) {
+    if (apiVersion < XposedService.API_102) return
+    for (target in runningTargets) {
+        // One that refused or failed is no longer stale.
+        if (target.state != HookedTarget.State.STALE || target.loadedVersionCode in sameHook) continue
+        val result = readOrNull { withTimeoutOrNull(RELOAD_TIMEOUT_MS) { reload(target) } }
+        Timber.i("Hook reload: %s", result?.status ?: "no answer")
+    }
+}
+
+private suspend fun XposedService.reload(target: HookedTarget): HotReloadResult = suspendCancellableCoroutine { waiting ->
+    hotReloadModule(target, null) { _, result -> waiting.resume(result) }
+}
+
+private fun XposedService.readScope(sameHook: Set<Long>, replaced: Boolean): FrameworkScope {
     val manager = readOrNull { frameworkName }?.let { name ->
         HookManager.entries.firstOrNull { it.label.equals(name, ignoreCase = true) }
     }
@@ -147,7 +184,7 @@ private fun XposedService.readScope(sameHook: Set<Long>): FrameworkScope {
     val running = readOrNull {
         if (packages == null || apiVersion < XposedService.API_102) return@readOrNull emptyList()
         runningTargets.map { target ->
-            RunningModule(target.uid, target.processName, moduleState(target.state, target.loadedVersionCode, sameHook))
+            RunningModule(target.uid, target.processName, moduleState(target.state, target.loadedVersionCode, sameHook, replaced))
         }
     }.orEmpty()
     return FrameworkScope(manager, packages, running, canRequestSystem(manager, readOrNull { frameworkVersionCode }))
@@ -155,11 +192,23 @@ private fun XposedService.readScope(sameHook: Set<Long>): FrameworkScope {
 
 internal fun canRequestSystem(manager: HookManager?, build: Long?): Boolean = manager != HookManager.VECTOR || (build != null && build >= VECTOR_ADDS_SYSTEM)
 
-/** The framework calls a process stale after any app update. It needs a restart only if the hook changed too. */
-internal fun moduleState(state: HookedTarget.State, loadedVersion: Long, sameHook: Set<Long>): ModuleState = when (state) {
+/**
+ * The framework calls a process stale after any app update. It needs a restart only if the hook changed too and could
+ * not be [replaced] in the running process.
+ */
+internal fun moduleState(state: HookedTarget.State, loadedVersion: Long, sameHook: Set<Long>, replaced: Boolean): ModuleState = when (state) {
     HookedTarget.State.UP_TO_DATE -> ModuleState.CURRENT
-    HookedTarget.State.STALE -> if (loadedVersion in sameHook) ModuleState.CURRENT else ModuleState.OUTDATED
-    else -> ModuleState.UNKNOWN
+
+    HookedTarget.State.STALE -> when {
+        loadedVersion in sameHook -> ModuleState.CURRENT
+        replaced -> ModuleState.OUTDATED
+        else -> ModuleState.UNKNOWN
+    }
+
+    HookedTarget.State.RELOADING -> ModuleState.UNKNOWN
+
+    // The old hook refused, or the new one is only partly in place.
+    HookedTarget.State.FAILED -> ModuleState.OUTDATED
 }
 
 private inline fun <T> readOrNull(read: () -> T): T? = try {
