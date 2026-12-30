@@ -274,7 +274,6 @@
     <string name="jail_item_notification_content">Содержание уведомления</string>
     <string name="jail_item_screen_content">Содержимое экрана</string>
     <string name="jail_item_storage_on">Изолированное хранилище</string>
-    <string name="jail_item_cpu_info_on">Модель чипа скрыта</string>
     <string name="jail_item_contacts_on">Пустой список</string>
     <string name="jail_item_messages_on">Пустой список</string>
     <string name="jail_item_calendar_on">Пустой календарь</string>
@@ -294,6 +293,15 @@
     <string name="jail_item_nearby_devices_on">Ничего не найдено</string>
     <string name="jail_item_notification_content_on">Нет доступа</string>
     <string name="jail_item_screen_content_on">Нет доступа</string>
+    <string name="chip_maker_snapdragon">Snapdragon</string>
+    <string name="chip_maker_dimensity">Dimensity</string>
+    <string name="chip_snapdragon_8_elite">Snapdragon 8 Elite</string>
+    <string name="chip_snapdragon_8_gen_3">Snapdragon 8 Gen 3</string>
+    <string name="chip_snapdragon_865">Snapdragon 865</string>
+    <string name="chip_snapdragon_835">Snapdragon 835</string>
+    <string name="chip_dimensity_9400_plus">Dimensity 9400+</string>
+    <string name="chip_dimensity_9300">Dimensity 9300</string>
+    <string name="chip_dimensity_8100">Dimensity 8100</string>
     <string name="jail_network_blocked_detail">Подключения и запросы на разрешение имён сразу отклоняются</string>
     <string name="jail_network_block">Блокировать сеть</string>
     <string name="jail_network_record">Запись соединений</string>

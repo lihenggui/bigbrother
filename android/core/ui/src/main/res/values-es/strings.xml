@@ -264,7 +264,6 @@
     <string name="jail_item_notification_content">Contenido de la notificación</string>
     <string name="jail_item_screen_content">Contenido de la pantalla</string>
     <string name="jail_item_storage_on">Almacenamiento aislado</string>
-    <string name="jail_item_cpu_info_on">Modelo de chip oculto</string>
     <string name="jail_item_contacts_on">Lista vacía</string>
     <string name="jail_item_messages_on">Lista vacía</string>
     <string name="jail_item_calendar_on">Calendario vacío</string>
@@ -284,6 +283,15 @@
     <string name="jail_item_nearby_devices_on">No se encontró ninguno</string>
     <string name="jail_item_notification_content_on">Sin acceso</string>
     <string name="jail_item_screen_content_on">Sin acceso</string>
+    <string name="chip_maker_snapdragon">Snapdragon</string>
+    <string name="chip_maker_dimensity">Dimensity</string>
+    <string name="chip_snapdragon_8_elite">Snapdragon 8 Elite</string>
+    <string name="chip_snapdragon_8_gen_3">Snapdragon 8 Gen 3</string>
+    <string name="chip_snapdragon_865">Snapdragon 865</string>
+    <string name="chip_snapdragon_835">Snapdragon 835</string>
+    <string name="chip_dimensity_9400_plus">Dimensity 9400+</string>
+    <string name="chip_dimensity_9300">Dimensity 9300</string>
+    <string name="chip_dimensity_8100">Dimensity 8100</string>
     <string name="jail_network_blocked_detail">Las conexiones y las consultas de nombres fallan de inmediato</string>
     <string name="jail_network_block">Bloquear red</string>
     <string name="jail_network_record">Registrar conexiones</string>

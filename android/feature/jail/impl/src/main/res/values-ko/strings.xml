@@ -131,7 +131,9 @@
     <string name="jail_cancel">취소</string>
 
     <string name="jail_item_storage_on_detail">별도의 격리 저장공간을 사용합니다. 시스템 선택기로 고른 파일 외 실제 파일은 숨겨집니다.</string>
-    <string name="jail_item_cpu_info_on_detail">코어 수와 명령어 세트는 그대로 유지됩니다. 칩 모델 및 기타 식별자가 제거됩니다.</string>
+    <string name="jail_processor_title">시뮬레이션 프로세서</string>
+    <string name="jail_processor_may_crash">비정상 종료될 수 있음</string>
+    <string name="jail_processor_default">기본값</string>
     <string name="jail_item_contacts_on_detail">권한이 허용된 것으로 표시되지만 연락처 조회 결과는 비어 있습니다.</string>
     <string name="jail_contacts_selected">선택한 연락처만</string>
     <string name="jail_contacts_detail">선택한 이름, 전화번호, 이메일 주소만 읽을 수 있습니다.</string>

@@ -21,6 +21,7 @@ mod appops;
 mod backoff;
 mod binder;
 mod btf;
+mod chip;
 mod clock;
 mod commands;
 mod control;

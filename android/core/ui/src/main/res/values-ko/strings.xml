@@ -248,7 +248,6 @@
     <string name="jail_item_notification_content">알림 내용</string>
     <string name="jail_item_screen_content">화면 내용</string>
     <string name="jail_item_storage_on">격리 저장공간</string>
-    <string name="jail_item_cpu_info_on">칩 모델 숨김</string>
     <string name="jail_item_contacts_on">빈 목록</string>
     <string name="jail_item_messages_on">빈 목록</string>
     <string name="jail_item_calendar_on">빈 달력</string>
@@ -268,6 +267,15 @@
     <string name="jail_item_nearby_devices_on">찾을 수 없음</string>
     <string name="jail_item_notification_content_on">접근 불가</string>
     <string name="jail_item_screen_content_on">접근 불가</string>
+    <string name="chip_maker_snapdragon">Snapdragon</string>
+    <string name="chip_maker_dimensity">Dimensity</string>
+    <string name="chip_snapdragon_8_elite">Snapdragon 8 Elite</string>
+    <string name="chip_snapdragon_8_gen_3">Snapdragon 8 Gen 3</string>
+    <string name="chip_snapdragon_865">Snapdragon 865</string>
+    <string name="chip_snapdragon_835">Snapdragon 835</string>
+    <string name="chip_dimensity_9400_plus">Dimensity 9400+</string>
+    <string name="chip_dimensity_9300">Dimensity 9300</string>
+    <string name="chip_dimensity_8100">Dimensity 8100</string>
     <string name="jail_network_blocked_detail">연결 및 이름 조회가 즉시 실패합니다</string>
     <string name="jail_network_block">네트워크 차단</string>
     <string name="jail_network_record">연결 기록</string>

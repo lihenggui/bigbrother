@@ -256,7 +256,6 @@
     <string name="jail_item_notification_content">Bildirim içeriği</string>
     <string name="jail_item_screen_content">Ekran içeriği</string>
     <string name="jail_item_storage_on">Yalıtılmış depolama</string>
-    <string name="jail_item_cpu_info_on">Çip modeli gizli</string>
     <string name="jail_item_contacts_on">Boş liste</string>
     <string name="jail_item_messages_on">Boş liste</string>
     <string name="jail_item_calendar_on">Boş takvim</string>
@@ -276,6 +275,15 @@
     <string name="jail_item_nearby_devices_on">Hiçbiri bulunamadı</string>
     <string name="jail_item_notification_content_on">Erişim yok</string>
     <string name="jail_item_screen_content_on">Erişim yok</string>
+    <string name="chip_maker_snapdragon">Snapdragon</string>
+    <string name="chip_maker_dimensity">Dimensity</string>
+    <string name="chip_snapdragon_8_elite">Snapdragon 8 Elite</string>
+    <string name="chip_snapdragon_8_gen_3">Snapdragon 8 Gen 3</string>
+    <string name="chip_snapdragon_865">Snapdragon 865</string>
+    <string name="chip_snapdragon_835">Snapdragon 835</string>
+    <string name="chip_dimensity_9400_plus">Dimensity 9400+</string>
+    <string name="chip_dimensity_9300">Dimensity 9300</string>
+    <string name="chip_dimensity_8100">Dimensity 8100</string>
     <string name="jail_network_blocked_detail">Bağlantılar ve ad çözümleme sorguları hemen başarısız olur</string>
     <string name="jail_network_block">Ağı engelle</string>
     <string name="jail_network_record">Bağlantıları kaydet</string>

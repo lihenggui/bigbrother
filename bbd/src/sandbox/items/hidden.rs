@@ -25,7 +25,10 @@ impl Hidden {
     pub const DEBUGGING: Self = Self(1);
     pub const ROOT: Self = Self(1 << 1);
     pub const BOOTLOADER: Self = Self(1 << 2);
-    pub const ALL: Self = Self(Self::DEBUGGING.0 | Self::ROOT.0 | Self::BOOTLOADER.0);
+    /// The name of the chip in the system properties.
+    pub const CHIP: Self = Self(1 << 3);
+    pub const ALL: Self =
+        Self(Self::DEBUGGING.0 | Self::ROOT.0 | Self::BOOTLOADER.0 | Self::CHIP.0);
 
     /// What `item` hides, if it is one of these.
     pub fn by(item: Item) -> Option<Self> {
@@ -33,6 +36,7 @@ impl Hidden {
             Item::DebugState => Some(Self::DEBUGGING),
             Item::RootState => Some(Self::ROOT),
             Item::BootloaderState => Some(Self::BOOTLOADER),
+            Item::CpuInfo => Some(Self::CHIP),
             _ => None,
         }
     }

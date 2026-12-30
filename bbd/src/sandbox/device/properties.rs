@@ -21,7 +21,7 @@
 //! would see debugging being turned on. A copy is never written to again: when
 //! the file has changed by the next start, a new copy takes its place.
 //!
-//! Apps from which the same states are hidden share a directory.
+//! Apps that are told the same share a directory.
 
 use std::{
     collections::{HashMap, HashSet},
@@ -40,11 +40,11 @@ use super::{
     SELINUX_LABEL, area,
     mirror::{Name, PENDING, mirror},
 };
-use crate::{dir::make_private, sandbox::items::Hidden};
+use crate::{chip::Chip, dir::make_private, sandbox::items::Hidden};
 
 pub const PROPERTIES: &str = "/dev/__properties__";
 
-/// Only root can enter it. The directory of a set is named by its number.
+/// Only root can enter it. [`Told::name`] names the directories in it.
 const COPIES: &str = "/dev/properties";
 
 /// The files Android 15 and later mount over the others for some apps, for
@@ -65,11 +65,17 @@ struct Telling {
     name: &'static str,
     context: &'static str,
     of: Hidden,
-    /// What it says on a phone without that state, if not this value.
-    plain: fn(&str) -> Option<String>,
+    plain: Plain,
 }
 
-const TELLING: [Telling; 12] = [
+/// What a property says when a state is hidden.
+enum Plain {
+    /// What it says on a phone without that state, if not this value.
+    Without(fn(&str) -> Option<String>),
+    Of(fn(&Chip) -> &'static str),
+}
+
+const TELLING: [Telling; 14] = [
     debugging("init.svc.adbd", INIT_STATUS, |value| {
         other(value, "stopped")
     }),
@@ -84,7 +90,7 @@ const TELLING: [Telling; 12] = [
         name: "ro.dalvik.vm.native.bridge",
         context: "u:object_r:dalvik_config_prop:s0",
         of: Hidden::ROOT,
-        plain: without_zygisk,
+        plain: Plain::Without(without_zygisk),
     },
     bootloader("ro.boot.verifiedbootstate", |value| other(value, "green")),
     bootloader("ro.boot.flash.locked", |value| other(value, "1")),
@@ -94,6 +100,8 @@ const TELLING: [Telling; 12] = [
     bootloader("ro.boot.veritymode", |value| other(value, "enforcing")),
     bootloader("ro.boot.warranty_bit", |value| other(value, "0")),
     bootloader("ro.boot.realmebootstate", |value| other(value, "green")),
+    chip("ro.soc.manufacturer", |chip| chip.manufacturer),
+    chip("ro.soc.model", |chip| chip.model),
 ];
 
 const INIT_STATUS: &str = "u:object_r:init_service_status_prop:s0";
@@ -111,7 +119,7 @@ const fn debugging(
         name,
         context,
         of,
-        plain,
+        plain: Plain::Without(plain),
     }
 }
 
@@ -121,7 +129,16 @@ const fn bootloader(name: &'static str, plain: fn(&str) -> Option<String>) -> Te
         name,
         context,
         of,
-        plain,
+        plain: Plain::Without(plain),
+    }
+}
+
+const fn chip(name: &'static str, of: fn(&Chip) -> &'static str) -> Telling {
+    Telling {
+        name,
+        context: "u:object_r:soc_prop:s0",
+        of: Hidden::CHIP,
+        plain: Plain::Of(of),
     }
 }
 
@@ -165,6 +182,32 @@ pub fn is_copied(context: &str) -> bool {
     contexts(Hidden::ALL).any(|copied| copied == context)
 }
 
+/// What an app reads in the properties.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Told {
+    pub hidden: Hidden,
+    /// The chip to name, if the device's own is hidden.
+    chip: Option<&'static Chip>,
+}
+
+impl Told {
+    pub fn new(hidden: Hidden, chip: Option<&'static Chip>) -> Self {
+        Self {
+            hidden,
+            chip: chip.filter(|_| hidden.has(Hidden::CHIP)),
+        }
+    }
+
+    /// The name of the directory that says so.
+    fn name(self) -> String {
+        let number = self.hidden.number();
+        match self.chip {
+            Some(chip) => format!("{number}-{}", chip.id),
+            None => number.to_string(),
+        }
+    }
+}
+
 /// A property file as the system has it.
 #[derive(PartialEq, Eq)]
 struct Real {
@@ -193,11 +236,11 @@ fn read(path: &Path) -> io::Result<Option<Real>> {
     Ok(Some(Real { content, label }))
 }
 
-/// The content of a file with `hidden` taken out of its properties. `None` if a
-/// value was being written as it was read.
-fn plain(context: &str, real: &[u8], hidden: Hidden) -> io::Result<Option<Vec<u8>>> {
+/// The content of a file with the properties as `told`. `None` if a value was
+/// being written as it was read.
+fn plain(context: &str, real: &[u8], told: Told) -> io::Result<Option<Vec<u8>>> {
     let mut content = real.to_vec();
-    let theirs = |telling: &&Telling| telling.context == context && hidden.has(telling.of);
+    let theirs = |telling: &&Telling| telling.context == context && told.hidden.has(telling.of);
     for telling in TELLING.iter().filter(theirs) {
         let Some(found) = area::find(&content, telling.name)? else {
             continue;
@@ -205,7 +248,11 @@ fn plain(context: &str, real: &[u8], hidden: Hidden) -> io::Result<Option<Vec<u8
         let Some(value) = area::value(&content, found) else {
             return Ok(None);
         };
-        if let Some(value) = (telling.plain)(value)
+        let value = match telling.plain {
+            Plain::Without(plain) => plain(value),
+            Plain::Of(of) => told.chip.map(|chip| of(chip).into()),
+        };
+        if let Some(value) = value
             && !area::set(&mut content, found, &value)
         {
             return Err(io::ErrorKind::InvalidData.into());
@@ -218,8 +265,8 @@ fn plain(context: &str, real: &[u8], hidden: Hidden) -> io::Result<Option<Vec<u8
 pub struct Copies {
     system: PathBuf,
     copies: PathBuf,
-    /// The sets of hidden states whose directory has its links.
-    linked: HashSet<Hidden>,
+    /// Those whose directory has its links.
+    linked: HashSet<Told>,
     /// The file each copy was made from.
     kept: HashMap<PathBuf, Real>,
 }
@@ -240,13 +287,13 @@ impl Copies {
         }
     }
 
-    /// The directory for an app from which `hidden` is hidden, up to date.
-    /// `overridden` if the system mounted [`OVERRIDES`] for it.
-    pub fn directory(&mut self, hidden: Hidden, overridden: bool) -> anyhow::Result<PathBuf> {
-        let top = self.copies.join(hidden.number().to_string());
-        if !self.linked.contains(&hidden) {
+    /// The directory for an app that is `told` this, up to date. `overridden`
+    /// if the system mounted [`OVERRIDES`] for it.
+    pub fn directory(&mut self, told: Told, overridden: bool) -> anyhow::Result<PathBuf> {
+        let top = self.copies.join(told.name());
+        if !self.linked.contains(&told) {
             make_private(&self.copies).context("making room for the copies")?;
-            let copied: Vec<_> = contexts(hidden).map(OsStr::new).collect();
+            let copied: Vec<_> = contexts(told.hidden).map(OsStr::new).collect();
             // An app may have a copy open that a daemon before this one made.
             let name = |path: &Path| match path.file_name() {
                 Some(name) if copied.contains(&name) => Name::Keep,
@@ -259,18 +306,18 @@ impl Copies {
             false => (self.system.clone(), top),
         };
         let mut any = false;
-        for context in contexts(hidden) {
+        for context in contexts(told.hidden) {
             any |= self
                 .copy(
                     context,
                     &system.join(context),
                     directory.join(context),
-                    hidden,
+                    told,
                 )
                 .context("copying a property file")?;
         }
         anyhow::ensure!(any, "there are no property files");
-        self.linked.insert(hidden);
+        self.linked.insert(told);
         Ok(directory)
     }
 
@@ -280,7 +327,7 @@ impl Copies {
         context: &str,
         system: &Path,
         copy: PathBuf,
-        hidden: Hidden,
+        told: Told,
     ) -> io::Result<bool> {
         for _ in 0..READS {
             let Some(real) = read(system)? else {
@@ -289,7 +336,7 @@ impl Copies {
             if self.kept.get(&copy) == Some(&real) {
                 return Ok(true);
             }
-            if let Some(content) = plain(context, &real.content, hidden)? {
+            if let Some(content) = plain(context, &real.content, told)? {
                 let pending = copy.with_file_name(PENDING);
                 write(&pending, &content, &real.label)?;
                 fs::rename(&pending, &copy)?;
@@ -305,7 +352,7 @@ impl Copies {
 /// What is hidden by the directory with the root `root` in mountinfo.
 pub fn hidden_by(root: &str) -> Option<Hidden> {
     let directory = root.strip_prefix(COPIES.strip_prefix("/dev")?)?;
-    let number = directory.strip_prefix('/')?.split('/').next()?;
+    let number = directory.strip_prefix('/')?.split(['/', '-']).next()?;
     Hidden::from_number(number.parse().ok()?)
 }
 
@@ -337,6 +384,7 @@ mod tests {
 
     const DALVIK: &str = "u:object_r:dalvik_config_prop:s0";
     const BOOTLOADER: &str = "u:object_r:bootloader_prop:s0";
+    const SOC: &str = "u:object_r:soc_prop:s0";
     const LOCALE: &str = "u:object_r:locale_prop:s0";
 
     fn value(content: &[u8], name: &str) -> String {
@@ -347,7 +395,11 @@ mod tests {
     /// What `name` says in a copy of a file where it says `before`.
     fn copied(context: &str, name: &str, before: &str, hidden: Hidden) -> String {
         let file = Builder::new(8192).add(name, before).build();
-        value(&plain(context, &file, hidden).unwrap().unwrap(), name)
+        value(&plain(context, &file, told(hidden)).unwrap().unwrap(), name)
+    }
+
+    fn told(hidden: Hidden) -> Told {
+        Told::new(hidden, Some(Chip::stand_in()))
     }
 
     #[test]
@@ -425,6 +477,8 @@ mod tests {
                 "locked",
             ),
             (BOOTLOADER, "ro.boot.hardware", "qcom", bootloader, "qcom"),
+            (SOC, "ro.soc.manufacturer", "Google", Hidden::CHIP, "QTI"),
+            (SOC, "ro.soc.model", "Tensor", Hidden::CHIP, "MSM8998"),
         ] {
             assert_eq!(copied(context, name, before, hidden), after, "{name}");
             // Not hidden, it is as the system has it.
@@ -440,15 +494,17 @@ mod tests {
     fn a_property_a_phone_does_not_have_is_not_added() {
         let file = Builder::new(4096).add("ro.boot.hardware", "qcom").build();
         assert_eq!(
-            plain(BOOTLOADER, &file, Hidden::ALL).unwrap().unwrap(),
+            plain(BOOTLOADER, &file, told(Hidden::ALL))
+                .unwrap()
+                .unwrap(),
             file
         );
     }
 
     #[test]
     fn a_file_in_another_layout_is_an_error_and_not_a_copy() {
-        assert!(plain(INIT_STATUS, &[0; 4096], Hidden::ALL).is_err());
-        assert!(plain(INIT_STATUS, &[], Hidden::ALL).is_err());
+        assert!(plain(INIT_STATUS, &[0; 4096], told(Hidden::ALL)).is_err());
+        assert!(plain(INIT_STATUS, &[], told(Hidden::ALL)).is_err());
     }
 
     #[test]
@@ -457,7 +513,7 @@ mod tests {
         let found = area::find(&services, "init.svc.adbd").unwrap().unwrap();
         services[found.serial_at()] |= area::DIRTY as u8;
         assert!(
-            plain(INIT_STATUS, &services, Hidden::ALL)
+            plain(INIT_STATUS, &services, told(Hidden::ALL))
                 .unwrap()
                 .is_none()
         );
@@ -465,14 +521,19 @@ mod tests {
 
     #[test]
     fn a_directory_is_recognised_by_its_root_in_mountinfo() {
-        assert_eq!(hidden_by("/properties/7"), Some(Hidden::ALL));
+        let without_chip = Hidden::ALL.without(Hidden::CHIP);
+        assert_eq!(hidden_by("/properties/7"), Some(without_chip));
+        for hidden in [Hidden::ALL, Hidden::CHIP, without_chip] {
+            let root = format!("/properties/{}", told(hidden).name());
+            assert_eq!(hidden_by(&root), Some(hidden), "{root}");
+        }
         assert_eq!(
             hidden_by("/properties/1/appcompat_override"),
             Some(Hidden::DEBUGGING)
         );
         for other in [
             "/__properties__/appcompat_override",
-            "/properties/8",
+            "/properties/16",
             "/properties",
             "/",
         ] {
@@ -531,7 +592,7 @@ mod tests {
         let system = System::new("properties");
         let mut copies = system.copies();
         for (overridden, of) in [(false, ""), (true, OVERRIDES)] {
-            let directory = copies.directory(Hidden::ALL, overridden).unwrap();
+            let directory = copies.directory(told(Hidden::ALL), overridden).unwrap();
             assert_eq!(
                 inode(&directory.join(LOCALE)),
                 inode(&system.file(of).join(LOCALE))
@@ -541,7 +602,7 @@ mod tests {
             assert_eq!(mode & 0o777, 0o444);
         }
         // With debugging shown, that file is a link too.
-        let shown = copies.directory(Hidden::ROOT, false);
+        let shown = copies.directory(told(Hidden::ROOT), false);
         assert!(shown.is_err(), "no file tells of root here");
         assert_eq!(adbd_in(&system.file("")), "running");
     }
@@ -550,10 +611,10 @@ mod tests {
     fn a_copy_is_made_anew_only_when_the_file_has_changed() {
         let system = System::new("properties-anew");
         let mut copies = system.copies();
-        let directory = copies.directory(Hidden::DEBUGGING, false).unwrap();
+        let directory = copies.directory(told(Hidden::DEBUGGING), false).unwrap();
         let copy = directory.join(INIT_STATUS);
         let (first, open) = (inode(&copy), File::open(&copy).unwrap());
-        copies.directory(Hidden::DEBUGGING, false).unwrap();
+        copies.directory(told(Hidden::DEBUGGING), false).unwrap();
         assert_eq!(inode(&copy), first);
 
         let with = Builder::new(4 * PAGE).add("init.svc.adbd", "running");
@@ -561,7 +622,7 @@ mod tests {
         fs::write(system.file(INIT_STATUS), changed).unwrap();
         // A daemon that starts takes the directory over.
         let mut copies = system.copies();
-        copies.directory(Hidden::DEBUGGING, false).unwrap();
+        copies.directory(told(Hidden::DEBUGGING), false).unwrap();
         assert_ne!(inode(&copy), first);
         assert_eq!(
             value(&fs::read(&copy).unwrap(), "init.svc.zygote"),

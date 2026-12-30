@@ -176,6 +176,15 @@ internal fun JailSettingsScreen(
             onConfirmRelease = { confirming = true },
         )
     }
+    if (state.global != null && groups.expanded == SandboxItem.CPU_INFO) {
+        ProcessorSheet(
+            mode = state.modeOf(SandboxItem.CPU_INFO),
+            resetTo = null,
+            exceeding = state.status?.exceedingChips.orEmpty(),
+            onChoose = { mode -> onChoose(SandboxItem.CPU_INFO, mode) },
+            onDismiss = { groups.expanded = null },
+        )
+    }
     if (confirming) {
         ReleaseAllDialog(
             isolated = state.isolated,

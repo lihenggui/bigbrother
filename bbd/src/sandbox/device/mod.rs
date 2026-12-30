@@ -13,7 +13,8 @@
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 //! Hides states of the device from an app: that USB debugging is on, that the
-//! phone is rooted and that its bootloader is unlocked ([`Hidden`]).
+//! phone is rooted and that its bootloader is unlocked ([`Hidden`]). Another
+//! chip is named in the system properties the same way.
 //!
 //! The settings and the broadcast of the USB port's state are changed by the
 //! hook in system_server. This module does the rest before the app's code runs:
@@ -57,11 +58,12 @@ use super::{
     resolver::path_spreads,
 };
 use crate::{
+    chip::Chip,
     proc::{Process, enter, pids, process_alive, process_start, uid_of_pid},
     sync::lock,
 };
 use mappings::Remembered;
-use properties::{Copies, PROPERTIES, hidden_by};
+use properties::{Copies, PROPERTIES, Told, hidden_by};
 use root::Finder;
 use watch::Watcher;
 
@@ -135,7 +137,8 @@ impl Hider {
         self.let_go.clone()
     }
 
-    /// Hide `wanted` from a starting app. Returns what is hidden from it, and
+    /// Hide `wanted` from a starting app. [`Hidden::CHIP`] names `chip` in
+    /// place of the device's. Returns what is hidden from the app, and
     /// why the rest is not. The calling thread has to be in `home`, the
     /// daemon's mount namespace, and is left in another.
     pub fn hide(
@@ -143,6 +146,7 @@ impl Hider {
         start: &Start<'_>,
         home: &File,
         wanted: Hidden,
+        chip: Option<&'static Chip>,
     ) -> (Hidden, anyhow::Result<()>) {
         let left = Left {
             let_go: self.let_go.clone(),
@@ -176,7 +180,7 @@ impl Hider {
         // Last, because `hidden_from` takes this mount as the sign that every
         // step was done.
         if hidden.any()
-            && let Err(e) = self.replace_properties(start, home, hidden, &left)
+            && let Err(e) = self.replace_properties(start, home, Told::new(hidden, chip), &left)
         {
             return (Hidden::NOTHING, Err(e));
         }
@@ -187,7 +191,7 @@ impl Hider {
         &mut self,
         start: &Start<'_>,
         home: &File,
-        hidden: Hidden,
+        told: Told,
         left: &Left,
     ) -> anyhow::Result<()> {
         left.check()?;
@@ -195,7 +199,7 @@ impl Hider {
         // files to copy.
         let overridden = is_mounted(start.mountinfo, PROPERTIES);
         enter(home).context("returning to make the copies")?;
-        let directory = self.copies.directory(hidden, overridden);
+        let directory = self.copies.directory(told, overridden);
         enter(start.namespace).context("entering its namespace")?;
         let directory = directory?;
         left.check()?;

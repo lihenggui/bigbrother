@@ -191,6 +191,15 @@ internal fun JailAppScreen(
             onSetRecording = onSetRecording,
         )
     }
+    if (state.app != null && groups.expanded == SandboxItem.CPU_INFO) {
+        ProcessorSheet(
+            mode = state.app.modeOf(SandboxItem.CPU_INFO),
+            resetTo = state.resetTo(SandboxItem.CPU_INFO),
+            exceeding = state.exceedingChips,
+            onChoose = { mode -> onChoose(SandboxItem.CPU_INFO, mode) },
+            onDismiss = { groups.expanded = null },
+        )
+    }
     JailAppReleaseDialog(
         prompt = state.releasePrompt,
         onExportAndRelease = onExportAndRelease,
@@ -442,6 +451,7 @@ private fun JailItemRow(
         unmet = app.unmet[item].orEmpty(),
         systemScope = state.systemScope,
         hookHealth = app.hookHealth,
+        exceedingChips = state.exceedingChips,
         appOpsChecking = app.appOpsChecking,
         recentAccessAt = activeRecent.items[item],
         nowMillis = activeRecent.nowMillis,

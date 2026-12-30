@@ -19,7 +19,7 @@ has the new view.
 | | What the app gets | How | Needs |
 | --- | --- | --- | --- |
 | Shared storage | A directory of its own in place of `/storage/emulated/<user>`, empty at first, which it can write to. Its own `Android/data`, `obb` and `media` directories stay. Other volumes (SD cards) are empty. A file chosen for it in the system's file picker is open to it for that use only. | Mounts made in the app's mount namespace as it starts; a hook in system_server for the files picked through the system | root; LSPosed or Vector for picked files |
-| Kernel information | The same [processor](#the-processor) for every app, with the device's number of cores and instructions | The same mounts | root |
+| Kernel information | Another [processor](#the-processor), with the device's number of cores and instructions | The same mounts | root |
 | Contacts | An empty list by default or [selected contact details](#selected-contacts) | App ops for an empty list, a read-only view for selected details | root, plus LSPosed or Vector for selected details |
 | Personal data | No access to calendar, messages, call log, accounts, location, clipboard, camera, microphone, body sensors, media, usage statistics, nearby devices | App ops set to "ignored" for the app's uid; for an approximate location, the precise location permission revoked | root |
 | Other apps' notifications, the screen | Nothing. Its notification listeners and accessibility services lose their access until the app leaves the sandbox | The access is revoked and restored | root |
@@ -73,7 +73,7 @@ modes in the table. `foreground` works like Android's "only while using the app"
 | Item | On | Modes |
 | --- | --- | --- |
 | `storage` | Shared storage of its own; an empty media library; picked files for that use only | off, on, selected_photos, photos |
-| `cpu_info` | [Another chip](#the-processor) in place of the device's | off, on |
+| `cpu_info` | [Another chip](#the-processor) in place of the device's | off, on, `chip:<id>` |
 | `contacts` | No contacts by default, or read-only access to selected details | off, on, [selected](#selected-contacts) |
 | `messages` | No messages or call log | off, on |
 | `calendar` | No calendar | off, on |
@@ -101,7 +101,7 @@ are off. An app keeps its own settings when it leaves the sandbox.
 
 In the app's **Jail › Global settings**, two one-tap presets apply every
 non-network item in a single `bbd sandbox global` update without changing
-`network` or `network_record`: **Balanced** sets `camera`, `microphone`, and
+`network`, `network_record` or a chosen chip: **Balanced** sets `camera`, `microphone`, and
 `location` to `foreground`, sets `storage` to `selected_photos` on Android 14+
 (or `on` on Android 13 and earlier), and sets every other privacy item to `on`;
 **Strict** sets every privacy item to `on`.
@@ -493,16 +493,30 @@ where isolation came into force or ended within one.
 
 ### The processor
 
-With `cpu_info` on, `/proc/cpuinfo` keeps the list of cores and their
-instructions (`Features`). Model, vendor, hardware and serial number are left
-out. On `arm64`, the four numbers that identify a core (`CPU implementer`,
-`CPU variant`, `CPU part`, `CPU revision`) are those of the performance core of
-the Snapdragon 835 for every core, and so is the ID register of each core in
-`/sys/devices/system/cpu/cpu<n>/regs/identification/midr_el1`.
+With `cpu_info` on, an app finds another chip in place of the device's: the
+Snapdragon 835, or the one chosen with `chip:<id>`. The chips are listed in
+`bbd/src/chip.rs`.
 
-Programs choose code for a core by these numbers, and some assume instructions
-from them that `Features` does not list. The Snapdragon 835 has only the first
-version of the 64-bit instruction set, which every `arm64` device runs.
+| Where | What the app finds | How |
+| --- | --- | --- |
+| `/proc/cpuinfo` | The device's cores and their instructions (`Features`). On `arm64`, the four numbers that identify a core (`CPU implementer`, `CPU variant`, `CPU part`, `CPU revision`) are the chip's. Model, vendor, hardware and serial number are left out | A file mounted over it |
+| `/sys/devices/system/cpu/cpu<n>/regs/identification/midr_el1` | The same four numbers | A file mounted over it |
+| `/sys/devices/system/cpu/cpufreq/policy<n>/cpuinfo_max_freq` | The highest frequency of the chip's cores in that place | A file mounted over it |
+| `ro.soc.manufacturer`, `ro.soc.model` | The chip's | [Property files](#system-properties) of its own |
+
+Every chip has eight cores. On a device with more or fewer, each core gets the
+identity of the one at the same place in the order, and the fastest core always
+that of the chip's fastest.
+
+Programs choose code for a core by the numbers that identify it, and some assume
+instructions from them that `Features` does not list. The Snapdragon 835 has only
+the first version of the 64-bit instruction set, which every `arm64` device runs.
+`exceeding_chips` in `bbd sandbox status --json` lists the chips with
+instructions the device lacks. Apps can crash with those, and the app marks them.
+
+`ro.board.platform` and `ro.hardware` stay as they are: Android looks for the
+graphics driver by these names in the app's own process. `Build.SOC_MODEL` is
+read before the app starts and names the device's chip.
 
 ### The state of the device
 
@@ -536,7 +550,8 @@ Property files are mapped from `/dev/__properties__`, one for each SELinux
 context. An app gets a directory mounted over it that has links to the files,
 and copies of the few in which a property is changed. It sees the other
 properties in a copy as they were at its start. The daemon makes a new copy only
-when a file has changed. Apps with the same items on share a directory.
+when a file has changed. Apps with the same items on and the same chip share a
+directory.
 
 An app is a child of zygote and inherits the property files zygote has mapped,
 which a mount does not reach. bionic keeps the addresses of its mappings in

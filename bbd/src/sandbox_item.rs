@@ -21,6 +21,8 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
+use crate::chip::Chip;
+
 /// A kind of data the sandbox can keep from an app.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -105,6 +107,9 @@ pub enum Mode {
     Allow(VisibleApps),
     /// Pinned contact fields shared by followers or selected for one installation.
     SelectedContacts(ContactSelection),
+    /// For the processor information: this chip in place of the device's. On
+    /// is [`Chip::stand_in`].
+    Chip(&'static Chip),
 }
 
 /// A canonical, validated list shared by all followers of the global setting.
@@ -202,6 +207,9 @@ impl Mode {
             _ if value.starts_with("selected:") => {
                 Self::SelectedContacts(ContactSelection::parse(value.strip_prefix("selected:")?)?)
             }
+            _ if value.starts_with("chip:") => {
+                Self::Chip(Chip::from_id(value.strip_prefix("chip:")?)?)
+            }
             _ => Self::Allow(VisibleApps::parse(value.strip_prefix("allow:")?)?),
         })
     }
@@ -219,6 +227,7 @@ impl std::fmt::Display for Mode {
             Self::Ask => "ask",
             Self::SelectedContacts(rows) => return write!(f, "selected:{}", rows.0),
             Self::Allow(apps) => return write!(f, "allow:{}", apps.names()),
+            Self::Chip(chip) => return write!(f, "chip:{}", chip.id),
         })
     }
 }

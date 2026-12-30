@@ -37,7 +37,7 @@ impl Settings {
             }
             let mut missing = Vec::new();
             // The network's mount is the one over the resolver's socket.
-            if (matches!(item, Item::Storage | Item::CpuInfo) && !parts.mounts)
+            if (item == Item::Storage && !parts.mounts)
                 || (item == Item::Network && !parts.network_dns)
             {
                 missing.push(Part::Mounts);

@@ -63,10 +63,12 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -78,6 +80,7 @@ import li.mercury.bigbrother.core.designsystem.component.segmentCornerSize
 import li.mercury.bigbrother.core.designsystem.component.segmentShape
 import li.mercury.bigbrother.core.designsystem.icon.CageIcons
 import li.mercury.bigbrother.core.model.AppInfo
+import li.mercury.bigbrother.core.model.Chip
 import li.mercury.bigbrother.core.model.HookScope
 import li.mercury.bigbrother.core.model.SandboxHookState
 import li.mercury.bigbrother.core.model.SandboxItem
@@ -88,6 +91,7 @@ import li.mercury.bigbrother.core.ui.ExpandChevron
 import li.mercury.bigbrother.core.ui.FadeThrough
 import li.mercury.bigbrother.core.ui.FirstFittingLine
 import li.mercury.bigbrother.core.ui.LocalWallClock
+import li.mercury.bigbrother.core.ui.OpenChevron
 import li.mercury.bigbrother.core.ui.Reveal
 import li.mercury.bigbrother.core.ui.isModeSupported
 import li.mercury.bigbrother.core.ui.rawTextSemantics
@@ -194,7 +198,8 @@ internal fun IsolatedAppIcon(info: AppInfo?, name: String, modifier: Modifier = 
  * One item of the sandbox: what it keeps from the app, a switch that turns it
  * on and off, and, opened, the ways it can be on, or for an item with one
  * way, what that way does. Opened, the row stands apart from its
- * neighbours, with every corner rounded.
+ * neighbours, with every corner rounded. The processor's row opens a sheet
+ * instead, and warns while the chip shown is in [exceedingChips].
  *
  * [mode] is what applies. [resetTo] is the global mode of an item with a
  * setting of its own, null otherwise: such an item is tagged, and opened
@@ -223,12 +228,13 @@ internal fun ItemRow(
     clipboard: ClipboardControls = ClipboardControls(),
     visibleApps: VisibleAppsControls = VisibleAppsControls(),
     contacts: ContactControls = ContactControls(),
+    exceedingChips: Set<Chip> = emptySet(),
 ) {
     val activeRemembered = rememberActiveClipboardDecisions(clipboard.remembered)
     val liveDecisions = rememberLiveClipboardDecisions(decisions)
     val liveClipboard = if (activeRemembered === clipboard.remembered) clipboard else clipboard.copy(remembered = activeRemembered)
     val onModes = item.availableModes(mode, canAsk = canAsk != null).filter { it.isOn }
-    val expandable = item.explained || resetTo != null
+    val expandable = !item.opensSheet && (item.explained || resetTo != null)
     val open = expanded && expandable
     val spatial = MaterialTheme.motionScheme.fastSpatialSpec<Dp>()
     val top by animateDpAsState(segmentCornerSize(outer = open || index == 0), spatial, label = "top")
@@ -247,6 +253,7 @@ internal fun ItemRow(
                     item, title, mode, resetTo != null, liveDecisions,
                     savedClipboardCount = activeRemembered.size.takeIf { item == SandboxItem.CLIPBOARD } ?: 0,
                     unmet, expanded.takeIf { expandable }, appOpsChecking, contacts.globalHint(mode),
+                    mayCrash = item == SandboxItem.CPU_INFO && mode.shownChip in exceedingChips,
                     hookHealth, systemScope, recentAccessAt, nowMillis, onExpandedChange,
                 )
                 VerticalDivider(Modifier.fillMaxHeight().padding(vertical = 20.dp))
@@ -269,7 +276,7 @@ private fun Modifier.verticalGap(gap: State<Dp>): Modifier = layout { measurable
     layout(placeable.width, placeable.height + 2 * space) { placeable.place(0, space) }
 }
 
-/** The row's icon, title and status; [expanded] is null for a row that does not open. */
+/** The row's icon, title and status; [expanded] is null for a row that does not expand. */
 @Composable
 private fun RowScope.ItemRowHeader(
     item: SandboxItem,
@@ -282,20 +289,25 @@ private fun RowScope.ItemRowHeader(
     expanded: Boolean?,
     appOpsChecking: Boolean,
     contactHint: Int?,
+    mayCrash: Boolean,
     hookHealth: Map<SandboxPart, SandboxHookState>,
     systemScope: HookScope,
     recentAccessAt: Long?,
     nowMillis: Long,
     onExpandedChange: (Boolean) -> Unit,
 ) {
-    val toggle = if (expanded != null) {
-        val state = stringResource(if (expanded) R.string.jail_choices_shown else R.string.jail_choices_hidden)
-        val action = stringResource(if (expanded) R.string.jail_hide_choices else R.string.jail_show_choices)
-        Modifier
-            .clickable(onClickLabel = action, onClick = { onExpandedChange(!expanded) })
-            .semantics { stateDescription = state }
-    } else {
-        Modifier
+    val toggle = when {
+        expanded != null -> {
+            val state = stringResource(if (expanded) R.string.jail_choices_shown else R.string.jail_choices_hidden)
+            val action = stringResource(if (expanded) R.string.jail_hide_choices else R.string.jail_show_choices)
+            Modifier
+                .clickable(onClickLabel = action, onClick = { onExpandedChange(!expanded) })
+                .semantics { stateDescription = state }
+        }
+
+        item.opensSheet -> Modifier.clickable(role = Role.Button) { onExpandedChange(true) }
+
+        else -> Modifier
     }
     Row(
         modifier = Modifier
@@ -315,39 +327,35 @@ private fun RowScope.ItemRowHeader(
             val unsupportedMode = inEffect && !isModeSupported(mode)
             val status = when {
                 unsupportedMode -> stringResource(unsupportedModeReason(mode))
-
                 inEffect && mode == SandboxMode.ASK && !decisions.isEmpty -> clipboardStatus(decisions)
-
                 contactHint != null && (inEffect || SandboxPart.CONTACTS_HOOK in unmet) && expanded != true -> stringResource(contactHint)
-
                 inEffect && mode.isOn && unmet.isNotEmpty() -> stringResource(item.partlyInEffect)
-
-                inEffect -> {
-                    val base = modeLabel(item, mode)
-                    if (savedClipboardCount > 0) {
-                        val saved = pluralStringResource(R.plurals.jail_clipboard_saved_count, savedClipboardCount, savedClipboardCount)
-                        listOf(base, saved).joinToString(stringResource(UiR.string.dot_separator))
-                    } else {
-                        base
-                    }
-                }
-
+                inEffect -> modeAndSavedLabel(item, mode, savedClipboardCount)
                 checking -> stringResource(li.mercury.bigbrother.core.ui.R.string.jail_checking_app_ops)
-
                 else -> unmetItemReason(item, failing, hookHealth, systemScope)
             }
             val color = if ((inEffect && !unsupportedMode) || checking) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
             // The tag leads the status line, so that it never pushes the title onto another line.
             TagThenStatus(tagged) {
                 // A new status, or the same one turning into a problem, fades through in place.
-                FadeThrough(status to color, kind = { it }) { (text, tint) ->
+                FadeThrough((if (mayCrash && inEffect) withCrashWarning(status) else AnnotatedString(status)) to color, kind = { it }) { (text, tint) ->
                     Text(text, style = MaterialTheme.typography.bodyMedium, color = tint)
                 }
             }
             RecentAccessCue(recentAccessAt.takeIf { mode.isOn }, nowMillis)
         }
         if (expanded != null) ExpandChevron(expanded, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (item.opensSheet) OpenChevron()
     }
+}
+
+/** The label of [mode], and how many clipboard choices are saved if any are. */
+@Composable
+private fun modeAndSavedLabel(item: SandboxItem, mode: SandboxMode, savedClipboardCount: Int): String {
+    val label = modeLabel(item, mode)
+    if (savedClipboardCount == 0) return label
+    val saved = pluralStringResource(R.plurals.jail_clipboard_saved_count, savedClipboardCount, savedClipboardCount)
+    return listOf(label, saved).joinToString(stringResource(UiR.string.dot_separator))
 }
 
 @Composable

@@ -79,7 +79,8 @@ Under **Default preset** in **Global settings**:
   everything else.
 - **Strict** isolates every item. This is the initial setting.
 
-Both leave the network as it is. Isolated apps can use it until you block it.
+Both leave the network and the chosen processor as they are. Isolated apps can use
+the network until you block it.
 
 ### What an isolated app gets
 
@@ -97,7 +98,7 @@ Both leave the network as it is. Isolated apps can use it until you block it.
 | Screen content | Its accessibility services are off, and screen capture needs your consent | |
 | Device identifiers | An Android ID made for it, an advertising ID of zeros, no phone number | |
 | Installed apps | Itself and system apps | Choose visible apps |
-| Processor information | A Snapdragon 835 in place of the real processor | |
+| Processor information | A Snapdragon 835 in place of the real processor | Another processor |
 
 With **Real data**, or with the switch off, the app gets the real data that
 Android's permissions allow. Turning an item on restarts the app.

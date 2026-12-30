@@ -16,6 +16,7 @@
 
 package li.mercury.bigbrother.feature.jail.impl
 
+import android.os.Build
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -66,6 +67,12 @@ private sealed interface GlobalMutation {
     ) : GlobalMutation
 }
 
+/** What applying the preset to the [global] settings sets. The chosen chip is part of no preset and stays while its item is on. */
+internal fun GlobalPreset.changes(global: Map<SandboxItem, SandboxMode>, sdkInt: Int = Build.VERSION.SDK_INT): Map<SandboxItem, SandboxMode> {
+    val chip = global[SandboxItem.CPU_INFO]?.takeIf { it.isOn } ?: return modes(sdkInt)
+    return modes(sdkInt) + (SandboxItem.CPU_INFO to chip)
+}
+
 /**
  * Serializes global Jail writes in user order across ViewModel lifecycles so
  * leaving and reopening Jail settings cannot let an older preset overwrite a newer choice.
@@ -100,8 +107,8 @@ class JailGlobalMutations @Inject constructor(
                     onSettled = onSettled,
                 ),
             )
-            // Only edits to items covered by the built-in presets can invalidate the pending preset.
-            if (item in ITEM_ORDER && (draining || mutableState.value.pendingPreset != PendingPreset.None)) {
+            // Only edits to items covered by the built-in presets can invalidate the pending preset. The chosen chip is part of none.
+            if (item in ITEM_ORDER && !(item == SandboxItem.CPU_INFO && mode.isOn) && (draining || mutableState.value.pendingPreset != PendingPreset.None)) {
                 mutableState.update { it.copy(pendingPreset = PendingPreset.Custom) }
             }
             !draining.also { draining = true }
@@ -160,7 +167,8 @@ class JailGlobalMutations @Inject constructor(
                             is GlobalMutation.Preset -> {
                                 // Send the full preset map so the daemon diffs against its authoritative
                                 // settings even if the cached global map became stale via CLI changes.
-                                sandboxRepository.setGlobal(mutation.preset.modes(mutation.sdkInt))
+                                // Only the chosen chip comes from that map.
+                                sandboxRepository.setGlobal(mutation.preset.changes(sandboxRepository.global.value.orEmpty(), mutation.sdkInt))
                                 lastSettled = mutation.onSettled
                             }
 

@@ -248,7 +248,6 @@
     <string name="jail_item_notification_content">Konten pemberitahuan</string>
     <string name="jail_item_screen_content">Konten layar</string>
     <string name="jail_item_storage_on">Penyimpanan terisolasi</string>
-    <string name="jail_item_cpu_info_on">Model chip disembunyikan</string>
     <string name="jail_item_contacts_on">Daftar kosong</string>
     <string name="jail_item_messages_on">Daftar kosong</string>
     <string name="jail_item_calendar_on">Kalender kosong</string>
@@ -268,6 +267,15 @@
     <string name="jail_item_nearby_devices_on">Tidak ada yang ditemukan</string>
     <string name="jail_item_notification_content_on">Tidak ada akses</string>
     <string name="jail_item_screen_content_on">Tidak ada akses</string>
+    <string name="chip_maker_snapdragon">Snapdragon</string>
+    <string name="chip_maker_dimensity">Dimensity</string>
+    <string name="chip_snapdragon_8_elite">Snapdragon 8 Elite</string>
+    <string name="chip_snapdragon_8_gen_3">Snapdragon 8 Gen 3</string>
+    <string name="chip_snapdragon_865">Snapdragon 865</string>
+    <string name="chip_snapdragon_835">Snapdragon 835</string>
+    <string name="chip_dimensity_9400_plus">Dimensity 9400+</string>
+    <string name="chip_dimensity_9300">Dimensity 9300</string>
+    <string name="chip_dimensity_8100">Dimensity 8100</string>
     <string name="jail_network_blocked_detail">Koneksi dan pencarian nama langsung gagal</string>
     <string name="jail_network_block">Blokir jaringan</string>
     <string name="jail_network_record">Rekam koneksi</string>

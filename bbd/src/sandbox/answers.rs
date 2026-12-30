@@ -206,6 +206,9 @@ pub struct Status {
     pub new_apps_held: bool,
     /// How long starts were held, 95th percentile, in microseconds.
     pub hold_p95_us: u64,
+    /// The chips `cpu_info` can show whose instructions the device lacks.
+    #[serde(default)]
+    pub exceeding_chips: Vec<String>,
     /// The ops each sandboxed uid is held to and the system keeps, by uid:
     /// what [`Sandbox::list`] reports per app.
     #[serde(skip)]

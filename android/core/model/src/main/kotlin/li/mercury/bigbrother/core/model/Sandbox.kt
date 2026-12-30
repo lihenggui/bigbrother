@@ -374,11 +374,23 @@ sealed class SandboxMode(val id: String) {
         }
     }
 
+    /** For the processor information: [chip] in place of the device's. [ON] is [Chip.DEFAULT]. */
+    data class Processor(val chip: Chip) : SandboxMode(PROCESSOR_PREFIX + chip.id)
+
     /** Whether the item keeps anything from the app. */
     val isOn: Boolean get() = this != OFF
 
+    /** The chip an app is shown when this is the mode of [SandboxItem.CPU_INFO], or null for the device's own. */
+    val shownChip: Chip?
+        get() = when (this) {
+            OFF -> null
+            is Processor -> chip
+            else -> Chip.DEFAULT
+        }
+
     companion object {
         private const val MAX_VISIBLE_BYTES = 16 * 1024
+        private const val PROCESSOR_PREFIX = "chip:"
         private val packageName = Regex("[A-Za-z][A-Za-z0-9_]*(?:[.][A-Za-z][A-Za-z0-9_]*)+")
 
         fun validSelection(names: Set<String>): Boolean = names.isNotEmpty() &&
@@ -393,8 +405,15 @@ sealed class SandboxMode(val id: String) {
             SELECTED_PHOTOS.id -> SELECTED_PHOTOS
             PHOTOS.id -> PHOTOS
             ASK.id -> ASK
-            else -> parseAllow(id) ?: SelectedContacts.parse(id)
+            else -> parseAllow(id) ?: SelectedContacts.parse(id) ?: parseProcessor(id)
         }
+
+        /** The mode of [SandboxItem.CPU_INFO] that shows [chip]. */
+        fun showing(chip: Chip): SandboxMode = if (chip == Chip.DEFAULT) ON else Processor(chip)
+
+        private fun parseProcessor(id: String): SandboxMode? = id.takeIf { it.startsWith(PROCESSOR_PREFIX) }
+            ?.let { Chip.fromId(it.removePrefix(PROCESSOR_PREFIX)) }
+            ?.let(::showing)
 
         private fun parseAllow(id: String): Allow? {
             if (!id.startsWith("allow:") || id.length > MAX_VISIBLE_BYTES + "allow:".length) return null
@@ -495,6 +514,8 @@ data class SandboxStatus(
     /** Newly installed apps allowed to start after automatic isolation failed. */
     val newAppsFailed: Int = 0,
     val hookHealth: Map<SandboxPart, SandboxHookState> = emptyMap(),
+    /** The chips with instructions this device lacks: an app may use them and crash. */
+    val exceedingChips: Set<Chip> = emptySet(),
 ) {
     /** The parts of [item] not in place on this device, for every app. */
     fun unmet(item: SandboxItem, mode: SandboxMode = item.default): Set<SandboxPart> {

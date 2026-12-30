@@ -465,7 +465,7 @@ fn needs_restart(
                     expected_mediafs,
                     !real_storage,
                 ))
-                || (wanted.cpu_info && !has_cpu_info(mountinfo))
+                || (wanted.chip.is_some() && !has_cpu_info(mountinfo))
         }
         Which::StandIn => {
             real_storage && has_sandbox(mountinfo, entry.uid, None, &entry.install_id, None, true)
@@ -562,7 +562,7 @@ mod tests {
         wanted: Mounts,
     ) -> bool {
         (!wanted.storage.is_active() || has_sandbox(mountinfo, uid, sandboxes, installation))
-            && (!wanted.cpu_info || has_cpu_info(mountinfo))
+            && (wanted.chip.is_none() || has_cpu_info(mountinfo))
     }
 
     const INSTALLATION: &str = "a03066efd0d34a02991a2cc106c71680";
@@ -719,13 +719,13 @@ mod tests {
         let storage = "2200 2101 254:48 /media/0/.5f0c9a2e/10100-a03066efd0d34a02991a2cc106c71680 /storage/emulated/0 rw - ext4 /dev/block/dm-48 rw\n";
         let both = format!("{ZYGOTE_MOUNTS}{storage}{cpu}");
         let only_cpu = format!("{ZYGOTE_MOUNTS}{cpu}");
-        let wanted = |storage, cpu_info| Mounts {
+        let wanted = |storage, shows_chip: bool| Mounts {
             storage: if storage {
                 StorageMount::Isolated
             } else {
                 StorageMount::None
             },
-            cpu_info,
+            chip: shows_chip.then(crate::chip::Chip::stand_in),
             ..Default::default()
         };
         assert!(has_mounts(

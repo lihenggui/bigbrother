@@ -36,6 +36,7 @@ import li.mercury.bigbrother.core.data.repository.SandboxRepository
 import li.mercury.bigbrother.core.domain.GetAppVisibilityUseCase
 import li.mercury.bigbrother.core.model.AppIconSource
 import li.mercury.bigbrother.core.model.AppInfo
+import li.mercury.bigbrother.core.model.Chip
 import li.mercury.bigbrother.core.model.ClipboardDecision
 import li.mercury.bigbrother.core.model.LoadFailure
 import li.mercury.bigbrother.core.model.SandboxFile
@@ -99,6 +100,17 @@ class JailSettingsViewModelTest {
     }
 
     @Test
+    fun givenProcessorMode_whenPresetApplied_thenKeepsAChosenChipAndTurnsAnOffItemOn() {
+        val item = SandboxItem.CPU_INFO
+        val chosen = SandboxMode.showing(Chip.entries.first { it != Chip.DEFAULT })
+        for (preset in GlobalPreset.entries) {
+            assertEquals(preset.modes() + (item to chosen), preset.changes(mapOf(item to chosen)))
+            assertEquals(preset.modes(), preset.changes(mapOf(item to SandboxMode.OFF)))
+            assertEquals(preset.modes(), preset.changes(emptyMap()))
+        }
+    }
+
+    @Test
     fun givenNothingSet_whenLoaded_thenEveryItemOnAndIsolatedAppsCounted() = runTest {
         val viewModel = viewModel()
 
@@ -141,6 +153,52 @@ class JailSettingsViewModelTest {
         assertEquals(selection, viewModel.uiState.value.global?.get(item))
         viewModel.applyPreset(GlobalPreset.STRICT)
         assertEquals(SandboxMode.ON, viewModel.uiState.value.global?.get(item))
+    }
+
+    @Test
+    fun givenProcessorOff_whenChipsAreChosen_thenEachTurnsItOnInOneWrite() = runTest {
+        val item = SandboxItem.CPU_INFO
+        val viewModel = viewModel()
+        viewModel.setOn(item, on = false)
+        sandboxRepository.setGlobalCalls.clear()
+
+        viewModel.choose(SandboxItem.CPU_INFO, SandboxMode.showing(OTHER_CHIP))
+        viewModel.choose(SandboxItem.CPU_INFO, SandboxMode.showing(Chip.DEFAULT))
+
+        assertEquals(listOf(mapOf(item to SandboxMode.showing(OTHER_CHIP)), mapOf(item to SandboxMode.ON)), sandboxRepository.setGlobalCalls)
+    }
+
+    @Test
+    fun givenChosenChip_whenPresetApplied_thenTheChipStays() = runTest {
+        val item = SandboxItem.CPU_INFO
+        val viewModel = viewModel()
+        viewModel.choose(SandboxItem.CPU_INFO, SandboxMode.showing(OTHER_CHIP))
+
+        viewModel.applyPreset(GlobalPreset.BALANCED)
+
+        assertEquals(SandboxMode.showing(OTHER_CHIP), viewModel.uiState.value.global?.get(item))
+        assertEquals(GlobalPreset.BALANCED, matchingGlobalPreset(checkNotNull(viewModel.uiState.value.global)))
+    }
+
+    @Test
+    fun givenPresetInFlight_whenProcessorEdited_thenOnlyTurningItOffUnchecksThePreset() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val gatedRepo = object : SandboxRepository by sandboxRepository {
+            override suspend fun setGlobal(changes: Map<SandboxItem, SandboxMode>) {
+                gate.await()
+                sandboxRepository.setGlobal(changes)
+            }
+        }
+        val viewModel = viewModel(gatedRepo)
+        viewModel.applyPreset(GlobalPreset.BALANCED)
+
+        viewModel.choose(SandboxItem.CPU_INFO, SandboxMode.showing(OTHER_CHIP))
+        assertEquals(PendingPreset.Selected(GlobalPreset.BALANCED), viewModel.uiState.value.pendingPreset)
+        viewModel.setOn(SandboxItem.CPU_INFO, on = false)
+        assertEquals(PendingPreset.Custom, viewModel.uiState.value.pendingPreset)
+
+        gate.complete(Unit)
+        assertEquals(SandboxMode.OFF, viewModel.uiState.value.global?.get(SandboxItem.CPU_INFO))
     }
 
     @Test

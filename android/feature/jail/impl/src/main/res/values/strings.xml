@@ -223,9 +223,11 @@
     <!-- Security: Separate storage is available while the item is on. -->
     <!-- Security: Distinguish isolated storage from a one-time file picker grant. -->
     <string name="jail_item_storage_on_detail">Separate storage of its own. Real files are hidden unless chosen in the system picker.</string>
-    <!-- Security: Processor identification is limited while the item is on. -->
-    <!-- Security: The app still sees the core count and instruction set. -->
-    <string name="jail_item_cpu_info_on_detail">The core count and instruction set stay; the chip model and other identifiers are removed.</string>
+    <!-- The processor an app is shown in place of the device's. -->
+    <string name="jail_processor_title">Simulated processor</string>
+    <!-- Security: Apps shown this processor may use instructions the device lacks, and crash. -->
+    <string name="jail_processor_may_crash">May crash</string>
+    <string name="jail_processor_default">Default</string>
     <!-- Security: The app receives an empty contact list. -->
     <!-- Security: An apparently granted permission still returns no contacts. -->
     <string name="jail_item_contacts_on_detail">Contact queries return an empty list.</string>

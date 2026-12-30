@@ -131,7 +131,9 @@
     <string name="jail_cancel">取消</string>
 
     <string name="jail_item_storage_on_detail">使用独立的隔离存储，真实文件不可见；系统选择器选中的文件仍可读。</string>
-    <string name="jail_item_cpu_info_on_detail">保留核心数和指令集特性，去除芯片型号等标识。</string>
+    <string name="jail_processor_title">模拟处理器</string>
+    <string name="jail_processor_may_crash">可能闪退</string>
+    <string name="jail_processor_default">默认</string>
     <string name="jail_item_contacts_on_detail">应用查询通讯录时会得到空列表。</string>
     <string name="jail_contacts_selected">仅限所选联系人</string>
     <string name="jail_contacts_detail">应用只能读取勾选的姓名、电话号码和邮箱地址。</string>

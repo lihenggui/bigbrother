@@ -151,7 +151,9 @@
     <string name="jail_cancel">Cancelar</string>
 
     <string name="jail_item_storage_on_detail">Armazenamento isolado próprio. Arquivos reais ficam ocultos, exceto os escolhidos no seletor do sistema.</string>
-    <string name="jail_item_cpu_info_on_detail">A contagem de núcleos e o conjunto de instruções permanecem; o modelo do chip e outros identificadores são removidos.</string>
+    <string name="jail_processor_title">Processador simulado</string>
+    <string name="jail_processor_may_crash">Pode falhar</string>
+    <string name="jail_processor_default">Padrão</string>
     <string name="jail_item_contacts_on_detail">A permissão aparece como concedida. Consultas de contatos não retornam dados.</string>
     <string name="jail_contacts_selected">Apenas contatos selecionados</string>
     <string name="jail_contacts_detail">Permitir apenas a leitura dos nomes, números de telefone e e-mails escolhidos.</string>

@@ -34,7 +34,10 @@ use serde::{Deserialize, Serialize};
 pub use hidden::Hidden;
 pub use parts::{InPlace, Part};
 
-use crate::sandbox_item::{Item, Mode};
+use crate::{
+    chip::Chip,
+    sandbox_item::{Item, Mode},
+};
 
 /// The items the system server hook carries out apart from the
 /// permissions it withholds ([`Item::withheld`]), in the order the sandbox
@@ -208,6 +211,7 @@ impl Item {
             Mode::Ask => self == Item::Clipboard,
             Mode::Allow(_) => self == Item::InstalledApps,
             Mode::SelectedPhotos | Mode::Photos => self == Item::Storage,
+            Mode::Chip(_) => self == Item::CpuInfo,
         }
     }
 
@@ -416,7 +420,8 @@ impl StorageMount {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Mounts {
     pub storage: StorageMount,
-    pub cpu_info: bool,
+    /// The chip to show in place of the device's.
+    pub chip: Option<&'static Chip>,
     /// The states of the device to hide (`device`). An app starts even if
     /// they cannot be hidden.
     pub hidden: Hidden,
@@ -425,7 +430,7 @@ pub struct Mounts {
 impl Mounts {
     /// Whether any is needed for the app to start.
     pub fn required(self) -> bool {
-        self.storage.is_active() || self.cpu_info
+        self.storage.is_active() || self.chip.is_some()
     }
 
     /// Whether the app needs the same to start with `other`.
@@ -450,7 +455,7 @@ impl Settings {
 
     /// Read settings as [`Self::to_text`] writes them. What this build does
     /// not know, or an item cannot be set to, is left out: a later build
-    /// may have written it.
+    /// may have written it. A chip it does not know becomes the default one.
     pub fn parse(text: &str) -> Self {
         let mut settings = Self::default();
         for pair in text.split(',') {
@@ -466,8 +471,11 @@ impl Settings {
                 }
                 continue;
             }
-            let (Some(item), Some(mode)) = (Item::from_name(item.trim()), Mode::parse(mode.trim()))
-            else {
+            let (Some(item), mode) = (Item::from_name(item.trim()), mode.trim()) else {
+                continue;
+            };
+            let unknown_chip = item == Item::CpuInfo && mode.starts_with("chip:");
+            let Some(mode) = Mode::parse(mode).or(unknown_chip.then_some(Mode::On)) else {
                 continue;
             };
             // As documented above, a later build may have allowed this mode.
@@ -536,7 +544,10 @@ impl Settings {
                         mode.to_string()
                     }
                 );
-                self.modes.insert(item, mode);
+                // One mode for the default chip, however it is written.
+                let default = mode == Mode::Chip(Chip::stand_in());
+                self.modes
+                    .insert(item, if default { Mode::On } else { mode });
             }
             None => {
                 self.modes.remove(&item);
@@ -635,9 +646,14 @@ impl Settings {
             Mode::Photos => StorageMount::Photos,
             _ => StorageMount::Isolated,
         };
+        let chip = match self.mode(Item::CpuInfo) {
+            Mode::Off => None,
+            Mode::Chip(chip) => Some(chip),
+            _ => Some(Chip::stand_in()),
+        };
         Mounts {
             storage,
-            cpu_info: self.mode(Item::CpuInfo) != Mode::Off,
+            chip,
             hidden: self.hidden(),
         }
     }
@@ -691,7 +707,7 @@ impl Settings {
     /// The app ops `item` holds the app to in its mode here.
     fn op_targets_of(&self, item: Item) -> Vec<(&'static str, OpMode)> {
         match self.mode(item) {
-            Mode::On | Mode::Allow(_) => {
+            Mode::On | Mode::Allow(_) | Mode::Chip(_) => {
                 item.ops().iter().map(|op| (*op, OpMode::Ignored)).collect()
             }
             // Keep the same logical targets through a mode change so a

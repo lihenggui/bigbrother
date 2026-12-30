@@ -23,6 +23,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.longOrNull
+import li.mercury.bigbrother.core.model.Chip
 import li.mercury.bigbrother.core.model.ClipboardDecision
 import li.mercury.bigbrother.core.model.SandboxHookState
 import li.mercury.bigbrother.core.model.SandboxItem
@@ -71,6 +72,7 @@ private data class RawSandboxStatus(
     @SerialName("net_record") val netRecord: Boolean,
     @SerialName("dns_names") val dnsNames: Boolean,
     val traffic: Boolean,
+    @SerialName("exceeding_chips") val exceedingChips: List<String> = emptyList(),
 )
 
 @Serializable
@@ -161,6 +163,7 @@ internal fun parseBbdSandboxStatus(raw: String): BbdSandboxStatus {
         dnsNames = decoded.dnsNames,
         traffic = decoded.traffic,
         hookHealth = hook.health.toHookHealth(),
+        exceedingChips = decoded.exceedingChips.mapNotNullTo(mutableSetOf(), Chip::fromId),
     )
 }
 
@@ -226,5 +229,6 @@ private fun JsonObject.toModes(): Map<SandboxItem, SandboxMode> = entries.mapNot
     val mode = SandboxMode.fromId(id) ?: return@mapNotNull null
     if (mode is SandboxMode.Allow && item != SandboxItem.INSTALLED_APPS) return@mapNotNull null
     if (mode is SandboxMode.SelectedContacts && item != SandboxItem.CONTACTS) return@mapNotNull null
+    if (mode is SandboxMode.Processor && item != SandboxItem.CPU_INFO) return@mapNotNull null
     item to mode
 }.toMap()

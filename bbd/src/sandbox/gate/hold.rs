@@ -69,7 +69,7 @@ pub(super) fn kind(hold: Hold) -> u32 {
 pub(super) const NOT_HELD: Hold = (
     Mounts {
         storage: StorageMount::None,
-        cpu_info: false,
+        chip: None,
         hidden: Hidden::NOTHING,
     },
     Resolver::None,
@@ -78,7 +78,7 @@ pub(super) const NOT_HELD: Hold = (
 /// Whether `after` requires mounts that `before` did not.
 pub(super) fn adds_mounts(before: Mounts, after: Mounts) -> bool {
     (before.storage != after.storage && after.storage.is_active())
-        || (!before.cpu_info && after.cpu_info)
+        || (before.chip != after.chip && after.chip.is_some())
 }
 
 /// Whether starts are held at all for this.
@@ -94,11 +94,12 @@ pub(super) fn changes_allowed_when_closed(was: Hold, wanted: Hold) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::chip::Chip;
 
     #[test]
     fn a_start_is_ended_only_for_mounts_the_app_may_not_start_without() {
-        let mounts = |cpu_info, hides| Mounts {
-            cpu_info,
+        let mounts = |shows_chip: bool, hides| Mounts {
+            chip: shows_chip.then(Chip::stand_in),
             hidden: if hides { Hidden::ALL } else { Hidden::NOTHING },
             ..Default::default()
         };

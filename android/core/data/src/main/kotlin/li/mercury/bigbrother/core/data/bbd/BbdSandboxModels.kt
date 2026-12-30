@@ -16,6 +16,7 @@
 
 package li.mercury.bigbrother.core.data.bbd
 
+import li.mercury.bigbrother.core.model.Chip
 import li.mercury.bigbrother.core.model.ClipboardDecision
 import li.mercury.bigbrother.core.model.SandboxHookState
 import li.mercury.bigbrother.core.model.SandboxItem
@@ -89,6 +90,7 @@ internal data class BbdSandboxStatus(
     val traffic: Boolean,
     val newAppsFailed: Int = 0,
     val hookHealth: Map<SandboxPart, SandboxHookState> = emptyMap(),
+    val exceedingChips: Set<Chip> = emptySet(),
 )
 
 internal fun BbdSandboxStatus.asExternalModel(): SandboxStatus = SandboxStatus(
@@ -111,4 +113,5 @@ internal fun BbdSandboxStatus.asExternalModel(): SandboxStatus = SandboxStatus(
     dnsNames = dnsNames,
     traffic = traffic,
     hookHealth = hookHealth,
+    exceedingChips = exceedingChips,
 )

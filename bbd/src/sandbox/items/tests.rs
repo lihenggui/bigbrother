@@ -147,7 +147,7 @@ fn only(item: Item) -> Settings {
 
 #[test]
 fn each_state_of_the_device_is_hidden_by_parts_of_its_own() {
-    use Item::{AccessibilityState, BootloaderState, DebugState, RootState};
+    use Item::{AccessibilityState, BootloaderState, CpuInfo, DebugState, RootState};
     let without = |change: fn(&mut InPlace)| {
         let mut parts = all_parts();
         change(&mut parts);
@@ -172,7 +172,7 @@ fn each_state_of_the_device_is_hidden_by_parts_of_its_own() {
         (
             without(|parts| parts.hidden = Hidden::DEBUGGING),
             Part::DeviceState,
-            vec![RootState, BootloaderState],
+            vec![CpuInfo, RootState, BootloaderState],
         ),
         (
             without(|parts| parts.hidden = Hidden::ALL.without(Hidden::DEBUGGING)),
@@ -180,7 +180,13 @@ fn each_state_of_the_device_is_hidden_by_parts_of_its_own() {
             vec![DebugState],
         ),
     ] {
-        for item in [DebugState, RootState, BootloaderState, AccessibilityState] {
+        for item in [
+            CpuInfo,
+            DebugState,
+            RootState,
+            BootloaderState,
+            AccessibilityState,
+        ] {
             assert!(only(item).unmet(&all_parts(), |_| true).is_empty());
             let unmet = only(item).unmet(&parts, |_| true);
             let expected = items.contains(&item).then(|| (item, vec![missing]));
@@ -222,10 +228,7 @@ fn hiding_the_state_of_the_device_changes_nothing_an_app_needs_to_start() {
         ..with
     };
     assert!(with.hidden == Hidden::ALL && with.requires_same(without));
-    assert!(!with.requires_same(Mounts {
-        cpu_info: false,
-        ..with
-    }));
+    assert!(!with.requires_same(Mounts { chip: None, ..with }));
 }
 
 #[test]
@@ -1052,4 +1055,25 @@ fn reads_the_contact_selection_protocol() {
             (case.kind == "line").then(|| case.get("canonical").unwrap_or(&case.line))
         );
     }
+}
+
+#[test]
+fn a_chip_is_chosen_only_for_the_processor_information() {
+    let settings = Settings::parse("cpu_info=chip:gs201,camera=chip:gs201");
+    assert_eq!(settings.to_text(), "cpu_info=chip:gs201");
+    assert_eq!(settings.mounts().chip, Chip::from_id("gs201"));
+    let settings = Settings::parse("cpu_info=off");
+    assert_eq!(settings.mounts().chip, None);
+    assert!(!settings.mounts().hidden.has(Hidden::CHIP));
+}
+
+#[test]
+fn the_default_chip_and_one_of_a_later_build_read_as_on() {
+    for text in ["cpu_info=chip:msm8998", "cpu_info=chip:later"] {
+        let own = Settings::parse(text);
+        assert_eq!(own.to_text(), "cpu_info=on", "{text}");
+        let applied = own.over(&Settings::parse("cpu_info=off"));
+        assert_eq!(applied.mounts().chip, Some(Chip::stand_in()), "{text}");
+    }
+    assert_eq!(Settings::parse("camera=chip:later").to_text(), "");
 }
