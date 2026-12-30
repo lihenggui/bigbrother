@@ -50,7 +50,7 @@ use std::{
 };
 
 use super::{
-    Effect, Entry, Resumed, dirs,
+    Effect, Entry, Resumed, cpu, dirs,
     gate::MountReadiness,
     items::{Mounts, Settings, StorageMount},
     mediafs, mounts,
@@ -480,7 +480,7 @@ fn needs_restart(
 fn has_cpu_info(mountinfo: &str) -> bool {
     mountinfo
         .lines()
-        .any(|line| line.split(' ').nth(4) == Some(mounts::CPUINFO))
+        .any(|line| line.split(' ').nth(4) == Some(cpu::CPUINFO))
 }
 
 /// Whether a process with these mounts (`/proc/<pid>/mountinfo`) was given

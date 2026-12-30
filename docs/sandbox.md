@@ -19,7 +19,7 @@ has the new view.
 | | What the app gets | How | Needs |
 | --- | --- | --- | --- |
 | Shared storage | A directory of its own in place of `/storage/emulated/<user>`, empty at first, which it can write to. Its own `Android/data`, `obb` and `media` directories stay. Other volumes (SD cards) are empty. A file chosen for it in the system's file picker is open to it for that use only. | Mounts made in the app's mount namespace as it starts; a hook in system_server for the files picked through the system | root; LSPosed or Vector for picked files |
-| Kernel information | `/proc/cpuinfo` without what names the chip | The same mounts | root |
+| Kernel information | The same [processor](#the-processor) for every app, with the device's number of cores and instructions | The same mounts | root |
 | Contacts | An empty list by default or [selected contact details](#selected-contacts) | App ops for an empty list, a read-only view for selected details | root, plus LSPosed or Vector for selected details |
 | Personal data | No access to calendar, messages, call log, accounts, location, clipboard, camera, microphone, body sensors, media, usage statistics, nearby devices | App ops set to "ignored" for the app's uid; for an approximate location, the precise location permission revoked | root |
 | Other apps' notifications, the screen | Nothing. Its notification listeners and accessibility services lose their access until the app leaves the sandbox | The access is revoked and restored | root |
@@ -73,7 +73,7 @@ modes in the table. `foreground` works like Android's "only while using the app"
 | Item | On | Modes |
 | --- | --- | --- |
 | `storage` | Shared storage of its own; an empty media library; picked files for that use only | off, on, selected_photos, photos |
-| `cpu_info` | `/proc/cpuinfo` without what names the chip | off, on |
+| `cpu_info` | [Another chip](#the-processor) in place of the device's | off, on |
 | `contacts` | No contacts by default, or read-only access to selected details | off, on, [selected](#selected-contacts) |
 | `messages` | No messages or call log | off, on |
 | `calendar` | No calendar | off, on |
@@ -490,6 +490,19 @@ or other apps let it see.
 was withheld or refused. `withheld_ts` is when it was last kept from what it had
 got before. Records are kept by the hour, so both can be off by up to an hour
 where isolation came into force or ended within one.
+
+### The processor
+
+With `cpu_info` on, `/proc/cpuinfo` keeps the list of cores and their
+instructions (`Features`). Model, vendor, hardware and serial number are left
+out. On `arm64`, the four numbers that identify a core (`CPU implementer`,
+`CPU variant`, `CPU part`, `CPU revision`) are those of the performance core of
+the Snapdragon 835 for every core, and so is the ID register of each core in
+`/sys/devices/system/cpu/cpu<n>/regs/identification/midr_el1`.
+
+Programs choose code for a core by these numbers, and some assume instructions
+from them that `Features` does not list. The Snapdragon 835 has only the first
+version of the 64-bit instruction set, which every `arm64` device runs.
 
 ### The state of the device
 

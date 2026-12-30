@@ -68,6 +68,7 @@ pub mod auto;
 mod auto_admission;
 mod cli;
 pub mod contacts;
+mod cpu;
 pub mod destinations;
 pub mod device;
 pub(crate) mod dirs;

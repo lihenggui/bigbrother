@@ -22,14 +22,14 @@
 //!   are taken from the filesystem underneath rather than through the media
 //!   provider's FUSE mount, which answers every lookup with a round trip.
 //! - Other volumes (SD cards) are hidden.
-//! - `/proc/cpuinfo` is replaced by a file that does not name the chip.
+//! - The files that name the chip are replaced (`cpu`).
 //! - What tells of USB debugging is replaced too (`debugging`).
 //!
 //! [`apply`] is the order of the steps; [`Sys`] is what carries them out, so
 //! that the order can be tested without being root on a device.
 
 use std::{
-    ffi::CString,
+    ffi::{CString, OsStr},
     fs, io,
     io::Write as _,
     os::fd::{AsRawFd, FromRawFd, OwnedFd},
@@ -56,6 +56,24 @@ const TMPFS_SOURCE: &str = "tmpfs";
 /// The size of the empty stand-in for a storage the app is not to see,
 /// which is how `sweep` tells it from any other read-only tmpfs.
 pub const STAND_IN_SIZE: &str = "size=4k";
+
+/// A read-only file, and the files of the system it is mounted over.
+pub struct Replacement {
+    pub content: String,
+    /// All with the same file name, which the substitute has as well.
+    pub targets: Vec<String>,
+    /// Whether targets can be missing, which are then left out.
+    pub optional: bool,
+}
+
+impl Replacement {
+    fn name(&self) -> io::Result<&OsStr> {
+        self.targets
+            .first()
+            .and_then(|target| Path::new(target).file_name())
+            .ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))
+    }
+}
 
 /// The mounts as carried out. On a device this is [`Kernel`].
 pub trait Sys {
@@ -90,8 +108,7 @@ pub trait Sys {
     fn attach(&mut self, tree: Self::Tree, onto: &Self::Dir) -> io::Result<()>;
     /// The names in `/storage`.
     fn storage_entries(&mut self) -> io::Result<Vec<String>>;
-    /// Put a file with `content` over each `target`.
-    fn replace_files(&mut self, files: &[(&str, &str)]) -> io::Result<()>;
+    fn replace_files(&mut self, files: &[Replacement]) -> io::Result<()>;
     /// Put `cover` on the socket of the system's resolver (`resolver`).
     fn cover_resolver(&mut self, cover: Cover) -> io::Result<()>;
 }
@@ -116,9 +133,8 @@ pub fn media_of(uid: u32) -> String {
 }
 
 /// Give the namespace `sys` works in the sandbox of `uid`, under which run
-/// `packages`: its own shared storage if `storage`, `files`, the kernel
-/// information files to replace, each with its content, and `resolver`
-/// at the socket of the system's resolver.
+/// `packages`: its own shared storage if `storage`, `files` in place of the
+/// system's, and `resolver` at the socket of the system's resolver.
 ///
 /// The errors name the step, never a path: paths have package names in
 /// them, which are not to be logged.
@@ -126,7 +142,7 @@ pub fn apply<S: Sys>(
     sys: &mut S,
     uid: u32,
     packages: &[String],
-    files: &[(&str, &str)],
+    files: &[Replacement],
     storage: bool,
     resolver: Cover,
 ) -> anyhow::Result<()> {
@@ -258,40 +274,6 @@ fn prepare_own_dirs<S: Sys>(
         dirs.push(dir);
     }
     Ok(dirs)
-}
-
-// ---- kernel information ----------------------------------------------------
-
-/// The file replaced. An app must have been able to read the real one: a
-/// file that was unreadable and now has content gives the sandbox away. Not
-/// `/proc/sys/kernel/random/boot_id`: apps do not start with a made-up one.
-pub const CPUINFO: &str = "/proc/cpuinfo";
-
-/// The lines of `/proc/cpuinfo` that are kept, by their key: how many
-/// processors there are and what instructions they have, which programs
-/// need. Everything that names the chip (model, vendor, part, revision,
-/// hardware, serial) is left out.
-const CPUINFO_KEPT: &[&str] = &[
-    "processor",
-    "BogoMIPS",
-    "Features",
-    "flags",
-    "CPU architecture",
-];
-
-/// `/proc/cpuinfo` without what identifies the chip.
-pub fn cpuinfo_template(real: &str) -> String {
-    let mut out = String::new();
-    for line in real.lines() {
-        let key = line.split(':').next().unwrap_or("").trim();
-        let blank = line.trim().is_empty();
-        // One empty line between processors, as in the real file.
-        if (blank && !out.is_empty() && !out.ends_with("\n\n")) || CPUINFO_KEPT.contains(&key) {
-            out.push_str(line);
-            out.push('\n');
-        }
-    }
-    out
 }
 
 // ---- on the device ---------------------------------------------------------
@@ -467,7 +449,7 @@ impl Sys for Kernel {
             .collect()
     }
 
-    fn replace_files(&mut self, files: &[(&str, &str)]) -> io::Result<()> {
+    fn replace_files(&mut self, files: &[Replacement]) -> io::Result<()> {
         if files.is_empty() {
             return Ok(());
         }
@@ -479,13 +461,9 @@ impl Sys for Kernel {
             0,
             Some(&format!("size=64k,mode=0755,{TMPFS_LABEL}")),
         )?;
-        let replaced = files.iter().try_for_each(|(target, content)| {
-            let name = Path::new(target)
-                .file_name()
-                .ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?;
-            let path = self.scratch.join(name);
-            let mut file = fs::File::create_new(&path)?;
-            file.write_all(content.as_bytes())?;
+        let replaced = files.iter().try_for_each(|replacement| {
+            let mut file = fs::File::create_new(self.scratch.join(replacement.name()?))?;
+            file.write_all(replacement.content.as_bytes())?;
             // Apps must be able to read the substitute under the daemon's private umask.
             file.set_permissions(fs::Permissions::from_mode(0o444))?;
             Ok(())
@@ -499,18 +477,17 @@ impl Sys for Kernel {
                 libc::MS_REMOUNT | libc::MS_RDONLY,
                 None,
             )?;
-            files.iter().try_for_each(|(target, _)| {
-                let name = Path::new(target)
-                    .file_name()
-                    .ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?;
-                let path = self.scratch.join(name);
-                mount(
-                    Some(&path.to_string_lossy()),
-                    target,
-                    None,
-                    libc::MS_BIND,
-                    None,
-                )
+            files.iter().try_for_each(|replacement| {
+                let path = self.scratch.join(replacement.name()?);
+                let path = path.to_string_lossy();
+                replacement.targets.iter().try_for_each(|target| {
+                    match mount(Some(&path), target, None, libc::MS_BIND, None) {
+                        Err(e) if replacement.optional && e.kind() == io::ErrorKind::NotFound => {
+                            Ok(())
+                        }
+                        done => done,
+                    }
+                })
             })
         });
         // The files stay mounted where they were bound; the directory they
@@ -622,15 +599,21 @@ mod tests {
             Ok(self.storage.iter().map(|name| name.to_string()).collect())
         }
 
-        fn replace_files(&mut self, files: &[(&str, &str)]) -> io::Result<()> {
-            for (target, _) in files {
+        fn replace_files(&mut self, files: &[Replacement]) -> io::Result<()> {
+            for target in files.iter().flat_map(|file| &file.targets) {
                 self.steps.push(format!("replace {target}"));
             }
             Ok(())
         }
     }
 
-    const FILES: &[(&str, &str)] = &[(CPUINFO, "cpu")];
+    fn cpuinfo() -> [Replacement; 1] {
+        [Replacement {
+            content: "cpu".into(),
+            targets: vec!["/proc/cpuinfo".into()],
+            optional: false,
+        }]
+    }
 
     #[test]
     fn the_sandbox_replaces_storage_and_keeps_the_apps_own_directories() {
@@ -643,7 +626,15 @@ mod tests {
             ..Default::default()
         };
         let packages = ["com.a".to_string(), "com.b".to_string()];
-        apply(&mut sys, 1_010_100, &packages, FILES, true, Cover::None).unwrap();
+        apply(
+            &mut sys,
+            1_010_100,
+            &packages,
+            &cpuinfo(),
+            true,
+            Cover::None,
+        )
+        .unwrap();
         assert_eq!(
             sys.steps,
             [
@@ -681,7 +672,7 @@ mod tests {
                 &mut sys,
                 10100,
                 &["com.a".to_string()],
-                FILES,
+                &cpuinfo(),
                 true,
                 Cover::None,
             )
@@ -709,7 +700,7 @@ mod tests {
             &mut sys,
             10100,
             &["com.a".to_string()],
-            FILES,
+            &cpuinfo(),
             false,
             Cover::None,
         )
@@ -799,7 +790,7 @@ mod tests {
             &mut sys,
             10100,
             &["com.a".to_string()],
-            FILES,
+            &cpuinfo(),
             true,
             Cover::Null,
         )
@@ -816,7 +807,7 @@ mod tests {
             &mut sys,
             10100,
             &["com.a".to_string()],
-            FILES,
+            &cpuinfo(),
             true,
             Cover::Null,
         )
@@ -824,27 +815,5 @@ mod tests {
         assert_eq!(e.to_string(), "making the app's own data directory");
         assert!(!format!("{e:#}").contains("com.a"));
         assert!(!sys.steps.iter().any(|step| step.starts_with("attach")));
-    }
-
-    #[test]
-    fn cpuinfo_keeps_the_processors_and_their_features_only() {
-        let arm = "processor\t: 0\nBogoMIPS\t: 38.40\nFeatures\t: fp asimd\n\
-                   CPU implementer\t: 0x41\nCPU architecture: 8\nCPU variant\t: 0x1\n\
-                   CPU part\t: 0xd05\nCPU revision\t: 0\n\n\
-                   processor\t: 1\nBogoMIPS\t: 38.40\nFeatures\t: fp asimd\n\
-                   CPU implementer\t: 0x41\nCPU architecture: 8\n\n\
-                   Hardware\t: Qualcomm Technologies, Inc SM8550\nSerial\t\t: 0123456789abcdef\n";
-        assert_eq!(
-            cpuinfo_template(arm),
-            "processor\t: 0\nBogoMIPS\t: 38.40\nFeatures\t: fp asimd\nCPU architecture: 8\n\n\
-             processor\t: 1\nBogoMIPS\t: 38.40\nFeatures\t: fp asimd\nCPU architecture: 8\n\n"
-        );
-        let x86 = "processor\t: 0\nvendor_id\t: GenuineIntel\nmodel name\t: Some CPU @ 3GHz\n\
-                   flags\t\t: fpu sse2\ncache size\t: 512 KB\n\n";
-        assert_eq!(
-            cpuinfo_template(x86),
-            "processor\t: 0\nflags\t\t: fpu sse2\n\n"
-        );
-        assert_eq!(cpuinfo_template(""), "");
     }
 }
