@@ -314,19 +314,42 @@ impl Listeners {
             let Ok(text) = fs::read_to_string(file) else {
                 continue;
             };
-            for (port, uid) in parse_sockets(&text, *listening_only) {
-                let uids = self.by_port.entry(port).or_default();
-                if !uids.contains(&uid) {
-                    uids.push(uid);
+            for socket in parse_sockets(&text, *listening_only) {
+                let uids = self.by_port.entry(socket.port).or_default();
+                if !uids.contains(&socket.uid) {
+                    uids.push(socket.uid);
                 }
             }
         }
     }
 }
 
-/// (local port, owning uid) of the sockets in a /proc/net/{tcp,udp}[6] table:
+/// A socket in the system's tables.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Socket {
+    pub port: u16,
+    pub uid: u32,
+    /// What names it in the descriptors of a process.
+    pub inode: u64,
+}
+
+/// The TCP sockets that listen.
+pub fn listening() -> io::Result<Vec<Socket>> {
+    let mut sockets = Vec::new();
+    for (file, _) in SOCKET_TABLES.iter().filter(|(_, tcp)| *tcp) {
+        match fs::read_to_string(file) {
+            Ok(text) => sockets.extend(parse_sockets(&text, true)),
+            // IPv6 may be compiled out.
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(sockets)
+}
+
+/// The sockets in a /proc/net/{tcp,udp}[6] table:
 ///   `sl local_address rem_address st tx:rx tr:when retrnsmt uid timeout inode ...`
-fn parse_sockets(text: &str, listening_only: bool) -> impl Iterator<Item = (u16, u32)> + '_ {
+fn parse_sockets(text: &str, listening_only: bool) -> impl Iterator<Item = Socket> + '_ {
     text.lines().filter_map(move |line| {
         let fields: Vec<&str> = line.split_ascii_whitespace().collect();
         let (local, state, uid) = (fields.get(1)?, fields.get(3)?, fields.get(7)?);
@@ -334,7 +357,11 @@ fn parse_sockets(text: &str, listening_only: bool) -> impl Iterator<Item = (u16,
             return None;
         }
         let port = u16::from_str_radix(local.rsplit(':').next()?, 16).ok()?;
-        (port != 0).then_some((port, uid.parse().ok()?))
+        (port != 0).then_some(Socket {
+            port,
+            uid: uid.parse().ok()?,
+            inode: fields.get(9)?.parse().ok()?,
+        })
     })
 }
 
@@ -737,7 +764,9 @@ mod tests {
    2: 00000000000000000000000000000000:15B3 00000000000000000000000000000000:0000 0A 00000000:00000000 00:00000000 00000000  2000        0 77 1 0000000000000000 100 0 0 10 0
 ";
         assert_eq!(
-            parse_sockets(tcp, true).collect::<Vec<_>>(),
+            parse_sockets(tcp, true)
+                .map(|socket| (socket.port, socket.uid))
+                .collect::<Vec<_>>(),
             [(8080, 10123), (5555, 2000)]
         );
         let udp = "   sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode ref pointer drops
@@ -746,7 +775,11 @@ mod tests {
 ";
         assert_eq!(
             parse_sockets(udp, false).collect::<Vec<_>>(),
-            [(5353, 10300)]
+            [Socket {
+                port: 5353,
+                uid: 10300,
+                inode: 99
+            }]
         );
 
         let mut listeners = Listeners {

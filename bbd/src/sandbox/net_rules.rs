@@ -159,6 +159,12 @@ impl Sandbox {
         }
     }
 
+    pub fn listeners_changed(&mut self) {
+        for effect in &mut self.effects {
+            effect.listeners_changed();
+        }
+    }
+
     pub fn next_network_work(&mut self, at: Instant, wall: i64) -> Option<Instant> {
         if !self.pending_net_refresh.is_empty()
             || self.effects.iter().any(|e| e.network_retry_pending())

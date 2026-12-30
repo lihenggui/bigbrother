@@ -78,19 +78,7 @@ impl Settings {
                     missing.push(Part::VisibleAppsHook);
                 }
             }
-            if item == Item::DebugState && !parts.usb_state_hook {
-                missing.push(Part::UsbStateHook);
-            }
-            if item == Item::AccessibilityState && !parts.accessibility_hook {
-                missing.push(Part::AccessibilityHook);
-            }
-            if let Some(state) = Hidden::by(item) {
-                if !parts.mounts {
-                    missing.push(Part::Mounts);
-                } else if !parts.hidden.has(state) {
-                    missing.push(Part::DeviceState);
-                }
-            }
+            push_missing_state(parts, item, &mut missing);
             if item == Item::Network && !parts.packet_filter {
                 missing.push(Part::PacketFilter);
             }
@@ -106,6 +94,26 @@ impl Settings {
             }
         }
         unmet
+    }
+}
+
+/// What is missing of an item that hides a state of the device.
+fn push_missing_state(parts: &InPlace, item: Item, missing: &mut Vec<Part>) {
+    if item == Item::DebugState && !parts.usb_state_hook {
+        missing.push(Part::UsbStateHook);
+    }
+    if item == Item::DebugState && !parts.debug_ports {
+        missing.push(Part::DebugPorts);
+    }
+    if item == Item::AccessibilityState && !parts.accessibility_hook {
+        missing.push(Part::AccessibilityHook);
+    }
+    if let Some(state) = Hidden::by(item) {
+        if !parts.mounts {
+            missing.push(Part::Mounts);
+        } else if !parts.hidden.has(state) {
+            missing.push(Part::DeviceState);
+        }
     }
 }
 

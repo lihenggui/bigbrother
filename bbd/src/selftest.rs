@@ -64,6 +64,7 @@ use crate::{
 };
 
 mod gate;
+mod listeners;
 mod traffic;
 mod untouched;
 mod waiting;
@@ -678,7 +679,12 @@ pub fn command(backend: probes::Backend, offsets: [u32; OFF_COUNT]) -> anyhow::R
             (State::NotAttached, Ok(_)) => unreachable!("judged from the attach"),
         }
     }
-    for (name, result) in [("gate", &outcome.gate), ("traffic", &outcome.traffic)] {
+    let listeners = listeners::are_reported(&mut probes, &mut outcome.ring);
+    for (name, result) in [
+        ("gate", &outcome.gate),
+        ("traffic", &outcome.traffic),
+        ("listeners", &listeners),
+    ] {
         match result {
             Ok(()) => println!("ok {name}: reports what happened"),
             Err(e) => println!("FAIL {name}: {e:#}"),
@@ -714,6 +720,7 @@ pub fn command(backend: probes::Backend, offsets: [u32; OFF_COUNT]) -> anyhow::R
     let passed = results
         && outcome.gate.is_ok()
         && outcome.traffic.is_ok()
+        && listeners.is_ok()
         && untouched.iter().all(|(_, reported)| *reported)
         && firing == outcome.states.len()
         && extra_ok == extra.len();

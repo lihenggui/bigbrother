@@ -162,10 +162,11 @@ mod tests {
         drop(old);
         fs::remove_file(dir.real("dnsproxyd")).unwrap();
         fs::remove_file(dir.real("logdw")).unwrap();
-        assert!(UnixStream::connect(dir.shared("dnsproxyd")).is_err());
         let _new = UnixListener::bind(dir.real("dnsproxyd")).unwrap();
         dir.sync();
         assert_eq!(dir.names(), ["dnsproxyd"]);
+        let inode = |path| fs::metadata(path).unwrap().ino();
+        assert_eq!(inode(dir.shared("dnsproxyd")), inode(dir.real("dnsproxyd")));
         UnixStream::connect(dir.shared("dnsproxyd")).unwrap();
     }
 

@@ -16,20 +16,22 @@
 //!
 //! The kernel's packet filter refuses what the sockets of the app's uid
 //! send, for IPv4 and IPv6 alike. The `OUTPUT` chain jumps first to a chain
-//! of the sandbox's own, whose one rule asks an eBPF program
+//! of the sandbox's own, whose last rule asks an eBPF program
 //! (`network_refused` in bb-ebpf, pinned for the rule to name) whether the
 //! packet's socket belongs to a uid listed in a map, and has a match
 //! refused: with a TCP reset, or an ICMP error for anything else, so that
 //! a connection fails at once rather than timing out. What the app sends
 //! to the device itself, over the loopback interface, is left alone: apps
-//! talk to their own processes that way.
+//! talk to their own processes that way. Only the ports of adbd are refused
+//! there, to the apps USB debugging is hidden from (`adb_refused`,
+//! `device::ports`).
 //!
 //! The uid of a socket is that of the process that made it, whichever
 //! process sends on it later, and the filter is asked for every packet: a
 //! change takes effect on the connections the app already has, and none of
 //! its processes needs to be ended.
 //!
-//! One rule and one map lookup, whatever the number of apps: a rule for
+//! One map lookup, whatever the number of apps: a rule for
 //! each uid would be gone through, for every packet of every app, up to
 //! the last. With no app kept from the network the chains and the jump
 //! are removed, and the packets of the device pass no rule of the sandbox.
@@ -79,12 +81,28 @@ const CHAIN: &str = "bb_sandbox";
 /// The chain a matched packet is refused in.
 const REFUSE: &str = "bb_refuse";
 
-/// Where the program is pinned for the rule to name it.
-const PIN: &str = "/sys/fs/bpf/bb_network";
-/// Where it is pinned until it takes the place of the one of the daemon
-/// before.
-const NEW_PIN: &str = "/sys/fs/bpf/bb_network_new";
-const PROGRAM: &str = "network_refused";
+/// A program a rule names.
+pub struct Match {
+    program: &'static str,
+    /// Where it is pinned for the rule to name it.
+    pin: &'static str,
+    /// Where it is pinned until it takes the place of the one of the daemon
+    /// before.
+    new_pin: &'static str,
+}
+
+const LEAVING: Match = Match {
+    program: "network_refused",
+    pin: "/sys/fs/bpf/bb_network",
+    new_pin: "/sys/fs/bpf/bb_network_new",
+};
+/// For what stays on the device.
+const STAYING: Match = Match {
+    program: "adb_refused",
+    pin: "/sys/fs/bpf/bb_adb",
+    new_pin: "/sys/fs/bpf/bb_adb_new",
+};
+const MATCHES: [Match; 2] = [LEAVING, STAYING];
 
 /// Where the system keeps the tools of the packet filter.
 const TOOLS: &str = "/system/bin";
@@ -135,8 +153,8 @@ pub trait Tools: Send {
     /// Run `tool` with `args`, giving it `input`; what it exited with.
     fn run(&self, tool: &str, args: &[&str], input: &str) -> anyhow::Result<i32>;
 
-    /// Have the rules' name for the program mean this daemon's.
-    fn publish(&self) -> anyhow::Result<()>;
+    /// Pin a program of this daemon under the name the rules use.
+    fn publish(&self, each: &Match) -> anyhow::Result<()>;
 }
 
 /// The tools of the device.
@@ -169,52 +187,63 @@ impl Tools for System {
             .with_context(|| format!("{tool} did not finish"))
     }
 
-    fn publish(&self) -> anyhow::Result<()> {
-        std::fs::rename(NEW_PIN, PIN).context("replacing the program pinned before")
+    fn publish(&self, each: &Match) -> anyhow::Result<()> {
+        std::fs::rename(each.new_pin, each.pin)
+            .with_context(|| format!("replacing the {} pinned before", each.program))
     }
 }
 
-/// The uids the program refuses.
+/// The uids, or the ports, a program goes by.
 pub trait Listed: Send {
-    fn insert(&mut self, uid: u32) -> anyhow::Result<()>;
-    fn contains(&self, uid: u32) -> anyhow::Result<bool>;
-    /// Does nothing for a uid that is not listed.
-    fn remove(&mut self, uid: u32) -> anyhow::Result<()>;
+    fn insert(&mut self, id: u32) -> anyhow::Result<()>;
+    fn contains(&self, id: u32) -> anyhow::Result<bool>;
+    /// Does nothing for one that is not listed.
+    fn remove(&mut self, id: u32) -> anyhow::Result<()>;
 }
 
 impl Listed for BpfHashMap<MapData, u32, u32> {
-    fn insert(&mut self, uid: u32) -> anyhow::Result<()> {
-        BpfHashMap::insert(self, &uid, &1, 0).context("listing the uid")
+    fn insert(&mut self, id: u32) -> anyhow::Result<()> {
+        BpfHashMap::insert(self, &id, &1, 0).context("adding to a list of the packet filter")
     }
 
-    fn contains(&self, uid: u32) -> anyhow::Result<bool> {
-        match self.get(&uid, 0) {
+    fn contains(&self, id: u32) -> anyhow::Result<bool> {
+        match self.get(&id, 0) {
             Ok(_) => Ok(true),
             Err(MapError::KeyNotFound) => Ok(false),
-            Err(e) => Err(e).context("reading the uid list"),
+            Err(e) => Err(e).context("reading a list of the packet filter"),
         }
     }
 
-    fn remove(&mut self, uid: u32) -> anyhow::Result<()> {
-        // Only a uid known not to be listed is left at that: any other
+    fn remove(&mut self, id: u32) -> anyhow::Result<()> {
+        // Only one known not to be listed is left at that: any other
         // failure to look it up may be of one that is.
-        if matches!(self.get(&uid, 0), Err(MapError::KeyNotFound)) {
+        if matches!(self.get(&id, 0), Err(MapError::KeyNotFound)) {
             return Ok(());
         }
-        BpfHashMap::remove(self, &uid).context("taking the uid off the list")
+        BpfHashMap::remove(self, &id).context("taking off a list of the packet filter")
     }
 }
 
-/// The sandbox's chains, as `iptables-restore` reads them. A chain is
-/// named before its rules, which empties it: with `--noflush` the chains
-/// not named are left as they are.
-fn chains() -> String {
+/// The sandbox's chains, as `iptables-restore` reads them, with the rule for
+/// what stays on the device if `staying`. A chain is named before its rules,
+/// which empties it: with `--noflush` the chains not named are left as they
+/// are.
+fn chains(staying: bool) -> String {
+    let leaving = LEAVING.pin;
+    let staying = match staying {
+        true => format!(
+            "-A {CHAIN} -o lo -m bpf --object-pinned {} -j {REFUSE}\n",
+            STAYING.pin
+        ),
+        false => String::new(),
+    };
     format!(
         "*filter\n\
          :{CHAIN} - [0:0]\n\
          :{REFUSE} - [0:0]\n\
+         {staying}\
          -A {CHAIN} -o lo -j RETURN\n\
-         -A {CHAIN} -m bpf --object-pinned {PIN} -j {REFUSE}\n\
+         -A {CHAIN} -m bpf --object-pinned {leaving} -j {REFUSE}\n\
          -A {REFUSE} -p tcp -j REJECT --reject-with tcp-reset\n\
          -A {REFUSE} -j REJECT\n\
          COMMIT\n"
@@ -230,9 +259,9 @@ fn single(tools: &dyn Tools, tool: &str, action: &[&str]) -> anyhow::Result<i32>
 /// Write the chains of `family` and have `OUTPUT` jump to them. Chains
 /// that are there are replaced in one step, and from then on name the
 /// program pinned now.
-fn install(tools: &dyn Tools, family: Family) -> anyhow::Result<()> {
+fn install(tools: &dyn Tools, family: Family, chains: &str) -> anyhow::Result<()> {
     let (tool, restore) = (family.tool(), family.restore());
-    let code = tools.run(restore, &["--noflush", "-w", LOCK_WAIT], &chains())?;
+    let code = tools.run(restore, &["--noflush", "-w", LOCK_WAIT], chains)?;
     anyhow::ensure!(code == 0, "{restore} failed ({code})");
     // First in `OUTPUT`, ahead of netd's chains.
     match single(tools, tool, &["-C", "OUTPUT", "-j", CHAIN])? {
@@ -290,7 +319,7 @@ fn remove_chain(tools: &dyn Tools, tool: &str, chain: &str) -> anyhow::Result<()
 
 pub fn remove_filter() -> anyhow::Result<()> {
     uninstall_all(&System)?;
-    remove_pin(PIN)
+    MATCHES.iter().try_for_each(|each| remove_pin(each.pin))
 }
 
 fn remove_pin(path: &str) -> anyhow::Result<()> {
@@ -335,11 +364,16 @@ pub struct Network {
     /// The uids the saved policy says to refuse.
     refused: BTreeSet<u32>,
     rules: Rules,
-    /// Whether the rules' name for the program means this daemon's. The
-    /// kernel looks the name up whenever a process changes the table, netd
+    /// The programs not yet pinned under the name the rules use.
+    /// The kernel looks the name up whenever a process changes the table, netd
     /// included: from then on the rules of the daemon before go by the maps
     /// of this one, so the maps are filled first.
-    published: bool,
+    unpublished: Vec<Match>,
+    /// Whether [`STAYING`] could be loaded.
+    refuses_ports: bool,
+    /// Whether the rules could not be written and are needed for the ports of
+    /// adbd alone. They are tried again later, not with each app.
+    put_off: bool,
     repair: Cell<bool>,
     pending_map: BTreeSet<u32>,
     /// Whether the apps sandboxed when the daemon started have been taken
@@ -348,61 +382,116 @@ pub struct Network {
     /// few this one has listed so far, or removed, they would let the
     /// others through.
     resumed: bool,
-    /// Destination rules need the packet filter even when every app has
-    /// the network item off.
-    destinations: Arc<AtomicBool>,
+    others: Others,
+}
+
+/// Whether other effects need the rules, even when every app has the network
+/// item off.
+#[derive(Clone, Default)]
+pub struct Others {
+    /// An app is kept from single destinations.
+    pub destinations: Arc<AtomicBool>,
+    /// The ports of adbd are hidden from an app. It runs even if that fails.
+    pub ports: Arc<AtomicBool>,
 }
 
 impl Network {
-    /// Load the program and take its map. The rules a daemon before this one
-    /// left go on naming its program, with the uids it listed, until they
-    /// are written again ([`Effect::resume`]).
-    pub fn start(ebpf: &mut aya::Ebpf, destinations: Arc<AtomicBool>) -> anyhow::Result<Self> {
+    /// Load the programs and take the list of uids. The rules a daemon before
+    /// this one left go on naming its programs, with the uids it listed, until
+    /// they are written again ([`Effect::resume`]).
+    pub fn start(ebpf: &mut aya::Ebpf, others: Others) -> anyhow::Result<Self> {
         anyhow::ensure!(
             Family::BOTH
                 .iter()
                 .all(|family| Path::new(TOOLS).join(family.restore()).exists()),
             "this device has no packet filter tools"
         );
-        // Of a daemon that ended before it took the apps up again.
-        remove_pin(NEW_PIN)?;
-        pin_filter(ebpf, PROGRAM, &CString::new(NEW_PIN)?)
-            .with_context(|| format!("loading {PROGRAM}"))?;
+        let load = |each: &Match| {
+            // Of a daemon that ended before it took the apps up again.
+            remove_pin(each.new_pin)?;
+            pin_filter(ebpf, each.program, &CString::new(each.new_pin)?)
+                .with_context(|| format!("loading {}", each.program))
+        };
+        load(&LEAVING)?;
+        let refuses_ports = load(&STAYING)
+            .inspect_err(|e| eprintln!("bbd: warning: the ports of adbd are not hidden: {e:#}"))
+            .is_ok();
         let map = ebpf
             .take_map("NETWORK_REFUSED")
             .context("NETWORK_REFUSED map missing")?;
         let listed: BpfHashMap<MapData, u32, u32> = BpfHashMap::try_from(map)?;
-        Ok(Self::with(Box::new(System), Box::new(listed), destinations))
+        let (tools, listed) = (Box::new(System), Box::new(listed));
+        Ok(Self::with(tools, listed, others, refuses_ports))
     }
 
-    fn with(tools: Box<dyn Tools>, listed: Box<dyn Listed>, destinations: Arc<AtomicBool>) -> Self {
+    fn with(
+        tools: Box<dyn Tools>,
+        listed: Box<dyn Listed>,
+        others: Others,
+        refuses_ports: bool,
+    ) -> Self {
+        let mut unpublished = vec![LEAVING];
+        if refuses_ports {
+            unpublished.push(STAYING);
+        }
         Self {
             tools,
             listed,
             rollback_errors: Limited::new(SANDBOX_INTERVAL, Policy::Shared),
             refused: BTreeSet::new(),
             rules: Rules::Unknown,
-            published: false,
+            unpublished,
+            refuses_ports,
+            put_off: false,
             repair: Cell::new(false),
             pending_map: BTreeSet::new(),
             resumed: false,
-            destinations,
+            others,
         }
     }
 
-    /// Whether the rules are needed: an app is kept from the network, or
-    /// from a destination.
+    /// Whether the rules can keep an app from the ports of adbd.
+    pub fn refuses_ports(&self) -> bool {
+        self.refuses_ports
+    }
+
+    /// Whether an app is to be kept from the network, or from a part of it.
+    fn required(&self) -> bool {
+        !self.refused.is_empty() || self.others.destinations.load(Ordering::Relaxed)
+    }
+
+    /// Whether the rules are needed.
     fn wanted(&self) -> bool {
-        !self.refused.is_empty() || self.destinations.load(Ordering::Relaxed)
+        self.required() || self.others.ports.load(Ordering::Relaxed)
     }
 
     /// Have the rules there or gone as they are needed now, once the apps
     /// have been taken up again.
     fn settle(&mut self) -> anyhow::Result<()> {
-        if self.resumed {
-            self.write_rules(self.wanted())?;
+        if !self.resumed {
+            return Ok(());
         }
+        let optional = self.wanted() && !self.required();
+        if optional && self.put_off {
+            return Ok(());
+        }
+        let Err(e) = self.write_rules(self.wanted()) else {
+            return Ok(());
+        };
+        if !optional {
+            return Err(e);
+        }
+        // Those of a daemon before would go on refusing the apps it listed.
+        self.write_rules(false)?;
+        self.put_off = true;
+        self.log_unsettled(&e);
         Ok(())
+    }
+
+    fn log_unsettled(&mut self, e: &anyhow::Error) {
+        self.rollback_errors.log(format_args!(
+            "bbd: sandbox: cannot reconcile the packet filter: {e:#}"
+        ));
     }
 
     /// Have the rules there if `wanted`, and gone if not, for both
@@ -418,19 +507,21 @@ impl Network {
         }
         self.rules = Rules::Unknown;
         self.repair.set(true);
-        if !self.published {
-            self.tools.publish()?;
-            self.published = true;
+        while let Some(next) = self.unpublished.first() {
+            self.tools.publish(next)?;
+            self.unpublished.remove(0);
         }
+        let chains = chains(self.refuses_ports);
         both(|family| {
             if wanted {
-                install(self.tools.as_ref(), family)
+                install(self.tools.as_ref(), family, &chains)
             } else {
                 uninstall(self.tools.as_ref(), family)
             }
         })?;
         self.rules = as_wanted;
         self.repair.set(false);
+        self.put_off = false;
         Ok(())
     }
 
@@ -484,6 +575,7 @@ impl Network {
                 self.pending_map.insert(uid);
             }
         }
+        self.put_off = false;
         self.settle()
     }
 }
@@ -572,17 +664,20 @@ impl Effect for Network {
         self.resumed && (self.repair.get() || !self.pending_map.is_empty() || self.rules != wanted)
     }
 
+    /// Another effect may need the rules now, or no longer.
+    fn listeners_changed(&mut self) {
+        self.retry_network();
+    }
+
     fn retry_network(&mut self) {
         if let Err(e) = self.retry() {
-            self.rollback_errors.log(format_args!(
-                "bbd: sandbox: cannot reconcile the packet filter: {e:#}"
-            ));
+            self.log_unsettled(&e);
         }
     }
 
     fn report(&self, status: &mut Status) {
         status.network = match self.rules {
-            Rules::Absent => true,
+            Rules::Absent => !self.wanted(),
             Rules::Unknown => false,
             Rules::Present => {
                 let intact = Family::BOTH.into_iter().all(|family| {
@@ -726,11 +821,11 @@ mod tests {
         list_fails: bool,
         fail_insert: Option<u32>,
         runs: u32,
-        /// The uids listed each time a program took the pin.
-        published: Vec<BTreeSet<u32>>,
-        publish_fails: bool,
-        /// Whether an app is kept from single destinations.
-        destinations: Arc<AtomicBool>,
+        /// The programs that took their pin, with the uids listed then.
+        published: Vec<(&'static str, BTreeSet<u32>)>,
+        /// The programs that cannot take the pin.
+        publish_fails: Vec<&'static str>,
+        others: Others,
     }
 
     #[derive(Clone, Default)]
@@ -746,7 +841,7 @@ mod tests {
             let family = if tool.starts_with("ip6") { "v6" } else { "v4" };
             if tool.ends_with("-restore") {
                 assert_eq!(args, ["--noflush", "-w", LOCK_WAIT]);
-                assert_eq!(input, chains());
+                assert_eq!(input, chains(true));
                 assert!(!kernel.published.is_empty(), "no program is pinned");
                 for chain in [CHAIN, REFUSE] {
                     kernel.chains.insert((family, chain.to_string()));
@@ -792,11 +887,14 @@ mod tests {
             Ok(0)
         }
 
-        fn publish(&self) -> anyhow::Result<()> {
+        fn publish(&self, each: &Match) -> anyhow::Result<()> {
             let mut kernel = self.0.borrow_mut();
-            anyhow::ensure!(!kernel.publish_fails, "the pin cannot be replaced");
+            anyhow::ensure!(
+                !kernel.publish_fails.contains(&each.program),
+                "the pin cannot be replaced"
+            );
             let listed = kernel.listed.clone();
-            kernel.published.push(listed);
+            kernel.published.push((each.program, listed));
             Ok(())
         }
     }
@@ -830,7 +928,8 @@ mod tests {
             Network::with(
                 Box::new(self.clone()),
                 Box::new(self.clone()),
-                self.0.borrow().destinations.clone(),
+                self.0.borrow().others.clone(),
+                true,
             )
         }
 
@@ -901,12 +1000,16 @@ mod tests {
     }
 
     #[test]
-    fn the_chains_ask_the_program_once_and_leave_loopback() {
+    fn the_chains_ask_a_program_once_and_leave_loopback_but_for_adbd() {
+        let rule_for_adbd =
+            "-A bb_sandbox -o lo -m bpf --object-pinned /sys/fs/bpf/bb_adb -j bb_refuse\n";
+        assert_eq!(chains(false), chains(true).replace(rule_for_adbd, ""));
         assert_eq!(
-            chains(),
+            chains(true),
             "*filter\n\
              :bb_sandbox - [0:0]\n\
              :bb_refuse - [0:0]\n\
+             -A bb_sandbox -o lo -m bpf --object-pinned /sys/fs/bpf/bb_adb -j bb_refuse\n\
              -A bb_sandbox -o lo -j RETURN\n\
              -A bb_sandbox -m bpf --object-pinned /sys/fs/bpf/bb_network -j bb_refuse\n\
              -A bb_refuse -p tcp -j REJECT --reject-with tcp-reset\n\
@@ -1066,13 +1169,13 @@ mod tests {
         assert!(fake.0.borrow().published.is_empty());
 
         // Until it can, the rules there keep the program they name.
-        fake.0.borrow_mut().publish_fails = true;
+        fake.0.borrow_mut().publish_fails = vec![STAYING.program];
         network.resume(&resumed);
         assert!(!in_place(&network));
         assert!(!fake.has_rules());
         assert!(network.network_retry_pending());
 
-        fake.0.borrow_mut().publish_fails = false;
+        fake.0.borrow_mut().publish_fails.clear();
         network.retry().unwrap();
         assert_eq!(fake.refused(), [10001, 10002]);
         for uid in [10001, 10002] {
@@ -1083,7 +1186,11 @@ mod tests {
         network
             .enable(&mut entry(10001), &[], &items(Mode::On))
             .unwrap();
-        assert_eq!(fake.0.borrow().published, [[10001, 10002].into()]);
+        let listed = BTreeSet::from([10001, 10002]);
+        assert_eq!(
+            fake.0.borrow().published,
+            [(LEAVING.program, listed.clone()), (STAYING.program, listed)]
+        );
     }
 
     #[test]
@@ -1091,7 +1198,7 @@ mod tests {
         let fake = Fake::default();
         let mut network = fake.started();
         let off = items(Mode::Off);
-        let destinations = fake.0.borrow().destinations.clone();
+        let destinations = fake.0.borrow().others.destinations.clone();
 
         // The app has the network, and a destination it is kept from.
         destinations.store(true, Ordering::Relaxed);
@@ -1116,6 +1223,58 @@ mod tests {
         destinations.store(false, Ordering::Relaxed);
         network.disable(&mut entry(10001), &[], &off).unwrap();
         assert!(!fake.has_rules());
+    }
+
+    #[test]
+    fn the_ports_of_adbd_alone_do_not_fail_a_change() {
+        let fake = Fake::default();
+        let mut network = fake.started();
+        let others = fake.0.borrow().others.clone();
+        let off = items(Mode::Off);
+        others.ports.store(true, Ordering::Relaxed);
+        fake.0.borrow_mut().failing = vec!["ip6tables-restore"];
+        network.enable(&mut entry(10001), &[], &off).unwrap();
+        assert!(!in_place(&network) && !fake.has_rules());
+        assert!(network.network_retry_pending());
+        // Not tried with each app.
+        let runs = fake.runs();
+        network.enable(&mut entry(10003), &[], &off).unwrap();
+        assert_eq!(fake.runs(), runs);
+
+        // A destination the app is kept from does.
+        others.destinations.store(true, Ordering::Relaxed);
+        assert!(network.enable(&mut entry(10002), &[], &off).is_err());
+        others.destinations.store(false, Ordering::Relaxed);
+
+        fake.0.borrow_mut().failing.clear();
+        network.retry_network();
+        assert!(in_place(&network) && fake.has_rules());
+        assert!(!network.network_retry_pending());
+    }
+
+    #[test]
+    fn an_app_given_the_network_back_is_not_refused_by_the_rules_left() {
+        let fake = Fake::default();
+        let on = items(Mode::On);
+        let resumed = || Resumed {
+            entry: entry(10001),
+            packages: Vec::new(),
+            items: items(Mode::On),
+        };
+        fake.network().resume(&[resumed()]);
+        let mut network = fake.network();
+        fake.0.borrow().others.ports.store(true, Ordering::Relaxed);
+        fake.0.borrow_mut().failing = vec!["ip6tables-restore"];
+        network.resume(&[resumed()]);
+        network.disable(&mut entry(10001), &[], &on).unwrap();
+        assert!(!fake.has_rules());
+
+        // If they stay, the app is not told that it has the network.
+        network.refuse(10001).unwrap_err();
+        let mut network = fake.network();
+        fake.0.borrow_mut().failing = vec!["ip6tables-restore", "iptables"];
+        network.resume(&[resumed()]);
+        assert!(network.disable(&mut entry(10001), &[], &on).is_err());
     }
 
     #[test]

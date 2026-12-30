@@ -128,6 +128,7 @@ fn all_parts() -> InPlace {
         dns_names: true,
         usb_state_hook: true,
         accessibility_hook: true,
+        debug_ports: true,
         hidden: Hidden::ALL,
         readback: true,
     }
@@ -155,6 +156,11 @@ fn each_state_of_the_device_is_hidden_by_parts_of_its_own() {
         (
             without(|parts| parts.usb_state_hook = false),
             Part::UsbStateHook,
+            vec![DebugState],
+        ),
+        (
+            without(|parts| parts.debug_ports = false),
+            Part::DebugPorts,
             vec![DebugState],
         ),
         (

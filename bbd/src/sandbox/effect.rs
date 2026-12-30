@@ -165,6 +165,9 @@ pub trait Effect: Send {
 
     fn retry_network(&mut self) {}
 
+    /// adbd may have begun or ceased to listen on a port.
+    fn listeners_changed(&mut self) {}
+
     /// Release state kept for undoing a refresh once its rule is committed
     /// or the previous rules are back in the book.
     fn finish_refresh(&mut self, _uid: u32) {}

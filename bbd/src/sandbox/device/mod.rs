@@ -24,12 +24,15 @@
 //!   `watch`).
 //! - The mounts of root managers are detached (`root`).
 //!
+//! The packet filter keeps the app from the ports of adbd (`ports`).
+//!
 //! Only the app's own process changes. If a step fails the app starts anyway,
 //! and the item is reported as not in effect ([`Unhidden`]).
 
 mod area;
 mod mappings;
 mod mirror;
+pub mod ports;
 mod properties;
 mod root;
 pub(super) mod sockets;
@@ -204,6 +207,10 @@ impl Hider {
     }
 }
 
+fn hides_debugging(items: &Settings) -> bool {
+    items.mounts().hidden.has(Hidden::DEBUGGING)
+}
+
 /// Mount `directory` over `path` for a starting app.
 fn replace(start: &Start<'_>, path: &str, directory: &Path, left: &Left) -> anyhow::Result<()> {
     anyhow::ensure!(
@@ -353,7 +360,7 @@ impl DeviceState {
     }
 
     fn set(&mut self, uid: u32, items: &Settings) {
-        if items.mounts().hidden.has(Hidden::DEBUGGING) {
+        if hides_debugging(items) {
             self.uids.insert(uid);
         } else {
             self.uids.remove(&uid);
@@ -397,7 +404,7 @@ impl Effect for DeviceState {
     fn resume(&mut self, apps: &[Resumed]) {
         self.uids = apps
             .iter()
-            .filter(|app| app.items.mounts().hidden.has(Hidden::DEBUGGING))
+            .filter(|app| hides_debugging(&app.items))
             .map(|app| app.entry.uid)
             .collect();
         self.tell();

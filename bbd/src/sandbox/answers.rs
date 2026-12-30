@@ -233,6 +233,10 @@ pub struct Status {
     /// What no process of a uid can tell of the state of the device.
     #[serde(skip)]
     pub hidden: BTreeMap<u32, Hidden>,
+    /// While adbd listens on a port: the uids to refuse it to, and whether the
+    /// packet filter has them listed.
+    #[serde(skip)]
+    pub adb_ports: BTreeMap<u32, bool>,
     /// Uids whose DNS uses the active relay.
     #[serde(skip)]
     pub dns_uids: BTreeSet<u32>,

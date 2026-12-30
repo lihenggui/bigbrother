@@ -55,6 +55,8 @@ pub enum Part {
     UsbStateHook,
     /// The accessibility services that are on.
     AccessibilityHook,
+    /// The ports of adbd.
+    DebugPorts,
     /// What tells a process of the app the state of the device.
     DeviceState,
 }
@@ -89,6 +91,7 @@ impl Part {
             Part::AnswerKept => "answer_kept",
             Part::UsbStateHook => "usb_state_hook",
             Part::AccessibilityHook => "accessibility_hook",
+            Part::DebugPorts => "debug_ports",
             Part::DeviceState => "device_state",
         }
     }
@@ -129,7 +132,9 @@ pub struct InPlace {
     pub dns_names: bool,
     /// The hook leaves USB debugging out of the settings and the broadcast.
     pub usb_state_hook: bool,
-    /// The hook answers that no accessibility service is on.
+    /// The app cannot connect to adbd, or adbd listens on no port.
+    pub debug_ports: bool,
+    /// The hook tells of no accessibility service of another app.
     pub accessibility_hook: bool,
     /// What no process of the app can tell of the state of the device.
     pub hidden: Hidden,

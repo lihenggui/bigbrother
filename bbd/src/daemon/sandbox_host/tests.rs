@@ -181,6 +181,7 @@ fn run_sandbox_once(db: &Path, cleanups: &Arc<AtomicUsize>, lose_relay: bool) {
         contacts_changed: Arc::new(Notify::new()),
         names_stopped: names_stopped.clone(),
         storage_ready: Arc::new(Notify::new()),
+        listeners_changed: Arc::new(Notify::new()),
     };
     let (stop_tx, stop_rx) = tokio::sync::oneshot::channel();
     let (listening_tx, listening_rx) = mpsc::channel();

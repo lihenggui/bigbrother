@@ -23,14 +23,16 @@ mod tests;
 
 use std::{
     collections::{HashMap, HashSet},
+    sync::Arc,
     time::{Duration, Instant},
 };
 
 use aya::maps::{MapData, RingBuf};
 use bb_common::{
-    EV_BINDER, EV_CONNECT, EV_EXEC, EV_FILE, EV_NETLINK, EV_PATH, EV_PROCESS, EV_RESULT,
-    EV_TRAFFIC, EventHeader, FIRST_APPLICATION_UID, read_event,
+    EV_BINDER, EV_CONNECT, EV_EXEC, EV_FILE, EV_LISTENER, EV_NETLINK, EV_PATH, EV_PROCESS,
+    EV_RESULT, EV_TRAFFIC, EventHeader, FIRST_APPLICATION_UID, read_event,
 };
+use tokio::sync::Notify;
 
 use crate::{
     appops,
@@ -147,6 +149,8 @@ pub(super) struct Tracer {
     /// recorded of its apps.
     pub(super) net: Option<sandbox::destinations::View>,
     pub(super) refused_lookups: Option<sandbox::names::RefusedLookups>,
+    /// Woken when adbd may have begun or ceased to listen.
+    pub(super) listeners_changed: Option<Arc<Notify>>,
     /// The destinations each app has rows of in the current and previous hour (see `net_key`).
     net_listed: HashMap<(i64, u32), HashSet<NetDestination>>,
     net_listed_max_hour: i64,
@@ -208,6 +212,7 @@ impl Tracer {
             scans: net::Scans::default(),
             net: None,
             refused_lookups: None,
+            listeners_changed: None,
             net_listed: HashMap::new(),
             net_listed_max_hour: i64::MIN,
             searches: commands::Searches::default(),
@@ -355,6 +360,11 @@ impl Tracer {
             EV_PROCESS => self.on_process(bytes, hdr, ts),
             EV_BINDER => self.on_binder(bytes, hdr, ts),
             EV_TRAFFIC => self.on_traffic(bytes, hdr.uid, ts),
+            EV_LISTENER => {
+                if let Some(changed) = &self.listeners_changed {
+                    changed.notify_one();
+                }
+            }
             EV_NETLINK => self.on_netlink(bytes, hdr, ts),
             EV_CONNECT => self.on_connect(bytes, hdr, ts),
             _ => {}

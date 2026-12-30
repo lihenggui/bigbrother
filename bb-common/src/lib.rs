@@ -173,6 +173,9 @@ pub const EV_BINDER: u32 = 8;
 /// A TCP connection of an app whose connections are recorded has ended
 /// (see `TrafficEvent`).
 pub const EV_TRAFFIC: u32 = 9;
+/// A TCP socket of root or of the shell began or ceased to listen. Only the
+/// header: the daemon reads the system's table of sockets.
+pub const EV_LISTENER: u32 = 10;
 
 /// What the app did with the path (`PathEvent::op`).
 pub const OP_OPEN: u32 = 0;
