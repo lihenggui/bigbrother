@@ -161,7 +161,9 @@
     <string name="jail_cancel">Отмена</string>
 
     <string name="jail_item_storage_on_detail">Отдельное изолированное хранилище. Реальные файлы скрыты, кроме выбранных через системный диалог.</string>
-    <string name="jail_item_cpu_info_on_detail">Количество ядер и набор команд остаются; модель чипа и другие идентификаторы удаляются.</string>
+    <string name="jail_processor_title">Имитируемый процессор</string>
+    <string name="jail_processor_may_crash">Возможны сбои</string>
+    <string name="jail_processor_default">По умолчанию</string>
     <string name="jail_item_contacts_on_detail">Разрешение отображается как выданное. Запросы контактов ничего не возвращают.</string>
     <string name="jail_contacts_selected">Только выбранные контакты</string>
     <string name="jail_contacts_detail">Разрешить только чтение выбранных имён, номеров телефонов и адресов электронной почты.</string>

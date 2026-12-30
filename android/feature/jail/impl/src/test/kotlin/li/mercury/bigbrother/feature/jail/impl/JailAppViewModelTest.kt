@@ -33,6 +33,7 @@ import li.mercury.bigbrother.core.data.RecordsException
 import li.mercury.bigbrother.core.data.repository.SandboxRepository
 import li.mercury.bigbrother.core.model.AppSummary
 import li.mercury.bigbrother.core.model.Category
+import li.mercury.bigbrother.core.model.Chip
 import li.mercury.bigbrother.core.model.LoadFailure
 import li.mercury.bigbrother.core.model.SandboxExportResult
 import li.mercury.bigbrother.core.model.SandboxFile
@@ -41,6 +42,7 @@ import li.mercury.bigbrother.core.model.SandboxHookState
 import li.mercury.bigbrother.core.model.SandboxItem
 import li.mercury.bigbrother.core.model.SandboxMode
 import li.mercury.bigbrother.core.model.SandboxPart
+import li.mercury.bigbrother.core.model.SandboxStatus
 import li.mercury.bigbrother.core.model.SandboxedApp
 import li.mercury.bigbrother.core.model.TimeRange
 import li.mercury.bigbrother.core.testing.MainDispatcherRule
@@ -228,6 +230,89 @@ class JailAppViewModelTest {
         assertEquals(global, viewModel.app().modeOf(item))
         assertFalse(viewModel.uiState.value.isCustom(item))
         assertEquals(3, sandboxRepository.setItemsCalls.size)
+    }
+
+    @Test
+    fun givenGlobalDefaultChip_whenChipsAreChosen_thenOwnOneIsKeptUntilTheGlobalOneIsChosen() = runTest {
+        val item = SandboxItem.CPU_INFO
+        val viewModel = viewModel()
+
+        viewModel.choose(SandboxItem.CPU_INFO, SandboxMode.showing(OTHER_CHIP))
+        assertEquals(mapOf(item to SandboxMode.showing(OTHER_CHIP)), viewModel.app().settings)
+        viewModel.choose(SandboxItem.CPU_INFO, SandboxMode.showing(Chip.DEFAULT))
+        assertFalse(viewModel.uiState.value.isCustom(item))
+
+        assertEquals(listOf<Map<SandboxItem, SandboxMode?>>(mapOf(item to SandboxMode.showing(OTHER_CHIP)), mapOf(item to null)), sandboxRepository.setItemsCalls)
+    }
+
+    @Test
+    fun givenOtherGlobalChip_whenChipsAreChosen_thenTheDefaultOneIsItsOwnAndTheGlobalOneClearsIt() = runTest {
+        val item = SandboxItem.CPU_INFO
+        sandboxRepository.setGlobal(mapOf(item to SandboxMode.showing(OTHER_CHIP)))
+        val viewModel = viewModel()
+
+        viewModel.choose(SandboxItem.CPU_INFO, SandboxMode.showing(Chip.DEFAULT))
+        assertEquals(mapOf(item to SandboxMode.ON), viewModel.app().settings)
+        viewModel.choose(SandboxItem.CPU_INFO, SandboxMode.showing(OTHER_CHIP))
+
+        assertFalse(viewModel.uiState.value.isCustom(item))
+        assertEquals(OTHER_CHIP, viewModel.app().modeOf(item).shownChip)
+    }
+
+    @Test
+    fun givenProcessorOff_whenChipChosen_thenTurnsOnInOneWrite() = runTest {
+        val item = SandboxItem.CPU_INFO
+        val viewModel = viewModel()
+        viewModel.setOn(item, on = false)
+        sandboxRepository.setItemsCalls.clear()
+
+        viewModel.choose(SandboxItem.CPU_INFO, SandboxMode.showing(OTHER_CHIP))
+
+        assertEquals(listOf(mapOf<SandboxItem, SandboxMode?>(item to SandboxMode.showing(OTHER_CHIP))), sandboxRepository.setItemsCalls)
+    }
+
+    @Test
+    fun givenProcessorOffGlobally_whenDefaultChipChosen_thenAppHasItsOwnOn() = runTest {
+        sandboxRepository.setGlobal(mapOf(SandboxItem.CPU_INFO to SandboxMode.OFF))
+        val viewModel = viewModel()
+
+        viewModel.choose(SandboxItem.CPU_INFO, SandboxMode.showing(Chip.DEFAULT))
+
+        assertEquals(mapOf(SandboxItem.CPU_INFO to SandboxMode.ON), viewModel.app().settings)
+    }
+
+    @Test
+    fun givenOwnChip_whenTurnedOffAndOnAgain_thenFollowsGlobalSettings() = runTest {
+        val item = SandboxItem.CPU_INFO
+        sandboxRepository.setGlobal(mapOf(item to SandboxMode.showing(OTHER_CHIP)))
+        val viewModel = viewModel()
+        viewModel.choose(SandboxItem.CPU_INFO, SandboxMode.showing(NEWER_CHIP))
+
+        viewModel.setOn(item, on = false)
+        viewModel.setOn(item, on = true)
+
+        assertTrue(viewModel.app().settings.isEmpty())
+        assertEquals(OTHER_CHIP, viewModel.app().modeOf(item).shownChip)
+    }
+
+    @Test
+    fun givenExceedingChips_whenLoaded_thenThePageKnowsThem() = runTest {
+        sandboxRepository.status = sandboxRepository.status.copy(exceedingChips = setOf(NEWER_CHIP))
+
+        assertEquals(setOf(NEWER_CHIP), viewModel().uiState.value.exceedingChips)
+    }
+
+    @Test
+    fun givenStatusUnreadable_whenLoaded_thenThePageIsShownWithoutWarnings() = runTest {
+        val repository = object : SandboxRepository by sandboxRepository {
+            override suspend fun getStatus(): SandboxStatus = throw RecordsException.CommandFailed()
+        }
+
+        val state = viewModel(sandboxRepository = repository).uiState.value
+
+        assertTrue(state.exceedingChips.isEmpty())
+        assertNull(state.failure)
+        assertFalse(state.loading)
     }
 
     @Test

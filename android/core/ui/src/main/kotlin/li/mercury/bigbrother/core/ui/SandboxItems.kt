@@ -20,6 +20,7 @@ import android.os.Build
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
+import li.mercury.bigbrother.core.model.Chip
 import li.mercury.bigbrother.core.model.SandboxItem
 import li.mercury.bigbrother.core.model.SandboxMode
 import li.mercury.bigbrother.core.model.SandboxPart
@@ -104,7 +105,7 @@ val SandboxItem.title: Int
 val SandboxItem.onLabel: Int
     get() = when (this) {
         SandboxItem.STORAGE -> R.string.jail_item_storage_on
-        SandboxItem.CPU_INFO -> R.string.jail_item_cpu_info_on
+        SandboxItem.CPU_INFO -> Chip.DEFAULT.title
         SandboxItem.CONTACTS -> R.string.jail_item_contacts_on
         SandboxItem.MESSAGES -> R.string.jail_item_messages_on
         SandboxItem.CALENDAR -> R.string.jail_item_calendar_on
@@ -191,12 +192,15 @@ enum class GlobalPreset {
     }
 }
 
+/** The settings as presets see them, whichever chip is chosen. */
+private fun Map<SandboxItem, SandboxMode>.withoutChosenChip(): Map<SandboxItem, SandboxMode> = mapValues { (_, mode) -> if (mode is SandboxMode.Processor) SandboxMode.ON else mode }
+
 /** The preset that matches every item in [ITEM_ORDER], or null for a custom combination. */
 fun matchingGlobalPreset(
     global: Map<SandboxItem, SandboxMode>,
     sdkInt: Int = Build.VERSION.SDK_INT,
 ): GlobalPreset? {
-    val effective = ITEM_ORDER.associateWith { global[it] ?: it.default }
+    val effective = ITEM_ORDER.associateWith { global[it] ?: it.default }.withoutChosenChip()
     return GlobalPreset.entries.firstOrNull { it.modes(sdkInt) == effective }
 }
 
@@ -209,7 +213,7 @@ fun globalSummary(global: Map<SandboxItem, SandboxMode>): String {
         null -> null
     }
     val rest = itemsDifference(
-        items = if (preset == null) global else global.filterKeys { it in NETWORK_ITEMS },
+        items = if (preset == null) global.withoutChosenChip() else global.filterKeys { it in NETWORK_ITEMS },
         from = GlobalPreset.STRICT.modes(),
     )
     return listOfNotNull(preset, rest).joinToString(stringResource(R.string.dot_separator))

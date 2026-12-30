@@ -567,6 +567,7 @@ fn check_status_and_errors(ask: &mut impl FnMut(&str) -> serde_json::Value) {
     assert_eq!(
         ask(r#"{"cmd":"sandbox.status"}"#),
         serde_json::json!({
+            "exceeding_chips": crate::sandbox::cpu::exceeding(),
             "ok": true, "gate": false, "appops": false, "network": false,
             "net_record": false, "dns_names": false, "traffic": false,
             "hook": {

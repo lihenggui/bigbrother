@@ -20,35 +20,19 @@ import android.os.Build
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.ToggleButton
-import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import li.mercury.bigbrother.core.model.SandboxItem
 import li.mercury.bigbrother.core.model.SandboxMode
 import li.mercury.bigbrother.core.ui.FadeThrough
 import li.mercury.bigbrother.core.ui.GlobalPreset
@@ -57,7 +41,6 @@ import li.mercury.bigbrother.core.ui.isModeSupported
 import li.mercury.bigbrother.core.ui.R as UiR
 
 /** Connected Material 3 Expressive preset selector for global Jail defaults. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun GlobalPresetCard(
     active: GlobalPreset?,
@@ -92,7 +75,17 @@ internal fun GlobalPresetCard(
                     )
                 }
             }
-            GlobalPresetButtons(active = active, onSelect = onSelect)
+            ConnectedButtons(
+                options = GlobalPreset.entries,
+                selected = active,
+                onSelect = onSelect,
+                label = { preset ->
+                    when (preset) {
+                        GlobalPreset.BALANCED -> stringResource(UiR.string.jail_preset_balanced)
+                        GlobalPreset.STRICT -> stringResource(UiR.string.jail_preset_strict)
+                    }
+                },
+            )
             FadeThrough(active, kind = { it }) { shown ->
                 val summary = when (shown) {
                     GlobalPreset.BALANCED -> if (isModeSupported(SandboxMode.SELECTED_PHOTOS, sdkInt)) {
@@ -110,53 +103,6 @@ internal fun GlobalPresetCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun GlobalPresetButtons(
-    active: GlobalPreset?,
-    onSelect: (GlobalPreset) -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
-    ) {
-        GlobalPreset.entries.forEachIndexed { index, preset ->
-            val isSelected = active == preset
-            val shapes = when (index) {
-                0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                else -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-            }
-            val label = when (preset) {
-                GlobalPreset.BALANCED -> stringResource(UiR.string.jail_preset_balanced)
-                GlobalPreset.STRICT -> stringResource(UiR.string.jail_preset_strict)
-            }
-            ToggleButton(
-                checked = isSelected,
-                onCheckedChange = { if (!isSelected) onSelect(preset) },
-                shapes = shapes,
-                modifier = Modifier
-                    .weight(1f)
-                    .semantics {
-                        role = Role.RadioButton
-                        selected = isSelected
-                    },
-            ) {
-                if (isSelected) {
-                    Icon(
-                        imageVector = Icons.Filled.Check,
-                        contentDescription = null,
-                        modifier = Modifier.size(ToggleButtonDefaults.IconSize),
-                    )
-                    Spacer(Modifier.width(ToggleButtonDefaults.IconSpacing))
-                }
-                Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }

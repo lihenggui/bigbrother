@@ -131,7 +131,9 @@
     <string name="jail_cancel">Batalkan</string>
 
     <string name="jail_item_storage_on_detail">Penyimpanan terisolasi sendiri. File asli disembunyikan kecuali dipilih lewat pemilih sistem.</string>
-    <string name="jail_item_cpu_info_on_detail">Jumlah inti dan set instruksi tetap ada; model chip dan pengidentifikasi lainnya dihapus.</string>
+    <string name="jail_processor_title">Prosesor simulasi</string>
+    <string name="jail_processor_may_crash">Mungkin berhenti tiba-tiba</string>
+    <string name="jail_processor_default">Default</string>
     <string name="jail_item_contacts_on_detail">Izin tampak diberikan, tetapi kueri kontak tidak mengembalikan data.</string>
     <string name="jail_contacts_selected">Hanya kontak yang dipilih</string>
     <string name="jail_contacts_detail">Hanya izinkan membaca nama, nomor telepon, dan alamat email yang dipilih.</string>

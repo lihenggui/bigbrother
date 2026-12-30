@@ -131,7 +131,9 @@
     <string name="jail_cancel">キャンセル</string>
 
     <string name="jail_item_storage_on_detail">専用の隔離ストレージを使用します。システムピッカーで選んだ以外の実ファイルは見えません。</string>
-    <string name="jail_item_cpu_info_on_detail">コア数と命令セットはそのままです。チップモデルやその他の識別子は除かれます。</string>
+    <string name="jail_processor_title">シミュレートするプロセッサー</string>
+    <string name="jail_processor_may_crash">クラッシュの可能性</string>
+    <string name="jail_processor_default">デフォルト</string>
     <string name="jail_item_contacts_on_detail">権限は許可済みと表示されますが、連絡先の問い合わせ結果は空になります。</string>
     <string name="jail_contacts_selected">選択した連絡先のみ</string>
     <string name="jail_contacts_detail">選択した名前、電話番号、メールアドレスの読み取りのみを許可します。</string>

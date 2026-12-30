@@ -131,7 +131,9 @@
     <string name="jail_cancel">Hủy bỏ</string>
 
     <string name="jail_item_storage_on_detail">Bộ nhớ cách ly riêng. Tệp thật bị ẩn trừ tệp chọn qua trình chọn hệ thống.</string>
-    <string name="jail_item_cpu_info_on_detail">Số lượng lõi và tập lệnh vẫn giữ nguyên; mô hình chip và các mã nhận dạng khác sẽ bị xóa.</string>
+    <string name="jail_processor_title">Bộ xử lý mô phỏng</string>
+    <string name="jail_processor_may_crash">Có thể gặp sự cố</string>
+    <string name="jail_processor_default">Mặc định</string>
     <string name="jail_item_contacts_on_detail">Quyền hiển thị là đã cấp, nhưng truy vấn danh bạ không trả về dữ liệu.</string>
     <string name="jail_contacts_selected">Chỉ liên hệ đã chọn</string>
     <string name="jail_contacts_detail">Chỉ cho phép đọc tên, số điện thoại và địa chỉ email đã chọn.</string>

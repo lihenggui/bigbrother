@@ -66,7 +66,7 @@ bbd files --uid $uid --cat storage --hours 24
 | `screen_content` | 屏幕内容 | |
 | `device_ids` | 设备标识符 | |
 | `installed_apps` | 已安装的应用 | `allow:<package>+…` |
-| `cpu_info` | 处理器信息 | |
+| `cpu_info` | 处理器信息 | `chip:<id>` |
 | `debug_state` | 调试状态 | |
 | `root_state` | Root 状态 | |
 | `bootloader_state` | Bootloader 状态 | |

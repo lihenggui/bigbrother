@@ -29,7 +29,7 @@
 //! that the order can be tested without being root on a device.
 
 use std::{
-    ffi::{CString, OsStr},
+    ffi::CString,
     fs, io,
     io::Write as _,
     os::fd::{AsRawFd, FromRawFd, OwnedFd},
@@ -67,10 +67,13 @@ pub struct Replacement {
 }
 
 impl Replacement {
-    fn name(&self) -> io::Result<&OsStr> {
+    /// Where the substitute is made. In a directory of its own, as others can
+    /// have the same name.
+    fn source(&self, number: usize) -> io::Result<PathBuf> {
         self.targets
             .first()
             .and_then(|target| Path::new(target).file_name())
+            .map(|name| Path::new(&number.to_string()).join(name))
             .ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))
     }
 }
@@ -459,10 +462,13 @@ impl Sys for Kernel {
             &scratch,
             Some("tmpfs"),
             0,
-            Some(&format!("size=64k,mode=0755,{TMPFS_LABEL}")),
+            Some(&format!("size=256k,mode=0755,{TMPFS_LABEL}")),
         )?;
-        let replaced = files.iter().try_for_each(|replacement| {
-            let mut file = fs::File::create_new(self.scratch.join(replacement.name()?))?;
+        let numbered = || files.iter().enumerate();
+        let replaced = numbered().try_for_each(|(number, replacement)| {
+            fs::create_dir(self.scratch.join(number.to_string()))?;
+            let source = self.scratch.join(replacement.source(number)?);
+            let mut file = fs::File::create_new(source)?;
             file.write_all(replacement.content.as_bytes())?;
             // Apps must be able to read the substitute under the daemon's private umask.
             file.set_permissions(fs::Permissions::from_mode(0o444))?;
@@ -477,8 +483,8 @@ impl Sys for Kernel {
                 libc::MS_REMOUNT | libc::MS_RDONLY,
                 None,
             )?;
-            files.iter().try_for_each(|replacement| {
-                let path = self.scratch.join(replacement.name()?);
+            numbered().try_for_each(|(number, replacement)| {
+                let path = self.scratch.join(replacement.source(number)?);
                 let path = path.to_string_lossy();
                 replacement.targets.iter().try_for_each(|target| {
                     match mount(Some(&path), target, None, libc::MS_BIND, None) {

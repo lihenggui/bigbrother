@@ -118,6 +118,7 @@ private fun GlobalItemRow(
         unmet = state.status?.unmet(item, mode).orEmpty() + contacts.globalUnmet(mode),
         systemScope = state.systemScope,
         hookHealth = state.status?.hookHealth.orEmpty(),
+        exceedingChips = state.status?.exceedingChips.orEmpty(),
         expanded = groups.expanded == item,
         onExpandedChange = { open -> groups.expanded = item.takeIf { open } },
         onCheckedChange = { on -> onSetOn(item, on) },

@@ -57,6 +57,7 @@ import li.mercury.bigbrother.core.ui.ITEM_ORDER
 import li.mercury.bigbrother.core.ui.SandboxItemGroup
 import li.mercury.bigbrother.core.ui.isModeSupported
 import li.mercury.bigbrother.core.ui.onLabel
+import li.mercury.bigbrother.core.ui.title
 import li.mercury.bigbrother.core.ui.R as UiR
 
 /**
@@ -101,7 +102,7 @@ internal val SandboxItem.icon: ImageVector
 private val SandboxItem.onDetail: Int
     get() = when (this) {
         SandboxItem.STORAGE -> R.string.jail_item_storage_on_detail
-        SandboxItem.CPU_INFO -> R.string.jail_item_cpu_info_on_detail
+        SandboxItem.CPU_INFO -> error("Its sheet names the processors")
         SandboxItem.CONTACTS -> R.string.jail_item_contacts_on_detail
         SandboxItem.MESSAGES -> R.string.jail_item_messages_on_detail
         SandboxItem.CALENDAR -> R.string.jail_item_calendar_on_detail
@@ -130,6 +131,8 @@ internal fun modeLabel(item: SandboxItem, mode: SandboxMode): String = when (mod
     is SandboxMode.SelectedContacts -> pluralStringResource(R.plurals.jail_contacts_summary, mode.rows.size, mode.rows.size)
 
     is SandboxMode.Allow -> stringResource(R.string.jail_visible_count, mode.packages.size)
+
+    is SandboxMode.Processor -> stringResource(mode.chip.title)
 
     SandboxMode.ON -> stringResource(item.onLabel)
 
@@ -311,9 +314,9 @@ internal fun hookFailure(unmet: Set<SandboxPart>, health: Map<SandboxPart, Sandb
 /**
  * Whether the item's row opens to explain it. The network's one way to be
  * on is all its status line says, so its row opens only to offer the way
- * back to the global settings.
+ * back to the global settings. A sheet explains the processors.
  */
-internal val SandboxItem.explained: Boolean get() = this != SandboxItem.NETWORK
+internal val SandboxItem.explained: Boolean get() = this != SandboxItem.NETWORK && !opensSheet
 
 /**
  * The global mode [item] is reset to, in a few words. For the network, the
@@ -332,6 +335,7 @@ internal fun modeDetail(item: SandboxItem, mode: SandboxMode): String = stringRe
     when (mode) {
         is SandboxMode.SelectedContacts -> R.string.jail_contacts_detail
         is SandboxMode.Allow -> R.string.jail_visible_detail
+        is SandboxMode.Processor -> error("Its sheet names the processors")
         SandboxMode.ON -> item.onDetail
         SandboxMode.COARSE -> R.string.jail_mode_coarse_detail
         SandboxMode.FOREGROUND -> R.string.jail_mode_foreground_detail

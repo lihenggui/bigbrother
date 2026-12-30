@@ -256,7 +256,6 @@
     <string name="jail_item_notification_content">Benachrichtigungsinhalt</string>
     <string name="jail_item_screen_content">Bildschirminhalt</string>
     <string name="jail_item_storage_on">Isolierter Speicher</string>
-    <string name="jail_item_cpu_info_on">Chipmodell ausgeblendet</string>
     <string name="jail_item_contacts_on">Leere Liste</string>
     <string name="jail_item_messages_on">Leere Liste</string>
     <string name="jail_item_calendar_on">Leerer Kalender</string>
@@ -276,6 +275,15 @@
     <string name="jail_item_nearby_devices_on">Keine gefunden</string>
     <string name="jail_item_notification_content_on">Kein Zugriff</string>
     <string name="jail_item_screen_content_on">Kein Zugriff</string>
+    <string name="chip_maker_snapdragon">Snapdragon</string>
+    <string name="chip_maker_dimensity">Dimensity</string>
+    <string name="chip_snapdragon_8_elite">Snapdragon 8 Elite</string>
+    <string name="chip_snapdragon_8_gen_3">Snapdragon 8 Gen 3</string>
+    <string name="chip_snapdragon_865">Snapdragon 865</string>
+    <string name="chip_snapdragon_835">Snapdragon 835</string>
+    <string name="chip_dimensity_9400_plus">Dimensity 9400+</string>
+    <string name="chip_dimensity_9300">Dimensity 9300</string>
+    <string name="chip_dimensity_8100">Dimensity 8100</string>
     <string name="jail_network_blocked_detail">Verbindungen und Namensanfragen schlagen sofort fehl</string>
     <string name="jail_network_block">Netzwerk sperren</string>
     <string name="jail_network_record">Verbindungen aufzeichnen</string>

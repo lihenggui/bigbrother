@@ -141,7 +141,9 @@
     <string name="jail_cancel">İptal</string>
 
     <string name="jail_item_storage_on_detail">Ayrı yalıtılmış depolama alanı. Sistem seçicisinde seçilenler dışında gerçek dosyalar gizlenir.</string>
-    <string name="jail_item_cpu_info_on_detail">Çekirdek sayısı ve talimat seti kalır; çip modeli ve diğer tanımlayıcılar kaldırılır.</string>
+    <string name="jail_processor_title">Simüle edilen işlemci</string>
+    <string name="jail_processor_may_crash">Çökebilir</string>
+    <string name="jail_processor_default">Varsayılan</string>
     <string name="jail_item_contacts_on_detail">İzin verilmiş olarak görünür, ancak kişi sorguları veri döndürmez.</string>
     <string name="jail_contacts_selected">Yalnızca seçilen kişiler</string>
     <string name="jail_contacts_detail">Yalnızca seçilen adların, telefon numaralarının ve e-posta adreslerinin okunmasına izin verin.</string>

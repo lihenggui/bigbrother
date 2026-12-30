@@ -249,7 +249,6 @@
     <string name="jail_item_notification_content">通知内容</string>
     <string name="jail_item_screen_content">屏幕内容</string>
     <string name="jail_item_storage_on">隔离存储</string>
-    <string name="jail_item_cpu_info_on">隐藏芯片型号</string>
     <string name="jail_item_contacts_on">空列表</string>
     <string name="jail_item_messages_on">空列表</string>
     <string name="jail_item_calendar_on">空日历</string>
@@ -269,6 +268,15 @@
     <string name="jail_item_nearby_devices_on">无设备</string>
     <string name="jail_item_notification_content_on">无法读取</string>
     <string name="jail_item_screen_content_on">无法读取</string>
+    <string name="chip_maker_snapdragon">骁龙</string>
+    <string name="chip_maker_dimensity">天玑</string>
+    <string name="chip_snapdragon_8_elite">骁龙 8 至尊版</string>
+    <string name="chip_snapdragon_8_gen_3">第三代骁龙 8</string>
+    <string name="chip_snapdragon_865">骁龙 865</string>
+    <string name="chip_snapdragon_835">骁龙 835</string>
+    <string name="chip_dimensity_9400_plus">天玑 9400+</string>
+    <string name="chip_dimensity_9300">天玑 9300</string>
+    <string name="chip_dimensity_8100">天玑 8100</string>
     <string name="jail_network_blocked_detail">连接和域名查询立即失败</string>
     <string name="jail_network_block">禁止联网</string>
     <string name="jail_network_record">记录网络连接</string>

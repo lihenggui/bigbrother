@@ -55,6 +55,7 @@ import li.mercury.bigbrother.core.data.repository.SandboxStorageRepository
 import li.mercury.bigbrother.core.data.toLoadFailure
 import li.mercury.bigbrother.core.model.AppInfo
 import li.mercury.bigbrother.core.model.AppSummary
+import li.mercury.bigbrother.core.model.Chip
 import li.mercury.bigbrother.core.model.HookScope
 import li.mercury.bigbrother.core.model.LoadFailure
 import li.mercury.bigbrother.core.model.SandboxItem
@@ -93,6 +94,8 @@ data class JailAppUiState(
     val records: AppSummary? = null,
     /** Latest recorded access (epochSeconds) within the last hour for each sandbox item. */
     val recentActivity: Map<SandboxItem, Long> = emptyMap(),
+    /** The chips with instructions this device lacks; empty if not read. */
+    val exceedingChips: Set<Chip> = emptySet(),
     /** Summary of files stored inside this app's isolated storage directory; null if omitted. */
     val storage: AppStorageSummaryState? = null,
     val loading: Boolean = true,
@@ -198,6 +201,7 @@ class JailAppViewModel @AssistedInject constructor(
                     launch { readDestinations() }
                     launch { readRecentActivity() }
                     launch { readRecords() }
+                    launch { readExceedingChips() }
                     val storageJob = launch { readStorageSummary() }
                     storageReadJob = storageJob
                 }
@@ -308,6 +312,15 @@ class JailAppViewModel @AssistedInject constructor(
             null
         }
         load.update { it.copy(records = records) }
+    }
+
+    private suspend fun readExceedingChips() {
+        try {
+            val chips = sandboxRepository.getStatus().exceedingChips
+            load.update { it.copy(exceedingChips = chips) }
+        } catch (_: RecordsException) {
+            // Only the warning beside a chip is missing without it; what was read before stays.
+        }
     }
 
     /** Reads the last hour's records so isolated items touched recently can be highlighted. */

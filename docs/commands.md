@@ -74,7 +74,7 @@ Every item takes `on`, `off` (the app gets the real data) and, for one app,
 | `screen_content` | Screen content | |
 | `device_ids` | Device identifiers | |
 | `installed_apps` | Installed apps | `allow:<package>+…` |
-| `cpu_info` | Processor information | |
+| `cpu_info` | Processor information | `chip:<id>` |
 | `debug_state` | Debugging status | |
 | `root_state` | Root status | |
 | `bootloader_state` | Bootloader status | |

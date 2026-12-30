@@ -141,7 +141,9 @@
     <string name="jail_cancel">Abbrechen</string>
 
     <string name="jail_item_storage_on_detail">Eigener isolierter Speicher. Echte Dateien bleiben verborgen, außer über die Systemauswahl.</string>
-    <string name="jail_item_cpu_info_on_detail">Die Anzahl der Kerne und der Befehlssatz bleiben erhalten; Das Chipmodell und andere Kennungen werden entfernt.</string>
+    <string name="jail_processor_title">Simulierter Prozessor</string>
+    <string name="jail_processor_may_crash">Kann abstürzen</string>
+    <string name="jail_processor_default">Standard</string>
     <string name="jail_item_contacts_on_detail">Die Berechtigung wird als erteilt angezeigt. Kontaktabfragen liefern keine Daten.</string>
     <string name="jail_contacts_selected">Nur ausgewählte Kontakte</string>
     <string name="jail_contacts_detail">Erlaubt nur das Lesen der ausgewählten Namen, Telefonnummern und E-Mail-Adressen.</string>

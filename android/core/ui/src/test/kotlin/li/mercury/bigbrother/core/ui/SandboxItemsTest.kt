@@ -17,6 +17,7 @@
 package li.mercury.bigbrother.core.ui
 
 import android.os.Build
+import li.mercury.bigbrother.core.model.Chip
 import li.mercury.bigbrother.core.model.SandboxItem
 import li.mercury.bigbrother.core.model.SandboxMode
 import kotlin.test.Test
@@ -62,6 +63,16 @@ class SandboxItemsTest {
 
         val custom = balanced + (SandboxItem.CONTACTS to SandboxMode.OFF)
         assertNull(matchingGlobalPreset(custom, Build.VERSION_CODES.UPSIDE_DOWN_CAKE))
+    }
+
+    @Test
+    fun givenChosenChip_whenMatchedAgainstPresets_thenCountsAsOn() {
+        val strict = SandboxItem.entries.associateWith { it.default }
+        for (chip in Chip.entries) {
+            val global = strict + (SandboxItem.CPU_INFO to SandboxMode.showing(chip))
+            assertEquals(GlobalPreset.STRICT, matchingGlobalPreset(global, Build.VERSION_CODES.UPSIDE_DOWN_CAKE), chip.id)
+        }
+        assertNull(matchingGlobalPreset(strict + (SandboxItem.CPU_INFO to SandboxMode.OFF), Build.VERSION_CODES.UPSIDE_DOWN_CAKE))
     }
 
     @Test

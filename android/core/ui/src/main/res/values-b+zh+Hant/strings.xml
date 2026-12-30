@@ -248,7 +248,6 @@
     <string name="jail_item_notification_content">通知內容</string>
     <string name="jail_item_screen_content">螢幕內容</string>
     <string name="jail_item_storage_on">隔離儲存空間</string>
-    <string name="jail_item_cpu_info_on">隱藏晶片型號</string>
     <string name="jail_item_contacts_on">空清單</string>
     <string name="jail_item_messages_on">空清單</string>
     <string name="jail_item_calendar_on">空日曆</string>
@@ -268,6 +267,15 @@
     <string name="jail_item_nearby_devices_on">無裝置</string>
     <string name="jail_item_notification_content_on">無法讀取</string>
     <string name="jail_item_screen_content_on">無法讀取</string>
+    <string name="chip_maker_snapdragon">驍龍</string>
+    <string name="chip_maker_dimensity">天璣</string>
+    <string name="chip_snapdragon_8_elite">驍龍 8 至尊版</string>
+    <string name="chip_snapdragon_8_gen_3">第三代驍龍 8</string>
+    <string name="chip_snapdragon_865">驍龍 865</string>
+    <string name="chip_snapdragon_835">驍龍 835</string>
+    <string name="chip_dimensity_9400_plus">天璣 9400+</string>
+    <string name="chip_dimensity_9300">天璣 9300</string>
+    <string name="chip_dimensity_8100">天璣 8100</string>
     <string name="jail_network_blocked_detail">連線與名稱查詢會立即失敗</string>
     <string name="jail_network_block">禁止連網</string>
     <string name="jail_network_record">記錄連線</string>

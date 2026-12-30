@@ -78,7 +78,7 @@ private fun propertyTells(name: String, read: (String) -> String): Boolean = DEB
 
 /** The property as this process reads it. */
 @SuppressLint("PrivateApi")
-private fun ownProperty(name: String): String = Class.forName("android.os.SystemProperties").getMethod("get", String::class.java).invoke(null, name) as String
+internal fun ownProperty(name: String): String = Class.forName("android.os.SystemProperties").getMethod("get", String::class.java).invoke(null, name) as String
 
 /** The property as a program started by this app reads it. */
 private fun childProperty(name: String): String = ProcessBuilder("getprop", name).start().inputStream.reader().use { it.readText().trim() }

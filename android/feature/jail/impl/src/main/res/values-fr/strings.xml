@@ -151,7 +151,9 @@
     <string name="jail_cancel">Annuler</string>
 
     <string name="jail_item_storage_on_detail">Stockage isolé dédié. Les vrais fichiers sont masqués sauf ceux choisis via le sélecteur système.</string>
-    <string name="jail_item_cpu_info_on_detail">Le nombre de cœurs et le jeu d’instructions restent ; le modèle de puce et les autres identifiants sont supprimés.</string>
+    <string name="jail_processor_title">Processeur simulé</string>
+    <string name="jail_processor_may_crash">Peut planter</string>
+    <string name="jail_processor_default">Par défaut</string>
     <string name="jail_item_contacts_on_detail">L’autorisation est affichée comme accordée, mais les requêtes de contacts ne renvoient aucune donnée.</string>
     <string name="jail_contacts_selected">Contacts sélectionnés uniquement</string>
     <string name="jail_contacts_detail">Autoriser uniquement la lecture des noms, numéros et adresses e-mail sélectionnés.</string>

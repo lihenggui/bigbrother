@@ -21,6 +21,7 @@ use crate::{
     sandbox::{
         Status,
         answers::{HookState, Listed, ListedApp},
+        cpu,
         items::{InPlace, Part, Settings},
         target::Target,
     },
@@ -31,7 +32,10 @@ use crate::{
 
 impl Sandbox {
     pub fn status(&self) -> Status {
-        let mut status = Status::default();
+        let mut status = Status {
+            exceeding_chips: cpu::exceeding().iter().map(|&id| id.into()).collect(),
+            ..Status::default()
+        };
         for effect in &self.effects {
             effect.report(&mut status);
         }

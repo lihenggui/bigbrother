@@ -131,7 +131,9 @@
     <string name="jail_cancel">取消</string>
 
     <string name="jail_item_storage_on_detail">使用獨立的隔離儲存空間，真實檔案不可見；系統選擇器選取的檔案仍可讀取。</string>
-    <string name="jail_item_cpu_info_on_detail">保留核心數量和指令集，移除晶片型號及其他識別碼。</string>
+    <string name="jail_processor_title">模擬處理器</string>
+    <string name="jail_processor_may_crash">可能閃退</string>
+    <string name="jail_processor_default">預設</string>
     <string name="jail_item_contacts_on_detail">權限顯示為已授予，但聯絡人查詢傳回空結果。</string>
     <string name="jail_contacts_selected">僅限所選聯絡人</string>
     <string name="jail_contacts_detail">只能讀取所選的姓名、電話號碼和電子郵件地址。</string>

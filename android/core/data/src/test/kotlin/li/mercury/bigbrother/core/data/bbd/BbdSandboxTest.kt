@@ -18,6 +18,7 @@ package li.mercury.bigbrother.core.data.bbd
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -29,6 +30,7 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import li.mercury.bigbrother.core.data.RecordsException
+import li.mercury.bigbrother.core.model.Chip
 import li.mercury.bigbrother.core.model.ClipboardDecision
 import li.mercury.bigbrother.core.model.SandboxHookState
 import li.mercury.bigbrother.core.model.SandboxItem
@@ -173,6 +175,7 @@ class BbdSandboxTest {
                 dnsNames = false,
                 traffic = true,
                 newAppsFailed = 1,
+                exceedingChips = setOf(Chip.SNAPDRAGON_8_ELITE),
             ),
             status,
         )
@@ -207,6 +210,13 @@ class BbdSandboxTest {
         )
         assertEquals(expected, status.asExternalModel().hookHealth)
         assertEquals(expected, app.asExternalModel().hookHealth)
+    }
+
+    @Test
+    fun givenTheChipsOfTheDaemon_whenCompared_thenTheAppHasTheSame() {
+        val daemon = Json.decodeFromString<Set<String>>(bbdFixture("chips"))
+
+        assertEquals(daemon, Chip.entries.map { it.id }.toSet())
     }
 
     @Test

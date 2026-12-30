@@ -52,6 +52,19 @@ class SandboxTest {
     }
 
     @Test
+    fun givenEachChip_whenItsModeIsReadBack_thenShowsThatChip() {
+        for (chip in Chip.entries) {
+            val mode = SandboxMode.showing(chip)
+            assertEquals(mode, SandboxMode.fromId(mode.id))
+            assertEquals(chip, mode.shownChip)
+        }
+        // One mode for the default, however it is written.
+        assertEquals(ON, SandboxMode.fromId("chip:${Chip.DEFAULT.id}"))
+        assertNull(SandboxMode.fromId("chip:unknown"))
+        assertNull(OFF.shownChip)
+    }
+
+    @Test
     fun givenNothingSet_whenModeAsked_thenNetworkLeftToTheAppAndNotRecorded() {
         val app = SandboxedApp(10_204, "com.example.shopping", enabled = true, created = 0, settings = emptyMap(), items = emptyMap())
 

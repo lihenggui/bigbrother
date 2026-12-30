@@ -14,6 +14,10 @@
     locked.
   - **Accessibility status**: the accessibility services of other apps are not
     listed.
+- Choose the processor isolated apps are shown, for every app or for one: tap
+  **Processor information** in Jail. There are twelve, from Snapdragon, Dimensity,
+  Exynos and Tensor. Those with instructions the device lacks are marked **May
+  crash**.
 - Record which apps read the debugging settings.
 - Support `arm64` devices whose 5.10 kernel has no BTF, such as those on Android's
   `android12-5.10` kernels.
@@ -28,10 +32,11 @@
 
 ### Fixed
 
-- Keep apps from crashing with **Processor information** isolated. They find
-  another chip in place of the device's instead of none.
-- Replace the ID of each core in `/sys` as well while **Processor information**
-  is isolated.
+- Keep apps from crashing with **Processor information** isolated. They find a
+  Snapdragon 835 in place of the device's processor instead of none.
+- Replace the ID and the highest frequency of the cores in `/sys` and the system
+  properties that name the chip as well while **Processor information** is
+  isolated.
 - Keep the names of hidden apps out of the other places Android gives them to
   isolated apps, such as the settings that list accessibility services and
   notification listeners.

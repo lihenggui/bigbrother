@@ -73,6 +73,7 @@ NET_NAME=canary.sandbox-check.example
 # connect to it outside the sandbox has the check of the network skipped.
 NET_TARGET=10.0.2.2:5037
 NO_NETWORK="the device does not reach $NET_TARGET"
+NO_FREQUENCY="the kernel does not tell the highest frequency"
 # The advertising ID Google Play services gives an app that may not have
 # one, or to every app once the user deleted it.
 NO_AD_ID=00000000-0000-0000-0000-000000000000
@@ -306,6 +307,15 @@ names_nothing() {
     ((looked > 0))
 }
 
+# Whether the first and the last core of a view have the parts given. The
+# cores of x86 have none.
+has_cores() {
+    local parts expected="$2*,$3"
+    parts="$(seen "$1" cpu_parts)"
+    [[ -n "$(seen "$outside" cpu_parts)" ]] || expected=""
+    # shellcheck disable=SC2053 # A pattern.
+    [[ "$parts" == $expected ]]
+}
 # How many of the processes given have the resolver's socket covered
 # (something mounted over it), and how many processes that are not the
 # canary's do.
@@ -506,6 +516,7 @@ done
 check_if "$location" "$NO_LOCATION" "a location is had ($(seen "$outside" location))" grep -q '^accuracy:' <<<"$(seen "$outside" location)"
 check "the real storage is visible" [ "$(seen "$outside" marker)" = real ]
 check "the chip is named in /proc/cpuinfo" [ "$(seen "$outside" cpu_named)" = true ]
+frequency=yes; [[ "$(seen "$outside" cpu_top_frequency)" =~ ^[0-9]+$ ]] || frequency=no
 check "the notifications are given to the listener ($(listening))" [ "$(listening)" = "$LISTENER" ]
 check "USB debugging can be told ($(seen "$outside" debugging))" grep -q 'init.svc.adbd' <<<"$(seen "$outside" debugging)"
 tr ',' '\n' <<<"$(seen "$outside" debugging)" | grep -qx port || skip "the port of adbd: it listens on none"
@@ -591,12 +602,12 @@ volumes="$(seen "$inside" volumes)"
 check "no other storage volume is listed ($volumes)" \
     [ "$volumes" = null -o "$volumes" = "emulated,self" ]
 check "the chip is not named in /proc/cpuinfo" [ "$(seen "$inside" cpu_named)" = false ]
-# The same core for every app, once for each core. On x86 all of these are
-# empty: its cores have neither a part nor an ID register.
-check "each core has the part of the stand-in ($(seen "$inside" cpu_parts))" \
-    [ "$(seen "$inside" cpu_parts)" = "$(seen "$outside" cpu_parts | sed 's/0x[^,]*/0x800/g')" ]
-check "and its ID register ($(seen "$inside" cpu_registers))" \
-    [ "$(seen "$inside" cpu_registers)" = "$(seen "$outside" cpu_registers | sed 's/0x[^,]*/0x0000000051af8001/g')" ]
+check "its first core is a slow one of the Snapdragon 835 ($(seen "$inside" cpu_parts))" has_cores "$inside" 0x801 0x800
+check "the ID registers say the same ($(seen "$inside" cpu_registers))" \
+    [ "$(seen "$inside" cpu_registers | sed 's/0x0000000051af//g')" = "$(seen "$inside" cpu_parts | sed 's/0x801/8014/g; s/0x800/8001/g')" ]
+check "and so do the system properties ($(seen "$inside" soc))" [ "$(seen "$inside" soc)" = "QTI MSM8998" ]
+check_if "$frequency" "$NO_FREQUENCY" "the highest frequency is that of the chip ($(seen "$inside" cpu_top_frequency))" \
+    [ "$(seen "$inside" cpu_top_frequency)" = 2457600 ]
 # The processes of the app under uids of their own, which the gate does not
 # hold: the system gives them no storage.
 check "an isolated process finds no storage ($(seen "$inside" isolated_storage))" \
@@ -778,7 +789,7 @@ fi
 # Location made coarse takes the precise permission back (the system then
 # gives an approximate location), and foreground-only leaves the camera and
 # the microphone to the app while it is in front.
-echo "with location coarse, camera and microphone foreground-only:"
+echo "with location coarse, camera and microphone foreground-only, and another processor:"
 # The first grant line, read to the end: a reader that stops early would end
 # dumpsys with SIGPIPE, which pipefail makes this script's exit.
 precise() {
@@ -787,7 +798,7 @@ precise() {
 }
 uid_mode() { adb shell appops get --uid "$PACKAGE" "$1" | tr -d '\r' | sed -n 's/^Uid mode: [A-Z_]*: \([a-z]*\).*/\1/p'; }
 precise_before="$(precise)"
-as_root "$BBD sandbox set $PACKAGE location=coarse camera=foreground microphone=foreground" >/dev/null
+as_root "$BBD sandbox set $PACKAGE location=coarse camera=foreground microphone=foreground cpu_info=chip:gs201" >/dev/null
 run_canary
 coarse="$view"
 accuracy="$(seen "$coarse" location | sed -n 's/^accuracy://p')"
@@ -797,12 +808,16 @@ check "the camera and the microphone are foreground-only" \
     [ "$(uid_mode CAMERA)" = foreground -a "$(uid_mode RECORD_AUDIO)" = foreground ]
 check "and in front the app has them" \
     [ "$(op_mode "$coarse" android:camera)" = 0 -a "$(op_mode "$coarse" android:record_audio)" = 0 ]
-as_root "$BBD sandbox set $PACKAGE location=on camera=on microphone=on" >/dev/null
+check "the cores are those of the chosen chip ($(seen "$coarse" cpu_parts))" has_cores "$coarse" 0xd05 0xd44
+check "and so are the system properties ($(seen "$coarse" soc))" [ "$(seen "$coarse" soc)" = "Google GS201" ]
+as_root "$BBD sandbox set $PACKAGE location=on camera=on microphone=on cpu_info=on" >/dev/null
 check "the precise permission is back as it was" [ "$(precise)" = "$precise_before" ]
 
 # Selected-photos mode keeps isolated storage and broad media restrictions in
 # place while releasing android:read_media_visual_user_selected on Android 14+.
 echo "with storage in selected_photos mode:"
+# The change of the processor above ended the app.
+run_canary
 pids="$(adb shell pidof "$PACKAGE" | tr -d '\r')"
 as_root "$BBD sandbox set $PACKAGE storage=selected_photos" >/dev/null
 check "switching storage to selected_photos keeps the app running" [ "$(adb shell pidof "$PACKAGE" | tr -d '\r')" = "$pids" ]
