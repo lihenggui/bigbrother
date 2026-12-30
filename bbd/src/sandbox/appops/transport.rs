@@ -348,23 +348,17 @@ impl Shared {
         };
         let mut wake_found = false;
         let mut wake_restart = false;
-        if let Some(uid) = line
-            .strip_prefix("checking ")
-            .and_then(|uid| uid.parse::<u32>().ok())
-        {
+        if let Some(uid) = uid_after("checking ", line) {
             state.uid(uid).check_until = Some(Instant::now() + CHECK_WAIT);
-        } else if let Some(uid) = line
-            .strip_prefix("unknown-readback ")
-            .and_then(|uid| uid.parse::<u32>().ok())
-        {
+        } else if let Some(uid) = uid_after("checked ", line) {
+            // One op was looked at, which says nothing of the others.
+            state.uid(uid).check_until = None;
+        } else if let Some(uid) = uid_after("unknown-readback ", line) {
             let guarded = state.uid(uid);
             guarded.invalidate();
             guarded.check_until = None;
             guarded.verifying = false;
-        } else if let Some(uid) = line
-            .strip_prefix("verified ")
-            .and_then(|uid| uid.parse().ok())
-        {
+        } else if let Some(uid) = uid_after("verified ", line) {
             state.uid(uid).verifying = false;
         } else if let Some((uid, ops)) = parse_unheld(line) {
             let guarded = state.uid(uid);
@@ -403,6 +397,11 @@ impl Shared {
             wake();
         }
     }
+}
+
+/// The uid that is all of `line` after `word`.
+fn uid_after(word: &str, line: &str) -> Option<u32> {
+    line.strip_prefix(word)?.parse().ok()
 }
 
 impl Guard for Shared {
@@ -748,6 +747,23 @@ mod tests {
         appops.report(&mut status);
         assert_eq!(status.unknown_appops, [10100, 10101].into());
         assert!(status.held_ops.is_empty());
+    }
+
+    #[test]
+    fn one_op_looked_at_ends_its_deadline_and_changes_no_readback() {
+        let shared = Shared::default();
+        let token = "0123456789abcdef0123456789abcdef";
+        shared.bind(10100, "com.example.app", token);
+        shared.receive(&format!("report {token} unheld 10100 android:camera"));
+        let before = shared.state().uid(10100).unheld.clone();
+
+        shared.receive(&format!("report {token} checking 10100"));
+        assert!(shared.watchdog().unwrap().is_some());
+        shared.receive(&format!("report {token} checked 10100"));
+
+        assert_eq!(shared.watchdog(), Ok(None));
+        assert!(before.is_some());
+        assert_eq!(shared.state().uid(10100).unheld, before);
     }
 
     #[test]

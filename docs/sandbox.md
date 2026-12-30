@@ -616,7 +616,13 @@ rather than an error, and the permission still shows as granted. (An op
 "errored" would give an error instead, but the system keeps the ops of
 runtime permissions at "ignored" whatever is set.) The guard in the
 daemon's resident `FrameworkHelper` sets the ops of enabled items and
-checks them when Android reports a change. It also checks once a minute
+checks them when Android reports a change. When a permission is granted,
+Android allows its op in several steps, and the app can read the data after
+the first. The helper therefore sets a reported op again at once, after
+reading its mode, and checks everything the app is held to a second later,
+when the changes have settled. Whatever can end the app's processes waits for
+that check. An op changed back more than ten times in ten seconds is left to
+the check too. The helper also checks once a minute
 while it holds restrictions for any app. With no guarded UIDs, the guard
 waits for new work with no timer. After a helper restart, the daemon sends
 the committed restrictions back for verification.

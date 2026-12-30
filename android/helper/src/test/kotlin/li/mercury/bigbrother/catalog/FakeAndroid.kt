@@ -130,6 +130,13 @@ internal class FakeAndroid(
     /** A running copy with the same app ID, or `null` when the check fails. */
     var otherProfileRunning: Boolean? = false
 
+    /**
+     * Called with the switch op whenever its mode changed, before whoever
+     * changed it goes on: a helper that answers here gets between the steps
+     * of a grant.
+     */
+    var onModeChanged: (Int) -> Unit = {}
+
     val helperWrites = mutableMapOf<String, Int>()
     val effectiveChanges = mutableMapOf<String, Int>()
     val revocations = mutableMapOf<String, Int>()
@@ -557,18 +564,31 @@ internal class FakeAndroid(
         val default = affected.first().defaultMode
         val before = modes[switch] ?: default
         if (mode == default) modes.remove(switch) else modes[switch] = mode
-        if (before != mode) affected.forEach { effectiveChanges.countChange(it.name) }
+        if (before != mode) {
+            affected.forEach { effectiveChanges.countChange(it.name) }
+            onModeChanged(switch)
+        }
+    }
+
+    /** Report the ops whose mode follows from what [change] changes of a permission. */
+    private fun reportingDerivedModes(change: () -> Unit) {
+        if (!permissionBackedRuntimeOps) return change()
+        val before = PERMISSION_OF_SWITCH.keys.associateWith(::derivedRuntimeMode)
+        change()
+        val changed = before.filter { (switch, mode) -> derivedRuntimeMode(switch) != mode }.keys
+        changed.forEach { onModeChanged(it) }
     }
 
     private fun changeFlags(permission: String, mask: Int, values: Int) {
         val before = flags(PACKAGE, permission, UID)
         val after = (before and mask.inv()) or (values and mask)
-        permissionFlags[permission] = after
         if (before != after) effectiveChanges.countChange(permission)
+        reportingDerivedModes { permissionFlags[permission] = after }
     }
 
     private fun changeGrant(permission: String, value: Boolean) {
-        if ((granted.put(permission, value) == true) != value) effectiveChanges.countChange(permission)
+        if ((granted[permission] == true) != value) effectiveChanges.countChange(permission)
+        reportingDerivedModes { granted[permission] = value }
     }
 
     private fun MutableMap<String, Int>.countChange(name: String) {

@@ -71,6 +71,7 @@ object FrameworkHelper {
             return
         }
         thread(name = "check", isDaemon = true) { Framework.checkLoop() }
+        thread(name = "hold", isDaemon = true) { Framework.holdLoop() }
         startMediaBroker(frames)
         frames.ready("guard")
         while (true) guard.handleLine(queries.guard.take())

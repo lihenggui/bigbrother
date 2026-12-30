@@ -45,6 +45,9 @@ internal class AppOpsGuardHandler(
     /** The unheld ops last printed for each guarded uid. */
     private val reported = ConcurrentHashMap<Int, List<String>>()
 
+    /** What [holdAtOnce] may set again for each guarded uid. */
+    private val atOnce = ConcurrentHashMap<Int, HeldAtOnce>()
+
     private val ops get() = system.ops
 
     private val runtimePermissions = RuntimePermissionChanges(system)
@@ -355,6 +358,39 @@ internal class AppOpsGuardHandler(
         prepared.remove(uid)
         guarded.remove(uid)
         reported.remove(uid)
+        atOnce.remove(uid)
+    }
+
+    /** Whether [holdAtOnce] has anything to do for a change of the op [code] of [uid]. */
+    fun holdsAtOnce(uid: Int, code: Int): Boolean = atOnce[uid]?.ops.orEmpty().any { it.switchCode == code }
+
+    /**
+     * Set the op of [change] again without waiting for the check that
+     * follows a reported change ([checkAll]): until then the app has the
+     * data. Ops only, and none whose change can end the app's processes:
+     * a grant is still being written when its op is reported, and the
+     * user's choice is read once it is complete. An op the system ignores
+     * gives the app nothing and is left to the check, as is what one mode
+     * does not tell.
+     */
+    fun holdAtOnce(change: OpChange) {
+        val uid = change.uid
+        val mode = guarded[uid]?.targets?.ops ?: return
+        if (prepared.containsKey(uid)) return
+        val held = atOnce[uid] ?: return
+        val op = held.ops.firstOrNull { it.switchCode == change.code && it.name in mode } ?: return
+        // The check waits for this one. Announced as a check is, a call that
+        // does not return has the daemon start the helper again.
+        if (supervised) system.emit("checking $uid")
+        try {
+            val current = system.rawOperationMode(op.code, uid, change.packageName) ?: return
+            if (current == mode.getValue(op.name) || current == MODE_IGNORED) return
+            // An update can have removed the last request for it since the check.
+            if (runtimePermissions.isUnrequestedAppOp(op, uid) == true || !held.mayWrite(op.switchCode, now())) return
+            if (setUidMode(op, uid, mode.getValue(op.name))) system.emit(AppOpsGuardProtocol.revertedLine(uid, op.name))
+        } finally {
+            if (supervised) system.emit("checked $uid")
+        }
     }
 
     /**
@@ -587,6 +623,7 @@ internal class AppOpsGuardHandler(
                 else -> true
             }
         }
+        atOnce.getOrPut(uid, ::HeldAtOnce).ops = holdingOps.filter { it.name !in DESTRUCTIVE_OPS }
         val holding = holdingOps.groupBy { it.switchCode }
         if (holding.isEmpty()) return HoldOpsResult(unheld)
         val read = modeReader.read(uid, holdingOps)
