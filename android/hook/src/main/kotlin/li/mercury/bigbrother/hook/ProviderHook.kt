@@ -28,6 +28,8 @@ import android.system.Os
 import android.util.Log
 import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModule
+import io.github.libxposed.api.XposedModuleInterface.HotReloadedParam
+import io.github.libxposed.api.XposedModuleInterface.HotReloadingParam
 import io.github.libxposed.api.XposedModuleInterface.PackageReadyParam
 import io.github.libxposed.api.XposedModuleInterface.SystemServerStartingParam
 import org.lsposed.hiddenapibypass.HiddenApiBypass
@@ -56,23 +58,33 @@ import java.util.concurrent.atomic.AtomicBoolean
  * it installs the sandbox's identity hooks instead; see [SandboxHook].
  */
 class ProviderHook : XposedModule() {
-    private val installed = AtomicBoolean(false)
+    /** Set by the first package that becomes ready, or by a replacement. Guarded by this. */
+    private var installed = false
+
+    /** Null while this process has no hooks, as when a start guard kept them out. */
+    @Volatile
+    private var running: ProcessHook? = null
+
+    /** Replaced by tests, which have no /data/system. */
+    internal var sandboxHook: () -> SandboxHook = { SandboxHook(this) }
 
     override fun onSystemServerStarting(param: SystemServerStartingParam) {
         try {
-            SandboxHook(this).install(param.classLoader)
+            running = sandboxHook().takeIf { it.start(param.classLoader) }
         } catch (_: Throwable) {
             log(Log.ERROR, TAG, "could not install the sandbox hooks")
         }
     }
 
+    @Synchronized
     override fun onPackageReady(param: PackageReadyParam) {
         // None of the providers in scope runs as the system uid. Should the
         // framework report a package ready in system_server too, the provider
         // hooks stay out of it: the settings provider lives there.
         if (Process.myUid() == Process.SYSTEM_UID) return
         // One process can host several packages; the hooked class is shared.
-        if (!installed.compareAndSet(false, true)) return
+        if (installed) return
+        installed = true
         try {
             // Device-protected storage is usable before the first unlock.
             val directory = File(param.applicationInfo.deviceProtectedDataDir, SPOOL_DIR)
@@ -80,11 +92,47 @@ class ProviderHook : XposedModule() {
                 log(Log.WARN, TAG, "provider start guard tripped")
                 return
             }
-            val spool = EventSpool(directory)
-            val hooked = hookTransport(spool, hostsContacts(param.applicationInfo.packageName, Application.getProcessName()))
-            log(Log.INFO, TAG, "hooked $hooked provider entry points")
+            running = ProviderProcess(directory, hostsContacts(param.applicationInfo.packageName, Application.getProcessName()))
         } catch (_: Throwable) {
             log(Log.ERROR, TAG, "could not install provider hooks")
+        }
+    }
+
+    /** The app asks for this after an update that changed the hook. A refusal leaves the hooks as they are. */
+    override fun onHotReloading(param: HotReloadingParam): Boolean {
+        val hook = running ?: return false
+        param.setSavedInstanceState(hook.retire())
+        return true
+    }
+
+    /**
+     * Installs the new hooks, then takes the old ones out. Errors reach the framework, which reports the reload as
+     * failed: the app then asks for a restart, and the old hooks answer until it.
+     */
+    @Synchronized
+    override fun onHotReloaded(param: HotReloadedParam) {
+        // The framework reports packages to this module already: one that became ready just now can have installed the hooks.
+        installed = true
+        if (running == null) running = takeOver(param.savedInstanceState as Map<*, *>, param.isSystemServer)
+        super.onHotReloaded(param)
+        running?.onOldHooksRemoved()
+        log(Log.INFO, TAG, "hooks replaced without a restart")
+    }
+
+    private fun takeOver(state: Map<*, *>, systemServer: Boolean): ProcessHook {
+        if (systemServer) return sandboxHook().apply { takeOver(state) }
+        return ProviderProcess(File(state[STATE_SPOOL] as String), state[STATE_CONTACTS] as Boolean)
+    }
+
+    /** The hooks of a provider's process. */
+    private inner class ProviderProcess(private val directory: File, private val hostsContacts: Boolean) : ProcessHook {
+        private val spool = EventSpool(directory)
+        private val contacts: ContactTransport? = hookTransport(spool, hostsContacts)
+
+        override fun retire(): HashMap<String, Any> {
+            contacts?.close()
+            spool.close()
+            return hashMapOf(STATE_SPOOL to directory.path, STATE_CONTACTS to hostsContacts)
         }
     }
 
@@ -94,7 +142,7 @@ class ProviderHook : XposedModule() {
      * still attached. It is not public API, hence the reflection.
      */
     @SuppressLint("PrivateApi")
-    private fun hookTransport(spool: EventSpool, contactsProvider: Boolean): Int {
+    private fun hookTransport(spool: EventSpool, contactsProvider: Boolean): ContactTransport? {
         val transport = Class.forName("android.content.ContentProvider\$Transport")
         var hooked = 0
         val errorLogged = AtomicBoolean(false)
@@ -135,7 +183,8 @@ class ProviderHook : XposedModule() {
         }
         // Never activate a partially installed transport.
         contacts?.installed = true
-        return hooked
+        log(Log.INFO, TAG, "hooked $hooked provider entry points")
+        return contacts
     }
 
     /**
@@ -209,6 +258,9 @@ class ProviderHook : XposedModule() {
     private companion object {
         const val TAG = "BigBrother"
         const val SPOOL_DIR = "big_brother"
+
+        const val STATE_SPOOL = "spool"
+        const val STATE_CONTACTS = "contacts"
     }
 }
 

@@ -119,6 +119,26 @@ class OverviewViewModelTest {
     }
 
     @Test
+    fun givenOldModule_whenItIsUpdated_thenHooksAreReplacedAfterIt() = runTest {
+        moduleRepository.installed = InstalledModule.OUTDATED
+        moduleRepository.onUpdate = { assertFalse(hooks.replacesOldHooks) }
+        collectedViewModel()
+        advanceTimeBy(30_000)
+        assertEquals(1, moduleRepository.updates)
+        assertTrue(hooks.replacesOldHooks)
+    }
+
+    @Test
+    fun givenModuleUpdate_whenTheUserLeavesTheScreen_thenHooksAreReplacedAllTheSame() = runTest {
+        moduleRepository.installed = InstalledModule.OUTDATED
+        val model = collectedViewModel()
+        moduleRepository.onUpdate = { model.onScreenPaused() }
+        advanceTimeBy(30_000)
+        assertEquals(1, moduleRepository.updates)
+        assertTrue(hooks.replacesOldHooks)
+    }
+
+    @Test
     fun givenReminderWriteFails_whenDismissed_thenKeepReminderUntilPreferenceSaved() = runTest {
         hooks.framework.value = sampleScopes()
         val model = collectedViewModel()
@@ -387,6 +407,23 @@ class OverviewViewModelTest {
         advanceUntilIdle()
 
         assertEquals(ModuleUpdate.Failed(LoadFailure.Operation.MODULE_DISABLED), viewModel.uiState.value.moduleUpdate)
+    }
+
+    @Test
+    fun givenUpdateFailure_whenOverviewLoadsAgain_thenHooksAreReplacedOnlyAfterALaterUpdate() = runTest {
+        moduleRepository.installed = InstalledModule.OUTDATED
+        moduleRepository.updateFailure = RecordsException.CommandFailed(LoadFailure.Operation.MODULE_DISABLED)
+        val viewModel = collectedViewModel()
+        advanceTimeBy(30_000)
+        viewModel.refresh()
+        advanceTimeBy(30_000)
+        assertEquals(1, moduleRepository.updates)
+        assertFalse(hooks.replacesOldHooks)
+
+        moduleRepository.updateFailure = null
+        viewModel.updateModule()
+        advanceTimeBy(30_000)
+        assertTrue(hooks.replacesOldHooks)
     }
 
     @Test

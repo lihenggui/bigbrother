@@ -162,6 +162,8 @@ Android 12 没有这两种方式。关闭**文件和媒体**后，应用可以�
 
 其他功能只需 root。更改作用域后请重启设备，在**设置 › LSPosed 或 Vector 模块**中可以查看当前的选择，并添加缺少的作用域。
 
+更新 Big Brother 后，打开应用即可生效。如果当前版本的 LSPosed 或 Vector 不支持在设备运行时替换模块，应用会提示重启设备。
+
 ## 作为 root 模块安装
 
 在 KernelSU、Magisk 或 APatch 中刷入 `big_brother-<version>.apk.zip`，模块和应用会一起装好，之后可以在管理器里启用、停用或移除 Big Brother。它和 APK 内容相同，只是文件名不同。KernelSU 立即生效，Magisk 和 APatch 重启后生效。如果之前在应用内启用过记录，模块会接着使用原有的记录和设置。

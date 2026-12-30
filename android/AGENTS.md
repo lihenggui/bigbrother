@@ -46,6 +46,9 @@ Assembling `:app` needs the daemons in `../out/` (`../scripts/build.sh`).
   method when its own work throws, and nothing is hooked that cannot be
   fully resolved when system_server starts. The decisions are in
   `SandboxRules.kt`, free of framework classes, and tested on the JVM.
+- An update replaces the hook in running processes (`ProviderHook.onHotReloading`).
+  Whatever a hook starts, registers or opens must end in `ProcessHook.retire()`,
+  and the state it returns may hold only classes of the platform.
 - Only packages the user installed are hidden from a sandboxed app. What
   came with the system stays visible whatever its app id: the same check
   decides whether an app can reach the WebView or the media provider.

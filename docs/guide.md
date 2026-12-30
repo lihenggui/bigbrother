@@ -216,6 +216,10 @@ Everything else works with root alone. After changing the scope, restart the
 device. **Settings › LSPosed or Vector module** shows what is selected and adds
 missing scopes.
 
+An update of Big Brother takes effect when you open the app. If your version of
+LSPosed or Vector cannot replace a module while the device runs, the app asks
+you to restart.
+
 ## Installing as a root module
 
 Flash `big_brother-<version>.apk.zip` in KernelSU, Magisk or APatch. This

@@ -22,8 +22,8 @@ import android.content.Context
 /**
  * The hook's texts from the installed APK, looked up by name.
  *
- * After an app update, the hook loaded before it runs until the next restart. Its resource ids can belong to other
- * texts in the new APK. res/raw/hook_keep.xml keeps these texts in the release build.
+ * After an app update, the hook loaded before it runs until the app replaces it or the device restarts. Its resource
+ * ids can belong to other texts in the new APK. res/raw/hook_keep.xml keeps these texts in the release build.
  */
 internal class ModuleTexts(private val module: Context) {
     @SuppressLint("DiscouragedApi")

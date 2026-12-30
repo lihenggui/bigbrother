@@ -58,6 +58,19 @@ internal object NativePermissionChecks {
 internal data class KeptAnswer(val uid: Int, val permission: String, val pid: Int, val start: Long) {
     /** The status line (`bbd/src/sandbox/identity.rs`). */
     val line: String get() = "$uid $permission $pid $start"
+
+    companion object {
+        fun parse(line: String): KeptAnswer? {
+            val fields = line.split(' ')
+            if (fields.size != 4) return null
+            return KeptAnswer(
+                uid = fields[0].toIntOrNull() ?: return null,
+                permission = fields[1],
+                pid = fields[2].toIntOrNull() ?: return null,
+                start = fields[3].toLongOrNull() ?: return null,
+            )
+        }
+    }
 }
 
 /**
@@ -68,11 +81,18 @@ internal data class KeptAnswer(val uid: Int, val permission: String, val pid: In
  * first answer.
  */
 internal class KeptAnswers(
+    private val record: Record = Record(),
     private val startOf: (Int) -> Long? = ::processStart,
     private val commandOf: (Int) -> String? = ::processCommand,
 ) {
-    private val generationCounter = AtomicLong()
-    private val answers = LinkedHashMap<KeptAnswer, Long>()
+    /**
+     * [KeptAnswer.line]s with the generation each was noted in, also the lock. The hook that replaces this one goes on
+     * with the same record, so that it has the answers to calls that end in this one: only classes of the platform.
+     */
+    class Record(val answers: MutableMap<String, Long> = LinkedHashMap(), val generation: AtomicLong = AtomicLong())
+
+    private val answers = record.answers
+    private val generationCounter = record.generation
 
     /** Current observation generation, captured before a cache purge begins. */
     fun generation(): Long = generationCounter.get()
@@ -81,32 +101,30 @@ internal class KeptAnswers(
     val current: List<KeptAnswer>
         get() {
             // /proc is read without the lock, which the checks wait for.
-            val ended = synchronized(answers) { answers.keys.toList() }.filterTo(HashSet()) { answer ->
+            val ended = noted { true }.filter { answer ->
                 val running = try {
                     startOf(answer.pid)
                 } catch (_: Throwable) {
                     // Keep the entry if we cannot confirm the process ended.
-                    return@filterTo false
+                    return@filter false
                 }
                 running != answer.start
             }
-            return synchronized(answers) {
-                for (entry in ended) answers.remove(entry)
-                answers.keys.toList()
-            }
+            synchronized(answers) { ended.forEach { answers.remove(it.line) } }
+            return noted { true }
         }
+
+    private fun noted(during: (Long) -> Boolean): List<KeptAnswer> = synchronized(answers) {
+        answers.entries.filter { during(it.value) }.mapNotNull { KeptAnswer.parse(it.key) }
+    }
 
     /** Notes that [caller] was told [uid] holds [permission]; whether that is new. */
     fun granted(uid: Int, permission: String, caller: Int): Boolean {
         // Read before the answer is noted: one whose caller ended is not kept.
         val start = startOf(caller) ?: return false
-        val answer = KeptAnswer(uid, permission, caller, start)
-        return synchronized(answers) {
-            val isNew = answer !in answers
-            // Always bump the generation so a concurrent purge captured earlier cannot erase this grant.
-            answers[answer] = generationCounter.incrementAndGet()
-            isNew
-        }
+        val line = KeptAnswer(uid, permission, caller, start).line
+        // Always bump the generation so a concurrent purge captured earlier cannot erase this grant.
+        return synchronized(answers) { answers.put(line, generationCounter.incrementAndGet()) == null }
     }
 
     /**
@@ -114,14 +132,12 @@ internal class KeptAnswers(
      * [throughGeneration], leaving any fresh grant observed after the purge started.
      */
     fun purged(command: String, throughGeneration: Long = Long.MAX_VALUE): Boolean {
-        val theirs = synchronized(answers) {
-            answers.entries.filter { it.value <= throughGeneration }.map { it.key }
-        }.filterTo(HashSet()) { commandOf(it.pid) == command }
+        val theirs = noted { it <= throughGeneration }.filter { commandOf(it.pid) == command }
         return synchronized(answers) {
             var removed = false
             for (answer in theirs) {
-                if ((answers[answer] ?: Long.MAX_VALUE) <= throughGeneration) {
-                    answers.remove(answer)
+                if ((answers[answer.line] ?: Long.MAX_VALUE) <= throughGeneration) {
+                    answers.remove(answer.line)
                     removed = true
                 }
             }

@@ -59,6 +59,11 @@ internal class HookInstallations(private val bootId: File) {
         closeInstallationDescriptors(previous.values, Os::close)
     }
 
+    fun close() {
+        closeInstallationDescriptors(owners.values, Os::close)
+        owners = emptyMap()
+    }
+
     private companion object {
         // Linux O_PATH opens the directory for metadata without reading app files.
         const val O_PATH = 0x200000

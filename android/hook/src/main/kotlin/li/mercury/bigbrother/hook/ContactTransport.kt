@@ -28,6 +28,7 @@ import android.os.SystemClock
 import android.provider.ContactsContract
 import android.util.Log
 import io.github.libxposed.api.XposedInterface
+import li.mercury.bigbrother.hook.HookThreads.finish
 import java.lang.reflect.Method
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -49,12 +50,19 @@ internal class ContactTransport(private val provider: Method?) {
     }
 
     private val notifying = AtomicBoolean()
-    private val notifications by lazy { HookThreads.singleThreadExecutor("BigBrother contacts") { warn() } }
+    private val notifications = lazy { HookThreads.singleThreadExecutor("BigBrother contacts") { warn() } }
+
+    /** Ends the policy, which the daemon publishes again to the hook that takes over. */
+    fun close() {
+        installed = false
+        lease.close()
+        if (notifications.isInitialized()) notifications.value.finish()
+    }
 
     // A notification can synchronously call back into the provider. Never send it under the policy lock.
     private fun notifyChanged() {
-        if (resolver != null && notifying.compareAndSet(false, true)) {
-            notifications.execute {
+        if (installed && resolver != null && notifying.compareAndSet(false, true)) {
+            notifications.value.execute {
                 notifying.set(false)
                 notifyObservers()
             }

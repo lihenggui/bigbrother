@@ -22,6 +22,7 @@ import android.os.DeadObjectException
 import android.os.IBinder
 import android.os.ParcelFileDescriptor
 import android.os.ResultReceiver
+import li.mercury.bigbrother.hook.HookThreads.finish
 import org.lsposed.hiddenapibypass.HiddenApiBypass
 import java.io.File
 import java.lang.reflect.Field
@@ -78,6 +79,12 @@ internal class AudioAnswers(
         } catch (_: Throwable) {
             // Acknowledged as not taken yet; attempt() has the status written again.
         }
+    }
+
+    /** Gives up a pending retry and ends the thread. */
+    fun close() {
+        executor.shutdownNow()
+        executor.finish()
     }
 
     private fun runQueued() {

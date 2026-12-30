@@ -24,13 +24,18 @@ import android.os.Binder
 import android.os.Build
 import android.util.Log
 import io.github.libxposed.api.XposedInterface
+import li.mercury.bigbrother.hook.HookThreads.awaitEnd
+import li.mercury.bigbrother.hook.HookThreads.finish
 import org.lsposed.hiddenapibypass.HiddenApiBypass
 import java.io.File
 import java.lang.reflect.Field
 import java.lang.reflect.Method
 import java.lang.reflect.Modifier
 import java.util.EnumMap
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -67,21 +72,21 @@ import java.util.concurrent.atomic.AtomicReference
  *   ID, the vendors' (OAID), and Play services' for an app it gives the ID
  *   to without asking for the permission.
  *
- * The daemon lists the sandboxed uids in [LIST_PATH] and reads [STATUS_PATH]
+ * The daemon lists the sandboxed uids in [SandboxFiles.list] and reads [SandboxFiles.status]
  * to learn which hooks attached. Nothing else is shared with it.
  *
  * Any failure here is a failure of system_server, which reboots the device;
  * a repeated one is a boot loop. Hence the start guard, and every hooker
  * falls back to the original method whenever its own work throws.
  */
-internal class SandboxHook(private val module: XposedInterface) {
+internal class SandboxHook(private val module: XposedInterface, private val files: SandboxFiles = SandboxFiles()) : ProcessHook {
     private val listErrorLogged = AtomicBoolean(false)
     private val worker = HookThreads.singleThreadExecutor("BigBrother sandbox")
-    private val file = File(LIST_PATH)
-    private val list = SandboxList(file, ::onListError, HookInstallations(File(BOOT_ID_PATH))::replace)
-    private val watcher = SandboxListWatcher(file.toPath(), list, worker, ::onListReloaded, ::onWatchLost)
+    private val installations = HookInstallations(files.bootId)
+    private val list = SandboxList(files.list, ::onListError, installations::replace)
+    private val watcher = SandboxListWatcher(files.list.toPath(), list, worker, ::onListReloaded, ::onWatchLost)
     private val consent = ClipboardConsent(android.os.SystemClock::elapsedRealtime)
-    private val decisions = ClipboardPersistence(consent, ClipboardStore(File(GUARD_DIR))) {
+    private val decisions = ClipboardPersistence(consent, ClipboardStore(files.guard)) {
         log(Log.ERROR, "could not save or load clipboard choices")
     }
     private val healthOf = HookPart.entries.associateWithTo(EnumMap(HookPart::class.java)) { part ->
@@ -95,7 +100,8 @@ internal class SandboxHook(private val module: XposedInterface) {
         )
     }
     private lateinit var apps: AppFilters
-    private val kept = KeptAnswers()
+    private var keptRecord = KeptAnswers.Record()
+    private val kept by lazy { KeptAnswers(keptRecord) }
     private lateinit var audioserver: Audioserver
     private val audio = AudioAnswers(onSettled = { worker.execute(::writeStatus) }, forgetNow = { audioserver.forget() })
 
@@ -105,7 +111,87 @@ internal class SandboxHook(private val module: XposedInterface) {
     // Accessed only by the worker, including status writes prompted by hook failures.
     private var waitingForInitialLoad = true
 
-    fun install(classLoader: ClassLoader) {
+    private val events = HookThreads.thread("BigBrother sandbox events", onUncaught = { onWatchLost() }) { watcher.watch() }
+    private var clipboard: ClipboardHook? = null
+    private lateinit var systemServer: ClassLoader
+
+    @Volatile
+    private var retired = false
+    private val loaded = CountDownLatch(1)
+
+    /** Installs the hooks as system_server starts, unless it keeps restarting. Whether it did. */
+    fun start(classLoader: ClassLoader): Boolean {
+        if (StartGuard(files.guard).allowStart()) {
+            install(classLoader)
+            return true
+        }
+        log(Log.WARN, "start guard tripped in system_server; sandbox hooks not installed")
+        worker.execute {
+            healthOf.values.forEach { it.degrade() }
+            waitingForInitialLoad = false
+            writeStatus()
+        }
+        return false
+    }
+
+    /**
+     * Installs the hooks beside those that left [state], and returns once they follow the list. The old ones answer
+     * until then: a process started meanwhile would keep for its lifetime what nobody withheld from it. If this
+     * throws, they go on with the last list they read, and these pass every call through.
+     */
+    fun takeOver(state: Map<*, *>) {
+        try {
+            @Suppress("UNCHECKED_CAST")
+            keptRecord = KeptAnswers.Record(state[STATE_KEPT_ANSWERS] as MutableMap<String, Long>, state[STATE_KEPT_GENERATION] as AtomicLong)
+            install(state[STATE_CLASS_LOADER] as ClassLoader)
+            // Answers the old hook failed to note can still be kept.
+            if (state[STATE_KEPT_COMPLETE] != true) healthOf.getValue(HookPart.KEPT_ANSWERS).degrade()
+            check(loaded.await(LOAD_MS, TimeUnit.MILLISECONDS) && list.snapshot.readable) { "the sandbox list was not loaded" }
+        } catch (e: Throwable) {
+            healthOf.values.forEach { it.degrade() }
+            if (::systemServer.isInitialized) retire()
+            // To the daemon there is no hook: nothing follows the list.
+            files.status.delete()
+            throw e
+        }
+    }
+
+    /** Once the old hooks are out: the answers other processes keep can be of a list before the current one. */
+    override fun onOldHooksRemoved() = worker.execute {
+        forgetPermissionAnswers()
+        audio.forget()
+        forgetOpAnswers()
+        forgetBroadcasts()
+        writeStatus()
+    }
+
+    override fun retire(): HashMap<String, Any> {
+        retired = true
+        val steps = listOf(
+            { clipboard?.close() },
+            {
+                // On the worker, which starts the thread.
+                worker.submit(events::interrupt).get(HookThreads.STOP_MS, TimeUnit.MILLISECONDS)
+                events.awaitEnd()
+            },
+            {
+                // Only the worker uses the descriptors, and nothing opens more once the events have ended.
+                worker.execute(installations::close)
+                worker.finish()
+            },
+            audio::close,
+        )
+        for (step in steps) runCatching(step).onFailure { log(Log.ERROR, "could not stop a part of the sandbox hook") }
+        return hashMapOf(
+            STATE_CLASS_LOADER to systemServer,
+            STATE_KEPT_ANSWERS to keptRecord.answers,
+            STATE_KEPT_GENERATION to keptRecord.generation,
+            STATE_KEPT_COMPLETE to healthOf.getValue(HookPart.KEPT_ANSWERS).active,
+        )
+    }
+
+    private fun install(classLoader: ClassLoader) {
+        systemServer = classLoader
         audioserver = Audioserver(
             classLoader,
             currentGeneration = kept::generation,
@@ -113,20 +199,11 @@ internal class SandboxHook(private val module: XposedInterface) {
                 if (kept.purged("audioserver", throughGeneration)) worker.execute(::writeStatus)
             },
         )
-        if (!StartGuard(File(GUARD_DIR)).allowStart()) {
-            log(Log.WARN, "start guard tripped in system_server; sandbox hooks not installed")
-            worker.execute {
-                healthOf.values.forEach { it.degrade() }
-                waitingForInitialLoad = false
-                writeStatus()
-            }
-            return
-        }
         apps = AppFilters.find(classLoader, list, healthOf::getValue)
         for (part in HookPart.entries) attach(part, classLoader)
         worker.execute {
             try {
-                HookThreads.thread("BigBrother sandbox events", onUncaught = { onWatchLost() }) { watcher.watch() }.start()
+                events.start()
             } catch (_: Throwable) {
                 onWatchLost()
             }
@@ -134,6 +211,7 @@ internal class SandboxHook(private val module: XposedInterface) {
     }
 
     private fun onWatchLost() {
+        if (retired) return
         consent.cancelActive()
         if (waitingForInitialLoad) {
             val previous = list.snapshot
@@ -143,6 +221,7 @@ internal class SandboxHook(private val module: XposedInterface) {
         }
         onListError()
         writeStatus()
+        loaded.countDown()
     }
 
     private fun onChoice() {
@@ -167,6 +246,7 @@ internal class SandboxHook(private val module: XposedInterface) {
         if (snapshot.selfOpsByUid != previous.selfOpsByUid && healthOf.getValue(HookPart.SELF_OPS).active) forgetOpAnswers()
         if (snapshot.debuggingHiddenFrom != previous.debuggingHiddenFrom || snapshot.appsHiddenFrom != previous.appsHiddenFrom) forgetBroadcasts()
         writeStatus()
+        loaded.countDown()
     }
 
     private var permissionRevision = "none"
@@ -194,7 +274,7 @@ internal class SandboxHook(private val module: XposedInterface) {
 
         HookPart.URI_GRANTS -> hookUriGrants(health, classLoader)
 
-        HookPart.CLIPBOARD -> ClipboardHook(health, list, consent, ::onChoice) { watcher.current }.install(module, classLoader)
+        HookPart.CLIPBOARD -> ClipboardHook(health, list, consent, ::onChoice) { watcher.current }.also { clipboard = it }.install(module, classLoader)
 
         HookPart.AD_ID -> hookAdId(health, classLoader)
 
@@ -482,11 +562,10 @@ internal class SandboxHook(private val module: XposedInterface) {
 
     /** Written by the worker by rename, so the daemon never reads half a file. */
     private fun writeStatus() {
-        if (waitingForInitialLoad) return
+        if (waitingForInitialLoad || retired) return
         try {
-            val status = File(STATUS_PATH)
-            val temporary = File("$STATUS_PATH.tmp")
-            val bootId = File(BOOT_ID_PATH).readText().trim()
+            val temporary = File("${files.status}.tmp")
+            val bootId = files.bootId.readText().trim()
             val snapshot = list.snapshot
             val ready = snapshot.readable && watcher.current
             val parts = sandboxStatusText(
@@ -499,7 +578,7 @@ internal class SandboxHook(private val module: XposedInterface) {
             )
             val choices = if (ready && healthOf.getValue(HookPart.CLIPBOARD).active) consent.choiceStatus() else ""
             temporary.writeText(parts + choices + "revision=${snapshot.revision}\npid=${android.os.Process.myPid()}\n")
-            if (!temporary.renameTo(status)) error("rename failed")
+            if (!temporary.renameTo(files.status)) error("rename failed")
         } catch (_: Throwable) {
             log(Log.ERROR, "could not write the sandbox status")
         }
@@ -644,44 +723,6 @@ internal class SandboxHook(private val module: XposedInterface) {
     }
 
     /**
-     * Says that a package does not hold a permission its uid's items
-     * withhold ([SandboxedUid.withheldPermissions]). Named class, not a
-     * lambda: see `ProviderHook.RecordingHooker`.
-     */
-    private class PackagePermissionHooker(
-        health: Health,
-        private val list: SandboxList,
-        private val arguments: PermissionArguments,
-        private val uidCache: PackageUidCache,
-    ) : FailSafeHooker(health, "permissions") {
-        override fun replacement(chain: XposedInterface.Chain): Any? {
-            val snapshot = list.snapshot
-            val permission = chain.getArg(arguments.permission) as String? ?: return null
-            if (permission !in snapshot.withheld) return null
-            val packageName = chain.getArg(arguments.subject) as String? ?: return null
-            val userId = chain.getArg(arguments.user) as Int
-            val uid = uidCache.lookup(snapshot.revision, packageName, userId)
-            return if (uid >= 0 && snapshot.withholds(uid, permission)) PackageManager.PERMISSION_DENIED else null
-        }
-    }
-
-    /** As [PackagePermissionHooker], for a check by uid. */
-    private class UidPermissionHooker(
-        health: Health,
-        private val list: SandboxList,
-        private val arguments: PermissionArguments,
-    ) : FailSafeHooker(health, "permissions") {
-        override fun replacement(chain: XposedInterface.Chain): Any? {
-            val snapshot = list.snapshot
-            val permission = chain.getArg(arguments.permission) as String? ?: return null
-            val uid = chain.getArg(arguments.subject) as Int
-            if (refusesNumberToPhone(snapshot, permission, uid, Binder.getCallingUid())) return PackageManager.PERMISSION_DENIED
-            if (permission !in snapshot.withheld) return null
-            return if (snapshot.withholds(uid, permission)) PackageManager.PERMISSION_DENIED else null
-        }
-    }
-
-    /**
      * Runs the original method unless [replacement] returns a value to
      * answer with instead. If [replacement] throws, the original runs as if
      * the hook were not there, and the first such failure is logged; the
@@ -721,14 +762,13 @@ internal class SandboxHook(private val module: XposedInterface) {
     private companion object {
         const val TAG = "BigBrother"
 
-        const val LIST_PATH = "/data/system/big_brother_sandbox"
-        const val STATUS_PATH = "/data/system/big_brother_sandbox.status"
+        const val STATE_CLASS_LOADER = "class_loader"
+        const val STATE_KEPT_ANSWERS = "kept_answers"
+        const val STATE_KEPT_GENERATION = "kept_generation"
+        const val STATE_KEPT_COMPLETE = "kept_complete"
 
-        /** A different value at every boot. */
-        const val BOOT_ID_PATH = "/proc/sys/kernel/random/boot_id"
-
-        /** Start records for [StartGuard]; system_server has no app data directory. */
-        const val GUARD_DIR = "/data/system/big_brother_hook"
+        /** Loading takes some milliseconds. The framework gives up after 30 seconds. */
+        const val LOAD_MS = 10_000L
 
         const val PERMISSION_MANAGER_CLASS = "com.android.server.pm.permission.PermissionManagerService"
         const val ACTIVE_SERVICES_CLASS = "com.android.server.am.ActiveServices"

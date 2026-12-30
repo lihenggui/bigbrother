@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Updates take effect when you open the app, without restarting the device, if your
+  version of LSPosed or Vector can replace a module while it runs. The update to
+  this version still needs a restart.
+
 ## [v0.8.2] - 2026-12-30
 
 ### Added

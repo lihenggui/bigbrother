@@ -61,6 +61,15 @@ class ContactTransportTest {
         assertEquals("-", control("check"))
     }
 
+    @Test fun givenSelection_whenClosed_thenTheDaemonLearnsThatNothingFiltersNow() {
+        assertEquals("10100", control("apply"))
+        hook.close()
+        assertNull(control("check"))
+        // One that was on its way as the hook closed.
+        hook.installed = true
+        assertEquals("error", control("apply"))
+    }
+
     @Test fun givenSelection_whenWritingOrOpeningFiles_thenNothingReachesTheProvider() {
         assertEquals("10100", control("apply"))
         ShadowBinder.setCallingUid(10100)

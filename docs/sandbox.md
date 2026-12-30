@@ -269,8 +269,8 @@ unsuccessful delivery never save a grant. A remembered read answer covers later
 eligible plain text, even if the contents change. A remembered write answer
 covers later foreground clipboard writes and clears. Every allowed read still
 checks the foreground caller, unlocked device, content type, native access and
-clipboard identity. Temporary answers use elapsed time and expire on reboot.
-Repeated use never extends the deadline.
+clipboard identity. Temporary answers use elapsed time and expire on reboot or
+when an update replaces the hook. Repeated use never extends the deadline.
 
 When Ask is selected, including a second tap, or the app reenters Jail, the
 daemon creates a new random key. It stores this key with the app's settings and
@@ -1062,8 +1062,7 @@ A `visible <uid> <package>[+<package>]` line lists the exceptions for a
 uid with `installed_apps` enabled. The hook looks up a package name only
 when the caller has exceptions and Jail would otherwise hide the package.
 If the lookup fails, the default filter stays active. The
-`visible_apps_hook` status reports this failure separately. Restart Android
-after updating the hook to load the new code.
+`visible_apps_hook` status reports this failure separately.
 
 A `withhold` line names the permissions its items withhold: those of the table
 above, and with `device_ids` the advertising ID's,
@@ -1084,6 +1083,18 @@ and reports the health of each part in
 Jail reports when the hook has not loaded. Enable Big Brother's `system`
 scope in LSPosed or Vector and restart the device in that case. A loaded hook reports
 unsupported framework signatures and runtime failures separately.
+
+After an update that changed the hook, the app asks the framework to replace it
+in the running processes. The old hook ends its threads and closes an open
+clipboard question. It hands over system_server's class loader and the record of
+the permission answers that native services keep, which both hooks write to. Its
+hooks go on answering from the last list until the new hook is installed and has
+read the list, so a process that starts meanwhile gets no group of a withheld
+permission. Once they are removed, the other processes are told to forget the
+answers they keep. If the new hook cannot read the list, the old hooks stay with
+the last one they read, and the status file is removed, so the daemon reports
+that no hook has loaded. A process that refuses the replacement, or in which it
+fails, needs a restart of the device, and the app says so.
 
 A fault in system_server restarts the device, so every hook falls back to
 the original method when its own work fails, and the hook does not install
@@ -1118,4 +1129,5 @@ minutes.
 - An entry whose uid Android has since given to another app is taken out.
 - On a device where a hook target has an unsupported signature,
   `bbd sandbox status --json` reports that part as incompatible. A part that
-  fails at runtime passes calls through and reports degraded until restart.
+  fails at runtime passes calls through and reports degraded until the hook is
+  replaced or the device restarts.

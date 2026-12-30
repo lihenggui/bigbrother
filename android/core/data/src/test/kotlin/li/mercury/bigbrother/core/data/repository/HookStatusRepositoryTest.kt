@@ -16,7 +16,13 @@
 
 package li.mercury.bigbrother.core.data.repository
 
+import android.os.Bundle
+import io.github.libxposed.service.HookedProcess
 import io.github.libxposed.service.HookedTarget
+import io.github.libxposed.service.IHotReloadCallback
+import io.github.libxposed.service.IXposedService
+import io.github.libxposed.service.XposedService
+import kotlinx.coroutines.test.runTest
 import li.mercury.bigbrother.core.model.HookManager
 import li.mercury.bigbrother.core.model.HookScope
 import li.mercury.bigbrother.core.model.HookTarget
@@ -107,10 +113,103 @@ class HookStatusRepositoryTest {
     @Test
     fun givenStaleProcess_whenItsVersionHasTheSameHook_thenTreatItAsCurrent() {
         val stale = HookedTarget.State.STALE
-        assertEquals(ModuleState.CURRENT, moduleState(stale, loadedVersion = 25, sameHook = setOf(24, 25)))
-        assertEquals(ModuleState.OUTDATED, moduleState(stale, loadedVersion = 23, sameHook = setOf(24, 25)))
-        assertEquals(ModuleState.OUTDATED, moduleState(stale, loadedVersion = 0, sameHook = emptySet()))
-        assertEquals(ModuleState.UNKNOWN, moduleState(HookedTarget.State.FAILED, loadedVersion = 25, sameHook = setOf(25)))
+        assertEquals(ModuleState.CURRENT, moduleState(stale, loadedVersion = 25, sameHook = setOf(24, 25), replaced = false))
+        assertEquals(ModuleState.OUTDATED, moduleState(stale, loadedVersion = 23, sameHook = setOf(24, 25), replaced = true))
+        assertEquals(ModuleState.OUTDATED, moduleState(stale, loadedVersion = 0, sameHook = emptySet(), replaced = true))
+    }
+
+    @Test
+    fun givenOldHook_whenItIsYetToBeReplaced_thenOnlyAFailureAsksForARestart() {
+        fun state(state: HookedTarget.State) = moduleState(state, loadedVersion = 23, sameHook = emptySet(), replaced = false)
+        assertEquals(ModuleState.UNKNOWN, state(HookedTarget.State.STALE))
+        assertEquals(ModuleState.UNKNOWN, state(HookedTarget.State.RELOADING))
+        assertEquals(ModuleState.OUTDATED, state(HookedTarget.State.FAILED))
+    }
+
+    /**
+     * The framework as the app finds it behind its binder, where version 25 is installed. The library's own class is
+     * built from it.
+     */
+    private class Framework(private val api: Int = 102) : IXposedService.Default() {
+        val processes = mutableListOf<HookedProcess>()
+        val asked = mutableListOf<Long>()
+        var answer: (HookedProcess, IHotReloadCallback) -> Unit = { process, callback ->
+            process.state = HookedProcess.TARGET_STATE_UP_TO_DATE
+            process.loadedVersionCode = 25
+            callback.onHotReloadResult(IXposedService.HOT_RELOAD_SUCCEEDED, null)
+        }
+
+        fun process(id: Long, state: Int, version: Long) {
+            processes += HookedProcess().apply {
+                targetId = id
+                pid = id.toInt()
+                processName = "process$id"
+                this.state = state
+                loadedVersionCode = version
+            }
+        }
+
+        override fun getApiVersion() = api
+        override fun getRunningTargets(): List<HookedProcess> = processes
+        override fun hotReloadModule(targetId: Long, data: Bundle?, callback: IHotReloadCallback) {
+            asked += targetId
+            answer(processes.single { it.targetId == targetId }, callback)
+        }
+
+        val service: XposedService = XposedService::class.java.getDeclaredConstructor(IXposedService::class.java)
+            .apply { isAccessible = true }.newInstance(this)
+
+        fun states(sameHook: Set<Long>) = service.runningTargets.map { moduleState(it.state, it.loadedVersionCode, sameHook, replaced = true) }
+    }
+
+    @Test
+    fun givenOldHooks_whenReplaced_thenOnlyProcessesWithAnotherHookAreAsked() = runTest {
+        val framework = Framework().apply {
+            process(1, HookedProcess.TARGET_STATE_STALE, version = 23)
+            process(2, HookedProcess.TARGET_STATE_STALE, version = 24)
+            process(3, HookedProcess.TARGET_STATE_UP_TO_DATE, version = 25)
+            process(4, HookedProcess.TARGET_STATE_RELOADING, version = 23)
+            process(5, HookedProcess.TARGET_STATE_STALE, version = 23)
+        }
+        framework.service.replaceHooks(sameHook = setOf(24))
+        framework.service.replaceHooks(sameHook = setOf(24))
+        assertEquals(listOf(1L, 5L), framework.asked)
+        val current = ModuleState.CURRENT
+        assertEquals(listOf(current, current, current, ModuleState.UNKNOWN, current), framework.states(setOf(24)))
+    }
+
+    @Test
+    fun givenProcessThatRefuses_whenHooksAreReplacedAgain_thenItIsLeftForARestart() = runTest {
+        val framework = Framework().apply {
+            process(1, HookedProcess.TARGET_STATE_STALE, version = 23)
+            answer = { process, callback ->
+                process.state = HookedProcess.TARGET_STATE_FAILED
+                callback.onHotReloadResult(IXposedService.HOT_RELOAD_FAILED, null)
+            }
+        }
+        framework.service.replaceHooks(sameHook = emptySet())
+        framework.service.replaceHooks(sameHook = emptySet())
+        assertEquals(listOf(1L), framework.asked)
+        assertEquals(listOf(ModuleState.OUTDATED), framework.states(emptySet()))
+    }
+
+    @Test
+    fun givenProcessThatNeverAnswers_whenReplacingHooks_thenGoOnWithTheOthers() = runTest {
+        val framework = Framework().apply {
+            process(1, HookedProcess.TARGET_STATE_STALE, version = 23)
+            process(2, HookedProcess.TARGET_STATE_STALE, version = 23)
+            process(3, HookedProcess.TARGET_STATE_STALE, version = 23)
+            answer = { process, _ -> check(process.targetId != 2L) }
+        }
+        framework.service.replaceHooks(sameHook = emptySet())
+        assertEquals(listOf(1L, 2L, 3L), framework.asked)
+    }
+
+    @Test
+    fun givenFrameworkWithoutReloads_whenReplacingHooks_thenAskNothing() = runTest {
+        val framework = Framework(api = 101).apply { process(1, HookedProcess.TARGET_STATE_STALE, version = 23) }
+        framework.service.replaceHooks(sameHook = emptySet())
+        assertEquals(emptyList(), framework.asked)
     }
 
     @Test

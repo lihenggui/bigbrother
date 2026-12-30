@@ -39,6 +39,7 @@ class TestModuleRepository(
     var versionFailure: RecordsException? = null
     var beforeVersionRead: suspend () -> Unit = {}
     var onStartDaemon: () -> Unit = {}
+    var onUpdate: () -> Unit = {}
 
     var comparisons = 0
         private set
@@ -64,6 +65,7 @@ class TestModuleRepository(
 
     override suspend fun updateInPlace() {
         updates++
+        onUpdate()
         updateFailure?.let { throw it }
         installed = InstalledModule.CURRENT
     }

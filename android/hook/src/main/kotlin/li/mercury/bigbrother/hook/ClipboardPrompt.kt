@@ -34,14 +34,19 @@ import android.os.SystemClock
 import android.view.Window
 import android.view.WindowManager
 import li.mercury.bigbrother.hook.ClipboardConsent.Request
+import li.mercury.bigbrother.hook.HookThreads.awaitEnd
 
 /** Own the window exclusively on a separate looper. A blocked reader may be its app's UI thread. */
 internal class ClipboardPrompt(private val gate: ClipboardConsent, private val module: String, private val failed: () -> Unit) {
-    private val handler by lazy {
+    private val started = lazy {
         val thread = HookThreads.handlerThread("BigBrother clipboard") { teardownOnCrash() }
         thread.start()
         Handler(thread.looper)
     }
+    private val handler by started
+
+    @Volatile
+    private var closed = false
     private var consecutiveErrors = 0
     private var owner: Request? = null
     private var dialog: Dialog? = null
@@ -73,7 +78,24 @@ internal class ClipboardPrompt(private val gate: ClipboardConsent, private val m
         unregister = { ui.unregisterReceiver(leave) }
     }
 
+    /** Closes an open question and ends the looper. */
+    fun close() {
+        closed = true
+        if (!started.isInitialized()) return
+        val looper = handler.looper
+        // Quitting on the looper leaves no moment in which another question could open and stay.
+        handler.post {
+            try {
+                owner?.let(::close)
+            } finally {
+                looper.quit()
+            }
+        }
+        looper.thread.awaitEnd()
+    }
+
     fun open(r: Request, ui: Context, recipient: String, content: ClipboardPromptContent, foreground: () -> Boolean) {
+        if (closed) return gate.cancel(r)
         if (!handler.postAtTime({
                 protect(r) {
                     if (gate.live(r) && foreground()) show(r, ui, recipient, content, foreground) else gate.cancel(r)
@@ -86,6 +108,7 @@ internal class ClipboardPrompt(private val gate: ClipboardConsent, private val m
     }
 
     fun dismiss(r: Request) {
+        if (closed) return
         try {
             handler.removeCallbacksAndMessages(r)
             if (!handler.post {
