@@ -30,7 +30,7 @@ use tokio::sync::mpsc as async_mpsc;
 use super::{Gated, Resolver, Shared, recording_only};
 use crate::{
     log::{Limited, Policy, SANDBOX_INTERVAL},
-    proc::{Process, enter, parse_stat, real_uid, uid_of_pid},
+    proc::{Process, enter, parse_stat, real_uid, start_ticks, uid_of_pid},
     sandbox::{
         debugging::{Hider, LetGo, Start},
         dirs,
@@ -502,12 +502,6 @@ pub(super) fn open_process(event: &GateEvent) -> anyhow::Result<Option<Process>>
         return Ok(None);
     }
     Ok(Some(process))
-}
-
-pub(super) fn start_ticks(low: u32, high: u32) -> u64 {
-    let start = (u64::from(high) << 32) | u64::from(low);
-    let hz = unsafe { libc::sysconf(libc::_SC_CLK_TCK) };
-    (u128::from(start) * hz as u128 / 1_000_000_000) as u64
 }
 
 pub(super) fn check_started_by_zygote(pid: i32) -> anyhow::Result<Option<i32>> {

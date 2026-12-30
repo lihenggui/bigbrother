@@ -27,6 +27,7 @@ use std::{
     fs::{self, OpenOptions},
     io::{self, Write as _},
     os::fd::{AsFd as _, AsRawFd as _, BorrowedFd, FromRawFd as _, OwnedFd},
+    sync::atomic::{AtomicU32, Ordering},
 };
 
 use anyhow::Context as _;
@@ -57,8 +58,11 @@ pub struct ReturnProbe {
 impl ReturnProbe {
     /// Attach `program`, which is loaded, to the return of `function`.
     pub fn attach(program: &KProbe, function: &str) -> anyhow::Result<Self> {
-        // Another daemon or self-test may be running.
-        let name = format!("r{}_{function}", std::process::id());
+        // Another daemon or self-test may be running, and this process may
+        // still be detaching the probes it checked the kernel with.
+        static ATTACHED: AtomicU32 = AtomicU32::new(0);
+        let count = ATTACHED.fetch_add(1, Ordering::Relaxed);
+        let name = format!("{}{count}_{function}", own_prefix());
         change_events(&definition(&name, function))
             .with_context(|| format!("adding a kprobe event for {function}"))?;
         // From here on dropping it removes the event.
@@ -109,7 +113,8 @@ impl Drop for ReturnProbe {
 pub fn remove_stale_events() -> anyhow::Result<()> {
     let events =
         fs::read_to_string(KPROBE_EVENTS).with_context(|| format!("reading {KPROBE_EVENTS}"))?;
-    for name in own_events(&events) {
+    let own = own_prefix();
+    for name in own_events(&events).filter(|name| !name.starts_with(&own)) {
         match change_events(&removal(name)) {
             // In use: of a daemon or a self-test that is running.
             Err(e) if e.raw_os_error() != Some(libc::EBUSY) => {
@@ -129,6 +134,11 @@ fn definition(name: &str, function: &str) -> String {
         CALL_INSTANCES
     };
     format!("r{instances}:{GROUP}/{name} {function}\n")
+}
+
+/// What the names of the events of this process begin with.
+fn own_prefix() -> String {
+    format!("r{}_", std::process::id())
 }
 
 fn removal(name: &str) -> String {

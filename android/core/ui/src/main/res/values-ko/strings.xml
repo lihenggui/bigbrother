@@ -200,7 +200,7 @@
     <string name="invalid_period">더 짧고 비어 있지 않은 기간을 선택하세요.</string>
     <string name="module_version_unreadable">설치된 버전을 읽을 수 없습니다.</string>
     <string name="unsupported_architecture">기록은 이 기기의 프로세서를 지원하지 않습니다.</string>
-    <string name="kernel_btf_missing">커널에는 BTF 지원이 부족합니다. GKI 5.10 이상이 필요합니다.</string>
+    <string name="kernel_unsupported">지원되지 않는 커널입니다. 커스텀 커널을 설치했다면 기기의 원래 커널로 되돌리세요.</string>
     <string name="kernel_too_old">커널 5.10 이상이 필요합니다.</string>
     <string name="module_archive_invalid">기록에 필요한 파일을 앱 패키지에서 읽을 수 없습니다. 앱을 다시 설치하세요.</string>
     <string name="database_incompatible">이 버전에서는 기존 기록을 읽을 수 없습니다.</string>

@@ -45,9 +45,6 @@ unzip -l "$ZIPFILE" "bin/$ARCH/bbd" >/dev/null 2>&1 ||
     abort "! Unsupported architecture: $ARCH"
 ui_print "- Architecture $ARCH"
 
-# The daemon resolves kernel struct layouts from BTF at startup.
-[ -r /sys/kernel/btf/vmlinux ] || abort "! Kernel has no BTF (/sys/kernel/btf/vmlinux); GKI 5.10+ required"
-
 kernel="$(uname -r)"
 major="${kernel%%.*}"
 major="${major%%[!0-9]*}"
@@ -78,6 +75,14 @@ if ! unzip -p "$ZIPFILE" helper.apk > "$MODPATH/helper.apk" || [ ! -s "$MODPATH/
 fi
 set_perm_recursive "$MODPATH" 0 0 0755 0644 || abort "! Failed to set module permissions"
 set_perm "$MODPATH/bin/bbd" 0 0 0755 || abort "! Failed to set daemon permissions"
+# Without BTF, only the daemon can tell whether it knows the kernel's structs.
+message=$("$MODPATH/bin/bbd" module-check-kernel 2>&1) || {
+    status=$?
+    ui_print "$message"
+    # Any other status means that the check itself did not run to its end.
+    [ "$status" -eq 1 ] || abort "! Failed to check the kernel ($status)"
+    abort "! Kernel $kernel is not supported"
+}
 message=$("$MODPATH/bin/bbd" module-check-db 2>&1) || abort "! $message"
 # The new version can be disabled before its first boot, with saved
 # restrictions still in the database from the installed version.

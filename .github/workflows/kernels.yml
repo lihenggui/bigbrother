@@ -95,8 +95,27 @@ jobs:
       - name: Install QEMU, busybox and musl
         run: |
           sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends qemu-system-x86 busybox-static musl-tools
+          sudo apt-get install --yes --no-install-recommends \
+            qemu-system-x86 qemu-system-arm busybox-static musl-tools
           rustup target add x86_64-unknown-linux-musl
+
+      # With package lists of its own: the runner's mirrors have no arm64.
+      - name: Download busybox for arm64
+        run: |
+          dir="$RUNNER_TEMP/busybox-arm64"
+          mkdir -p "$dir/state/lists/partial" "$dir/cache/archives/partial"
+          cd "$dir"
+          keyring=/usr/share/keyrings/ubuntu-archive-keyring.gpg
+          echo "deb [arch=arm64 signed-by=$keyring] http://ports.ubuntu.com/ubuntu-ports noble main" >arm64.list
+          options=(
+            -o "Dir::Etc::sourcelist=$dir/arm64.list" -o Dir::Etc::sourceparts=-
+            -o "Dir::State=$dir/state" -o "Dir::Cache=$dir/cache"
+            -o APT::Architecture=arm64 -o APT::Architectures=arm64
+          )
+          apt-get "${options[@]}" update
+          apt-get "${options[@]}" download busybox-static
+          dpkg-deb --extract busybox-static_*.deb root
+          echo "BUSYBOX_ARM64=$dir/root/usr/bin/busybox" >>"$GITHUB_ENV"
 
       # The kernels are pinned by hash in the script's KERNELS list, so that
       # list names the cache.

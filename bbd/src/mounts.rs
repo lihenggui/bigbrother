@@ -29,7 +29,7 @@ const MOUNTINFO: &str = "/proc/self/mountinfo";
 const RELOAD_INTERVAL: Duration = Duration::from_secs(10);
 
 /// Kernel-internal `dev_t` encoding (`MKDEV`): 12 bits major, 20 bits minor.
-fn kernel_dev(major: u32, minor: u32) -> u32 {
+pub fn kernel_dev(major: u32, minor: u32) -> u32 {
     (major << 20) | minor
 }
 

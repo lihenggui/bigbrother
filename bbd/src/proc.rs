@@ -204,6 +204,13 @@ pub fn parse_stat(stat: &[u8]) -> Option<Stat<'_>> {
     Some(Stat { fields })
 }
 
+/// `start_boottime` of a process, in the clock ticks of [`Stat::start_time`].
+pub fn start_ticks(low: u32, high: u32) -> u64 {
+    let start = (u64::from(high) << 32) | u64::from(low);
+    let hz = unsafe { libc::sysconf(libc::_SC_CLK_TCK) };
+    (u128::from(start) * hz as u128 / 1_000_000_000) as u64
+}
+
 /// When the process `pid` started, or `None` if its start time is unavailable.
 pub fn process_start(pid: u32) -> Option<u64> {
     let stat = fs::read(format!("/proc/{pid}/stat")).ok()?;

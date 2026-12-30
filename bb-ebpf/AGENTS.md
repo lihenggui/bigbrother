@@ -10,13 +10,16 @@ stay `GPL`, which the GPL-only helpers require.
 
 - Target GKI kernels from 5.10 on arm64 and x86_64. Use only helpers and
   program types those kernels have. Struct offsets are not compiled in: the
-  daemon reads them from BTF at startup (`bbd/src/btf.rs`) and passes them in.
+  daemon passes them in at startup, from BTF (`bbd/src/btf.rs`) or, on arm64
+  5.10 kernels without it, from its own table (`bbd/src/layout.rs`). A program
+  that reads another field needs its offset in both, and a check of what it
+  reads in `bbd/src/selftest.rs`.
 - Only the `file_open` probe (on the `file_open` security hook) is
   required. Every other probe must be optional: the daemon attaches what
   the kernel allows and reports the rest as unavailable (`coverage_*` in
-  `bbd stats`). A probe that attaches but does not fire for the daemon's
-  self-check (`bbd/src/selftest.rs`) counts as unavailable too: the check
-  runs as uid 70000, which `should_trace` must keep tracing.
+  `bbd stats`). A probe that attaches but does not report what the daemon's
+  self-check does (`bbd/src/selftest.rs`) counts as unavailable too: the
+  check runs as uid 70000, which `should_trace` must keep tracing.
 - Probe security hooks at SELinux's hook function (`selinux_*`), not at the
   `security_*` wrapper: link-time optimization can inline the wrapper, and
   a probe on it then attaches but never fires (`bbd/src/syscalls.rs`).

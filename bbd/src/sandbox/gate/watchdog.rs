@@ -34,15 +34,13 @@ use tokio::{
 
 use super::{
     Gated, Shared,
-    admission::{
-        Done, Held, Work, Worker, check_started_by_zygote, open_process, start_ticks, state_of,
-    },
+    admission::{Done, Held, Work, Worker, check_started_by_zygote, open_process, state_of},
     required,
 };
 use crate::{
     clock::clock_ns,
     log::{Limited, Policy, SANDBOX_INTERVAL},
-    proc::{Process, uid_of_pid},
+    proc::{Process, start_ticks, uid_of_pid},
     sandbox::{Sandbox, items::Part},
     sync::{lock, read},
 };

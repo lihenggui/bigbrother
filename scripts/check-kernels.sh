@@ -18,27 +18,28 @@
 # programs must load, attach and fire on every kernel line the module
 # supports, and only a real kernel can say whether they do.
 #
-# The kernels are those of the x86_64 emulator images (kernel-ranchu), the
-# GKI kernels of each Android release built for the emulator. Each boots
-# with no Android userspace: an initramfs with a static busybox and a
-# static bbd mounts the kernel filesystems the daemon uses, runs the
-# self-test and prints a result line on the serial console. This checks the
-# x86_64 build of the eBPF programs and the daemon; the arm64 build runs on
-# devices (scripts/check-canary.sh).
+# The kernels are those of the emulator images (kernel-ranchu), the GKI
+# kernels of each Android release built for the emulator. Each boots with no
+# Android userspace: an initramfs with a static busybox and a static bbd
+# mounts the kernel filesystems the daemon uses, runs the self-test and
+# prints a result line on the serial console.
 #
 #   scripts/check-kernels.sh                      every kernel in KERNELS
-#   scripts/check-kernels.sh --api 33 --api 34    some of them
+#   scripts/check-kernels.sh --arch arm64         those of one architecture
+#   scripts/check-kernels.sh --api 33 --api 34    those of some releases
 #   scripts/check-kernels.sh --kernel PATH        a kernel image of your own
 #
 # Options:
-#   --bbd PATH       the daemon to run, a static x86_64 build; built for
-#                    x86_64-unknown-linux-musl when not given (build_bbd)
+#   --bbd PATH       the daemon to run, a static build for the architecture
+#                    chosen with --arch; built when not given (build_bbd)
 #   --timeout SECS   how long one boot may take (default 180)
 #
-# Requires: qemu-system-x86_64 ($QEMU), a static busybox ($BUSYBOX, else
-# busybox in PATH) and python3; to build the daemon, the Rust target
-# x86_64-unknown-linux-musl and musl-gcc ($MUSL_CC). Uses KVM when
-# /dev/kvm is usable.
+# Requires python3, a static busybox ($BUSYBOX, else busybox in PATH), the
+# build environment of scripts/build.sh and, for the kernels of
+#   x86_64   qemu-system-x86_64, the Rust target x86_64-unknown-linux-musl
+#            and musl-gcc ($MUSL_CC). Uses KVM when /dev/kvm is usable.
+#   arm64    qemu-system-aarch64, a static busybox for arm64
+#            ($BUSYBOX_ARM64) and the Android NDK ($ANDROID_NDK_HOME)
 # Kernels are downloaded once into $BB_KERNEL_CACHE (default
 # ~/.cache/big_brother/kernels).
 #
@@ -49,10 +50,11 @@ cd "$(dirname "$0")/.."
 
 # API level, system image (in https://dl.google.com/android/repository/
 # sys-img/google_apis/, listed in sys-img2-3.xml there) and the SHA-256 of
-# its kernel-ranchu. API 31 and 32 (android12-5.10) are not here: their
-# kernels are built without BTF (no /sys/kernel/btf/vmlinux), which the
-# daemon needs for struct offsets, and so cannot run it.
+# its kernel-ranchu. The arm64 kernel of API 31 (android12-5.10) has no BTF;
+# the daemon has its struct offsets built in for arm64 alone.
 KERNELS=(
+    "31 arm64-v8a-31_r11.zip 63115488836f49c96dbb142145d007188fb5875cf653ad9725bb762f2b53cd65"
+    "36 arm64-v8a-36_r07.zip 9b300ef4ee5ea5ee21c0a1924991e92a740d93127b19edead1a9365e83df95ca"
     "33 x86_64-33_r17.zip 2daeafcade4f0bd35bcbd4b7502a1bd3d576297833bffd32339b2a2df95fc2d9"
     "34 x86_64-34_r14.zip b1e5cd842220175a4c07be9a2bcf5beb7b336794b00cf9b7b53abf35557b24df"
     "35 x86_64-35_r09.zip 987818a35792fb62f6ea6aa604d5fa476e1e85c84fc1cbac3979e1ae26965f46"
@@ -63,9 +65,9 @@ KERNELS=(
 IMAGES=https://dl.google.com/android/repository/sys-img/google_apis
 
 CACHE="${BB_KERNEL_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/big_brother/kernels}"
-QEMU="${QEMU:-qemu-system-x86_64}"
 TIMEOUT=180
 BBD=
+ARCHS=()
 APIS=()
 OWN_KERNELS=()
 
@@ -83,13 +85,13 @@ while [[ $# -gt 0 ]]; do
     --api) require_arg "$@"; APIS+=("$2"); shift 2 ;;
     --kernel) require_arg "$@"; OWN_KERNELS+=("$2"); shift 2 ;;
     --bbd) require_arg "$@"; BBD="$2"; shift 2 ;;
+    --arch) require_arg "$@"; ARCHS+=("$2"); shift 2 ;;
     --timeout) require_arg "$@"; TIMEOUT="$2"; shift 2 ;;
-    -h | --help) sed -n '17,45p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h | --help) sed -n '17,46p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) die "unknown argument: $1" ;;
     esac
 done
 
-command -v "$QEMU" >/dev/null || die "$QEMU not found; set QEMU"
 BUSYBOX="${BUSYBOX:-$(command -v busybox || true)}"
 [[ -x "$BUSYBOX" ]] || die "busybox not found; set BUSYBOX to a static busybox"
 command -v python3 >/dev/null || die "python3 not found"
@@ -164,11 +166,11 @@ EOF
 
 # The kernel of one image, downloaded once and checked against its hash.
 kernel_of() {
-    local zip="$1" sha="$2" out="$CACHE/${1%.zip}-kernel-ranchu"
+    local zip="$1" sha="$2" abi="${1%-*}" out="$CACHE/${1%.zip}-kernel-ranchu"
     mkdir -p "$CACHE"
     if [[ ! -f "$out" ]]; then
         echo "downloading the kernel of $zip" >&2
-        fetch_member "$IMAGES/$zip" x86_64/kernel-ranchu "$out"
+        fetch_member "$IMAGES/$zip" "$abi/kernel-ranchu" "$out"
     fi
     local got
     got="$(sha256sum "$out" | cut -d' ' -f1)"
@@ -179,17 +181,32 @@ kernel_of() {
     echo "$out"
 }
 
-# A static bbd for x86_64: there is no Android userspace, so no bionic to
-# run the module's own build with. It is the same code and the same eBPF
-# programs with musl as the C library. (Static bionic is no way round it:
-# the NDK's libc.a carries a Rust standard library of its own.)
+# A static bbd: there is no Android userspace, so no bionic to run the
+# module's own build with. It is the same code and the same eBPF programs.
+# For x86_64 it has musl as the C library, as the NDK's libc.a for x86_64
+# carries a Rust standard library of its own.
 build_bbd() {
-    local cc="${MUSL_CC:-$(command -v x86_64-linux-musl-gcc || command -v musl-gcc || true)}"
-    [[ -n "$cc" ]] || die "musl-gcc not found (package musl-tools); set MUSL_CC or pass --bbd"
-    # For SQLite, which is compiled from source.
-    CC_x86_64_unknown_linux_musl="$cc" \
-        cargo build --locked --release --package bbd --target x86_64-unknown-linux-musl >&2 || return 1
-    echo target/x86_64-unknown-linux-musl/release/bbd
+    local arch="$1" target
+    if [[ "$arch" == arm64 ]]; then
+        target=aarch64-linux-android
+        local bin="${ANDROID_NDK_HOME:?set it to the Android NDK}/toolchains/llvm/prebuilt/linux-x86_64/bin"
+        # Its own directory: scripts/build.sh links the same target dynamically.
+        CARGO_TARGET_DIR=target/static \
+            CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$bin/aarch64-linux-android30-clang" \
+            CC_aarch64_linux_android="$bin/aarch64-linux-android30-clang" \
+            AR_aarch64_linux_android="$bin/llvm-ar" \
+            RUSTFLAGS="-C target-feature=+crt-static" \
+            cargo build --locked --release --package bbd --target "$target" >&2 || return 1
+        echo "target/static/$target/release/bbd"
+    else
+        target=x86_64-unknown-linux-musl
+        local cc="${MUSL_CC:-$(command -v x86_64-linux-musl-gcc || command -v musl-gcc || true)}"
+        [[ -n "$cc" ]] || die "musl-gcc not found (package musl-tools); set MUSL_CC or pass --bbd"
+        # For SQLite, which is compiled from source.
+        CC_x86_64_unknown_linux_musl="$cc" \
+            cargo build --locked --release --package bbd --target "$target" >&2 || return 1
+        echo "target/$target/release/bbd"
+    fi
 }
 
 # What runs as /init: mount what the daemon reads, run the self-test, say
@@ -197,7 +214,9 @@ build_bbd() {
 # shellcheck disable=SC2016 # Embedded guest script expands variables inside QEMU.
 INIT='#!/bin/busybox sh
 /bin/busybox --install -s /bin
-mkdir -p /proc /sys /tmp
+mkdir -p /proc /sys /tmp /data/local/tmp /dev
+# bionic reads it while the kernel has not gathered enough randomness.
+mknod -m 666 /dev/urandom c 1 9
 mount -t proc proc /proc
 mount -t sysfs sysfs /sys
 mount -t tmpfs tmpfs /tmp
@@ -207,7 +226,12 @@ mount -t debugfs debugfs /sys/kernel/debug
 # SELinux is built in and runs without a policy; its filesystem is how the
 # daemon tells (syscalls::selinux_running), as on a device.
 mount -t selinuxfs selinuxfs /sys/fs/selinux
+# The self-test connects to itself.
+ip link set lo up
 pass=1
+if ! /bbd module-check-kernel; then
+    pass=0
+fi
 if ! /bbd --db /tmp/bb.db selftest --backend legacy; then
     pass=0
 fi
@@ -231,73 +255,110 @@ poweroff -f
 
 # The initramfs, as an uncompressed newc archive, which every kernel reads.
 make_initramfs() {
-    local out="$1" dir
+    local bbd="$1" busybox="$2" out="$3" dir
     dir="$(mktemp -d)"
     # As on a device: every uid may look up paths from the root.
     chmod 755 "$dir"
     mkdir -p "$dir/bin"
-    cp "$BUSYBOX" "$dir/bin/busybox"
-    cp "$BBD" "$dir/bbd"
+    cp "$busybox" "$dir/bin/busybox"
+    cp "$bbd" "$dir/bbd"
     printf '%s' "$INIT" >"$dir/init"
     chmod 755 "$dir/init" "$dir/bbd" "$dir/bin/busybox"
     (cd "$dir" && find . | "$BUSYBOX" cpio -o -H newc 2>/dev/null) >"$out"
     rm -rf "$dir"
 }
 
-# What the emulator passes to these kernels (kernel_cmdline.txt in the
-# images that have one).
-CMDLINE="8250.nr_uarts=1 clocksource=pit"
-
-accel=tcg
-if [[ -r /dev/kvm && -w /dev/kvm ]]; then
-    accel=kvm
-fi
+# Sets QEMU and CMDLINE for an architecture and makes its initramfs.
+prepare() {
+    local arch="$1" out="$2" busybox bbd="$BBD"
+    case "$arch" in
+    arm64)
+        # The algorithm the architecture gives for pointer authentication is
+        # slow to emulate, and 5.10 does not boot on a CPU with LPA2.
+        QEMU=(qemu-system-aarch64 -M "virt,gic-version=3" -accel "tcg,thread=multi"
+            -cpu "max,pauth-impdef=on,lpa2=off")
+        CMDLINE="console=ttyAMA0"
+        busybox="${BUSYBOX_ARM64:-}"
+        ;;
+    x86_64)
+        QEMU=(qemu-system-x86_64 -accel tcg -cpu max)
+        if [[ -r /dev/kvm && -w /dev/kvm ]]; then
+            QEMU=(qemu-system-x86_64 -accel kvm -cpu host)
+        fi
+        # What the emulator passes to these kernels (kernel_cmdline.txt in
+        # the images that have one).
+        CMDLINE="console=ttyS0 8250.nr_uarts=1 clocksource=pit"
+        busybox="$BUSYBOX"
+        ;;
+    esac
+    command -v "${QEMU[0]}" >/dev/null || die "${QEMU[0]} not found"
+    [[ -x "$busybox" ]] || die "set BUSYBOX_ARM64 to a static busybox for arm64"
+    [[ -n "$bbd" ]] || bbd="$(build_bbd "$arch")"
+    [[ -x "$bbd" ]] || die "$bbd: not an executable"
+    make_initramfs "$bbd" "$busybox" "$out"
+}
 
 # Boot one kernel; prints its console to $log. Passes if the self-test did.
 boot() {
     local kernel="$1" initramfs="$2" log="$3"
-    local cpu=max
-    [[ "$accel" == kvm ]] && cpu=host
-    timeout --foreground "$TIMEOUT" "$QEMU" \
-        -accel "$accel" -cpu "$cpu" -smp 2 -m 2048 \
+    timeout --foreground "$TIMEOUT" "${QEMU[@]}" -smp 2 -m 2048 \
         -kernel "$kernel" -initrd "$initramfs" \
-        -append "console=ttyS0 $CMDLINE panic=-1 loglevel=4" \
+        -append "$CMDLINE panic=-1 loglevel=4" \
         -nographic -no-reboot -nic none -monitor none -serial stdio \
         </dev/null >"$log" 2>&1 || true
+    # The console ends its lines with a carriage return as well.
+    sed -i 's/\r$//' "$log"
     grep -q '^BBD-SELFTEST PASS' "$log"
 }
 
-[[ -n "$BBD" ]] || BBD="$(build_bbd)"
-[[ -x "$BBD" ]] || die "$BBD: not an executable"
+# The architecture of a kernel image: arm64 images have a magic number.
+arch_of() {
+    if [[ "$(tail -c +57 "$1" | head -c 4 | tr -d '\0')" == "ARMd" ]]; then
+        echo arm64
+    else
+        echo x86_64
+    fi
+}
 
+is_chosen() {
+    local value="$1"
+    shift
+    [[ $# -eq 0 || " $* " == *" $value "* ]]
+}
+
+# "architecture|name|kernel image"
 targets=()
 for path in "${OWN_KERNELS[@]}"; do
-    targets+=("$path|$path")
+    targets+=("$(arch_of "$path")|$path|$path")
 done
 if [[ ${#OWN_KERNELS[@]} -eq 0 ]]; then
     for entry in "${KERNELS[@]}"; do
         read -r api zip sha <<<"$entry"
-        if [[ ${#APIS[@]} -gt 0 ]] && [[ ! " ${APIS[*]} " == *" $api "* ]]; then
-            continue
-        fi
-        targets+=("API $api|$(kernel_of "$zip" "$sha")")
+        arch=x86_64
+        [[ "$zip" == arm64-* ]] && arch=arm64
+        is_chosen "$api" "${APIS[@]}" || continue
+        is_chosen "$arch" "${ARCHS[@]}" || continue
+        targets+=("$arch|API $api $arch|$(kernel_of "$zip" "$sha")")
     done
 fi
 [[ ${#targets[@]} -gt 0 ]] || die "no kernel selected"
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-make_initramfs "$work/initramfs.cpio"
 
 failed=0
 summary=()
 for target in "${targets[@]}"; do
-    name="${target%%|*}"
-    kernel="${target#*|}"
+    IFS='|' read -r arch name kernel <<<"$target"
     log="$work/console.log"
+    initramfs="$work/$arch.cpio"
+    if [[ "$arch" != "${prepared:-}" ]]; then
+        prepare "$arch" "$initramfs"
+        prepared="$arch"
+    fi
     [[ -n "${GITHUB_ACTIONS:-}" ]] && echo "::group::$name"
     started=$SECONDS
-    if boot "$kernel" "$work/initramfs.cpio" "$log"; then
+    if boot "$kernel" "$initramfs" "$log"; then
         result=PASS
     else
         result=FAIL

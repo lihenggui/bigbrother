@@ -69,8 +69,8 @@
 //! syscall of every process, while these run only for the dozen file-related
 //! syscalls we track.
 //!
-//! Kernel struct offsets are not compiled in: the daemon resolves them from
-//! the running kernel's BTF and stores them in `OFFSETS` before loading.
+//! Kernel struct offsets are not compiled in: the daemon finds them out for
+//! the running kernel and stores them in `OFFSETS` before loading.
 
 #![no_std]
 #![no_main]

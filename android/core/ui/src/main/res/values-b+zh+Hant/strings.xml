@@ -200,7 +200,7 @@
     <string name="invalid_period">請選擇較短且非空的時間範圍。</string>
     <string name="module_version_unreadable">無法讀取已安裝的版本。</string>
     <string name="unsupported_architecture">記錄功能不支援此裝置的處理器。</string>
-    <string name="kernel_btf_missing">核心不支援 BTF。需要 GKI 5.10 或更新版本。</string>
+    <string name="kernel_unsupported">不支援目前的核心。如果刷過第三方核心，請換回手機內建的核心。</string>
     <string name="kernel_too_old">需要 5.10 或更新版本的核心。</string>
     <string name="module_archive_invalid">無法從應用程式套件讀取記錄所需的檔案。請重新安裝應用程式。</string>
     <string name="database_incompatible">此版本無法讀取現有記錄。</string>

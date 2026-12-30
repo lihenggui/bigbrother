@@ -35,6 +35,7 @@ use crate::{
     clock::now,
     control,
     helper::{Bridge, Supervisor},
+    layout,
     probes::{self, BinderWatch, Probes},
     proc::{process_alive, uid_of_pid},
     sandbox::appops::AppOps,
@@ -114,7 +115,7 @@ pub async fn run(opts: Options<'_>) -> anyhow::Result<()> {
         None
     };
 
-    let mut probes = probes::load_probes()?;
+    let mut probes = load_probes()?;
     let functions = probes
         .features
         .iter()
@@ -224,6 +225,14 @@ fn adopt_sensor_sessions(writer: &Writer) -> anyhow::Result<sensors::Sensors> {
     Ok(sensors)
 }
 
+fn load_probes() -> anyhow::Result<Probes> {
+    // Recording does not wait until the probes of the check are detached.
+    let offsets = layout::offsets(|probes| {
+        std::thread::spawn(move || drop(probes));
+    })?;
+    probes::load_probes(offsets)
+}
+
 fn run_probe_selfcheck(
     tracer: &mut Tracer,
     events: &mut KernelEvents,
@@ -236,8 +245,8 @@ fn run_probe_selfcheck(
     let checking = Instant::now();
     tracer.drain_pending(events.ring.get_mut());
     let dropped_before = events.dropped();
-    let (made, child) = selftest::exercise();
-    tracer.selftest = selftest::Seen::of(child);
+    let (made, seen) = selftest::exercise();
+    tracer.selftest = seen;
     tracer.drain_pending(events.ring.get_mut());
     let lost = events.dropped() > dropped_before;
     let seen = std::mem::take(&mut tracer.selftest);
@@ -245,7 +254,7 @@ fn run_probe_selfcheck(
     for ((feature, _), (_, state)) in probes.features.iter().zip(&states) {
         match state {
             selftest::State::Silent(function) => eprintln!(
-                "bbd: warning: not recording {}: the probe on {function} attached but did not fire",
+                "bbd: warning: not recording {}: the probe on {function} did not report a call as it was",
                 feature.name
             ),
             selftest::State::Unchecked(function) => eprintln!(

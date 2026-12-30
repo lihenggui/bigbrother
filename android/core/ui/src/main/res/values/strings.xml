@@ -260,8 +260,8 @@
     <string name="module_version_unreadable">The installed version could not be read.</string>
     <!-- Security: Recording is unavailable for this processor architecture. -->
     <string name="unsupported_architecture">Recording does not support this device\'s processor.</string>
-    <!-- Security: Recording cannot start without the kernel’s BTF support. -->
-    <string name="kernel_btf_missing">The kernel lacks BTF support. GKI 5.10 or newer is required.</string>
+    <!-- Security: Recording cannot start on this kernel. The device’s own kernel is likely to work. -->
+    <string name="kernel_unsupported">This kernel is not supported. If you flashed a custom kernel, go back to the one your device came with.</string>
     <!-- Security: The kernel is too old to run recording. -->
     <string name="kernel_too_old">Kernel 5.10 or newer is required.</string>
     <!-- Security: The bundled module files needed to set up recording are unreadable. -->

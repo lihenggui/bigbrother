@@ -40,16 +40,14 @@ cargo test
 (cd android && ./gradlew test)
 ```
 
-`scripts/check-kernels.sh` boots the kernel of each Android release from
-13 on (those of the x86_64 emulator images) in QEMU, with an initramfs
-that runs `bbd selftest`, and fails if a probe of the x86_64 build does
-not load, attach or fire on one of them; the arm64 build is checked on
-devices (`check-canary.sh`). It needs `qemu-system-x86_64` and a static
-busybox, and builds a static daemon for musl
-(`x86_64-unknown-linux-musl`, `musl-gcc`) unless given one (`--bbd`).
+`scripts/check-kernels.sh` boots kernels of the Android emulator in QEMU: the
+x86_64 one of each release from 13 on, and the arm64 ones of Android 12 and
+16. An initramfs runs `bbd selftest`, and the script fails if a probe does not
+load, attach or fire on one of them. It builds static daemons unless given one
+(`--bbd`); what it needs for each architecture is in its header.
 
 ```sh
-./scripts/check-kernels.sh                  # --api 33, or --kernel PATH
+./scripts/check-kernels.sh                  # --arch arm64, --api 33, or --kernel PATH
 ```
 
 On a device with the module running, `scripts/check-canary.sh` installs a

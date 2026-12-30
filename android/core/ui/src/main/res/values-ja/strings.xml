@@ -200,7 +200,7 @@
     <string name="invalid_period">現在より短く、記録がある期間を選択してください。</string>
     <string name="module_version_unreadable">インストールされているバージョンを読み取れませんでした。</string>
     <string name="unsupported_architecture">このデバイスのプロセッサでは記録できません。</string>
-    <string name="kernel_btf_missing">カーネルがBTFに対応していません。GKI 5.10以降が必要です。</string>
+    <string name="kernel_unsupported">このカーネルには対応していません。カスタムカーネルを導入した場合は、端末の元のカーネルに戻してください。</string>
     <string name="kernel_too_old">カーネル5.10以降が必要です。</string>
     <string name="module_archive_invalid">アプリパッケージから記録に必要なファイルを読み取れませんでした。アプリを再インストールしてください。</string>
     <string name="database_incompatible">このバージョンでは既存の記録を読み取れません。</string>

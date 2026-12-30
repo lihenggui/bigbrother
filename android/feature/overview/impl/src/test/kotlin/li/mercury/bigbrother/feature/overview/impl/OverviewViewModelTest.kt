@@ -331,13 +331,13 @@ class OverviewViewModelTest {
     @Test
     fun givenInstallerFailure_whenInstallingModule_thenStateShowsFailure() = runTest {
         accessRepository.failure = RecordsException.ModuleMissing()
-        moduleRepository.installFailure = RecordsException.CommandFailed(LoadFailure.Operation.KERNEL_BTF_MISSING)
+        moduleRepository.installFailure = RecordsException.CommandFailed(LoadFailure.Operation.KERNEL_UNSUPPORTED)
         val viewModel = collectedViewModel()
 
         viewModel.installModule()
         advanceUntilIdle()
 
-        assertEquals(ModuleSetup.Failed(LoadFailure.Operation.KERNEL_BTF_MISSING), viewModel.uiState.value.moduleSetup)
+        assertEquals(ModuleSetup.Failed(LoadFailure.Operation.KERNEL_UNSUPPORTED), viewModel.uiState.value.moduleSetup)
     }
 
     @Test

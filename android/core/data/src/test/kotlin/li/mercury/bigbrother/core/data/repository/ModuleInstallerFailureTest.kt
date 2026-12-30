@@ -24,7 +24,7 @@ class ModuleInstallerFailureTest {
     @Test
     fun givenInstallerOutput_whenClassified_thenKeepsTheSpecificReason() {
         val examples = mapOf(
-            "! Kernel has no BTF (/sys/kernel/btf/vmlinux); GKI 5.10+ required" to LoadFailure.Operation.KERNEL_BTF_MISSING,
+            "! Kernel 5.15.123-custom is not supported" to LoadFailure.Operation.KERNEL_UNSUPPORTED,
             "! Kernel 5.4 is too old; 5.10 or newer required" to LoadFailure.Operation.KERNEL_TOO_OLD,
             "! Unsupported architecture: arm" to LoadFailure.Operation.UNSUPPORTED_ARCHITECTURE,
             "! Failed to extract the daemon for arm64" to LoadFailure.Operation.MODULE_ARCHIVE_INVALID,

@@ -200,7 +200,7 @@
     <string name="invalid_period">Pilih rentang waktu yang lebih pendek dan tidak kosong.</string>
     <string name="module_version_unreadable">Versi yang diinstal tidak dapat dibaca.</string>
     <string name="unsupported_architecture">Perekaman tidak mendukung prosesor perangkat ini.</string>
-    <string name="kernel_btf_missing">Kernel tidak memiliki dukungan BTF. GKI 5.10 atau yang lebih baru diperlukan.</string>
+    <string name="kernel_unsupported">Kernel ini tidak didukung. Jika Anda memasang kernel kustom, kembalikan ke kernel bawaan perangkat.</string>
     <string name="kernel_too_old">Kernel 5.10 atau yang lebih baru diperlukan.</string>
     <string name="module_archive_invalid">File yang diperlukan untuk merekam tidak dapat dibaca dari paket aplikasi. Instal ulang aplikasi.</string>
     <string name="database_incompatible">Versi ini tidak dapat membaca catatan yang ada.</string>

@@ -208,7 +208,7 @@
     <string name="invalid_period">Wählen Sie einen kürzeren, nicht leeren Zeitraum.</string>
     <string name="module_version_unreadable">Die installierte Version konnte nicht gelesen werden.</string>
     <string name="unsupported_architecture">Die Aufnahme unterstützt den Prozessor dieses Geräts nicht.</string>
-    <string name="kernel_btf_missing">Dem Kernel fehlt die BTF-Unterstützung. GKI 5.10 oder neuer ist erforderlich.</string>
+    <string name="kernel_unsupported">Dieser Kernel wird nicht unterstützt. Wenn Sie einen Custom-Kernel installiert haben, kehren Sie zum ursprünglichen Kernel des Geräts zurück.</string>
     <string name="kernel_too_old">Kernel 5.10 oder neuer ist erforderlich.</string>
     <string name="module_archive_invalid">Für die Aufnahme benötigte Dateien konnten nicht aus dem App-Paket gelesen werden. Installieren Sie die App neu.</string>
     <string name="database_incompatible">Diese Version kann die vorhandenen Datensätze nicht lesen.</string>

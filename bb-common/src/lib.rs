@@ -123,7 +123,7 @@ pub const OFF_USER_REGS: usize = 24;
 pub const OFF_SYSCALL_NR: usize = 25;
 pub const OFF_COUNT: usize = 26;
 
-/// Stands in for an offset the running kernel's BTF does not have. Only the
+/// Stands in for an offset that is not known on the running kernel. Only the
 /// offsets of optional probes may be missing; such a probe is not attached.
 pub const OFF_MISSING: u32 = u32::MAX;
 
@@ -578,11 +578,16 @@ pub const GATE_MISSED: u32 = 4;
 pub const GATE_MISSED_NEW: u32 = 5;
 /// Mounts are made before the app starts, but it may start without them.
 pub const GATE_OPTIONAL: u32 = 6;
+/// For the self-test: as `GATE_RECORD`, with the field after the start time.
+pub const GATE_AFTER_START: u32 = 7;
 
 pub const GATE_WAIT_NS: u64 = 3_000_000_000;
 
 /// Android multi-user layout: uid = user_id * PER_USER_RANGE + app_id.
 pub const PER_USER_RANGE: u32 = 100_000;
+
+/// Android's `nobody`, as which the daemon's self-test makes connections.
+pub const NOBODY: u32 = 9_999;
 
 /// App ids below this belong to the system.
 pub const FIRST_APPLICATION_UID: u32 = 10_000;

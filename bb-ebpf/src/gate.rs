@@ -24,8 +24,8 @@ use aya_ebpf::{
     programs::{ProbeContext, RetProbeContext},
 };
 use bb_common::{
-    GATE_MISSED, GATE_MISSED_NEW, GATE_NEW, GATE_RECORD, GATE_REQUIRED, GATE_STORAGE_READY,
-    GateEvent, KNOWN_APP_WORDS, PER_USER_RANGE, known_app_bit,
+    GATE_AFTER_START, GATE_MISSED, GATE_MISSED_NEW, GATE_NEW, GATE_RECORD, GATE_REQUIRED,
+    GATE_STORAGE_READY, GateEvent, KNOWN_APP_WORDS, PER_USER_RANGE, known_app_bit,
 };
 
 use crate::common::{BPF_RB_FORCE_WAKEUP, OFFSETS, arch, read_at};
@@ -128,7 +128,11 @@ fn try_gate(ctx: &ProbeContext) -> Result<(), i32> {
     }
 
     let task = unsafe { aya_ebpf::helpers::bpf_get_current_task() } as *const u8;
-    let start = unsafe { read_at::<u64>(task, OFFSETS.load()[bb_common::OFF_TASK_START]) };
+    let mut offset = OFFSETS.load()[bb_common::OFF_TASK_START];
+    if kind == GATE_AFTER_START {
+        offset += size_of::<u64>() as u32;
+    }
+    let start = unsafe { read_at::<u64>(task, offset) };
     let now = unsafe { bpf_ktime_get_ns() };
     let mut event = GateEvent {
         start_low: 0,
@@ -151,7 +155,7 @@ fn try_gate(ctx: &ProbeContext) -> Result<(), i32> {
                 close();
             }
         }
-    } else if kind == GATE_RECORD {
+    } else if kind == GATE_RECORD || kind == GATE_AFTER_START {
         // A full ring may lose an optional recording cover.
         let _ = GATE.output(&event, BPF_RB_FORCE_WAKEUP);
     } else {

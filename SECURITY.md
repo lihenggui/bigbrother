@@ -33,7 +33,8 @@ placed in it.
 ### Recording
 
 - The root daemon (`bbd`) loads eBPF kprobes and a `binder_ioctl` tracepoint
-  using kernel struct offsets read from `/sys/kernel/btf/vmlinux`. Its return
+  using kernel struct offsets read from `/sys/kernel/btf/vmlinux`, or built-in
+  ones on arm64 5.10 kernels without that file. Its return
   probes are kprobe events in tracefs (group `bbd`), which it removes when it
   stops. Events pass through a kernel ring buffer to `bbd` and are stored in
   `/data/adb/big_brother/bb.db`. Jail policy and recovery records are in

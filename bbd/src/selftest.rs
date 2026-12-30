@@ -31,30 +31,40 @@
 //! side had to drop meanwhile may have been the child's, so silence then
 //! decides nothing.
 //!
+//! An event counts only if it says what the call was. A program that reads a
+//! kernel struct in the wrong place still produces one.
+//!
 //! `bbd selftest` runs the same checks on probes of its own and says which
-//! features fire, whether results still arrive while many opens wait
-//! ([`waiting`]), and whether an exec is reported with strings that are not
-//! in memory when it is made ([`untouched`]).
+//! features fire. It also checks the gate of the sandbox ([`gate`]), the
+//! bytes of connections ([`traffic`]), whether results still arrive while
+//! many opens wait ([`waiting`]), and whether an exec is reported with strings
+//! that are not in memory when it is made ([`untouched`]).
 
 use std::{
     ffi::CStr,
+    fs::{File, OpenOptions},
+    os::unix::fs::OpenOptionsExt as _,
     time::{Duration, Instant},
 };
 
 use anyhow::Context as _;
-use aya::maps::{PerCpuArray, RingBuf};
+use aya::maps::{MapData, PerCpuArray, RingBuf};
 use bb_common::{
-    EV_CONNECT, EV_EXEC, EV_FILE, EV_NETLINK, EV_PATH, EV_PROCESS, EventHeader, OP_OPEN, OP_PROBE,
-    PathEvent, read_event,
+    EV_CONNECT, EV_EXEC, EV_FILE, EV_NETLINK, EV_PATH, EV_PROCESS, EventHeader, FileEvent,
+    NetlinkEvent, OFF_COUNT, OP_OPEN, OP_PROBE, PathEvent, filter::NETLINK_SOCK_DIAG, read_event,
 };
+use rustix::fs::{fcntl_getfl, fstat, fstatfs, major, minor};
 
 use crate::{
+    mounts::kernel_dev,
     packages::{FIRST_ISOLATED_APP_ID, app_id_of},
-    probes::{self, Plan, dropped_events},
+    probes::{self, Plan, Probes, dropped_events},
     proc::wait_for_child,
     syscalls::{self, Feature},
 };
 
+mod gate;
+mod traffic;
 mod untouched;
 mod waiting;
 
@@ -92,13 +102,13 @@ struct Check {
 /// In the order the child makes them; bit `i` of its exit status is set
 /// when it could not make the call of `CHECKS[i]`.
 const CHECKS: &[Check] = &[
-    // Opening /proc/version reaches the file_open hook.
+    // Opening a file below /proc/sys reaches the file_open hook.
     Check {
         feature: "files",
         event: EV_FILE,
         function: "file_open",
     },
-    // statx on it: the entry probe and `sys_ret`, which reports it.
+    // statx on /proc/version: the entry probe and `sys_ret`, which reports it.
     Check {
         feature: "files",
         event: EV_PATH,
@@ -122,7 +132,8 @@ const CHECKS: &[Check] = &[
         event: EV_PROCESS,
         function: "sys_process_vm_readv",
     },
-    // A request for the network interfaces.
+    // A request about sockets, too short to be answered, and before it a
+    // message without a type.
     Check {
         feature: "netlink",
         event: EV_NETLINK,
@@ -151,12 +162,58 @@ pub struct Seen {
     /// The child's process id; 0 before there is one.
     child: u32,
     kinds: u32,
+    /// Those with an event that no call of the child explains.
+    wrong: u32,
+    /// The file it opens.
+    file: Opened,
+}
+
+/// What the event of the child's open says besides the path.
+#[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
+struct Opened {
+    flags: u32,
+    magic: u32,
+    dev: u32,
+    mode: u32,
+    ino_low: u32,
+}
+
+impl Opened {
+    /// As the system calls tell it.
+    fn of(file: &File) -> std::io::Result<Self> {
+        let stat = fstat(file)?;
+        Ok(Self {
+            flags: fcntl_getfl(file)?.bits(),
+            magic: fstatfs(file)?.f_type as u32,
+            dev: kernel_dev(major(stat.st_dev), minor(stat.st_dev)),
+            mode: stat.st_mode as u32,
+            ino_low: stat.st_ino as u32,
+        })
+    }
+
+    fn is_in(self, bytes: &[u8]) -> bool {
+        FileEvent::read(bytes).is_some_and(|(event, path)| {
+            let opened = Self {
+                flags: event.flags,
+                magic: event.magic,
+                dev: event.dev,
+                mode: event.mode,
+                ino_low: event.ino_low,
+            };
+            opened == self && event.truncated == 0 && path == OSTYPE_COMPONENTS
+        })
+    }
 }
 
 impl Seen {
-    /// For the events of the child with this process id.
-    pub fn of(child: u32) -> Self {
-        Self { child, kinds: 0 }
+    /// For the events of the child with this process id, which opens `file`.
+    fn of(child: u32, file: Opened) -> Self {
+        Self {
+            child,
+            kinds: 0,
+            wrong: 0,
+            file,
+        }
     }
 
     /// Takes an event of [`UID`] and returns true; returns false for any
@@ -174,10 +231,21 @@ impl Seen {
         if hdr.pid != self.child || self.child == 0 || hdr.kind >= ACCESS {
             return true;
         }
-        let kind = if hdr.kind == EV_PATH {
-            path_kind(bytes)
-        } else {
-            Some(hdr.kind)
+        let kind = match hdr.kind {
+            EV_PATH => path_kind(bytes),
+            EV_FILE => self.file.is_in(bytes).then_some(EV_FILE),
+            EV_NETLINK => {
+                let is_request = read_event::<NetlinkEvent>(bytes).is_some_and(|event| {
+                    (event.protocol, event.msg_type)
+                        == (NETLINK_SOCK_DIAG, u32::from(SOCK_DIAG_BY_FAMILY))
+                });
+                // The message too short for a type must not be reported.
+                if !is_request || self.has(EV_NETLINK) {
+                    self.wrong |= 1 << EV_NETLINK;
+                }
+                Some(EV_NETLINK)
+            }
+            kind => Some(kind),
         };
         if let Some(kind) = kind {
             self.kinds |= 1 << kind;
@@ -186,7 +254,7 @@ impl Seen {
     }
 
     fn has(self, kind: u32) -> bool {
-        kind < 32 && self.kinds & (1 << kind) != 0
+        kind < 32 && self.kinds & !self.wrong & (1 << kind) != 0
     }
 }
 
@@ -290,22 +358,33 @@ fn checked(feature: &str, plan: &Plan) -> Vec<&'static str> {
 }
 
 /// Make the calls in a child process and wait for it to end. Returns which
-/// calls it made, and the child's process id.
-pub fn exercise() -> (Made, u32) {
+/// calls it made, and what to look for in their events.
+pub fn exercise() -> (Made, Seen) {
     // Everything the child uses is made before the fork: in the child of a
     // process that may have other threads, only system calls are safe.
     let calls = Calls::new();
+    // Kept open until the child has ended: procfs makes the inode anew once
+    // nothing uses it.
+    let file = OpenOptions::new()
+        .read(true)
+        .custom_flags(OPEN_FLAGS)
+        .open(OSTYPE.to_string_lossy().as_ref());
+    let opened = file.as_ref().ok().and_then(|file| Opened::of(file).ok());
     // SAFETY: the child only makes system calls and exits (`Calls::make`).
     let pid = unsafe { libc::fork() };
     if pid < 0 {
-        return (Made::NONE, 0);
+        return (Made::NONE, Seen::default());
     }
     if pid == 0 {
         // SAFETY: in the child, which never returns from this.
         unsafe { calls.make() }
     }
-    let made = wait_for_child(pid, CHILD_TIMEOUT).map_or(Made::NONE, made);
-    (made, pid as u32)
+    let mut made = wait_for_child(pid, CHILD_TIMEOUT).map_or(Made::NONE, made);
+    if opened.is_none() {
+        // There is nothing to compare the first event with.
+        made.0 &= !1;
+    }
+    (made, Seen::of(pid as u32, opened.unwrap_or_default()))
 }
 
 /// Which calls the child made, from its wait status.
@@ -319,28 +398,31 @@ fn made(status: i32) -> Made {
     }
 }
 
-/// `struct nlmsghdr` and `struct rtgenmsg`: a dump of the interfaces.
+/// `struct nlmsghdr`.
 #[repr(C)]
-struct LinkRequest {
+struct NetlinkRequest {
     len: u32,
     kind: u16,
     flags: u16,
     seq: u32,
     pid: u32,
-    family: u8,
-    _pad: [u8; 3],
 }
 
-const RTM_GETLINK: u16 = 18;
+const SOCK_DIAG_BY_FAMILY: u16 = 20;
 const NLM_F_REQUEST: u16 = 0x1;
-const NLM_F_DUMP: u16 = 0x300;
 
 /// What the child's calls take, made before the fork.
 struct Calls {
     parent: libc::pid_t,
     loopback: libc::sockaddr_in,
-    link_request: LinkRequest,
+    socket_request: NetlinkRequest,
 }
+
+const OSTYPE: &CStr = c"/proc/sys/kernel/ostype";
+/// The path in a `FileEvent`.
+const OSTYPE_COMPONENTS: &[u8] = b"ostype\0kernel\0sys\0";
+/// `O_NONBLOCK` changes nothing here, and shows that the flags are read.
+const OPEN_FLAGS: i32 = libc::O_RDONLY | libc::O_CLOEXEC | libc::O_NONBLOCK;
 
 const PROC_VERSION: &CStr = c"/proc/version";
 const PROC_CPUINFO: &CStr = c"/proc/cpuinfo";
@@ -359,14 +441,12 @@ impl Calls {
             // SAFETY: plain system call.
             parent: unsafe { libc::getpid() },
             loopback,
-            link_request: LinkRequest {
-                len: size_of::<LinkRequest>() as u32,
-                kind: RTM_GETLINK,
-                flags: NLM_F_REQUEST | NLM_F_DUMP,
+            socket_request: NetlinkRequest {
+                len: size_of::<NetlinkRequest>() as u32,
+                kind: SOCK_DIAG_BY_FAMILY,
+                flags: NLM_F_REQUEST,
                 seq: 1,
                 pid: 0,
-                family: libc::AF_UNSPEC as u8,
-                _pad: [0; 3],
             },
         }
     }
@@ -393,8 +473,8 @@ impl Calls {
             let fd = libc::syscall(
                 libc::SYS_openat,
                 libc::AT_FDCWD,
-                PROC_VERSION.as_ptr(),
-                libc::O_RDONLY | libc::O_CLOEXEC,
+                OSTYPE.as_ptr(),
+                OPEN_FLAGS,
             );
             if fd < 0 {
                 missed |= 1 << 0;
@@ -435,7 +515,7 @@ impl Calls {
                 0,
             );
 
-            if !self.request_network_links() {
+            if !self.request_sockets() {
                 missed |= 1 << 5;
             }
 
@@ -481,37 +561,64 @@ impl Calls {
     }
 
     // Called by the forked child, where only system calls are safe.
-    unsafe fn request_network_links(&self) -> bool {
+    unsafe fn request_sockets(&self) -> bool {
         unsafe {
             let netlink = libc::syscall(
                 libc::SYS_socket,
                 libc::AF_NETLINK,
                 libc::SOCK_RAW | libc::SOCK_CLOEXEC,
-                libc::NETLINK_ROUTE,
+                NETLINK_SOCK_DIAG,
             );
             if netlink < 0 {
                 return false;
             }
-            libc::syscall(
-                libc::SYS_sendto,
-                netlink,
-                &raw const self.link_request,
-                size_of::<LinkRequest>(),
-                0,
-                std::ptr::null::<libc::sockaddr>(),
-                0,
-            );
+            for len in [size_of::<u32>(), size_of::<NetlinkRequest>()] {
+                libc::syscall(
+                    libc::SYS_sendto,
+                    netlink,
+                    &raw const self.socket_request,
+                    len,
+                    0,
+                    std::ptr::null::<libc::sockaddr>(),
+                    0,
+                );
+            }
             libc::close(netlink as i32);
             true
         }
     }
 }
 
-/// `bbd selftest`: attach the probes, make the calls and print what fired.
-/// Returns whether every feature fires.
-pub fn command(backend: probes::Backend) -> anyhow::Result<bool> {
-    let started = Instant::now();
-    let mut probes = probes::load_probes_with(backend)?;
+/// What probes that serve no daemon did.
+pub struct Checked {
+    states: Vec<(&'static str, State)>,
+    gate: anyhow::Result<()>,
+    traffic: anyhow::Result<()>,
+    ring: RingBuf<MapData>,
+    dropped: PerCpuArray<MapData, u64>,
+    dropped_before: u64,
+}
+
+impl Checked {
+    /// Whether everything that was looked for of the feature was there.
+    pub fn confirms(&self, feature: &str) -> bool {
+        if feature == syscalls::GATE.name {
+            return self.gate.is_ok();
+        }
+        if feature == syscalls::TRAFFIC.name {
+            return self.traffic.is_ok();
+        }
+        self.states.contains(&(feature, State::Fires))
+    }
+
+    /// Whether events were dropped, which may have been the ones looked for.
+    pub fn lost(&self) -> bool {
+        dropped_events(&self.dropped) > self.dropped_before
+    }
+}
+
+/// Make the calls, with nothing else to read the events.
+pub fn check(probes: &mut Probes) -> anyhow::Result<Checked> {
     let mut ring = RingBuf::try_from(
         probes
             .ebpf
@@ -527,15 +634,32 @@ pub fn command(backend: probes::Backend) -> anyhow::Result<bool> {
     // What came before the child is not its.
     while ring.next().is_some() {}
     let dropped_before = dropped_events(&dropped);
-    let (made, child) = exercise();
-    let mut seen = Seen::of(child);
+    let (made, mut seen) = exercise();
     while let Some(item) = ring.next() {
         seen.claim(&item);
     }
     let lost = dropped_events(&dropped) > dropped_before;
     let states = judge(&probes.features, made, seen, lost);
+    let gate = gate::reports_start(probes);
+    let traffic = traffic::reports_connections(probes, &mut ring);
+    Ok(Checked {
+        states,
+        gate,
+        traffic,
+        ring,
+        dropped,
+        dropped_before,
+    })
+}
+
+/// `bbd selftest`: attach the probes, make the calls and print what fired.
+/// Returns whether every feature fires.
+pub fn command(backend: probes::Backend, offsets: [u32; OFF_COUNT]) -> anyhow::Result<bool> {
+    let started = Instant::now();
+    let mut probes = probes::load_probes_with(backend, offsets)?;
+    let mut outcome = check(&mut probes)?;
     println!("kernel {}", kernel_release());
-    for ((feature, attached), (_, state)) in probes.features.iter().zip(&states) {
+    for ((feature, attached), (_, state)) in probes.features.iter().zip(&outcome.states) {
         match (state, attached) {
             (State::Fires, Ok(plan)) => println!(
                 "ok {}: fires ({})",
@@ -543,7 +667,7 @@ pub fn command(backend: probes::Backend) -> anyhow::Result<bool> {
                 checked(feature.name, plan).join(", ")
             ),
             (State::Silent(function), _) => println!(
-                "FAIL {}: attached to {function} but did not fire",
+                "FAIL {}: attached to {function} but did not report the call as it was",
                 feature.name
             ),
             (State::Unchecked(function), _) => println!(
@@ -554,13 +678,19 @@ pub fn command(backend: probes::Backend) -> anyhow::Result<bool> {
             (State::NotAttached, Ok(_)) => unreachable!("judged from the attach"),
         }
     }
-    let results = waiting::result_arrives(&mut ring)?;
+    for (name, result) in [("gate", &outcome.gate), ("traffic", &outcome.traffic)] {
+        match result {
+            Ok(()) => println!("ok {name}: reports what happened"),
+            Err(e) => println!("FAIL {name}: {e:#}"),
+        }
+    }
+    let results = waiting::result_arrives(&mut outcome.ring)?;
     println!(
         "{} results: an open's result {} while others wait",
         if results { "ok" } else { "FAIL" },
         if results { "arrives" } else { "is lost" }
     );
-    let untouched = untouched::execs_reported(&mut ring)?;
+    let untouched = untouched::execs_reported(&mut outcome.ring)?;
     for (exec, reported) in untouched {
         println!(
             "{} strings: an exec that {exec} is {} with strings not in memory",
@@ -575,23 +705,29 @@ pub fn command(backend: probes::Backend) -> anyhow::Result<bool> {
             Err(e) => println!("FAIL {name}: {e:#}"),
         }
     }
-    let firing = states.iter().filter(|(_, s)| *s == State::Fires).count();
+    let firing = outcome
+        .states
+        .iter()
+        .filter(|(_, s)| *s == State::Fires)
+        .count();
     let extra_ok = extra.iter().filter(|(_, r)| r.is_ok()).count();
     let passed = results
+        && outcome.gate.is_ok()
+        && outcome.traffic.is_ok()
         && untouched.iter().all(|(_, reported)| *reported)
-        && firing == states.len()
+        && firing == outcome.states.len()
         && extra_ok == extra.len();
     println!(
         "selftest {}: {firing}/{} features fired, {extra_ok}/{} additional programs verified ({} ms)",
         if passed { "PASS" } else { "FAIL" },
-        states.len(),
+        outcome.states.len(),
         extra.len(),
         started.elapsed().as_millis()
     );
     Ok(passed)
 }
 
-fn kernel_release() -> String {
+pub fn kernel_release() -> String {
     // SAFETY: utsname is plain data, filled in by uname.
     let mut name: libc::utsname = unsafe { std::mem::zeroed() };
     if unsafe { libc::uname(&mut name) } != 0 {
@@ -614,6 +750,13 @@ mod tests {
     use super::*;
 
     const CHILD: u32 = 4321;
+    const FILE: Opened = Opened {
+        flags: OPEN_FLAGS as u32,
+        magic: 0x9fa0,
+        dev: 21,
+        mode: 0o100_444,
+        ino_low: 4_026_532,
+    };
 
     fn header(kind: u32, uid: u32, pid: u32) -> EventHeader {
         EventHeader {
@@ -626,13 +769,38 @@ mod tests {
         }
     }
 
-    /// An event of `kind` from `pid` as the ring buffer holds it; an
+    /// The event the child's call of this `kind` gives, from `pid`; an
     /// `EV_PATH` of operation `op` on /proc/version.
     fn event(kind: u32, uid: u32, pid: u32, op: u32) -> Vec<u8> {
-        if kind == EV_PATH {
-            return path_event(uid, pid, op, PROC_VERSION);
+        match kind {
+            EV_PATH => path_event(uid, pid, op, PROC_VERSION),
+            EV_FILE => file_event(uid, pid, FILE, OSTYPE_COMPONENTS),
+            EV_NETLINK => {
+                event_bytes(&netlink_event(uid, pid, u32::from(SOCK_DIAG_BY_FAMILY))).to_vec()
+            }
+            _ => event_bytes(&header(kind, uid, pid)).to_vec(),
         }
-        event_bytes(&header(kind, uid, pid)).to_vec()
+    }
+
+    fn file_event(uid: u32, pid: u32, file: Opened, path: &[u8]) -> Vec<u8> {
+        // SAFETY: FileEvent is plain data; all zeros is a valid value.
+        let mut ev: FileEvent = unsafe { std::mem::zeroed() };
+        ev.hdr = header(EV_FILE, uid, pid);
+        ev.flags = file.flags;
+        ev.magic = file.magic;
+        ev.dev = file.dev;
+        ev.mode = file.mode;
+        ev.ino_low = file.ino_low;
+        ev.data_len = path.len() as u32;
+        [event_bytes(&ev), path].concat()
+    }
+
+    fn netlink_event(uid: u32, pid: u32, msg_type: u32) -> NetlinkEvent {
+        NetlinkEvent {
+            hdr: header(EV_NETLINK, uid, pid),
+            protocol: NETLINK_SOCK_DIAG,
+            msg_type,
+        }
     }
 
     fn path_event(uid: u32, pid: u32, op: u32, path: &CStr) -> Vec<u8> {
@@ -650,7 +818,7 @@ mod tests {
     }
 
     fn seen(kinds: &[u32]) -> Seen {
-        let mut seen = Seen::of(CHILD);
+        let mut seen = Seen::of(CHILD, FILE);
         for &kind in kinds {
             let event = match kind {
                 FAILED_OPEN => event(EV_PATH, UID, CHILD, OP_OPEN),
@@ -701,21 +869,57 @@ mod tests {
 
     #[test]
     fn events_of_other_uids_are_left_to_be_recorded() {
-        let mut seen = Seen::of(CHILD);
+        let mut seen = Seen::of(CHILD, FILE);
         assert!(!seen.claim(&event(EV_FILE, 10_123, CHILD, 0)));
         assert!(!seen.claim(&event(EV_FILE, 0, CHILD, 0)));
-        assert_eq!(seen, Seen::of(CHILD));
+        assert_eq!(seen, Seen::of(CHILD, FILE));
     }
 
     #[test]
     fn only_the_childs_events_are_counted_and_none_of_the_uid_recorded() {
-        let mut seen = Seen::of(CHILD);
+        let mut seen = Seen::of(CHILD, FILE);
         assert!(seen.claim(&event(EV_FILE, UID, CHILD + 1, 0)));
         assert!(!seen.has(EV_FILE));
         assert!(seen.claim(&event(EV_FILE, UID, CHILD, 0)));
         assert!(seen.has(EV_FILE));
         // Before and after the check.
         assert!(Seen::default().claim(&event(EV_FILE, UID, CHILD, 0)));
+    }
+
+    #[test]
+    fn an_open_counts_only_as_it_was() {
+        let claims = |file: Opened, path: &[u8]| {
+            let mut seen = Seen::of(CHILD, FILE);
+            assert!(seen.claim(&file_event(UID, CHILD, file, path)));
+            seen.has(EV_FILE)
+        };
+        assert!(claims(FILE, OSTYPE_COMPONENTS));
+        assert!(!claims(FILE, b"osrelease\0kernel\0sys\0"));
+        assert!(!claims(FILE, b""));
+        let mut wrong = [FILE; 5];
+        wrong[0].flags ^= libc::O_NONBLOCK as u32;
+        wrong[1].magic = 0;
+        wrong[2].dev += 1;
+        wrong[3].mode = 0;
+        wrong[4].ino_low += 1;
+        for file in wrong {
+            assert!(!claims(file, OSTYPE_COMPONENTS), "{file:?}");
+        }
+    }
+
+    #[test]
+    fn a_netlink_request_of_another_type_does_not_count() {
+        let mut seen = Seen::of(CHILD, FILE);
+        assert!(seen.claim(event_bytes(&netlink_event(UID, CHILD, 18))));
+        assert!(!seen.has(EV_NETLINK));
+    }
+
+    #[test]
+    fn a_netlink_message_too_short_for_a_type_must_not_be_reported() {
+        let mut seen = seen(&[EV_NETLINK]);
+        assert!(seen.has(EV_NETLINK));
+        assert!(seen.claim(&event(EV_NETLINK, UID, CHILD, 0)));
+        assert!(!seen.has(EV_NETLINK));
     }
 
     #[test]
@@ -737,7 +941,7 @@ mod tests {
 
     #[test]
     fn a_probe_event_without_its_path_does_not_count() {
-        let mut seen = Seen::of(CHILD);
+        let mut seen = Seen::of(CHILD, FILE);
         let mut bytes = event(EV_PATH, UID, CHILD, OP_PROBE);
         assert!(seen.claim(&bytes[..size_of::<PathEvent>()]));
         assert!(!seen.has(EV_PATH));
@@ -847,11 +1051,11 @@ mod tests {
     #[test]
     fn a_failed_open_with_other_flags_does_not_count() {
         let mut bytes = event(EV_PATH, UID, CHILD, OP_OPEN);
-        let mut seen = Seen::of(CHILD);
+        let mut seen = Seen::of(CHILD, FILE);
         assert!(seen.claim(&bytes));
         assert!(seen.has(FAILED_OPEN));
         bytes[std::mem::offset_of!(PathEvent, flags)..][..4].fill(0);
-        let mut seen = Seen::of(CHILD);
+        let mut seen = Seen::of(CHILD, FILE);
         assert!(seen.claim(&bytes));
         assert!(!seen.has(FAILED_OPEN));
     }
