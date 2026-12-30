@@ -13,6 +13,14 @@
 - When the System Framework hook fails, name the data apps may have access to in
   one card. An app in the list shows only problems of its own.
 
+### Fixed
+
+- Withhold contacts, messages, calendar, camera and microphone within milliseconds
+  when you grant their permission to an isolated app. The app could use them for
+  about a second after the grant.
+- Show camera, microphone and location set to **Only while in use** as in effect
+  while the app's permission is denied, and stop setting them again every second.
+
 ## [v0.8.2] - 2026-12-30
 
 ### Added

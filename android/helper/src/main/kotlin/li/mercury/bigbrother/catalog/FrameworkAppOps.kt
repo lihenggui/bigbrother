@@ -21,6 +21,8 @@ package li.mercury.bigbrother.catalog
 import android.annotation.SuppressLint
 import android.os.Build
 import android.os.IBinder
+import android.os.Parcel
+import android.os.Process
 import li.mercury.bigbrother.catalog.AppOpsGuardProtocol.GUARDED_OPS
 import li.mercury.bigbrother.catalog.AppOpsGuardProtocol.MODE_ALLOWED
 import li.mercury.bigbrother.catalog.AppOpsGuardProtocol.MODE_FOREGROUND
@@ -50,6 +52,8 @@ internal object Framework : AppOpsSystem {
     private const val SETTLE_MS = 1000L
 
     private val changes = GuardChanges()
+
+    private val opChanges = OpChanges()
 
     private lateinit var guard: AppOpsGuard
     private lateinit var service: Any
@@ -326,14 +330,19 @@ internal object Framework : AppOpsSystem {
 
     private fun watchCodes(codes: List<Int>) {
         try {
-            val callbackType = Class.forName("com.android.internal.app.IAppOpsCallback")
+            val callback = BinderCallback("com.android.internal.app.IAppOpsCallback")
+            val opChanged = callback.code("opChanged")
             val startWatching = appOpsServiceType
-                .getMethod("startWatchingMode", Int::class.javaPrimitiveType, String::class.java, callbackType)
+                .getMethod("startWatchingMode", Int::class.javaPrimitiveType, String::class.java, callback.type)
             // One callback per op: the service files a callback under the op
             // it was first registered for.
             for (code in codes.distinct()) {
                 if (!synchronized(watchedCodes) { watchedCodes.add(code) }) continue
-                startWatching.invoke(service, code, null, noticeAs(callbackType.name, ::changed))
+                val notice = callback.read { transaction, data ->
+                    changed()
+                    if (transaction == opChanged) opChanged(data)
+                }
+                startWatching.invoke(service, code, null, notice)
             }
         } catch (e: Throwable) {
             System.err.println("not watching mode changes, checking every minute only: ${describe(e)}")
@@ -373,6 +382,28 @@ internal object Framework : AppOpsSystem {
                 } catch (_: InterruptedException) {
                     return
                 }
+            }
+        }
+    }
+
+    /** Pass a held op on to [holdLoop]: the system waits for no answer here. */
+    private fun opChanged(data: Parcel) {
+        val code = data.readInt()
+        val uid = data.readInt()
+        // Without a package, as for a change to every uid, the check that follows finds it.
+        val packageName = data.readString() ?: return
+        if (guard.holdsAtOnce(uid, code)) opChanges.offer(OpChange(uid, code, packageName))
+    }
+
+    /** Set held ops again as soon as they are reported changed; [checkLoop] checks what is left a second later. */
+    fun holdLoop() {
+        Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_DISPLAY)
+        while (true) {
+            val change = opChanges.take()
+            try {
+                guard.holdAtOnce(change)
+            } catch (e: Throwable) {
+                System.err.println("holding a changed app op: ${describeFailure(e)}")
             }
         }
     }

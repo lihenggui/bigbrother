@@ -173,6 +173,10 @@ class AppOpsGuard internal constructor(
 
     internal fun checkAll() = handler.checkAll(::withAppLock)
 
+    internal fun holdsAtOnce(uid: Int, code: Int) = handler.holdsAtOnce(uid, code)
+
+    internal fun holdAtOnce(change: OpChange) = withAppLock(change.uid) { handler.holdAtOnce(change) }
+
     /**
      * Commands stay ordered on the guard worker. The check thread can work
      * on another app, but all-files access can affect the same app in other users.
@@ -291,7 +295,7 @@ class AppOpsGuard internal constructor(
             "captured", "capture-failed", "saved", "restored", "applied", "stale", "failed" ->
                 active?.request?.let { AppOpsGuardProtocol.replyLine(it, active.token, line) } ?: line
 
-            "checking", "unknown-readback", "unheld", "reverted", "verified" -> {
+            "checking", "checked", "unknown-readback", "unheld", "reverted", "verified" -> {
                 val uid = line.substringAfter(' ').substringBefore(' ').toIntOrNull()
                 val token = active?.token ?: uid?.let(owners::get)?.token
                 if (token != null && journal == null) "report $token $line" else line

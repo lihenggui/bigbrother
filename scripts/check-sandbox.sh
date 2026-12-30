@@ -991,7 +991,9 @@ check_if "$location" "$NO_LOCATION" "the location is back ($(seen "$after" locat
 echo "with contacts granted while in the sandbox:"
 adb shell pm revoke "$PACKAGE" android.permission.READ_CONTACTS
 as_root "$BBD sandbox enable $PACKAGE" >/dev/null
-adb shell pm grant "$PACKAGE" android.permission.READ_CONTACTS
+# Well before the check that follows a change, which comes a second later.
+withheld="$(adb shell -n "pm grant $PACKAGE android.permission.READ_CONTACTS; sleep 0.3; appops get --uid $PACKAGE READ_CONTACTS" | tr -d '\r' | head -n 1)"
+check "the contacts are withheld again at once ($withheld)" grep -q 'READ_CONTACTS: ignore' <<<"$withheld"
 as_root "$BBD sandbox disable $PACKAGE" >/dev/null
 run_canary
 granted="$view"
