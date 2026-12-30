@@ -66,7 +66,7 @@
         <item quantity="other">アプリが要求していない項目をさらに%d件表示</item>
     </plurals>
     <string name="jail_fewer_items">表示を減らす</string>
-    <string name="jail_restart_note">項目をオンにするか、ストレージまたはプロセッサの情報を変更すると、アプリが再起動されます。</string>
+    <string name="jail_restart_note">項目をオンにするか、ストレージ、プロセッサの情報、詳細オプションを変更すると、アプリが再起動されます。</string>
     <string name="jail_custom">カスタム</string>
     <string name="jail_item_recent_access">最近のリクエスト · %s</string>
     <string name="jail_choices_shown">展開済み</string>
@@ -79,9 +79,11 @@
     <string name="jail_hook_degraded">制限が機能しなくなりました。デバイスを再起動してください。</string>
     <string name="jail_not_in_effect_until_restart">デバイスの再起動後に適用されます</string>
     <string name="jail_not_in_effect_audio_answers">音声サービスによる制限の適用待ち</string>
-    <string name="jail_not_in_effect_debug_properties">未適用：アプリを再起動するか、USB デバッグをオフにしてください</string>
+    <string name="jail_not_in_effect_device_state">未適用：アプリを再起動してください</string>
     <string name="jail_hook_status_unknown">「システムフレームワーク」の制限の状態は不明です。</string>
     <string name="jail_partly_in_effect_storage">一部適用：以前に選択したファイルには引き続きアクセスできます</string>
+    <string name="jail_partly_in_effect_installed_apps">一部適用：一部のシステム設定には非表示のアプリの名前が残ります</string>
+    <string name="jail_partly_in_effect_debug_state">一部適用：アプリはまだデバッグ用ポートに接続できます</string>
     <string name="jail_not_in_effect_mounts">未適用：ストレージの隔離は動作していません</string>
     <string name="jail_mount_start_failed">アプリの起動を保留できませんでした。</string>
     <string name="jail_mount_setup_failed">起動時に隔離を適用できませんでした。</string>
@@ -180,6 +182,9 @@
     <string name="jail_item_body_sensors_on_detail">心拍数、歩数、身体活動は利用できません。</string>
     <string name="jail_item_device_ids_on_detail">アプリ専用の固定された仮想Android IDが割り当てられます。広告ID、電話番号、電話の状態を読み取ることはできません。</string>
     <string name="jail_item_debug_state_on_detail">USBデバッグ、ワイヤレスデバッグ、開発者向けオプションはオフとして表示されます。デバッグ機能自体は引き続き使えます。</string>
+    <string name="jail_item_root_state_on_detail">root管理アプリのファイル、モジュール、su コマンドはアプリから見えません。フォントなど、モジュールによるシステムの変更はこのアプリには適用されません。</string>
+    <string name="jail_item_bootloader_state_on_detail">システムプロパティではロック済みと表示されます。ハードウェアの鍵構成証明を使うアプリには実際の状態が分かります。</string>
+    <string name="jail_item_accessibility_state_on_detail">他のアプリのどのサービスがオンになっているかは、アプリから分かりません。スクリーンリーダーなどのサービスは引き続き使えます。</string>
     <string name="jail_item_installed_apps_on_detail">インストール済みアプリの一覧には、システムアプリとそのアプリ自身だけが表示されます。使用状況の統計は読み取れません。</string>
     <string name="jail_visible_count">システムアプリと自分自身 + %1$d 件</string>
     <string name="jail_visible_unavailable_hook">例外は無効です。システムアプリとそのアプリ自身だけが表示されます。</string>
@@ -213,6 +218,7 @@
     <string name="jail_mode_photos_detail">他のファイルは隔離したまま、写真と動画のライブラリを読み取れます。</string>
     <string name="jail_mode_photos_unsupported">写真と動画の許可には Android 13 以降が必要です（ストレージは隔離維持）</string>
     <string name="jail_mode_off">実際のデータ</string>
+    <string name="jail_mode_off_state">実際の状態</string>
     <string name="jail_list_separator">"、"</string>
     <string name="jail_select">隔離されたアプリか共通設定を選択してください</string>
 

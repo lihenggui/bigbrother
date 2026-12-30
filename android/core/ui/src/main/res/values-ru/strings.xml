@@ -252,6 +252,7 @@
     <string name="jail_group_personal">Персональные данные</string>
     <string name="jail_group_sensors">Местоположение и датчики</string>
     <string name="jail_group_device">Устройство и приложения</string>
+    <string name="jail_group_advanced">Дополнительные параметры</string>
     <string name="jail_item_storage">Файлы и медиаконтент</string>
     <string name="jail_item_cpu_info">Информация о процессоре</string>
     <string name="jail_item_contacts">Контакты</string>
@@ -265,6 +266,9 @@
     <string name="jail_item_body_sensors">Нательные датчики и физическая активность</string>
     <string name="jail_item_device_ids">Идентификаторы устройства</string>
     <string name="jail_item_debug_state">Состояние отладки</string>
+    <string name="jail_item_root_state">Состояние root</string>
+    <string name="jail_item_bootloader_state">Состояние загрузчика</string>
+    <string name="jail_item_accessibility_state">Состояние специальных возможностей</string>
     <string name="jail_item_installed_apps">Установленные приложения</string>
     <string name="jail_item_nearby_devices">Устройства поблизости</string>
     <string name="jail_item_notification_content">Содержание уведомления</string>
@@ -281,6 +285,9 @@
     <string name="jail_item_body_sensors_on">Нет данных</string>
     <string name="jail_item_device_ids_on">Вирт. ID</string>
     <string name="jail_item_debug_state_on">Показана выключенной</string>
+    <string name="jail_item_root_state_on">Показано, что root нет</string>
+    <string name="jail_item_bootloader_state_on">Показан заблокированным</string>
+    <string name="jail_item_accessibility_state_on">Службы других приложений скрыты</string>
     <string name="jail_item_installed_apps_on">Только системные приложения и само приложение</string>
     <string name="withheld_accounts">Только собственные и общие аккаунты</string>
     <string name="withheld_installed_apps">Только системные и видимые приложения и само приложение</string>

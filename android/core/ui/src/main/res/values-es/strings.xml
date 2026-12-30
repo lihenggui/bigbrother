@@ -242,6 +242,7 @@
     <string name="jail_group_personal">Datos personales</string>
     <string name="jail_group_sensors">Ubicación y sensores</string>
     <string name="jail_group_device">Dispositivo y aplicaciones</string>
+    <string name="jail_group_advanced">Opciones avanzadas</string>
     <string name="jail_item_storage">Archivos y contenido multimedia</string>
     <string name="jail_item_cpu_info">Información del procesador</string>
     <string name="jail_item_contacts">Contactos</string>
@@ -255,6 +256,9 @@
     <string name="jail_item_body_sensors">Sensores corporales y actividad física</string>
     <string name="jail_item_device_ids">Identificadores del dispositivo</string>
     <string name="jail_item_debug_state">Estado de depuración</string>
+    <string name="jail_item_root_state">Estado de root</string>
+    <string name="jail_item_bootloader_state">Estado del bootloader</string>
+    <string name="jail_item_accessibility_state">Estado de accesibilidad</string>
     <string name="jail_item_installed_apps">Aplicaciones instaladas</string>
     <string name="jail_item_nearby_devices">Dispositivos cercanos</string>
     <string name="jail_item_notification_content">Contenido de la notificación</string>
@@ -271,6 +275,9 @@
     <string name="jail_item_body_sensors_on">Sin datos</string>
     <string name="jail_item_device_ids_on">ID virtual</string>
     <string name="jail_item_debug_state_on">Aparece desactivada</string>
+    <string name="jail_item_root_state_on">Aparece sin root</string>
+    <string name="jail_item_bootloader_state_on">Aparece bloqueado</string>
+    <string name="jail_item_accessibility_state_on">Servicios de otras aplicaciones ocultos</string>
     <string name="jail_item_installed_apps_on">Solo las apps del sistema y la propia app</string>
     <string name="withheld_accounts">Solo las cuentas propias y compartidas</string>
     <string name="withheld_installed_apps">Solo las apps del sistema, las visibles y la propia app</string>

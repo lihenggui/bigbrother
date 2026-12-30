@@ -71,7 +71,7 @@
         <item quantity="other">Uygulamanın istemediği %d öğe daha</item>
     </plurals>
     <string name="jail_fewer_items">Daha az göster</string>
-    <string name="jail_restart_note">Bir öğeyi açmak veya depolama ya da işlemci bilgilerini değiştirmek uygulamayı yeniden başlatır.</string>
+    <string name="jail_restart_note">Bir öğeyi açmak veya depolamayı, işlemci bilgilerini ya da gelişmiş bir seçeneği değiştirmek uygulamayı yeniden başlatır.</string>
     <string name="jail_custom">Özel</string>
     <string name="jail_item_recent_access">İstendi · %s</string>
     <string name="jail_choices_shown">Genişletildi</string>
@@ -84,9 +84,11 @@
     <string name="jail_hook_degraded">Kısıtlamalar çalışmayı durdurdu. Cihazı yeniden başlatın.</string>
     <string name="jail_not_in_effect_until_restart">Cihaz yeniden başlatıldıktan sonra etkin olur</string>
     <string name="jail_not_in_effect_audio_answers">Ses hizmetinin kısıtlamaları uygulaması bekleniyor</string>
-    <string name="jail_not_in_effect_debug_properties">Etkin değil: uygulamayı yeniden başlatın veya USB hata ayıklamasını kapatın</string>
+    <string name="jail_not_in_effect_device_state">Etkin değil: uygulamayı yeniden başlatın</string>
     <string name="jail_hook_status_unknown">“Sistem Çerçevesi” kısıtlamalarının durumu bilinmiyor.</string>
     <string name="jail_partly_in_effect_storage">Kısmen etkin: önceden seçilen dosyalara hâlâ erişilebilir</string>
+    <string name="jail_partly_in_effect_installed_apps">Kısmen etkin: bazı sistem ayarları gizli uygulamaların adını hâlâ içeriyor</string>
+    <string name="jail_partly_in_effect_debug_state">Kısmen etkin: uygulama hata ayıklama bağlantı noktasına hâlâ bağlanabilir</string>
     <string name="jail_not_in_effect_mounts">Etkin değil: depolama yalıtımı çalışmıyor</string>
     <string name="jail_mount_start_failed">Uygulamanın başlatılması bekletilemedi.</string>
     <string name="jail_mount_setup_failed">Başlangıçta yalıtım uygulanamadı.</string>
@@ -193,6 +195,9 @@
     <string name="jail_item_body_sensors_on_detail">Kalp atış hızı, adımlar ve fiziksel aktivite mevcut değildir.</string>
     <string name="jail_item_device_ids_on_detail">Uygulama kendine ait sabit bir sanal Android ID alır. Reklam kimliği, telefon numarası ve telefon durumu okunamaz.</string>
     <string name="jail_item_debug_state_on_detail">USB hata ayıklaması, kablosuz hata ayıklama ve geliştirici seçenekleri kapalı görünür. Hata ayıklama çalışmaya devam eder.</string>
+    <string name="jail_item_root_state_on_detail">Uygulama root yöneticisinin dosyalarını, modülleri ve su komutunu bulamaz. Yazı tipleri gibi modüllerin sistemde yaptığı değişiklikler bu uygulamada geçerli olmaz.</string>
+    <string name="jail_item_bootloader_state_on_detail">Sistem özellikleri kilitli gösterir. Donanım anahtarı doğrulaması kullanan bir uygulama gerçek durumu yine öğrenebilir.</string>
+    <string name="jail_item_accessibility_state_on_detail">Uygulama, diğer uygulamaların hangi hizmetlerinin açık olduğunu bilemez. Ekran okuyucular ve diğer hizmetler bu uygulamada çalışmaya devam eder.</string>
     <string name="jail_item_installed_apps_on_detail">Yüklü uygulamalar listesinde yalnızca sistem uygulamaları ve uygulamanın kendisi görünür. Kullanım istatistikleri okunamaz.</string>
     <string name="jail_visible_count">Sistem uygulamaları ve kendisi + %1$d</string>
     <string name="jail_visible_unavailable_hook">İstisnalar etkin değil. Yalnızca sistem uygulamaları ve uygulamanın kendisi görünür.</string>
@@ -226,6 +231,7 @@
     <string name="jail_mode_photos_detail">Diğer dosyalar yalıtılmış kalır; fotoğraf ve video kitaplığını okumaya izin verir.</string>
     <string name="jail_mode_photos_unsupported">Fotoğraflara ve videolara izin vermek için Android 13+ gerekir; depolama yalıtılmış kalır</string>
     <string name="jail_mode_off">Gerçek veriler</string>
+    <string name="jail_mode_off_state">Gerçek durum</string>
     <string name="jail_list_separator">", "</string>
     <string name="jail_select">Yalıtılmış bir uygulamayı veya genel ayarları seçin</string>
 

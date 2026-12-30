@@ -66,7 +66,7 @@
         <item quantity="other">%d mục nữa ứng dụng không yêu cầu</item>
     </plurals>
     <string name="jail_fewer_items">Hiển thị ít hơn</string>
-    <string name="jail_restart_note">Bật một mục hoặc thay đổi thông tin bộ nhớ hoặc bộ xử lý sẽ khởi động lại ứng dụng.</string>
+    <string name="jail_restart_note">Bật một mục hoặc thay đổi bộ nhớ, thông tin bộ xử lý hay tùy chọn nâng cao sẽ khởi động lại ứng dụng.</string>
     <string name="jail_custom">tùy chỉnh</string>
     <string name="jail_item_recent_access">Đã yêu cầu · %s</string>
     <string name="jail_choices_shown">Đã mở rộng</string>
@@ -79,9 +79,11 @@
     <string name="jail_hook_degraded">Các hạn chế đã ngừng hoạt động. Hãy khởi động lại thiết bị.</string>
     <string name="jail_not_in_effect_until_restart">Có hiệu lực sau khi khởi động lại thiết bị</string>
     <string name="jail_not_in_effect_audio_answers">Đang chờ dịch vụ âm thanh áp dụng hạn chế</string>
-    <string name="jail_not_in_effect_debug_properties">Không có hiệu lực: khởi động lại ứng dụng hoặc tắt gỡ lỗi USB</string>
+    <string name="jail_not_in_effect_device_state">Không có hiệu lực: khởi động lại ứng dụng</string>
     <string name="jail_hook_status_unknown">Không rõ trạng thái của các hạn chế trong “Framework Hệ thống”.</string>
     <string name="jail_partly_in_effect_storage">Có hiệu lực một phần: vẫn truy cập được các tệp đã chọn trước đó</string>
+    <string name="jail_partly_in_effect_installed_apps">Có hiệu lực một phần: một số cài đặt hệ thống vẫn nêu tên ứng dụng bị ẩn</string>
+    <string name="jail_partly_in_effect_debug_state">Có hiệu lực một phần: ứng dụng vẫn kết nối được cổng gỡ lỗi</string>
     <string name="jail_not_in_effect_mounts">Không có hiệu lực: tính năng cách ly bộ nhớ không chạy</string>
     <string name="jail_mount_start_failed">Không thể tạm giữ ứng dụng khi khởi động.</string>
     <string name="jail_mount_setup_failed">Không thể áp dụng cách ly khi khởi động.</string>
@@ -180,6 +182,9 @@
     <string name="jail_item_body_sensors_on_detail">Nhịp tim, số bước và hoạt động thể chất không có sẵn.</string>
     <string name="jail_item_device_ids_on_detail">Ứng dụng nhận một Android ID ảo cố định riêng. Không đọc được mã nhận dạng quảng cáo, số điện thoại và trạng thái điện thoại.</string>
     <string name="jail_item_debug_state_on_detail">Gỡ lỗi qua USB, gỡ lỗi qua Wi-Fi và tùy chọn cho nhà phát triển hiển thị là tắt. Tính năng gỡ lỗi vẫn hoạt động.</string>
+    <string name="jail_item_root_state_on_detail">Ứng dụng không tìm thấy tệp của trình quản lý root, mô-đun hay lệnh su. Những thay đổi hệ thống do mô-đun tạo ra, như phông chữ, không có hiệu lực trong ứng dụng.</string>
+    <string name="jail_item_bootloader_state_on_detail">Thuộc tính hệ thống hiển thị là đã khóa. Ứng dụng dùng chứng thực khóa phần cứng vẫn có thể biết trạng thái thực.</string>
+    <string name="jail_item_accessibility_state_on_detail">Ứng dụng không biết dịch vụ nào của ứng dụng khác đang bật. Trình đọc màn hình và các dịch vụ khác vẫn hoạt động trong ứng dụng.</string>
     <string name="jail_item_installed_apps_on_detail">Danh sách ứng dụng đã cài đặt chỉ hiển thị ứng dụng hệ thống và chính ứng dụng đó. Không thể đọc số liệu sử dụng.</string>
     <string name="jail_visible_count">Ứng dụng hệ thống và chính nó + %1$d</string>
     <string name="jail_visible_unavailable_hook">Ngoại lệ chưa có hiệu lực. Chỉ ứng dụng hệ thống và chính ứng dụng đó được hiển thị.</string>
@@ -213,6 +218,7 @@
     <string name="jail_mode_photos_detail">Giữ các tệp khác được cách ly; cho phép đọc thư viện ảnh và video.</string>
     <string name="jail_mode_photos_unsupported">Cho phép ảnh và video yêu cầu Android 13+; bộ nhớ vẫn được cách ly</string>
     <string name="jail_mode_off">Dữ liệu thực</string>
+    <string name="jail_mode_off_state">Trạng thái thực</string>
     <string name="jail_list_separator">", "</string>
     <string name="jail_select">Chọn một ứng dụng bị cách ly hoặc cài đặt chung</string>
 

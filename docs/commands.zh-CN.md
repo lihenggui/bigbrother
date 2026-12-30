@@ -65,9 +65,12 @@ bbd files --uid $uid --cat storage --hours 24
 | `notification_content` | 通知内容 | |
 | `screen_content` | 屏幕内容 | |
 | `device_ids` | 设备标识符 | |
-| `debug_state` | 调试状态 | |
 | `installed_apps` | 已安装的应用 | `allow:<package>+…` |
 | `cpu_info` | 处理器信息 | |
+| `debug_state` | 调试状态 | |
+| `root_state` | Root 状态 | |
+| `bootloader_state` | Bootloader 状态 | |
+| `accessibility_state` | 无障碍状态 | |
 | `network` | 禁止联网 | |
 | `network_record` | 记录网络连接（仅按应用设置） | |
 

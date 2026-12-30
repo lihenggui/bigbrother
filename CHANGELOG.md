@@ -4,9 +4,16 @@
 
 ### Added
 
-- Hide from isolated apps that USB debugging, wireless debugging and developer
-  options are on. The new Jail item **Debugging status** is on by default, also
-  for apps already isolated.
+- Show isolated apps a phone in its normal state. Four items under **Advanced
+  options** in Jail are on by default, also for apps already isolated:
+  - **Debugging status**: USB debugging, wireless debugging and developer options
+    read as off, and the ports of debugging refuse connections.
+  - **Root status**: root manager files, modules and the `su` command cannot be
+    found.
+  - **Bootloader status**: the system properties of an unlocked bootloader read as
+    locked.
+  - **Accessibility status**: the accessibility services of other apps are not
+    listed.
 - Record which apps read the debugging settings.
 - Support `arm64` devices whose 5.10 kernel has no BTF, such as those on Android's
   `android12-5.10` kernels.
@@ -18,6 +25,9 @@
 
 ### Fixed
 
+- Keep the names of hidden apps out of the other places Android gives them to
+  isolated apps, such as the settings that list accessibility services and
+  notification listeners.
 - Show an app its real device name again as soon as **Device identifiers** is
   turned off for it.
 - Keep an app with **Files and media** isolated from the files picked for it

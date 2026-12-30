@@ -126,8 +126,9 @@ isolation.
 ### How do I turn on an item marked "not in effect"?
 
 The app's Jail page names the component to enable; until then, Android's
-permissions apply. Device identifiers, debugging status and installed apps need
-the **System Framework** scope in LSPosed or Vector and a restart of the device.
+permissions apply. Device identifiers, installed apps, debugging status and
+accessibility status need the **System Framework** scope in LSPosed or Vector and
+a restart of the device.
 
 ## Privacy
 

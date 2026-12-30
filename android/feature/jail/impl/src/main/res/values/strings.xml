@@ -105,7 +105,7 @@
     </plurals>
     <string name="jail_fewer_items">Show less</string>
     <!-- Security: Describes the changes that restart the app. -->
-    <string name="jail_restart_note">Turning an item on, or changing storage or processor information, restarts the app.</string>
+    <string name="jail_restart_note">Turning an item on, or changing storage, processor information or an advanced option, restarts the app.</string>
     <!-- Tag on an item that has a setting of its own for this app, which applies over the global settings. -->
     <string name="jail_custom">Custom</string>
     <!-- %s: localized relative time such as "5 minutes ago" or "Moments ago". -->
@@ -127,11 +127,13 @@
     <string name="jail_not_in_effect_until_restart">Takes effect after the device restarts</string>
     <!-- Security: The audio service has not yet applied the permission hook's updated answers. -->
     <string name="jail_not_in_effect_audio_answers">Waiting for the audio service to apply restrictions</string>
-    <string name="jail_not_in_effect_debug_properties">Not in effect: restart the app, or turn off USB debugging</string>
+    <string name="jail_not_in_effect_device_state">Not in effect: restart the app</string>
     <!-- Security: The state of the framework restrictions cannot be verified. -->
     <string name="jail_hook_status_unknown">The status of the System Framework restrictions is unknown.</string>
     <!-- Security: The app has storage of its own, but keeps the files the user chose for it in the system file picker before it was isolated. -->
     <string name="jail_partly_in_effect_storage">Partly in effect: files chosen for it before are still accessible</string>
+    <string name="jail_partly_in_effect_installed_apps">Partly in effect: some system settings still name hidden apps</string>
+    <string name="jail_partly_in_effect_debug_state">Partly in effect: the app can still connect to the debugging port</string>
     <!-- Security: An enabled storage restriction is not running. -->
     <string name="jail_not_in_effect_mounts">Not in effect: storage isolation is not running</string>
     <!-- Security: The startup gate failed to hold the app for isolation. -->
@@ -299,6 +301,11 @@
     <!-- Security: The app receives its own stable substitute for Android ID and loses access to the other listed identifiers. -->
     <string name="jail_item_device_ids_on_detail">A fixed virtual Android ID of its own; the advertising ID, phone number and phone state cannot be read.</string>
     <string name="jail_item_debug_state_on_detail">USB debugging, wireless debugging and developer options read as off. Debugging itself keeps working.</string>
+    <!-- Security: Root managers, their modules and the su command stay in place; this app alone does not see them. -->
+    <string name="jail_item_root_state_on_detail">The app finds no root manager files, modules or su command. What modules change in the system, such as fonts, has no effect in the app.</string>
+    <!-- Security: The bootloader is not changed. Hardware key attestation keeps answering with the real state. -->
+    <string name="jail_item_bootloader_state_on_detail">System properties read as locked. An app that uses hardware key attestation can still learn the real state.</string>
+    <string name="jail_item_accessibility_state_on_detail">The app cannot tell which services of other apps are on. Screen readers and other services keep working in it.</string>
     <!-- Security: Visibility of other installed apps is restricted. -->
     <!-- Security: The list still includes the isolated app itself and system apps. -->
     <string name="jail_item_installed_apps_on_detail">Each isolated app can see only itself and system apps. Jail blocks access to usage statistics.</string>
@@ -349,6 +356,8 @@
     <string name="jail_mode_photos_unsupported">Allowing photos and videos requires Android 13+; storage stays isolated</string>
     <!-- Security: Jail leaves this item to Android’s normal access rules. -->
     <string name="jail_mode_off">Real data</string>
+    <!-- Security: The app sees the status of the device as it is. -->
+    <string name="jail_mode_off_state">Real status</string>
     <string name="jail_list_separator">", "</string>
     <string name="jail_select">Select an isolated app or the global settings</string>
 

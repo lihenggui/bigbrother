@@ -82,10 +82,10 @@ top.
   for enforcement and library queries. Offline recovery runs
   `AppOpsGuard --recover` from `module/uninstall.sh`.
 - The packet filter (`sandbox/network.rs`) has rules only while an app is
-  kept from the network; with none, the chains and the jump to them are
-  removed. A packet costs one rule and one map lookup whatever the number
-  of apps: no rule per app. netd writes to the same table and has to be
-  allowed to run every program a rule there names: load such a program with
+  kept from the network or from a port of adbd; with none, the chains and the
+  jump to them are removed. A packet costs one rule and one map lookup whatever
+  the number of apps: no rule per app. netd writes to the same table and has to
+  be allowed to run every program a rule there names: load such a program with
   `probes::pin_filter`, not with Aya.
 - Where apps connect on the internet is recorded only of the apps in the
   sandbox with `network_record` on (`sandbox/destinations.rs`), and names
@@ -99,6 +99,10 @@ top.
   made only where it cannot pass to other namespaces
   (`resolver::spreads`): in the first namespace, or one that shares its
   mounts, it would change what every process sees.
+
+- What hides the state of the device (`sandbox/device/`) never keeps an app
+  from starting. Report a step that failed as a part not in place
+  (`device::Unhidden`).
 
 ## Database
 

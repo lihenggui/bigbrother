@@ -166,7 +166,7 @@ class NetworkScreenshotTests {
                         uriGrantsHook = true,
                         adIdHook = true,
                         permissionsHook = true,
-                        hookHealth = mapOf(SandboxPart.USB_STATE_HOOK to SandboxHookState.WORKING),
+                        hookHealth = setOf(SandboxPart.USB_STATE_HOOK, SandboxPart.ACCESSIBILITY_HOOK, SandboxPart.APP_NAMES_HOOK).associateWith { SandboxHookState.WORKING },
                         network = false,
                     ),
                     isolated = 3,
@@ -525,7 +525,7 @@ class NetworkScreenshotTests {
 
     private companion object {
         /** Tall enough for an app's page down to the end of the network section. */
-        const val WHOLE_PAGE = "spec:shape=Normal,width=412,height=1500,unit=dp,dpi=480"
+        const val WHOLE_PAGE = "spec:shape=Normal,width=412,height=1900,unit=dp,dpi=480"
 
         /** Tall enough for the activity down to its footer. */
         const val ACTIVITY_WHOLE = "spec:shape=Normal,width=412,height=2200,unit=dp,dpi=480"

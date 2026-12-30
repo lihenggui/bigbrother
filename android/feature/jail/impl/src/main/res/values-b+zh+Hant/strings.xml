@@ -66,7 +66,7 @@
         <item quantity="other">另有 %d 項，應用程式未申請相關權限</item>
     </plurals>
     <string name="jail_fewer_items">收起</string>
-    <string name="jail_restart_note">開啟項目，或變更儲存空間或處理器資訊時，應用程式會重新啟動。</string>
+    <string name="jail_restart_note">開啟項目，或變更儲存空間、處理器資訊、進階選項時，應用程式會重新啟動。</string>
     <string name="jail_custom">自訂</string>
     <string name="jail_item_recent_access">最近要求 · %s</string>
     <string name="jail_choices_shown">已展開</string>
@@ -79,9 +79,11 @@
     <string name="jail_hook_degraded">限制已停止生效。請重新啟動裝置。</string>
     <string name="jail_not_in_effect_until_restart">重新啟動裝置後生效</string>
     <string name="jail_not_in_effect_audio_answers">正在等待音訊服務套用限制</string>
-    <string name="jail_not_in_effect_debug_properties">未生效：請重新啟動應用程式，或關閉 USB 偵錯</string>
+    <string name="jail_not_in_effect_device_state">未生效：請重新啟動應用程式</string>
     <string name="jail_hook_status_unknown">「系統框架」限制的狀態未知。</string>
     <string name="jail_partly_in_effect_storage">部分生效：先前選擇的檔案仍可存取</string>
+    <string name="jail_partly_in_effect_installed_apps">部分生效：部分系統設定仍會顯示被隱藏的應用程式</string>
+    <string name="jail_partly_in_effect_debug_state">部分生效：應用程式仍能連線到偵錯連接埠</string>
     <string name="jail_not_in_effect_mounts">未生效：儲存空間隔離未執行</string>
     <string name="jail_mount_start_failed">無法在啟動時暫緩執行應用程式。</string>
     <string name="jail_mount_setup_failed">啟動時未能啟用隔離。</string>
@@ -180,6 +182,9 @@
     <string name="jail_item_body_sensors_on_detail">無法取得心率、步數和健身運動資料。</string>
     <string name="jail_item_device_ids_on_detail">應用程式會取得專用且固定的虛擬 Android ID，無法讀取廣告 ID、電話號碼或電話狀態。</string>
     <string name="jail_item_debug_state_on_detail">USB 偵錯、無線偵錯和開發人員選項均顯示為關閉，偵錯功能本身不受影響。</string>
+    <string name="jail_item_root_state_on_detail">應用程式找不到 root 管理工具的檔案、模組和 su 指令。模組對系統的修改（如字型）在該應用程式中不生效。</string>
+    <string name="jail_item_bootloader_state_on_detail">系統屬性顯示為已鎖定。使用硬體金鑰認證的應用程式仍能得知真實狀態。</string>
+    <string name="jail_item_accessibility_state_on_detail">應用程式無法得知其他應用程式的哪些服務已開啟。螢幕閱讀器等服務在該應用程式中照常運作。</string>
     <string name="jail_item_installed_apps_on_detail">已安裝的應用程式清單只會列出系統應用程式和該應用程式本身。無法讀取使用統計資料。</string>
     <string name="jail_visible_count">系統應用程式和自身 + %1$d 個</string>
     <string name="jail_visible_unavailable_hook">允許清單未生效。只有系統應用程式和該應用程式本身可見。</string>
@@ -213,6 +218,7 @@
     <string name="jail_mode_photos_detail">隔離其他檔案，允許讀取相簿中的相片與影片。</string>
     <string name="jail_mode_photos_unsupported">允許相片與影片需要 Android 13 以上版本；儲存空間維持隔離</string>
     <string name="jail_mode_off">使用真實資料</string>
+    <string name="jail_mode_off_state">使用本機狀態</string>
     <string name="jail_list_separator">"、"</string>
     <string name="jail_select">選擇已隔離的應用程式或全域設定</string>
 

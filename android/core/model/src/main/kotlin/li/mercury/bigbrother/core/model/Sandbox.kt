@@ -38,6 +38,9 @@ enum class SandboxItem(val id: String) {
     NEARBY_DEVICES("nearby_devices"),
     NOTIFICATION_CONTENT("notification_content"),
     SCREEN_CONTENT("screen_content"),
+    ROOT_STATE("root_state"),
+    BOOTLOADER_STATE("bootloader_state"),
+    ACCESSIBILITY_STATE("accessibility_state"),
 
     /** On, the app is kept from the network: from anything but the device itself. */
     NETWORK("network"),
@@ -74,7 +77,7 @@ enum class SandboxItem(val id: String) {
         get() = when (this) {
             STORAGE -> setOf(SandboxPart.MOUNTS, SandboxPart.APP_OPS, SandboxPart.URI_GRANTS_HOOK)
 
-            CPU_INFO -> setOf(SandboxPart.MOUNTS)
+            CPU_INFO, ROOT_STATE, BOOTLOADER_STATE -> setOf(SandboxPart.MOUNTS)
 
             DEVICE_IDS -> setOf(
                 SandboxPart.APP_OPS,
@@ -86,7 +89,9 @@ enum class SandboxItem(val id: String) {
 
             DEBUG_STATE -> setOf(SandboxPart.MOUNTS, SandboxPart.USB_STATE_HOOK)
 
-            INSTALLED_APPS -> setOf(SandboxPart.APP_OPS, SandboxPart.APP_LIST_HOOK)
+            ACCESSIBILITY_STATE -> setOf(SandboxPart.ACCESSIBILITY_HOOK)
+
+            INSTALLED_APPS -> setOf(SandboxPart.APP_OPS, SandboxPart.APP_LIST_HOOK, SandboxPart.APP_NAMES_HOOK)
 
             // The mount is the one over the resolver's socket: without it,
             // connections fail but name lookups still go through.
@@ -100,9 +105,17 @@ enum class SandboxItem(val id: String) {
     /**
      * Those of the parts not in place, [unmet], without which it is not in
      * effect. An app has storage of its own also without the hook for file
-     * grants, which keeps from it only the files it was let pick before.
+     * grants, which keeps from it only the files it was let pick before. The
+     * installed apps are hidden also without the hook for their names, which
+     * keeps from it those the system gives for something else. Debugging reads
+     * as off also while its ports can be reached.
      */
-    fun failing(unmet: Set<SandboxPart>): Set<SandboxPart> = if (this == STORAGE) unmet - SandboxPart.URI_GRANTS_HOOK else unmet
+    fun failing(unmet: Set<SandboxPart>): Set<SandboxPart> = when (this) {
+        STORAGE -> unmet - SandboxPart.URI_GRANTS_HOOK
+        INSTALLED_APPS -> unmet - SandboxPart.APP_NAMES_HOOK
+        DEBUG_STATE -> unmet - SandboxPart.DEBUG_PORTS
+        else -> unmet
+    }
 
     /**
      * The permissions an app has to name to get this data at all: ask for
@@ -163,7 +176,9 @@ enum class SandboxItem(val id: String) {
 
             NETWORK, NETWORK_RECORD -> listOf("android.permission.INTERNET")
 
-            STORAGE, CPU_INFO, CLIPBOARD, ACCOUNTS, DEVICE_IDS, DEBUG_STATE, INSTALLED_APPS -> emptyList()
+            STORAGE, CPU_INFO, CLIPBOARD, ACCOUNTS, DEVICE_IDS, INSTALLED_APPS,
+            DEBUG_STATE, ROOT_STATE, BOOTLOADER_STATE, ACCESSIBILITY_STATE,
+            -> emptyList()
         }
 
     /** Whether an app whose manifest names [requested] can get this data. */
@@ -268,8 +283,20 @@ enum class SandboxPart(val id: String) {
      */
     USB_STATE_HOOK("usb_state_hook"),
 
-    /** A running process of the app still has system properties that show USB debugging. */
-    DEBUG_PROPERTIES("debug_properties"),
+    /** The LSPosed hook in system_server that hides the accessibility services of other apps. */
+    ACCESSIBILITY_HOOK("accessibility_hook"),
+
+    /**
+     * The LSPosed hook in system_server that leaves the names of hidden apps
+     * out of other answers than the list of the installed ones.
+     */
+    APP_NAMES_HOOK("app_names_hook"),
+
+    /** The app can still connect to the ports of USB debugging. */
+    DEBUG_PORTS("debug_ports"),
+
+    /** A running process of the app still sees the status of the device. */
+    DEVICE_STATE("device_state"),
     ;
 
     companion object {
@@ -493,7 +520,8 @@ data class SandboxStatus(
         SandboxPart.MOUNT_TIMED_OUT,
         SandboxPart.MOUNT_LAUNCH_REFUSED,
         SandboxPart.ANSWER_KEPT,
-        SandboxPart.DEBUG_PROPERTIES,
+        SandboxPart.DEBUG_PORTS,
+        SandboxPart.DEVICE_STATE,
         -> false
 
         SandboxPart.APP_OPS -> !appOps
@@ -504,7 +532,12 @@ data class SandboxStatus(
 
         SandboxPart.APP_LIST_HOOK -> !appListHook
 
-        SandboxPart.VISIBLE_APPS_HOOK, SandboxPart.CLIPBOARD_HOOK, SandboxPart.USB_STATE_HOOK -> hookHealth[part] != SandboxHookState.WORKING
+        SandboxPart.VISIBLE_APPS_HOOK,
+        SandboxPart.CLIPBOARD_HOOK,
+        SandboxPart.USB_STATE_HOOK,
+        SandboxPart.ACCESSIBILITY_HOOK,
+        SandboxPart.APP_NAMES_HOOK,
+        -> hookHealth[part] != SandboxHookState.WORKING
 
         SandboxPart.URI_GRANTS_HOOK -> !uriGrantsHook
 

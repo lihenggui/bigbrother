@@ -51,7 +51,17 @@ enum class SandboxItemGroup(@StringRes val title: Int, val items: List<SandboxIt
             SandboxItem.INSTALLED_APPS,
             SandboxItem.NEARBY_DEVICES,
             SandboxItem.CPU_INFO,
+        ),
+    ),
+
+    /** What the user did to the device, which some apps refuse to run with. */
+    ADVANCED(
+        R.string.jail_group_advanced,
+        listOf(
             SandboxItem.DEBUG_STATE,
+            SandboxItem.ROOT_STATE,
+            SandboxItem.BOOTLOADER_STATE,
+            SandboxItem.ACCESSIBILITY_STATE,
         ),
     ),
 }
@@ -78,6 +88,9 @@ val SandboxItem.title: Int
         SandboxItem.BODY_SENSORS -> R.string.jail_item_body_sensors
         SandboxItem.DEVICE_IDS -> R.string.jail_item_device_ids
         SandboxItem.DEBUG_STATE -> R.string.jail_item_debug_state
+        SandboxItem.ROOT_STATE -> R.string.jail_item_root_state
+        SandboxItem.BOOTLOADER_STATE -> R.string.jail_item_bootloader_state
+        SandboxItem.ACCESSIBILITY_STATE -> R.string.jail_item_accessibility_state
         SandboxItem.INSTALLED_APPS -> R.string.jail_item_installed_apps
         SandboxItem.NEARBY_DEVICES -> R.string.jail_item_nearby_devices
         SandboxItem.NOTIFICATION_CONTENT -> R.string.jail_item_notification_content
@@ -102,6 +115,9 @@ val SandboxItem.onLabel: Int
         SandboxItem.BODY_SENSORS -> R.string.jail_item_body_sensors_on
         SandboxItem.DEVICE_IDS -> R.string.jail_item_device_ids_on
         SandboxItem.DEBUG_STATE -> R.string.jail_item_debug_state_on
+        SandboxItem.ROOT_STATE -> R.string.jail_item_root_state_on
+        SandboxItem.BOOTLOADER_STATE -> R.string.jail_item_bootloader_state_on
+        SandboxItem.ACCESSIBILITY_STATE -> R.string.jail_item_accessibility_state_on
         SandboxItem.INSTALLED_APPS -> R.string.jail_item_installed_apps_on
         SandboxItem.NEARBY_DEVICES -> R.string.jail_item_nearby_devices_on
         SandboxItem.NOTIFICATION_CONTENT -> R.string.jail_item_notification_content_on

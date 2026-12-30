@@ -76,7 +76,7 @@
         <item quantity="other">%d elementos más que la aplicación no solicita</item>
     </plurals>
     <string name="jail_fewer_items">Mostrar menos</string>
-    <string name="jail_restart_note">Al encender un elemento o cambiar la información del almacenamiento o del procesador, se reinicia la aplicación.</string>
+    <string name="jail_restart_note">Al encender un elemento o cambiar el almacenamiento, la información del procesador o una opción avanzada, se reinicia la aplicación.</string>
     <string name="jail_custom">personalizado</string>
     <string name="jail_item_recent_access">Solicitado · %s</string>
     <string name="jail_choices_shown">Expandido</string>
@@ -89,9 +89,11 @@
     <string name="jail_hook_degraded">Las restricciones han dejado de funcionar. Reinicia el dispositivo.</string>
     <string name="jail_not_in_effect_until_restart">Se aplicará al reiniciar el dispositivo</string>
     <string name="jail_not_in_effect_audio_answers">Esperando a que el servicio de audio aplique las restricciones</string>
-    <string name="jail_not_in_effect_debug_properties">Sin efecto: reinicia la aplicación o desactiva la depuración USB</string>
+    <string name="jail_not_in_effect_device_state">Sin efecto: reinicia la aplicación</string>
     <string name="jail_hook_status_unknown">Se desconoce el estado de las restricciones de «Framework del sistema».</string>
     <string name="jail_partly_in_effect_storage">En vigor parcialmente: los archivos elegidos antes siguen accesibles</string>
+    <string name="jail_partly_in_effect_installed_apps">En vigor parcialmente: algunos ajustes del sistema aún nombran aplicaciones ocultas</string>
+    <string name="jail_partly_in_effect_debug_state">En vigor parcialmente: la aplicación aún puede conectarse al puerto de depuración</string>
     <string name="jail_not_in_effect_mounts">Sin efecto: el aislamiento del almacenamiento no está activo</string>
     <string name="jail_mount_start_failed">No se ha podido retener el inicio de la aplicación.</string>
     <string name="jail_mount_setup_failed">No se pudo aplicar el aislamiento al inicio.</string>
@@ -206,6 +208,9 @@
     <string name="jail_item_body_sensors_on_detail">La frecuencia cardíaca, los pasos y la actividad física no están disponibles.</string>
     <string name="jail_item_device_ids_on_detail">La aplicación recibe un Android ID virtual propio y fijo. No puede leer el ID de publicidad, el número de teléfono ni el estado del teléfono.</string>
     <string name="jail_item_debug_state_on_detail">La depuración por USB, la depuración inalámbrica y las opciones para desarrolladores aparecen desactivadas. La depuración sigue funcionando.</string>
+    <string name="jail_item_root_state_on_detail">La aplicación no encuentra archivos del gestor root, módulos ni el comando su. Lo que los módulos cambian en el sistema, como las fuentes, no tiene efecto en ella.</string>
+    <string name="jail_item_bootloader_state_on_detail">Las propiedades del sistema lo muestran bloqueado. Una aplicación que use la atestación de claves por hardware aún puede conocer el estado real.</string>
+    <string name="jail_item_accessibility_state_on_detail">La aplicación no sabe qué servicios de otras aplicaciones están activados. Los lectores de pantalla y otros servicios siguen funcionando en ella.</string>
     <string name="jail_item_installed_apps_on_detail">En la lista de aplicaciones instaladas solo aparecen las del sistema y la propia aplicación. No se pueden leer las estadísticas de uso.</string>
     <string name="jail_visible_count">Apps del sistema y la propia app + %1$d</string>
     <string name="jail_visible_unavailable_hook">Las excepciones no están activas. Solo se ven las aplicaciones del sistema y la propia aplicación.</string>
@@ -239,6 +244,7 @@
     <string name="jail_mode_photos_detail">Mantiene aislados otros archivos; permite leer tu biblioteca de fotos y videos.</string>
     <string name="jail_mode_photos_unsupported">Permitir fotos y videos requiere Android 13+; el almacenamiento sigue aislado</string>
     <string name="jail_mode_off">Datos reales</string>
+    <string name="jail_mode_off_state">Estado real</string>
     <string name="jail_list_separator">", "</string>
     <string name="jail_select">Seleccione una aplicación aislada o la configuración global</string>
 

@@ -22,7 +22,6 @@ import li.mercury.bigbrother.core.model.SandboxItem
 import li.mercury.bigbrother.core.model.SandboxMode
 import li.mercury.bigbrother.core.model.SandboxPart
 import li.mercury.bigbrother.core.model.SandboxedApp
-import li.mercury.bigbrother.core.ui.ITEM_ORDER
 import li.mercury.bigbrother.core.ui.isModeSupported
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -146,10 +145,10 @@ class ItemsTest {
     }
 
     @Test
-    fun givenAProcessThatStillSeesDebugging_whenTheItemIsUnavailable_thenSaysToRestartTheApp() {
+    fun givenAProcessThatStillSeesTheDevice_whenTheItemIsUnavailable_thenSaysToRestartTheApp() {
         val item = SandboxItem.DEBUG_STATE
-        val unmet = setOf(SandboxPart.DEBUG_PROPERTIES)
-        assertEquals(R.string.jail_not_in_effect_debug_properties, notInEffect(item, unmet, emptyMap()))
+        val unmet = setOf(SandboxPart.DEVICE_STATE)
+        assertEquals(R.string.jail_not_in_effect_device_state, notInEffect(item, unmet, emptyMap()))
         // A hook that is not there says more.
         val health = mapOf(SandboxPart.USB_STATE_HOOK to SandboxHookState.INCOMPATIBLE)
         assertEquals(R.string.jail_hook_incompatible, notInEffect(item, unmet + health.keys, health))
@@ -173,6 +172,6 @@ class ItemsTest {
         assertEquals(true, SandboxItem.LOCATION in listed)
         assertEquals(true, SandboxItem.CAMERA in listed)
         assertEquals(false, SandboxItem.CONTACTS in listed)
-        assertEquals(ITEM_ORDER, concernedItems(null, emptySet(), emptyMap()))
+        assertEquals(PAGE_ITEMS, concernedItems(null, emptySet(), emptyMap()))
     }
 }

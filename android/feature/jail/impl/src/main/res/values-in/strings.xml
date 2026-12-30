@@ -66,7 +66,7 @@
         <item quantity="other">%d item lagi yang tidak diminta aplikasi</item>
     </plurals>
     <string name="jail_fewer_items">Tampilkan lebih sedikit</string>
-    <string name="jail_restart_note">Mengaktifkan item, atau mengubah informasi penyimpanan atau prosesor, akan memulai ulang aplikasi.</string>
+    <string name="jail_restart_note">Mengaktifkan item, atau mengubah penyimpanan, informasi prosesor, atau opsi lanjutan, akan memulai ulang aplikasi.</string>
     <string name="jail_custom">Khusus</string>
     <string name="jail_item_recent_access">Diminta · %s</string>
     <string name="jail_choices_shown">Diperluas</string>
@@ -79,9 +79,11 @@
     <string name="jail_hook_degraded">Pembatasan berhenti berfungsi. Mulai ulang perangkat.</string>
     <string name="jail_not_in_effect_until_restart">Berlaku setelah perangkat dimulai ulang</string>
     <string name="jail_not_in_effect_audio_answers">Menunggu layanan audio menerapkan pembatasan</string>
-    <string name="jail_not_in_effect_debug_properties">Tidak berlaku: mulai ulang aplikasi, atau nonaktifkan proses debug USB</string>
+    <string name="jail_not_in_effect_device_state">Tidak berlaku: mulai ulang aplikasi</string>
     <string name="jail_hook_status_unknown">Status pembatasan untuk “Kerangka kerja sistem” tidak diketahui.</string>
     <string name="jail_partly_in_effect_storage">Berlaku sebagian: file yang dipilih sebelumnya masih dapat diakses</string>
+    <string name="jail_partly_in_effect_installed_apps">Berlaku sebagian: beberapa setelan sistem masih menyebut aplikasi tersembunyi</string>
+    <string name="jail_partly_in_effect_debug_state">Berlaku sebagian: aplikasi masih dapat terhubung ke port debug</string>
     <string name="jail_not_in_effect_mounts">Tidak berlaku: isolasi penyimpanan tidak berjalan</string>
     <string name="jail_mount_start_failed">Peluncuran aplikasi tidak dapat ditahan.</string>
     <string name="jail_mount_setup_failed">Tidak dapat menerapkan isolasi saat startup.</string>
@@ -180,6 +182,9 @@
     <string name="jail_item_body_sensors_on_detail">Detak jantung, jumlah langkah, dan aktivitas fisik tidak tersedia.</string>
     <string name="jail_item_device_ids_on_detail">Aplikasi mendapat Android ID virtual tetap untuk dirinya sendiri. ID iklan, nomor telepon, dan status telepon tidak dapat dibaca.</string>
     <string name="jail_item_debug_state_on_detail">Proses debug USB, proses debug nirkabel, dan opsi developer tampil nonaktif. Proses debug tetap berfungsi.</string>
+    <string name="jail_item_root_state_on_detail">Aplikasi tidak menemukan file pengelola root, modul, atau perintah su. Perubahan sistem oleh modul, seperti font, tidak berlaku di aplikasi ini.</string>
+    <string name="jail_item_bootloader_state_on_detail">Properti sistem menampilkannya terkunci. Aplikasi yang memakai pengesahan kunci hardware tetap dapat mengetahui status sebenarnya.</string>
+    <string name="jail_item_accessibility_state_on_detail">Aplikasi tidak mengetahui layanan aplikasi lain yang aktif. Pembaca layar dan layanan lain tetap berfungsi di aplikasi ini.</string>
     <string name="jail_item_installed_apps_on_detail">Daftar aplikasi terinstal hanya menampilkan aplikasi sistem dan aplikasi itu sendiri. Statistik penggunaan tidak dapat dibaca.</string>
     <string name="jail_visible_count">Aplikasi sistem dan aplikasi itu sendiri + %1$d</string>
     <string name="jail_visible_unavailable_hook">Pengecualian tidak aktif. Hanya aplikasi sistem dan aplikasi itu sendiri yang terlihat.</string>
@@ -213,6 +218,7 @@
     <string name="jail_mode_photos_detail">File lain tetap terisolasi; mengizinkan membaca pustaka foto dan video.</string>
     <string name="jail_mode_photos_unsupported">Mengizinkan foto dan video memerlukan Android 13+; penyimpanan tetap terisolasi</string>
     <string name="jail_mode_off">Data asli</string>
+    <string name="jail_mode_off_state">Status sebenarnya</string>
     <string name="jail_list_separator">", "</string>
     <string name="jail_select">Pilih aplikasi yang terisolasi atau setelan global</string>
 
