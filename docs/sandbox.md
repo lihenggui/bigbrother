@@ -448,8 +448,12 @@ independent reader ends a stop after three seconds, or when the mount
 worker exits. A start that still requires mounts is ended. A start whose
 policy needs no mounts is resumed. So is one that needs them only to hide [the
 state of the device](#the-state-of-the-device), and Jail reports the items as
-not in effect. The next daemon also checks the journal
-for starts left stopped by a crash.
+not in effect. A single slow mount does not close the gate: the reader
+disposes of that start and waits briefly for the worker to return, replacing
+the worker thread if it stays unresponsive or cannot leave an app's mount
+namespace. If worker replacement hits its limit or the gate ring fails, the
+gate closes and the daemon exits cleanly so the supervisor can restart it. The
+next daemon also checks the journal for starts left stopped by a crash.
 
 While the kernel gate is attached, it ends a start registered for required
 mounts if it cannot hold the start for the daemon. The daemon also ends a

@@ -17,8 +17,9 @@
 use std::{
     collections::VecDeque,
     fs, io,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex, atomic::Ordering},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use anyhow::Context as _;
@@ -48,6 +49,12 @@ use crate::{
 pub(super) const PIN: &str = "/sys/fs/bpf/bb_gate_pending";
 pub(super) type Journal = HashMap<MapData, [u32; 3], [u32; 4]>;
 
+/// How long an already timed-out mount worker is given to return to its home
+/// namespace before being replaced with a fresh thread.
+const WORKER_HANG_LIMIT: Duration = Duration::from_secs(15);
+const MAX_RESPAWNS: usize = 3;
+const RESPAWN_WINDOW: Duration = Duration::from_secs(5 * 60);
+
 pub(super) struct Running {
     pub(super) journal: Arc<Mutex<Journal>>,
     stop: Option<oneshot::Sender<()>>,
@@ -65,13 +72,19 @@ impl Drop for Running {
     }
 }
 
+pub(super) struct GateMaps {
+    pub ring: RingBuf<MapData>,
+    pub open: Array<MapData, u32>,
+    pub journal: Journal,
+}
+
 pub(super) fn start(
-    ring: RingBuf<MapData>,
-    mut open: Array<MapData, u32>,
-    journal: Journal,
+    mut maps: GateMaps,
     shared: &Arc<Shared>,
+    scratch: &Path,
     worker: Worker,
     storage_ready: Arc<Notify>,
+    gate_failed: Arc<Notify>,
 ) -> anyhow::Result<Running> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -79,18 +92,21 @@ pub(super) fn start(
     let ring = {
         let _entered = runtime.enter();
         // SAFETY: the ring owns its descriptor for the life of the registration.
-        unsafe { AsyncFd::register_with_interest(ring, Interest::READABLE) }
+        unsafe { AsyncFd::register_with_interest(maps.ring, Interest::READABLE) }
             .map_err(|e| e.into_parts().1)?
     };
-    open.set(0, &1, 0)?;
+    maps.open.set(0, &1, 0)?;
     let (stop, stopped) = oneshot::channel();
-    let journal = Arc::new(Mutex::new(journal));
+    let journal = Arc::new(Mutex::new(maps.journal));
     let mut watch = Watchdog {
         ring,
-        open,
+        open: maps.open,
         journal: journal.clone(),
         completion: Completion::new(shared.clone()),
+        scratch: scratch.to_path_buf(),
         storage_ready,
+        gate_failed,
+        respawns: RespawnBudget::new(MAX_RESPAWNS, RESPAWN_WINDOW),
     };
     let thread = std::thread::Builder::new()
         .name("gate".into())
@@ -108,76 +124,82 @@ struct Watchdog {
     open: Array<MapData, u32>,
     journal: Arc<Mutex<Journal>>,
     completion: Completion,
+    scratch: PathBuf,
     storage_ready: Arc<Notify>,
+    gate_failed: Arc<Notify>,
+    respawns: RespawnBudget,
+}
+
+enum Busy {
+    Active(Work),
+    /// The held start already timed out and was disposed of; wait briefly for
+    /// the worker to return to its home namespace before replacing it.
+    Abandoned {
+        since: Instant,
+    },
+}
+
+struct RespawnBudget {
+    max: usize,
+    window: Duration,
+    recent: VecDeque<Instant>,
+}
+
+impl RespawnBudget {
+    fn new(max: usize, window: Duration) -> Self {
+        Self {
+            max,
+            window,
+            recent: VecDeque::new(),
+        }
+    }
+
+    fn take(&mut self, now: Instant) -> bool {
+        while self
+            .recent
+            .front()
+            .is_some_and(|at| now.saturating_duration_since(*at) >= self.window)
+        {
+            self.recent.pop_front();
+        }
+        if self.recent.len() >= self.max {
+            return false;
+        }
+        self.recent.push_back(now);
+        true
+    }
 }
 
 impl Watchdog {
     async fn run(&mut self, mut worker: Worker, mut stopped: oneshot::Receiver<()>) {
         let mut queue = VecDeque::new();
-        let mut busy: Option<Work> = None;
+        let mut busy: Option<Busy> = None;
         let mut storage_changed = false;
+        let mut clean_stop = false;
         loop {
             // A worker that saw locked storage can still be placing its
             // stand-in when the key arrives.
             if busy.is_none() && std::mem::take(&mut storage_changed) {
                 self.storage_ready.notify_one();
             }
-            let deadline = next_deadline(busy.as_ref(), &queue);
-            if deadline.is_some_and(|left| left.is_zero()) {
+            if !self.advance_state(&mut worker, &mut busy, &mut queue) {
                 break;
             }
-            if busy.is_none()
-                && let Some(event) = queue.pop_front()
-            {
-                let work = self.completion.work(event);
-                if worker
-                    .starts
-                    .try_send(Work {
-                        event,
-                        policy: work.policy.clone(),
-                    })
-                    .is_err()
-                {
-                    break;
-                }
-                busy = Some(work);
-                continue;
-            }
+            let deadline = next_deadline(busy.as_ref(), &queue, WORKER_HANG_LIMIT);
             tokio::select! {
                 biased;
-                _ = &mut stopped => break,
+                _ = &mut stopped => {
+                    clean_stop = true;
+                    break;
+                }
                 done = result_before_deadline(&mut worker.results, deadline) => {
-                    let (Some(done), Some(work)) = (done, busy.take()) else { break };
-                    if !self.finish_work(&worker, work, done) {
+                    if !self.handle_worker_poll(&mut worker, &mut busy, done) {
                         break;
                     }
                 }
                 ready = self.ring.readable_mut() => {
-                    let mut ready = match ready {
-                        Ok(ready) => ready,
-                        Err(e) => {
-                            eprintln!("bbd: sandbox: cannot read gate events: {e}");
-                            break;
-                        }
-                    };
-                    ready.clear_ready();
-                    let ring = ready.get_inner_mut();
-                    while let Some(item) = ring.next() {
-                        let Some(event) = read_event::<GateEvent>(&item) else { continue };
-                        match event.kind {
-                            GATE_STORAGE_READY => storage_changed = true,
-                            GATE_MISSED | GATE_MISSED_NEW => self.completion.missed(&event),
-                            GATE_RECORD => worker.record(self.completion.work(event)),
-                            _ => queue.push_back(event),
-                        }
-                    }
-                    match self.open.get(&0, 0) {
-                        Ok(1) => {}
-                        Ok(_) => break,
-                        Err(e) => {
-                            eprintln!("bbd: sandbox: cannot read the gate state: {e}");
-                            break;
-                        }
+                    if !read_ring(ready, &self.open, &mut self.completion, &worker, &mut queue, &mut storage_changed) {
+                        break;
                     }
                 }
             }
@@ -185,6 +207,127 @@ impl Watchdog {
         self.close();
         drop(worker);
         self.dispose_journal();
+        if !clean_stop {
+            self.gate_failed.notify_one();
+        }
+    }
+
+    fn advance_state(
+        &mut self,
+        worker: &mut Worker,
+        busy: &mut Option<Busy>,
+        queue: &mut VecDeque<GateEvent>,
+    ) -> bool {
+        self.drain_expired_queue(queue);
+        if let Some(Busy::Active(_)) = busy {
+            if busy
+                .as_ref()
+                .is_some_and(|b| matches!(b, Busy::Active(w) if remaining(&w.event).is_zero()))
+                && let Some(Busy::Active(work)) = busy.take()
+            {
+                self.abandon_work(&work.event, Part::MountTimedOut);
+                *busy = Some(Busy::Abandoned {
+                    since: Instant::now(),
+                });
+            }
+            return true;
+        }
+        if let Some(Busy::Abandoned { since }) = *busy {
+            if since.elapsed() >= WORKER_HANG_LIMIT {
+                if !self.replace_worker(worker, "mount worker stayed unresponsive") {
+                    return false;
+                }
+                *busy = None;
+            } else {
+                return true;
+            }
+        }
+        while let Some(event) = queue.pop_front() {
+            if remaining(&event).is_zero() {
+                self.abandon_work(&event, Part::MountTimedOut);
+                continue;
+            }
+            let work = self.completion.work(event);
+            let sent = worker.starts.try_send(Work {
+                event,
+                policy: work.policy.clone(),
+            });
+            if sent.is_err() {
+                self.abandon_work(&event, Part::MountStartFailed);
+                if !self.replace_worker(worker, "mount worker stopped accepting starts") {
+                    return false;
+                }
+                continue;
+            }
+            *busy = Some(Busy::Active(work));
+            break;
+        }
+        true
+    }
+
+    fn handle_worker_poll(
+        &mut self,
+        worker: &mut Worker,
+        busy: &mut Option<Busy>,
+        poll: Option<Option<Done>>,
+    ) -> bool {
+        let Some(received) = poll else {
+            // Deadline elapsed; `advance_state` handles the expired item next.
+            return true;
+        };
+        let Some(done) = received else {
+            if let Some(Busy::Active(work)) = busy.take() {
+                self.abandon_work(&work.event, Part::MountStartFailed);
+            } else {
+                *busy = None;
+            }
+            return self.replace_worker(worker, "mount worker exited unexpectedly");
+        };
+        let lost = done.lost;
+        if let Some(Busy::Active(work)) = busy.take()
+            && !self.finish_work(worker, work, done)
+        {
+            return false;
+        }
+        if lost {
+            return self.replace_worker(worker, "mount worker could not leave an app namespace");
+        }
+        true
+    }
+
+    fn drain_expired_queue(&mut self, queue: &mut VecDeque<GateEvent>) {
+        while queue
+            .front()
+            .is_some_and(|event| remaining(event).is_zero())
+        {
+            if let Some(event) = queue.pop_front() {
+                self.abandon_work(&event, Part::MountTimedOut);
+            }
+        }
+    }
+
+    fn abandon_work(&mut self, event: &GateEvent, cause: Part) {
+        if let Err(e) = self.completion.abandon(event, cause) {
+            self.completion.log(event.uid, &e);
+        }
+        self.forget(event);
+    }
+
+    fn replace_worker(&mut self, worker: &mut Worker, reason: &str) -> bool {
+        if !self.respawns.take(Instant::now()) {
+            eprintln!("bbd: sandbox: {reason}; respawn limit reached, closing gate");
+            return false;
+        }
+        match worker.respawn(&self.completion.shared, &self.scratch) {
+            Ok(()) => {
+                eprintln!("bbd: sandbox: {reason}; started a replacement mount worker");
+                true
+            }
+            Err(e) => {
+                eprintln!("bbd: sandbox: {reason}; cannot start replacement worker: {e:#}");
+                false
+            }
+        }
     }
 
     fn finish_work(&mut self, worker: &Worker, work: Work, done: Done) -> bool {
@@ -241,6 +384,44 @@ impl Drop for Watchdog {
     }
 }
 
+fn read_ring(
+    ready: io::Result<tokio::io::unix::AsyncFdReadyMutGuard<'_, RingBuf<MapData>>>,
+    open: &Array<MapData, u32>,
+    completion: &mut Completion,
+    worker: &Worker,
+    queue: &mut VecDeque<GateEvent>,
+    storage_changed: &mut bool,
+) -> bool {
+    let mut ready = match ready {
+        Ok(ready) => ready,
+        Err(e) => {
+            eprintln!("bbd: sandbox: cannot read gate events: {e}");
+            return false;
+        }
+    };
+    ready.clear_ready();
+    let ring = ready.get_inner_mut();
+    while let Some(item) = ring.next() {
+        let Some(event) = read_event::<GateEvent>(&item) else {
+            continue;
+        };
+        match event.kind {
+            GATE_STORAGE_READY => *storage_changed = true,
+            GATE_MISSED | GATE_MISSED_NEW => completion.missed(&event),
+            GATE_RECORD => worker.record(completion.work(event)),
+            _ => queue.push_back(event),
+        }
+    }
+    match open.get(&0, 0) {
+        Ok(1) => true,
+        Ok(_) => false,
+        Err(e) => {
+            eprintln!("bbd: sandbox: cannot read the gate state: {e}");
+            false
+        }
+    }
+}
+
 fn remaining(event: &GateEvent) -> Duration {
     let now = clock_ns(libc::CLOCK_MONOTONIC) as u64;
     Duration::from_nanos(
@@ -251,11 +432,18 @@ fn remaining(event: &GateEvent) -> Duration {
     )
 }
 
-fn next_deadline(busy: Option<&Work>, queue: &VecDeque<GateEvent>) -> Option<Duration> {
-    busy.into_iter()
-        .map(|work| &work.event)
-        .chain(queue.front())
-        .map(remaining)
+fn next_deadline(
+    busy: Option<&Busy>,
+    queue: &VecDeque<GateEvent>,
+    hang_limit: Duration,
+) -> Option<Duration> {
+    let busy_left = busy.map(|busy| match busy {
+        Busy::Active(work) => remaining(&work.event),
+        Busy::Abandoned { since } => hang_limit.saturating_sub(since.elapsed()),
+    });
+    busy_left
+        .into_iter()
+        .chain(queue.front().map(remaining))
         .min()
 }
 
@@ -266,14 +454,16 @@ async fn wait_until(remaining: Option<Duration>) {
     }
 }
 
+/// Returns `None` when the deadline elapsed, `Some(None)` when the worker
+/// channel closed, and `Some(Some(done))` when a result arrived.
 async fn result_before_deadline(
     results: &mut mpsc::UnboundedReceiver<Done>,
     deadline: Option<Duration>,
-) -> Option<Done> {
+) -> Option<Option<Done>> {
     tokio::select! {
         biased;
         _ = wait_until(deadline) => None,
-        done = results.recv() => done,
+        done = results.recv() => Some(done),
     }
 }
 
@@ -611,13 +801,13 @@ mod tests {
             let (send, mut receive) = mpsc::unbounded_channel();
             let _worker = (!worker_exits).then_some(send);
             let mut completion = Completion::new(shared);
-            let busy = completion.work(event);
-            let deadline = next_deadline(Some(&busy), &VecDeque::new());
-            assert!(
-                result_before_deadline(&mut receive, deadline)
-                    .await
-                    .is_none()
-            );
+            let busy = Busy::Active(completion.work(event));
+            let deadline = next_deadline(Some(&busy), &VecDeque::new(), WORKER_HANG_LIMIT);
+            let poll = result_before_deadline(&mut receive, deadline).await;
+            assert_eq!(poll.is_some(), worker_exits);
+            if let Some(done) = poll {
+                assert!(done.is_none());
+            }
             let resumed = completion.abandon(&event, Part::MountTimedOut).is_ok()
                 && !still_stopped(child.id())
                 && child.try_wait().unwrap().is_none();
@@ -636,6 +826,35 @@ mod tests {
             }
             std::thread::sleep(Duration::from_millis(1));
         }
+    }
+
+    #[test]
+    fn worker_respawn_budget_caps_bursts_and_recovers_after_window() {
+        let mut budget = RespawnBudget::new(2, Duration::from_secs(60));
+        let start = Instant::now();
+        assert!(budget.take(start));
+        assert!(budget.take(start + Duration::from_secs(10)));
+        assert!(!budget.take(start + Duration::from_secs(59)));
+        assert!(budget.take(start + Duration::from_secs(60)));
+        assert!(!budget.take(start + Duration::from_secs(61)));
+        assert!(budget.take(start + Duration::from_secs(70)));
+    }
+
+    #[test]
+    fn abandoned_worker_deadline_caps_wait_and_respects_queued_starts() {
+        let since = Instant::now() - Duration::from_secs(10);
+        let busy = Busy::Abandoned { since };
+        let no_queue = next_deadline(Some(&busy), &VecDeque::new(), WORKER_HANG_LIMIT).unwrap();
+        assert!(no_queue <= Duration::from_secs(5));
+
+        let mut queued = new_app_start(0);
+        let now = clock_ns(libc::CLOCK_MONOTONIC) as u64;
+        let at = now.saturating_sub(GATE_WAIT_NS - 50_000_000);
+        queued.at_ns_low = at as u32;
+        queued.at_ns_high = (at >> 32) as u32;
+        let with_queue =
+            next_deadline(Some(&busy), &VecDeque::from([queued]), WORKER_HANG_LIMIT).unwrap();
+        assert!(with_queue <= Duration::from_millis(100));
     }
 
     #[test]

@@ -57,7 +57,7 @@ pub(super) struct Done {
     pub process: Option<Process>,
     pub held: anyhow::Result<Held>,
     pub cause: Part,
-    lost: bool,
+    pub(super) lost: bool,
 }
 
 pub(super) struct Worker {
@@ -95,9 +95,33 @@ impl Worker {
             failed.store(true, Ordering::Relaxed);
         }
     }
+    pub(super) fn respawn(&mut self, shared: &Arc<Shared>, scratch: &Path) -> anyhow::Result<()> {
+        let (starts, results, let_go) = spawn_mount_worker(shared, scratch)?;
+        let old = std::mem::replace(&mut self.let_go, let_go);
+        old.all();
+        self.starts = starts;
+        self.results = results;
+        Ok(())
+    }
 }
 
+type MountLane = (
+    mpsc::SyncSender<Work>,
+    async_mpsc::UnboundedReceiver<Done>,
+    Arc<LetGo>,
+);
+
 pub(super) fn start(shared: &Arc<Shared>, scratch: &Path) -> anyhow::Result<Worker> {
+    let (starts, results, let_go) = spawn_mount_worker(shared, scratch)?;
+    Ok(Worker {
+        starts,
+        results,
+        recording: start_recording(shared, scratch),
+        let_go,
+    })
+}
+
+fn spawn_mount_worker(shared: &Arc<Shared>, scratch: &Path) -> anyhow::Result<MountLane> {
     let (ready, started) = mpsc::sync_channel(1);
     let (starts, work) = mpsc::sync_channel(1);
     let (done, results) = async_mpsc::unbounded_channel();
@@ -129,12 +153,7 @@ pub(super) fn start(shared: &Arc<Shared>, scratch: &Path) -> anyhow::Result<Work
     started
         .recv()
         .context("the mount worker ended as it started")??;
-    Ok(Worker {
-        starts,
-        results,
-        recording: start_recording(shared, scratch),
-        let_go,
-    })
+    Ok((starts, results, let_go))
 }
 
 fn start_recording(shared: &Arc<Shared>, scratch: &Path) -> Option<mpsc::SyncSender<Work>> {
