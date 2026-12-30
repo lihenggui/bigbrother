@@ -254,12 +254,13 @@ internal fun notInEffect(item: SandboxItem, unmet: Set<SandboxPart>, hookHealth:
 }
 
 /** What an item leaves the app that is in effect with only a side of it missing ([SandboxItem.failing]). */
-internal val SandboxItem.partlyInEffect: Int
-    @StringRes get() = when (this) {
-        SandboxItem.INSTALLED_APPS -> R.string.jail_partly_in_effect_installed_apps
-        SandboxItem.DEBUG_STATE -> R.string.jail_partly_in_effect_debug_state
-        else -> R.string.jail_partly_in_effect_storage
-    }
+@StringRes
+internal fun SandboxItem.partlyInEffect(unmet: Set<SandboxPart> = emptySet()): Int = when {
+    this == SandboxItem.STORAGE && SandboxPart.MEDIAFS in unmet -> R.string.jail_partly_in_effect_photos
+    this == SandboxItem.INSTALLED_APPS -> R.string.jail_partly_in_effect_installed_apps
+    this == SandboxItem.DEBUG_STATE -> R.string.jail_partly_in_effect_debug_state
+    else -> R.string.jail_partly_in_effect_storage
+}
 
 private val HOOK_PARTS = setOf(
     SandboxPart.ANDROID_ID_HOOK,

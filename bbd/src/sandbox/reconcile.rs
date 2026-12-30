@@ -174,6 +174,43 @@ impl Sandbox {
         }
     }
 
+    pub fn next_mediafs_check(&self) -> Option<Instant> {
+        self.effects
+            .iter()
+            .filter_map(|effect| effect.next_mediafs_check())
+            .min()
+    }
+
+    pub fn check_mediafs(&mut self) {
+        let mut recovered = BTreeSet::new();
+        for effect in &mut self.effects {
+            recovered.extend(effect.check_mediafs());
+        }
+        if recovered.is_empty() {
+            return;
+        }
+        let apps: Vec<_> = {
+            let snapshot = self.snapshot_read();
+            recovered
+                .into_iter()
+                .filter_map(|uid| {
+                    let entry = snapshot.get(&uid)?;
+                    let items = self.items(entry);
+                    (items.mounts().storage.is_photos() && self.owns(entry)).then(|| Resumed {
+                        packages: Vec::new(),
+                        entry: entry.clone(),
+                        items,
+                    })
+                })
+                .collect()
+        };
+        if !apps.is_empty() {
+            for effect in &mut self.effects {
+                effect.mediafs_ready(&apps);
+            }
+        }
+    }
+
     /// Read the current package list and retire entries whose installation
     /// is gone. A verified shared UID member can continue to own the sandbox.
     pub(crate) fn release_reassigned(&mut self, writer: &SandboxStore, packages: &mut Packages) {

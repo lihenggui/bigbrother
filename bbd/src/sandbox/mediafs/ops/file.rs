@@ -208,10 +208,17 @@ fn create_upper_file(
     rel: &str,
     in_flags: u32,
 ) -> rustix::io::Result<(OwnedFd, Stat)> {
-    // Upper layer wins if a private entry already exists; only an unshadowed lower media entry is EROFS.
+    // Upper layer wins if a private entry already exists; refuse to shadow a
+    // lower synthetic directory or read-only media file.
     let upper_exists = stat_rel(&state.upper, rel)?.is_some();
-    if !upper_exists && state.current_media().files.contains_key(rel) {
-        return Err(Errno::ROFS);
+    if !upper_exists {
+        let media = state.current_media();
+        if media.dirs.contains_key(rel) {
+            return Err(Errno::ISDIR);
+        }
+        if media.files.contains_key(rel) {
+            return Err(Errno::ROFS);
+        }
     }
     let parent = ensure_dirs(&state.upper, parent_rel, state.app_uid)?;
     let flags = OFlags::from_bits_retain(in_flags).difference(OFlags::DIRECT)

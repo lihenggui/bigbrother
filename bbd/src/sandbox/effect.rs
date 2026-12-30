@@ -120,6 +120,19 @@ pub trait Effect: Send {
     /// Revisit verified storage stand-ins when credential-encrypted data opens.
     fn storage_ready(&mut self, _apps: &[Resumed]) {}
 
+    /// Sweep processes whose `storage=photos` FUSE server just recovered.
+    fn mediafs_ready(&mut self, _apps: &[Resumed]) {}
+
+    /// Next periodic health check or crash-recovery retry for `mediafs`.
+    fn next_mediafs_check(&self) -> Option<std::time::Instant> {
+        None
+    }
+
+    /// Check `mediafs` servers and return UIDs whose FUSE mount just recovered.
+    fn check_mediafs(&mut self) -> Vec<u32> {
+        Vec::new()
+    }
+
     /// Drop optional resolver admission work once the relay stops.
     fn relay_stopped(&mut self) {}
 

@@ -31,6 +31,7 @@ pub enum Part {
     MountSetupFailed,
     MountTimedOut,
     MountLaunchRefused,
+    MediaFs,
     AppOps,
     AppOpsUnknown,
     AndroidIdHook,
@@ -71,6 +72,7 @@ impl Part {
             Part::MountSetupFailed => "mount_setup_failed",
             Part::MountTimedOut => "mount_timed_out",
             Part::MountLaunchRefused => "mount_launch_refused",
+            Part::MediaFs => "mediafs",
             Part::AppOps => "app_ops",
             Part::AppOpsUnknown => "app_ops_unknown",
             Part::AndroidIdHook => "android_id_hook",
@@ -105,6 +107,7 @@ impl Part {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct InPlace {
     pub mounts: bool,
+    pub mediafs: bool,
     pub android_id_hook: bool,
     pub app_list_hook: bool,
     pub visible_apps_hook: bool,

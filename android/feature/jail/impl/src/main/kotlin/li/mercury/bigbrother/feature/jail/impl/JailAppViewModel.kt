@@ -236,7 +236,7 @@ class JailAppViewModel @AssistedInject constructor(
      */
     private fun recovers(part: SandboxPart): Boolean = when (part) {
         SandboxPart.APP_OPS, SandboxPart.APP_OPS_UNKNOWN, SandboxPart.AUDIO_ANSWERS,
-        SandboxPart.CONTACTS_HOOK, SandboxPart.CONTACTS_UNKNOWN,
+        SandboxPart.CONTACTS_HOOK, SandboxPart.CONTACTS_UNKNOWN, SandboxPart.MEDIAFS,
         -> true
 
         else -> false

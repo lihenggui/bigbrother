@@ -33,16 +33,16 @@ use rustix::net::{SendAncillaryBuffer, SendAncillaryMessage, SendFlags, sendmsg}
 
 use super::{
     broker::{list_over, open_fd_over},
-    manager::{mounted_dev_from, mounts_at_or_under},
     ops::{FsState, handle_request},
+    process::{Meta, mounted_dev_from, mounts_at_or_under, parse_meta},
     protocol::{
-        FATTR_FH, FATTR_SIZE, FUSE_BATCH_FORGET, FUSE_CREATE, FUSE_FORGET, FUSE_GETATTR,
-        FUSE_GETATTR_FH, FUSE_LOOKUP, FUSE_MKDIR, FUSE_OPEN, FUSE_OPENDIR, FUSE_READ, FUSE_READDIR,
-        FUSE_READDIRPLUS, FUSE_RELEASE, FUSE_RELEASEDIR, FUSE_RENAME, FUSE_RMDIR, FUSE_SETATTR,
-        FUSE_UNLINK, FuseAttrOut, FuseBatchForgetIn, FuseCreateIn, FuseDirent, FuseDirentPlus,
-        FuseEntryOut, FuseForgetIn, FuseForgetOne, FuseGetattrIn, FuseInHeader, FuseOpenIn,
-        FuseOpenOut, FuseOutHeader, FuseReadIn, FuseReleaseIn, FuseRenameIn, FuseSetattrIn,
-        WireType, align8, as_bytes, read_struct,
+        FATTR_FH, FATTR_MODE, FATTR_SIZE, FUSE_BATCH_FORGET, FUSE_CREATE, FUSE_FORGET,
+        FUSE_GETATTR, FUSE_GETATTR_FH, FUSE_LOOKUP, FUSE_MKDIR, FUSE_OPEN, FUSE_OPENDIR, FUSE_READ,
+        FUSE_READDIR, FUSE_READDIRPLUS, FUSE_RELEASE, FUSE_RELEASEDIR, FUSE_RENAME, FUSE_RMDIR,
+        FUSE_SETATTR, FUSE_UNLINK, FuseAttrOut, FuseBatchForgetIn, FuseCreateIn, FuseDirent,
+        FuseDirentPlus, FuseEntryOut, FuseForgetIn, FuseForgetOne, FuseGetattrIn, FuseInHeader,
+        FuseMkdirIn, FuseOpenIn, FuseOpenOut, FuseOutHeader, FuseReadIn, FuseReleaseIn,
+        FuseRenameIn, FuseSetattrIn, WireType, align8, as_bytes, read_struct,
     },
     tree::{MediaItem, MediaTree, NodeKey, NodeTable, Origin, join_rel, sanitize_rel},
 };
@@ -805,6 +805,123 @@ fn renaming_merged_directory_moves_private_entries_without_corrupting_media() {
         read_struct::<FuseEntryOut>(&payload).unwrap().attr.size,
         800
     );
+}
+
+#[test]
+fn setattr_strips_special_mode_bits_on_files_and_directories() {
+    let env = TempUpper::new("setattr_mode");
+    fs::write(env.dir.join("file.bin"), b"data").unwrap();
+    fs::create_dir(env.dir.join("subdir")).unwrap();
+
+    let (err, p_file) = call_fuse(&env.state, FUSE_LOOKUP, 1, &cstr_body("file.bin"));
+    assert_eq!(err, 0);
+    let file_ino = read_struct::<FuseEntryOut>(&p_file).unwrap().nodeid;
+
+    let mut set_in = read_struct::<FuseSetattrIn>(&[0; size_of::<FuseSetattrIn>()]).unwrap();
+    set_in.valid = FATTR_MODE;
+    set_in.mode = 0o7755;
+    let (err, payload) = call_fuse(&env.state, FUSE_SETATTR, file_ino, as_bytes(&set_in));
+    assert_eq!(err, 0);
+    let file_mode = read_struct::<FuseAttrOut>(&payload).unwrap().attr.mode & 0o7777;
+    assert_eq!(file_mode, 0o0755);
+
+    let (err, p_dir) = call_fuse(&env.state, FUSE_LOOKUP, 1, &cstr_body("subdir"));
+    assert_eq!(err, 0);
+    let dir_ino = read_struct::<FuseEntryOut>(&p_dir).unwrap().nodeid;
+
+    set_in.mode = 0o7750;
+    let (err, payload) = call_fuse(&env.state, FUSE_SETATTR, dir_ino, as_bytes(&set_in));
+    assert_eq!(err, 0);
+    let dir_mode = read_struct::<FuseAttrOut>(&payload).unwrap().attr.mode;
+    assert_eq!(dir_mode & (libc::S_ISUID | libc::S_ISVTX), 0);
+    assert_eq!(dir_mode & 0o0777, 0o0750);
+}
+
+#[test]
+fn mkdir_and_create_refuse_to_shadow_lower_media_entries() {
+    let env = TempUpper::new("lower_conflicts");
+    let mut tree = MediaTree::default();
+    tree.insert(
+        "DCIM/Camera/photo.jpg".into(),
+        MediaItem {
+            kind: 'I',
+            id: 42,
+            size: 1024,
+            mtime: 1_700_000_000,
+        },
+    );
+    env.state.set_media_for_test(tree);
+
+    let mk_in = FuseMkdirIn {
+        mode: 0o770,
+        umask: 0,
+    };
+    // Synthetic directory already exists in the lower media layer.
+    assert_eq!(
+        call_fuse(&env.state, FUSE_MKDIR, 1, &body_with_cstr(&mk_in, "DCIM")).0,
+        -libc::EEXIST
+    );
+    // Creating a regular file with the same name as a synthetic media directory fails with EISDIR.
+    let create_in = FuseCreateIn {
+        flags: (libc::O_WRONLY | libc::O_CREAT) as u32,
+        mode: 0o660,
+        umask: 0,
+        open_flags: 0,
+    };
+    assert_eq!(
+        call_fuse(
+            &env.state,
+            FUSE_CREATE,
+            1,
+            &body_with_cstr(&create_in, "DCIM")
+        )
+        .0,
+        -libc::EISDIR
+    );
+    assert!(!env.dir.join("DCIM").exists());
+
+    // Making a directory over an existing lower media file fails with EEXIST.
+    let (err, p1) = call_fuse(&env.state, FUSE_LOOKUP, 1, &cstr_body("DCIM"));
+    assert_eq!(err, 0);
+    let dcim_ino = read_struct::<FuseEntryOut>(&p1).unwrap().nodeid;
+    let (err, p2) = call_fuse(&env.state, FUSE_LOOKUP, dcim_ino, &cstr_body("Camera"));
+    assert_eq!(err, 0);
+    let cam_ino = read_struct::<FuseEntryOut>(&p2).unwrap().nodeid;
+    assert_eq!(
+        call_fuse(
+            &env.state,
+            FUSE_MKDIR,
+            cam_ino,
+            &body_with_cstr(&mk_in, "photo.jpg")
+        )
+        .0,
+        -libc::EEXIST
+    );
+    assert!(!env.dir.join("DCIM/Camera/photo.jpg").exists());
+}
+
+#[test]
+fn parse_meta_reads_current_three_line_and_legacy_two_line_formats() {
+    assert_eq!(
+        parse_meta("4242\n987654\ncom.example.gallery\n"),
+        Some(Meta {
+            pid: 4242,
+            start_ticks: 987_654,
+            package: "com.example.gallery".into(),
+        })
+    );
+    assert_eq!(
+        parse_meta("4242\ncom.example.gallery"),
+        Some(Meta {
+            pid: 4242,
+            start_ticks: 0,
+            package: "com.example.gallery".into(),
+        })
+    );
+    assert_eq!(parse_meta("0\n10\ncom.example.gallery"), None);
+    assert_eq!(parse_meta("4242\nnot_ticks\ncom.example.gallery"), None);
+    assert_eq!(parse_meta("4242\n10\n\n"), None);
+    assert_eq!(parse_meta("4242\n10\ncom.example.gallery\nextra"), None);
 }
 
 fn parse_dirent_names(buf: &[u8]) -> Vec<String> {

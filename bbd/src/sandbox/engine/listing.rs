@@ -144,6 +144,7 @@ fn in_place(status: &Status, uid: u32, packages: &crate::packages::Packages) -> 
     );
     InPlace {
         mounts: status.gate && status.gated_uids.contains(&uid),
+        mediafs: status.mediafs_uids.contains(&uid),
         android_id_hook: status.hook.android_id,
         app_list_hook: status.hook.app_list,
         visible_apps_hook: status.hook.health.visible_apps_hook == HookState::Working,

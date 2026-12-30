@@ -329,7 +329,7 @@ private fun RowScope.ItemRowHeader(
                 unsupportedMode -> stringResource(unsupportedModeReason(mode))
                 inEffect && mode == SandboxMode.ASK && !decisions.isEmpty -> clipboardStatus(decisions)
                 contactHint != null && (inEffect || SandboxPart.CONTACTS_HOOK in unmet) && expanded != true -> stringResource(contactHint)
-                inEffect && mode.isOn && unmet.isNotEmpty() -> stringResource(item.partlyInEffect)
+                inEffect && mode.isOn && unmet.isNotEmpty() -> stringResource(item.partlyInEffect(unmet))
                 inEffect -> modeAndSavedLabel(item, mode, savedClipboardCount)
                 checking -> stringResource(li.mercury.bigbrother.core.ui.R.string.jail_checking_app_ops)
                 else -> unmetItemReason(item, failing, hookHealth, systemScope)

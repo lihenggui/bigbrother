@@ -651,6 +651,7 @@ fn maintenance_deadline(sandbox: &mut Sandbox, at: Instant, wall: i64) -> Option
         sandbox.next_settle(),
         sandbox.next_contacts_renewal(),
         sandbox.next_network_work(at, wall),
+        sandbox.next_mediafs_check(),
         sandbox.next_held_look(),
     ]
     .into_iter()
@@ -675,6 +676,9 @@ fn maintain(sandbox: &mut Sandbox, store: &SandboxStore, packages: &mut Packages
     }
     sandbox.renew_contacts(at);
     sandbox.run_network_work(Instant::now(), clock::now());
+    if due(sandbox.next_mediafs_check()) {
+        sandbox.check_mediafs();
+    }
 }
 
 fn watch_package_updates(

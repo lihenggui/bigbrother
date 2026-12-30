@@ -130,6 +130,8 @@
     <string name="jail_hook_status_unknown">The status of the System Framework restrictions is unknown.</string>
     <!-- Security: The app has storage of its own, but keeps the files the user chose for it in the system file picker before it was isolated. -->
     <string name="jail_partly_in_effect_storage">Partly in effect: files chosen for it before are still accessible</string>
+    <!-- Security: Storage stays isolated, but the FUSE view exposing authorized photos and videos is unavailable. -->
+    <string name="jail_partly_in_effect_photos">Partly in effect: photo view is unavailable while storage stays isolated</string>
     <string name="jail_partly_in_effect_installed_apps">Partly in effect: some system settings still name hidden apps</string>
     <string name="jail_partly_in_effect_debug_state">Partly in effect: the app can still connect to the debugging port</string>
     <!-- Security: An enabled storage restriction is not running. -->

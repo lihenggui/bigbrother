@@ -585,23 +585,29 @@ For `storage=photos` on Android 13+, the daemon runs a per-app FUSE server
 appear in `zygote` or app mount tables. When the app starts, the gate enters
 that namespace to clone the mount with `open_tree`, then moves it onto
 `/storage/emulated/<user>` in the app's mount namespace. If the FUSE mount is
-unavailable, the gate falls back to the isolated sandbox directory.
+unavailable, the gate falls back to the isolated sandbox directory and reports
+`mediafs` as unmet so Jail shows storage as partly in effect.
 
 Each FUSE instance merges two layers: the app's writable sandbox directory on
 top, and a read-only view of authorized photos and videos beneath it at their
 original relative paths (excluding `Android/data`, `obb` and `media`). A
 root-only Unix socket in the resident framework helper lists `MediaStore` rows
-and opens descriptors only when the package belongs to the UID, holds the full
-runtime photo or video grant without `FLAG_REVOKED_COMPAT`, and has raw app op
+and opens descriptors only when the requested package belongs to the UID, the
+UID holds the full runtime photo or video grant, and at least one package in
+that UID holds it without `FLAG_REVOKED_COMPAT` and with raw app op
 `MODE_ALLOWED`. Every opened file descriptor is redacted through
 `MediaProvider` so location metadata stays stripped regardless of file
 ownership.
 
 `bbd mediafs` double-forks into PID 1 so active mounts stay connected across
-`bbd run` restarts, and is detached before `uninstall.sh` removes module data.
-Non-root inode numbers encode the backing layer in their low two bits so the
-tracer records opens of real device media under `/storage/emulated/<user>/...`
-and ignores sandbox-private files and synthetic directories.
+`bbd run` restarts, records its PID and kernel start time to guard against PID
+reuse, and is detached before `uninstall.sh` removes module data. While any app
+uses `storage=photos`, the daemon periodically checks each server's liveness,
+respawns crashed servers with capped backoff, and restarts processes still
+holding a dead or fallback mount once the new FUSE instance is up. Non-root
+inode numbers encode the backing layer in their low two bits so the tracer
+records opens of real device media under `/storage/emulated/<user>/...` and
+ignores sandbox-private files and synthetic directories.
 
 ### App ops
 
