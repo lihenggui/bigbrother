@@ -16,15 +16,25 @@
 
 package li.mercury.bigbrother.canary
 
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.IntentFilter
 import android.net.Uri
 import android.provider.Settings
+import android.view.accessibility.AccessibilityManager
 import java.io.File
+import java.io.IOException
+import java.net.ConnectException
+import java.net.InetSocketAddress
+import java.net.Socket
 
-/** The names of the ways in which this app can tell that USB debugging is on, comma-separated. */
-internal fun Activity.reportDebugging(view: (String, () -> Any?) -> Unit) {
+/**
+ * What this app can tell of the state of the device: the ways in which it finds
+ * USB debugging on, the mounts of root managers, the properties of an unlocked
+ * bootloader and the accessibility services that are on, each comma-separated.
+ */
+internal fun Activity.reportDeviceState(view: (String, () -> Any?) -> Unit) {
     view("debugging") {
         val ways = DEBUGGING_SETTINGS.filter { Settings.Global.getString(contentResolver, it) == "1" } +
             DEBUGGING_SETTINGS.flatMap(::tablesTelling) +
@@ -32,9 +42,27 @@ internal fun Activity.reportDebugging(view: (String, () -> Any?) -> Unit) {
             DEBUGGING_PROPERTIES.keys.filter { propertyTells(it, ::childProperty) }.map { "getprop:$it" } +
             DEBUGGING_PROPERTIES.keys.filter { propertyTells(it, ::ownProperty) } +
             listOf("socket_list").filter { File("/dev/socket").list().orEmpty().contains("adbd") } +
-            listOf("socket").filter { File("/dev/socket/adbd").exists() }
+            listOf("socket").filter { File("/dev/socket/adbd").exists() } +
+            listOfNotNull(adbdPort())
         ways.joinToString(",")
     }
+    view("root_mounts") { File("/proc/self/mountinfo").readLines().filter(ROOT_MOUNT::containsMatchIn).joinToString(",") { it.split(' ')[4] } }
+    view("unlocked") { UNLOCKED_PROPERTIES.filter { (name, value) -> ownProperty(name) == value }.keys.joinToString(",") }
+    view("accessibility") {
+        val listed = getSystemService(AccessibilityManager::class.java).getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
+        val setting = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
+        (listed.map { it.id } + setting.split(':')).filter { it.isNotEmpty() }.distinct().joinToString(",")
+    }
+}
+
+/** `port` if the one debugging over the network uses can be connected to, or how it differs from a closed one. */
+private fun adbdPort(): String? = try {
+    Socket().use { it.connect(InetSocketAddress("127.0.0.1", ADB_PORT), CONNECT_TIMEOUT_MS) }
+    "port"
+} catch (_: ConnectException) {
+    null
+} catch (e: IOException) {
+    "port:${e.javaClass.simpleName}"
 }
 
 /** The settings provider answers a query of any table with a setting that moved to another. */
@@ -54,6 +82,18 @@ private fun ownProperty(name: String): String = Class.forName("android.os.System
 
 /** The property as a program started by this app reads it. */
 private fun childProperty(name: String): String = ProcessBuilder("getprop", name).start().inputStream.reader().use { it.readText().trim() }
+
+private const val ADB_PORT = 5555
+private const val CONNECT_TIMEOUT_MS = 2_000
+
+/** A mount from a root manager, or from its directory in `/data`. */
+private val ROOT_MOUNT = Regex(" - \\S+ (magisk|KSU|APatch) |/adb/| - tmpfs worker ")
+
+private val UNLOCKED_PROPERTIES = mapOf(
+    "ro.boot.verifiedbootstate" to "orange",
+    "ro.boot.flash.locked" to "0",
+    "ro.boot.vbmeta.device_state" to "unlocked",
+)
 
 private val DEBUGGING_SETTINGS = listOf("adb_enabled", "adb_wifi_enabled", "development_settings_enabled")
 

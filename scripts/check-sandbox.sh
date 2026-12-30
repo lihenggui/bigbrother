@@ -44,13 +44,14 @@ BBD='$([ -e /data/adb/modules/big_brother/bin/bbd ] && echo /data/adb/modules/bi
 MARKER=/data/media/0/Download/bb_sandbox_marker.txt
 LIST=/data/system/big_brother_sandbox
 # What a new sandbox has in it, and the app's own directories.
-SANDBOX_ENTRIES="Android DCIM Documents Download Movies Music Pictures"
+SANDBOX_ENTRIES="Alarms Android Audiobooks DCIM Documents Download Movies Music Notifications Pictures Podcasts Recordings Ringtones"
 # The 95th percentile a start may be held for on a phone, in microseconds.
 MAX_HOLD_US=20000
 # Every item of the sandbox (`bbd/src/sandbox/items.rs`), each set to on,
 # back to the global settings, or off but for device_ids.
 ITEMS="storage cpu_info contacts messages calendar accounts clipboard location camera microphone
-body_sensors device_ids debug_state installed_apps nearby_devices notification_content screen_content"
+body_sensors device_ids installed_apps nearby_devices notification_content screen_content
+debug_state root_state bootloader_state accessibility_state"
 ALL_ON="" ALL_GLOBAL="" ONLY_IDS=""
 for item in $ITEMS; do
     ALL_ON+=" $item=on"
@@ -485,6 +486,13 @@ done <<<"$kept"
 # end: the system takes it from an app's services whenever the app is
 # force-stopped, as each start of the canary here does.)
 adb shell cmd notification allow_listener "$PACKAGE/$PACKAGE.NotificationProbe"
+# An accessibility service of another app: the system's menu, if it has one.
+menu="$(adb shell cmd package query-services --components -a android.accessibilityservice.AccessibilityService |
+    tr -d '\r' | grep -xF com.android.systemui.accessibility.accessibilitymenu/.AccessibilityMenuService || true)"
+if [[ -n "$menu" ]]; then
+    [[ "$accessibility" == null || -z "$accessibility" ]] && services="$menu" || services="$accessibility:$menu"
+    as_root "settings put secure enabled_accessibility_services $(shell_quote "$services")"
+fi
 
 as_root "$BBD sandbox disable $PACKAGE" >/dev/null
 
@@ -500,6 +508,13 @@ check "the real storage is visible" [ "$(seen "$outside" marker)" = real ]
 check "the chip is named in /proc/cpuinfo" [ "$(seen "$outside" cpu_named)" = true ]
 check "the notifications are given to the listener ($(listening))" [ "$(listening)" = "$LISTENER" ]
 check "USB debugging can be told ($(seen "$outside" debugging))" grep -q 'init.svc.adbd' <<<"$(seen "$outside" debugging)"
+tr ',' '\n' <<<"$(seen "$outside" debugging)" | grep -qx port || skip "the port of adbd: it listens on none"
+if [[ -n "$menu" ]]; then
+    check "an accessibility service is seen ($(seen "$outside" accessibility))" grep -qF "${menu%%/*}/" <<<"$(seen "$outside" accessibility)"
+fi
+rooted=no unlocked=no
+[[ -n "$(seen "$outside" root_mounts)" ]] && rooted=yes
+[[ -n "$(seen "$outside" unlocked)" ]] && unlocked=yes
 # Without Google Play services, or with the ID deleted, there is none to
 # withhold.
 ad_id=no
@@ -658,17 +673,35 @@ fi
 debugging="$(seen "$inside" debugging)"
 if grep -q '"usb_state_hook":"working"' <<<"$status"; then
     check "USB debugging cannot be told${debugging:+ ($debugging)}" [ -z "$debugging" ]
-    listed="$(as_root "$BBD sandbox list --json")"
-    # The line of the test app, after putting each app on a line of its own.
-    listed="${listed//'{"appops_checking"'/$'\n{"appops_checking"'}"
-    listed="$(grep '"enabled":true' <<<"$listed" | grep "\"package\":\"$PACKAGE\"" || true)"
-    not_in_effect="$(grep -o '"debug_state":\[[^]]*\]' <<<"$listed" || true)"
-    check "and it is reported as in effect${not_in_effect:+ ($not_in_effect)}" [ -n "$listed" -a -z "$not_in_effect" ]
 else
-    debugging="$(tr ',' '\n' <<<"$debugging" | grep -E 'init[.]|sys[.]usb|service[.]|^socket' | tr '\n' ' ' || true)"
-    check "USB debugging cannot be told from properties and sockets${debugging:+ ($debugging)}" [ -z "$debugging" ]
+    debugging="$(tr ',' '\n' <<<"$debugging" | grep -E 'init[.]|sys[.]usb|service[.]|^socket|^port' | tr '\n' ' ' || true)"
+    check "USB debugging cannot be told from properties, sockets and ports${debugging:+ ($debugging)}" [ -z "$debugging" ]
     skip "the settings and broadcast of USB debugging: the hook is not in place"
 fi
+check_if "$rooted" "no root manager has mounts for apps" "no mount of a root manager is seen ($(seen "$inside" root_mounts))" \
+    [ -z "$(seen "$inside" root_mounts)" ]
+check_if "$unlocked" "the bootloader is not unlocked" "the bootloader is shown as locked ($(seen "$inside" unlocked))" \
+    [ -z "$(seen "$inside" unlocked)" ]
+hidden="debug_state root_state bootloader_state"
+if [[ -z "$menu" ]]; then
+    skip "accessibility services: the system has no menu to turn on"
+elif grep -q '"accessibility_hook":"working"' <<<"$status"; then
+    check "no accessibility service is seen ($(seen "$inside" accessibility))" [ -z "$(seen "$inside" accessibility)" ]
+    hidden+=" accessibility_state"
+else
+    skip "accessibility services: the hook is not in place"
+fi
+listed="$(as_root "$BBD sandbox list --json")"
+# The line of the test app, after putting each app on a line of its own.
+listed="${listed//'{"appops_checking"'/$'\n{"appops_checking"'}"
+listed="$(grep '"enabled":true' <<<"$listed" | grep "\"package\":\"$PACKAGE\"" || true)"
+check "the test app is listed" [ -n "$listed" ]
+for item in $hidden; do
+    # The first name is that of the item.
+    not_in_effect="$(grep -o "\"$item\":\[[^]]*\]" <<<"$listed" | grep -o '"[a-z_]*"' | tail -n +2 |
+        grep -vx '"usb_state_hook"' | tr '\n' ' ' || true)"
+    check "$item is reported as in effect${not_in_effect:+ ($not_in_effect)}" [ -z "$not_in_effect" ]
+done
 check "names can still be looked up ($(seen "$inside" resolver))" [ "$(seen "$inside" resolver)" = "$(seen "$outside" resolver)" ]
 check "USB debugging stays on for the system" \
     [ "$(adb shell getprop init.svc.adbd | tr -d '\r')$(as_root "settings get global adb_enabled" | tr -d '\r')" = running1 ]
@@ -893,7 +926,8 @@ NO_NAMES="the daemon cannot stand in for the resolver here"
 check_if "$names" "$NO_NAMES" "the app's lookups go through the daemon" \
     [ "$(covered "$(adb shell pidof "$PACKAGE" | tr -d '\r')")" -gt 0 ]
 check_if "$names" "$NO_NAMES" "and reach the resolver ($(seen "$view" resolver))" [ "$(seen "$view" resolver)" = connected ]
-check_if "$names" "$NO_NAMES" "which answers them ($(seen "$view" relay))" [ "$(seen "$view" relay)" = answered ]
+check_if "$names" "$NO_NAMES" "which answers them ($(seen "$view" lookup))" [ "$(seen "$view" lookup)" = answered ]
+check "the app reaches the daemon's socket only in its place ($(seen "$view" relay))" [ "$(seen "$view" relay)" != answered ]
 if [[ "$names" == yes ]]; then
     as_root "$BBD net block $PACKAGE domain:${NET_NAME#*.}" >/dev/null
     net="$NET_NAME:80" run_canary
