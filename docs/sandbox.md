@@ -170,10 +170,14 @@ apps temporarily outside Jail.
 Without a matching name the view uses a selected detail for display. The hook
 answers common list, detail, filter and lookup queries from the validated
 rows. It supports a subset of provider selections. Unsupported queries return
-no rows. Photos, files, notes and edits are unavailable in this view.
+no rows. Photos, files, notes and edits are unavailable in this view, and
+`android:write_contacts` stays ignored at the app-op layer. If a provider
+query fails to build the filtered view, the hook returns an empty cursor and
+keeps blocking writes while reporting the selection as inactive.
 
 When the hook is unavailable, an app with Android contacts access can read
-the full address book. This includes startup and recovery. The existing
+the full address book, though writes remain blocked by app ops. This includes
+startup and recovery. The existing
 provider crash guard skips hook installation after three starts within five
 minutes. The hook can return on a later provider start outside that window.
 While a selection is active, the helper holds a reference to the provider

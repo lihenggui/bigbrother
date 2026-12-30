@@ -124,7 +124,7 @@ internal class ContactTransport(private val provider: Method?) {
             return Action.Control
         }
         if (!installed) return null
-        val rule = policies.active(uid) ?: return null
+        val rule = policies.leased(uid) ?: return null
         return Action.Enforce(arg, uid, rule)
     }
 
@@ -163,6 +163,7 @@ internal class ContactTransport(private val provider: Method?) {
         val bundle = args[3] as? Bundle
         // A readiness probe needs no READ_CONTACTS permission.
         if (uri.pathSegments == listOf("provider_status")) return ContactView.status(columns)
+        if (rule.failed) return emptyCursor(columns)
         val ids = rule.selection.rows.keys
         // Transport still enforces the caller's real attribution, runtime permission and AppOps.
         args[1] = ContactsContract.Data.CONTENT_URI
@@ -183,13 +184,14 @@ internal class ContactTransport(private val provider: Method?) {
         } catch (_: RuntimeException) {
             policies.failed(uid, rule)
             warn()
-            return chain.proceed() as? Cursor
+            // Fail closed with an empty view instead of exposing the real address book.
+            return emptyCursor(columns)
         }
         val result = try {
             view.query(uri, columns, bundle)
         } catch (_: RuntimeException) {
             // Malformed caller input must never turn off the policy or expose the original cursor.
-            MatrixCursor(columns.orEmpty().toTypedArray(), 0)
+            emptyCursor(columns)
         }
         val client = resolver ?: return result
         try {
@@ -200,6 +202,8 @@ internal class ContactTransport(private val provider: Method?) {
         }
         return result
     }
+
+    private fun emptyCursor(columns: List<String>?): Cursor = MatrixCursor(columns.orEmpty().toTypedArray(), 0)
 
     /** Require the entire read and write surface before accepting any policy. */
     companion object {

@@ -116,14 +116,17 @@ class ContactTransportTest {
         assertEquals("10100", control("check"))
     }
 
-    @Test fun givenIncompatibleProvider_whenTheDataQueryFails_thenAndroidHandlesTheOriginalQueryOnce() {
+    @Test fun givenIncompatibleProvider_whenTheDataQueryFails_thenAnEmptyCursorIsReturnedAndProbeReportsMissing() {
         control("apply")
         ShadowBinder.setCallingUid(10100)
         val original = MatrixCursor(arrayOf("_id"))
-        val query = TestHookChain(listOf(null, contacts, null, null, null)) { original }
+        val query = TestHookChain(listOf(null, contacts, arrayOf("_id"), null, null)) { original }
         query.substituted = { throw android.database.sqlite.SQLiteException() }
-        assertSame(original, hook.intercept("query", query))
-        assertEquals(1, query.originalCalls)
+        (hook.intercept("query", query) as Cursor).use {
+            assertEquals(0, it.count)
+            assertEquals(listOf("_id"), it.columnNames.toList())
+        }
+        assertEquals(0, query.originalCalls)
         assertEquals("-", control("check"))
     }
 
@@ -139,17 +142,25 @@ class ContactTransportTest {
         }
     }
 
-    @Test fun givenBrokenProviderProjection_whenReading_thenFallbackCoversLaterOperationsAndProbeReportsMissing() {
+    @Test fun givenBrokenProviderProjection_whenReading_thenLaterReadsAndWritesStayBlockedWhileProbeReportsMissing() {
         control("apply")
         ShadowBinder.setCallingUid(10100)
         val original = MatrixCursor(arrayOf("_id"))
         val chain = TestHookChain(listOf(null, contacts, arrayOf("_id"), null, null)) { original }
         chain.substituted = { MatrixCursor(arrayOf("_id")) }
-        assertSame(original, hook.intercept("query", chain) as Cursor)
-        assertEquals(1, chain.originalCalls)
-        val writes = TestHookChain(listOf(null, contacts)) { 1 }
-        assertEquals(1, hook.intercept("update", writes))
-        assertEquals(1, writes.originalCalls)
+        (hook.intercept("query", chain) as Cursor).use {
+            assertEquals(0, it.count)
+            assertEquals(listOf("_id"), it.columnNames.toList())
+        }
+        assertEquals(0, chain.originalCalls)
+        // Subsequent queries fail closed without calling the provider again.
+        val second = TestHookChain(listOf(null, contacts, arrayOf("_id"), null, null)) { error("unexpected provider read") }
+        (hook.intercept("query", second) as Cursor).use {
+            assertEquals(0, it.count)
+        }
+        val writes = TestHookChain(listOf(null, contacts)) { error("unexpected provider write") }
+        assertEquals(0, hook.intercept("update", writes))
+        assertEquals(0, writes.originalCalls)
         assertEquals("-", control("check"))
     }
 }
