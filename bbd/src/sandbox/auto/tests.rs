@@ -1088,3 +1088,28 @@ fn auto_isolated_timestamp_is_reported_only_for_auto_enabled_apps() {
     let listed = list_json(&mut sandbox, &mut f);
     assert_eq!(auto_ts(&listed, 10230), None);
 }
+
+#[test]
+fn storage_unlock_retries_failed_auto_isolated_apps() {
+    use crate::test_sync::{Cell, Rc};
+
+    let mut f = Fixture::new("auto-storage-ready");
+    let refusing = Rc::new(Cell::new(true));
+    let mut sandbox = f.sandbox_with(vec![Box::new(Refusing {
+        refusing: refusing.clone(),
+        tries: Rc::new(Cell::new(0)),
+    })]);
+    sandbox.set_auto(&f.writer, &mut f.packages, true).unwrap();
+    f.list(&[NEW]);
+    f.install(0, "com.example.new");
+
+    sandbox.isolate_new(&f.writer, &mut f.packages);
+    sandbox.auto.retries.get_mut(&10230).unwrap().at = Instant::now();
+    sandbox.isolate_new(&f.writer, &mut f.packages);
+    assert_eq!(sandbox.status().new_apps_failed, 1);
+
+    refusing.set(false);
+    sandbox.storage_ready(&f.writer, &mut f.packages);
+    assert_eq!(sandboxed(&sandbox), [10230]);
+    assert_eq!(sandbox.status().new_apps_failed, 0);
+}

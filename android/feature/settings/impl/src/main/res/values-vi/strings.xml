@@ -19,6 +19,7 @@
     <string name="section_display">Hiển thị</string>
     <string name="section_about">Giới thiệu</string>
     <string name="recording_active">Đang ghi nhật ký</string>
+    <string name="recording_checking">Đang kiểm tra trạng thái…</string>
     <string name="recording_unknown">Trạng thái ghi không xác định</string>
     <string name="retention">Hồ sơ được lưu giữ trong 30 ngày</string>
     <string name="coverage_title">Không được hỗ trợ trên thiết bị này</string>
@@ -38,14 +39,14 @@
     <string name="remove_module_summary">Dừng ghi và xóa bản ghi</string>
     <string name="remove_module_removing">Đang xóa bản ghi…</string>
     <string name="remove_module_title">Xóa bản ghi?</string>
-    <string name="remove_module_body">Tính năng ghi nhật ký sẽ dừng và nhật ký sẽ bị xoá. Các ứng dụng trong nhà tù sẽ nhận lại dữ liệu thực và được khởi động lại. Có thể thiết lập lại tính năng ghi nhật ký trong mục Tổng quan.</string>
+    <string name="remove_module_body">Dừng ghi, xóa toàn bộ nhật ký và khôi phục quyền truy cập bình thường cho các ứng dụng đang cách ly. Bạn có thể thiết lập lại từ Tổng quan.</string>
     <string name="remove_module_confirm">Xóa</string>
     <string name="cancel">Hủy bỏ</string>
     <string name="module_in_manager">Đã cài dưới dạng mô-đun trong trình quản lý root</string>
     <string name="module_in_manager_summary">Để xóa bản ghi, hãy tháo mô-đun ở đó và khởi động lại. Việc này sẽ xóa các bản ghi.</string>
     <string name="module_in_manager_pending">Có hiệu lực sau lần khởi động lại tiếp theo</string>
     <string name="lsposed_title">Mô-đun LSPosed hoặc Vector</string>
-    <string name="lsposed_summary">Bật Big Brother trong LSPosed hoặc Vector để ghi lại các lượt truy cập vào thư viện phương tiện, danh bạ, tin nhắn và lịch.</string>
+    <string name="lsposed_summary">Bật Big Brother trong LSPosed hoặc Vector để dùng đầy đủ tính năng ghi và Cách ly.</string>
     <string name="setting_system_apps">Hiển thị ứng dụng hệ thống</string>
     <string name="setting_system_apps_summary">Bao gồm các quy trình không được truy tìm đến ứng dụng.</string>
     <string name="theme">chủ đề</string>
@@ -57,7 +58,7 @@
     <string name="source_code">Mã nguồn</string>
     <string name="license">Giấy phép</string>
     <string name="export_logs">Xuất nhật ký</string>
-    <string name="export_logs_summary">Nhật ký của ứng dụng và bản ghi để báo cáo lỗi</string>
+    <string name="export_logs_summary">Nhật ký ứng dụng và dịch vụ để báo lỗi</string>
     <string name="export_logs_collecting">Đang thu thập nhật ký…</string>
     <string name="scopes_title">Phạm vi mô-đun</string>
     <string name="scopes_refresh">Làm mới phạm vi</string>
@@ -69,8 +70,8 @@
     <string name="scopes_request_message">Hãy chấp thuận mọi yêu cầu phạm vi của Big Brother trong ngăn thông báo.</string>
     <string name="scopes_recheck">Sau khi khởi động lại, hãy kiểm tra các mục đã chọn trong %1$s.</string>
     <string name="scopes_check">Kiểm tra xem Big Brother đã bật trong %1$s chưa rồi làm mới trang này.</string>
-    <string name="scopes_done">Đã chọn tất cả thành phần được hỗ trợ trên thiết bị này trong %1$s.</string>
-    <string name="scopes_note">Danh sách chỉ gồm thành phần trên thiết bị này. Xem các hạn chế đang áp dụng trong Nhà tù.</string>
+    <string name="scopes_done">Tất cả phạm vi cần thiết đã được bật trong %1$s.</string>
+    <string name="scopes_note">Chỉ liệt kê các thành phần hệ thống có trên thiết bị này.</string>
     <string name="scopes_not_selected">Chưa chọn</string>
     <string name="scopes_waiting">Chờ khởi động lại</string>
     <string name="scopes_unconfirmed">Chưa rõ</string>
@@ -82,10 +83,10 @@
     <string name="scopes_open">Mở %1$s</string>
     <string name="scope_system">Khung hệ thống</string>
     <string name="scope_system_summary">Ẩn mã nhận dạng thiết bị và ứng dụng đã cài đặt</string>
-    <string name="scope_system_details">Nhà tù có thể ẩn mã nhận dạng và ứng dụng ngoài hệ thống, quản lý quyền của trình chọn tệp và hỏi trước khi đọc bộ nhớ tạm trên thiết bị được hỗ trợ.</string>
+    <string name="scope_system_details">Ẩn ứng dụng đã cài đặt và ID quảng cáo, ngẫu nhiên hóa Android ID, bỏ qua tệp đã chọn trước đó và bật hỏi khi dùng khay nhớ tạm.</string>
     <string name="scope_contacts">Bộ nhớ danh bạ</string>
     <string name="scope_contacts_summary">Chia sẻ liên hệ đã chọn và ghi lại truy vấn danh bạ, nhật ký cuộc gọi</string>
-    <string name="scope_contacts_details">Chọn tên, số điện thoại và địa chỉ email mà ứng dụng bị cách ly được phép đọc. Chỉ cần root để cung cấp danh bạ trống.</string>
+    <string name="scope_contacts_details">Cho phép ứng dụng bị cách ly chỉ đọc các trường liên hệ đã chọn. Danh sách trống ẩn toàn bộ danh bạ chỉ bằng root.</string>
     <string name="scope_media">Bộ nhớ đa phương tiện</string>
     <string name="scope_media_summary">Ghi lại tệp mở qua thư viện đa phương tiện</string>
     <string name="scope_media_details">Ghi lại ảnh, video và tệp âm thanh mà ứng dụng mở qua thư viện đa phương tiện của Android.</string>

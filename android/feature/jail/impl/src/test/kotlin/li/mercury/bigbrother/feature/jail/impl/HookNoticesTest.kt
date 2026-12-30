@@ -31,7 +31,6 @@ import li.mercury.bigbrother.core.model.SandboxedApp
 import li.mercury.bigbrother.core.model.ScopeEntry
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class HookNoticesTest {
@@ -154,10 +153,10 @@ class HookNoticesTest {
     }
 
     @Test
-    fun givenNoMounts_whenTheNetworkIsBlocked_thenTheRowsStillTellThatNamesAreLookedUp() {
+    fun givenNoMounts_whenCoveredPartsBuilt_thenMountsAreCoveredForAllItems() {
         val state = JailUiState(status = status().copy(gate = false))
         assertTrue(SandboxPart.MOUNTS in state.covered.getValue(SandboxItem.STORAGE))
-        assertFalse(SandboxPart.MOUNTS in state.covered.getValue(SandboxItem.NETWORK))
+        assertTrue(SandboxPart.MOUNTS in state.covered.getValue(SandboxItem.NETWORK))
     }
 
     @Test

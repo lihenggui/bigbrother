@@ -17,6 +17,7 @@
 package li.mercury.bigbrother.feature.jail.impl
 
 import android.os.Build
+import li.mercury.bigbrother.core.model.HookScope
 import li.mercury.bigbrother.core.model.SandboxEffect
 import li.mercury.bigbrother.core.model.SandboxHookState
 import li.mercury.bigbrother.core.model.SandboxItem
@@ -95,7 +96,11 @@ class ItemsTest {
         assertEquals(R.string.jail_not_in_effect, notInEffect(SandboxItem.DEVICE_IDS, setOf(hook)))
         assertEquals(R.string.jail_not_in_effect_app_ops, notInEffect(SandboxItem.DEVICE_IDS, setOf(hook, SandboxPart.APP_OPS)))
         assertEquals(R.string.jail_not_in_effect_app_ops, notInEffect(SandboxItem.DEVICE_IDS, setOf(SandboxPart.APP_OPS)))
-        assertEquals(R.string.jail_not_in_effect_audio_answers, notInEffect(SandboxItem.MICROPHONE, setOf(SandboxPart.AUDIO_ANSWERS)))
+        assertEquals(R.string.jail_app_ops_retry, notInEffect(SandboxItem.DEVICE_IDS, setOf(SandboxPart.APP_OPS_UNKNOWN)))
+        assertEquals(R.string.jail_contacts_retry, notInEffect(SandboxItem.CONTACTS, setOf(SandboxPart.CONTACTS_UNKNOWN)))
+        assertEquals(R.string.jail_contacts_enable, notInEffect(SandboxItem.CONTACTS, setOf(SandboxPart.CONTACTS_HOOK), contactScope = HookScope.EXCLUDED))
+        assertEquals(R.string.jail_contacts_restart, notInEffect(SandboxItem.CONTACTS, setOf(SandboxPart.CONTACTS_HOOK), contactScope = HookScope.SELECTED))
+        assertEquals(R.string.jail_hook_missing, notInEffect(SandboxItem.CLIPBOARD, setOf(SandboxPart.CLIPBOARD_HOOK), SystemHooks(mapOf(SandboxPart.CLIPBOARD_HOOK to SandboxHookState.NOT_LOADED), HookScope.EXCLUDED)))
         assertEquals(R.string.jail_gate_missing, notInEffect(SandboxItem.DEBUG_STATE, setOf(SandboxPart.MOUNTS, SandboxPart.USB_STATE_HOOK)))
     }
 
@@ -120,7 +125,7 @@ class ItemsTest {
     }
 
     @Test
-    fun givenAdvancedOptions_whenSomeAreUnmet_thenTellsApartNotInEffectPartlyAndOff() {
+    fun givenAdvancedOptions_whenSomeAreUnmet_thenTellsApartNotInEffectAndRestart() {
         val modes = mapOf(SandboxItem.BOOTLOADER_STATE to SandboxMode.OFF)
         val unmet = mapOf(
             SandboxItem.DEBUG_STATE to setOf(SandboxPart.DEBUG_PORTS),
@@ -129,7 +134,7 @@ class ItemsTest {
             SandboxItem.CPU_INFO to setOf(SandboxPart.MOUNTS),
         )
         fun unmetItems(unmet: Map<SandboxItem, Set<SandboxPart>>) = SandboxItemGroup.ADVANCED.unmetItems({ modes[it] ?: it.default }, { unmet[it].orEmpty() }, SystemHooks())
-        assertEquals(UnmetItems(notInEffect = listOf(SandboxItem.ROOT_STATE), partly = listOf(SandboxItem.DEBUG_STATE)), unmetItems(unmet))
+        assertEquals(UnmetItems(notInEffect = listOf(SandboxItem.ROOT_STATE)), unmetItems(unmet))
 
         val process = mapOf(SandboxItem.ROOT_STATE to setOf(SandboxPart.DEVICE_STATE))
         assertEquals(UnmetItems(restart = SandboxEffect.AFTER_APP_RESTART), unmetItems(process))

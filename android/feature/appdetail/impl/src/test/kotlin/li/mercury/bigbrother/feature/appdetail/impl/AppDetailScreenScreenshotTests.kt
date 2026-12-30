@@ -260,7 +260,7 @@ class AppDetailScreenScreenshotTests {
         val checking = app.copy(unmet = mapOf(SandboxItem.CONTACTS to setOf(SandboxPart.APP_OPS)), appOpsChecking = true)
         composeTestRule.setContent { BigBrotherTheme { AppPage { it.copy(isolation = isolated(checking)) } } }
 
-        composeTestRule.onNodeWithText("Checking Android restriction…").assertExists()
+        composeTestRule.onNodeWithText("Applying restrictions…").assertExists()
     }
 
     @Test

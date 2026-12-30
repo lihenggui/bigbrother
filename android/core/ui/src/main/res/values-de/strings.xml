@@ -29,9 +29,9 @@
     <string name="no_root_title">root-Zugriff erforderlich</string>
     <string name="no_root_body">Gewähren Sie root-Zugriff im root-Manager (KernelSU, Magisk oder APatch) und versuchen Sie es erneut.</string>
     <string name="no_module_title">Aufnahme nicht eingerichtet</string>
-    <string name="no_module_body">Richten Sie die Aufzeichnung in der Übersicht ein.</string>
+    <string name="no_module_body">Öffne die Übersicht, um die Aufzeichnung einzurichten.</string>
     <string name="old_module_title">Update nicht abgeschlossen</string>
-    <string name="old_module_body">Diese Funktion ist erst nach dem Update verfügbar. Öffnen Sie die Übersicht, um das Update abzuschließen.</string>
+    <string name="old_module_body">Öffne die Übersicht, um die Modulaktualisierung abzuschließen.</string>
     <string name="error_title">Datensätze konnten nicht geladen werden</string>
 
     <string name="topic_mac_address_title">MAC-Adresse</string>
@@ -198,13 +198,13 @@
     <string name="sensor_pose_6dof">6DoF-Pose</string>
     <string name="sensor_head_tracker">Headtracker</string>
     <string name="sensor_heading">Kursrichtung</string>
-    <string name="command_failed">Der Vorgang konnte nicht abgeschlossen werden.</string>
-    <string name="daemon_bad_response">Die Antwort konnte nicht gelesen werden.</string>
-    <string name="database_busy">Die Datenbank mit den Aufzeichnungen ist ausgelastet.</string>
+    <string name="command_failed">Aktion fehlgeschlagen. Versuche es erneut.</string>
+    <string name="daemon_bad_response">Unerwartete Antwort vom Aufzeichnungsdienst.</string>
+    <string name="database_busy">Die Datenbank ist ausgelastet. Versuche es erneut.</string>
     <string name="daemon_unavailable">Die Aufzeichnung läuft nicht.</string>
     <string name="destination_missing">Das Ziel ist nicht mehr verfügbar.</string>
     <string name="app_missing">Diese App ist für diesen Android-Benutzer nicht mehr installiert.</string>
-    <string name="timed_out">Der Vorgang ist abgelaufen.</string>
+    <string name="timed_out">Zeitüberschreitung. Versuche es erneut.</string>
     <string name="invalid_period">Wählen Sie einen kürzeren, nicht leeren Zeitraum.</string>
     <string name="module_version_unreadable">Die installierte Version konnte nicht gelesen werden.</string>
     <string name="unsupported_architecture">Die Aufnahme unterstützt den Prozessor dieses Geräts nicht.</string>
@@ -212,13 +212,13 @@
     <string name="kernel_too_old">Kernel 5.10 oder neuer ist erforderlich.</string>
     <string name="module_archive_invalid">Für die Aufnahme benötigte Dateien konnten nicht aus dem App-Paket gelesen werden. Installieren Sie die App neu.</string>
     <string name="database_incompatible">Diese Version kann die vorhandenen Datensätze nicht lesen.</string>
-    <string name="module_install_failed">Das Setup wurde nicht abgeschlossen. Exportieren Sie die Protokolle in den Einstellungen für einen Fehlerbericht.</string>
-    <string name="module_update_failed">Versuchen Sie es erneut. Wenn es erneut fehlschlägt, exportieren Sie die Protokolle in den Einstellungen für einen Fehlerbericht.</string>
+    <string name="module_install_failed">Einrichtung fehlgeschlagen. Exportiere Protokolle in den Einstellungen für einen Fehlerbericht.</string>
+    <string name="module_update_failed">Aktualisierung fehlgeschlagen. Versuche es erneut oder exportiere Protokolle in den Einstellungen.</string>
     <string name="daemon_start_failed">Die Aufnahme konnte nicht gestartet werden.</string>
     <string name="installed_apps_unavailable">Die installierten Apps konnten nicht gelesen werden.</string>
     <string name="module_disabled">Das Big Brother-Modul ist im root-Manager ausgeschaltet oder zum Entfernen eingestellt. Ändern Sie es dort.</string>
     <string name="module_remove_failed">Nicht entfernt. Versuchen Sie es erneut.</string>
-    <string name="daemon_not_reporting">Es wurde gestartet, hat aber noch nichts aufgezeichnet. Wenn das Problem weiterhin besteht, exportieren Sie die Protokolle in den Einstellungen für einen Fehlerbericht.</string>
+    <string name="daemon_not_reporting">Aufzeichnung gestartet, aber noch keine Daten erhalten. Wenn das anhält, exportiere Protokolle in den Einstellungen.</string>
     <string name="file_access_denied">Auf den freigegebenen Speicher kann nicht zugegriffen werden. Überprüfen Sie, ob root-Zugriff gewährt wird.</string>
     <string name="export_logs_failed">Die Protokolle konnten nicht erfasst werden.</string>
     <string name="storage_locked">Gerät entsperren, um auf den isolierten Speicher zuzugreifen.</string>
@@ -295,7 +295,7 @@
     <string name="jail_items_not_in_effect">Nicht aktiv: %1$s</string>
     <string name="jail_not_in_effect_until_restart">Wirksam nach einem Neustart des Geräts</string>
     <string name="jail_not_in_effect_until_app_restart">Wirksam nach einem Neustart der App</string>
-    <string name="jail_checking_app_ops">Android-Einschränkung wird überprüft…</string>
+    <string name="jail_checking_app_ops">Beschränkungen werden angewendet…</string>
     <string name="jail_mode_selected_photos">Ausgewählte Fotos und Videos</string>
     <string name="jail_mode_coarse">Ungefährer Standort</string>
     <string name="jail_mode_photos">Fotos und Videos zulassen</string>
@@ -305,7 +305,7 @@
     <string name="scopes_restart">Gerät neu starten</string>
     <string name="restart_to_finish_setup">Gerät neu starten, um die Einrichtung abzuschließen</string>
     <string name="restart_to_finish_update">Gerät neu starten, um das Update abzuschließen</string>
-    <string name="scopes_unknown">Modulbereich unbekannt</string>
+    <string name="scopes_unknown">Modulbereiche in Vector oder LSPosed prüfen</string>
     <string name="scopes_selected">Alle Bereiche ausgewählt</string>
     <string name="scopes_hide">Hinweis ausblenden</string>
 </resources>

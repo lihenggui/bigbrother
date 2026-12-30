@@ -19,6 +19,7 @@
     <string name="section_display">Tela</string>
     <string name="section_about">Sobre o app</string>
     <string name="recording_active">Registrando</string>
+    <string name="recording_checking">Verificando status…</string>
     <string name="recording_unknown">Estado do registro desconhecido</string>
     <string name="retention">Registros mantidos por 30 dias</string>
     <string name="coverage_title">Não compatível com este dispositivo</string>
@@ -38,14 +39,14 @@
     <string name="remove_module_summary">Interrompe o registro e exclui os registros de acesso</string>
     <string name="remove_module_removing">Removendo registro…</string>
     <string name="remove_module_title">Remover registro?</string>
-    <string name="remove_module_body">O registro será interrompido e os registros serão excluídos. Os apps na prisão voltarão a receber dados reais e serão reiniciados. É possível reconfigurar o registro em Visão geral.</string>
+    <string name="remove_module_body">Interrompe o registro, exclui todos os registros e restaura o acesso normal dos apps isolados. Você pode configurá-lo novamente em Visão geral.</string>
     <string name="remove_module_confirm">Remover</string>
     <string name="cancel">Cancelar</string>
     <string name="module_in_manager">Instalado como módulo no gerenciador root</string>
     <string name="module_in_manager_summary">Para remover o registro, remova o módulo e reinicie. Isso exclui os registros.</string>
     <string name="module_in_manager_pending">Entra em vigor após a próxima reinicialização</string>
     <string name="lsposed_title">Módulo do LSPosed ou Vector</string>
-    <string name="lsposed_summary">Habilite o Big Brother no LSPosed ou Vector para registrar o acesso à biblioteca de mídia, contatos, mensagens e calendário.</string>
+    <string name="lsposed_summary">Ative o Big Brother no LSPosed ou Vector para todos os recursos de registro e Jail.</string>
     <string name="setting_system_apps">Mostrar apps do sistema</string>
     <string name="setting_system_apps_summary">Inclui processos não rastreados em um app.</string>
     <string name="theme">Tema</string>
@@ -57,7 +58,7 @@
     <string name="source_code">Código fonte</string>
     <string name="license">Licença</string>
     <string name="export_logs">Exportar registros</string>
-    <string name="export_logs_summary">Os logs do app e de registro, para um relatório de bug</string>
+    <string name="export_logs_summary">Logs do app e do serviço para relatórios de bugs</string>
     <string name="export_logs_collecting">Coletando registros…</string>
     <string name="scopes_title">Escopo do módulo</string>
     <string name="scopes_refresh">Atualizar escopo</string>
@@ -69,8 +70,8 @@
     <string name="scopes_request_message">Permita todas as solicitações de escopo do Big Brother na aba de notificações.</string>
     <string name="scopes_recheck">Após reiniciar, confira a seleção em %1$s.</string>
     <string name="scopes_check">Confira se o Big Brother está ativado em %1$s e atualize esta página.</string>
-    <string name="scopes_done">Todos os componentes compatíveis deste dispositivo estão selecionados em %1$s.</string>
-    <string name="scopes_note">A lista mostra apenas os componentes deste dispositivo. Confira as restrições em vigor em Prisão.</string>
+    <string name="scopes_done">Todos os escopos necessários estão ativados no %1$s.</string>
+    <string name="scopes_note">Apenas os componentes do sistema presentes neste dispositivo são listados.</string>
     <string name="scopes_not_selected">Não selecionados</string>
     <string name="scopes_waiting">Reinicialização pendente</string>
     <string name="scopes_unconfirmed">Desconhecido</string>
@@ -82,10 +83,10 @@
     <string name="scopes_open">Abrir %1$s</string>
     <string name="scope_system">Framework do sistema</string>
     <string name="scope_system_summary">Ocultar IDs do dispositivo e apps instalados</string>
-    <string name="scope_system_details">A Prisão pode ocultar identificadores e apps que não são do sistema, gerenciar permissões do seletor de arquivos e pedir confirmação antes da leitura da área de transferência em dispositivos compatíveis.</string>
+    <string name="scope_system_details">Oculta apps instalados e IDs de publicidade, randomiza o ID do Android, ignora arquivos escolhidos antes e ativa avisos da área de transferência.</string>
     <string name="scope_contacts">Armazenamento de contatos</string>
     <string name="scope_contacts_summary">Compartilhar contatos selecionados e registrar consultas a contatos e chamadas</string>
-    <string name="scope_contacts_details">Escolha os nomes, telefones e endereços de e-mail disponíveis para apps isolados. Para uma lista vazia, basta ter root.</string>
+    <string name="scope_contacts_details">Permite que apps isolados leiam apenas os campos de contato selecionados. Lista vazia oculta todos os contatos só com root.</string>
     <string name="scope_media">Armazenamento de mídia</string>
     <string name="scope_media_summary">Registrar arquivos abertos pela biblioteca de mídia</string>
     <string name="scope_media_details">Registra fotos, vídeos e arquivos de áudio abertos pelos apps por meio da biblioteca de mídia do Android.</string>

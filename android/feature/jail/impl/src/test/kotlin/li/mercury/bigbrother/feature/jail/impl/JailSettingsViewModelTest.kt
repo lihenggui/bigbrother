@@ -856,4 +856,24 @@ class JailSettingsViewModelTest {
         assertNull(viewModel.uiState.value.releasedStorageFailure)
         assertEquals(1, viewModel.uiState.value.releasedStorageApps)
     }
+
+    @Test
+    fun givenIsolatedAppWithNetworkRules_whenLoaded_thenMarksNetworkBlockingUsed() = runTest {
+        val repo = TestSandboxRepository(
+            apps = listOf(
+                sandboxed(10156, "com.example.notes", enabled = true).copy(networkRules = 2),
+                sandboxed(10204, "com.example.shopping", enabled = false).copy(networkRules = 3),
+            ),
+        )
+        val viewModel = viewModel(repo)
+        assertTrue(viewModel.uiState.value.appBlocksNetwork)
+
+        val disabledOnly = TestSandboxRepository(
+            apps = listOf(
+                sandboxed(10156, "com.example.notes", enabled = true),
+                sandboxed(10204, "com.example.shopping", enabled = false).copy(networkRules = 3),
+            ),
+        )
+        assertFalse(viewModel(disabledOnly).uiState.value.appBlocksNetwork)
+    }
 }

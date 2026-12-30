@@ -26,11 +26,11 @@
     <string name="jail_empty_device_title">Cihaz ve uygulamalar</string>
     <string name="jail_empty_device">Sanal Android ID. Yalnızca sistem uygulamaları görünür</string>
     <string name="jail_some_not_in_effect">Yalıtımın bir kısmı etkin değil</string>
-    <string name="jail_hook_missing">LSPosed veya Vector’da Big Brother için “Sistem Çerçevesi” kapsamını etkinleştirip cihazı yeniden başlatın.</string>
-    <string name="jail_gate_missing_title">Depolama alanı ve işlemci bilgileri yalıtılamıyor</string>
-    <string name="jail_gate_missing">Uygulamalar başlatıldığında yalıtım kullanılamaz.</string>
-    <string name="jail_appops_missing_title">Kişiler, konum, kamera ve diğer öğeler yalıtılmıyor</string>
-    <string name="jail_appops_missing">Big Brother’ın bu verilere erişimi kısıtlayan bileşeni çalışmıyor. Otomatik olarak yeniden başlatılır.</string>
+    <string name="jail_hook_missing">LSPosed veya Vector’da Big Brother için Sistem Çerçevesi’ni etkinleştirin ve cihazı yeniden başlatın.</string>
+    <string name="jail_gate_missing_title">Başlangıç yalıtımı kullanılamıyor</string>
+    <string name="jail_gate_missing">Bu çekirdek, başlangıçta depolama ve işlemci bilgilerini yalıtmayı desteklemiyor.</string>
+    <string name="jail_appops_missing_title">İzin yalıtımı kullanılamıyor</string>
+    <string name="jail_appops_missing">Kişiler, konum, kamera ve benzeri öğelerin yalıtımını geri yüklemek için cihazı yeniden başlatın.</string>
 
     <string name="jail_isolated">%1$s yalıtıldı</string>
     <string name="jail_undo">Geri al</string>
@@ -78,26 +78,20 @@
     <string name="jail_show_choices">Seçenekleri göster</string>
     <string name="jail_hide_choices">Seçimleri gizle</string>
     <string name="jail_not_in_effect">Etkin değil</string>
-    <string name="jail_hook_degraded_title">Yalıtımın bir kısmı çalışmayı durdurdu. Cihazı yeniden başlatın</string>
+    <string name="jail_hook_degraded_title">Yalıtımı geri yüklemek için cihazı yeniden başlatın</string>
     <string name="jail_hook_incompatible_title">Bu Android sürümü yalıtımın bir kısmını desteklemiyor</string>
-    <string name="jail_hook_unknown_title">Yalıtımın bir kısmı kontrol edilemedi</string>
+    <string name="jail_hook_unknown_title">Sistem Çerçevesi kapsamını kontrol edip yeniden başlatın</string>
     <string name="jail_items_exposed">Uygulamalar şunlara erişebilir: %1$s</string>
     <string name="jail_items_await_restart">Henüz etkin değil: %1$s</string>
     <string name="jail_hook_incompatible">Bu Android sürümünde desteklenmiyor</string>
-    <string name="jail_hook_degraded">Kısıtlamalar çalışmayı durdurdu. Cihazı yeniden başlatın.</string>
-    <string name="jail_not_in_effect_audio_answers">Ses hizmetinin kısıtlamaları uygulaması bekleniyor</string>
-    <string name="jail_hook_status_unknown">“Sistem Çerçevesi” kısıtlamalarının durumu bilinmiyor.</string>
-    <string name="jail_partly_in_effect_until_restart">Cihaz yeniden başlatıldıktan sonra tamamen etkin olur</string>
-    <string name="jail_partly_in_effect_storage">Kısmen etkin: önceden seçilen dosyalara hâlâ erişilebilir</string>
-    <string name="jail_partly_in_effect_installed_apps">Kısmen etkin: bazı sistem ayarları gizli uygulamaların adını hâlâ içeriyor</string>
-    <string name="jail_partly_in_effect_debug_state">Kısmen etkin: uygulama hata ayıklama bağlantı noktasına hâlâ bağlanabilir</string>
-    <string name="jail_not_in_effect_mounts">Etkin değil: depolama yalıtımı çalışmıyor</string>
-    <string name="jail_mount_start_failed">Uygulamanın başlatılması bekletilemedi.</string>
-    <string name="jail_mount_setup_failed">Başlangıçta yalıtım uygulanamadı.</string>
-    <string name="jail_mount_timed_out">Yalıtım başlangıçta zaman aşımına uğradı.</string>
-    <string name="jail_mount_launch_refused">%1$s Bu yalıtım seçeneği açıkken uygulama başlatılamaz. Başlatmak için etkilenen öğeleri kapatın veya uygulamayı hapishaneden çıkarın.</string>
-    <string name="jail_app_ops_unknown">Android kısıtlamasının durumu doğrulanamadı.</string>
-    <string name="jail_not_in_effect_app_ops">Kısıtlama kullanılamıyor. Uygulamanın erişimi devam ediyor olabilir.</string>
+    <string name="jail_hook_degraded">Bu kısıtlamayı geri yüklemek için cihazı yeniden başlatın.</string>
+    <string name="jail_not_in_effect_mounts">Depolama yalıtımı bu çekirdekte desteklenmiyor.</string>
+    <string name="jail_mount_start_failed">Başlangıçta yalıtılamadı.</string>
+    <string name="jail_mount_setup_failed">Başlatma yalıtımı kurulamadı</string>
+    <string name="jail_mount_timed_out">Başlangıç yalıtımı zaman aşımına uğradı.</string>
+    <string name="jail_mount_launch_refused">%1$s Uygulamayı yeniden açmayı deneyin veya başlatmak için ilgili öğeleri kapatın.</string>
+    <string name="jail_not_in_effect_app_ops">Bu kısıtlamayı geri yüklemek için cihazı yeniden başlatın.</string>
+    <string name="jail_app_ops_retry">Tekrar kontrol etmek için yenileyin veya cihazı yeniden başlatın</string>
 
     <string name="jail_settings_subtitle">Kendi ayarları olmayan yalıtılmış uygulamalar için</string>
     <string name="jail_auto_isolate">Yeni yüklenen uygulamaları yalıt</string>
@@ -111,23 +105,19 @@
     <string name="jail_preset_custom_summary">Özel seçim.</string>
     <string name="jail_section_status">Durum</string>
     <string name="jail_status_title">Bileşenler</string>
-    <string name="jail_status_ok">Depolama yalıtımı, “Sistem Çerçevesi” kancası ve ağ filtreleme etkin</string>
-    <string name="jail_status_network_missing">Ağ filtreleme bu çekirdekte mevcut değil</string>
+    <string name="jail_status_ok">Yalıtım etkin</string>
+    <string name="jail_status_network_missing">Ağ engelleme bu çekirdekte desteklenmiyor</string>
     <string name="jail_status_checking">Kontrol ediliyor…</string>
-    <string name="jail_status_gate_missing">Depolama yalıtımı kullanılamıyor</string>
-    <string name="jail_status_appops_missing">Kişiler, konum ve diğer öğeler için kısıtlamalar etkin değil</string>
-    <string name="jail_status_new_apps_not_held">Yeni uygulamalar yalıtımdan önce başlayabilir</string>
-    <plurals name="jail_status_new_apps_held">
-        <item quantity="one">Yeni yüklenen %d uygulama henüz yalıtılmadı. Başlatılması engellendi</item>
-        <item quantity="other">Yeni yüklenen %d uygulama henüz yalıtılmadı. Başlatılmaları engellendi</item>
-    </plurals>
+    <string name="jail_status_gate_missing">Başlangıç yalıtımı bu çekirdekte desteklenmiyor</string>
+    <string name="jail_status_appops_missing">İzin yalıtımı kullanılamıyor — cihazı yeniden başlatın</string>
+    <string name="jail_status_new_apps_not_held">Yeni uygulamalar başlatıldıktan sonra yalıtılır</string>
     <plurals name="jail_status_new_apps_failed">
-        <item quantity="one">Yeni yüklenen %d uygulama yalıtılamadı. Uygulama yalıtım olmadan başlatılabilir.</item>
-        <item quantity="other">Yeni yüklenen %d uygulama yalıtılamadı. Uygulamalar yalıtım olmadan başlatılabilir.</item>
+        <item quantity="one">%d yeni uygulama yalıtılamadı</item>
+        <item quantity="other">%d yeni uygulama yalıtılamadı</item>
     </plurals>
     <plurals name="jail_status_new_apps_pending">
-        <item quantity="one">Yeni yüklenen %d uygulama henüz yalıtılmadı</item>
-        <item quantity="other">Yeni yüklenen %d uygulama henüz yalıtılmadı</item>
+        <item quantity="one">%d yeni uygulama yalıtılıyor…</item>
+        <item quantity="other">%d yeni uygulama yalıtılıyor…</item>
     </plurals>
     <string name="jail_release_all">Tüm yalıtımı kaldır</string>
     <string name="jail_release_all_summary">Yalıtılmış depolama alanındaki dosyalar saklanır</string>
@@ -149,11 +139,10 @@
     <string name="jail_item_contacts_on_detail">İzin verilmiş olarak görünür, ancak kişi sorguları veri döndürmez.</string>
     <string name="jail_contacts_selected">Yalnızca seçilen kişiler</string>
     <string name="jail_contacts_detail">Yalnızca seçilen adların, telefon numaralarının ve e-posta adreslerinin okunmasına izin verin.</string>
-    <string name="jail_contacts_inactive">Kişi filtresi etkin değil. Android izinleri geçerli.</string>
-    <string name="jail_contacts_unknown">Kişi filtresi doğrulanamadı.</string>
-    <string name="jail_contacts_enable">Vector veya LSPosed’da Big Brother için Kişi Deposu’nu etkinleştirin ve cihazı yeniden başlatın.</string>
-    <string name="jail_contacts_restart">Kişi Deposu seçili. Modülü yüklemek için cihazı yeniden başlatın.</string>
-    <string name="jail_contacts_check_scope">Vector veya LSPosed’da Big Brother için Kişi Deposu’nun seçili olup olmadığını kontrol edin.</string>
+    <string name="jail_contacts_enable">Vector veya LSPosed’da Big Brother için Kişiler Depolama Alanı’nı etkinleştirin ve cihazı yeniden başlatın.</string>
+    <string name="jail_contacts_restart">Kişiler Depolama Alanı’nı etkinleştirmek için cihazı yeniden başlatın.</string>
+    <string name="jail_contacts_check_scope">Vector veya LSPosed’da Kişiler Depolama Alanı’nın etkin olduğunu doğrulayın ve cihazı yeniden başlatın.</string>
+    <string name="jail_contacts_retry">Kişiler Depolaması’nı kontrol etmek için yenileyin</string>
     <string name="jail_contacts_primary">Yalnızca birincil kullanıcı kendi uygulamaları için kişi seçebilir.</string>
     <string name="jail_contacts_manage_global">Genel listeyi yönet</string>
     <string name="jail_contacts_customize">Bu uygulamaya özel ayarla</string>
@@ -199,7 +188,7 @@
     <string name="jail_item_device_ids_on_detail">Uygulama kendine ait sabit bir sanal Android ID alır. Reklam kimliği, telefon numarası ve telefon durumu okunamaz.</string>
     <string name="jail_item_debug_state_on_detail">USB hata ayıklaması, kablosuz hata ayıklama ve geliştirici seçenekleri kapalı görünür. Hata ayıklama çalışmaya devam eder.</string>
     <string name="jail_item_root_state_on_detail">Uygulama root yöneticisinin dosyalarını, modülleri ve su komutunu bulamaz. Yazı tipleri gibi modüllerin sistemde yaptığı değişiklikler bu uygulamada geçerli olmaz.</string>
-    <string name="jail_item_bootloader_state_on_detail">Sistem özellikleri kilitli gösterir. Donanım anahtarı doğrulaması kullanan bir uygulama gerçek durumu yine öğrenebilir.</string>
+    <string name="jail_item_bootloader_state_on_detail">Sistem özellikleri önyükleyiciyi kilitli olarak bildirir.</string>
     <string name="jail_item_accessibility_state_on_detail">Uygulama, diğer uygulamaların hangi hizmetlerinin açık olduğunu bilemez. Ekran okuyucular ve diğer hizmetler bu uygulamada çalışmaya devam eder.</string>
     <string name="jail_item_installed_apps_on_detail">Yüklü uygulamalar listesinde yalnızca sistem uygulamaları ve uygulamanın kendisi görünür. Kullanım istatistikleri okunamaz.</string>
     <string name="jail_visible_count">Sistem uygulamaları ve kendisi + %1$d</string>
@@ -243,6 +232,7 @@
 
     <string name="jail_section_network">Ağ</string>
     <string name="jail_network_allowed_detail">Sistemin izin verdiği ölçüde bağlanır</string>
+    <string name="jail_network_connections_blocked">Bağlantılar engellendi</string>
     <string name="jail_network_record_summary">Bağlandığı domainler, adresler ve portlar; 30 gün boyunca saklandı</string>
     <string name="jail_network_recording_since">Kayıt başlangıcı: %1$s</string>
     <string name="jail_network_activity">Ağ etkinliği</string>
@@ -254,11 +244,10 @@
         <item quantity="one">%1$d hedef engellendi</item>
         <item quantity="other">%1$d hedef engellendi</item>
     </plurals>
-    <string name="jail_network_name_rules_not_in_effect">Kayıtlı alan adı kuralları tam olarak uygulanmayabilir</string>
+    <string name="jail_network_name_rules_not_in_effect">Alan adı kuralları kullanılamıyor</string>
     <string name="jail_network_recording_unavailable">Bağlantı kaydı kullanılamıyor</string>
     <string name="jail_network_no_permission">Uygulama ağ erişimi istemiyor</string>
     <string name="jail_not_in_effect_packet_filter">Ağ filtreleme kullanılamıyor</string>
-    <string name="jail_not_in_effect_resolver">Kısmen etkin: ad çözümleme engellenmiyor</string>
     <string name="jail_network_global_note">Kendi ayarları olmayan yalıtılmış uygulamalar için. Cihaz içindeki bağlantılar çalışmaya devam eder; uygulamalar yeniden başlatılmaz.</string>
     <string name="jail_network_note">Cihaz içindeki bağlantılar çalışmaya devam eder; uygulama yeniden başlatılmaz.</string>
 
@@ -441,7 +430,6 @@
     <string name="jail_item_clipboard_on_detail">Pano boş görünür.</string>
     <string name="jail_item_accounts_on_detail">Hesap listesi boş görünür.</string>
     <string name="jail_mode_ask">Her seferinde sor</string>
-    <string name="jail_ask_unavailable">Sorma kullanılamıyor. Android kuralları geçerlidir.</string>
     <string name="jail_add_files">Dosya ekle</string>
     <string name="jail_import_to">%1$s (%2$s) uygulamasına kopyalansın mı?</string>
     <string name="jail_import_notice">Uygulama kopyaları saklayabilir veya paylaşabilir. Dosyalar yalıtılmış depolamanın kök dizinine kopyalanır. Mevcut dosyalar korunur.</string>

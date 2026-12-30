@@ -26,11 +26,11 @@
     <string name="jail_empty_device_title">Устройство и приложения</string>
     <string name="jail_empty_device">Виртуальный Android ID. Видны только системные приложения</string>
     <string name="jail_some_not_in_effect">Часть изоляции не действует</string>
-    <string name="jail_hook_missing">В LSPosed или Vector включите для Big Brother область «Системный фреймворк», затем перезагрузите устройство.</string>
-    <string name="jail_gate_missing_title">Информация о хранилище и процессоре не может быть изолирована</string>
-    <string name="jail_gate_missing">Изоляция недоступна при запуске приложений.</string>
-    <string name="jail_appops_missing_title">Контакты, местоположение, камера и многое другое не изолированы</string>
-    <string name="jail_appops_missing">Компонент Big Brother, который ограничивает доступ к этим данным, не запущен. Он запустится снова автоматически.</string>
+    <string name="jail_hook_missing">Включите «Системный фреймворк» для Big Brother в LSPosed или Vector и перезагрузите устройство.</string>
+    <string name="jail_gate_missing_title">Изоляция при запуске недоступна</string>
+    <string name="jail_gate_missing">Это ядро не поддерживает изоляцию хранилища и данных процессора при запуске.</string>
+    <string name="jail_appops_missing_title">Изоляция разрешений недоступна</string>
+    <string name="jail_appops_missing">Перезагрузите устройство, чтобы восстановить изоляцию контактов, местоположения, камеры и других данных.</string>
 
     <string name="jail_isolated">Изолировано: %1$s</string>
     <string name="jail_undo">Отменить</string>
@@ -88,26 +88,20 @@
     <string name="jail_show_choices">Показать варианты</string>
     <string name="jail_hide_choices">Скрыть варианты</string>
     <string name="jail_not_in_effect">Не действует</string>
-    <string name="jail_hook_degraded_title">Часть изоляции перестала действовать. Перезагрузите устройство</string>
+    <string name="jail_hook_degraded_title">Перезагрузите устройство для восстановления изоляции</string>
     <string name="jail_hook_incompatible_title">Эта версия Android не поддерживает часть изоляции</string>
-    <string name="jail_hook_unknown_title">Не удалось проверить часть изоляции</string>
+    <string name="jail_hook_unknown_title">Проверьте область «Системный фреймворк» и перезагрузите</string>
     <string name="jail_items_exposed">Приложения могут получить доступ: %1$s</string>
     <string name="jail_items_await_restart">Пока не действует: %1$s</string>
     <string name="jail_hook_incompatible">Не поддерживается в этой версии Android</string>
-    <string name="jail_hook_degraded">Ограничения перестали действовать. Перезагрузите устройство.</string>
-    <string name="jail_not_in_effect_audio_answers">Ожидание применения ограничений аудиослужбой</string>
-    <string name="jail_hook_status_unknown">Состояние ограничений для области «Системный фреймворк» неизвестно.</string>
-    <string name="jail_partly_in_effect_until_restart">Полностью вступит в силу после перезагрузки устройства</string>
-    <string name="jail_partly_in_effect_storage">Действует частично: ранее выбранные файлы остаются доступны</string>
-    <string name="jail_partly_in_effect_installed_apps">Действует частично: некоторые системные настройки ещё называют скрытые приложения</string>
-    <string name="jail_partly_in_effect_debug_state">Действует частично: приложение ещё может подключиться к порту отладки</string>
-    <string name="jail_not_in_effect_mounts">Не действует: изоляция хранилища не работает</string>
-    <string name="jail_mount_start_failed">Не удалось задержать запуск приложения.</string>
-    <string name="jail_mount_setup_failed">Не удалось применить изоляцию при запуске.</string>
-    <string name="jail_mount_timed_out">Время изоляции истекло при запуске.</string>
-    <string name="jail_mount_launch_refused">%1$s Приложение не может запуститься, пока включён этот параметр изоляции. Чтобы разрешить запуск, отключите затронутые пункты или уберите приложение из тюрьмы.</string>
-    <string name="jail_app_ops_unknown">Не удалось проверить, действует ли ограничение Android.</string>
-    <string name="jail_not_in_effect_app_ops">Ограничение недоступно. Приложение всё ещё может иметь доступ к данным.</string>
+    <string name="jail_hook_degraded">Перезагрузите устройство, чтобы восстановить это ограничение.</string>
+    <string name="jail_not_in_effect_mounts">Изоляция хранилища не поддерживается этим ядром.</string>
+    <string name="jail_mount_start_failed">Не удалось изолировать при запуске.</string>
+    <string name="jail_mount_setup_failed">Не удалось настроить изоляцию при запуске</string>
+    <string name="jail_mount_timed_out">Превышено время ожидания изоляции при запуске.</string>
+    <string name="jail_mount_launch_refused">%1$s Попробуйте открыть приложение снова или отключите затронутые пункты для запуска.</string>
+    <string name="jail_not_in_effect_app_ops">Перезагрузите устройство, чтобы восстановить это ограничение.</string>
+    <string name="jail_app_ops_retry">Обновите для повторной проверки или перезагрузите устройство</string>
 
     <string name="jail_settings_subtitle">Для изолированных приложений без собственных настроек</string>
     <string name="jail_auto_isolate">Изолировать новые приложения</string>
@@ -121,29 +115,23 @@
     <string name="jail_preset_custom_summary">Свои настройки.</string>
     <string name="jail_section_status">Статус</string>
     <string name="jail_status_title">Компоненты</string>
-    <string name="jail_status_ok">Изоляция хранилища, перехват в области «Системный фреймворк» и фильтрация сети действуют</string>
-    <string name="jail_status_network_missing">Сетевая фильтрация недоступна в этом ядре</string>
+    <string name="jail_status_ok">Изоляция активна</string>
+    <string name="jail_status_network_missing">Блокировка сети не поддерживается этим ядром</string>
     <string name="jail_status_checking">Проверка…</string>
-    <string name="jail_status_gate_missing">Изоляция хранилища недоступна</string>
-    <string name="jail_status_appops_missing">Ограничения для контактов, местоположения и других данных не действуют</string>
-    <string name="jail_status_new_apps_not_held">Новые приложения могут запуститься до изоляции</string>
-    <plurals name="jail_status_new_apps_held">
-        <item quantity="one">%d новое приложение ещё не изолировано. Запуск заблокирован</item>
-        <item quantity="few">%d новых приложения ещё не изолированы. Запуск заблокирован</item>
-        <item quantity="many">%d новых приложений ещё не изолированы. Запуск заблокирован</item>
-        <item quantity="other">%d новых приложений ещё не изолированы. Запуск заблокирован</item>
-    </plurals>
+    <string name="jail_status_gate_missing">Изоляция при запуске не поддерживается этим ядром</string>
+    <string name="jail_status_appops_missing">Изоляция разрешений недоступна — перезагрузите устройство</string>
+    <string name="jail_status_new_apps_not_held">Новые приложения изолируются после запуска</string>
     <plurals name="jail_status_new_apps_failed">
-        <item quantity="one">Не удалось изолировать %d новое приложение. Оно может запуститься без изоляции.</item>
-        <item quantity="few">Не удалось изолировать %d новых приложения. Они могут запуститься без изоляции.</item>
-        <item quantity="many">Не удалось изолировать %d новых приложений. Они могут запуститься без изоляции.</item>
-        <item quantity="other">Не удалось изолировать %d новых приложений. Они могут запуститься без изоляции.</item>
+        <item quantity="one">Не удалось изолировать %d новое приложение</item>
+        <item quantity="few">Не удалось изолировать %d новых приложения</item>
+        <item quantity="many">Не удалось изолировать %d новых приложений</item>
+        <item quantity="other">Не удалось изолировать %d нового приложения</item>
     </plurals>
     <plurals name="jail_status_new_apps_pending">
-        <item quantity="one">%d новое приложение ещё не изолировано</item>
-        <item quantity="few">%d новых приложения ещё не изолированы</item>
-        <item quantity="many">%d новых приложений ещё не изолированы</item>
-        <item quantity="other">%d новых приложений ещё не изолированы</item>
+        <item quantity="one">Изоляция %d нового приложения…</item>
+        <item quantity="few">Изоляция %d новых приложений…</item>
+        <item quantity="many">Изоляция %d новых приложений…</item>
+        <item quantity="other">Изоляция %d нового приложения…</item>
     </plurals>
     <string name="jail_release_all">Снять изоляцию со всех</string>
     <string name="jail_release_all_summary">Файлы в изолированном хранилище сохраняются</string>
@@ -169,11 +157,10 @@
     <string name="jail_item_contacts_on_detail">Разрешение отображается как выданное. Запросы контактов ничего не возвращают.</string>
     <string name="jail_contacts_selected">Только выбранные контакты</string>
     <string name="jail_contacts_detail">Разрешить только чтение выбранных имён, номеров телефонов и адресов электронной почты.</string>
-    <string name="jail_contacts_inactive">Фильтр контактов не действует. Доступ определяют разрешения Android.</string>
-    <string name="jail_contacts_unknown">Не удалось проверить фильтр контактов.</string>
-    <string name="jail_contacts_enable">В Vector или LSPosed включите «Хранилище контактов» для Big Brother и перезагрузите устройство.</string>
-    <string name="jail_contacts_restart">«Хранилище контактов» выбрано. Перезагрузите устройство, чтобы загрузить модуль.</string>
-    <string name="jail_contacts_check_scope">Проверьте, выбрано ли «Хранилище контактов» для Big Brother в Vector или LSPosed.</string>
+    <string name="jail_contacts_enable">Включите «Хранилище контактов» для Big Brother в Vector или LSPosed и перезагрузите устройство.</string>
+    <string name="jail_contacts_restart">Перезагрузите устройство, чтобы активировать «Хранилище контактов».</string>
+    <string name="jail_contacts_check_scope">Проверьте, что «Хранилище контактов» включено в Vector или LSPosed, и перезагрузите устройство.</string>
+    <string name="jail_contacts_retry">Обновите, чтобы проверить «Хранилище контактов»</string>
     <string name="jail_contacts_primary">Только основной пользователь может выбирать контакты для своих приложений.</string>
     <string name="jail_contacts_manage_global">Изменить общий список</string>
     <string name="jail_contacts_customize">Настроить для приложения</string>
@@ -225,7 +212,7 @@
     <string name="jail_item_device_ids_on_detail">Приложение получает собственный постоянный виртуальный Android ID. Рекламный идентификатор, номер телефона и состояние телефона недоступны.</string>
     <string name="jail_item_debug_state_on_detail">Отладка по USB, отладка по Wi-Fi и параметры разработчика показаны выключенными. Сама отладка продолжает работать.</string>
     <string name="jail_item_root_state_on_detail">Приложение не находит файлы менеджера root, модули и команду su. Изменения системы модулями, например шрифты, в нём не действуют.</string>
-    <string name="jail_item_bootloader_state_on_detail">Системные свойства показывают загрузчик заблокированным. Приложение, использующее аппаратную аттестацию ключей, может узнать реальное состояние.</string>
+    <string name="jail_item_bootloader_state_on_detail">Системные свойства сообщают, что загрузчик заблокирован.</string>
     <string name="jail_item_accessibility_state_on_detail">Приложение не узнаёт, какие службы других приложений включены. Программы чтения с экрана и другие службы продолжают в нём работать.</string>
     <string name="jail_item_installed_apps_on_detail">В списке установленных приложений видны только системные приложения и само это приложение. Статистика использования недоступна.</string>
     <string name="jail_visible_count">Системные приложения и само приложение + %1$d</string>
@@ -269,6 +256,7 @@
 
     <string name="jail_section_network">Сеть</string>
     <string name="jail_network_allowed_detail">Подключается так, как позволяет система</string>
+    <string name="jail_network_connections_blocked">Подключения заблокированы</string>
     <string name="jail_network_record_summary">Домены, адреса и порты, к которым он подключается; хранится 30 дней</string>
     <string name="jail_network_recording_since">Запись с %1$s</string>
     <string name="jail_network_activity">Сетевая активность</string>
@@ -284,11 +272,10 @@
         <item quantity="many">%1$d заблокировано</item>
         <item quantity="other">%1$d заблокировано</item>
     </plurals>
-    <string name="jail_network_name_rules_not_in_effect">Сохранённые правила для доменов могут действовать не полностью</string>
+    <string name="jail_network_name_rules_not_in_effect">Правила для доменов недоступны</string>
     <string name="jail_network_recording_unavailable">Запись соединения недоступна</string>
     <string name="jail_network_no_permission">Приложение не запрашивает доступ к сети</string>
     <string name="jail_not_in_effect_packet_filter">Сетевая фильтрация недоступна</string>
-    <string name="jail_not_in_effect_resolver">Действует частично: разрешение имён не блокируется</string>
     <string name="jail_network_global_note">Для изолированных приложений без собственных настроек. Подключения внутри устройства работают; приложения не перезапускаются.</string>
     <string name="jail_network_note">Подключения внутри устройства работают; приложение не перезапускается.</string>
 
@@ -512,7 +499,6 @@
     <string name="jail_item_clipboard_on_detail">Буфер обмена выглядит пустым.</string>
     <string name="jail_item_accounts_on_detail">Список аккаунтов выглядит пустым.</string>
     <string name="jail_mode_ask">Спрашивать каждый раз</string>
-    <string name="jail_ask_unavailable">Запрос недоступен. Действуют правила Android.</string>
     <string name="jail_add_files">Добавить файлы</string>
     <string name="jail_import_to">Скопировать в %1$s (%2$s)?</string>
     <string name="jail_import_notice">Приложение может сохранить копии или поделиться ими. Файлы копируются в корень изолированного хранилища. Существующие файлы сохраняются.</string>

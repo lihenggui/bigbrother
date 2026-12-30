@@ -275,8 +275,14 @@ private fun LazyListScope.recorderSection(state: SettingsUiState, unavailable: L
             title = stringResource(
                 when (status?.recording) {
                     true -> R.string.recording_active
+
                     false -> UiR.string.recording_stopped
-                    null -> R.string.recording_unknown
+
+                    null -> if (state.moduleVersionFailure == null && state.recorderStatusFailure == null) {
+                        R.string.recording_checking
+                    } else {
+                        R.string.recording_unknown
+                    }
                 },
             ),
             summary = listOfNotNull(

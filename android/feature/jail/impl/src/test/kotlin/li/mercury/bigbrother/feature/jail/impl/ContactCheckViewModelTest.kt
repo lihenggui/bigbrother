@@ -94,12 +94,12 @@ class ContactCheckViewModelTest {
     }
 
     @Test
-    fun givenTheCheckFails_whenShown_thenFilteringStaysUnknown() = runTest {
+    fun givenTheCheckFails_whenShown_thenRecommendsRefreshing() = runTest {
         val vm = viewModel()
         vm.inspect(true)
         runCurrent()
         val status = ContactStatus(vm.uiState.value, HookScope.LOADED)
-        assertEquals(R.string.jail_contacts_unknown, status.hint)
+        assertEquals(R.string.jail_contacts_retry, status.hint)
         assertEquals(setOf(SandboxPart.CONTACTS_UNKNOWN), ContactControls(status = status).globalUnmet(list))
     }
 
@@ -108,7 +108,7 @@ class ContactCheckViewModelTest {
         val hints = mapOf(
             HookScope.EXCLUDED to R.string.jail_contacts_enable,
             HookScope.SELECTED to R.string.jail_contacts_restart,
-            HookScope.LOADED to R.string.jail_contacts_inactive,
+            HookScope.LOADED to R.string.jail_contacts_restart,
             HookScope.UNKNOWN to R.string.jail_contacts_check_scope,
         )
         assertEquals(hints, HookScope.entries.associateWith { ContactStatus(ContactCheck.MISSING, it).hint })

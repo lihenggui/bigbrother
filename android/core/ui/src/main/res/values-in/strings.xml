@@ -29,9 +29,9 @@
     <string name="no_root_title">Akses root diperlukan</string>
     <string name="no_root_body">Berikan akses root di pengelola root (KernelSU, Magisk, atau APatch), lalu coba lagi.</string>
     <string name="no_module_title">Perekaman belum disiapkan</string>
-    <string name="no_module_body">Siapkan perekaman di Ringkasan.</string>
+    <string name="no_module_body">Buka Ringkasan untuk menyiapkan perekaman.</string>
     <string name="old_module_title">Pembaruan belum selesai</string>
-    <string name="old_module_body">Fitur ini tidak tersedia hingga pembaruan selesai. Buka Ringkasan untuk menyelesaikan pembaruan.</string>
+    <string name="old_module_body">Buka Ringkasan untuk menyelesaikan pembaruan modul.</string>
     <string name="error_title">Tidak dapat memuat catatan</string>
 
     <string name="topic_mac_address_title">alamat MAC</string>
@@ -190,13 +190,13 @@
     <string name="sensor_pose_6dof">pose 6DoF</string>
     <string name="sensor_head_tracker">Pelacak kepala</string>
     <string name="sensor_heading">Arah</string>
-    <string name="command_failed">Operasi tidak dapat diselesaikan.</string>
-    <string name="daemon_bad_response">Responsnya tidak dapat dibaca.</string>
-    <string name="database_busy">Basis data catatan sedang sibuk.</string>
+    <string name="command_failed">Tindakan gagal. Coba lagi.</string>
+    <string name="daemon_bad_response">Respons tidak terduga dari layanan perekaman.</string>
+    <string name="database_busy">Database rekaman sedang sibuk. Coba lagi.</string>
     <string name="daemon_unavailable">Perekaman tidak berjalan.</string>
     <string name="destination_missing">Tujuannya tidak lagi tersedia.</string>
     <string name="app_missing">Aplikasi ini tidak lagi dipasang untuk pengguna Android ini.</string>
-    <string name="timed_out">Waktu operasi telah habis.</string>
+    <string name="timed_out">Waktu permintaan habis. Coba lagi.</string>
     <string name="invalid_period">Pilih rentang waktu yang lebih pendek dan tidak kosong.</string>
     <string name="module_version_unreadable">Versi yang diinstal tidak dapat dibaca.</string>
     <string name="unsupported_architecture">Perekaman tidak mendukung prosesor perangkat ini.</string>
@@ -204,13 +204,13 @@
     <string name="kernel_too_old">Kernel 5.10 atau yang lebih baru diperlukan.</string>
     <string name="module_archive_invalid">File yang diperlukan untuk merekam tidak dapat dibaca dari paket aplikasi. Instal ulang aplikasi.</string>
     <string name="database_incompatible">Versi ini tidak dapat membaca catatan yang ada.</string>
-    <string name="module_install_failed">Penyiapan tidak selesai. Ekspor log di Setelan untuk laporan bug.</string>
-    <string name="module_update_failed">Coba lagi. Jika gagal lagi, ekspor log di Setelan untuk laporan bug.</string>
+    <string name="module_install_failed">Penyiapan gagal. Ekspor log di Setelan untuk melaporkan masalah.</string>
+    <string name="module_update_failed">Pembaruan gagal. Coba lagi atau ekspor log di Setelan.</string>
     <string name="daemon_start_failed">Perekaman tidak dapat dimulai.</string>
     <string name="installed_apps_unavailable">Aplikasi yang diinstal tidak dapat dibaca.</string>
     <string name="module_disabled">Modul Big Brother dinonaktifkan atau ditandai untuk dihapus di pengelola root. Ubah setelannya di sana.</string>
     <string name="module_remove_failed">Tidak dihapus. Coba lagi.</string>
-    <string name="daemon_not_reporting">Perekaman telah dimulai, tetapi belum ada yang tercatat. Jika masalah berlanjut, ekspor log dari Setelan untuk laporan bug.</string>
+    <string name="daemon_not_reporting">Perekaman dimulai, tetapi belum ada data yang masuk. Jika terus berlanjut, ekspor log di Setelan.</string>
     <string name="file_access_denied">Penyimpanan bersama tidak dapat diakses. Periksa apakah akses root diberikan.</string>
     <string name="export_logs_failed">Log tidak dapat dikumpulkan.</string>
     <string name="storage_locked">Buka kunci perangkat untuk mengakses penyimpanan terisolasi.</string>
@@ -287,7 +287,7 @@
     <string name="jail_items_not_in_effect">Tidak berlaku: %1$s</string>
     <string name="jail_not_in_effect_until_restart">Berlaku setelah perangkat dimulai ulang</string>
     <string name="jail_not_in_effect_until_app_restart">Berlaku setelah aplikasi dimulai ulang</string>
-    <string name="jail_checking_app_ops">Memeriksa batasan Android…</string>
+    <string name="jail_checking_app_ops">Menerapkan pembatasan…</string>
     <string name="jail_mode_selected_photos">Foto dan video terpilih</string>
     <string name="jail_mode_coarse">Perkiraan lokasi</string>
     <string name="jail_mode_photos">Izinkan foto dan video</string>
@@ -297,7 +297,7 @@
     <string name="scopes_restart">Mulai ulang perangkat</string>
     <string name="restart_to_finish_setup">Mulai ulang perangkat untuk menyelesaikan penyiapan</string>
     <string name="restart_to_finish_update">Mulai ulang perangkat untuk menyelesaikan pembaruan</string>
-    <string name="scopes_unknown">Cakupan modul tidak diketahui</string>
+    <string name="scopes_unknown">Periksa cakupan modul di Vector atau LSPosed</string>
     <string name="scopes_selected">Semua cakupan dipilih</string>
     <string name="scopes_hide">Sembunyikan pengingat</string>
 </resources>

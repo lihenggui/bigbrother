@@ -47,21 +47,21 @@
     <string name="looked_only_note">Listó carpetas, comprobó si existen archivos, los vigiló o se le denegó abrirlos, sin leer su contenido.</string>
 
     <string name="status_stopped">Registro detenido</string>
-    <string name="daemon_stopped">Mientras tanto, el acceso no queda registrado.</string>
+    <string name="daemon_stopped">No se registra el acceso de las aplicaciones mientras está detenido.</string>
     <string name="status_storage_low">Registro en pausa</string>
     <string name="status_storage_low_body">El almacenamiento está casi lleno. Libera espacio para reanudar el registro.</string>
-    <string name="status_storage_busy_body">No se pueden escribir nuevos registros ahora mismo. El registro se reanudará automáticamente cuando haya espacio disponible.</string>
+    <string name="status_storage_busy_body">Esperando espacio de almacenamiento. El registro se reanudará automáticamente.</string>
     <string name="daemon_starting">Iniciando el registro…</string>
     <string name="start_daemon">Iniciar registro</string>
     <string name="install_module">Configurar registro</string>
     <string name="updating_module">Terminando la actualización…</string>
     <string name="update_failed_title">No se pudo finalizar la actualización</string>
     <string name="module_pending_reboot">Reiniciar necesario</string>
-    <string name="module_pending_reboot_body">El módulo instalado en el gestor root surtirá efecto tras el próximo reinicio.</string>
+    <string name="module_pending_reboot_body">Reinicia el dispositivo para activar el módulo instalado en el gestor de root.</string>
     <string name="installing_module">Configurando el registro…</string>
     <string name="install_failed_title">No se pudo configurar el registro</string>
     <string name="setup_body">Big Brother registra los accesos con permisos root. No hace falta reiniciar para configurar el registro.</string>
-    <string name="setup_pending_body">El módulo instalado en el gestor root surtirá efecto tras el próximo reinicio. También puedes configurar el registro ahora, sin reiniciar.</string>
+    <string name="setup_pending_body">Reinicia el dispositivo para activar el módulo del gestor de root o configura el registro ahora sin reiniciar.</string>
     <string name="scopes_reminder_title">Revisar ajustes del módulo</string>
     <string name="scopes_hidden">Aviso oculto</string>
     <string name="scopes_undo">Deshacer</string>

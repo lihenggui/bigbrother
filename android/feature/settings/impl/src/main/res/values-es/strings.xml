@@ -19,6 +19,7 @@
     <string name="section_display">Pantalla</string>
     <string name="section_about">Acerca de</string>
     <string name="recording_active">Registrando</string>
+    <string name="recording_checking">Comprobando estado…</string>
     <string name="recording_unknown">Estado del registro desconocido</string>
     <string name="retention">Registros conservados durante 30 días</string>
     <string name="coverage_title">No compatible con este dispositivo</string>
@@ -38,14 +39,14 @@
     <string name="remove_module_summary">Detiene el registro y elimina los registros</string>
     <string name="remove_module_removing">Eliminando registro…</string>
     <string name="remove_module_title">¿Quitar registro?</string>
-    <string name="remove_module_body">Se detendrá el registro y se borrarán los registros. Las aplicaciones de la cárcel volverán a recibir datos reales y se reiniciarán. Puedes volver a configurar el registro en Resumen.</string>
+    <string name="remove_module_body">Detiene el registro, elimina todos los registros y restaura el acceso normal de las aplicaciones aisladas. Puedes volver a configurarlo desde Resumen.</string>
     <string name="remove_module_confirm">Quitar</string>
     <string name="cancel">Cancelar</string>
     <string name="module_in_manager">Instalado como módulo en el gestor root</string>
     <string name="module_in_manager_summary">Para quitar el registro, retira el módulo en el gestor root y reinicia el dispositivo. Se borrarán los registros.</string>
     <string name="module_in_manager_pending">Entra en vigor después del próximo reinicio</string>
     <string name="lsposed_title">Módulo de LSPosed o Vector</string>
-    <string name="lsposed_summary">Activa Big Brother en LSPosed o Vector para registrar los accesos a la biblioteca multimedia, los contactos, los mensajes y el calendario.</string>
+    <string name="lsposed_summary">Activa Big Brother en LSPosed o Vector para disponer de todas las funciones de registro y Jail.</string>
     <string name="setting_system_apps">Mostrar aplicaciones del sistema</string>
     <string name="setting_system_apps_summary">Incluye procesos que no se remontan a una aplicación.</string>
     <string name="theme">Tema</string>
@@ -57,7 +58,7 @@
     <string name="source_code">código fuente</string>
     <string name="license">Licencia</string>
     <string name="export_logs">Exportar registros de diagnóstico</string>
-    <string name="export_logs_summary">Registros de diagnóstico de la aplicación y del sistema de registro para informar de un error</string>
+    <string name="export_logs_summary">Registros de la aplicación y del servicio para informes de errores</string>
     <string name="export_logs_collecting">Recolectando registros…</string>
     <string name="scopes_title">Ámbito del módulo</string>
     <string name="scopes_refresh">Actualizar ámbito</string>
@@ -69,8 +70,8 @@
     <string name="scopes_request_message">Aprueba todas las solicitudes de alcance de Big Brother en el panel de notificaciones.</string>
     <string name="scopes_recheck">Después de reiniciar, comprueba la selección en %1$s.</string>
     <string name="scopes_check">Comprueba que Big Brother esté activo en %1$s y actualiza esta página.</string>
-    <string name="scopes_done">En %1$s están seleccionados todos los componentes compatibles de este dispositivo.</string>
-    <string name="scopes_note">Solo se muestran los componentes de este dispositivo. Consulta las restricciones activas en Cárcel.</string>
+    <string name="scopes_done">Todos los ámbitos necesarios están activados en %1$s.</string>
+    <string name="scopes_note">Solo se muestran los componentes del sistema presentes en este dispositivo.</string>
     <string name="scopes_not_selected">Sin seleccionar</string>
     <string name="scopes_waiting">Reinicio pendiente</string>
     <string name="scopes_unconfirmed">Desconocido</string>
@@ -82,10 +83,10 @@
     <string name="scopes_open">Abrir %1$s</string>
     <string name="scope_system">Framework del sistema</string>
     <string name="scope_system_summary">Ocultar identificadores y aplicaciones instaladas</string>
-    <string name="scope_system_details">Cárcel puede ocultar identificadores y aplicaciones ajenas al sistema, gestionar permisos del selector de archivos y preguntar antes de leer el portapapeles en dispositivos compatibles.</string>
+    <string name="scope_system_details">Oculta apps instaladas e ID de publicidad, aleatoriza el ID de Android, ignora archivos seleccionados antes y activa avisos del portapapeles.</string>
     <string name="scope_contacts">Almacenamiento de contactos</string>
     <string name="scope_contacts_summary">Compartir contactos elegidos y registrar consultas de contactos y llamadas</string>
-    <string name="scope_contacts_details">Elige los nombres, números y correos que puede leer cada aplicación aislada. Para una lista vacía basta con root.</string>
+    <string name="scope_contacts_details">Permite que las apps aisladas lean solo los campos de contacto seleccionados. La lista vacía oculta todos los contactos solo con root.</string>
     <string name="scope_media">Almacenamiento multimedia</string>
     <string name="scope_media_summary">Registrar archivos abiertos desde la biblioteca multimedia</string>
     <string name="scope_media_details">Registra las fotos, vídeos y archivos de audio que se abren desde la biblioteca multimedia de Android.</string>

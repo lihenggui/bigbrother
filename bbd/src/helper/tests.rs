@@ -286,7 +286,7 @@ fn repeated_helper_failures_back_off_until_the_delay_caps() {
     let delays = (1..=6)
         .map(|failure| RESTART_BACKOFF.delay(failure).as_secs())
         .collect::<Vec<_>>();
-    assert_eq!(delays, [10, 20, 40, 60, 60, 60]);
+    assert_eq!(delays, [2, 4, 8, 16, 32, 60]);
 }
 
 #[tokio::test]

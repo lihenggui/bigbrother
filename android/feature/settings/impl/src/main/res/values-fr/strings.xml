@@ -19,6 +19,7 @@
     <string name="section_display">Affichage</string>
     <string name="section_about">À propos</string>
     <string name="recording_active">Enregistrement en cours</string>
+    <string name="recording_checking">Vérification de l’état…</string>
     <string name="recording_unknown">Statut d\'enregistrement inconnu</string>
     <string name="retention">Dossiers conservés pendant 30 jours</string>
     <string name="coverage_title">Non pris en charge sur cet appareil</string>
@@ -38,14 +39,14 @@
     <string name="remove_module_summary">Arrête l\'enregistrement et supprime les enregistrements</string>
     <string name="remove_module_removing">Suppression de l\'enregistrement…</string>
     <string name="remove_module_title">Supprimer l\'enregistrement ?</string>
-    <string name="remove_module_body">L’enregistrement s’arrête et les journaux sont supprimés. Les applications en prison reçoivent de nouveau les données réelles et redémarrent. L’enregistrement peut être configuré de nouveau dans Aperçu.</string>
+    <string name="remove_module_body">Arrête l’enregistrement, supprime tous les journaux et rétablit l’accès normal des applications isolées. Vous pouvez le reconfigurer depuis Vue d’ensemble.</string>
     <string name="remove_module_confirm">Supprimer</string>
     <string name="cancel">Annuler</string>
     <string name="module_in_manager">Installé en tant que module dans le gestionnaire root</string>
     <string name="module_in_manager_summary">Pour supprimer l\'enregistrement, retirez le module et redémarrez. Cela supprime les enregistrements.</string>
     <string name="module_in_manager_pending">Prend effet après le prochain redémarrage</string>
     <string name="lsposed_title">Module LSPosed ou Vector</string>
-    <string name="lsposed_summary">Activez Big Brother dans LSPosed ou Vector pour enregistrer l\'accès à la médiathèque, aux contacts, aux messages et au calendrier.</string>
+    <string name="lsposed_summary">Activez Big Brother dans LSPosed ou Vector pour toutes les fonctions d’enregistrement et de Jail.</string>
     <string name="setting_system_apps">Afficher les applications système</string>
     <string name="setting_system_apps_summary">Y compris les processus non rattachés à une application.</string>
     <string name="theme">Thème</string>
@@ -57,7 +58,7 @@
     <string name="source_code">Code source</string>
     <string name="license">Licence</string>
     <string name="export_logs">Exporter les journaux</string>
-    <string name="export_logs_summary">Les logs de l\'application et d\'enregistrement, pour un rapport de bug</string>
+    <string name="export_logs_summary">Journaux de l’application et du service pour signaler un problème</string>
     <string name="export_logs_collecting">Collecte des journaux…</string>
     <string name="scopes_title">Portée du module</string>
     <string name="scopes_refresh">Actualiser la portée</string>
@@ -69,8 +70,8 @@
     <string name="scopes_request_message">Approuvez toutes les demandes d’extension de portée de Big Brother dans le volet des notifications.</string>
     <string name="scopes_recheck">Après le redémarrage, vérifiez la sélection dans %1$s.</string>
     <string name="scopes_check">Vérifiez que Big Brother est activé dans %1$s, puis actualisez cette page.</string>
-    <string name="scopes_done">Tous les composants compatibles de cet appareil sont sélectionnés dans %1$s.</string>
-    <string name="scopes_note">Seuls les composants de cet appareil figurent ici. Consultez les restrictions actives dans Prison.</string>
+    <string name="scopes_done">Tous les périmètres requis sont activés dans %1$s.</string>
+    <string name="scopes_note">Seuls les composants système présents sur cet appareil sont affichés.</string>
     <string name="scopes_not_selected">Non sélectionnés</string>
     <string name="scopes_waiting">Redémarrage en attente</string>
     <string name="scopes_unconfirmed">État inconnu</string>
@@ -82,10 +83,10 @@
     <string name="scopes_open">Ouvrir %1$s</string>
     <string name="scope_system">Framework système</string>
     <string name="scope_system_summary">Masquer les identifiants et les applications installées</string>
-    <string name="scope_system_details">Prison peut masquer les identifiants et les applications non système, gérer les autorisations du sélecteur de fichiers et demander confirmation avant la lecture du presse-papiers sur les appareils compatibles.</string>
+    <string name="scope_system_details">Masque les applis installées et identifiants publicitaires, génère un ID Android aléatoire, ignore les fichiers choisis auparavant et active les demandes du presse-papiers.</string>
     <string name="scope_contacts">Stockage des contacts</string>
     <string name="scope_contacts_summary">Partager certains contacts et enregistrer les requêtes sur les contacts et les appels</string>
-    <string name="scope_contacts_details">Choisissez les noms, numéros et adresses e-mail à partager. Le mode root suffit pour fournir une liste vide.</string>
+    <string name="scope_contacts_details">Permet aux applis isolées de ne lire que les champs de contact sélectionnés. La liste vide masque tous les contacts avec root seul.</string>
     <string name="scope_media">Stockage multimédia</string>
     <string name="scope_media_summary">Enregistrer les fichiers ouverts depuis la médiathèque</string>
     <string name="scope_media_details">Enregistre les photos, vidéos et fichiers audio ouverts via la médiathèque Android.</string>

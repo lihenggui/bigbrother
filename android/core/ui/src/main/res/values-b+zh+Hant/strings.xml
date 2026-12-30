@@ -29,9 +29,9 @@
     <string name="no_root_title">需要 root 權限</string>
     <string name="no_root_body">請在 root 管理工具（KernelSU、Magisk 或 APatch）中授予 root 權限，然後重試。</string>
     <string name="no_module_title">尚未啟用記錄</string>
-    <string name="no_module_body">請在「概覽」中設定記錄功能。</string>
+    <string name="no_module_body">前往「概覽」設定記錄。</string>
     <string name="old_module_title">更新尚未完成</string>
-    <string name="old_module_body">更新完成前無法使用此功能。開啟「概覽」即可完成更新。</string>
+    <string name="old_module_body">開啟「概覽」即可完成模組更新。</string>
     <string name="error_title">無法載入記錄</string>
 
     <string name="topic_mac_address_title">MAC 位址</string>
@@ -190,13 +190,13 @@
     <string name="sensor_pose_6dof">六自由度姿態</string>
     <string name="sensor_head_tracker">頭部追蹤</string>
     <string name="sensor_heading">航向</string>
-    <string name="command_failed">無法完成操作。</string>
-    <string name="daemon_bad_response">無法讀取傳回的資料。</string>
-    <string name="database_busy">記錄資料庫正忙。</string>
+    <string name="command_failed">操作失敗，請再試一次。</string>
+    <string name="daemon_bad_response">記錄服務回傳異常資料。</string>
+    <string name="database_busy">記錄資料庫正忙，請稍後再試。</string>
     <string name="daemon_unavailable">記錄未執行。</string>
     <string name="destination_missing">此目標已不可用。</string>
     <string name="app_missing">此應用程式已不再為這位 Android 使用者安裝。</string>
-    <string name="timed_out">操作逾時。</string>
+    <string name="timed_out">操作逾時，請再試一次。</string>
     <string name="invalid_period">請選擇較短且非空的時間範圍。</string>
     <string name="module_version_unreadable">無法讀取已安裝的版本。</string>
     <string name="unsupported_architecture">記錄功能不支援此裝置的處理器。</string>
@@ -204,13 +204,13 @@
     <string name="kernel_too_old">需要 5.10 或更新版本的核心。</string>
     <string name="module_archive_invalid">無法從應用程式套件讀取記錄所需的檔案。請重新安裝應用程式。</string>
     <string name="database_incompatible">此版本無法讀取現有記錄。</string>
-    <string name="module_install_failed">設定未完成。請從「設定」匯出日誌，以便回報問題。</string>
-    <string name="module_update_failed">請重試。若仍然失敗，請從「設定」匯出日誌，以便回報問題。</string>
+    <string name="module_install_failed">設定失敗。可在「設定」中匯出日誌回報問題。</string>
+    <string name="module_update_failed">更新失敗。請再試一次，或在「設定」中匯出日誌。</string>
     <string name="daemon_start_failed">無法啟動記錄。</string>
     <string name="installed_apps_unavailable">無法讀取已安裝的應用程式。</string>
     <string name="module_disabled">Big Brother 模組已在 root 管理工具中停用，或已設為移除。請在該工具中變更設定。</string>
     <string name="module_remove_failed">未能移除，請重試。</string>
-    <string name="daemon_not_reporting">記錄功能已啟動，但尚未寫入任何記錄。若情況持續，請從「設定」匯出日誌，以便回報問題。</string>
+    <string name="daemon_not_reporting">記錄已啟動，但尚未收到資料。如持續發生，可在「設定」中匯出日誌。</string>
     <string name="file_access_denied">無法存取共用儲存空間。請確認已授予 root 權限。</string>
     <string name="export_logs_failed">無法收集日誌。</string>
     <string name="storage_locked">解鎖裝置後即可存取隔離儲存空間。</string>
@@ -287,7 +287,7 @@
     <string name="jail_items_not_in_effect">未生效：%1$s</string>
     <string name="jail_not_in_effect_until_restart">重新啟動裝置後生效</string>
     <string name="jail_not_in_effect_until_app_restart">重新啟動應用程式後生效</string>
-    <string name="jail_checking_app_ops">正在驗證 Android 限制…</string>
+    <string name="jail_checking_app_ops">正在套用限制…</string>
     <string name="jail_mode_selected_photos">僅限選取的相片與影片</string>
     <string name="jail_mode_coarse">大概位置</string>
     <string name="jail_mode_photos">允許相片與影片</string>
@@ -297,7 +297,7 @@
     <string name="scopes_restart">需要重新啟動裝置</string>
     <string name="restart_to_finish_setup">重新啟動裝置以完成設定</string>
     <string name="restart_to_finish_update">重新啟動裝置以完成更新</string>
-    <string name="scopes_unknown">無法確認作用域</string>
+    <string name="scopes_unknown">請在 Vector 或 LSPosed 中檢查作用域</string>
     <string name="scopes_selected">已勾選全部作用域</string>
     <string name="scopes_hide">暫不提醒</string>
 </resources>

@@ -37,6 +37,7 @@ use crate::{
 
 pub(super) const MAX_LINE: usize = 4095 - "guard ".len();
 const CHECK_WAIT: Duration = Duration::from_secs(5);
+const RESTART_GRACE: Duration = Duration::from_secs(12);
 const REPLAY_WINDOW: usize = 16;
 // The helper's fallback check runs once a minute when there is no change event.
 const READBACK_AGE: Duration = Duration::from_secs(75);
@@ -206,6 +207,21 @@ impl State {
             supervisor.unpark();
         }
     }
+
+    pub(super) fn handle_unknown_readback(&mut self, uid: u32) {
+        let can_retry = self.input.is_some() && !self.restart;
+        let guarded = self.uid(uid);
+        guarded.invalidate();
+        guarded.check_until = None;
+        guarded.retry_until = None;
+        guarded.verifying = false;
+        if can_retry && !guarded.readback_retried && guarded.targets.is_some() && !guarded.blocked {
+            guarded.readback_retried = true;
+            guarded.unknown = false;
+            guarded.verify_pending = true;
+            guarded.retry_until = Some(Instant::now() + ANSWER_WAIT);
+        }
+    }
 }
 
 impl Shared {
@@ -354,15 +370,14 @@ impl Shared {
             // One op was looked at, which says nothing of the others.
             state.uid(uid).check_until = None;
         } else if let Some(uid) = uid_after("unknown-readback ", line) {
-            let guarded = state.uid(uid);
-            guarded.invalidate();
-            guarded.check_until = None;
-            guarded.verifying = false;
+            state.handle_unknown_readback(uid);
         } else if let Some(uid) = uid_after("verified ", line) {
             state.uid(uid).verifying = false;
         } else if let Some((uid, ops)) = parse_unheld(line) {
             let guarded = state.uid(uid);
             guarded.check_until = None;
+            guarded.readback_retried = false;
+            guarded.retry_until = None;
             guarded.unsure = ops
                 .iter()
                 .filter(|name| is_permission(name))
@@ -413,7 +428,9 @@ impl Guard for Shared {
         let mut state = self.state();
         if state.input.is_none() {
             state.input = Some(pipe);
+            state.ever_connected = true;
             state.hurry = false;
+            state.restarting_until = None;
             state.generation += 1;
             // Before any uid. A helper that cannot be told is started again.
             if state.write_line(&watch_line()).is_err() {
@@ -445,8 +462,11 @@ impl Guard for Shared {
 
     fn disconnected(&self, first_failure: bool) {
         let mut state = self.state();
-        if first_failure {
+        if first_failure && state.ever_connected {
             state.notify_restart = state.uids.values().any(|g| g.targets.is_some());
+            state.restarting_until = Some(Instant::now() + RESTART_GRACE);
+        } else {
+            state.restarting_until = None;
         }
         state.input = None;
         state.restart = false;
@@ -787,6 +807,95 @@ mod tests {
                 .map(|(uid, _)| *uid)
                 .collect::<Vec<_>>(),
             vec![10100]
+        );
+    }
+
+    #[test]
+    fn first_helper_disconnect_stays_checking_during_grace_window() {
+        let mut appops = AppOps {
+            shared: Arc::new(Shared::default()),
+        };
+        let token = "0123456789abcdef0123456789abcdef";
+        appops.resume(&[Resumed {
+            entry: Entry {
+                install_id: token.to_owned(),
+                ..sandboxed(10100)
+            },
+            packages: vec![],
+            items: camera_and_microphone(true),
+        }]);
+
+        // Failure before any helper has connected must report unavailable immediately.
+        appops.shared.disconnected(true);
+        let mut status = Status::default();
+        appops.report(&mut status);
+        assert!(!status.appops);
+        assert!(status.checking_appops.is_empty());
+        assert_eq!(status.unknown_appops, [10100].into());
+
+        // First disconnect after a healthy connection enters the quiet recovery window.
+        appops.shared.state().ever_connected = true;
+        appops.shared.disconnected(true);
+        let mut status = Status::default();
+        appops.report(&mut status);
+        assert!(status.appops);
+        assert_eq!(status.checking_appops, [10100].into());
+        assert!(status.unknown_appops.is_empty());
+
+        // Consecutive failure drops the grace window immediately.
+        appops.shared.disconnected(false);
+        let mut status = Status::default();
+        appops.report(&mut status);
+        assert!(!status.appops);
+        assert!(status.checking_appops.is_empty());
+        assert_eq!(status.unknown_appops, [10100].into());
+    }
+
+    #[test]
+    fn unknown_readback_while_connected_retries_verification_once() {
+        let mut appops = AppOps {
+            shared: Arc::new(Shared::default()),
+        };
+        let (input, sent) = stand_in(&appops.shared, |_, _| {});
+        appops.shared.state().input = Some(input);
+        let token = "0123456789abcdef0123456789abcdef";
+        let app = |uid| Resumed {
+            entry: Entry {
+                install_id: token.to_owned(),
+                ..sandboxed(uid)
+            },
+            packages: vec![],
+            items: camera_and_microphone(true),
+        };
+        appops.resume(&[app(10100), app(10101)]);
+        // Expire the shared initial checking window so 10101 is unknown.
+        appops.shared.state().checking_until = Some(Instant::now());
+
+        // First unknown-readback schedules one immediate retry for 10100 only.
+        appops
+            .shared
+            .receive(&format!("report {token} unknown-readback 10100"));
+        let mut status = Status::default();
+        appops.report(&mut status);
+        assert_eq!(status.checking_appops, [10100].into());
+        assert_eq!(status.unknown_appops, [10101].into());
+
+        // Second consecutive unknown-readback reports unknown without looping.
+        appops
+            .shared
+            .receive(&format!("report {token} unknown-readback 10100"));
+        let mut status = Status::default();
+        appops.report(&mut status);
+        assert!(status.checking_appops.is_empty());
+        assert_eq!(status.unknown_appops, [10100, 10101].into());
+
+        appops.shared.state().input = None;
+        let sent = sent.join().unwrap();
+        assert_eq!(
+            sent.iter()
+                .filter(|line| line.starts_with("verify 10100 "))
+                .count(),
+            2
         );
     }
 }

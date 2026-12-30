@@ -26,11 +26,11 @@
     <string name="jail_empty_device_title">Perangkat dan aplikasi</string>
     <string name="jail_empty_device">Android ID virtual. Hanya aplikasi sistem yang terlihat</string>
     <string name="jail_some_not_in_effect">Sebagian isolasi tidak berlaku</string>
-    <string name="jail_hook_missing">Aktifkan cakupan “Kerangka kerja sistem” untuk Big Brother di LSPosed atau Vector, lalu mulai ulang perangkat.</string>
-    <string name="jail_gate_missing_title">Informasi penyimpanan dan prosesor tidak dapat diisolasi</string>
-    <string name="jail_gate_missing">Isolasi tidak tersedia saat aplikasi dimulai.</string>
-    <string name="jail_appops_missing_title">Kontak, lokasi, kamera, dan lainnya tidak terisolasi</string>
-    <string name="jail_appops_missing">Komponen Big Brother yang membatasi akses ke data tersebut tidak berjalan. Komponen akan dimulai ulang secara otomatis.</string>
+    <string name="jail_hook_missing">Aktifkan Kerangka kerja sistem untuk Big Brother di LSPosed atau Vector, lalu mulai ulang perangkat.</string>
+    <string name="jail_gate_missing_title">Isolasi saat mulai tidak tersedia</string>
+    <string name="jail_gate_missing">Kernel ini tidak mendukung isolasi penyimpanan dan info prosesor saat aplikasi dimulai.</string>
+    <string name="jail_appops_missing_title">Isolasi izin tidak tersedia</string>
+    <string name="jail_appops_missing">Mulai ulang perangkat untuk memulihkan isolasi kontak, lokasi, kamera, dan item serupa.</string>
 
     <string name="jail_isolated">%1$s berhasil diisolasi</string>
     <string name="jail_undo">Membatalkan</string>
@@ -73,26 +73,20 @@
     <string name="jail_show_choices">Tampilkan pilihan</string>
     <string name="jail_hide_choices">Sembunyikan pilihan</string>
     <string name="jail_not_in_effect">Tidak berlaku</string>
-    <string name="jail_hook_degraded_title">Sebagian isolasi berhenti berfungsi. Mulai ulang perangkat</string>
+    <string name="jail_hook_degraded_title">Mulai ulang perangkat untuk memulihkan isolasi</string>
     <string name="jail_hook_incompatible_title">Sebagian isolasi tidak didukung pada versi Android ini</string>
-    <string name="jail_hook_unknown_title">Sebagian isolasi tidak dapat diperiksa</string>
+    <string name="jail_hook_unknown_title">Periksa cakupan Kerangka kerja sistem lalu mulai ulang</string>
     <string name="jail_items_exposed">Aplikasi mungkin dapat mengakses: %1$s</string>
     <string name="jail_items_await_restart">Belum berlaku: %1$s</string>
     <string name="jail_hook_incompatible">Tidak didukung pada versi Android ini</string>
-    <string name="jail_hook_degraded">Pembatasan berhenti berfungsi. Mulai ulang perangkat.</string>
-    <string name="jail_not_in_effect_audio_answers">Menunggu layanan audio menerapkan pembatasan</string>
-    <string name="jail_hook_status_unknown">Status pembatasan untuk “Kerangka kerja sistem” tidak diketahui.</string>
-    <string name="jail_partly_in_effect_until_restart">Berlaku sepenuhnya setelah perangkat dimulai ulang</string>
-    <string name="jail_partly_in_effect_storage">Berlaku sebagian: file yang dipilih sebelumnya masih dapat diakses</string>
-    <string name="jail_partly_in_effect_installed_apps">Berlaku sebagian: beberapa setelan sistem masih menyebut aplikasi tersembunyi</string>
-    <string name="jail_partly_in_effect_debug_state">Berlaku sebagian: aplikasi masih dapat terhubung ke port debug</string>
-    <string name="jail_not_in_effect_mounts">Tidak berlaku: isolasi penyimpanan tidak berjalan</string>
-    <string name="jail_mount_start_failed">Peluncuran aplikasi tidak dapat ditahan.</string>
-    <string name="jail_mount_setup_failed">Tidak dapat menerapkan isolasi saat startup.</string>
-    <string name="jail_mount_timed_out">Waktu isolasi habis saat startup.</string>
-    <string name="jail_mount_launch_refused">%1$s Aplikasi tidak dapat dimulai selama opsi isolasi ini diaktifkan. Nonaktifkan item yang terdampak atau keluarkan aplikasi dari Penjara agar aplikasi dapat dimulai.</string>
-    <string name="jail_app_ops_unknown">Status pembatasan Android tidak dapat diverifikasi.</string>
-    <string name="jail_not_in_effect_app_ops">Pembatasan tidak tersedia. Aplikasi mungkin masih memiliki akses.</string>
+    <string name="jail_hook_degraded">Mulai ulang perangkat untuk memulihkan pembatasan ini.</string>
+    <string name="jail_not_in_effect_mounts">Isolasi penyimpanan tidak didukung pada kernel ini.</string>
+    <string name="jail_mount_start_failed">Tidak dapat mengisolasi saat mulai.</string>
+    <string name="jail_mount_setup_failed">Tidak dapat menyiapkan isolasi saat peluncuran</string>
+    <string name="jail_mount_timed_out">Waktu isolasi saat mulai habis.</string>
+    <string name="jail_mount_launch_refused">%1$s Coba buka lagi aplikasi, atau matikan item terkait agar aplikasi dapat dimulai.</string>
+    <string name="jail_not_in_effect_app_ops">Mulai ulang perangkat untuk memulihkan pembatasan ini.</string>
+    <string name="jail_app_ops_retry">Muat ulang untuk memeriksa lagi, atau mulai ulang perangkat</string>
 
     <string name="jail_settings_subtitle">Untuk aplikasi terisolasi tanpa setelannya sendiri</string>
     <string name="jail_auto_isolate">Isolasi aplikasi yang baru diinstal</string>
@@ -106,20 +100,17 @@
     <string name="jail_preset_custom_summary">Pilihan kustom.</string>
     <string name="jail_section_status">Status</string>
     <string name="jail_status_title">Komponen</string>
-    <string name="jail_status_ok">Isolasi penyimpanan, hook “Kerangka kerja sistem”, dan pemfilteran jaringan berlaku</string>
-    <string name="jail_status_network_missing">Pemfilteran jaringan tidak tersedia pada kernel ini</string>
+    <string name="jail_status_ok">Isolasi aktif</string>
+    <string name="jail_status_network_missing">Pemblokiran jaringan tidak didukung pada kernel ini</string>
     <string name="jail_status_checking">Memeriksa…</string>
-    <string name="jail_status_gate_missing">Isolasi penyimpanan tidak tersedia</string>
-    <string name="jail_status_appops_missing">Pembatasan kontak, lokasi, dan data lainnya tidak berlaku</string>
-    <string name="jail_status_new_apps_not_held">Aplikasi baru mungkin dimulai sebelum isolasi</string>
-    <plurals name="jail_status_new_apps_held">
-        <item quantity="other">%d aplikasi yang baru diinstal belum diisolasi. Aplikasi dicegah agar tidak dimulai</item>
-    </plurals>
+    <string name="jail_status_gate_missing">Isolasi saat mulai tidak didukung pada kernel ini</string>
+    <string name="jail_status_appops_missing">Isolasi izin tidak tersedia — mulai ulang perangkat</string>
+    <string name="jail_status_new_apps_not_held">Aplikasi baru diisolasi setelah dijalankan</string>
     <plurals name="jail_status_new_apps_failed">
-        <item quantity="other">%d aplikasi baru tidak dapat diisolasi. Aplikasi tersebut dapat dimulai tanpa isolasi.</item>
+        <item quantity="other">Tidak dapat mengisolasi %d aplikasi baru</item>
     </plurals>
     <plurals name="jail_status_new_apps_pending">
-        <item quantity="other">%d aplikasi yang baru diinstal belum diisolasi</item>
+        <item quantity="other">Mengisolasi %d aplikasi baru…</item>
     </plurals>
     <string name="jail_release_all">Akhiri semua isolasi</string>
     <string name="jail_release_all_summary">File dalam penyimpanan terisolasi disimpan</string>
@@ -139,11 +130,10 @@
     <string name="jail_item_contacts_on_detail">Izin tampak diberikan, tetapi kueri kontak tidak mengembalikan data.</string>
     <string name="jail_contacts_selected">Hanya kontak yang dipilih</string>
     <string name="jail_contacts_detail">Hanya izinkan membaca nama, nomor telepon, dan alamat email yang dipilih.</string>
-    <string name="jail_contacts_inactive">Filter kontak tidak aktif. Izin Android berlaku.</string>
-    <string name="jail_contacts_unknown">Filter kontak tidak dapat diverifikasi.</string>
-    <string name="jail_contacts_enable">Di Vector atau LSPosed, aktifkan Penyimpanan Kontak untuk Big Brother, lalu mulai ulang perangkat.</string>
-    <string name="jail_contacts_restart">Penyimpanan Kontak sudah dipilih. Mulai ulang perangkat untuk memuat modul.</string>
-    <string name="jail_contacts_check_scope">Periksa apakah Penyimpanan Kontak dipilih untuk Big Brother di Vector atau LSPosed.</string>
+    <string name="jail_contacts_enable">Aktifkan Penyimpanan Kontak untuk Big Brother di Vector atau LSPosed, lalu mulai ulang perangkat.</string>
+    <string name="jail_contacts_restart">Mulai ulang perangkat untuk mengaktifkan Penyimpanan Kontak.</string>
+    <string name="jail_contacts_check_scope">Pastikan Penyimpanan Kontak aktif di Vector atau LSPosed, lalu mulai ulang perangkat.</string>
+    <string name="jail_contacts_retry">Muat ulang untuk memeriksa Penyimpanan Kontak</string>
     <string name="jail_contacts_primary">Hanya pengguna utama yang dapat memilih kontak untuk aplikasinya.</string>
     <string name="jail_contacts_manage_global">Kelola daftar global</string>
     <string name="jail_contacts_customize">Sesuaikan untuk aplikasi ini</string>
@@ -186,7 +176,7 @@
     <string name="jail_item_device_ids_on_detail">Aplikasi mendapat Android ID virtual tetap untuk dirinya sendiri. ID iklan, nomor telepon, dan status telepon tidak dapat dibaca.</string>
     <string name="jail_item_debug_state_on_detail">Proses debug USB, proses debug nirkabel, dan opsi developer tampil nonaktif. Proses debug tetap berfungsi.</string>
     <string name="jail_item_root_state_on_detail">Aplikasi tidak menemukan file pengelola root, modul, atau perintah su. Perubahan sistem oleh modul, seperti font, tidak berlaku di aplikasi ini.</string>
-    <string name="jail_item_bootloader_state_on_detail">Properti sistem menampilkannya terkunci. Aplikasi yang memakai pengesahan kunci hardware tetap dapat mengetahui status sebenarnya.</string>
+    <string name="jail_item_bootloader_state_on_detail">Properti sistem melaporkan bootloader dalam keadaan terkunci.</string>
     <string name="jail_item_accessibility_state_on_detail">Aplikasi tidak mengetahui layanan aplikasi lain yang aktif. Pembaca layar dan layanan lain tetap berfungsi di aplikasi ini.</string>
     <string name="jail_item_installed_apps_on_detail">Daftar aplikasi terinstal hanya menampilkan aplikasi sistem dan aplikasi itu sendiri. Statistik penggunaan tidak dapat dibaca.</string>
     <string name="jail_visible_count">Aplikasi sistem dan aplikasi itu sendiri + %1$d</string>
@@ -230,6 +220,7 @@
 
     <string name="jail_section_network">Jaringan</string>
     <string name="jail_network_allowed_detail">Terhubung jika sistem mengizinkan</string>
+    <string name="jail_network_connections_blocked">Koneksi diblokir</string>
     <string name="jail_network_record_summary">Domain, alamat, dan port yang terhubung dengannya; disimpan selama 30 hari</string>
     <string name="jail_network_recording_since">Perekaman sejak %1$s</string>
     <string name="jail_network_activity">Aktivitas jaringan</string>
@@ -239,11 +230,10 @@
     <plurals name="jail_network_blocked_count">
         <item quantity="other">%1$d diblokir</item>
     </plurals>
-    <string name="jail_network_name_rules_not_in_effect">Aturan domain yang tersimpan mungkin tidak berlaku sepenuhnya</string>
+    <string name="jail_network_name_rules_not_in_effect">Aturan domain tidak tersedia</string>
     <string name="jail_network_recording_unavailable">Rekaman koneksi tidak tersedia</string>
     <string name="jail_network_no_permission">Aplikasi ini tidak meminta akses jaringan</string>
     <string name="jail_not_in_effect_packet_filter">Pemfilteran jaringan tidak tersedia</string>
-    <string name="jail_not_in_effect_resolver">Berlaku sebagian: pencarian nama domain tidak diblokir</string>
     <string name="jail_network_global_note">Untuk aplikasi terisolasi tanpa setelannya sendiri. Koneksi di dalam perangkat tetap berfungsi; aplikasi tidak dimulai ulang.</string>
     <string name="jail_network_note">Koneksi di dalam perangkat tetap berfungsi; aplikasi tidak dimulai ulang.</string>
 
@@ -406,7 +396,6 @@
     <string name="jail_item_clipboard_on_detail">Papan klip tampak kosong.</string>
     <string name="jail_item_accounts_on_detail">Daftar akun tampak kosong.</string>
     <string name="jail_mode_ask">Selalu tanya</string>
-    <string name="jail_ask_unavailable">Tidak dapat bertanya. Aturan Android berlaku.</string>
     <string name="jail_add_files">Tambahkan file</string>
     <string name="jail_import_to">Salin ke %1$s (%2$s)?</string>
     <string name="jail_import_notice">Aplikasi dapat menyimpan atau membagikan salinan. File disalin ke direktori utama penyimpanan terisolasi. File yang ada tetap disimpan.</string>

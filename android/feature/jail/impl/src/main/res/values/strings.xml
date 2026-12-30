@@ -35,15 +35,15 @@
     <!-- Security: Device identity and app visibility protections are unavailable. -->
     <string name="jail_some_not_in_effect">Some isolation is not in effect</string>
     <!-- Security: Recovery steps for the missing LSPosed or Vector System Framework scope. -->
-    <string name="jail_hook_missing">Enable the System Framework scope for Big Brother in LSPosed or Vector, then restart the device.</string>
+    <string name="jail_hook_missing">Enable System Framework for Big Brother in LSPosed or Vector, then restart the device.</string>
     <!-- Security: Storage and processor restrictions are unavailable. -->
-    <string name="jail_gate_missing_title">Storage and processor information cannot be isolated</string>
+    <string name="jail_gate_missing_title">Startup isolation unavailable</string>
     <!-- Security: Startup isolation cannot be applied. -->
-    <string name="jail_gate_missing">Isolation is unavailable when apps start.</string>
+    <string name="jail_gate_missing">This kernel does not support isolating storage and processor info at launch.</string>
     <!-- Security: The Android restrictions for these data sources are unavailable. -->
-    <string name="jail_appops_missing_title">Contacts, location, camera and more are not isolated</string>
+    <string name="jail_appops_missing_title">Permission isolation unavailable</string>
     <!-- Security: The component applying these Android restrictions is down. -->
-    <string name="jail_appops_missing">The part of Big Brother that holds them back is not running. It starts again automatically.</string>
+    <string name="jail_appops_missing">Restart the device to restore isolation for contacts, location, camera and similar items.</string>
 
     <!-- Security: %1$s lists the apps successfully added to Jail. -->
     <string name="jail_isolated">%1$s isolated</string>
@@ -116,9 +116,9 @@
     <!-- Security: Status of an item that is on. A card at the top of the page says why. -->
     <string name="jail_not_in_effect">Not in effect</string>
     <!-- Security: Titles of the card about isolation that depends on the System Framework hook. -->
-    <string name="jail_hook_degraded_title">Some isolation stopped working. Restart the device</string>
+    <string name="jail_hook_degraded_title">Restart the device to restore isolation</string>
     <string name="jail_hook_incompatible_title">Some isolation is not supported on this Android version</string>
-    <string name="jail_hook_unknown_title">Could not check some isolation</string>
+    <string name="jail_hook_unknown_title">Check the System Framework scope and restart</string>
     <!-- Security: %1$s lists the kinds of data that are not kept from apps, such as Device identifiers. -->
     <string name="jail_items_exposed">Apps may have access to: %1$s</string>
     <!-- %1$s lists the items a restart of the device puts in effect. -->
@@ -126,30 +126,20 @@
     <!-- Security: The framework restrictions cannot run on this Android version. -->
     <string name="jail_hook_incompatible">Not supported on this Android version</string>
     <!-- Security: Isolation provided by the framework hook became unavailable. -->
-    <string name="jail_hook_degraded">Stopped working. Restart the device.</string>
-    <!-- Security: The audio service has not yet applied the permission hook's updated answers. -->
-    <string name="jail_not_in_effect_audio_answers">Waiting for the audio service to apply restrictions</string>
-    <!-- Security: The state of the framework restrictions cannot be verified. -->
-    <string name="jail_hook_status_unknown">The status of the System Framework restrictions is unknown.</string>
-    <string name="jail_partly_in_effect_until_restart">Takes full effect after the device restarts</string>
-    <!-- Security: The app has storage of its own, but keeps the files the user chose for it in the system file picker before it was isolated. -->
-    <string name="jail_partly_in_effect_storage">Partly in effect: files chosen for it before are still accessible</string>
-    <string name="jail_partly_in_effect_installed_apps">Partly in effect: some system settings still name hidden apps</string>
-    <string name="jail_partly_in_effect_debug_state">Partly in effect: the app can still connect to the debugging port</string>
+    <string name="jail_hook_degraded">Restart the device to restore this restriction.</string>
     <!-- Security: An enabled storage restriction is not running. -->
-    <string name="jail_not_in_effect_mounts">Not in effect: storage isolation is not running</string>
+    <string name="jail_not_in_effect_mounts">Storage isolation isn’t supported on this kernel.</string>
     <!-- Security: The startup gate failed to hold the app for isolation. -->
-    <string name="jail_mount_start_failed">Could not hold the app at startup.</string>
+    <string name="jail_mount_start_failed">Couldn’t isolate at launch.</string>
     <!-- Security: Isolation could not be set up before the app started. -->
-    <string name="jail_mount_setup_failed">Could not apply isolation at startup.</string>
+    <string name="jail_mount_setup_failed">Couldn’t set up startup isolation</string>
     <!-- Security: The startup isolation attempt exceeded its time limit. -->
-    <string name="jail_mount_timed_out">Isolation timed out at startup.</string>
+    <string name="jail_mount_timed_out">Startup isolation timed out.</string>
     <!-- Security: Startup was prevented. %1$s is the specific failure reason. -->
-    <string name="jail_mount_launch_refused">%1$s The app can’t start while this isolation is on. Turn off the affected items or remove the app from Jail to let it start.</string>
-    <!-- Security: Android restriction readback failed. The actual state is unknown. -->
-    <string name="jail_app_ops_unknown">Android restriction could not be verified.</string>
+    <string name="jail_mount_launch_refused">%1$s Try opening the app again, or turn off affected items to let it start.</string>
     <!-- Security: The restriction is unavailable and the app may still get the data. -->
-    <string name="jail_not_in_effect_app_ops">Restriction unavailable. The app may still have access.</string>
+    <string name="jail_not_in_effect_app_ops">Restart the device to restore this restriction.</string>
+    <string name="jail_app_ops_retry">Refresh to recheck, or restart your device</string>
 
     <!-- The global settings. -->
     <!-- The global choices apply to isolated apps that have no override. -->
@@ -178,33 +168,27 @@
     <!-- The row opens details for the components that enforce Jail settings. -->
     <string name="jail_status_title">Components</string>
     <!-- Security: These components are available. Each app still has its own choices. -->
-    <string name="jail_status_ok">Storage isolation, the system framework hook and network filtering in effect</string>
+    <string name="jail_status_ok">Isolation active</string>
     <!-- Security: The current kernel cannot enforce the network restriction. -->
-    <string name="jail_status_network_missing">Network filtering not available on this kernel</string>
+    <string name="jail_status_network_missing">Network blocking isn’t supported on this kernel</string>
     <!-- Security: The enforcing components’ states have not been determined yet. -->
     <string name="jail_status_checking">Checking…</string>
     <!-- Security: The framework hook is not active. -->
     <!-- Security: Storage isolation cannot be applied. -->
-    <string name="jail_status_gate_missing">Storage isolation unavailable</string>
+    <string name="jail_status_gate_missing">Startup isolation isn’t supported on this kernel</string>
     <!-- Security: Android restrictions for these items are unavailable. -->
-    <string name="jail_status_appops_missing">Contacts, location and more not in effect</string>
+    <string name="jail_status_appops_missing">Permission isolation unavailable — restart the device</string>
     <!-- Security: A newly installed app may launch before isolation is applied. -->
-    <string name="jail_status_new_apps_not_held">New apps may start before isolation</string>
-    <!-- Newly installed apps the daemon could not isolate yet. -->
-    <!-- Security: These apps are waiting for isolation, and are prevented from launching. -->
-    <plurals name="jail_status_new_apps_held">
-        <item quantity="one">%d newly installed app not isolated yet; kept from starting</item>
-        <item quantity="other">%d newly installed apps not isolated yet; kept from starting</item>
-    </plurals>
+    <string name="jail_status_new_apps_not_held">New apps are isolated after launch</string>
     <!-- Security: Isolation failed and these apps can launch without restrictions. -->
     <plurals name="jail_status_new_apps_failed">
-        <item quantity="one">Could not isolate %d new app. It can start without isolation.</item>
-        <item quantity="other">Could not isolate %d new apps. They can start without isolation.</item>
+        <item quantity="one">Couldn’t isolate %d new app</item>
+        <item quantity="other">Couldn’t isolate %d new apps</item>
     </plurals>
     <!-- Security: These apps are waiting for isolation. The text makes no claim about whether they can launch. -->
     <plurals name="jail_status_new_apps_pending">
-        <item quantity="one">%d newly installed app not isolated yet</item>
-        <item quantity="other">%d newly installed apps not isolated yet</item>
+        <item quantity="one">Isolating %d new app…</item>
+        <item quantity="other">Isolating %d new apps…</item>
     </plurals>
     <string name="jail_release_all">End all isolation</string>
     <!-- Security: Ending isolation preserves existing files in isolated storage. -->
@@ -236,11 +220,10 @@
     <string name="jail_item_contacts_on_detail">Contact queries return an empty list.</string>
     <string name="jail_contacts_selected">Selected contacts only</string>
     <string name="jail_contacts_detail">Apps can only read the names, phone numbers and email addresses you select.</string>
-    <string name="jail_contacts_inactive">Contact filtering is off. Android permissions apply.</string>
-    <string name="jail_contacts_unknown">Couldn’t verify contact filtering.</string>
-    <string name="jail_contacts_enable">In Vector or LSPosed, enable Contacts Storage for Big Brother, then restart the device.</string>
-    <string name="jail_contacts_restart">Contacts Storage is selected. Restart the device to load the module.</string>
-    <string name="jail_contacts_check_scope">Check the Contacts Storage scope for Big Brother in Vector or LSPosed.</string>
+    <string name="jail_contacts_enable">Enable Contacts Storage for Big Brother in Vector or LSPosed, then restart the device.</string>
+    <string name="jail_contacts_restart">Restart the device to activate Contacts Storage.</string>
+    <string name="jail_contacts_check_scope">Enable Contacts Storage in Vector or LSPosed, then restart the device.</string>
+    <string name="jail_contacts_retry">Refresh to check Contacts Storage</string>
     <string name="jail_contacts_primary">Contact selection is available only for the primary user and their apps.</string>
     <string name="jail_contacts_manage_global">Manage global list</string>
     <string name="jail_contacts_customize">Customize for this app</string>
@@ -287,7 +270,6 @@
     <string name="jail_item_clipboard_on_detail">The clipboard appears empty.</string>
     <string name="jail_item_accounts_on_detail">The account list appears empty.</string>
     <string name="jail_mode_ask">Ask each time</string>
-    <string name="jail_ask_unavailable">Asking is unavailable. Android rules apply.</string>
     <!-- Security: The app receives no location in this mode. -->
     <!-- Security: An apparently granted permission still returns no location. -->
     <string name="jail_item_location_on_detail">Shown as granted; no location is available.</string>
@@ -307,7 +289,7 @@
     <!-- Security: Root managers, their modules and the su command stay in place; this app alone does not see them. -->
     <string name="jail_item_root_state_on_detail">The app finds no root manager files, modules or su command. What modules change in the system, such as fonts, has no effect in the app.</string>
     <!-- Security: The bootloader is not changed. Hardware key attestation keeps answering with the real state. -->
-    <string name="jail_item_bootloader_state_on_detail">System properties read as locked. An app that uses hardware key attestation can still learn the real state.</string>
+    <string name="jail_item_bootloader_state_on_detail">System properties report the bootloader as locked.</string>
     <string name="jail_item_accessibility_state_on_detail">The app cannot tell which services of other apps are on. Screen readers and other services keep working in it.</string>
     <!-- Security: Visibility of other installed apps is restricted. -->
     <!-- Security: The list still includes the isolated app itself and system apps. -->
@@ -373,6 +355,7 @@
     <string name="jail_section_network">Network</string>
     <!-- Security: The app remains subject to Android’s own network rules. -->
     <string name="jail_network_allowed_detail">Connects as the system allows</string>
+    <string name="jail_network_connections_blocked">Connections blocked</string>
     <!-- Security: Status of Block network when on: connections and name lookups to anything outside the device fail. -->
     <!-- Security: The connection data collected and how long it is retained. -->
     <string name="jail_network_record_summary">Domains, addresses and ports it connects to; kept for 30 days</string>
@@ -390,15 +373,13 @@
         <item quantity="other">%1$d blocked</item>
     </plurals>
     <!-- Security: Saved domain rules may not fully take effect. -->
-    <string name="jail_network_name_rules_not_in_effect">Saved domain rules have limited enforcement</string>
+    <string name="jail_network_name_rules_not_in_effect">Domain rules unavailable</string>
     <!-- Security: This device cannot record connections in the current state. -->
     <string name="jail_network_recording_unavailable">Connection recording unavailable</string>
     <!-- Security: The app does not request Android’s network permission. -->
     <string name="jail_network_no_permission">The app does not request network access</string>
     <!-- Security: The component that blocks network packets is unavailable. -->
     <string name="jail_not_in_effect_packet_filter">Network filtering unavailable</string>
-    <!-- Security: The packet restriction does not also block name lookups. -->
-    <string name="jail_not_in_effect_resolver">Partly in effect: name lookups are not blocked</string>
     <!-- Security: Network defaults for apps with no override. -->
     <string name="jail_network_global_note">For isolated apps without their own setting. Connections within the device still work; apps are not restarted.</string>
     <!-- Security: Under an app's network section. Blocking leaves connections within the device working and does not restart the app. -->

@@ -94,7 +94,7 @@ internal fun RecorderStatusCards(state: OverviewUiState, onUpdateModule: () -> U
                         RecordingPause.STORAGE_BUSY -> R.string.status_storage_busy_body
                     },
                 ),
-                error = true,
+                error = pause == RecordingPause.LOW_STORAGE,
             )
         }
     }

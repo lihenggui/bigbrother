@@ -19,6 +19,7 @@
     <string name="section_display">显示</string>
     <string name="section_about">关于</string>
     <string name="recording_active">正在记录</string>
+    <string name="recording_checking">正在检查状态…</string>
     <string name="recording_unknown">记录状态未知</string>
     <string name="retention">记录保留 30 天</string>
     <string name="coverage_title">本设备不支持</string>
@@ -38,14 +39,14 @@
     <string name="remove_module_summary">停止记录并删除所有记录</string>
     <string name="remove_module_removing">正在移除记录功能…</string>
     <string name="remove_module_title">移除记录功能？</string>
-    <string name="remove_module_body">记录将停止，所有记录将被删除。监狱中的应用将恢复读取真实数据并重新启动。之后可在“概览”中重新启用记录。</string>
+    <string name="remove_module_body">将停止记录、删除所有记录，并解除所有应用的隔离。之后可在「概览」中重新启用。</string>
     <string name="remove_module_confirm">移除</string>
     <string name="cancel">取消</string>
     <string name="module_in_manager">已作为模块安装在 root 管理器中</string>
     <string name="module_in_manager_summary">如需移除记录功能，请在 root 管理器中移除模块并重启，所有记录将被删除。</string>
     <string name="module_in_manager_pending">下次重启后生效</string>
     <string name="lsposed_title">LSPosed 或 Vector 模块</string>
-    <string name="lsposed_summary">在 LSPosed 或 Vector 中启用 Big Brother 后，才能记录对媒体库、通讯录、短信和日历的访问。</string>
+    <string name="lsposed_summary">在 LSPosed 或 Vector 中启用 Big Brother，以启用完整的记录和隔离功能。</string>
     <string name="setting_system_apps">显示系统应用</string>
     <string name="setting_system_apps_summary">包括无法归属到应用的进程。</string>
     <string name="theme">主题</string>
@@ -57,7 +58,7 @@
     <string name="source_code">源代码</string>
     <string name="license">许可证</string>
     <string name="export_logs">导出日志</string>
-    <string name="export_logs_summary">应用和记录功能的日志，用于报告问题</string>
+    <string name="export_logs_summary">用于问题反馈的应用与服务日志</string>
     <string name="export_logs_collecting">正在收集日志…</string>
     <string name="scopes_title">模块作用域</string>
     <string name="scopes_refresh">刷新作用域</string>
@@ -69,8 +70,8 @@
     <string name="scopes_request_message">请在通知栏中允许 Big Brother 的所有作用域请求。</string>
     <string name="scopes_recheck">重启设备后，在 %1$s 中确认勾选状态。</string>
     <string name="scopes_check">请在 %1$s 中确认已启用 Big Brother，然后返回此页刷新。</string>
-    <string name="scopes_done">已在 %1$s 中勾选本设备支持的全部作用域。</string>
-    <string name="scopes_note">这里只列出本设备上的系统组件。各项隔离是否生效，可在「监狱」中查看。</string>
+    <string name="scopes_done">已在 %1$s 中启用全部所需作用域。</string>
+    <string name="scopes_note">仅列出本设备上的系统组件。</string>
     <string name="scopes_not_selected">待勾选</string>
     <string name="scopes_waiting">待重启</string>
     <string name="scopes_unconfirmed">状态未知</string>
@@ -82,10 +83,10 @@
     <string name="scopes_open">打开 %1$s</string>
     <string name="scope_system">系统框架</string>
     <string name="scope_system_summary">隐藏设备标识符和已安装的应用</string>
-    <string name="scope_system_details">可对隔离应用隐藏设备标识符和非系统应用，管理文件选择器授权。在支持的系统上，还可以在应用读取剪贴板前询问。</string>
+    <string name="scope_system_details">隐藏已安装应用与广告 ID，随机化 Android ID，忽略之前通过文件选择器授予的文件，并启用剪贴板询问。</string>
     <string name="scope_contacts">联系人存储</string>
     <string name="scope_contacts_summary">仅共享所选联系人，记录通讯录和通话记录查询</string>
-    <string name="scope_contacts_details">可为隔离应用指定允许读取的姓名、号码或邮箱。只需返回空通讯录时，使用 root 即可。</string>
+    <string name="scope_contacts_details">允许隔离应用仅读取所选联系人字段。使用「空列表」时仅靠 root 即可隐藏全部通讯录。</string>
     <string name="scope_media">媒体存储</string>
     <string name="scope_media_summary">记录应用通过媒体库打开的文件</string>
     <string name="scope_media_details">记录应用通过 Android 媒体库打开的照片、视频和音频文件。</string>

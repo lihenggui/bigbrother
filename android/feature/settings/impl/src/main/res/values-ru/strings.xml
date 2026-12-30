@@ -19,6 +19,7 @@
     <string name="section_display">Экран</string>
     <string name="section_about">О приложении</string>
     <string name="recording_active">Идёт запись</string>
+    <string name="recording_checking">Проверка статуса…</string>
     <string name="recording_unknown">Статус записи неизвестен</string>
     <string name="retention">Записи хранятся 30 дней</string>
     <string name="coverage_title">Не поддерживается на этом устройстве</string>
@@ -38,14 +39,14 @@
     <string name="remove_module_summary">Останавливает запись и удаляет записи</string>
     <string name="remove_module_removing">Удаление записи…</string>
     <string name="remove_module_title">Удалить запись?</string>
-    <string name="remove_module_body">Запись остановится, а записи будут удалены. Приложения в тюрьме снова получат реальные данные и будут перезапущены. Запись можно настроить заново на вкладке «Обзор».</string>
+    <string name="remove_module_body">Остановит запись, удалит все записи и вернёт изолированным приложениям обычный доступ. Настроить запись снова можно в разделе «Обзор».</string>
     <string name="remove_module_confirm">Удалить</string>
     <string name="cancel">Отмена</string>
     <string name="module_in_manager">Установлено как модуль в менеджере root</string>
     <string name="module_in_manager_summary">Чтобы убрать запись, удалите там модуль и перезагрузите. Это удаляет записи.</string>
     <string name="module_in_manager_pending">Вступает в силу после следующего перезапуска</string>
     <string name="lsposed_title">Модуль LSPosed или Vector</string>
-    <string name="lsposed_summary">Включите Big Brother в LSPosed или Vector, чтобы записывать доступ к медиатеке, контактам, сообщениям и календарю.</string>
+    <string name="lsposed_summary">Включите Big Brother в LSPosed или Vector для всех функций записи и изоляции.</string>
     <string name="setting_system_apps">Показать системные приложения</string>
     <string name="setting_system_apps_summary">Включая процессы, не привязанные к приложению.</string>
     <string name="theme">Тема</string>
@@ -57,7 +58,7 @@
     <string name="source_code">Исходный код</string>
     <string name="license">Лицензия</string>
     <string name="export_logs">Экспорт журналов</string>
-    <string name="export_logs_summary">Журналы приложения и записи для отчета об ошибке</string>
+    <string name="export_logs_summary">Журналы приложения и службы для отчётов об ошибках</string>
     <string name="export_logs_collecting">Собираем логи…</string>
     <string name="scopes_title">Область действия модуля</string>
     <string name="scopes_refresh">Обновить данные</string>
@@ -69,8 +70,8 @@
     <string name="scopes_request_message">Подтвердите все запросы «охвата» от Big Brother в шторке уведомлений.</string>
     <string name="scopes_recheck">После перезагрузки проверьте выбор в %1$s.</string>
     <string name="scopes_check">Убедитесь, что Big Brother включён в %1$s, и обновите эту страницу.</string>
-    <string name="scopes_done">В %1$s выбраны все поддерживаемые компоненты этого устройства.</string>
-    <string name="scopes_note">В списке только компоненты этого устройства. Действующие ограничения показаны на вкладке «Тюрьма».</string>
+    <string name="scopes_done">Все необходимые области включены в %1$s.</string>
+    <string name="scopes_note">Показаны только системные компоненты, присутствующие на этом устройстве.</string>
     <string name="scopes_not_selected">Не выбрано</string>
     <string name="scopes_waiting">Нужна перезагрузка</string>
     <string name="scopes_unconfirmed">Неизвестно</string>
@@ -82,10 +83,10 @@
     <string name="scopes_open">Открыть %1$s</string>
     <string name="scope_system">Системная платформа</string>
     <string name="scope_system_summary">Скрывать идентификаторы устройства и установленные приложения</string>
-    <string name="scope_system_details">Тюрьма позволяет скрывать идентификаторы и сторонние приложения, управлять доступом к выбранным файлам и на поддерживаемых устройствах запрашивать подтверждение перед чтением буфера обмена.</string>
+    <string name="scope_system_details">Скрывает установленные приложения и рекламные ID, подменяет Android ID, игнорирует ранее выбранные файлы и включает запросы буфера обмена.</string>
     <string name="scope_contacts">Хранилище контактов</string>
     <string name="scope_contacts_summary">Делиться выбранными контактами и записывать запросы к контактам и журналу вызовов</string>
-    <string name="scope_contacts_details">Выберите имена, номера и адреса эл. почты, доступные изолированным приложениям. Для пустого списка достаточно root.</string>
+    <string name="scope_contacts_details">Позволяет изолированным приложениям читать только выбранные поля контактов. «Пустой список» скрывает все контакты только через root.</string>
     <string name="scope_media">Хранилище мультимедиа</string>
     <string name="scope_media_summary">Записывать открытие файлов через медиатеку</string>
     <string name="scope_media_details">Записывает, какие фото, видео и аудиофайлы приложения открывают через медиатеку Android.</string>

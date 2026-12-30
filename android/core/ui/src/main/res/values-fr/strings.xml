@@ -29,9 +29,9 @@
     <string name="no_root_title">Accès root nécessaire</string>
     <string name="no_root_body">Accordez les droits root dans le gestionnaire root (KernelSU, Magisk ou APatch), puis réessayez.</string>
     <string name="no_module_title">L\'enregistrement n\'est pas configuré</string>
-    <string name="no_module_body">Configurez l’enregistrement dans Aperçu.</string>
+    <string name="no_module_body">Ouvrez Vue d’ensemble pour configurer l’enregistrement.</string>
     <string name="old_module_title">Mise à jour non terminée</string>
-    <string name="old_module_body">Cette fonction est indisponible tant que la mise à jour est en cours. Ouvrez Aperçu pour la terminer.</string>
+    <string name="old_module_body">Ouvrez Vue d’ensemble pour terminer la mise à jour du module.</string>
     <string name="error_title">Impossible de charger les enregistrements</string>
 
     <string name="topic_mac_address_title">Adresse MAC</string>
@@ -207,13 +207,13 @@
     <string name="sensor_pose_6dof">Pose 6DoF</string>
     <string name="sensor_head_tracker">Traqueur de tête</string>
     <string name="sensor_heading">Cap</string>
-    <string name="command_failed">L\'opération n\'a pas pu être complétée.</string>
-    <string name="daemon_bad_response">La réponse n\'a pas pu être lue.</string>
-    <string name="database_busy">La base de données des enregistrements est occupée.</string>
+    <string name="command_failed">L’action a échoué. Réessayez.</string>
+    <string name="daemon_bad_response">Réponse inattendue du service d’enregistrement.</string>
+    <string name="database_busy">La base de données est occupée. Réessayez.</string>
     <string name="daemon_unavailable">L\'enregistrement n\'est pas en cours.</string>
     <string name="destination_missing">La destination n\'est plus disponible.</string>
     <string name="app_missing">Cette application n\'est plus installée pour cet utilisateur Android.</string>
-    <string name="timed_out">L\'opération a expiré.</string>
+    <string name="timed_out">Délai d’attente dépassé. Réessayez.</string>
     <string name="invalid_period">Choisissez une plage horaire plus courte et non vide.</string>
     <string name="module_version_unreadable">La version installée n\'a pas pu être lue.</string>
     <string name="unsupported_architecture">L\'enregistrement ne prend pas en charge le processeur de cet appareil.</string>
@@ -221,13 +221,13 @@
     <string name="kernel_too_old">Le noyau 5.10 ou plus récent est requis.</string>
     <string name="module_archive_invalid">Les fichiers nécessaires à l\'enregistrement n\'ont pas pu être lus à partir du package d\'application. Réinstallez l\'application.</string>
     <string name="database_incompatible">Cette version ne peut pas lire les enregistrements existants.</string>
-    <string name="module_install_failed">L\'installation n\'a pas été terminée. Exportez les journaux dans Paramètres pour un rapport de bug.</string>
-    <string name="module_update_failed">Essayer à nouveau. Si cela échoue à nouveau, exportez les journaux dans Paramètres pour un rapport de bug.</string>
+    <string name="module_install_failed">Échec de la configuration. Exportez les journaux dans les Paramètres pour signaler le problème.</string>
+    <string name="module_update_failed">Échec de la mise à jour. Réessayez ou exportez les journaux dans les Paramètres.</string>
     <string name="daemon_start_failed">L\'enregistrement n\'a pas pu démarrer.</string>
     <string name="installed_apps_unavailable">Les applications installées n\'ont pas pu être lues.</string>
     <string name="module_disabled">Le module Big Brother est désactivé ou en attente de suppression dans le gestionnaire root. Modifiez ce réglage dans le gestionnaire.</string>
     <string name="module_remove_failed">La suppression a échoué. Réessayez.</string>
-    <string name="daemon_not_reporting">Il a été démarré mais n\'a encore rien enregistré. Si cela persiste, exportez les journaux dans Paramètres pour un rapport de bug.</string>
+    <string name="daemon_not_reporting">L’enregistrement a démarré, mais aucune donnée n’est encore arrivée. Si cela persiste, exportez les journaux dans les Paramètres.</string>
     <string name="file_access_denied">Le stockage partagé n\'est pas accessible. Vérifiez que l\'accès root est accordé.</string>
     <string name="export_logs_failed">Les journaux n\'ont pas pu être collectés.</string>
     <string name="storage_locked">Déverrouillez l’appareil pour accéder au stockage isolé.</string>
@@ -304,7 +304,7 @@
     <string name="jail_items_not_in_effect">Sans effet : %1$s</string>
     <string name="jail_not_in_effect_until_restart">Prendra effet au redémarrage de l’appareil</string>
     <string name="jail_not_in_effect_until_app_restart">Prendra effet au redémarrage de l’application</string>
-    <string name="jail_checking_app_ops">Vérification des restrictions Android…</string>
+    <string name="jail_checking_app_ops">Application des restrictions…</string>
     <string name="jail_mode_selected_photos">Photos et vidéos sélectionnées</string>
     <string name="jail_mode_coarse">Position approximative</string>
     <string name="jail_mode_photos">Autoriser les photos et vidéos</string>
@@ -314,7 +314,7 @@
     <string name="scopes_restart">Redémarrez l’appareil</string>
     <string name="restart_to_finish_setup">Redémarrez l’appareil pour terminer la configuration</string>
     <string name="restart_to_finish_update">Redémarrez l’appareil pour terminer la mise à jour</string>
-    <string name="scopes_unknown">Portée du module inconnue</string>
+    <string name="scopes_unknown">Vérifiez les périmètres du module dans Vector ou LSPosed</string>
     <string name="scopes_selected">Toutes les portées sont sélectionnées</string>
     <string name="scopes_hide">Masquer le rappel</string>
 </resources>

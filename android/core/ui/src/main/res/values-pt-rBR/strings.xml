@@ -29,9 +29,9 @@
     <string name="no_root_title">Acesso root necessário</string>
     <string name="no_root_body">Conceda acesso root no gerenciador root (KernelSU, Magisk ou APatch) e tente novamente.</string>
     <string name="no_module_title">Registro não configurado</string>
-    <string name="no_module_body">Configure o registro em Visão geral.</string>
+    <string name="no_module_body">Abra Visão geral para configurar o registro.</string>
     <string name="old_module_title">Atualização não concluída</string>
-    <string name="old_module_body">Este recurso fica indisponível até a conclusão da atualização. Abra Visão geral para concluí-la.</string>
+    <string name="old_module_body">Abra Visão geral para concluir a atualização do módulo.</string>
     <string name="error_title">Não foi possível carregar os registros</string>
 
     <string name="topic_mac_address_title">Endereço MAC</string>
@@ -207,13 +207,13 @@
     <string name="sensor_pose_6dof">Pose 6DoF</string>
     <string name="sensor_head_tracker">Rastreador de cabeça</string>
     <string name="sensor_heading">Rumo</string>
-    <string name="command_failed">A operação não pôde ser concluída.</string>
-    <string name="daemon_bad_response">A resposta não pôde ser lida.</string>
-    <string name="database_busy">O banco de dados de registros está ocupado.</string>
+    <string name="command_failed">A ação falhou. Tente novamente.</string>
+    <string name="daemon_bad_response">Resposta inesperada do serviço de registro.</string>
+    <string name="database_busy">O banco de dados de registros está ocupado. Tente novamente.</string>
     <string name="daemon_unavailable">O registro não está em execução.</string>
     <string name="destination_missing">O destino não está mais disponível.</string>
     <string name="app_missing">Este app não está mais instalado para este usuário do Android.</string>
-    <string name="timed_out">A operação expirou.</string>
+    <string name="timed_out">Tempo limite esgotado. Tente novamente.</string>
     <string name="invalid_period">Escolha um intervalo de tempo mais curto e não vazio.</string>
     <string name="module_version_unreadable">A versão instalada não pôde ser lida.</string>
     <string name="unsupported_architecture">O registro não é compatível com o processador deste dispositivo.</string>
@@ -221,13 +221,13 @@
     <string name="kernel_too_old">É necessário o kernel 5.10 ou mais recente.</string>
     <string name="module_archive_invalid">Os arquivos necessários para registro não puderam ser lidos no pacote do app. Reinstale o app.</string>
     <string name="database_incompatible">Esta versão não pode ler os registros existentes.</string>
-    <string name="module_install_failed">A configuração não foi concluída. Exporte os logs em Configurações para um relatório de bug.</string>
-    <string name="module_update_failed">Tente novamente. Se falhar novamente, exporte os logs em Configurações para obter um relatório de bug.</string>
+    <string name="module_install_failed">A configuração falhou. Exporte os logs em Configurações para relatar o problema.</string>
+    <string name="module_update_failed">A atualização falhou. Tente novamente ou exporte os logs em Configurações.</string>
     <string name="daemon_start_failed">Não foi possível iniciar o registro.</string>
     <string name="installed_apps_unavailable">Os apps instalados não puderam ser lidos.</string>
     <string name="module_disabled">O módulo Big Brother está desativado ou marcado para remoção no gerenciador root. Altere a configuração no gerenciador.</string>
     <string name="module_remove_failed">Não removido. Tente novamente.</string>
-    <string name="daemon_not_reporting">Foi iniciado mas ainda não gravou nada. Se isso persistir, exporte os logs em Configurações para obter um relatório de bug.</string>
+    <string name="daemon_not_reporting">O registro foi iniciado, mas nenhum dado chegou ainda. Se persistir, exporte os logs em Configurações.</string>
     <string name="file_access_denied">O armazenamento compartilhado não está acessível. Verifique se o acesso root foi concedido.</string>
     <string name="export_logs_failed">Os logs não puderam ser coletados.</string>
     <string name="storage_locked">Desbloqueie o dispositivo para acessar o armazenamento isolado.</string>
@@ -304,7 +304,7 @@
     <string name="jail_items_not_in_effect">Sem efeito: %1$s</string>
     <string name="jail_not_in_effect_until_restart">Entra em vigor após reiniciar o dispositivo</string>
     <string name="jail_not_in_effect_until_app_restart">Entra em vigor após reiniciar o app</string>
-    <string name="jail_checking_app_ops">Verificando restrição do Android…</string>
+    <string name="jail_checking_app_ops">Aplicando restrições…</string>
     <string name="jail_mode_selected_photos">Fotos e vídeos selecionados</string>
     <string name="jail_mode_coarse">Local aproximado</string>
     <string name="jail_mode_photos">Permitir fotos e vídeos</string>
@@ -314,7 +314,7 @@
     <string name="scopes_restart">Reinicie o dispositivo</string>
     <string name="restart_to_finish_setup">Reinicie o dispositivo para concluir a configuração</string>
     <string name="restart_to_finish_update">Reinicie o dispositivo para concluir a atualização</string>
-    <string name="scopes_unknown">Não foi possível verificar o escopo</string>
+    <string name="scopes_unknown">Verifique os escopos do módulo no Vector ou LSPosed</string>
     <string name="scopes_selected">Todos os escopos selecionados</string>
     <string name="scopes_hide">Ocultar lembrete</string>
 </resources>

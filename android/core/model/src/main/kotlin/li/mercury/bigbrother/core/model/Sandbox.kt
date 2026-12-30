@@ -104,16 +104,14 @@ enum class SandboxItem(val id: String) {
 
     /**
      * Those of the parts not in place, [unmet], without which it is not in
-     * effect. An app has storage of its own also without the hook for file
-     * grants, which keeps from it only the files it was let pick before. The
-     * installed apps are hidden also without the hook for their names, which
-     * keeps from it those the system gives for something else. Debugging reads
-     * as off also while its ports can be reached.
+     * effect. Storage, installed apps, debugging status and network blocking
+     * remain in effect without their secondary parts.
      */
     fun failing(unmet: Set<SandboxPart>): Set<SandboxPart> = when (this) {
         STORAGE -> unmet - SandboxPart.URI_GRANTS_HOOK
         INSTALLED_APPS -> unmet - SandboxPart.APP_NAMES_HOOK
         DEBUG_STATE -> unmet - SandboxPart.DEBUG_PORTS
+        NETWORK -> unmet - SandboxPart.MOUNTS
         else -> unmet
     }
 

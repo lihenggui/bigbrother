@@ -74,7 +74,7 @@ class ContactChoicesTest {
         val status = ContactStatus(ContactCheck.MISSING, HookScope.EXCLUDED)
         compose.setContent { ContactChoices(SandboxMode.OFF, ContactControls(status = status)) { writes.add(it) } }
         compose.onNodeWithText("Selected contacts only").assertIsNotEnabled()
-        compose.onNodeWithText("In Vector or LSPosed, enable Contacts Storage for Big Brother, then restart the device.").assertExists()
+        compose.onNodeWithText(compose.activity.getString(R.string.jail_contacts_enable)).assertExists()
         compose.onNodeWithText("Empty list").assertIsEnabled().performClick()
         assertEquals(listOf<SandboxMode?>(SandboxMode.ON), writes)
     }
@@ -84,7 +84,7 @@ class ContactChoicesTest {
         val status = ContactStatus(ContactCheck.MISSING, HookScope.SELECTED)
         val controls = ContactControls(status = status)
         compose.setContent { ContactChoices(selection, controls) {} }
-        compose.onNodeWithText("Contacts Storage is selected. Restart the device to load the module.").assertExists()
+        compose.onNodeWithText(compose.activity.getString(R.string.jail_contacts_restart)).assertExists()
         compose.onNodeWithText("Preview").assertIsEnabled()
         compose.onNodeWithText("Empty list").assertIsEnabled()
     }

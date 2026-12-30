@@ -26,11 +26,11 @@
     <string name="jail_empty_device_title">Thiết bị và ứng dụng</string>
     <string name="jail_empty_device">Android ID ảo. Chỉ thấy các ứng dụng hệ thống</string>
     <string name="jail_some_not_in_effect">Một phần cách ly không có hiệu lực</string>
-    <string name="jail_hook_missing">Bật phạm vi “Framework Hệ thống” cho Big Brother trong LSPosed hoặc Vector rồi khởi động lại thiết bị.</string>
-    <string name="jail_gate_missing_title">Thông tin bộ nhớ và bộ xử lý không thể bị cách ly</string>
-    <string name="jail_gate_missing">Tính năng cách ly không khả dụng khi ứng dụng khởi động.</string>
-    <string name="jail_appops_missing_title">Danh bạ, vị trí, máy ảnh và nhiều thứ khác không bị cách ly</string>
-    <string name="jail_appops_missing">Thành phần Big Brother dùng để hạn chế các mục này hiện không chạy. Thành phần này sẽ tự khởi động lại.</string>
+    <string name="jail_hook_missing">Bật Khung hệ thống cho Big Brother trong LSPosed hoặc Vector rồi khởi động lại thiết bị.</string>
+    <string name="jail_gate_missing_title">Không có cách ly khi khởi chạy</string>
+    <string name="jail_gate_missing">Nhân này không hỗ trợ cách ly bộ nhớ và thông tin bộ xử lý khi khởi chạy.</string>
+    <string name="jail_appops_missing_title">Cách ly quyền không khả dụng</string>
+    <string name="jail_appops_missing">Khởi động lại thiết bị để khôi phục cách ly cho danh bạ, vị trí, máy ảnh và các mục tương tự.</string>
 
     <string name="jail_isolated">%1$s bị cách ly</string>
     <string name="jail_undo">Hoàn tác</string>
@@ -73,26 +73,20 @@
     <string name="jail_show_choices">Hiển thị lựa chọn</string>
     <string name="jail_hide_choices">Ẩn lựa chọn</string>
     <string name="jail_not_in_effect">Không có hiệu lực</string>
-    <string name="jail_hook_degraded_title">Một phần cách ly đã ngừng hoạt động. Hãy khởi động lại thiết bị</string>
+    <string name="jail_hook_degraded_title">Khởi động lại thiết bị để khôi phục cách ly</string>
     <string name="jail_hook_incompatible_title">Phiên bản Android này không hỗ trợ một phần cách ly</string>
-    <string name="jail_hook_unknown_title">Không thể kiểm tra một phần cách ly</string>
+    <string name="jail_hook_unknown_title">Kiểm tra phạm vi Khung hệ thống rồi khởi động lại</string>
     <string name="jail_items_exposed">Ứng dụng có thể truy cập: %1$s</string>
     <string name="jail_items_await_restart">Chưa có hiệu lực: %1$s</string>
     <string name="jail_hook_incompatible">Không được hỗ trợ trên phiên bản Android này</string>
-    <string name="jail_hook_degraded">Các hạn chế đã ngừng hoạt động. Hãy khởi động lại thiết bị.</string>
-    <string name="jail_not_in_effect_audio_answers">Đang chờ dịch vụ âm thanh áp dụng hạn chế</string>
-    <string name="jail_hook_status_unknown">Không rõ trạng thái của các hạn chế trong “Framework Hệ thống”.</string>
-    <string name="jail_partly_in_effect_until_restart">Có hiệu lực hoàn toàn sau khi khởi động lại thiết bị</string>
-    <string name="jail_partly_in_effect_storage">Có hiệu lực một phần: vẫn truy cập được các tệp đã chọn trước đó</string>
-    <string name="jail_partly_in_effect_installed_apps">Có hiệu lực một phần: một số cài đặt hệ thống vẫn nêu tên ứng dụng bị ẩn</string>
-    <string name="jail_partly_in_effect_debug_state">Có hiệu lực một phần: ứng dụng vẫn kết nối được cổng gỡ lỗi</string>
-    <string name="jail_not_in_effect_mounts">Không có hiệu lực: tính năng cách ly bộ nhớ không chạy</string>
-    <string name="jail_mount_start_failed">Không thể tạm giữ ứng dụng khi khởi động.</string>
-    <string name="jail_mount_setup_failed">Không thể áp dụng cách ly khi khởi động.</string>
-    <string name="jail_mount_timed_out">Đã hết thời gian cách ly khi khởi động.</string>
-    <string name="jail_mount_launch_refused">%1$s Ứng dụng không thể khởi động khi chế độ cách ly này đang bật. Để ứng dụng có thể khởi động, hãy tắt các mục bị ảnh hưởng hoặc đưa ứng dụng ra khỏi nhà tù.</string>
-    <string name="jail_app_ops_unknown">Không xác minh được trạng thái hạn chế của Android.</string>
-    <string name="jail_not_in_effect_app_ops">Hạn chế không khả dụng. Ứng dụng có thể vẫn truy cập được dữ liệu.</string>
+    <string name="jail_hook_degraded">Khởi động lại thiết bị để khôi phục giới hạn này.</string>
+    <string name="jail_not_in_effect_mounts">Nhân này không hỗ trợ cách ly bộ nhớ.</string>
+    <string name="jail_mount_start_failed">Không thể cách ly khi khởi chạy.</string>
+    <string name="jail_mount_setup_failed">Không thể thiết lập cách ly khi khởi chạy</string>
+    <string name="jail_mount_timed_out">Quá thời gian cách ly khi khởi chạy.</string>
+    <string name="jail_mount_launch_refused">%1$s Thử mở lại ứng dụng hoặc tắt các mục liên quan để ứng dụng khởi chạy.</string>
+    <string name="jail_not_in_effect_app_ops">Khởi động lại thiết bị để khôi phục giới hạn này.</string>
+    <string name="jail_app_ops_retry">Làm mới để kiểm tra lại hoặc khởi động lại thiết bị</string>
 
     <string name="jail_settings_subtitle">Dành cho các ứng dụng bị cách ly không có cài đặt riêng</string>
     <string name="jail_auto_isolate">Cách ly các ứng dụng mới cài đặt</string>
@@ -106,20 +100,17 @@
     <string name="jail_preset_custom_summary">Tùy chỉnh.</string>
     <string name="jail_section_status">Trạng thái</string>
     <string name="jail_status_title">Thành phần</string>
-    <string name="jail_status_ok">Cách ly bộ nhớ, hook “Framework Hệ thống” và tính năng lọc mạng đang có hiệu lực</string>
-    <string name="jail_status_network_missing">Lọc mạng không khả dụng trên kernel này</string>
+    <string name="jail_status_ok">Cách ly đang hoạt động</string>
+    <string name="jail_status_network_missing">Nhân này không hỗ trợ chặn mạng</string>
     <string name="jail_status_checking">Đang kiểm tra…</string>
-    <string name="jail_status_gate_missing">Cách ly bộ nhớ không khả dụng</string>
-    <string name="jail_status_appops_missing">Hạn chế đối với danh bạ, vị trí và các dữ liệu khác không có hiệu lực</string>
-    <string name="jail_status_new_apps_not_held">Ứng dụng mới có thể khởi động trước khi cách ly</string>
-    <plurals name="jail_status_new_apps_held">
-        <item quantity="other">%d ứng dụng mới cài chưa được cách ly. Các ứng dụng này đang bị chặn khởi động</item>
-    </plurals>
+    <string name="jail_status_gate_missing">Nhân này không hỗ trợ cách ly khi khởi chạy</string>
+    <string name="jail_status_appops_missing">Cách ly quyền gặp lỗi — hãy khởi động lại thiết bị</string>
+    <string name="jail_status_new_apps_not_held">Ứng dụng mới sẽ được cách ly sau khi khởi chạy</string>
     <plurals name="jail_status_new_apps_failed">
-        <item quantity="other">Không thể cách ly %d ứng dụng mới. Các ứng dụng này có thể khởi động khi chưa được cách ly.</item>
+        <item quantity="other">Không thể cách ly %d ứng dụng mới</item>
     </plurals>
     <plurals name="jail_status_new_apps_pending">
-        <item quantity="other">%d ứng dụng mới cài chưa được cách ly</item>
+        <item quantity="other">Đang cách ly %d ứng dụng mới…</item>
     </plurals>
     <string name="jail_release_all">Kết thúc cách ly cho tất cả</string>
     <string name="jail_release_all_summary">Các tệp trong bộ lưu trữ biệt lập được lưu giữ</string>
@@ -139,11 +130,10 @@
     <string name="jail_item_contacts_on_detail">Quyền hiển thị là đã cấp, nhưng truy vấn danh bạ không trả về dữ liệu.</string>
     <string name="jail_contacts_selected">Chỉ liên hệ đã chọn</string>
     <string name="jail_contacts_detail">Chỉ cho phép đọc tên, số điện thoại và địa chỉ email đã chọn.</string>
-    <string name="jail_contacts_inactive">Bộ lọc danh bạ không hoạt động. Quyền của Android sẽ được áp dụng.</string>
-    <string name="jail_contacts_unknown">Không thể xác minh bộ lọc danh bạ.</string>
-    <string name="jail_contacts_enable">Trong Vector hoặc LSPosed, bật Bộ nhớ danh bạ cho Big Brother rồi khởi động lại thiết bị.</string>
-    <string name="jail_contacts_restart">Đã chọn Bộ nhớ danh bạ. Hãy khởi động lại thiết bị để tải mô-đun.</string>
-    <string name="jail_contacts_check_scope">Kiểm tra xem bạn đã chọn Bộ nhớ danh bạ cho Big Brother trong Vector hoặc LSPosed chưa.</string>
+    <string name="jail_contacts_enable">Bật Bộ nhớ danh bạ cho Big Brother trong Vector hoặc LSPosed rồi khởi động lại thiết bị.</string>
+    <string name="jail_contacts_restart">Khởi động lại thiết bị để kích hoạt Bộ nhớ danh bạ.</string>
+    <string name="jail_contacts_check_scope">Đảm bảo đã bật Bộ nhớ danh bạ trong Vector hoặc LSPosed rồi khởi động lại thiết bị.</string>
+    <string name="jail_contacts_retry">Làm mới để kiểm tra Bộ nhớ danh bạ</string>
     <string name="jail_contacts_primary">Chỉ người dùng chính mới có thể chọn liên hệ cho ứng dụng của mình.</string>
     <string name="jail_contacts_manage_global">Quản lý danh sách chung</string>
     <string name="jail_contacts_customize">Tùy chỉnh cho ứng dụng này</string>
@@ -186,7 +176,7 @@
     <string name="jail_item_device_ids_on_detail">Ứng dụng nhận một Android ID ảo cố định riêng. Không đọc được mã nhận dạng quảng cáo, số điện thoại và trạng thái điện thoại.</string>
     <string name="jail_item_debug_state_on_detail">Gỡ lỗi qua USB, gỡ lỗi qua Wi-Fi và tùy chọn cho nhà phát triển hiển thị là tắt. Tính năng gỡ lỗi vẫn hoạt động.</string>
     <string name="jail_item_root_state_on_detail">Ứng dụng không tìm thấy tệp của trình quản lý root, mô-đun hay lệnh su. Những thay đổi hệ thống do mô-đun tạo ra, như phông chữ, không có hiệu lực trong ứng dụng.</string>
-    <string name="jail_item_bootloader_state_on_detail">Thuộc tính hệ thống hiển thị là đã khóa. Ứng dụng dùng chứng thực khóa phần cứng vẫn có thể biết trạng thái thực.</string>
+    <string name="jail_item_bootloader_state_on_detail">Thuộc tính hệ thống báo bộ nạp khởi động đã bị khóa.</string>
     <string name="jail_item_accessibility_state_on_detail">Ứng dụng không biết dịch vụ nào của ứng dụng khác đang bật. Trình đọc màn hình và các dịch vụ khác vẫn hoạt động trong ứng dụng.</string>
     <string name="jail_item_installed_apps_on_detail">Danh sách ứng dụng đã cài đặt chỉ hiển thị ứng dụng hệ thống và chính ứng dụng đó. Không thể đọc số liệu sử dụng.</string>
     <string name="jail_visible_count">Ứng dụng hệ thống và chính nó + %1$d</string>
@@ -230,6 +220,7 @@
 
     <string name="jail_section_network">Mạng</string>
     <string name="jail_network_allowed_detail">Kết nối khi hệ thống cho phép</string>
+    <string name="jail_network_connections_blocked">Đã chặn kết nối</string>
     <string name="jail_network_record_summary">Tên miền, địa chỉ và cổng mà nó kết nối tới; giữ trong 30 ngày</string>
     <string name="jail_network_recording_since">Ghi nhật ký từ %1$s</string>
     <string name="jail_network_activity">Hoạt động mạng</string>
@@ -239,11 +230,10 @@
     <plurals name="jail_network_blocked_count">
         <item quantity="other">%1$d bị chặn</item>
     </plurals>
-    <string name="jail_network_name_rules_not_in_effect">Quy tắc tên miền đã lưu có thể không được áp dụng đầy đủ</string>
+    <string name="jail_network_name_rules_not_in_effect">Quy tắc tên miền không khả dụng</string>
     <string name="jail_network_recording_unavailable">Ghi kết nối không có sẵn</string>
     <string name="jail_network_no_permission">Ứng dụng không yêu cầu quyền truy cập mạng</string>
     <string name="jail_not_in_effect_packet_filter">Lọc mạng không khả dụng</string>
-    <string name="jail_not_in_effect_resolver">Có hiệu lực một phần: truy vấn tên miền không bị chặn</string>
     <string name="jail_network_global_note">Dành cho các ứng dụng bị cách ly không có cài đặt riêng. Kết nối nội bộ trên thiết bị vẫn hoạt động; ứng dụng không được khởi động lại.</string>
     <string name="jail_network_note">Kết nối nội bộ trên thiết bị vẫn hoạt động; ứng dụng không khởi động lại.</string>
 
@@ -406,7 +396,6 @@
     <string name="jail_item_clipboard_on_detail">Bảng nhớ tạm hiển thị trống.</string>
     <string name="jail_item_accounts_on_detail">Danh sách tài khoản hiển thị trống.</string>
     <string name="jail_mode_ask">Luôn hỏi</string>
-    <string name="jail_ask_unavailable">Không thể hỏi. Áp dụng quy tắc của Android.</string>
     <string name="jail_add_files">Thêm tệp</string>
     <string name="jail_import_to">Sao chép vào %1$s (%2$s)?</string>
     <string name="jail_import_notice">Ứng dụng có thể giữ hoặc chia sẻ bản sao. Tệp được sao chép vào thư mục gốc của bộ nhớ cách ly. Các tệp hiện có được giữ nguyên.</string>

@@ -274,7 +274,7 @@ val SandboxEffect.afterRestart: Int?
     get() = when (this) {
         SandboxEffect.AFTER_APP_RESTART -> R.string.jail_not_in_effect_until_app_restart
         SandboxEffect.AFTER_DEVICE_RESTART -> R.string.jail_not_in_effect_until_restart
-        SandboxEffect.FULL, SandboxEffect.PARTLY, SandboxEffect.PARTLY_UNTIL_DEVICE_RESTART, SandboxEffect.NONE -> null
+        SandboxEffect.FULL, SandboxEffect.NONE -> null
     }
 
 /**

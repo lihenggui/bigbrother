@@ -690,14 +690,19 @@ impl Effect for AppOps {
 
     fn report(&self, status: &mut Status) {
         let state = self.shared.state();
-        status.appops = state.input.is_some() && !state.restart;
         let now = Instant::now();
+        let recovering = state.restarting_until.is_some_and(|until| now < until);
+        status.appops = (state.input.is_some() && !state.restart) || recovering;
         let checking = state.checking_until.is_some_and(|deadline| now < deadline);
         for (uid, guarded) in &state.uids {
             let Some(targets) = &guarded.targets else {
                 continue;
             };
-            if state.restart || guarded.blocked {
+            if guarded.blocked {
+                status.unknown_appops.insert(*uid);
+            } else if recovering {
+                status.checking_appops.insert(*uid);
+            } else if state.restart {
                 status.unknown_appops.insert(*uid);
             } else if let Some((_, unheld)) =
                 guarded.unheld.as_ref().filter(|(until, _)| *until > now)
@@ -711,7 +716,10 @@ impl Effect for AppOps {
                     .map(str::to_string)
                     .collect();
                 status.held_ops.insert(*uid, held);
-            } else if status.appops && checking && !guarded.unknown {
+            } else if status.appops
+                && !guarded.unknown
+                && (checking || guarded.retry_until.is_some_and(|deadline| now < deadline))
+            {
                 status.checking_appops.insert(*uid);
             } else {
                 status.unknown_appops.insert(*uid);
