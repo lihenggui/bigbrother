@@ -723,44 +723,6 @@ internal class SandboxHook(private val module: XposedInterface, private val file
     }
 
     /**
-     * Says that a package does not hold a permission its uid's items
-     * withhold ([SandboxedUid.withheldPermissions]). Named class, not a
-     * lambda: see `ProviderHook.RecordingHooker`.
-     */
-    private class PackagePermissionHooker(
-        health: Health,
-        private val list: SandboxList,
-        private val arguments: PermissionArguments,
-        private val uidCache: PackageUidCache,
-    ) : FailSafeHooker(health, "permissions") {
-        override fun replacement(chain: XposedInterface.Chain): Any? {
-            val snapshot = list.snapshot
-            val permission = chain.getArg(arguments.permission) as String? ?: return null
-            if (permission !in snapshot.withheld) return null
-            val packageName = chain.getArg(arguments.subject) as String? ?: return null
-            val userId = chain.getArg(arguments.user) as Int
-            val uid = uidCache.lookup(snapshot.revision, packageName, userId)
-            return if (uid >= 0 && snapshot.withholds(uid, permission)) PackageManager.PERMISSION_DENIED else null
-        }
-    }
-
-    /** As [PackagePermissionHooker], for a check by uid. */
-    private class UidPermissionHooker(
-        health: Health,
-        private val list: SandboxList,
-        private val arguments: PermissionArguments,
-    ) : FailSafeHooker(health, "permissions") {
-        override fun replacement(chain: XposedInterface.Chain): Any? {
-            val snapshot = list.snapshot
-            val permission = chain.getArg(arguments.permission) as String? ?: return null
-            val uid = chain.getArg(arguments.subject) as Int
-            if (refusesNumberToPhone(snapshot, permission, uid, Binder.getCallingUid())) return PackageManager.PERMISSION_DENIED
-            if (permission !in snapshot.withheld) return null
-            return if (snapshot.withholds(uid, permission)) PackageManager.PERMISSION_DENIED else null
-        }
-    }
-
-    /**
      * Runs the original method unless [replacement] returns a value to
      * answer with instead. If [replacement] throws, the original runs as if
      * the hook were not there, and the first such failure is logged; the
