@@ -23,6 +23,10 @@
 #                                         On a phone, the 95th percentile of
 #                                         the time a start is held must be
 #                                         under 20 ms; an emulator's is printed
+#   scripts/check-sandbox.sh --require-hook
+#                                         fails for what cannot be checked
+#                                         without the hook, which is skipped
+#                                         otherwise
 #
 # Requires adb, a connected and unlocked device with the module installed
 # and running, and the canary built:
@@ -109,15 +113,20 @@ TEST_NUMBER=5550199
 SEED=/data/local/tmp/bb_check_seed.sh
 
 stress=0
+require_hook=no
 while (($# > 0)); do
     case "$1" in
-    --stress) stress="${2:?--stress needs a number of starts}" ;;
+    --stress)
+        stress="${2:?--stress needs a number of starts}"
+        shift
+        ;;
+    --require-hook) require_hook=yes ;;
     *)
         echo "error: unknown option $1" >&2
         exit 2
         ;;
     esac
-    shift 2
+    shift
 done
 
 root_shell=
@@ -185,6 +194,11 @@ fail() {
 skip() {
     echo "  skipped $*"
     skipped=$((skipped + 1))
+}
+# What cannot be checked because the hook, or what it is checked with, is
+# not there.
+skip_hook() {
+    if [[ "$require_hook" == yes ]]; then fail "$*"; else skip "$*"; fi
 }
 # check <what> <condition...>: the condition is a command.
 check() {
@@ -388,6 +402,14 @@ ops_changed() {
 
 # The first value of a field in the status (awk reads to the end; see seen).
 status_field() { grep -o "\"$1\":[a-z0-9]*" <<<"$status" | awk -F: 'NR == 1 { print $2 }'; }
+# With --require-hook, <what>: every hook in the status works.
+check_hooks() {
+    local hooks idle
+    [[ "$require_hook" == yes ]] || return 0
+    hooks="$(grep -o '"[a-z_]*_hook":"[a-z_]*"' <<<"$status" | tr -d '"' || true)"
+    idle="$(grep -v ':working$' <<<"${hooks:-none reported}" | tr '\n' ' ' || true)"
+    check "$1${idle:+ (not: $idle)}" [ -z "$idle" ]
+}
 
 # check_if <yes|no> <why not> <what> <condition...>: a check that needs what
 # the device may not allow, such as a provider that keeps a test record;
@@ -497,8 +519,8 @@ done <<<"$kept"
 # force-stopped, as each start of the canary here does.)
 adb shell cmd notification allow_listener "$PACKAGE/$PACKAGE.NotificationProbe"
 # An accessibility service of another app: the system's menu, if it has one.
-menu="$(adb shell cmd package query-services --components -a android.accessibilityservice.AccessibilityService |
-    tr -d '\r' | grep -xF com.android.systemui.accessibility.accessibilitymenu/.AccessibilityMenuService || true)"
+available="$(adb shell cmd package query-services --components -a android.accessibilityservice.AccessibilityService | tr -d '\r')"
+menu="$(grep -xF com.android.systemui.accessibility.accessibilitymenu/.AccessibilityMenuService <<<"$available" || true)"
 if [[ -n "$menu" ]]; then
     [[ "$accessibility" == null || -z "$accessibility" ]] && services="$menu" || services="$accessibility:$menu"
     as_root "settings put secure enabled_accessibility_services $(shell_quote "$services")"
@@ -526,14 +548,6 @@ fi
 rooted=no unlocked=no
 [[ -n "$(seen "$outside" root_mounts)" ]] && rooted=yes
 [[ -n "$(seen "$outside" unlocked)" ]] && unlocked=yes
-# Without Google Play services, or with the ID deleted, there is none to
-# withhold.
-ad_id=no
-[[ "$(seen "$outside" ad_id)" =~ ^[0-9a-f-]{36}$ && "$(seen "$outside" ad_id)" != "$NO_AD_ID" ]] && ad_id=yes
-NO_REAL_AD_ID="Google Play services gives no advertising ID ($(seen "$outside" ad_id))"
-ad_services=no
-[[ "$(seen "$outside" ad_services)" == bound ]] && ad_services=yes
-NO_AD_SERVICES="Android's advertising ID service cannot be bound ($(seen "$outside" ad_services))"
 pick_marker
 if [[ -n "$picked" ]]; then
     run_canary
@@ -541,7 +555,19 @@ if [[ -n "$picked" ]]; then
     check "a file picked through the system can be read again ($(seen "$outside" granted_file))" \
         [ "$(seen "$outside" granted_file)" = real ]
 else
-    skip "picked files: the marker was not found in the file picker"
+    skip_hook "picked files: the marker was not found in the file picker"
+fi
+# Without Google Play services, or with the ID deleted, there is none to
+# withhold. Read from the run the app in the sandbox is compared with.
+ad_id=no
+[[ "$(seen "$outside" ad_id)" =~ ^[0-9a-f-]{36}$ && "$(seen "$outside" ad_id)" != "$NO_AD_ID" ]] && ad_id=yes
+NO_REAL_AD_ID="Google Play services gives no advertising ID ($(seen "$outside" ad_id))"
+ad_services=no
+[[ "$(seen "$outside" ad_services)" == bound ]] && ad_services=yes
+NO_AD_SERVICES="Android's advertising ID service cannot be bound ($(seen "$outside" ad_services))"
+if [[ "$require_hook" == yes ]]; then
+    check "there is an advertising ID to withhold ($(seen "$outside" ad_id))" [ "$ad_id" = yes ]
+    check "Android's advertising ID service can be bound ($(seen "$outside" ad_services))" [ "$ad_services" = yes ]
 fi
 
 echo "enabling the sandbox:"
@@ -556,6 +582,7 @@ check "the gate is in place" [ "$(status_field gate)" = true ]
 check "app ops are kept" [ "$(status_field appops)" = true ]
 unfit="$(grep -o '"[a-z_]*_hook":"incompatible"' <<<"$status" | cut -d'"' -f2 | tr '\n' ' ' || true)"
 check "no hook is incompatible with this system (${unfit:-none})" [ -z "$unfit" ]
+check_hooks "every hook works"
 
 echo "in the sandbox:"
 run_canary
@@ -639,7 +666,7 @@ check "no service of the app has the notifications ($(listening))" [ -z "$(liste
 not_held="$(ops_not_held "${!ITEM_OPS[@]}")"
 check "every item's app ops are ignored${not_held:+ (not:$not_held)}" [ -z "$not_held" ]
 if grep -q '"self_ops_hook":"not_loaded"' <<<"$status"; then
-    skip "the app's own op checks: the hook is not loaded"
+    skip_hook "the app's own op checks: the hook is not loaded"
 else
     check "the app finds the ops of its permissions allowed" \
         [ "$(op_mode "$inside" android:read_contacts)$(op_mode "$inside" android:camera)$(op_mode "$inside" android:coarse_location)" = 000 ]
@@ -647,14 +674,14 @@ fi
 
 # Files picked through the system, which needs the LSPosed hook.
 if [[ -z "$picked" ]]; then
-    skip "picked files: none was picked"
+    skip_hook "picked files: none was picked"
 elif [[ "$(status_field uri_grants)" == true ]]; then
     check "a file picked before is out of reach ($(seen "$inside" granted_file))" \
         grep -q '^refused' <<<"$(seen "$inside" granted_file)"
     pick_marker
     check "a file picked now is open to the app ($picked)" [ "$picked" = real ]
 else
-    skip "picked files: the hook is not in place"
+    skip_hook "picked files: the hook is not in place"
 fi
 
 # Layer 4: identity, which needs the LSPosed hook.
@@ -664,7 +691,7 @@ if [[ "$(status_field android_id)" == true ]]; then
     check "and so it is when queried" [ "$(seen "$inside" android_id_query)" = "$want" ]
     check "it is not the real one" [ "$want" != "$(seen "$outside" android_id)" ]
 else
-    skip "the Android ID: the hook is not in place"
+    skip_hook "the Android ID: the hook is not in place"
 fi
 # Play services asks the permission manager whether an app that targets
 # Android 13 or later, as the canary does, holds the advertising ID's
@@ -673,13 +700,13 @@ if [[ "$(status_field permissions)" == true ]]; then
     check_if "$ad_id" "$NO_REAL_AD_ID" "the advertising ID is withheld ($(seen "$inside" ad_id))" \
         [ "$(seen "$inside" ad_id)" = "$NO_AD_ID" ]
 else
-    skip "the advertising ID: the hook is not in place"
+    skip_hook "the advertising ID: the hook is not in place"
 fi
 if [[ "$(status_field ad_id)" == true ]]; then
     check_if "$ad_services" "$NO_AD_SERVICES" "Android's advertising ID service is not found ($(seen "$inside" ad_services))" \
         [ "$(seen "$inside" ad_services)" = not_bound ]
 else
-    skip "Android's advertising ID service: the hook is not in place"
+    skip_hook "Android's advertising ID service: the hook is not in place"
 fi
 if [[ "$(status_field app_list)" == true ]]; then
     check "no other installed app is visible ($(seen "$inside" apps))" \
@@ -687,7 +714,7 @@ if [[ "$(status_field app_list)" == true ]]; then
     check "the system's packages are all visible ($(seen "$inside" system_apps))" \
         [ "$(seen "$inside" system_apps)" = "$(seen "$outside" system_apps)" ]
 else
-    skip "the app list: the hook is not in place"
+    skip_hook "the app list: the hook is not in place"
 fi
 
 # USB debugging is on, as this check runs over it. The hook hides it in the
@@ -698,20 +725,23 @@ if grep -q '"usb_state_hook":"working"' <<<"$status"; then
 else
     debugging="$(tr ',' '\n' <<<"$debugging" | grep -E 'init[.]|sys[.]usb|service[.]|^socket|^port' | tr '\n' ' ' || true)"
     check "USB debugging cannot be told from properties, sockets and ports${debugging:+ ($debugging)}" [ -z "$debugging" ]
-    skip "the settings and broadcast of USB debugging: the hook is not in place"
+    skip_hook "the settings and broadcast of USB debugging: the hook is not in place"
 fi
 check_if "$rooted" "no root manager has mounts for apps" "no mount of a root manager is seen ($(seen "$inside" root_mounts))" \
     [ -z "$(seen "$inside" root_mounts)" ]
 check_if "$unlocked" "the bootloader is not unlocked" "the bootloader is shown as locked ($(seen "$inside" unlocked))" \
     [ -z "$(seen "$inside" unlocked)" ]
 hidden="debug_state root_state bootloader_state"
+# Without the hook the settings still tell of USB debugging, as skipped above.
+known_missing=usb_state_hook
+if grep -q '"usb_state_hook":"working"' <<<"$status"; then known_missing=; fi
 if [[ -z "$menu" ]]; then
     skip "accessibility services: the system has no menu to turn on"
 elif grep -q '"accessibility_hook":"working"' <<<"$status"; then
     check "no accessibility service is seen ($(seen "$inside" accessibility))" [ -z "$(seen "$inside" accessibility)" ]
     hidden+=" accessibility_state"
 else
-    skip "accessibility services: the hook is not in place"
+    skip_hook "accessibility services: the hook is not in place"
 fi
 listed="$(as_root "$BBD sandbox list --json")"
 # The line of the test app, after putting each app on a line of its own.
@@ -721,7 +751,7 @@ check "the test app is listed" [ -n "$listed" ]
 for item in $hidden; do
     # The first name is that of the item.
     not_in_effect="$(grep -o "\"$item\":\[[^]]*\]" <<<"$listed" | grep -o '"[a-z_]*"' | tail -n +2 |
-        grep -vx '"usb_state_hook"' | tr '\n' ' ' || true)"
+        grep -vxF "\"$known_missing\"" | tr '\n' ' ' || true)"
     check "$item is reported as in effect${not_in_effect:+ ($not_in_effect)}" [ -z "$not_in_effect" ]
 done
 check "names can still be looked up ($(seen "$inside" resolver))" [ "$(seen "$inside" resolver)" = "$(seen "$outside" resolver)" ]
@@ -788,7 +818,7 @@ if [[ "$(status_field android_id)" == true ]]; then
     check "the app keeps running when the daemon restarts" [ "$(adb shell pidof "$PACKAGE" | tr -d '\r')" = "$pids" ]
     as_root "$BBD sandbox set $PACKAGE$ALL_ON" >/dev/null
 else
-    skip "only device_ids on: the hook is not in place"
+    skip_hook "only device_ids on: the hook is not in place"
 fi
 
 # Location made coarse takes the precise permission back (the system then
@@ -1032,6 +1062,10 @@ done
 check "given again by the user, it is taken back ($(seeing))" [ -z "$(seeing)" ]
 as_root "$BBD sandbox disable $PACKAGE" >/dev/null
 check "out of the sandbox, the one service has it again, and no other ($(seeing))" [ "$(seeing)" = "$SCREEN" ]
+
+# A hook can give up on what it is asked for only once an app is isolated.
+status="$(as_root "$BBD sandbox status --json")"
+check_hooks "every hook still works"
 
 echo "$skipped check(s) skipped"
 

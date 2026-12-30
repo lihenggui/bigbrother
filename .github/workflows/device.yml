@@ -3,7 +3,8 @@ name: Device
 # The module and the app on emulators: scripts/install-on-emulator.sh puts
 # them on a google_apis image (which allows adb root, and so needs no root
 # manager), and the on-device checks run against the real daemon and kernel.
-# Without LSPosed, check-sandbox.sh skips what needs the hook.
+# The hook part installs them with Magisk and Vector instead, and checks what
+# the hook does.
 on:
   workflow_dispatch:
   schedule:
@@ -82,6 +83,7 @@ jobs:
               ':(exclude)scripts/check-survival.sh' ':(exclude)scripts/check-survival-log.sh'
               ':(exclude)scripts/check-kernels.sh' ':(exclude)scripts/check-privileged.sh'
               ':(exclude)scripts/check-module-recovery.sh'
+              ':(exclude)scripts/hook-tools.sh' ':(exclude)scripts/patch-ramdisk.sh'
               ':(exclude)scripts/check.sh'
             )
             changed=$(git diff --name-only --no-renames "$DIFF_RANGE" -- \
@@ -96,11 +98,11 @@ jobs:
           fi
           echo "run=$run" >>"$GITHUB_OUTPUT"
           if [[ "$permissions" == true ]]; then
-            echo 'parts=["checks","permissions-1","permissions-2"]' >>"$GITHUB_OUTPUT"
-            echo 'expected_legs=12' >>"$GITHUB_OUTPUT"
+            echo 'parts=["checks","hook","permissions-1","permissions-2"]' >>"$GITHUB_OUTPUT"
+            echo 'expected_legs=16' >>"$GITHUB_OUTPUT"
           else
-            echo 'parts=["checks"]' >>"$GITHUB_OUTPUT"
-            echo 'expected_legs=4' >>"$GITHUB_OUTPUT"
+            echo 'parts=["checks","hook"]' >>"$GITHUB_OUTPUT"
+            echo 'expected_legs=8' >>"$GITHUB_OUTPUT"
           fi
 
   build:
@@ -188,6 +190,13 @@ jobs:
           echo "$ANDROID_HOME/platform-tools" >>"$GITHUB_PATH"
           echo "$ANDROID_HOME/emulator" >>"$GITHUB_PATH"
 
+      - name: Put Magisk into the ramdisk
+        if: matrix.part == 'hook'
+        run: |
+          image="$ANDROID_HOME/${IMAGE//;//}"
+          ./scripts/patch-ramdisk.sh "$image"
+          echo "RAMDISK=$image/ramdisk-magisk.img" >>"$GITHUB_ENV"
+
       # Cold boot without snapshots. Ultra-wideband and the Vulkan virtual
       # queue crash some images; a second core and software rendering keep
       # the system responsive enough for the canary's timeouts.
@@ -201,7 +210,7 @@ jobs:
           echo "disk.dataPartition.size=6G" >>"$ANDROID_AVD_HOME/device.avd/config.ini"
           nohup emulator -avd device -no-window -no-audio -no-boot-anim -no-snapshot \
             -no-metrics -gpu swiftshader_indirect -cores 2 -memory 4096 \
-            -feature -Uwb,-VulkanVirtualQueue >"$LOGS/emulator.txt" 2>&1 &
+            -feature -Uwb,-VulkanVirtualQueue ${RAMDISK:+-ramdisk "$RAMDISK"} >"$LOGS/emulator.txt" 2>&1 &
           emulator=$!
           for ((i = 0; i < 300; i++)); do
             kill -0 "$emulator" 2>/dev/null || break
@@ -233,7 +242,12 @@ jobs:
           adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null
 
       - name: Install the module
+        if: matrix.part != 'hook'
         run: ./scripts/install-on-emulator.sh 2>&1 | tee "$LOGS/install.txt"
+
+      - name: Install the module and the hook
+        if: matrix.part == 'hook'
+        run: ./scripts/install-on-emulator.sh --with-hook 2>&1 | tee "$LOGS/install.txt"
 
       # Wait for boot and install activity to settle before timing sandbox
       # commands and exercising helper recovery under the permission matrix.
@@ -260,6 +274,18 @@ jobs:
         timeout-minutes: 14
         run: ./scripts/check-survival.sh 2>&1 | tee "$LOGS/check-survival.txt"
 
+      - name: Check the records of the hook
+        if: matrix.part == 'hook'
+        run: ./scripts/check-canary.sh --require-hook 2>&1 | tee "$LOGS/check-canary.txt"
+
+      - name: Check the sandbox with the hook
+        if: matrix.part == 'hook'
+        run: ./scripts/check-sandbox.sh --require-hook 2>&1 | tee "$LOGS/check-sandbox.txt"
+
+      - name: Check the privileged permissions
+        if: matrix.part == 'hook'
+        run: ./scripts/check-privileged.sh 2>&1 | tee "$LOGS/check-privileged.txt"
+
       # Each case installs the canary afresh and starts it once: about 20
       # seconds, more for those that restart the helper or the daemon.
       - name: Check the permissions
@@ -278,6 +304,10 @@ jobs:
           timeout 60 adb shell cat /data/adb/big_brother/bbd.log >"$LOGS/bbd.log" 2>&1 || true
           timeout 60 adb logcat -d >"$LOGS/logcat.txt" 2>&1 || true
           timeout 60 adb shell dmesg >"$LOGS/dmesg.txt" 2>&1 || true
+          if [[ "${{ matrix.part }}" == hook ]]; then
+            timeout 60 adb shell 'cat /data/adb/lspd/log/*' >"$LOGS/vector.txt" 2>&1 || true
+            timeout 60 adb shell cat /data/system/big_brother_sandbox.status >"$LOGS/hook-status.txt" 2>&1 || true
+          fi
 
       - name: Upload the logs
         if: failure()

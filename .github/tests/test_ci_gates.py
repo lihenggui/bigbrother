@@ -79,6 +79,7 @@ class CiGateTests(unittest.TestCase):
             (("bbd/src/syscalls.rs",), ("ci", "device", "kernels"), True),
             (("bbd/src/store/sandbox.rs",), ("ci", "device", "kernels"), True),
             (("scripts/check-canary.sh", "scripts/check-sandbox.sh"), ("ci", "device"), False),
+            (("scripts/hook-tools.sh", "scripts/patch-ramdisk.sh"), ("ci", "device"), False),
             (("scripts/check-permissions.sh",), ("ci", "device"), True),
             (("scripts/check-new.sh",), ("ci", "device"), True),
             (("android/app/build.gradle.kts",), ("ci", "device"), False),
@@ -151,11 +152,11 @@ class CiGateTests(unittest.TestCase):
                             self.assertEqual(parsed["run"], str(expected_run).lower())
                             if workflow_name == "device":
                                 expected_parts = (
-                                    '["checks","permissions-1","permissions-2"]'
+                                    '["checks","hook","permissions-1","permissions-2"]'
                                     if expected_perms
-                                    else '["checks"]'
+                                    else '["checks","hook"]'
                                 )
-                                expected_legs = "12" if expected_perms else "4"
+                                expected_legs = "16" if expected_perms else "8"
                                 self.assertEqual(parsed["parts"], expected_parts)
                                 self.assertEqual(parsed["expected_legs"], expected_legs)
 
@@ -169,7 +170,7 @@ class CiGateTests(unittest.TestCase):
         self.assertEqual(verify_matrix["if"], "needs.check.result == 'success'")
         self.assertEqual(verify_matrix["env"]["EXPECTED_LEGS"], "${{ needs.changes.outputs.expected_legs }}")
 
-        for parts in (["checks", "permissions-1", "permissions-2"], ["checks"]):
+        for parts in (["checks", "hook", "permissions-1", "permissions-2"], ["checks", "hook"]):
             legs = [
                 {
                     "name": job_name.replace("${{ matrix.api }}", api).replace("${{ matrix.part }}", part),
