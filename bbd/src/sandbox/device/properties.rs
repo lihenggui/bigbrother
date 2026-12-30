@@ -38,9 +38,9 @@ use rustix::fs::{XattrFlags, fgetxattr, fsetxattr};
 
 use super::{
     SELINUX_LABEL, area,
-    mirror::{Name, PENDING, make_private, mirror},
+    mirror::{Name, PENDING, mirror},
 };
-use crate::sandbox::items::Hidden;
+use crate::{dir::make_private, sandbox::items::Hidden};
 
 pub const PROPERTIES: &str = "/dev/__properties__";
 

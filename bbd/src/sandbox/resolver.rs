@@ -62,7 +62,7 @@ use super::{
     Entry, dirs,
     items::Settings,
     items_of,
-    names::{NETD as SOCKET, RELAY_SOCKET, SHARED_SOCKETS, Serving, SocketId, socket_id},
+    names::{FORMER_RELAY_SOCKET, NETD as SOCKET, RELAY_SOCKET, Serving, SocketId, socket_id},
 };
 use crate::{
     proc::{Process, enter},
@@ -132,16 +132,13 @@ fn found(mountinfo: &str) -> Mounted {
         return Mounted::Known(Cover::None);
     };
     let dev_path = |path: &'static str| path.strip_prefix("/dev");
-    // In the shared directory of sockets it is a link to the one in `/dev/socket`.
-    let linked = dev_path(SHARED_SOCKETS)
-        .and_then(|shared| root.strip_prefix(shared))
-        .map(|name| format!("/socket{name}"));
-    let root = linked.as_deref().unwrap_or(root);
     if dev_path(STAND_IN) == Some(root) {
         Mounted::Known(Cover::Null)
     } else if dev_path(RELAY_SOCKET) == Some(root) {
         Mounted::Known(Cover::Relay)
-    } else if dev_path(RELAY_SOCKET) == root.strip_suffix("//deleted") {
+    } else if dev_path(RELAY_SOCKET) == root.strip_suffix("//deleted")
+        || dev_path(FORMER_RELAY_SOCKET) == Some(root.trim_end_matches("//deleted"))
+    {
         Mounted::StaleRelay
     } else {
         Mounted::Other
@@ -985,31 +982,29 @@ mod tests {
         };
         assert_eq!(found(&with("/null")), Mounted::Known(Cover::Null));
         assert_eq!(
-            found(&with("/socket/dnsproxyd_relay")),
+            found(&with("/sockets/dnsproxyd")),
             Mounted::Known(Cover::Relay)
         );
         // The socket of a daemon that has ended, or anything else.
         assert_eq!(
-            found(&with("/socket/dnsproxyd_relay//deleted")),
+            found(&with("/sockets/dnsproxyd//deleted")),
             Mounted::StaleRelay
         );
         assert_eq!(found(&with("/zero")), Mounted::Other);
-        // In the shared directory of sockets.
-        assert_eq!(
-            found(&with("/sockets/all/dnsproxyd_relay")),
-            Mounted::Known(Cover::Relay)
-        );
-        assert_eq!(
-            found(&with("/sockets/all/dnsproxyd_relay//deleted")),
-            Mounted::StaleRelay
-        );
+        // Where v0.8.0 had it.
+        for root in [
+            "/socket/dnsproxyd_relay",
+            "/socket/dnsproxyd_relay//deleted",
+        ] {
+            assert_eq!(found(&with(root)), Mounted::StaleRelay);
+        }
         // Another socket, or a directory that only begins the same.
         let other = format!(
             "{APP}19010 16380 0:18 /null /dev/socket/dnsproxyd2 rw master:2 - tmpfs tmpfs rw\n"
         );
         assert_eq!(found(&other), Mounted::Known(Cover::None));
         // The last mounted there is the one in view.
-        let twice = format!("{}{}", with("/null"), with("/socket/dnsproxyd_relay"))
+        let twice = format!("{}{}", with("/null"), with("/sockets/dnsproxyd"))
             .replacen(APP, "", 1)
             .replacen(APP, "", 1);
         assert_eq!(found(&twice), Mounted::Known(Cover::Relay));
@@ -1084,8 +1079,9 @@ mod tests {
     fn restart_uncovers_linked_and_deleted_relays_without_a_listener() {
         let plan = Change::RemoveRelay;
         for root in [
+            "/sockets/dnsproxyd",
+            "/sockets/dnsproxyd//deleted",
             "/socket/dnsproxyd_relay",
-            "/socket/dnsproxyd_relay//deleted",
         ] {
             let mounts = format!("{APP}19010 16380 0:18 {root} {SOCKET} rw - tmpfs tmpfs rw\n");
             assert_eq!(
@@ -1093,7 +1089,7 @@ mod tests {
                 Some((true, Cover::None))
             );
         }
-        for root in ["/null", "/zero", "/socket/dnsproxyd_relay_other"] {
+        for root in ["/null", "/zero", "/sockets/all/dnsproxyd"] {
             let mounts = format!("{APP}19010 16380 0:18 {root} {SOCKET} rw - tmpfs tmpfs rw\n");
             assert_eq!(plan.plan(found(&mounts), None, None).unwrap(), None);
         }

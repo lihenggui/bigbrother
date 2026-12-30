@@ -29,14 +29,14 @@ use std::{
     },
 };
 
-use super::mirror::{Name, make_private, mirror};
-use crate::{sandbox::names::SHARED_SOCKETS, sync::lock};
+use super::mirror::{Name, mirror};
+use crate::{
+    dir::make_private,
+    sandbox::names::{PRIVATE_SOCKETS, SHARED_SOCKETS},
+    sync::lock,
+};
 
 pub const SOCKETS: &str = "/dev/socket";
-
-/// Only root can enter it. An app kept from the network has the resolver's
-/// socket covered in `/dev/socket`, and must not find another link to it here.
-const PRIVATE: &str = "/dev/sockets";
 
 const ADBD: &str = "adbd";
 /// Services can have a directory of their own, but none below it is copied.
@@ -50,7 +50,7 @@ static FOLLOWED: AtomicBool = AtomicBool::new(false);
 /// Create the directory or bring it up to date.
 pub fn sync() -> io::Result<()> {
     let _one_at_a_time = lock(&SYNC);
-    make_private(Path::new(PRIVATE))?;
+    make_private(Path::new(PRIVATE_SOCKETS))?;
     copy(Path::new(SOCKETS), Path::new(SHARED_SOCKETS))
 }
 
@@ -219,7 +219,7 @@ mod tests {
         fs::set_permissions(&private, fs::Permissions::from_mode(0o755)).unwrap();
         make_private(&private).unwrap();
         assert_eq!(fs::metadata(&private).unwrap().mode() & 0o7777, 0o700);
-        assert!(Path::new(SHARED_SOCKETS).starts_with(PRIVATE));
+        assert!(Path::new(SHARED_SOCKETS).starts_with(PRIVATE_SOCKETS));
         fs::write(dir.0.join("file"), b"").unwrap();
         assert!(make_private(&dir.0.join("file")).is_err());
     }

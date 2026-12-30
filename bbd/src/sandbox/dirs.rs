@@ -29,7 +29,10 @@ use std::{
 };
 
 use rustix::{
-    fs::{AtFlags, FileType, Mode, OFlags, XattrFlags, fgetxattr, fsetxattr, openat, statat},
+    fs::{
+        AtFlags, FileType, Mode, OFlags, Timespec, Timestamps, XattrFlags, fgetxattr, fsetxattr,
+        fstat, futimens, openat, statat,
+    },
     io::Errno,
 };
 
@@ -60,15 +63,22 @@ const MARK: &str = "big_brother";
 /// taken already only by a rare chance.
 const NAME_DRAWS: u32 = 8;
 
-/// What Android creates on shared storage and apps expect to be there:
-/// writing a file to one that is missing fails.
-pub(crate) const STANDARD: &[&str] = &[
-    "Download",
-    "Pictures",
-    "DCIM",
-    "Documents",
-    "Music",
-    "Movies",
+/// What Android creates on shared storage and in a directory of it. Apps expect
+/// these to be there: writing a file to one that is missing fails.
+pub(super) const STANDARD: &[(&str, &[&str])] = &[
+    ("Alarms", &[]),
+    ("Android", &["data", "media", "obb"]),
+    ("Audiobooks", &[]),
+    ("DCIM", &[]),
+    ("Documents", &[]),
+    ("Download", &[]),
+    ("Movies", &[]),
+    ("Music", &[]),
+    ("Notifications", &[]),
+    ("Pictures", &[]),
+    ("Podcasts", &[]),
+    ("Recordings", &[]),
+    ("Ringtones", &[]),
 ];
 
 /// The mode of a directory on shared storage: its owner and `media_rw`, and
@@ -82,6 +92,19 @@ impl Dir {
         let (dir, created) = self.make(name)?;
         dir.own(uid, gid, SHARED_MODE)?;
         Ok((dir, created))
+    }
+
+    /// When it was last read and changed.
+    fn dates(&self) -> io::Result<Timestamps> {
+        let stat = fstat(self)?;
+        let time = |seconds, nanoseconds| Timespec {
+            tv_sec: seconds,
+            tv_nsec: nanoseconds as _,
+        };
+        Ok(Timestamps {
+            last_access: time(stat.st_atime, stat.st_atime_nsec),
+            last_modification: time(stat.st_mtime, stat.st_mtime_nsec),
+        })
     }
 
     /// Whether [`MARK`] is in this directory: a file of `keeper`'s, not a
@@ -210,15 +233,37 @@ pub(crate) fn prepare_under(
     generation: &str,
 ) -> io::Result<()> {
     let top = Dir::open(media)?;
+    // The directory of the sandboxes may be made in it next.
+    let dates = top.dates()?;
     let (_, sandboxes) = sandboxes(media, &top, keeper.0, Some(keeper))?
         .ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))?;
     let (sandbox, created) = sandboxes.make_shared(generation, uid, gid)?;
     if created {
-        for name in STANDARD {
-            sandbox.make_shared(name, uid, gid)?;
-        }
+        furnish(&sandbox, &top, &dates, uid, gid)?;
     }
     Ok(())
+}
+
+/// Make the directories apps expect in a new sandbox, as old as those of the
+/// user, which are in `real` with its own `dates`: an app can see when its
+/// storage was made.
+fn furnish(sandbox: &Dir, real: &Dir, dates: &Timestamps, uid: u32, gid: u32) -> io::Result<()> {
+    for (name, within) in STANDARD {
+        let (made, _) = sandbox.make_shared(name, uid, gid)?;
+        // The user may have removed it.
+        let theirs = real.open_child(name).ok();
+        let dates = theirs.as_ref().map_or(Ok(dates.clone()), Dir::dates)?;
+        for name in *within {
+            let (made, _) = made.make_shared(name, uid, gid)?;
+            let theirs = theirs.as_ref().and_then(|dir| dir.open_child(name).ok());
+            futimens(
+                &made,
+                &theirs.as_ref().map_or(Ok(dates.clone()), Dir::dates)?,
+            )?;
+        }
+        futimens(&made, &dates)?;
+    }
+    Ok(futimens(sandbox, dates)?)
 }
 
 /// The sandbox of `uid` under `media`, as [`prepare`] made it.
@@ -474,15 +519,33 @@ mod tests {
     fn a_new_sandbox_gets_the_directories_apps_expect() {
         let dir = test_dir("dirs-prepare");
         let (uid, gid) = ids();
+        let old = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000);
+        for name in ["Android", "Android/data", "Pictures"] {
+            fs::create_dir(dir.join(name)).unwrap();
+        }
+        for name in ["Android/data", "Pictures", ""] {
+            fs::File::open(dir.join(name))
+                .and_then(|dir| dir.set_modified(old))
+                .unwrap();
+        }
         prepare_under(&dir, (uid, gid), uid, gid, &uid.to_string()).unwrap();
         let mode = |path: &Path| fs::metadata(path).unwrap().mode() & 0o7777;
         let [sandboxes] = hidden(&dir).try_into().unwrap();
         assert_eq!(mode(&dir.join(&sandboxes)), 0o700);
         let sandbox = dir.join(format!("{sandboxes}/{uid}"));
         assert_eq!(mode(&sandbox), 0o2770);
-        for name in STANDARD {
+        for name in ["Android/data", "Android/media", "Android/obb", "DCIM"] {
             assert_eq!(mode(&sandbox.join(name)), 0o2770, "{name}");
         }
+        // As old as those of the user, which has no Alarms.
+        let changed = |path: &Path| fs::metadata(path).unwrap().modified().unwrap();
+        for name in ["Android/data", "Pictures", "Alarms", ""] {
+            assert_eq!(changed(&sandbox.join(name)), old, "{name}");
+        }
+        assert_eq!(
+            changed(&sandbox.join("Android")),
+            changed(&dir.join("Android"))
+        );
         // What the app removed is not put back.
         fs::remove_dir(sandbox.join("Music")).unwrap();
         prepare_under(&dir, (uid, gid), uid, gid, &uid.to_string()).unwrap();
