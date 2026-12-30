@@ -61,6 +61,23 @@ pub(super) fn handle_mkdir(dev: &Device, state: &FsState, hdr: &FuseInHeader, bo
         reply_err(dev, hdr.unique, Errno::INVAL);
         return;
     };
+    match stat_rel(&state.upper, &rel) {
+        Ok(Some(_)) => {
+            reply_err(dev, hdr.unique, Errno::EXIST);
+            return;
+        }
+        Ok(None) => {
+            let media = state.current_media();
+            if media.files.contains_key(&rel) || media.dirs.contains_key(&rel) {
+                reply_err(dev, hdr.unique, Errno::EXIST);
+                return;
+            }
+        }
+        Err(e) => {
+            reply_err(dev, hdr.unique, e);
+            return;
+        }
+    }
     let created = ensure_dirs(&state.upper, parent_rel, state.app_uid)
         .and_then(|parent| create_dir(&parent, &name, state.app_uid));
     if let Err(e) = created {

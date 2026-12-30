@@ -136,7 +136,15 @@ pub fn apply_setattr_fd(fd: impl AsFd, inp: &FuseSetattrIn, app_uid: u32) -> Res
         ftruncate(&fd, inp.size)?;
     }
     if (inp.valid & FATTR_MODE) != 0 {
-        fchmod(&fd, Mode::from_raw_mode((inp.mode & 0o7777) as _))?;
+        let is_dir = FileType::from_raw_mode(fstat(&fd)?.st_mode) == FileType::Directory;
+        // Strip setuid/sticky bits (and setgid on non-directories) so an
+        // unprivileged app cannot set privileged mode bits via root FUSE.
+        let mode = if is_dir {
+            (inp.mode & 0o0777) | libc::S_ISGID
+        } else {
+            inp.mode & 0o0777
+        };
+        fchmod(&fd, Mode::from_raw_mode(mode as _))?;
     }
     if (inp.valid & (FATTR_UID | FATTR_GID)) != 0 {
         // Ownership inside the sandbox always stays app_uid:media_rw; ignore EPERM in non-root tests.

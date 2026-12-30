@@ -34,6 +34,9 @@ internal class ContactPolicies(private val now: () -> Long, private val changed:
 
     fun active(uid: Int): Rule? = current()?.rules?.get(uid)?.takeUnless { it.failed }
 
+    /** Returns the leased rule even after a projection fault so reads stay fail-closed. */
+    fun leased(uid: Int): Rule? = current()?.rules?.get(uid)
+
     @Synchronized
     fun end(owner: Any) {
         if (published?.owner === owner) {

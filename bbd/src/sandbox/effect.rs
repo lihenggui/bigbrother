@@ -120,6 +120,19 @@ pub trait Effect: Send {
     /// Revisit verified storage stand-ins when credential-encrypted data opens.
     fn storage_ready(&mut self, _apps: &[Resumed]) {}
 
+    /// Sweep processes whose `storage=photos` FUSE server just recovered.
+    fn mediafs_ready(&mut self, _apps: &[Resumed]) {}
+
+    /// Next periodic health check or crash-recovery retry for `mediafs`.
+    fn next_mediafs_check(&self) -> Option<std::time::Instant> {
+        None
+    }
+
+    /// Check `mediafs` servers and return UIDs whose FUSE mount just recovered.
+    fn check_mediafs(&mut self) -> Vec<u32> {
+        Vec::new()
+    }
+
     /// Drop optional resolver admission work once the relay stops.
     fn relay_stopped(&mut self) {}
 
@@ -165,6 +178,13 @@ pub trait Effect: Send {
 
     fn retry_network(&mut self) {}
 
+    /// Next periodic verification of external packet-filter rules.
+    fn next_network_check(&self) -> Option<std::time::Instant> {
+        None
+    }
+
+    fn check_network(&mut self) {}
+
     /// adbd may have begun or ceased to listen on a port.
     fn listeners_changed(&mut self) {}
 
@@ -172,8 +192,13 @@ pub trait Effect: Send {
     /// or the previous rules are back in the book.
     fn finish_refresh(&mut self, _uid: u32) {}
 
-    /// Fill in what the effect knows about its own state.
+    /// Fill in what the effect knows about its own state without blocking I/O.
     fn report(&self, _status: &mut Status) {}
+
+    /// Fill in live status, probing external services or tools when needed.
+    fn report_live(&self, status: &mut Status) {
+        self.report(status);
+    }
 
     /// Tell Android it can act on a choice only after the daemon saved it.
     fn found_written(&mut self, _uid: u32) {}

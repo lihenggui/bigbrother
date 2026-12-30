@@ -77,7 +77,11 @@ impl Sandbox {
             let mut settled = entry.clone();
             let result = super::settings::sync_modes(&mut settled, &sharing, &global, false)
                 .and_then(|()| {
-                    if settled.settings == entry.settings {
+                    let needs_capture = super::appops::needs_write_contacts_capture(
+                        &entry,
+                        &super::items_of(&entry, &global),
+                    );
+                    if settled.settings == entry.settings && !needs_capture {
                         return Ok(());
                     }
                     self.commit_settings(writer, entry, settled, &sharing)
@@ -171,6 +175,43 @@ impl Sandbox {
             .collect();
         for effect in &mut self.effects {
             effect.storage_ready(&apps);
+        }
+    }
+
+    pub fn next_mediafs_check(&self) -> Option<Instant> {
+        self.effects
+            .iter()
+            .filter_map(|effect| effect.next_mediafs_check())
+            .min()
+    }
+
+    pub fn check_mediafs(&mut self) {
+        let mut recovered = BTreeSet::new();
+        for effect in &mut self.effects {
+            recovered.extend(effect.check_mediafs());
+        }
+        if recovered.is_empty() {
+            return;
+        }
+        let apps: Vec<_> = {
+            let snapshot = self.snapshot_read();
+            recovered
+                .into_iter()
+                .filter_map(|uid| {
+                    let entry = snapshot.get(&uid)?;
+                    let items = self.items(entry);
+                    (items.mounts().storage.is_photos() && self.owns(entry)).then(|| Resumed {
+                        packages: Vec::new(),
+                        entry: entry.clone(),
+                        items,
+                    })
+                })
+                .collect()
+        };
+        if !apps.is_empty() {
+            for effect in &mut self.effects {
+                effect.mediafs_ready(&apps);
+            }
         }
     }
 

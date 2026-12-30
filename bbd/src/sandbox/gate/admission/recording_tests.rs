@@ -72,6 +72,7 @@ fn held_start(shared: &Shared) -> (Child, Work, Done) {
     let prior = mount_policy(Resolver::None);
     write(&shared.apps).insert(event.uid, prior.clone());
     let work = Work {
+        id: 1,
         event,
         policy: Some(prior),
     };

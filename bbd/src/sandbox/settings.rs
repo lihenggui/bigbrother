@@ -107,7 +107,7 @@ impl Sandbox {
     ) -> anyhow::Result<()> {
         let uid = entry.uid;
         let (before, after) = (self.items(&previous), self.items(&entry));
-        if before == after {
+        if before == after && !super::appops::needs_write_contacts_capture(&previous, &before) {
             writer.put_sandbox(&entry)?;
             self.snapshot_write().insert(uid, entry);
             return Ok(());

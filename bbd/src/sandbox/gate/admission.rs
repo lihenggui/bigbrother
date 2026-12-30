@@ -47,8 +47,12 @@ use crate::{
 /// How long a process is waited for to come to a stop. It stops as it leaves
 /// the system call it was caught in, which takes microseconds.
 const STOP_WAIT: Duration = Duration::from_secs(2);
+/// Bound waiting for a mount worker thread to finish startup so replacing a
+/// wedged worker cannot block the watchdog indefinitely.
+const WORKER_START_TIMEOUT: Duration = Duration::from_secs(2);
 
 pub(super) struct Work {
+    pub id: u64,
     pub event: GateEvent,
     pub policy: Option<Arc<Gated>>,
 }
@@ -57,7 +61,7 @@ pub(super) struct Done {
     pub process: Option<Process>,
     pub held: anyhow::Result<Held>,
     pub cause: Part,
-    lost: bool,
+    pub(super) lost: bool,
 }
 
 pub(super) struct Worker {
@@ -95,9 +99,37 @@ impl Worker {
             failed.store(true, Ordering::Relaxed);
         }
     }
+    pub(super) fn cancel(&self, id: u64, sync: bool) -> bool {
+        self.let_go.cancel(id, sync)
+    }
+
+    pub(super) fn respawn(&mut self, shared: &Arc<Shared>, scratch: &Path) -> anyhow::Result<()> {
+        let (starts, results, let_go) = spawn_mount_worker(shared, scratch)?;
+        let old = std::mem::replace(&mut self.let_go, let_go);
+        old.all();
+        self.starts = starts;
+        self.results = results;
+        Ok(())
+    }
 }
 
+type MountLane = (
+    mpsc::SyncSender<Work>,
+    async_mpsc::UnboundedReceiver<Done>,
+    Arc<LetGo>,
+);
+
 pub(super) fn start(shared: &Arc<Shared>, scratch: &Path) -> anyhow::Result<Worker> {
+    let (starts, results, let_go) = spawn_mount_worker(shared, scratch)?;
+    Ok(Worker {
+        starts,
+        results,
+        recording: start_recording(shared, scratch),
+        let_go,
+    })
+}
+
+fn spawn_mount_worker(shared: &Arc<Shared>, scratch: &Path) -> anyhow::Result<MountLane> {
     let (ready, started) = mpsc::sync_channel(1);
     let (starts, work) = mpsc::sync_channel(1);
     let (done, results) = async_mpsc::unbounded_channel();
@@ -127,14 +159,9 @@ pub(super) fn start(shared: &Arc<Shared>, scratch: &Path) -> anyhow::Result<Work
         })
         .context("starting the mount worker")?;
     started
-        .recv()
-        .context("the mount worker ended as it started")??;
-    Ok(Worker {
-        starts,
-        results,
-        recording: start_recording(shared, scratch),
-        let_go,
-    })
+        .recv_timeout(WORKER_START_TIMEOUT)
+        .context("the mount worker did not start in time")??;
+    Ok((starts, results, let_go))
 }
 
 fn start_recording(shared: &Arc<Shared>, scratch: &Path) -> Option<mpsc::SyncSender<Work>> {
@@ -302,6 +329,7 @@ impl Keeper {
                 _ => Vec::new(),
             };
             let start = Start {
+                id: work.id,
                 pid: event.pid,
                 process,
                 namespace: &theirs,
@@ -852,6 +880,7 @@ pub(super) mod tests {
 
         let event = new_app_start(child.id());
         let work = Work {
+            id: 1,
             event,
             policy: None,
         };

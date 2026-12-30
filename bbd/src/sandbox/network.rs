@@ -64,6 +64,7 @@ use std::{
         Arc,
         atomic::{AtomicBool, Ordering},
     },
+    time::{Duration, Instant},
 };
 
 use anyhow::Context as _;
@@ -111,6 +112,9 @@ const TOOLS: &str = "/system/bin";
 /// netd holds while it changes its own rules. Commands run on the main
 /// loop: this bounds what writing the rules can hold it up for.
 const LOCK_WAIT: &str = "2";
+
+/// How often active packet-filter jumps are checked for external removal.
+const CHECK_INTERVAL: Duration = Duration::from_secs(60);
 
 /// What the tools exit with when the chain or rule asked about is not
 /// there. (A rule that names a chain that is not there is another error,
@@ -375,6 +379,8 @@ pub struct Network {
     /// adbd alone. They are tried again later, not with each app.
     put_off: bool,
     repair: Cell<bool>,
+    intact: Cell<bool>,
+    next_check: Option<Instant>,
     pending_map: BTreeSet<u32>,
     /// Whether the apps sandboxed when the daemon started have been taken
     /// up again ([`Effect::resume`]). Until then the rules are left as the
@@ -444,6 +450,8 @@ impl Network {
             refuses_ports,
             put_off: false,
             repair: Cell::new(false),
+            intact: Cell::new(false),
+            next_check: None,
             pending_map: BTreeSet::new(),
             resumed: false,
             others,
@@ -507,6 +515,8 @@ impl Network {
         }
         self.rules = Rules::Unknown;
         self.repair.set(true);
+        self.intact.set(false);
+        self.next_check = None;
         while let Some(next) = self.unpublished.first() {
             self.tools.publish(next)?;
             self.unpublished.remove(0);
@@ -521,6 +531,8 @@ impl Network {
         })?;
         self.rules = as_wanted;
         self.repair.set(false);
+        self.intact.set(true);
+        self.next_check = wanted.then(|| Instant::now() + CHECK_INTERVAL);
         self.put_off = false;
         Ok(())
     }
@@ -578,8 +590,22 @@ impl Network {
         self.put_off = false;
         self.settle()
     }
+    fn check_jumps(&self) -> bool {
+        let intact = Family::BOTH.into_iter().all(|family| {
+            matches!(
+                single(
+                    self.tools.as_ref(),
+                    family.tool(),
+                    &["-C", "OUTPUT", "-j", CHAIN]
+                ),
+                Ok(0)
+            )
+        });
+        self.intact.set(intact);
+        self.repair.set(!intact);
+        intact
+    }
 }
-
 impl Effect for Network {
     fn name(&self) -> &'static str {
         "network"
@@ -675,24 +701,30 @@ impl Effect for Network {
         }
     }
 
+    fn next_network_check(&self) -> Option<Instant> {
+        (self.resumed && self.rules == Rules::Present)
+            .then_some(self.next_check)
+            .flatten()
+    }
+
+    fn check_network(&mut self) {
+        if !self.resumed || self.rules != Rules::Present {
+            self.next_check = None;
+            return;
+        }
+        if self.check_jumps() {
+            self.next_check = Some(Instant::now() + CHECK_INTERVAL);
+        } else {
+            self.next_check = None;
+            self.retry_network();
+        }
+    }
+
     fn report(&self, status: &mut Status) {
         status.network = match self.rules {
             Rules::Absent => !self.wanted(),
             Rules::Unknown => false,
-            Rules::Present => {
-                let intact = Family::BOTH.into_iter().all(|family| {
-                    matches!(
-                        single(
-                            self.tools.as_ref(),
-                            family.tool(),
-                            &["-C", "OUTPUT", "-j", CHAIN]
-                        ),
-                        Ok(0)
-                    )
-                });
-                self.repair.set(!intact);
-                intact
-            }
+            Rules::Present => self.intact.get(),
         };
         if self.rules == Rules::Present && status.network {
             status.network_uids.extend(
@@ -702,6 +734,13 @@ impl Effect for Network {
                     .filter(|uid| matches!(self.listed.contains(*uid), Ok(true))),
             );
         }
+    }
+
+    fn report_live(&self, status: &mut Status) {
+        if self.rules == Rules::Present {
+            self.check_jumps();
+        }
+        self.report(status);
     }
 }
 
@@ -995,7 +1034,7 @@ mod tests {
 
     fn in_place(network: &Network) -> bool {
         let mut status = Status::default();
-        network.report(&mut status);
+        network.report_live(&mut status);
         status.network
     }
 
@@ -1349,6 +1388,27 @@ mod tests {
 
         network.retry().unwrap();
         assert_eq!(fake.refused(), [10001]);
+        assert!(in_place(&network));
+    }
+
+    #[test]
+    fn cached_report_runs_no_tools_and_periodic_check_repairs_missing_jumps() {
+        let fake = Fake::default();
+        let mut network = fake.started();
+        network
+            .enable(&mut entry(10001), &[], &items(Mode::On))
+            .unwrap();
+        let runs = fake.runs();
+        let mut status = Status::default();
+        network.report(&mut status);
+        assert!(status.network);
+        assert_eq!(status.network_uids, BTreeSet::from([10001]));
+        assert_eq!(fake.runs(), runs);
+        assert!(network.next_network_check().is_some());
+
+        fake.0.borrow_mut().jumps.retain(|family| *family == "v4");
+        network.check_network();
+        assert!(fake.has_rules());
         assert!(in_place(&network));
     }
 

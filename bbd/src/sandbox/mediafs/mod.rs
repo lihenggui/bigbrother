@@ -24,6 +24,7 @@
 mod broker;
 mod manager;
 mod ops;
+mod process;
 mod protocol;
 mod server;
 mod tree;

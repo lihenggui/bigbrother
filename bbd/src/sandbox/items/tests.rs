@@ -973,7 +973,7 @@ fn invalid_visible_apps_cannot_cross_the_control_or_hook_protocol() {
 }
 
 #[test]
-fn selected_contacts_use_the_provider_and_release_both_app_ops() {
+fn selected_contacts_use_the_provider_and_keep_write_contacts_ignored() {
     let mut own = Settings::default();
     for item in Item::ALL {
         own.set(item, Some(Mode::Off)).unwrap();
@@ -984,15 +984,25 @@ fn selected_contacts_use_the_provider_and_release_both_app_ops() {
     assert!(own.set(Item::Messages, Some(mode.clone())).is_err());
     own.set(Item::Contacts, Some(mode)).unwrap();
     assert_eq!(Settings::parse(&own.to_text()), own);
-    assert!(own.op_targets().is_empty());
+    assert_eq!(
+        own.op_targets(),
+        [("android:write_contacts", OpMode::Ignored)]
+    );
     assert!(!own.any_held_by_a_process());
     let mut parts = InPlace::default();
     assert_eq!(
         own.unmet(&parts, |_| false)[&Item::Contacts],
+        [Part::AppOps, Part::ContactsHook]
+    );
+    assert_eq!(
+        own.unmet(&parts, |op| op == "android:write_contacts")[&Item::Contacts],
         [Part::ContactsHook]
     );
     parts.contacts_hook = true;
-    assert!(own.unmet(&parts, |_| false).is_empty());
+    assert!(
+        own.unmet(&parts, |op| op == "android:write_contacts")
+            .is_empty()
+    );
 }
 
 #[test]

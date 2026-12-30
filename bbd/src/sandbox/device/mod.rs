@@ -44,7 +44,10 @@ use std::{
     fs::{self, File},
     io,
     path::Path,
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex, TryLockError,
+        atomic::{AtomicBool, AtomicU64, Ordering},
+    },
     time::{Duration, Instant},
 };
 
@@ -88,18 +91,60 @@ const TIME: Duration = Duration::from_secs(1);
 /// stops or a start took too long. An app is not changed after that: it may be
 /// running.
 #[derive(Default)]
-pub(super) struct LetGo(Mutex<bool>);
+pub(super) struct LetGo {
+    all: AtomicBool,
+    cancelled_through: AtomicU64,
+    in_flight: Mutex<()>,
+}
+
+/// How long optional-start cancellation waits for an in-flight `/proc/<pid>/mem`
+/// mutation to finish before reporting that the worker is wedged.
+const CANCEL_SYNC_WAIT: Duration = Duration::from_millis(50);
 
 impl LetGo {
     /// To be called before the first of them is let go.
     pub fn all(&self) {
-        *lock(&self.0) = true;
+        self.all.store(true, Ordering::Release);
+        let _guard = lock(&self.in_flight);
+    }
+
+    /// Cancel start `id` (and any earlier one). When `sync` is true (before
+    /// resuming an optional-only process), wait briefly for any in-flight
+    /// memory mutation to finish; returns `false` if the worker stays wedged
+    /// inside a mutation so the caller will not resume a live process mid-write.
+    pub fn cancel(&self, id: u64, sync: bool) -> bool {
+        self.cancelled_through.fetch_max(id, Ordering::Release);
+        if !sync {
+            return true;
+        }
+        let deadline = Instant::now() + CANCEL_SYNC_WAIT;
+        loop {
+            match self.in_flight.try_lock() {
+                Ok(_guard) => return true,
+                Err(TryLockError::Poisoned(_)) => return true,
+                Err(TryLockError::WouldBlock) => {
+                    if Instant::now() >= deadline {
+                        return false;
+                    }
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+            }
+        }
+    }
+
+    fn is_cancelled(&self, id: u64) -> bool {
+        self.all.load(Ordering::Acquire)
+            || (id != 0 && id <= self.cancelled_through.load(Ordering::Acquire))
     }
 
     /// Run `change` on a held process, unless it has been let go.
-    fn before<T>(&self, change: impl FnOnce() -> io::Result<T>) -> io::Result<T> {
-        let let_go = lock(&self.0);
-        if *let_go {
+    pub(super) fn before<T>(
+        &self,
+        id: u64,
+        change: impl FnOnce() -> io::Result<T>,
+    ) -> io::Result<T> {
+        let _guard = lock(&self.in_flight);
+        if self.is_cancelled(id) {
             return Err(io::ErrorKind::TimedOut.into());
         }
         change()
@@ -108,6 +153,7 @@ impl LetGo {
 
 /// The time left to hide the states from one app, while it is held.
 struct Left {
+    id: u64,
     let_go: Arc<LetGo>,
     until: Instant,
 }
@@ -115,7 +161,7 @@ struct Left {
 impl Left {
     /// Fails when the time is up or the app was let go.
     fn check(&self) -> io::Result<()> {
-        if *lock(&self.let_go.0) || Instant::now() >= self.until {
+        if self.let_go.is_cancelled(self.id) || Instant::now() >= self.until {
             return Err(io::ErrorKind::TimedOut.into());
         }
         Ok(())
@@ -124,6 +170,7 @@ impl Left {
 
 /// A stopped child of zygote that is about to become an app.
 pub(super) struct Start<'a> {
+    pub id: u64,
     pub pid: u32,
     pub process: &'a Process,
     /// Its mount namespace, which no other process shares.
@@ -149,6 +196,7 @@ impl Hider {
         chip: Option<&'static Chip>,
     ) -> (Hidden, anyhow::Result<()>) {
         let left = Left {
+            id: start.id,
             let_go: self.let_go.clone(),
             until: Instant::now() + TIME,
         };
@@ -464,15 +512,22 @@ mod tests {
     #[test]
     fn nothing_more_is_hidden_once_the_app_is_let_go_or_the_time_is_over() {
         let let_go = Arc::new(LetGo::default());
-        let left = |time| Left {
+        let left = |id, time| Left {
+            id,
             let_go: let_go.clone(),
             until: Instant::now() + time,
         };
-        assert!(left(TIME).check().is_ok());
-        assert!(left(Duration::ZERO).check().is_err());
+        assert!(left(1, TIME).check().is_ok());
+        assert!(left(1, Duration::ZERO).check().is_err());
+        assert!(let_go.cancel(1, true));
+        assert!(left(1, TIME).check().is_err());
+        assert!(let_go.before(1, || Ok(())).is_err());
+        // Later starts remain authorized after an earlier start is cancelled.
+        assert!(left(2, TIME).check().is_ok());
+        assert!(let_go.before(2, || Ok(())).is_ok());
         let_go.all();
-        assert!(left(TIME).check().is_err());
-        assert!(let_go.before(|| Ok(())).is_err());
+        assert!(left(2, TIME).check().is_err());
+        assert!(let_go.before(2, || Ok(())).is_err());
     }
 
     #[test]

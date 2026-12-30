@@ -170,10 +170,14 @@ apps temporarily outside Jail.
 Without a matching name the view uses a selected detail for display. The hook
 answers common list, detail, filter and lookup queries from the validated
 rows. It supports a subset of provider selections. Unsupported queries return
-no rows. Photos, files, notes and edits are unavailable in this view.
+no rows. Photos, files, notes and edits are unavailable in this view, and
+`android:write_contacts` stays ignored at the app-op layer. If a provider
+query fails to build the filtered view, the hook returns an empty cursor and
+keeps blocking writes while reporting the selection as inactive.
 
 When the hook is unavailable, an app with Android contacts access can read
-the full address book. This includes startup and recovery. The existing
+the full address book, though writes remain blocked by app ops. This includes
+startup and recovery. The existing
 provider crash guard skips hook installation after three starts within five
 minutes. The hook can return on a later provider start outside that window.
 While a selection is active, the helper holds a reference to the provider
@@ -444,8 +448,12 @@ independent reader ends a stop after three seconds, or when the mount
 worker exits. A start that still requires mounts is ended. A start whose
 policy needs no mounts is resumed. So is one that needs them only to hide [the
 state of the device](#the-state-of-the-device), and Jail reports the items as
-not in effect. The next daemon also checks the journal
-for starts left stopped by a crash.
+not in effect. A single slow mount does not close the gate: the reader
+disposes of that start and waits briefly for the worker to return, replacing
+the worker thread if it stays unresponsive or cannot leave an app's mount
+namespace. If worker replacement hits its limit or the gate ring fails, the
+gate closes and the daemon exits cleanly so the supervisor can restart it. The
+next daemon also checks the journal for starts left stopped by a crash.
 
 While the kernel gate is attached, it ends a start registered for required
 mounts if it cannot hold the start for the daemon. The daemon also ends a
@@ -583,17 +591,22 @@ Each FUSE instance merges two layers: the app's writable sandbox directory on
 top, and a read-only view of authorized photos and videos beneath it at their
 original relative paths (excluding `Android/data`, `obb` and `media`). A
 root-only Unix socket in the resident framework helper lists `MediaStore` rows
-and opens descriptors only when the package belongs to the UID, holds the full
-runtime photo or video grant without `FLAG_REVOKED_COMPAT`, and has raw app op
+and opens descriptors only when the requested package belongs to the UID, the
+UID holds the full runtime photo or video grant, and at least one package in
+that UID holds it without `FLAG_REVOKED_COMPAT` and with raw app op
 `MODE_ALLOWED`. Every opened file descriptor is redacted through
 `MediaProvider` so location metadata stays stripped regardless of file
 ownership.
 
 `bbd mediafs` double-forks into PID 1 so active mounts stay connected across
-`bbd run` restarts, and is detached before `uninstall.sh` removes module data.
-Non-root inode numbers encode the backing layer in their low two bits so the
-tracer records opens of real device media under `/storage/emulated/<user>/...`
-and ignores sandbox-private files and synthetic directories.
+`bbd run` restarts, records its PID and kernel start time to guard against PID
+reuse, and is detached before `uninstall.sh` removes module data. While any app
+uses `storage=photos`, the daemon periodically checks each server's liveness,
+respawns crashed servers with capped backoff, and restarts processes still
+holding a dead or fallback mount once the new FUSE instance is up. Non-root
+inode numbers encode the backing layer in their low two bits so the tracer
+records opens of real device media under `/storage/emulated/<user>/...` and
+ignores sandbox-private files and synthetic directories.
 
 ### App ops
 

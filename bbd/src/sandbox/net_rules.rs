@@ -176,6 +176,11 @@ impl Sandbox {
         self.effects
             .iter()
             .filter_map(|effect| effect.next_network_expiry(at, wall))
+            .chain(
+                self.effects
+                    .iter()
+                    .filter_map(|effect| effect.next_network_check()),
+            )
             .chain(self.net_retry_at)
             .min()
     }
@@ -188,6 +193,9 @@ impl Sandbox {
                 .is_some_and(|due| due <= at)
             {
                 effect.expire_network(&snapshot, at, wall);
+            }
+            if effect.next_network_check().is_some_and(|due| due <= at) {
+                effect.check_network();
             }
         }
         if self.net_retry_at.is_some_and(|due| due <= at) {

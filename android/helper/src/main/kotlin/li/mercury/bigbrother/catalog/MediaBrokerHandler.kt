@@ -23,9 +23,10 @@ import java.io.Closeable
 /**
  * Authorizes `LIST` and `OPEN` requests for `storage=photos` sandboxes.
  *
- * Each `mediafs` instance is scoped to one UID and its primary package. Images
- * or videos are exposed only when that package belongs to the UID, holds the
- * full runtime grant without `FLAG_REVOKED_COMPAT`, and has raw AppOp mode
+ * Each `mediafs` instance is mounted once per UID, so shared-UID packages share
+ * a single FUSE view. Images or videos are exposed when the requested package
+ * belongs to the UID, the UID holds the full runtime grant, and any package in
+ * that UID holds it without `FLAG_REVOKED_COMPAT` and with raw AppOp mode
  * `MODE_ALLOWED`. Partial Android 14+ grants expose nothing here.
  */
 internal class MediaBrokerHandler<FD : Closeable>(
@@ -35,7 +36,7 @@ internal class MediaBrokerHandler<FD : Closeable>(
         val packages = system.packagesForUid(uid) ?: return emptySet()
         if (packageName !in packages) return emptySet()
         return MediaKind.entries.filterTo(mutableSetOf()) { kind ->
-            hasFullGrant(uid, packageName, kind)
+            hasFullGrant(uid, packages, kind)
         }
     }
 
@@ -48,15 +49,16 @@ internal class MediaBrokerHandler<FD : Closeable>(
     fun openMedia(request: MediaRequest.OpenMedia): FD? {
         val packages = system.packagesForUid(request.uid) ?: return null
         if (request.packageName !in packages) return null
-        if (!hasFullGrant(request.uid, request.packageName, request.kind)) return null
+        if (!hasFullGrant(request.uid, packages, request.kind)) return null
         return system.openRedactedMedia(userOf(request.uid), request.uid, request.kind, request.id)
     }
 
-    private fun hasFullGrant(uid: Int, packageName: String, kind: MediaKind): Boolean {
+    private fun hasFullGrant(uid: Int, packages: List<String>, kind: MediaKind): Boolean {
         if (!system.isPermissionGranted(uid, kind.permission)) return false
-        val flags = system.permissionFlags(packageName, kind.permission, uid) ?: return false
-        if (flags and FLAG_REVOKED_COMPAT != 0) return false
-        val opMode = system.rawOpMode(kind.opName, uid, packageName) ?: return false
-        return opMode == MODE_ALLOWED
+        return packages.any { pkg ->
+            val flags = system.permissionFlags(pkg, kind.permission, uid) ?: return@any false
+            if (flags and FLAG_REVOKED_COMPAT != 0) return@any false
+            system.rawOpMode(kind.opName, uid, pkg) == MODE_ALLOWED
+        }
     }
 }

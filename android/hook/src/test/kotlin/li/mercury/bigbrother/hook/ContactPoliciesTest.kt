@@ -88,6 +88,7 @@ class ContactPoliciesTest {
         val failed = assertNotNull(policies.active(10100))
         policies.failed(10100, failed)
         assertNull(policies.active(10100))
+        assertNotNull(policies.leased(10100))
         assertEquals("10101", publish(both))
         assertEquals("10100", publish(rule.replace(token, "b".repeat(32))))
         policies.failed(10100, failed)

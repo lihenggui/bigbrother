@@ -62,6 +62,7 @@ pub(super) fn start(
     tracer: &mut Tracer,
     appops: AppOps,
     bridge: crate::helper::Bridge,
+    gate_failed: Arc<Notify>,
 ) -> (
     Option<SandboxThread>,
     mpsc::Receiver<crate::store::net::Clear>,
@@ -85,6 +86,7 @@ pub(super) fn start(
             db: opts.db,
             new_starts: new_starts_sender,
             storage_ready: storage_ready.clone(),
+            gate_failed,
             found: &found,
             helper_restarted: &helper_restarted,
             names_stopped: names_stopped.clone(),
@@ -136,6 +138,7 @@ struct SandboxStart<'a> {
     helper_restarted: &'a Arc<Notify>,
     names_stopped: Arc<Notify>,
     storage_ready: Arc<Notify>,
+    gate_failed: Arc<Notify>,
     appops: AppOps,
     bridge: crate::helper::Bridge,
 }
@@ -176,24 +179,29 @@ fn start_sandbox(context: SandboxStart<'_>) -> Option<(LiveSandbox, SandboxStore
         helper_restarted,
         names_stopped,
         storage_ready,
+        gate_failed,
         appops,
         bridge,
     } = context;
     let (store, mut sandbox) = open_loaded_sandbox(db)?;
     let relay = Serving::default();
-    let storage = attach_gate(probes, tracer, db, &sandbox, relay.clone(), storage_ready);
+    let storage = attach_gate(
+        probes,
+        tracer,
+        db,
+        &sandbox,
+        relay.clone(),
+        storage_ready,
+        gate_failed,
+    );
     let restart = storage
         .as_ref()
         .map(|gate| {
             sandbox::sweep::Restart::new(gate.mount_readiness(), sandbox::mediafs::mediafs_root(db))
         })
         .unwrap_or_default();
-    // Set by two other effects while an app is kept from single destinations
-    // or from the ports of adbd. The network's effect then keeps the rules of
-    // the packet filter in place.
     let others = sandbox::network::Others::default();
-    // The filter uses the maps of those two as well, so it is loaded before
-    // they are taken.
+    // The filter uses the maps of those two as well, so it is loaded before they are taken.
     let network = Network::start(&mut probes.ebpf, others.clone());
     let destinations = Destinations::start(&mut probes.ebpf, sandbox.book(), others.destinations);
     let refuses_ports = network.as_ref().is_ok_and(Network::refuses_ports);
@@ -204,10 +212,7 @@ fn start_sandbox(context: SandboxStart<'_>) -> Option<(LiveSandbox, SandboxStore
         relay.clone(),
         names_stopped,
     );
-    let found = found.clone();
-    appops.on_found(move || found.notify_one());
-    let helper_restarted = helper_restarted.clone();
-    appops.on_restart(move || helper_restarted.notify_one());
+    wire_appops_callbacks(&appops, found, helper_restarted);
     let (storage, new_apps) = build_storage_effect(
         &mut probes.ebpf,
         &sandbox,
@@ -216,8 +221,6 @@ fn start_sandbox(context: SandboxStart<'_>) -> Option<(LiveSandbox, SandboxStore
         network.is_ok(),
         new_starts,
     );
-    // Libraries are told from apps by the package manager, through the
-    // helper, which is started for that only when a new app is found.
     sandbox.tell_libraries_with(Box::new(appops.librarian()));
     // Publish the view before restoring a previously held READ_CONTACTS op.
     sandbox.add_effect(Box::new(sandbox::contacts::Contacts::new(bridge)));
@@ -236,6 +239,33 @@ fn start_sandbox(context: SandboxStart<'_>) -> Option<(LiveSandbox, SandboxStore
         network,
         names,
     );
+    finish_sandbox_startup(&mut sandbox, &store, tracer, db, storage, restart, new_apps);
+    Some((
+        LiveSandbox {
+            sandbox,
+            relay,
+            recording_covers,
+        },
+        store,
+    ))
+}
+
+fn wire_appops_callbacks(appops: &AppOps, found: &Arc<Notify>, helper_restarted: &Arc<Notify>) {
+    let found = found.clone();
+    appops.on_found(move || found.notify_one());
+    let helper_restarted = helper_restarted.clone();
+    appops.on_restart(move || helper_restarted.notify_one());
+}
+
+fn finish_sandbox_startup(
+    sandbox: &mut Sandbox,
+    store: &SandboxStore,
+    tracer: &mut Tracer,
+    db: &Path,
+    storage: Box<dyn sandbox::Effect>,
+    restart: sandbox::sweep::Restart,
+    new_apps: Option<auto::Kernel>,
+) {
     sandbox.add_effect(Box::new(sandbox::device::DeviceState::new()));
     // Pre-mount visual media FUSE views before adding UIDs to the storage gate.
     sandbox.add_effect(Box::new(sandbox::mediafs::MediaFs::new(
@@ -246,17 +276,9 @@ fn start_sandbox(context: SandboxStart<'_>) -> Option<(LiveSandbox, SandboxStore
     // other policies must already be in place at that point.
     sandbox.add_effect(storage);
     sandbox.add_effect(Box::new(restart));
-    sandbox.resume(&store, &mut tracer.packages);
-    sandbox.note_recording(&store);
-    sandbox.resume_auto(new_apps, &store, &mut tracer.packages);
-    Some((
-        LiveSandbox {
-            sandbox,
-            relay,
-            recording_covers,
-        },
-        store,
-    ))
+    sandbox.resume(store, &mut tracer.packages);
+    sandbox.note_recording(store);
+    sandbox.resume_auto(new_apps, store, &mut tracer.packages);
 }
 
 /// Keep apps from the ports of adbd, if the packet filter `refuses` them. The
@@ -289,6 +311,7 @@ fn attach_gate(
     sandbox: &Sandbox,
     relay: Serving,
     storage_ready: Arc<Notify>,
+    gate_failed: Arc<Notify>,
 ) -> anyhow::Result<Storage> {
     // Attached while no uid is listed for it, so it holds nothing yet. The
     // uids are listed next, and what started in between is ended last
@@ -311,6 +334,7 @@ fn attach_gate(
                 sandbox.book(),
                 relay,
                 storage_ready,
+                gate_failed,
             )
         });
     if storage.is_ok()
@@ -551,6 +575,7 @@ async fn run_sandbox(
             &mut package_versions,
         );
         let due = maintenance_deadline(&mut live.sandbox, Instant::now(), clock::now());
+        let mut check_held = true;
         tokio::select! {
             _ = &mut stopped => break,
             _ = found.notified() => live.sandbox.keep_found(&store),
@@ -560,12 +585,11 @@ async fn run_sandbox(
             _ = storage_ready.notified() => live.sandbox.storage_ready(&store, &mut packages),
             _ = listeners_changed.notified() => live.sandbox.listeners_changed(),
             _ = sleep_until(due), if due.is_some() => {
-                maintain(&mut live.sandbox, &store, &mut packages);
+                check_held = maintain(&mut live.sandbox, &store, &mut packages);
             }
             _ = store_maintain.tick() => {
-                if let Err(e) = store.maintain(clock::now()) {
-                    eprintln!("bbd: warning: sandbox store maintenance failed: {e:#}");
-                }
+                maintain_store(&store);
+                check_held = false;
             }
             // A command is read without holding up the others, and carried
             // out once it has arrived.
@@ -592,7 +616,7 @@ async fn run_sandbox(
                 handle_new_starts(uid, &mut new_starts, &mut live.sandbox, &store, &mut packages);
             }
         }
-        live.sandbox.note_held(&store, &packages, clock::now());
+        note_held_if_due(&mut live.sandbox, &store, &packages, check_held);
     }
     // Stop the relay and detach recording covers without marking `net_names`
     // unsupported on this device: the daemon is shutting down normally.
@@ -600,6 +624,22 @@ async fn run_sandbox(
     control::unlisten_commands(&db);
     live.sandbox.keep_found(&store);
     live.sandbox.keep_held(&store);
+}
+
+fn maintain_store(store: &SandboxStore) {
+    if let Err(e) = store.maintain(clock::now()) {
+        eprintln!("bbd: warning: sandbox store maintenance failed: {e:#}");
+    }
+}
+
+fn note_held_if_due(sandbox: &mut Sandbox, store: &SandboxStore, packages: &Packages, force: bool) {
+    if force
+        || sandbox
+            .next_held_look()
+            .is_some_and(|at| at <= Instant::now())
+    {
+        sandbox.note_held(store, packages, clock::now());
+    }
 }
 
 fn maintenance_deadline(sandbox: &mut Sandbox, at: Instant, wall: i64) -> Option<Instant> {
@@ -610,6 +650,7 @@ fn maintenance_deadline(sandbox: &mut Sandbox, at: Instant, wall: i64) -> Option
         sandbox.next_settle(),
         sandbox.next_contacts_renewal(),
         sandbox.next_network_work(at, wall),
+        sandbox.next_mediafs_check(),
         sandbox.next_held_look(),
     ]
     .into_iter()
@@ -617,23 +658,31 @@ fn maintenance_deadline(sandbox: &mut Sandbox, at: Instant, wall: i64) -> Option
     .min()
 }
 
-fn maintain(sandbox: &mut Sandbox, store: &SandboxStore, packages: &mut Packages) {
+fn maintain(sandbox: &mut Sandbox, store: &SandboxStore, packages: &mut Packages) -> bool {
     let at = Instant::now();
     let due = |time: Option<Instant>| time.is_some_and(|time| time <= at);
+    let mut changed = false;
     if due(sandbox.next_appops_recovery()) {
         sandbox.recover_appops(store, packages);
+        changed = true;
     }
     if due(sandbox.next_found_save()) {
         sandbox.keep_found(store);
     }
     if due(sandbox.next_settle()) {
         sandbox.settle_modes(store, packages);
+        changed = true;
     }
     if due(sandbox.auto_next_look()) {
         sandbox.isolate_new(store, packages);
+        changed = true;
     }
     sandbox.renew_contacts(at);
     sandbox.run_network_work(Instant::now(), clock::now());
+    if due(sandbox.next_mediafs_check()) {
+        sandbox.check_mediafs();
+    }
+    changed
 }
 
 fn watch_package_updates(

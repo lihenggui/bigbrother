@@ -93,6 +93,12 @@ impl Shared {
         true
     }
 
+    pub(super) fn recover_uid(&self, uid: u32) {
+        if let Some(app) = read(&self.apps).get(&uid) {
+            lock(&app.health).recover();
+        }
+    }
+
     pub(super) fn report_gate(&self, status: &mut Status) {
         status.gate = self.open.load(Ordering::Acquire);
         status.dns_names = status.gate && self.relay.alive();

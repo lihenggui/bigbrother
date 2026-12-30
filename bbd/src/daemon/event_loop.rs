@@ -95,6 +95,7 @@ impl Recording {
         requests: Option<&UnixListener>,
         retention_days: u32,
         binder: &mut BinderCatalog,
+        gate_failed: &tokio::sync::Notify,
     ) -> anyhow::Result<()> {
         let mut flush_tick = interval(FLUSH_INTERVAL);
         flush_tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
@@ -110,6 +111,9 @@ impl Recording {
             let request = tokio::select! {
                 _ = sigint.recv() => break,
                 _ = sigterm.recv() => break,
+                _ = gate_failed.notified() => {
+                    anyhow::bail!("the sandbox gate stopped unexpectedly");
+                }
                 _ = flush_tick.tick() => None,
                 // Sessions whose process has ended end now, and are written
                 // with the next write. Sensors turned on since that did not

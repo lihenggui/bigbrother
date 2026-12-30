@@ -190,7 +190,7 @@ impl Remembered {
         start.process.signal(0)?;
         let born = self.0.iter().find(|born| born.is_that_of(&memory));
         let born = born.ok_or(io::ErrorKind::NotFound)?;
-        let_go.before(|| born.empty(&memory))
+        let_go.before(start.id, || born.empty(&memory))
     }
 }
 
@@ -300,7 +300,7 @@ ff8c6000-ff8e7000 rw-p 00000000 00:00 0 [stack]
         let born = born(&mut table, &[0x7000_1000_0000]).unwrap();
         let let_go = LetGo::default();
         let_go.all();
-        assert!(let_go.before(|| born.empty(&memory())).is_err());
+        assert!(let_go.before(1, || born.empty(&memory())).is_err());
         assert_eq!(std::hint::black_box(table), [1, 0x7000_1000_0000]);
     }
 
@@ -322,6 +322,7 @@ ff8c6000-ff8e7000 rw-p 00000000 00:00 0 [stack]
     fn a_process_that_mapped_none_is_left_alone() {
         let namespace = File::open("/proc/self/ns/mnt").unwrap();
         let start = Start {
+            id: 1,
             pid: std::process::id(),
             process: &Process::open(std::process::id() as i32).unwrap(),
             namespace: &namespace,

@@ -732,7 +732,8 @@ impl Settings {
                 .filter(|op| !PHOTOS_OPS.contains(op))
                 .map(|op| (op, OpMode::Ignored))
                 .collect(),
-            Mode::Off | Mode::Coarse | Mode::Ask | Mode::SelectedContacts(_) => Vec::new(),
+            Mode::SelectedContacts(_) => vec![("android:write_contacts", OpMode::Ignored)],
+            Mode::Off | Mode::Coarse | Mode::Ask => Vec::new(),
         }
     }
 

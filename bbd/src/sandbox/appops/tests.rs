@@ -916,6 +916,86 @@ fn a_lost_set_reply_survives_helper_and_daemon_restart_until_undo_is_checked() {
 }
 
 #[test]
+fn upgraded_selected_contacts_captures_write_contacts_before_enforcing_or_restoring() {
+    use crate::sandbox::tests::Fixture;
+
+    let mut f = Fixture::new("appops-upgrade-selected-contacts");
+    f.writer
+        .put_sandbox_global(&[("contacts", "selected:1.0123456789abcdef0123456789abcdef")])
+        .unwrap();
+    let mut legacy = sandboxed(10100);
+    legacy.package = "com.app".into();
+    legacy.settings = "storage=off,cpu_info=off,messages=off,calendar=off,clipboard=off,\
+        accounts=off,location=off,camera=off,microphone=off,body_sensors=off,device_ids=off,\
+        debug_state=off,installed_apps=off,nearby_devices=off,notification_content=off,\
+        screen_content=off,root_state=off,bootloader_state=off,accessibility_state=off"
+        .into();
+    legacy.saved_ops = String::new();
+    f.writer.put_sandbox(&legacy).unwrap();
+
+    // Before capture, offline_restore must not reset android:write_contacts to default.
+    let global = Settings::parse(&f.writer.sandbox_global().unwrap());
+    let items = Settings::parse(&legacy.settings).over(&global);
+    assert_eq!(offline_restore(&legacy, &items, None), None);
+
+    let shared = Arc::new(Shared::default());
+    let mut sandbox = f.sandbox_with(vec![Box::new(AppOps {
+        shared: shared.clone(),
+    })]);
+    let fail_once = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let (input, ran) = scripted_helper(&shared, {
+        let fail_once = fail_once.clone();
+        move |_, _, command, answer| {
+            if let Some(rest) = command.strip_prefix("capture 10100 ") {
+                let request = rest
+                    .split_ascii_whitespace()
+                    .next()
+                    .unwrap()
+                    .parse()
+                    .unwrap();
+                if fail_once.swap(false, Ordering::AcqRel) {
+                    return Some(Answer::Captured(request, None));
+                }
+                return Some(Answer::Captured(
+                    request,
+                    Some("android:write_contacts=2/0".into()),
+                ));
+            }
+            answer
+        }
+    });
+    shared.state().input = Some(input);
+
+    // Resuming omits android:write_contacts until settle_modes captures its preimage.
+    sandbox.resume(&f.writer, &mut f.packages);
+    assert_eq!(shared.state().uid(10100).targets, None);
+
+    // A failed capture must leave android:write_contacts unenforced until a retry succeeds.
+    sandbox.settle_modes(&f.writer, &mut f.packages);
+    assert_eq!(shared.state().uid(10100).targets, None);
+
+    sandbox.settle_modes(&f.writer, &mut f.packages);
+    let updated = f.writer.sandbox_entry(10100).unwrap().unwrap();
+    assert_eq!(updated.saved_ops, "android:write_contacts=2/0");
+    assert_eq!(
+        shared.state().uid(10100).targets.as_deref(),
+        Some("android:write_contacts=1")
+    );
+    assert_eq!(
+        offline_restore(&updated, &items, None).as_deref(),
+        Some("restore 10100 android:write_contacts=2/0")
+    );
+    drop(sandbox);
+    let commands = ran.join().unwrap();
+    assert!(commands.iter().any(|c| c.starts_with("capture 10100 ")));
+    assert!(
+        commands
+            .iter()
+            .any(|c| c == "set 10100 android:write_contacts=1")
+    );
+}
+
+#[test]
 fn stale_replies_are_typed_for_set_apply_and_restore() {
     let mut appops = AppOps::new();
     let (input, ran) = scripted_helper(&appops.shared, |_, _, _, _| Some(Answer::Stale));

@@ -179,6 +179,7 @@ impl Storage {
         book: Book,
         relay: Serving,
         storage_ready: Arc<tokio::sync::Notify>,
+        gate_failed: Arc<tokio::sync::Notify>,
     ) -> anyhow::Result<Self> {
         let mut map = |name: &str| {
             ebpf.take_map(name)
@@ -206,7 +207,12 @@ impl Storage {
             unknown: Mutex::new(None),
         });
         let worker = admission::start(&shared, scratch)?;
-        let watchdog = watchdog::start(ring, open, pending, &shared, worker, storage_ready)?;
+        let maps = watchdog::GateMaps {
+            ring,
+            open,
+            journal: pending,
+        };
+        let watchdog = watchdog::start(maps, &shared, scratch, worker, storage_ready, gate_failed)?;
         Ok(Self {
             uids,
             watchdog,

@@ -288,7 +288,7 @@ impl Sandbox {
     /// longer in force.
     pub fn note_held(&mut self, store: &SandboxStore, packages: &Packages, now: i64) {
         let at = Instant::now();
-        let status = self.status();
+        let status = self.status_cached();
         let mut checking = self.held.awaited(&status.unknown_appops, at);
         checking.extend(&status.checking_appops);
         self.held.next = at

@@ -155,7 +155,7 @@ class MediaBrokerHandlerTest {
     }
 
     @Test
-    fun givenSharedUidSiblingsWithDifferentOpModes_whenEvaluated_thenChecksRequestedPackage() {
+    fun givenSharedUidSiblingsWithDifferentOpModes_whenEvaluated_thenAuthorizesOrderIndependently() {
         val system = FakeMediaSystem().apply {
             catalog += listOf(photo)
             grantFull(10214, "com.example.primary", MediaKind.IMAGES)
@@ -165,9 +165,16 @@ class MediaBrokerHandlerTest {
         }
         val handler = MediaBrokerHandler(system)
 
+        // Both siblings share one UID and one FUSE mount; access does not depend on which package was isolated first.
         assertEquals(listOf(photo), collectList(handler, 10214, "com.example.primary"))
+        assertEquals(listOf(photo), collectList(handler, 10214, "com.example.sibling"))
+        assertNotNull(handler.openMedia(MediaRequest.OpenMedia(10214, "com.example.sibling", MediaKind.IMAGES, 1L)))
+        assertTrue(collectList(handler, 10214, "com.example.impostor").isEmpty())
+
+        // Revoking the remaining sibling's op closes access for the whole UID.
+        system.rawOpModes[Triple(10214, "com.example.primary", MediaKind.IMAGES.opName)] = MODE_IGNORED
+        assertTrue(collectList(handler, 10214, "com.example.primary").isEmpty())
         assertTrue(collectList(handler, 10214, "com.example.sibling").isEmpty())
-        assertNull(handler.openMedia(MediaRequest.OpenMedia(10214, "com.example.sibling", MediaKind.IMAGES, 1L)))
     }
 
     @Test

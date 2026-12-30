@@ -66,6 +66,8 @@ pub(super) struct Guarded {
     /// held. A helper that starts is told of it, so that it carries on where
     /// the last one ended.
     pub(super) targets: Option<String>,
+    /// Targets held before an in-flight staged transaction mutated `saved_ops`.
+    pub(super) pending_held: Option<String>,
     /// A change is unfinished: nothing is verified until it is settled.
     pub(super) blocked: bool,
     /// A `verify` is still to be sent, including when the pipe filled or a
@@ -124,6 +126,7 @@ impl Guarded {
     /// Hold the uid to nothing.
     pub(super) fn let_go(&mut self) {
         self.targets = None;
+        self.pending_held = None;
         self.verify_pending = false;
         self.unheld = None;
         self.unsure.clear();

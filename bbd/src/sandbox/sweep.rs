@@ -238,6 +238,21 @@ impl Effect for Restart {
         }
     }
 
+    fn mediafs_ready(&mut self, apps: &[Resumed]) {
+        for app in apps {
+            let mounts = app.items.mounts();
+            if mounts.storage.is_photos() && self.ready(&app.entry, mounts) {
+                end(
+                    &app.entry,
+                    Which::Lacking(mounts),
+                    self.gate.as_ref(),
+                    self.mediafs_root.as_deref(),
+                    || self.ready(&app.entry, mounts),
+                );
+            }
+        }
+    }
+
     fn forget(&mut self, uid: u32) {
         self.resumed.remove(&uid);
     }

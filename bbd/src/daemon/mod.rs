@@ -92,37 +92,17 @@ pub struct Options<'a> {
 pub async fn run(opts: Options<'_>) -> anyhow::Result<()> {
     // Initialize `sandbox.db` before `bb.db` when Jail is enabled so an
     // interrupted first startup never leaves a v16 `bb.db` without `sandbox.db`.
-    let sandbox_store = if opts.sandbox {
-        SandboxStore::open(opts.db)
-            .inspect_err(|e| eprintln!("bbd: warning: could not open sandbox store: {e:#}"))
-            .ok()
-    } else {
-        None
-    };
+    let sandbox_store = open_sandbox_store(&opts);
     let (writer, pruned) = prepare_database(opts.db, opts.retention_days)?;
     let sensors = adopt_sensor_sessions(&writer)?;
     if let Err(e) = writer.set_meta("started_at", now()) {
         eprintln!("bbd: could not record startup time: {e:#}");
     }
-
     // Held for the daemon's lifetime: timing stays on while this fd is open.
-    let _stats = if opts.profile {
-        Some(
-            aya::sys::enable_stats(aya::sys::Stats::RunTime)
-                .context("enabling BPF run-time stats")?,
-        )
-    } else {
-        None
-    };
+    let _stats = enable_bpf_stats(opts.profile)?;
 
     let mut probes = load_probes()?;
-    let functions = probes
-        .features
-        .iter()
-        .filter_map(|(_, attached)| attached.as_ref().ok())
-        .flatten()
-        .filter(|(program, _)| *program != "file_open")
-        .count();
+    let functions = attached_function_count(&probes);
 
     let appops = AppOps::new();
     let media_broker = opts
@@ -151,8 +131,15 @@ pub async fn run(opts: Options<'_>) -> anyhow::Result<()> {
     tracer.set_mediafs_root(&crate::sandbox::mediafs::mediafs_root(opts.db));
     run_probe_selfcheck(&mut tracer, &mut events, &probes)?;
     watch_fixed_services(&mut tracer, binder.watch.as_mut());
-    let (sandbox, net_cleared) =
-        sandbox_host::start(&opts, &mut probes, &mut tracer, appops, bridge);
+    let gate_failed = std::sync::Arc::new(tokio::sync::Notify::new());
+    let (sandbox, net_cleared) = sandbox_host::start(
+        &opts,
+        &mut probes,
+        &mut tracer,
+        appops,
+        bridge,
+        gate_failed.clone(),
+    );
     if let Some(store) = sandbox_store.as_ref() {
         event_loop::drain_pending_net_clears(&mut tracer, store);
     }
@@ -173,10 +160,43 @@ pub async fn run(opts: Options<'_>) -> anyhow::Result<()> {
         sandbox_store,
     };
     let outcome = recording
-        .run_loop(requests.as_ref(), opts.retention_days, &mut binder)
+        .run_loop(
+            requests.as_ref(),
+            opts.retention_days,
+            &mut binder,
+            &gate_failed,
+        )
         .await;
     let stopped = shutdown(&opts, &probes, &mut binder, sandbox, &mut recording).await;
     outcome.and(stopped)
+}
+
+fn open_sandbox_store(opts: &Options<'_>) -> Option<SandboxStore> {
+    opts.sandbox
+        .then(|| {
+            SandboxStore::open(opts.db)
+                .inspect_err(|e| eprintln!("bbd: warning: could not open sandbox store: {e:#}"))
+                .ok()
+        })
+        .flatten()
+}
+
+fn enable_bpf_stats(profile: bool) -> anyhow::Result<Option<std::os::fd::OwnedFd>> {
+    profile
+        .then(|| {
+            aya::sys::enable_stats(aya::sys::Stats::RunTime).context("enabling BPF run-time stats")
+        })
+        .transpose()
+}
+
+fn attached_function_count(probes: &Probes) -> usize {
+    probes
+        .features
+        .iter()
+        .filter_map(|(_, attached)| attached.as_ref().ok())
+        .flatten()
+        .filter(|(program, _)| *program != "file_open")
+        .count()
 }
 
 /// Open the database and run startup telemetry maintenance without letting
