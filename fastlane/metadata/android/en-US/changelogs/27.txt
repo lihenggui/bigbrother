@@ -1,0 +1,5 @@
+- Choose the processor isolated apps are shown, from twelve Snapdragon, Dimensity, Exynos and Tensor chips.
+- Hide USB debugging, root, an unlocked bootloader and the accessibility services of other apps from isolated apps.
+- Fix some apps crashing with Processor information isolated.
+- Record the requests that were missed on arm64 phones with kernel 6.1 or newer.
+- Support more arm64 phones with a 5.10 kernel.
