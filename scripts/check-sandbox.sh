@@ -623,7 +623,12 @@ check "the memory is reported as it is ($(seen "$inside" mem_total_kb) kB)" \
 
 # Layer 3: personal data.
 check_if "${seeded[contacts]}" "$NOT_KEPT" "no contacts ($(seen "$outside" contacts) outside)" [ "$(seen "$inside" contacts)" = 0 ]
-check "no clipboard ($(seen "$outside" clipboard) outside)" [ "$(seen "$inside" clipboard)" = 0 ]
+if grep -q '"clipboard_hook":"working"' <<<"$status"; then
+    # The canary copies the clip itself.
+    check "the app reads the clip it copied" [ "$(seen "$inside" clipboard)" = 1 ]
+else
+    check "no clipboard ($(seen "$outside" clipboard) outside)" [ "$(seen "$inside" clipboard)" = 0 ]
+fi
 check "no images ($(seen "$outside" images) outside)" [ "$(seen "$inside" images)" = 0 ]
 check_if "${seeded[sms]}" "$NOT_KEPT" "no messages ($(seen "$outside" sms) outside)" [ "$(seen "$inside" sms)" = 0 ]
 check_if "${seeded[call_log]}" "$NOT_KEPT" "no call log ($(seen "$outside" call_log) outside)" [ "$(seen "$inside" call_log)" = 0 ]

@@ -26,4 +26,6 @@
     <string name="clipboard_clear_request">%1$s хочет очистить буфер обмена</string>
     <string name="clipboard_write_sensitive">Конфиденциальное содержимое</string>
     <string name="clipboard_write_non_text">Нетекстовое содержимое</string>
+    <string name="clipboard_paste">Вставить в %1$s</string>
+    <string name="clipboard_paste_again">Нажмите «Вставить» ещё раз</string>
 </resources>

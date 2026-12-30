@@ -26,4 +26,6 @@
     <string name="clipboard_clear_request">%1$s에서 클립보드를 비우려고 합니다</string>
     <string name="clipboard_write_sensitive">민감한 콘텐츠</string>
     <string name="clipboard_write_non_text">텍스트가 아닌 콘텐츠</string>
+    <string name="clipboard_paste">%1$s에 붙여넣기</string>
+    <string name="clipboard_paste_again">붙여넣기를 다시 탭하세요</string>
 </resources>

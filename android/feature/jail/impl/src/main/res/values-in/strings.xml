@@ -393,7 +393,7 @@
     <plurals name="jail_storage_released_apps">
         <item quantity="other">%1$d aplikasi</item>
     </plurals>
-    <string name="jail_item_clipboard_on_detail">Papan klip tampak kosong.</string>
+    <string name="jail_item_clipboard_on_detail">Papan klip tampak kosong. Saat menempel, ketuk untuk mengonfirmasi.</string>
     <string name="jail_item_accounts_on_detail">Daftar akun tampak kosong.</string>
     <string name="jail_mode_ask">Selalu tanya</string>
     <string name="jail_add_files">Tambahkan file</string>

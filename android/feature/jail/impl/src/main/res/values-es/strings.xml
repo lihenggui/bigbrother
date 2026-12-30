@@ -461,7 +461,7 @@
         <item quantity="many">%1$d aplicaciones</item>
         <item quantity="other">%1$d aplicaciones</item>
     </plurals>
-    <string name="jail_item_clipboard_on_detail">El portapapeles aparece vacío.</string>
+    <string name="jail_item_clipboard_on_detail">El portapapeles aparece vacío. Al pegar, toca para confirmar.</string>
     <string name="jail_item_accounts_on_detail">La lista de cuentas aparece vacía.</string>
     <string name="jail_mode_ask">Preguntar siempre</string>
     <string name="jail_add_files">Añadir archivos</string>

@@ -39,8 +39,11 @@ internal data class SandboxOwner(val packageName: String, val device: Long, val 
     }
 }
 
-/** Only changes to this installation or its Ask setting can invalidate a pending choice. */
-internal data class ClipboardPolicy(val uid: Int, val owner: SandboxOwner?, val key: ClipboardKey?)
+/**
+ * Only changes to this installation or its Ask setting can invalidate a pending choice. An app with [pasteOnly] is
+ * refused the clipboard by Android and gets what the user pastes into it ([ClipboardPaste]).
+ */
+internal data class ClipboardPolicy(val uid: Int, val owner: SandboxOwner?, val key: ClipboardKey?, val pasteOnly: Boolean = false)
 
 /**
  * Hook settings for one uid. [ownAndroidId] selects its private [androidId].
@@ -84,7 +87,9 @@ internal data class SandboxedUid(
  * `withhold <uid> <permission>[,<permission>]` names the permissions the uid is
  * answered it does not hold, and [PROJECT_MEDIA_OP] if it is answered it may
  * not capture the screen without asking, `none` if there are none. A line
- * `self_ops <uid> <op>[,<op>]` names the app ops of [SandboxedUid.selfOps].
+ * `self_ops <uid> <op>[,<op>]` names the app ops of [SandboxedUid.selfOps];
+ * with `android:read_clipboard` among them, the user can still paste into the
+ * app ([ClipboardPolicy.pasteOnly]).
  * A uid without an `items` line has `device_ids` and
  * `installed_apps`, as before there was storage. One without a `withhold`
  * line was listed by a daemon from before it, which a hook updated with
@@ -150,7 +155,14 @@ internal fun parseSandboxList(text: String): Map<Int, SandboxedUid> {
             isolatesStorage = STORAGE in named,
             hidesDebugging = DEBUG_STATE in named,
             hidesAccessibility = ACCESSIBILITY_STATE in named,
-            clipboard = if ("clipboard" in named) ClipboardPolicy(uid, owners[uid], keys[uid]) else null,
+            clipboard = when {
+                "clipboard" in named -> ClipboardPolicy(uid, owners[uid], keys[uid])
+
+                // Not listed if the user had already denied the app the clipboard in Android.
+                READ_CLIPBOARD_OP in selfOps[uid].orEmpty() -> ClipboardPolicy(uid, owners[uid], key = null, pasteOnly = true)
+
+                else -> null
+            },
             withheldPermissions = withheld[uid]?.minus(NONE)
                 ?: if (ownAndroidId) setOf(AD_ID_PERMISSION) else emptySet(),
             selfOps = selfOps[uid].orEmpty(),
@@ -174,6 +186,7 @@ internal fun parseAudioHeader(text: String): Pair<String, String>? = text.lineSe
 private const val ITEMS = "items"
 private const val WITHHOLD = "withhold"
 private const val SELF_OPS = "self_ops"
+private const val READ_CLIPBOARD_OP = "android:read_clipboard"
 
 /** What a line of items or of permissions names when there are none. */
 private const val NONE = "none"

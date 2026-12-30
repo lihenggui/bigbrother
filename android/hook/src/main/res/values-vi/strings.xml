@@ -26,4 +26,6 @@
     <string name="clipboard_clear_request">%1$s muốn xóa bảng nhớ tạm</string>
     <string name="clipboard_write_sensitive">Nội dung nhạy cảm</string>
     <string name="clipboard_write_non_text">Nội dung không phải văn bản</string>
+    <string name="clipboard_paste">Dán vào %1$s</string>
+    <string name="clipboard_paste_again">Nhấn Dán lần nữa</string>
 </resources>

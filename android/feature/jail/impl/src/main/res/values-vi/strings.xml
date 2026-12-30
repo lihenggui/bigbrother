@@ -393,7 +393,7 @@
     <plurals name="jail_storage_released_apps">
         <item quantity="other">%1$d ứng dụng</item>
     </plurals>
-    <string name="jail_item_clipboard_on_detail">Bảng nhớ tạm hiển thị trống.</string>
+    <string name="jail_item_clipboard_on_detail">Bảng nhớ tạm hiển thị trống. Khi dán, nhấn để xác nhận.</string>
     <string name="jail_item_accounts_on_detail">Danh sách tài khoản hiển thị trống.</string>
     <string name="jail_mode_ask">Luôn hỏi</string>
     <string name="jail_add_files">Thêm tệp</string>

@@ -169,7 +169,7 @@
     <string name="jail_replace_both">清空已选联系人和可见应用？</string>
     <string name="jail_item_messages_on_detail">显示为已授权，短信和通话记录查询返回空结果。</string>
     <string name="jail_item_calendar_on_detail">显示为已授权，日历查询返回空结果。</string>
-    <string name="jail_item_clipboard_on_detail">应用读到的剪贴板为空。</string>
+    <string name="jail_item_clipboard_on_detail">剪贴板显示为空，粘贴时需点按确认。</string>
     <string name="jail_item_accounts_on_detail">应用读到的账户列表为空。</string>
     <string name="jail_mode_ask">每次询问</string>
     <string name="jail_item_location_on_detail">显示为已授权，无法获取位置。</string>

@@ -65,7 +65,8 @@ placed in it.
 - With the **System Framework** scope in LSPosed or Vector, a hook in
   `system_server` answers isolated apps' `ANDROID_ID` lookups, installed-app
   visibility checks, advertising ID and vendor OAID checks, privileged permission
-  checks and checks of persisted file-picker grants. With **Ask each time** it
+  checks and checks of persisted file-picker grants. It draws the **Paste into**
+  button and sends the app the paste key when you tap it. With **Ask each time** it
   also handles clipboard reads and writes and draws the dialog.
 
 See [docs/how-it-works.md](docs/how-it-works.md) and

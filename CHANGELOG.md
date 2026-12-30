@@ -15,6 +15,8 @@
 
 ### Fixed
 
+- Paste text into isolated apps: tap **Paste** in the text field, then the
+  **Paste into** button. Isolated apps can also paste what they copied themselves.
 - Withhold contacts, messages, calendar, camera and microphone within milliseconds
   when you grant their permission to an isolated app. The app could use them for
   about a second after the grant.

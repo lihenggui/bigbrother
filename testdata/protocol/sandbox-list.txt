@@ -41,6 +41,8 @@ line	10100 00000000000000aa\nitems 10100 device_ids,installed_apps,storage\nwith
 # App ops held whose checks by the app itself its permissions answer.
 line	10100 00000000000000aa\nitems 10100 storage\nwithhold 10100 none\nself_ops 10100 android:camera,android:read_media_audio\n	app=10100/00000000000000aa/storage/self_ops=android:camera+android:read_media_audio
 line	10100 00000000000000aa\nitems 10100 none\nwithhold 10100 none\nself_ops 10100 android:read_contacts\n	app=10100/00000000000000aa/self_ops=android:read_contacts
+# The hook lets the user paste into an app with this op.
+line	10100 00000000000000aa\nitems 10100 none\nwithhold 10100 none\nself_ops 10100 android:read_clipboard\n	app=10100/00000000000000aa/self_ops=android:read_clipboard
 # Audio header: digests of microphone permissions and DUMP withheld across apps.
 line	# audio none none\n10100 00000000000000aa\nitems 10100 storage\nwithhold 10100 none\n	app=10100/00000000000000aa/storage	audio=none/none
 line	# audio 0c4fcb573b814c51b88b318421dbc2e9 3b55286193514dc303ebb5154a425c40\n10100 00000000000000aa\nitems 10100 none\nwithhold 10100 android.permission.CAPTURE_AUDIO_OUTPUT,android.permission.DUMP\n	app=10100/00000000000000aa/android.permission.CAPTURE_AUDIO_OUTPUT/android.permission.DUMP	audio=0c4fcb573b814c51b88b318421dbc2e9/3b55286193514dc303ebb5154a425c40

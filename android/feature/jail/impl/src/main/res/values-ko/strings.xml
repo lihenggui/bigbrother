@@ -393,7 +393,7 @@
     <plurals name="jail_storage_released_apps">
         <item quantity="other">앱 %1$d개</item>
     </plurals>
-    <string name="jail_item_clipboard_on_detail">클립보드가 비어 있는 것으로 표시됩니다.</string>
+    <string name="jail_item_clipboard_on_detail">클립보드가 비어 있는 것으로 표시됩니다. 붙여넣을 때는 탭하여 확인합니다.</string>
     <string name="jail_item_accounts_on_detail">계정 목록이 비어 있는 것으로 표시됩니다.</string>
     <string name="jail_mode_ask">항상 묻기</string>
     <string name="jail_add_files">파일 추가</string>

@@ -77,7 +77,7 @@ modes in the table. `foreground` works like Android's "only while using the app"
 | `contacts` | No contacts by default, or read-only access to selected details | off, on, [selected](#selected-contacts) |
 | `messages` | No messages or call log | off, on |
 | `calendar` | No calendar | off, on |
-| `clipboard` | An empty clipboard | off, on, ask (per app) |
+| `clipboard` | An empty clipboard, and the text [the user pastes](#pasting) | off, on, ask (per app) |
 | `accounts` | No accounts | off, on |
 | `location` | No location; with coarse, an approximate one only, as with precise location turned off | off, on, coarse, foreground |
 | `camera` | No camera image | off, on, foreground |
@@ -224,6 +224,35 @@ Use `on` for an empty list of exceptions. Both global presets set this
 item to `on`, which clears the global list. With `off`, Android alone
 controls package visibility and access to usage statistics.
 
+### Pasting
+
+With `clipboard=on` the guard holds the clipboard app op at ignored, so Android
+answers every read of the app with an empty clipboard. The hook adds two answers
+of its own for an app with its own UID on user 0, while the app has the focus and
+the screen is unlocked. The daemon names these apps with `android:read_clipboard`
+in their `self_ops` line.
+
+- The app gets the clip it copied itself.
+- For a clip of another app, the presence probes tell only that there is text to
+  paste, which a text field needs to offer **Paste**. The time they give for the
+  clip is when this app first asked about it. A read returns empty at once and
+  shows a system button, "Paste into" and the name of the app. A tap on it lets
+  the app read the text of this clip for 10 seconds, without its label, styles,
+  links and files.
+
+After the tap the hook tells the app's clipboard listeners that the clip changed,
+because browsers keep what they last read until then. 100 ms later it sends the
+app `KEYCODE_PASTE`, and text fields and web pages paste. An app with a paste
+button of its own reads the clipboard when the user taps that button again. If
+nothing has read the clip after 700 ms, the system button asks for that tap.
+
+The button lies above the keyboard and above windows of other apps. It takes no
+tap in its first 400 ms and none through another window. It disappears after
+6 seconds, on a touch elsewhere, or when the app loses the focus. If the app reads
+the same clip again, the button comes back after 2 seconds at the earliest, and
+that wait doubles each time the user ignores it. It does not appear in the first
+second after the app opened, when many apps read the clipboard by themselves.
+
 ### Clipboard consent
 
 For an app with its own UID on user 0, run
@@ -298,9 +327,8 @@ or the hook fails, Android handles clipboard access and Jail reports the status.
 A transient window error denies that request. Repeated display failures
 degrade the hook.
 
-With `clipboard=on` the guard holds the clipboard app op at ignored; `ask` gives
-it its saved mode back, and a denial set in Android stays in force. The
-`clipboard_accounts` setting of older versions sets both `clipboard` and
+With `ask` the guard gives the clipboard app op its saved mode back, and a denial
+set in Android stays in force. The `clipboard_accounts` setting of older versions sets both `clipboard` and
 `accounts` when it is read; saving writes the two separately.
 
 ### Adding documents
