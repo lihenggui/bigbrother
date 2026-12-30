@@ -24,8 +24,13 @@ import li.mercury.bigbrother.core.data.repository.ModuleUpdate
 import li.mercury.bigbrother.core.domain.AppRecords
 import li.mercury.bigbrother.core.domain.AppVisibility
 import li.mercury.bigbrother.core.model.AppSummary
+import li.mercury.bigbrother.core.model.HookScope
+import li.mercury.bigbrother.core.model.HookScopes
+import li.mercury.bigbrother.core.model.HookTarget
 import li.mercury.bigbrother.core.model.LoadFailure
 import li.mercury.bigbrother.core.model.RecordingPause
+import li.mercury.bigbrother.core.model.RestartReason
+import li.mercury.bigbrother.core.model.ScopeEntry
 import li.mercury.bigbrother.core.model.TimeRange
 import li.mercury.bigbrother.core.screenshottesting.DefaultTestDevices
 import li.mercury.bigbrother.core.screenshottesting.DemoClockRule
@@ -74,6 +79,14 @@ class OverviewScreenScreenshotTests {
     fun givenUnselectedScopes_whenShown_thenOfferSetupAboveRecords() {
         composeTestRule.captureMultiDevice("OverviewScopeReminder") {
             Overview { it.copy(scopeReminder = sampleScopes()) }
+        }
+    }
+
+    @Test
+    fun givenAnUpdate_whenTheDeviceHasNotRestarted_thenTheReminderSaysOnlyThat() {
+        val entry = ScopeEntry(HookTarget.SYSTEM, "system", HookScope.SELECTED, restart = RestartReason.UPDATE)
+        capturePhone("OverviewRestartReminder") {
+            Overview { it.copy(scopeReminder = HookScopes(listOf(entry), connected = true)) }
         }
     }
 

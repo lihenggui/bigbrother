@@ -73,22 +73,22 @@ import li.mercury.bigbrother.core.designsystem.component.BigBrotherLoadingIndica
 import li.mercury.bigbrother.core.designsystem.component.BigBrotherPullToRefreshBox
 import li.mercury.bigbrother.core.designsystem.component.ShapedIcon
 import li.mercury.bigbrother.core.designsystem.icon.CageIcons
-import li.mercury.bigbrother.core.model.HookScope
 import li.mercury.bigbrother.core.model.InstalledApp
 import li.mercury.bigbrother.core.model.LoadFailure
-import li.mercury.bigbrother.core.model.SandboxHookState
 import li.mercury.bigbrother.core.model.SandboxItem
-import li.mercury.bigbrother.core.model.SandboxStatus
+import li.mercury.bigbrother.core.model.SandboxedApp
 import li.mercury.bigbrother.core.ui.ContentKind
 import li.mercury.bigbrother.core.ui.FadeThrough
 import li.mercury.bigbrother.core.ui.LoadFailureMessage
 import li.mercury.bigbrother.core.ui.LocalShowsDetailBesideList
 import li.mercury.bigbrother.core.ui.LocalWallClock
 import li.mercury.bigbrother.core.ui.Pop
+import li.mercury.bigbrother.core.ui.StatusLine
 import li.mercury.bigbrother.core.ui.animatedRow
 import li.mercury.bigbrother.core.ui.appLabelArgument
 import li.mercury.bigbrother.core.ui.failureReason
 import li.mercury.bigbrother.core.ui.globalSummary
+import li.mercury.bigbrother.core.ui.sandboxedAppSummary
 import li.mercury.bigbrother.core.ui.title
 
 /**
@@ -105,17 +105,16 @@ fun JailScreen(
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val hooks = hookControls(viewModel::refresh)
-    LifecycleResumeEffect(Unit) {
+    LifecycleResumeEffect(viewModel) {
         viewModel.refresh()
-        onPauseOrDispose {}
+        onPauseOrDispose { viewModel.pause() }
     }
     var adding by rememberSaveable { mutableStateOf(false) }
     JailScreen(
-        state = state.copy(systemScope = hooks.status.scopes.system),
+        state = state,
         selectedUid = selectedUid,
         settingsSelected = settingsSelected,
-        onRefresh = hooks.onRefresh,
+        onRefresh = viewModel::refresh,
         onOpenApp = onOpenApp,
         onOpenSettings = onOpenSettings,
         onAdd = { adding = true },
@@ -226,6 +225,7 @@ private fun JailList(
     val effectiveGlobal = remember(state.global) {
         SandboxItem.entries.associateWith { state.global[it] ?: it.default }
     }
+    val summary: @Composable (SandboxedApp) -> StatusLine? = { sandboxedAppSummary(it, effectiveGlobal, state.reports[it.uid]) }
     LazyColumn(
         state = listState,
         contentPadding = PaddingValues(
@@ -237,7 +237,7 @@ private fun JailList(
         ),
         verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
     ) {
-        sandboxWarnings(state.status, state.systemScope)
+        sandboxWarnings(state)
         item(key = "global", contentType = "link") {
             val supporting = listOfNotNull(
                 globalSummary(effectiveGlobal),
@@ -257,50 +257,28 @@ private fun JailList(
         if (apps.isEmpty()) {
             item(key = "empty", contentType = "empty") { EmptyJail(onAdd, Modifier.animatedRow(this, MaterialTheme.motionScheme)) }
         } else {
-            appSections(sections, effectiveGlobal, nowMillis, selectedUid.takeIf { beside }, beside, onOpenApp)
+            appSections(sections, summary, nowMillis, selectedUid.takeIf { beside }, beside, onOpenApp)
         }
     }
 }
 
 /** What is not in effect on this device, said before anything else. */
-private fun LazyListScope.sandboxWarnings(status: SandboxStatus?, systemScope: HookScope) {
-    if (status == null) return
-    val unmet = status.unmetHooks()
-    if (unmet.isNotEmpty()) {
-        val failure = hookFailure(unmet, status.hookHealth)
-        val (title, body) = when (failure) {
-            SandboxHookState.NOT_LOADED -> {
-                if (needsSystemRestart(systemScope, status.hookHealth)) {
-                    R.string.jail_hook_unavailable to R.string.jail_not_in_effect_until_restart
-                } else {
-                    R.string.jail_hook_missing_title to R.string.jail_hook_missing
-                }
-            }
-
-            SandboxHookState.INCOMPATIBLE -> R.string.jail_hook_unavailable to R.string.jail_hook_incompatible
-
-            SandboxHookState.DEGRADED -> R.string.jail_hook_unavailable to R.string.jail_hook_degraded
-
-            else -> R.string.jail_hook_unavailable to R.string.jail_hook_status_unknown
-        }
-        item(key = "hook", contentType = "warning") {
-            SandboxWarningCard(
-                title = stringResource(title),
-                body = stringResource(body),
-                modifier = Modifier.animatedRow(this, MaterialTheme.motionScheme).padding(bottom = 8.dp),
-            )
+private fun LazyListScope.sandboxWarnings(state: JailUiState) {
+    for (notice in state.hookNotices) {
+        item(key = "hook-${notice.problem}", contentType = "warning") {
+            HookNoticeCard(notice, state.hooks, Modifier.animatedRow(this, MaterialTheme.motionScheme).padding(bottom = 8.dp))
         }
     }
-    if (!status.gate) {
+    if (state.status?.gate == false) {
         item(key = "gate", contentType = "warning") {
             SandboxWarningCard(
                 title = stringResource(R.string.jail_gate_missing_title),
-                body = stringResource(R.string.jail_gate_missing),
+                body = exposedItems(state.itemsWithoutMounts) ?: stringResource(R.string.jail_gate_missing),
                 modifier = Modifier.animatedRow(this, MaterialTheme.motionScheme).padding(bottom = 8.dp),
             )
         }
     }
-    if (!status.appOps) {
+    if (state.status?.appOps == false) {
         item(key = "appops", contentType = "warning") {
             SandboxWarningCard(
                 title = stringResource(R.string.jail_appops_missing_title),

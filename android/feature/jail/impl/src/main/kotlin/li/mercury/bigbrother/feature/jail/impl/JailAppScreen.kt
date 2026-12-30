@@ -35,7 +35,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -81,18 +80,21 @@ fun JailAppScreen(
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val hooks = hookControls(viewModel::refresh)
+    val contactCheck = contactCheckControls(state.scopes, viewModel::refresh)
     LifecycleResumeEffect(viewModel) {
         viewModel.refresh()
         val watch = viewModel.watchAppOps()
-        onPauseOrDispose { watch.cancel() }
+        onPauseOrDispose {
+            watch.cancel()
+            viewModel.pause()
+        }
     }
     LeavingContent(state.left, onLeave)
     JailAppScreen(
-        state = state.copy(systemScope = hooks.status.scopes.system),
+        state = state,
         showBack = !LocalShowsDetailBesideList.current,
         onBack = onBack,
-        onRefresh = hooks.onRefresh,
+        onRefresh = contactCheck.onRefresh,
         onOpenRecords = onOpenRecords,
         onRelease = viewModel::requestRelease,
         onConfirmReleaseOnly = viewModel::release,
@@ -110,7 +112,7 @@ fun JailAppScreen(
             onSave = { mode, result -> viewModel.saveSelection(SandboxItem.INSTALLED_APPS, mode, result) },
         ),
         contacts = contactControls(
-            hooks = hooks,
+            check = contactCheck,
             mode = state.app?.modeOf(SandboxItem.CONTACTS) ?: SandboxMode.ON,
             caller = appLabelArgument(state.name, state.packageName),
             primary = state.app?.userId == 0,
@@ -314,6 +316,7 @@ private fun JailAppItems(
         ),
         verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
     ) {
+        hookFailures(state.hookNotices, state.hooks)
         item(key = "records", contentType = "link") {
             RecordsRow(state.records, { onOpenRecords(app.uid, app.packageName) }, Modifier.animatedRow(this, MaterialTheme.motionScheme).padding(top = 8.dp))
         }
@@ -449,8 +452,7 @@ private fun JailItemRow(
         canAsk = app.canAskForClipboard(),
         resetTo = state.resetTo(item),
         unmet = app.unmet[item].orEmpty(),
-        systemScope = state.systemScope,
-        hookHealth = app.hookHealth,
+        hooks = state.hooks,
         exceedingChips = state.exceedingChips,
         appOpsChecking = app.appOpsChecking,
         recentAccessAt = activeRecent.items[item],

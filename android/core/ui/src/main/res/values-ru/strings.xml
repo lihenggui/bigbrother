@@ -311,6 +311,8 @@
     <string name="jail_items_off">Выключено: %1$s</string>
     <string name="jail_items_custom">Свой режим: %1$s</string>
     <string name="jail_items_not_in_effect">Не действует: %1$s</string>
+    <string name="jail_not_in_effect_until_restart">Вступит в силу после перезагрузки устройства</string>
+    <string name="jail_not_in_effect_until_app_restart">Вступит в силу после перезапуска приложения</string>
     <string name="jail_checking_app_ops">Проверка ограничений Android…</string>
     <string name="jail_mode_selected_photos">Выбранные фото и видео</string>
     <string name="jail_mode_coarse">Приблизительное местоположение</string>
@@ -319,6 +321,8 @@
     <string name="jail_summary_recording">Идёт запись соединений</string>
     <string name="scopes_missing">Не выбрано областей · %1$d</string>
     <string name="scopes_restart">Перезагрузите устройство</string>
+    <string name="restart_to_finish_setup">Перезагрузите устройство, чтобы завершить настройку</string>
+    <string name="restart_to_finish_update">Перезагрузите устройство, чтобы завершить обновление</string>
     <string name="scopes_unknown">Не удалось проверить область действия</string>
     <string name="scopes_selected">Выбраны все области</string>
     <string name="scopes_hide">Скрыть напоминание</string>

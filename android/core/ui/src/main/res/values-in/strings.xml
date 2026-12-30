@@ -285,6 +285,8 @@
     <string name="jail_items_off">Nonaktif: %1$s</string>
     <string name="jail_items_custom">Khusus: %1$s</string>
     <string name="jail_items_not_in_effect">Tidak berlaku: %1$s</string>
+    <string name="jail_not_in_effect_until_restart">Berlaku setelah perangkat dimulai ulang</string>
+    <string name="jail_not_in_effect_until_app_restart">Berlaku setelah aplikasi dimulai ulang</string>
     <string name="jail_checking_app_ops">Memeriksa batasan Android…</string>
     <string name="jail_mode_selected_photos">Foto dan video terpilih</string>
     <string name="jail_mode_coarse">Perkiraan lokasi</string>
@@ -293,6 +295,8 @@
     <string name="jail_summary_recording">Merekam koneksi</string>
     <string name="scopes_missing">Cakupan belum dipilih · %1$d</string>
     <string name="scopes_restart">Mulai ulang perangkat</string>
+    <string name="restart_to_finish_setup">Mulai ulang perangkat untuk menyelesaikan penyiapan</string>
+    <string name="restart_to_finish_update">Mulai ulang perangkat untuk menyelesaikan pembaruan</string>
     <string name="scopes_unknown">Cakupan modul tidak diketahui</string>
     <string name="scopes_selected">Semua cakupan dipilih</string>
     <string name="scopes_hide">Sembunyikan pengingat</string>

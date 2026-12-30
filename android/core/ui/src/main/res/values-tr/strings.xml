@@ -293,6 +293,8 @@
     <string name="jail_items_off">Kapalı: %1$s</string>
     <string name="jail_items_custom">Özel: %1$s</string>
     <string name="jail_items_not_in_effect">Etkin değil: %1$s</string>
+    <string name="jail_not_in_effect_until_restart">Cihaz yeniden başlatıldıktan sonra etkin olur</string>
+    <string name="jail_not_in_effect_until_app_restart">Uygulama yeniden başlatıldıktan sonra etkin olur</string>
     <string name="jail_checking_app_ops">Android kısıtlaması kontrol ediliyor…</string>
     <string name="jail_mode_selected_photos">Seçilen fotoğraflar ve videolar</string>
     <string name="jail_mode_coarse">Yaklaşık konum</string>
@@ -301,6 +303,8 @@
     <string name="jail_summary_recording">Bağlantılar kaydediliyor</string>
     <string name="scopes_missing">Seçilmeyen kapsamlar · %1$d</string>
     <string name="scopes_restart">Cihazı yeniden başlatın</string>
+    <string name="restart_to_finish_setup">Kurulumu tamamlamak için cihazı yeniden başlatın</string>
+    <string name="restart_to_finish_update">Güncellemeyi tamamlamak için cihazı yeniden başlatın</string>
     <string name="scopes_unknown">Modül kapsamı doğrulanamadı</string>
     <string name="scopes_selected">Tüm kapsamlar seçili</string>
     <string name="scopes_hide">Hatırlatmayı gizle</string>

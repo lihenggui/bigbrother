@@ -21,10 +21,13 @@ import kotlinx.coroutines.test.runTest
 import li.mercury.bigbrother.core.data.RecordsException
 import li.mercury.bigbrother.core.data.bbd.BbdSandboxGlobal
 import li.mercury.bigbrother.core.data.bbd.BbdSandboxReleaseResult
+import li.mercury.bigbrother.core.data.bbd.BbdSandboxStatus
 import li.mercury.bigbrother.core.data.bbd.BbdSandboxedApp
 import li.mercury.bigbrother.core.data.bbd.TestBbdDataSource
+import li.mercury.bigbrother.core.model.SandboxHookState
 import li.mercury.bigbrother.core.model.SandboxItem
 import li.mercury.bigbrother.core.model.SandboxMode
+import li.mercury.bigbrother.core.model.SandboxPart
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -153,16 +156,113 @@ class RootSandboxRepositoryTest {
         assertEquals(listOf("list", "get global", "auto false"), dataSource.calls)
     }
 
+    @Test
+    fun givenAStatusRead_whenTheAppsAreListedWithOtherHooks_thenItIsReadAgain() = runTest {
+        val dataSource = SandboxDataSource(failing = emptySet())
+        val repository = RootSandboxRepository(dataSource, StandardTestDispatcher(testScheduler))
+        repository.refresh()
+        assertNull(repository.status.value)
+        repository.refreshStatus()
+        repository.refresh()
+        assertEquals(1, dataSource.calls.count { it == "status" })
+
+        dataSource.hooks = mapOf(SandboxPart.USB_STATE_HOOK to SandboxHookState.WORKING)
+        repository.refresh()
+
+        assertEquals(dataSource.hooks, repository.status.value?.hookHealth)
+        assertEquals(2, dataSource.calls.count { it == "status" })
+    }
+
+    @Test
+    fun givenAppsRead_whenTheStatusTellsOfOtherHooks_thenTheyAreReadAgainOnce() = runTest {
+        val dataSource = SandboxDataSource(failing = emptySet())
+        val repository = RootSandboxRepository(dataSource, StandardTestDispatcher(testScheduler))
+        repository.refresh()
+
+        dataSource.hooks = mapOf(SandboxPart.USB_STATE_HOOK to SandboxHookState.DEGRADED)
+        repository.refreshStatus()
+
+        assertEquals(dataSource.hooks, repository.apps.value?.single()?.hookHealth)
+        assertEquals(listOf("list", "get global", "status", "list"), dataSource.calls)
+
+        dataSource.failing = setOf("list")
+        dataSource.hooks = emptyMap()
+        repository.refreshStatus()
+        assertEquals(emptyMap(), repository.status.value?.hookHealth)
+    }
+
+    @Test
+    fun givenAStatusRead_whenAnItemIsChangedAfterTheHooksDid_thenTheStatusIsReadAgain() = runTest {
+        val dataSource = SandboxDataSource(failing = emptySet())
+        val repository = RootSandboxRepository(dataSource, StandardTestDispatcher(testScheduler))
+        repository.refresh()
+        repository.refreshStatus()
+
+        dataSource.hooks = mapOf(SandboxPart.USB_STATE_HOOK to SandboxHookState.DEGRADED)
+        repository.setItems("com.example.notes", userId = 0, mapOf(SandboxItem.CAMERA to SandboxMode.OFF))
+
+        assertEquals(dataSource.hooks, repository.status.value?.hookHealth)
+    }
+
+    @Test
+    fun givenAStatusRead_whenItCannotBeReadAgain_thenItIsUnknownAndTheAppsStillAreRead() = runTest {
+        val dataSource = SandboxDataSource(failing = emptySet())
+        val repository = RootSandboxRepository(dataSource, StandardTestDispatcher(testScheduler))
+        repository.refresh()
+        repository.refreshStatus()
+
+        dataSource.failing = setOf("status")
+        dataSource.hooks = emptyMap()
+        repository.refresh()
+
+        assertNull(repository.status.value)
+        assertEquals(emptyMap(), repository.apps.value?.single()?.hookHealth)
+        assertFailsWith<RecordsException.CommandFailed> { repository.refreshStatus() }
+    }
+
+    @Test
+    fun givenAppOpsNotHeld_whenNoAppNeedsThem_thenTheStatusDoesNotSayThatTheyFail() = runTest {
+        val repository = RootSandboxRepository(SandboxDataSource(failing = emptySet()), StandardTestDispatcher(testScheduler))
+
+        repository.refreshStatus()
+        assertEquals(true, repository.status.value?.appOps)
+
+        repository.refresh()
+        repository.refreshStatus()
+        assertEquals(false, repository.status.value?.appOps)
+    }
+
     private class SandboxDataSource(
-        private val failing: Set<String> = setOf("list"),
+        var failing: Set<String> = setOf("list"),
         private val releaseFailure: RecordsException? = null,
         private val reportsAuto: Boolean = false,
     ) : TestBbdDataSource() {
         val calls = mutableListOf<String>()
+        var hooks = mapOf(SandboxPart.USB_STATE_HOOK to SandboxHookState.NOT_LOADED)
 
         override suspend fun listSandboxApps(): List<BbdSandboxedApp> {
             record("list")
-            return listOf(BbdSandboxedApp(10234, "com.example.notes", true, 1, emptyMap(), emptyMap(), emptyMap(), false, 2, null))
+            return listOf(BbdSandboxedApp(10234, "com.example.notes", true, 1, emptyMap(), emptyMap(), emptyMap(), false, 2, null, hookHealth = hooks))
+        }
+
+        override suspend fun getSandboxStatus(): BbdSandboxStatus {
+            record("status")
+            return BbdSandboxStatus(
+                gate = true,
+                appOps = false,
+                androidIdHook = true,
+                appListHook = true,
+                uriGrantsHook = true,
+                adIdHook = true,
+                permissionsHook = true,
+                newAppsPending = 0,
+                newAppsHeld = true,
+                network = true,
+                netRecord = true,
+                dnsNames = true,
+                traffic = true,
+                hookHealth = hooks,
+            )
         }
 
         override suspend fun getSandboxGlobal(): BbdSandboxGlobal {

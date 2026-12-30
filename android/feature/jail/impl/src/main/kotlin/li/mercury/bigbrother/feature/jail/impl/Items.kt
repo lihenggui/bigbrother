@@ -46,13 +46,13 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import li.mercury.bigbrother.core.model.ClipboardDecision
-import li.mercury.bigbrother.core.model.HookScope
+import li.mercury.bigbrother.core.model.HookProblem
 import li.mercury.bigbrother.core.model.SandboxHookState
 import li.mercury.bigbrother.core.model.SandboxItem
 import li.mercury.bigbrother.core.model.SandboxMode
 import li.mercury.bigbrother.core.model.SandboxPart
-import li.mercury.bigbrother.core.model.SandboxStatus
 import li.mercury.bigbrother.core.model.SandboxedApp
+import li.mercury.bigbrother.core.model.SystemHooks
 import li.mercury.bigbrother.core.ui.ITEM_ORDER
 import li.mercury.bigbrother.core.ui.SandboxItemGroup
 import li.mercury.bigbrother.core.ui.isModeSupported
@@ -194,10 +194,11 @@ private fun clipboardChoiceLabel(choice: ClipboardDecision): String {
     )
 }
 
+/** Why [item] is not in effect without the parts in [failing], none of which a restart brings back. */
 @Composable
-internal fun unmetItemReason(item: SandboxItem, unmet: Set<SandboxPart>, hookHealth: Map<SandboxPart, SandboxHookState>, systemScope: HookScope): String {
-    val reason = stringResource(notInEffect(item, unmet, hookHealth, systemScope))
-    return if (SandboxPart.MOUNT_LAUNCH_REFUSED in unmet) {
+internal fun unmetItemReason(item: SandboxItem, failing: Set<SandboxPart>): String {
+    val reason = stringResource(notInEffect(item, failing))
+    return if (SandboxPart.MOUNT_LAUNCH_REFUSED in failing) {
         stringResource(R.string.jail_mount_launch_refused, reason)
     } else {
         reason
@@ -206,51 +207,35 @@ internal fun unmetItemReason(item: SandboxItem, unmet: Set<SandboxPart>, hookHea
 
 /** A missing mount or packet filter changes what the whole item can do. */
 @StringRes
-internal fun notInEffect(item: SandboxItem, unmet: Set<SandboxPart>, hookHealth: Map<SandboxPart, SandboxHookState>, systemScope: HookScope = HookScope.UNKNOWN): Int = when {
-    SandboxPart.VISIBLE_APPS_HOOK in unmet -> when (hookHealth[SandboxPart.VISIBLE_APPS_HOOK]) {
-        SandboxHookState.NOT_LOADED, null -> R.string.jail_not_in_effect_until_restart
-        else -> R.string.jail_visible_unavailable_hook
-    }
+internal fun notInEffect(item: SandboxItem, failing: Set<SandboxPart>): Int = when {
+    SandboxPart.VISIBLE_APPS_HOOK in failing -> R.string.jail_visible_unavailable_hook
 
-    SandboxPart.CONTACTS_HOOK in unmet -> R.string.jail_contacts_inactive
+    SandboxPart.CONTACTS_HOOK in failing -> R.string.jail_contacts_inactive
 
-    SandboxPart.CONTACTS_UNKNOWN in unmet -> R.string.jail_contacts_unknown
+    SandboxPart.CONTACTS_UNKNOWN in failing -> R.string.jail_contacts_unknown
 
-    SandboxPart.CLIPBOARD_HOOK in unmet -> R.string.jail_ask_unavailable
+    SandboxPart.CLIPBOARD_HOOK in failing -> R.string.jail_ask_unavailable
 
-    SandboxPart.PACKET_FILTER in unmet -> R.string.jail_not_in_effect_packet_filter
+    SandboxPart.PACKET_FILTER in failing -> R.string.jail_not_in_effect_packet_filter
 
     item == SandboxItem.NETWORK -> R.string.jail_not_in_effect_resolver
 
-    SandboxPart.MOUNT_START_FAILED in unmet -> R.string.jail_mount_start_failed
+    SandboxPart.MOUNT_START_FAILED in failing -> R.string.jail_mount_start_failed
 
-    SandboxPart.MOUNT_SETUP_FAILED in unmet -> R.string.jail_mount_setup_failed
+    SandboxPart.MOUNT_SETUP_FAILED in failing -> R.string.jail_mount_setup_failed
 
-    SandboxPart.MOUNT_TIMED_OUT in unmet -> R.string.jail_mount_timed_out
+    SandboxPart.MOUNT_TIMED_OUT in failing -> R.string.jail_mount_timed_out
 
-    SandboxPart.MOUNTS in unmet -> if (item == SandboxItem.STORAGE) R.string.jail_not_in_effect_mounts else R.string.jail_gate_missing
+    SandboxPart.MOUNTS in failing -> if (item == SandboxItem.STORAGE) R.string.jail_not_in_effect_mounts else R.string.jail_gate_missing
 
-    unmet.any { it in HOOK_PARTS } -> when (hookFailure(unmet, hookHealth)) {
-        SandboxHookState.NOT_LOADED -> {
-            if (needsSystemRestart(systemScope, hookHealth)) R.string.jail_not_in_effect_until_restart else R.string.jail_not_in_effect_hook
-        }
+    SandboxPart.AUDIO_ANSWERS in failing -> R.string.jail_not_in_effect_audio_answers
 
-        SandboxHookState.INCOMPATIBLE -> R.string.jail_hook_incompatible
+    SandboxPart.APP_OPS_UNKNOWN in failing -> R.string.jail_app_ops_unknown
 
-        SandboxHookState.DEGRADED -> R.string.jail_hook_degraded
+    SandboxPart.APP_OPS in failing -> R.string.jail_not_in_effect_app_ops
 
-        else -> R.string.jail_hook_unavailable
-    }
-
-    SandboxPart.ANSWER_KEPT in unmet -> R.string.jail_not_in_effect_until_restart
-
-    SandboxPart.AUDIO_ANSWERS in unmet -> R.string.jail_not_in_effect_audio_answers
-
-    SandboxPart.APP_OPS_UNKNOWN in unmet -> R.string.jail_app_ops_unknown
-
-    SandboxPart.DEVICE_STATE in unmet -> R.string.jail_not_in_effect_device_state
-
-    else -> R.string.jail_not_in_effect_app_ops
+    // The card at the top of the page says why.
+    else -> R.string.jail_not_in_effect
 }
 
 /** What an item leaves the app that is in effect with only a side of it missing ([SandboxItem.failing]). */
@@ -261,53 +246,23 @@ internal val SandboxItem.partlyInEffect: Int
         else -> R.string.jail_partly_in_effect_storage
     }
 
-private val HOOK_PARTS = setOf(
-    SandboxPart.ANDROID_ID_HOOK,
-    SandboxPart.APP_LIST_HOOK,
-    SandboxPart.URI_GRANTS_HOOK,
-    SandboxPart.AD_ID_HOOK,
-    SandboxPart.PERMISSIONS_HOOK,
-    SandboxPart.LEGACY_ACCESS_HOOK,
-    SandboxPart.PROJECTION_HOOK,
-    SandboxPart.GROUPS_HOOK,
-    SandboxPart.KEPT_ANSWERS_HOOK,
-    SandboxPart.USB_STATE_HOOK,
-    SandboxPart.ACCESSIBILITY_HOOK,
-    SandboxPart.APP_NAMES_HOOK,
-)
-
-/** The hooks not in place on this device, whichever items need them. */
-internal fun SandboxStatus.unmetHooks(): Set<SandboxPart> = HOOK_PARTS.filterTo(mutableSetOf(), ::lacks)
-
-/** Some frameworks do not expose scope. A working sibling then points to an older loaded module. */
-internal fun needsSystemRestart(scope: HookScope, health: Map<SandboxPart, SandboxHookState>): Boolean = when (scope) {
-    HookScope.EXCLUDED -> false
-    HookScope.SELECTED, HookScope.LOADED -> true
-    HookScope.UNKNOWN -> health.any { (part, state) -> part in HOOK_PARTS && state != SandboxHookState.NOT_LOADED }
-}
-
 /**
  * Whether this app's page can choose clipboard prompts: false to show why not, or null to omit
  * them for an app of a secondary user, which is blocked where the global settings say to ask.
  */
 internal fun SandboxedApp.canAskForClipboard(): Boolean? = if (userId == 0) hookHealth[SandboxPart.CLIPBOARD_HOOK] == SandboxHookState.WORKING else null
 
+/** Why the clipboard cannot be asked for. */
 @StringRes
-internal fun askHint(scope: HookScope, health: Map<SandboxPart, SandboxHookState>): Int = when (health[SandboxPart.CLIPBOARD_HOOK]) {
-    SandboxHookState.WORKING -> R.string.jail_ask_unavailable
-    SandboxHookState.NOT_LOADED -> if (needsSystemRestart(scope, health)) R.string.jail_not_in_effect_until_restart else R.string.jail_hook_missing
-    SandboxHookState.INCOMPATIBLE -> R.string.jail_hook_incompatible
-    SandboxHookState.DEGRADED -> R.string.jail_hook_degraded
-    else -> R.string.jail_hook_status_unknown
-}
+internal fun askHint(hooks: SystemHooks): Int = when {
+    hooks.health[SandboxPart.CLIPBOARD_HOOK] == SandboxHookState.WORKING -> R.string.jail_ask_unavailable
 
-internal fun hookFailure(unmet: Set<SandboxPart>, health: Map<SandboxPart, SandboxHookState>): SandboxHookState? {
-    val states = unmet.filter { it in HOOK_PARTS }.map { health[it] }
-    return when {
-        SandboxHookState.DEGRADED in states -> SandboxHookState.DEGRADED
-        SandboxHookState.INCOMPATIBLE in states -> SandboxHookState.INCOMPATIBLE
-        states.isNotEmpty() && states.all { it == SandboxHookState.NOT_LOADED } -> SandboxHookState.NOT_LOADED
-        else -> null
+    else -> when (hooks.problemOf(SandboxPart.CLIPBOARD_HOOK)) {
+        HookProblem.AWAITS_RESTART -> UiR.string.jail_not_in_effect_until_restart
+        HookProblem.NOT_SELECTED -> R.string.jail_hook_missing
+        HookProblem.INCOMPATIBLE -> R.string.jail_hook_incompatible
+        HookProblem.DEGRADED -> R.string.jail_hook_degraded
+        HookProblem.UNKNOWN -> R.string.jail_hook_status_unknown
     }
 }
 

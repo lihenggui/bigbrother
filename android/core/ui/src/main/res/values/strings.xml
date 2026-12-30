@@ -375,6 +375,9 @@
     <string name="jail_items_custom">Custom: %1$s</string>
     <!-- Security: %1$s lists the isolation items that are on but not enforced on this device. -->
     <string name="jail_items_not_in_effect">Not in effect: %1$s</string>
+    <!-- Security: Status of an item, or of an app, until the restart. -->
+    <string name="jail_not_in_effect_until_restart">Takes effect after the device restarts</string>
+    <string name="jail_not_in_effect_until_app_restart">Takes effect after the app restarts</string>
     <!-- Security: Android restriction readback is pending. -->
     <string name="jail_checking_app_ops">Checking Android restriction…</string>
     <!-- Security: Android 14+ allows reading only user-selected photos and videos. Use the system Settings term. -->
@@ -388,6 +391,9 @@
     <string name="jail_summary_recording">Recording connections</string>
     <string name="scopes_missing">Scopes not selected · %1$d</string>
     <string name="scopes_restart">Restart the device</string>
+    <!-- Titles of a reminder after the module was set up or updated. -->
+    <string name="restart_to_finish_setup">Restart the device to finish setup</string>
+    <string name="restart_to_finish_update">Restart the device to finish the update</string>
     <string name="scopes_unknown">Couldn’t check module scope</string>
     <string name="scopes_selected">All scopes selected</string>
     <string name="scopes_hide">Hide reminder</string>

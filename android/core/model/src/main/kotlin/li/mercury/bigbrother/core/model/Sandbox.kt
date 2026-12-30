@@ -461,9 +461,11 @@ data class SandboxedApp(
     /** The mode of [item] that applies. */
     fun modeOf(item: SandboxItem): SandboxMode = items[item] ?: item.default
 
-    /** The items that are on but not in effect, leaving out those in effect in part. */
-    val notInEffect: Set<SandboxItem>
-        get() = unmet.filter { (item, parts) -> items[item]?.isOn == true && item.failing(parts).isNotEmpty() }.keys
+    /** The parts of [item] not in place, without the app ops while they are still being checked. */
+    fun knownUnmet(item: SandboxItem): Set<SandboxPart> = unmet[item].orEmpty().known(appOpsChecking)
+
+    /** What each item that is on is known to lack. */
+    val lacking: Map<SandboxItem, Set<SandboxPart>> get() = unmet.keys.filter { modeOf(it).isOn }.associateWith(::knownUnmet)
 
     /** In the sandbox with an item on that takes app ops. */
     val needsAppOps: Boolean
@@ -471,6 +473,9 @@ data class SandboxedApp(
             SandboxPart.APP_OPS in it.parts && modeOf(it).isOn && !(it == SandboxItem.CLIPBOARD && modeOf(it) == SandboxMode.ASK)
         }
 }
+
+/** Of these parts, reported as not in place, those known to be: app ops are not while [appOpsChecking]. */
+fun Set<SandboxPart>.known(appOpsChecking: Boolean): Set<SandboxPart> = if (appOpsChecking) this - SandboxPart.APP_OPS else this
 
 /** Which parts of the sandbox work on this device. */
 data class SandboxStatus(
@@ -531,6 +536,15 @@ data class SandboxStatus(
         }
         return missing
     }
+
+    /** What each item that is on under these [global] settings lacks. */
+    fun lacking(global: Map<SandboxItem, SandboxMode>): Map<SandboxItem, Set<SandboxPart>> = SandboxItem.entries
+        .associateWith { global[it] ?: it.default }
+        .filterValues { it.isOn }
+        .mapValues { (item, mode) -> unmet(item, mode) }
+
+    /** The hooks in system_server not in place on this device, whichever items need them. Only one mode needs the clipboard's: see [unmet]. */
+    val unmetHooks: Set<SandboxPart> get() = (SYSTEM_HOOKS - SandboxPart.CLIPBOARD_HOOK).filterTo(mutableSetOf(), ::lacks)
 
     /** Whether [part] is not in place on this device. */
     fun lacks(part: SandboxPart): Boolean = when (part) {

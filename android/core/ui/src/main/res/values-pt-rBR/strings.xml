@@ -302,6 +302,8 @@
     <string name="jail_items_off">Desativado: %1$s</string>
     <string name="jail_items_custom">Personalizado: %1$s</string>
     <string name="jail_items_not_in_effect">Sem efeito: %1$s</string>
+    <string name="jail_not_in_effect_until_restart">Entra em vigor após reiniciar o dispositivo</string>
+    <string name="jail_not_in_effect_until_app_restart">Entra em vigor após reiniciar o app</string>
     <string name="jail_checking_app_ops">Verificando restrição do Android…</string>
     <string name="jail_mode_selected_photos">Fotos e vídeos selecionados</string>
     <string name="jail_mode_coarse">Local aproximado</string>
@@ -310,6 +312,8 @@
     <string name="jail_summary_recording">Registrando conexões</string>
     <string name="scopes_missing">Escopos não selecionados · %1$d</string>
     <string name="scopes_restart">Reinicie o dispositivo</string>
+    <string name="restart_to_finish_setup">Reinicie o dispositivo para concluir a configuração</string>
+    <string name="restart_to_finish_update">Reinicie o dispositivo para concluir a atualização</string>
     <string name="scopes_unknown">Não foi possível verificar o escopo</string>
     <string name="scopes_selected">Todos os escopos selecionados</string>
     <string name="scopes_hide">Ocultar lembrete</string>

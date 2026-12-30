@@ -42,12 +42,12 @@ import li.mercury.bigbrother.core.model.SandboxHookState
 import li.mercury.bigbrother.core.model.SandboxItem
 import li.mercury.bigbrother.core.model.SandboxMode
 import li.mercury.bigbrother.core.model.SandboxPart
-import li.mercury.bigbrother.core.model.SandboxStatus
 import li.mercury.bigbrother.core.model.SandboxedApp
 import li.mercury.bigbrother.core.model.TimeRange
 import li.mercury.bigbrother.core.testing.MainDispatcherRule
 import li.mercury.bigbrother.core.testing.repository.TestAccessRepository
 import li.mercury.bigbrother.core.testing.repository.TestAppInfoRepository
+import li.mercury.bigbrother.core.testing.repository.TestHookStatusRepository
 import li.mercury.bigbrother.core.testing.repository.TestInstalledAppRepository
 import li.mercury.bigbrother.core.testing.repository.TestNetworkRepository
 import li.mercury.bigbrother.core.testing.repository.TestSandboxRepository
@@ -95,6 +95,7 @@ class JailAppViewModelTest {
             installedAppRepository,
             networkRepository,
             accessRepository,
+            TestHookStatusRepository(),
             applicationScope,
             currentUserId = 0,
             defaultDispatcher = UnconfinedTestDispatcher(testScheduler),
@@ -297,7 +298,7 @@ class JailAppViewModelTest {
 
     @Test
     fun givenExceedingChips_whenLoaded_thenThePageKnowsThem() = runTest {
-        sandboxRepository.status = sandboxRepository.status.copy(exceedingChips = setOf(NEWER_CHIP))
+        sandboxRepository.deviceStatus = sandboxRepository.deviceStatus.copy(exceedingChips = setOf(NEWER_CHIP))
 
         assertEquals(setOf(NEWER_CHIP), viewModel().uiState.value.exceedingChips)
     }
@@ -305,7 +306,7 @@ class JailAppViewModelTest {
     @Test
     fun givenStatusUnreadable_whenLoaded_thenThePageIsShownWithoutWarnings() = runTest {
         val repository = object : SandboxRepository by sandboxRepository {
-            override suspend fun getStatus(): SandboxStatus = throw RecordsException.CommandFailed()
+            override suspend fun refreshStatus(): Unit = throw RecordsException.CommandFailed()
         }
 
         val state = viewModel(sandboxRepository = repository).uiState.value

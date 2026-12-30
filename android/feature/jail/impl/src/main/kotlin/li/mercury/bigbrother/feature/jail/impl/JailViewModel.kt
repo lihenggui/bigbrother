@@ -20,30 +20,41 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import li.mercury.bigbrother.core.common.di.CurrentUserId
+import li.mercury.bigbrother.core.common.dispatchers.BigBrotherDispatchers.DEFAULT
+import li.mercury.bigbrother.core.common.dispatchers.Dispatcher
 import li.mercury.bigbrother.core.data.RecordsException
 import li.mercury.bigbrother.core.data.repository.AppInfoRepository
+import li.mercury.bigbrother.core.data.repository.HookStatusRepository
 import li.mercury.bigbrother.core.data.repository.SandboxRepository
 import li.mercury.bigbrother.core.data.toLoadFailure
 import li.mercury.bigbrother.core.model.AppInfo
-import li.mercury.bigbrother.core.model.HookScope
+import li.mercury.bigbrother.core.model.AppReport
+import li.mercury.bigbrother.core.model.HookScopes
 import li.mercury.bigbrother.core.model.InstalledApp
 import li.mercury.bigbrother.core.model.LoadFailure
 import li.mercury.bigbrother.core.model.SandboxItem
 import li.mercury.bigbrother.core.model.SandboxMode
+import li.mercury.bigbrother.core.model.SandboxPart
 import li.mercury.bigbrother.core.model.SandboxStatus
 import li.mercury.bigbrother.core.model.SandboxedApp
+import li.mercury.bigbrother.core.model.SystemHooks
 import li.mercury.bigbrother.core.model.labelOrPackageName
+import li.mercury.bigbrother.core.model.report
+import li.mercury.bigbrother.core.ui.ITEM_ORDER
+import li.mercury.bigbrother.core.ui.ScopeMonitor
 import timber.log.Timber
 import javax.inject.Inject
 
@@ -83,15 +94,28 @@ data class JailUiState(
     val refreshing: Boolean = false,
     val failure: LoadFailure? = null,
     val message: JailMessage? = null,
-    val systemScope: HookScope = HookScope.UNKNOWN,
-)
+    val scopes: HookScopes = HookScopes(),
+) {
+    /** What the items that are on lack: in each app, or under the global settings while there are none. */
+    private val lacking: List<Map<SandboxItem, Set<SandboxPart>>> =
+        if (apps.isNullOrEmpty()) listOfNotNull(status?.lacking(global)) else apps.map { it.app.lacking }
 
-/**
- * The daemon's status as it bore on the apps in the sandbox when it was
- * read. App ops reported not held while no app needed them say nothing
- * about an app put in afterwards, which the daemon holds them for first.
- */
-internal suspend fun SandboxRepository.relevantStatus(): SandboxStatus = getStatus().relevantTo(apps.value.orEmpty())
+    internal val hooks: SystemHooks = scopes.systemHooks(apps?.firstOrNull()?.app?.hookHealth ?: status?.hookHealth.orEmpty())
+
+    /** Why hooks that the apps need are not in place. */
+    internal val hookNotices: List<HookNotice> = hooks.notices(lacking)
+
+    /** The items not in effect because apps start without their mounts. */
+    internal val itemsWithoutMounts: List<SandboxItem> = ITEM_ORDER.filter { item -> lacking.any { SandboxPart.MOUNTS in it[item].orEmpty() } }
+
+    /** What the rows of the apps leave to the cards above them. */
+    internal val covered: Map<SandboxItem, Set<SandboxPart>> = status.coveredParts(hookNotices)
+
+    /** What is wrong with an app itself, by uid. */
+    internal val reports: Map<Int, AppReport> = buildMap {
+        for ((app) in apps.orEmpty()) app.report(hooks, covered)?.let { put(app.uid, it) }
+    }
+}
 
 /** What a change did, to be told once. */
 sealed interface JailMessage {
@@ -115,8 +139,11 @@ sealed interface JailMessage {
 class JailViewModel @Inject constructor(
     private val sandboxRepository: SandboxRepository,
     private val appInfoRepository: AppInfoRepository,
+    hookStatusRepository: HookStatusRepository,
     @CurrentUserId private val currentUserId: Int,
+    @Dispatcher(DEFAULT) defaultDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
+    private val monitor = ScopeMonitor(hookStatusRepository.scopes)
     private val load = MutableStateFlow(JailUiState())
     private val infoRetries = MutableStateFlow(0L)
 
@@ -136,24 +163,27 @@ class JailViewModel @Inject constructor(
         isolated,
         sandboxRepository.global,
         sandboxRepository.autoIsolate,
-        load,
-    ) { apps, global, autoIsolate, loaded ->
+        sandboxRepository.status,
+        load.combine(monitor.scopes) { loaded, scopes -> loaded.copy(scopes = scopes ?: HookScopes()) },
+    ) { apps, global, autoIsolate, status, loaded ->
         loaded.copy(
             apps = apps,
             global = global.orEmpty(),
             autoIsolate = autoIsolate == true,
-            status = loaded.status?.relevantTo(apps.orEmpty().map { it.app }),
+            status = status?.relevantTo(apps.orEmpty().map { it.app }),
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), JailUiState())
+    }.flowOn(defaultDispatcher).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), JailUiState())
 
+    /** Also when the screen resumes: the scope can have been changed in the framework's manager. */
     fun refresh() {
+        monitor.refresh()
         infoRetries.update { it + 1 }
         viewModelScope.launch {
             load.update { it.copy(refreshing = true) }
             try {
                 sandboxRepository.refresh()
-                val status = sandboxRepository.relevantStatus()
-                load.update { it.copy(status = status, refreshing = false, failure = null) }
+                sandboxRepository.refreshStatus()
+                load.update { it.copy(refreshing = false, failure = null) }
             } catch (e: RecordsException) {
                 load.update { it.copy(refreshing = false, failure = e.toLoadFailure()) }
                 return@launch
@@ -161,6 +191,8 @@ class JailViewModel @Inject constructor(
             readRequests()
         }
     }
+
+    fun pause() = monitor.pause()
 
     /**
      * The list is useful without them, so a failure leaves them out. Those read

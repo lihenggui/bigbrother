@@ -35,6 +35,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.runningReduce
 import kotlinx.coroutines.flow.stateIn
@@ -48,6 +49,7 @@ import li.mercury.bigbrother.core.common.dispatchers.Dispatcher
 import li.mercury.bigbrother.core.data.RecordsException
 import li.mercury.bigbrother.core.data.repository.AccessRepository
 import li.mercury.bigbrother.core.data.repository.AppInfoRepository
+import li.mercury.bigbrother.core.data.repository.HookStatusRepository
 import li.mercury.bigbrother.core.data.repository.InstalledAppRepository
 import li.mercury.bigbrother.core.data.repository.NetworkRepository
 import li.mercury.bigbrother.core.data.repository.SandboxRepository
@@ -56,17 +58,19 @@ import li.mercury.bigbrother.core.data.toLoadFailure
 import li.mercury.bigbrother.core.model.AppInfo
 import li.mercury.bigbrother.core.model.AppSummary
 import li.mercury.bigbrother.core.model.Chip
-import li.mercury.bigbrother.core.model.HookScope
+import li.mercury.bigbrother.core.model.HookScopes
 import li.mercury.bigbrother.core.model.LoadFailure
 import li.mercury.bigbrother.core.model.SandboxItem
 import li.mercury.bigbrother.core.model.SandboxMode
 import li.mercury.bigbrother.core.model.SandboxPart
 import li.mercury.bigbrother.core.model.SandboxedApp
+import li.mercury.bigbrother.core.model.SystemHooks
 import li.mercury.bigbrother.core.model.TimeRange
 import li.mercury.bigbrother.core.model.labelOrPackageName
 import li.mercury.bigbrother.core.model.userIdOf
 import li.mercury.bigbrother.core.ui.ITEM_ORDER
 import li.mercury.bigbrother.core.ui.SandboxItemGroup
+import li.mercury.bigbrother.core.ui.ScopeMonitor
 import li.mercury.bigbrother.feature.jail.impl.storage.AppStorageSummaryState
 import li.mercury.bigbrother.feature.jail.impl.storage.ReleasePrompt
 
@@ -111,7 +115,7 @@ data class JailAppUiState(
      * or uninstalled: the page leaves.
      */
     val left: Boolean = false,
-    val systemScope: HookScope = HookScope.UNKNOWN,
+    val scopes: HookScopes = HookScopes(),
 ) {
     val name: String get() = info.labelOrPackageName(packageName)
 
@@ -131,15 +135,13 @@ data class JailAppUiState(
     /** Whether any item that resetting all of them covers is custom. */
     val hasCustomItems: Boolean get() = RESET_ITEMS.any(::isCustom)
 
-    /** What the closed advanced options have to report. */
-    internal val advancedUnmet: UnmetItems
-        get() = app?.let { SandboxItemGroup.ADVANCED.unmetItems(it::modeOf, it::knownUnmet) } ?: UnmetItems()
-}
+    internal val hooks: SystemHooks = scopes.systemHooks(app?.hookHealth.orEmpty())
 
-/** The parts of [item] not in place, without the app ops while they are still being checked. */
-private fun SandboxedApp.knownUnmet(item: SandboxItem): Set<SandboxPart> {
-    val parts = unmet[item].orEmpty()
-    return if (appOpsChecking) parts - SandboxPart.APP_OPS else parts
+    /** What the closed advanced options have to report. */
+    internal val advancedUnmet: UnmetItems = app?.let { SandboxItemGroup.ADVANCED.unmetItems(it::modeOf, it::knownUnmet, hooks) } ?: UnmetItems()
+
+    /** Why hooks that the items of this app need are not in place. */
+    internal val hookNotices: List<HookNotice> = hooks.notices(listOfNotNull(app?.lacking))
 }
 
 /** The items "Reset all to global settings" has follow the global settings again. */
@@ -156,6 +158,7 @@ class JailAppViewModel @AssistedInject constructor(
     private val installedAppRepository: InstalledAppRepository,
     private val networkRepository: NetworkRepository,
     private val accessRepository: AccessRepository,
+    hookStatusRepository: HookStatusRepository,
     @ApplicationScope private val applicationScope: CoroutineScope,
     @CurrentUserId currentUserId: Int,
     @Dispatcher(DEFAULT) private val defaultDispatcher: CoroutineDispatcher,
@@ -171,12 +174,20 @@ class JailAppViewModel @AssistedInject constructor(
         storage = AppStorageSummaryState.Loading,
     )
     private val load = MutableStateFlow(initial)
+    private val monitor = ScopeMonitor(hookStatusRepository.scopes)
     private var storageReadJob: Job? = null
 
     /** Taken out from here: the page leaves even if the list is not read again. */
     private val releasedHere = MutableStateFlow(false)
 
-    val uiState: StateFlow<JailAppUiState> = combine(sandboxRepository.apps, sandboxRepository.global, load, releasedHere) { apps, global, loaded, released ->
+    val uiState: StateFlow<JailAppUiState> = combine(
+        sandboxRepository.apps,
+        sandboxRepository.global,
+        combine(load, sandboxRepository.status, monitor.scopes) { loaded, status, scopes ->
+            loaded.copy(exceedingChips = status?.exceedingChips.orEmpty(), scopes = scopes ?: HookScopes())
+        },
+        releasedHere,
+    ) { apps, global, loaded, released ->
         val app = apps?.firstOrNull { it.uid == uid && it.enabled }
         loaded.copy(
             app = app,
@@ -186,9 +197,10 @@ class JailAppViewModel @AssistedInject constructor(
     }.runningReduce { shown, next ->
         // Going straight from the app to leaving: not by a page without it.
         if (next.left && next.app == null) next.copy(app = shown.app) else next
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initial)
+    }.flowOn(defaultDispatcher).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initial)
 
     fun refresh() {
+        monitor.refresh()
         viewModelScope.launch {
             try {
                 // Read again each time: what is in effect for the app is
@@ -201,7 +213,7 @@ class JailAppViewModel @AssistedInject constructor(
                     launch { readDestinations() }
                     launch { readRecentActivity() }
                     launch { readRecords() }
-                    launch { readExceedingChips() }
+                    launch { readStatus() }
                     val storageJob = launch { readStorageSummary() }
                     storageReadJob = storageJob
                 }
@@ -210,6 +222,8 @@ class JailAppViewModel @AssistedInject constructor(
             }
         }
     }
+
+    fun pause() = monitor.pause()
 
     /** While the page is visible, read back restrictions that the daemon may recover. */
     fun watchAppOps(): Job = viewModelScope.launch {
@@ -314,12 +328,11 @@ class JailAppViewModel @AssistedInject constructor(
         load.update { it.copy(records = records) }
     }
 
-    private suspend fun readExceedingChips() {
+    private suspend fun readStatus() {
         try {
-            val chips = sandboxRepository.getStatus().exceedingChips
-            load.update { it.copy(exceedingChips = chips) }
+            sandboxRepository.refreshStatus()
         } catch (_: RecordsException) {
-            // Only the warning beside a chip is missing without it; what was read before stays.
+            // Only the warning beside a chip is missing without it.
         }
     }
 

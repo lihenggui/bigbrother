@@ -45,12 +45,17 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import li.mercury.bigbrother.core.designsystem.component.ShapedIcon
+import li.mercury.bigbrother.core.model.SandboxEffect
 import li.mercury.bigbrother.core.model.SandboxItem
 import li.mercury.bigbrother.core.model.SandboxMode
 import li.mercury.bigbrother.core.model.SandboxPart
+import li.mercury.bigbrother.core.model.SystemHooks
+import li.mercury.bigbrother.core.model.effect
+import li.mercury.bigbrother.core.model.restart
 import li.mercury.bigbrother.core.ui.ExpandChevron
 import li.mercury.bigbrother.core.ui.RevealNotNull
 import li.mercury.bigbrother.core.ui.SandboxItemGroup
+import li.mercury.bigbrother.core.ui.afterRestart
 import li.mercury.bigbrother.core.ui.animatedRow
 import li.mercury.bigbrother.core.ui.animatedSegmentedShapes
 import li.mercury.bigbrother.core.ui.notInEffectSummary
@@ -77,14 +82,21 @@ internal fun rememberItemGroupsState(
     advancedOpen: Boolean = expanded in SandboxItemGroup.ADVANCED.items,
 ): ItemGroupsState = rememberSaveable(saver = ItemGroupsState.Saver) { ItemGroupsState(expanded, foldedOpen, advancedOpen) }
 
-/** The items of a group that are on but not enforced, and those enforced only in part. */
+/** The items of a group that are on but not enforced, whether a restart puts others in effect, and those enforced only in part. */
 @Immutable
-internal data class UnmetItems(val notInEffect: List<SandboxItem> = emptyList(), val partly: List<SandboxItem> = emptyList())
+internal data class UnmetItems(
+    val notInEffect: List<SandboxItem> = emptyList(),
+    val restart: SandboxEffect? = null,
+    val partly: List<SandboxItem> = emptyList(),
+)
 
-internal fun SandboxItemGroup.unmetItems(modeOf: (SandboxItem) -> SandboxMode, unmetOf: (SandboxItem) -> Set<SandboxPart>): UnmetItems {
-    val unmet = items.filter { modeOf(it).isOn }.associateWith(unmetOf).filterValues { it.isNotEmpty() }
-    val (notInEffect, partly) = unmet.keys.partition { it.failing(unmet.getValue(it)).isNotEmpty() }
-    return UnmetItems(notInEffect, partly)
+internal fun SandboxItemGroup.unmetItems(modeOf: (SandboxItem) -> SandboxMode, unmetOf: (SandboxItem) -> Set<SandboxPart>, hooks: SystemHooks): UnmetItems {
+    val byEffect = items.filter { modeOf(it).isOn }.groupBy { it.effect(unmetOf(it), hooks) }
+    return UnmetItems(
+        notInEffect = byEffect[SandboxEffect.NONE].orEmpty(),
+        restart = byEffect.keys.restart(),
+        partly = byEffect[SandboxEffect.PARTLY].orEmpty(),
+    )
 }
 
 /**
@@ -165,6 +177,7 @@ private fun AdvancedOptionsRow(
             Text(stringResource(SandboxItemGroup.ADVANCED.title))
             // Opened, the rows below say this themselves.
             UnmetLine(unmet.notInEffect.takeIf { !expanded && it.isNotEmpty() }, colors.error) { notInEffectSummary(it) }
+            UnmetLine(unmet.restart?.afterRestart.takeIf { !expanded }, colors.onSurfaceVariant) { stringResource(it) }
             UnmetLine(unmet.partly.takeIf { !expanded && it.isNotEmpty() }, colors.onSurfaceVariant) { items ->
                 items.map { stringResource(it.partlyInEffect) }.joinToString("\n")
             }
@@ -173,6 +186,6 @@ private fun AdvancedOptionsRow(
 }
 
 @Composable
-private fun UnmetLine(items: List<SandboxItem>?, color: Color, text: @Composable (List<SandboxItem>) -> String) {
-    RevealNotNull(items) { Text(text(it), style = MaterialTheme.typography.bodyMedium, color = color) }
+private fun <T : Any> UnmetLine(content: T?, color: Color, text: @Composable (T) -> String) {
+    RevealNotNull(content) { Text(text(it), style = MaterialTheme.typography.bodyMedium, color = color) }
 }

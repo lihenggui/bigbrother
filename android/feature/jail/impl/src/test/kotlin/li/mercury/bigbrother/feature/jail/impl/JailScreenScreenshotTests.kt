@@ -33,6 +33,7 @@ import androidx.compose.ui.test.performClick
 import li.mercury.bigbrother.core.designsystem.theme.BigBrotherTheme
 import li.mercury.bigbrother.core.model.InstalledApp
 import li.mercury.bigbrother.core.model.LoadFailure
+import li.mercury.bigbrother.core.model.SYSTEM_HOOKS
 import li.mercury.bigbrother.core.model.SandboxHookState
 import li.mercury.bigbrother.core.model.SandboxItem
 import li.mercury.bigbrother.core.model.SandboxMode
@@ -107,8 +108,64 @@ class JailScreenScreenshotTests {
     @Test
     fun givenHookNotActive_whenShown_thenSaysWhatIsNotInEffect() {
         composeTestRule.captureForDevice("phone", DefaultTestDevices.PHONE.spec, "JailHookMissing") {
-            Jail(isolatedApps(), SandboxStatus(gate = true, appOps = true, androidIdHook = false, appListHook = false, uriGrantsHook = false, adIdHook = false, permissionsHook = false, hookHealth = HOOKS_NOT_LOADED))
+            Jail(isolatedApps(), FULL_STATUS.copy(androidIdHook = false, appListHook = false, uriGrantsHook = false, adIdHook = false, permissionsHook = false, hookHealth = HOOKS_NOT_LOADED))
         }
+    }
+
+    @Test
+    fun givenAnUpdate_whenTheDeviceHasNotRestarted_thenOneCardSaysSo() {
+        val process = mapOf(SandboxItem.ROOT_STATE to setOf(SandboxPart.DEVICE_STATE))
+        capturePhone("JailRestartDevice") { Jail(isolatedApps(process), FULL_STATUS.copy(hookHealth = HOOKS_UPDATED)) }
+    }
+
+    @Test
+    fun givenAppsRunningFromBefore_whenShown_thenTheirRowsAskForTheirRestart() {
+        val process = mapOf(SandboxItem.ROOT_STATE to setOf(SandboxPart.DEVICE_STATE))
+        capturePhone("JailRestartApp") { Jail(isolatedApps(process)) }
+    }
+
+    @Test
+    fun givenAHookThatStopped_whenShown_thenOnlyAnAppsOwnProblemIsInItsRow() {
+        val own = mapOf(SandboxItem.STORAGE to setOf(SandboxPart.MOUNT_START_FAILED))
+        val apps = isolatedApps().mapIndexed { index, app -> if (index == 1) app.copy(app = app.app.copy(unmet = own)) else app }
+        capturePhone("JailHookStopped") {
+            Jail(apps, FULL_STATUS.copy(androidIdHook = false, appListHook = false, hookHealth = HOOKS_STOPPED))
+        }
+    }
+
+    @Test
+    fun givenAnUpdate_whenAnAppIsOpened_thenItsItemsSayWhatTheyAwait() {
+        captureWhole("JailAppRestartDevice") {
+            JailApp(
+                expanded = null,
+                unmet = mapOf(
+                    SandboxItem.INSTALLED_APPS to setOf(SandboxPart.APP_NAMES_HOOK),
+                    SandboxItem.DEBUG_STATE to setOf(SandboxPart.USB_STATE_HOOK, SandboxPart.DEVICE_STATE),
+                    SandboxItem.ROOT_STATE to setOf(SandboxPart.DEVICE_STATE),
+                ),
+                hookHealth = HOOKS_UPDATED,
+            )
+        }
+    }
+
+    @Test
+    fun givenAHookThatStopped_whenAnAppIsOpened_thenTheCardSaysWhyAndTheItemsOnlyThat() {
+        captureWhole("JailAppHookStopped") {
+            JailApp(
+                expanded = null,
+                unmet = mapOf(
+                    SandboxItem.DEVICE_IDS to setOf(SandboxPart.ANDROID_ID_HOOK),
+                    SandboxItem.INSTALLED_APPS to setOf(SandboxPart.APP_LIST_HOOK),
+                ),
+                hookHealth = HOOKS_STOPPED,
+            )
+        }
+    }
+
+    @Test
+    fun givenAHookThatStopped_whenTheGlobalSettingsAreOpened_thenItsCauseIsToldOnceAndOtherProblemsInTheStatus() {
+        val status = FULL_STATUS.copy(appOps = false, androidIdHook = false, appListHook = false, hookHealth = HOOKS_STOPPED)
+        captureWhole("JailSettingsHookStopped") { JailSettings(globalSettings().copy(status = status)) }
     }
 
     @Test
@@ -662,7 +719,7 @@ class JailScreenScreenshotTests {
     }
 
     /** Three apps put in the sandbox over the last days, one with settings of its own. */
-    private fun isolatedApps(): List<IsolatedApp> {
+    private fun isolatedApps(unmet: Map<SandboxItem, Set<SandboxPart>> = emptyMap()): List<IsolatedApp> {
         val locale = demoLocale()
         val day = 24 * 60 * 60L
         return listOf(
@@ -674,7 +731,7 @@ class JailScreenScreenshotTests {
             ),
             Triple(DemoApp.FLASHLIGHT, clock.todayAt(11, 40), mapOf(SandboxItem.NETWORK to SandboxMode.ON)),
         ).map { (app, created, settings) ->
-            IsolatedApp(sandboxedApp(app, created, settings), app.appInfo(locale))
+            IsolatedApp(sandboxedApp(app, created, settings).copy(unmet = unmet), app.appInfo(locale))
         }.sortedByName { it.name }
     }
 
@@ -691,7 +748,9 @@ class JailScreenScreenshotTests {
 
     @Composable
     private fun Jail(apps: List<IsolatedApp>, status: SandboxStatus = FULL_STATUS) {
-        Jail(JailUiState(apps = apps, status = status))
+        // As the daemon lists them: with what the device lacks for the items that are on.
+        val listed = apps.map { it.copy(app = it.app.copy(unmet = status.lacking(it.app.items) + it.app.unmet, hookHealth = status.hookHealth)) }
+        Jail(JailUiState(apps = listed, status = status))
     }
 
     @Composable
@@ -784,21 +843,12 @@ class JailScreenScreenshotTests {
             traffic = true,
             hookHealth = setOf(SandboxPart.USB_STATE_HOOK, SandboxPart.ACCESSIBILITY_HOOK, SandboxPart.APP_NAMES_HOOK).associateWith { SandboxHookState.WORKING },
         )
-        val HOOKS_NOT_LOADED = setOf(
-            SandboxPart.ANDROID_ID_HOOK,
-            SandboxPart.APP_LIST_HOOK,
-            SandboxPart.URI_GRANTS_HOOK,
-            SandboxPart.AD_ID_HOOK,
-            SandboxPart.PERMISSIONS_HOOK,
-            SandboxPart.LEGACY_ACCESS_HOOK,
-            SandboxPart.PROJECTION_HOOK,
-            SandboxPart.GROUPS_HOOK,
-            SandboxPart.KEPT_ANSWERS_HOOK,
-            SandboxPart.USB_STATE_HOOK,
-            SandboxPart.ACCESSIBILITY_HOOK,
-            SandboxPart.APP_NAMES_HOOK,
-        )
-            .associateWith { SandboxHookState.NOT_LOADED }
+        val HOOKS_NOT_LOADED = SYSTEM_HOOKS.associateWith { SandboxHookState.NOT_LOADED }
+
+        /** Until the device restarts, the hook of the version before does not know the newest parts. */
+        val HOOKS_UPDATED = SYSTEM_HOOKS.associateWith { SandboxHookState.WORKING } + FULL_STATUS.hookHealth.mapValues { SandboxHookState.NOT_LOADED }
+        val HOOKS_STOPPED = SYSTEM_HOOKS.associateWith { SandboxHookState.WORKING } +
+            setOf(SandboxPart.ANDROID_ID_HOOK, SandboxPart.APP_LIST_HOOK).associateWith { SandboxHookState.DEGRADED }
         val NOTHING_IN_PLACE = SandboxStatus(gate = false, appOps = false, androidIdHook = false, appListHook = false, uriGrantsHook = false, adIdHook = false, permissionsHook = false, hookHealth = HOOKS_NOT_LOADED)
 
         /** An Android user other than the one the app runs as: a work profile. */

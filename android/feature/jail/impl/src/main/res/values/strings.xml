@@ -33,7 +33,7 @@
     <!-- Security: Example of virtual identity and limited app visibility. -->
     <string name="jail_empty_device">A virtual Android ID; only system apps are visible</string>
     <!-- Security: Device identity and app visibility protections are unavailable. -->
-    <string name="jail_hook_missing_title">Device identifiers and the app list are not hidden</string>
+    <string name="jail_some_not_in_effect">Some isolation is not in effect</string>
     <!-- Security: Recovery steps for the missing LSPosed or Vector System Framework scope. -->
     <string name="jail_hook_missing">Enable the System Framework scope for Big Brother in LSPosed or Vector, then restart the device.</string>
     <!-- Security: Storage and processor restrictions are unavailable. -->
@@ -113,21 +113,25 @@
     <string name="jail_choices_hidden">Collapsed</string>
     <string name="jail_show_choices">Show choices</string>
     <string name="jail_hide_choices">Hide choices</string>
-    <!-- Security: A setting is enabled, but the required framework hook is unavailable. -->
-    <string name="jail_not_in_effect_hook">Not in effect: enable System Framework in LSPosed or Vector and restart</string>
-    <!-- Security: Isolation that depends on the System Framework hook cannot run. -->
-    <string name="jail_hook_unavailable">System Framework restrictions unavailable</string>
+    <!-- Security: Status of an item that is on. A card at the top of the page says why. -->
+    <string name="jail_not_in_effect">Not in effect</string>
+    <!-- Security: Titles of the card about isolation that depends on the System Framework hook. -->
+    <string name="jail_hook_degraded_title">Some isolation stopped working. Restart the device</string>
+    <string name="jail_hook_incompatible_title">Some isolation is not supported on this Android version</string>
+    <string name="jail_hook_unknown_title">Could not check some isolation</string>
+    <!-- Security: %1$s lists the kinds of data that are not kept from apps, such as Device identifiers. -->
+    <string name="jail_items_exposed">Apps may have access to: %1$s</string>
+    <!-- %1$s lists the items a restart of the device puts in effect. -->
+    <string name="jail_items_await_restart">Not in effect yet: %1$s</string>
     <!-- Security: The framework restrictions cannot run on this Android version. -->
     <string name="jail_hook_incompatible">Not supported on this Android version</string>
     <!-- Security: Isolation provided by the framework hook became unavailable. -->
     <string name="jail_hook_degraded">Stopped working. Restart the device.</string>
-    <!-- Security: A system service keeps an earlier answer, which the app may use until the device restarts. -->
-    <string name="jail_not_in_effect_until_restart">Takes effect after the device restarts</string>
     <!-- Security: The audio service has not yet applied the permission hook's updated answers. -->
     <string name="jail_not_in_effect_audio_answers">Waiting for the audio service to apply restrictions</string>
-    <string name="jail_not_in_effect_device_state">Not in effect: restart the app</string>
     <!-- Security: The state of the framework restrictions cannot be verified. -->
     <string name="jail_hook_status_unknown">The status of the System Framework restrictions is unknown.</string>
+    <string name="jail_partly_in_effect_until_restart">Takes full effect after the device restarts</string>
     <!-- Security: The app has storage of its own, but keeps the files the user chose for it in the system file picker before it was isolated. -->
     <string name="jail_partly_in_effect_storage">Partly in effect: files chosen for it before are still accessible</string>
     <string name="jail_partly_in_effect_installed_apps">Partly in effect: some system settings still name hidden apps</string>
@@ -180,7 +184,6 @@
     <!-- Security: The enforcing components’ states have not been determined yet. -->
     <string name="jail_status_checking">Checking…</string>
     <!-- Security: The framework hook is not active. -->
-    <string name="jail_status_hook_missing">System framework hook not loaded</string>
     <!-- Security: Storage isolation cannot be applied. -->
     <string name="jail_status_gate_missing">Storage isolation unavailable</string>
     <!-- Security: Android restrictions for these items are unavailable. -->

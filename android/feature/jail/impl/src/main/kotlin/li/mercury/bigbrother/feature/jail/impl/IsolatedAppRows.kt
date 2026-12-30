@@ -25,18 +25,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import li.mercury.bigbrother.core.model.SandboxItem
-import li.mercury.bigbrother.core.model.SandboxMode
+import li.mercury.bigbrother.core.model.SandboxedApp
 import li.mercury.bigbrother.core.ui.AppIcon
 import li.mercury.bigbrother.core.ui.SectionHeader
+import li.mercury.bigbrother.core.ui.StatusLine
 import li.mercury.bigbrother.core.ui.animatedRow
 import li.mercury.bigbrother.core.ui.appLabelStyle
 import li.mercury.bigbrother.core.ui.appNameWithUser
 import li.mercury.bigbrother.core.ui.namedListForms
 import li.mercury.bigbrother.core.ui.relativeTime
-import li.mercury.bigbrother.core.ui.sandboxedAppSummary
 import li.mercury.bigbrother.core.ui.shortTime
 import li.mercury.bigbrother.core.ui.title
 import li.mercury.bigbrother.core.ui.R as UiR
@@ -47,7 +47,7 @@ private const val NAMED_REQUESTS = 4
 /** The apps by what there is to say about them, each once. */
 internal fun LazyListScope.appSections(
     sections: JailSections,
-    global: Map<SandboxItem, SandboxMode>,
+    summary: @Composable (SandboxedApp) -> StatusLine?,
     nowMillis: Long,
     selectedUid: Int?,
     selectable: Boolean,
@@ -58,8 +58,9 @@ internal fun LazyListScope.appSections(
         sectionHeader("newly_isolated", R.string.jail_section_newly_isolated) { newlyIsolated.size.toString() }
         itemsIndexed(newlyIsolated, key = { _, app -> app.app.uid }, contentType = { _, _ -> "isolated-app" }) { index, app ->
             val age = app.app.autoIsolatedAt?.let { stringResource(R.string.jail_auto_isolated_age, relativeTime(it, nowMillis)) }
-            val supporting = listOfNotNull(age, sandboxedAppSummary(app.app, global)).joinToString(stringResource(R.string.jail_summary_separator))
-            IsolatedAppRow(app, supporting, index, newlyIsolated.size, selectedUid, selectable, onOpenApp)
+            val line = summary(app.app)
+            val text = listOfNotNull(age, line?.text).joinToString(stringResource(R.string.jail_summary_separator))
+            IsolatedAppRow(app, StatusLine(text, problem = line?.problem == true), index, newlyIsolated.size, selectedUid, selectable, onOpenApp)
         }
     }
     if (requesting.isNotEmpty()) {
@@ -68,7 +69,7 @@ internal fun LazyListScope.appSections(
             val app = request.app
             IsolatedAppRow(
                 app = app,
-                supporting = sandboxedAppSummary(app.app, global),
+                supporting = summary(app.app),
                 index = index,
                 count = requesting.size,
                 selectedUid = selectedUid,
@@ -83,7 +84,7 @@ internal fun LazyListScope.appSections(
         val title = if (newlyIsolated.isEmpty() && requesting.isEmpty()) UiR.string.isolated_apps else R.string.jail_section_other_isolated
         sectionHeader("isolated", title) { others.size.toString() }
         itemsIndexed(others, key = { _, app -> app.app.uid }, contentType = { _, _ -> "isolated-app" }) { index, app ->
-            IsolatedAppRow(app, sandboxedAppSummary(app.app, global), index, others.size, selectedUid, selectable, onOpenApp)
+            IsolatedAppRow(app, summary(app.app), index, others.size, selectedUid, selectable, onOpenApp)
         }
     }
 }
@@ -97,7 +98,7 @@ private fun LazyListScope.sectionHeader(key: String, @StringRes title: Int, trai
 @Composable
 private fun LazyItemScope.IsolatedAppRow(
     app: IsolatedApp,
-    supporting: String?,
+    supporting: StatusLine?,
     index: Int,
     count: Int,
     selectedUid: Int?,
@@ -109,7 +110,8 @@ private fun LazyItemScope.IsolatedAppRow(
     LinkRow(
         title = appNameWithUser(app.name, app.otherUser, app.app.packageName),
         titleStyle = { appLabelStyle(app.name, app.app.packageName, app.otherUser) },
-        supporting = supporting,
+        supporting = supporting?.text,
+        supportingColor = if (supporting?.problem == true) MaterialTheme.colorScheme.error else Color.Unspecified,
         onClick = { onOpenApp(app) },
         index = index,
         count = count,

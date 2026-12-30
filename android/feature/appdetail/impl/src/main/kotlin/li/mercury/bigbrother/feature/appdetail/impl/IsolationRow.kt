@@ -26,10 +26,12 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import li.mercury.bigbrother.core.designsystem.icon.CageIcons
@@ -57,7 +59,9 @@ internal fun IsolationRow(
             shapes = ListItemDefaults.segmentedShapes(0, 1),
             colors = ListItemDefaults.segmentedColors(),
             leadingContent = leading,
-            supportingContent = sandboxedAppSummary(isolation.app, isolation.global)?.let { { Text(it) } },
+            supportingContent = sandboxedAppSummary(isolation.app, isolation.global, isolation.report)?.let { status ->
+                { Text(status.text, color = if (status.problem) MaterialTheme.colorScheme.error else Color.Unspecified) }
+            },
             verticalAlignment = Alignment.CenterVertically,
             trailingContent = { OpenChevron() },
         ) {

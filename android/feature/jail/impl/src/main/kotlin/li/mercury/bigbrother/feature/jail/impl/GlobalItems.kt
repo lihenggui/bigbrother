@@ -51,6 +51,7 @@ internal fun LazyListScope.globalItemsSection(
     onSetAutoIsolate: (Boolean) -> Unit,
     onSelectPreset: (GlobalPreset) -> Unit,
 ) {
+    hookFailures(state.hookNotices, state.hooks)
     item(key = "auto_isolate", contentType = "switch") {
         SegmentedSwitchRow(
             title = stringResource(R.string.jail_auto_isolate),
@@ -84,7 +85,7 @@ internal fun LazyListScope.globalItemsSection(
     item(key = "restart", contentType = "note") { Note(stringResource(R.string.jail_restart_note), Modifier.animatedRow(this, MaterialTheme.motionScheme).padding(top = 8.dp)) }
     globalNetworkSection(
         mode = state.modeOf(SandboxItem.NETWORK),
-        unmet = state.status?.unmet(SandboxItem.NETWORK).orEmpty(),
+        unmet = state.unmet(SandboxItem.NETWORK),
         onSetBlocked = { blocked -> onSetOn(SandboxItem.NETWORK, blocked) },
     )
 }
@@ -115,9 +116,8 @@ private fun GlobalItemRow(
         visibleApps = visibleApps,
         contacts = contacts,
         resetTo = null,
-        unmet = state.status?.unmet(item, mode).orEmpty() + contacts.globalUnmet(mode),
-        systemScope = state.systemScope,
-        hookHealth = state.status?.hookHealth.orEmpty(),
+        unmet = state.unmet(item) + contacts.globalUnmet(mode),
+        hooks = state.hooks,
         exceedingChips = state.status?.exceedingChips.orEmpty(),
         expanded = groups.expanded == item,
         onExpandedChange = { open -> groups.expanded = item.takeIf { open } },

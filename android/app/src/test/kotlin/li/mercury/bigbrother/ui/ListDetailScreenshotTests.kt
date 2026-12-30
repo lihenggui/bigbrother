@@ -75,6 +75,7 @@ import li.mercury.bigbrother.core.screenshottesting.captureMultiDevice
 import li.mercury.bigbrother.core.screenshottesting.captureStoreScreenshot
 import li.mercury.bigbrother.core.testing.repository.TestAccessRepository
 import li.mercury.bigbrother.core.testing.repository.TestAppInfoRepository
+import li.mercury.bigbrother.core.testing.repository.TestHookStatusRepository
 import li.mercury.bigbrother.core.testing.repository.TestInstalledAppRepository
 import li.mercury.bigbrother.core.testing.repository.TestSandboxRepository
 import li.mercury.bigbrother.core.testing.repository.TestUserDataRepository
@@ -395,6 +396,7 @@ class ListDetailScreenshotTests {
                 appInfoRepository = appInfoRepository,
                 installedAppRepository = TestInstalledAppRepository(),
                 sandboxRepository = TestSandboxRepository(),
+                hookStatusRepository = TestHookStatusRepository(),
                 ownPackage = ApplicationProvider.getApplicationContext<Application>().packageName,
                 currentUserId = 0,
                 defaultDispatcher = Dispatchers.Unconfined,
