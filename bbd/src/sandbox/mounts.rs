@@ -22,7 +22,7 @@
 //!   are taken from the filesystem underneath rather than through the media
 //!   provider's FUSE mount, which answers every lookup with a round trip.
 //! - Other volumes (SD cards) are hidden.
-//! - `/proc/cpuinfo` is replaced by a file that does not name the chip.
+//! - `/proc/cpuinfo` is replaced by a file that does not name the chip (`cpu`).
 //! - What tells of USB debugging is replaced too (`debugging`).
 //!
 //! [`apply`] is the order of the steps; [`Sys`] is what carries them out, so
@@ -258,40 +258,6 @@ fn prepare_own_dirs<S: Sys>(
         dirs.push(dir);
     }
     Ok(dirs)
-}
-
-// ---- kernel information ----------------------------------------------------
-
-/// The file replaced. An app must have been able to read the real one: a
-/// file that was unreadable and now has content gives the sandbox away. Not
-/// `/proc/sys/kernel/random/boot_id`: apps do not start with a made-up one.
-pub const CPUINFO: &str = "/proc/cpuinfo";
-
-/// The lines of `/proc/cpuinfo` that are kept, by their key: how many
-/// processors there are and what instructions they have, which programs
-/// need. Everything that names the chip (model, vendor, part, revision,
-/// hardware, serial) is left out.
-const CPUINFO_KEPT: &[&str] = &[
-    "processor",
-    "BogoMIPS",
-    "Features",
-    "flags",
-    "CPU architecture",
-];
-
-/// `/proc/cpuinfo` without what identifies the chip.
-pub fn cpuinfo_template(real: &str) -> String {
-    let mut out = String::new();
-    for line in real.lines() {
-        let key = line.split(':').next().unwrap_or("").trim();
-        let blank = line.trim().is_empty();
-        // One empty line between processors, as in the real file.
-        if (blank && !out.is_empty() && !out.ends_with("\n\n")) || CPUINFO_KEPT.contains(&key) {
-            out.push_str(line);
-            out.push('\n');
-        }
-    }
-    out
 }
 
 // ---- on the device ---------------------------------------------------------
@@ -630,7 +596,7 @@ mod tests {
         }
     }
 
-    const FILES: &[(&str, &str)] = &[(CPUINFO, "cpu")];
+    const FILES: &[(&str, &str)] = &[("/proc/cpuinfo", "cpu")];
 
     #[test]
     fn the_sandbox_replaces_storage_and_keeps_the_apps_own_directories() {
@@ -824,27 +790,5 @@ mod tests {
         assert_eq!(e.to_string(), "making the app's own data directory");
         assert!(!format!("{e:#}").contains("com.a"));
         assert!(!sys.steps.iter().any(|step| step.starts_with("attach")));
-    }
-
-    #[test]
-    fn cpuinfo_keeps_the_processors_and_their_features_only() {
-        let arm = "processor\t: 0\nBogoMIPS\t: 38.40\nFeatures\t: fp asimd\n\
-                   CPU implementer\t: 0x41\nCPU architecture: 8\nCPU variant\t: 0x1\n\
-                   CPU part\t: 0xd05\nCPU revision\t: 0\n\n\
-                   processor\t: 1\nBogoMIPS\t: 38.40\nFeatures\t: fp asimd\n\
-                   CPU implementer\t: 0x41\nCPU architecture: 8\n\n\
-                   Hardware\t: Qualcomm Technologies, Inc SM8550\nSerial\t\t: 0123456789abcdef\n";
-        assert_eq!(
-            cpuinfo_template(arm),
-            "processor\t: 0\nBogoMIPS\t: 38.40\nFeatures\t: fp asimd\nCPU architecture: 8\n\n\
-             processor\t: 1\nBogoMIPS\t: 38.40\nFeatures\t: fp asimd\nCPU architecture: 8\n\n"
-        );
-        let x86 = "processor\t: 0\nvendor_id\t: GenuineIntel\nmodel name\t: Some CPU @ 3GHz\n\
-                   flags\t\t: fpu sse2\ncache size\t: 512 KB\n\n";
-        assert_eq!(
-            cpuinfo_template(x86),
-            "processor\t: 0\nflags\t\t: fpu sse2\n\n"
-        );
-        assert_eq!(cpuinfo_template(""), "");
     }
 }

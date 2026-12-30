@@ -89,11 +89,17 @@ private fun Activity.reportStorage(view: (String, () -> Any?) -> Unit) {
 }
 
 private fun reportKernelInfo(view: (String, () -> Any?) -> Unit) {
-    // Kernel information: whether the chip is named, and the memory.
+    // Kernel information: whether the chip is named, the cores, and the memory.
     view("cpu_named") {
         File("/proc/cpuinfo").readLines().any { line ->
-            CPU_NAMING_KEYS.any { line.startsWith(it) }
+            CPU_NAMING_KEYS.any { line.startsWith(it) } && !line.endsWith(STAND_IN_PART)
         }
+    }
+    // The part of each core in /proc/cpuinfo. Empty on x86, which has none.
+    view("cpu_parts") {
+        File("/proc/cpuinfo").readLines()
+            .filter { it.startsWith("CPU part") }
+            .joinToString(",") { it.substringAfter(": ") }
     }
     view("cpu_count") { File("/proc/cpuinfo").readLines().count { it.startsWith("processor") } }
     view("mem_total_kb") {
@@ -345,3 +351,6 @@ private val OTHER_WAYS = listOf(
 
 /** The lines of `/proc/cpuinfo` that name the chip. */
 private val CPU_NAMING_KEYS = listOf("model name", "Hardware", "CPU part", "vendor_id")
+
+/** The part every isolated app finds in place of the device's. */
+private const val STAND_IN_PART = ": 0x800"

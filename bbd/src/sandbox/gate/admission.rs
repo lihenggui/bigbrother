@@ -32,6 +32,7 @@ use crate::{
     log::{Limited, Policy, SANDBOX_INTERVAL},
     proc::{Process, enter, parse_stat, real_uid, start_ticks, uid_of_pid},
     sandbox::{
+        cpu,
         device::{Hider, LetGo, Start},
         dirs,
         items::{Hidden, Part},
@@ -168,8 +169,8 @@ fn start_recording(shared: &Arc<Shared>, scratch: &Path) -> Option<mpsc::SyncSen
 
 fn setup() -> anyhow::Result<(File, String)> {
     let home = own_namespace()?;
-    let real = fs::read_to_string(mounts::CPUINFO).context("reading /proc/cpuinfo")?;
-    Ok((home, mounts::cpuinfo_template(&real)))
+    let real = fs::read_to_string(cpu::CPUINFO).context("reading /proc/cpuinfo")?;
+    Ok((home, cpu::cpuinfo(&real)))
 }
 
 pub(super) struct Keeper {
@@ -342,7 +343,7 @@ impl Keeper {
         let scratch = self.kernel.scratch().to_string_lossy();
         anyhow::ensure!(
             (!checks_resolver || resolver::spreads(&mountinfo) == Some(false))
-                && (!checks_cpu_info || own(mounts::CPUINFO) && own(&scratch)),
+                && (!checks_cpu_info || own(cpu::CPUINFO) && own(&scratch)),
             "its mounts are shared with others"
         );
         Ok(mountinfo)
@@ -425,7 +426,7 @@ impl Keeper {
     ) -> anyhow::Result<bool> {
         self.kernel.generation = format!("{uid}-{}", gated.install_id);
         let files: &[(&str, &str)] = if gated.mounts.cpu_info {
-            &[(mounts::CPUINFO, cpuinfo)]
+            &[(cpu::CPUINFO, cpuinfo)]
         } else {
             &[]
         };

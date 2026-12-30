@@ -25,6 +25,8 @@
 
 ### Fixed
 
+- Keep apps from crashing with **Processor information** isolated. They find
+  another chip in place of the device's instead of none.
 - Keep the names of hidden apps out of the other places Android gives them to
   isolated apps, such as the settings that list accessibility services and
   notification listeners.
