@@ -86,7 +86,6 @@
     <string name="jail_not_in_effect_device_state">Etkin değil: uygulamayı yeniden başlatın</string>
     <string name="jail_hook_status_unknown">“Sistem Çerçevesi” kısıtlamalarının durumu bilinmiyor.</string>
     <string name="jail_partly_in_effect_storage">Kısmen etkin: önceden seçilen dosyalara hâlâ erişilebilir</string>
-    <string name="jail_partly_in_effect_photos">Kısmen etkin: fotoğraf görünümü kullanılamıyor, depolama yalıtılmış kalıyor</string>
     <string name="jail_partly_in_effect_installed_apps">Kısmen etkin: bazı sistem ayarları gizli uygulamaların adını hâlâ içeriyor</string>
     <string name="jail_partly_in_effect_debug_state">Kısmen etkin: uygulama hata ayıklama bağlantı noktasına hâlâ bağlanabilir</string>
     <string name="jail_not_in_effect_mounts">Etkin değil: depolama yalıtımı çalışmıyor</string>

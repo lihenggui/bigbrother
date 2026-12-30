@@ -980,7 +980,6 @@ mod tests {
             resolver: Resolver::None,
             health: Default::default(),
             relay_failed: None,
-            mediafs_fallback: Arc::default(),
             unhidden: Arc::default(),
         });
         write(&shared.apps).insert(uid, gated.clone());
@@ -1020,7 +1019,6 @@ mod tests {
             resolver: Resolver::Record,
             health: Default::default(),
             relay_failed: None,
-            mediafs_fallback: Arc::default(),
             unhidden: Arc::default(),
         })
     }

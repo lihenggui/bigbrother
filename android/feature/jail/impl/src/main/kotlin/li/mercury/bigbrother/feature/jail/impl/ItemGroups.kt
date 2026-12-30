@@ -166,7 +166,7 @@ private fun AdvancedOptionsRow(
             // Opened, the rows below say this themselves.
             UnmetLine(unmet.notInEffect.takeIf { !expanded && it.isNotEmpty() }, colors.error) { notInEffectSummary(it) }
             UnmetLine(unmet.partly.takeIf { !expanded && it.isNotEmpty() }, colors.onSurfaceVariant) { items ->
-                items.map { stringResource(it.partlyInEffect()) }.joinToString("\n")
+                items.map { stringResource(it.partlyInEffect) }.joinToString("\n")
             }
         }
     }

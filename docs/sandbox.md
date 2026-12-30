@@ -585,8 +585,7 @@ For `storage=photos` on Android 13+, the daemon runs a per-app FUSE server
 appear in `zygote` or app mount tables. When the app starts, the gate enters
 that namespace to clone the mount with `open_tree`, then moves it onto
 `/storage/emulated/<user>` in the app's mount namespace. If the FUSE mount is
-unavailable, the gate falls back to the isolated sandbox directory and reports
-`mediafs` as unmet so Jail shows storage as partly in effect.
+unavailable, the gate falls back to the isolated sandbox directory.
 
 Each FUSE instance merges two layers: the app's writable sandbox directory on
 top, and a read-only view of authorized photos and videos beneath it at their

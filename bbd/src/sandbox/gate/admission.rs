@@ -427,7 +427,7 @@ impl Keeper {
         let mounted = if recording {
             self.record_resolver(event.uid, gated)
         } else {
-            self.mount_required(event.pid, event.uid, gated, files, required)
+            self.mount_required(event.uid, gated, files, required)
         };
         self.kernel.mediafs_tree = None;
         if let Err(e) = enter(home) {
@@ -462,14 +462,12 @@ impl Keeper {
 
     fn mount_required(
         &mut self,
-        pid: u32,
         uid: u32,
         gated: &Gated,
         files: &[Replacement],
         required: Cover,
     ) -> anyhow::Result<bool> {
         self.kernel.generation = format!("{uid}-{}", gated.install_id);
-        self.kernel.mediafs_attached = false;
         mounts::apply(
             &mut self.kernel,
             uid,
@@ -478,11 +476,6 @@ impl Keeper {
             gated.mounts.storage.is_active(),
             required,
         )?;
-        if gated.mounts.storage.is_photos() {
-            gated
-                .mediafs_fallback
-                .started(pid, !self.kernel.mediafs_attached);
-        }
         Ok(required == Cover::Relay)
     }
 
@@ -842,7 +835,6 @@ pub(super) mod tests {
             resolver: Resolver::None,
             health: Default::default(),
             relay_failed: None,
-            mediafs_fallback: Arc::default(),
             unhidden: Arc::default(),
         });
         write(&shared.apps).insert(event.uid, policy.clone());

@@ -308,8 +308,6 @@ pub struct Kernel {
     /// Optional pre-cloned detached `mediafs` FUSE mount taken from the host
     /// namespace before entering the app's namespace (`storage=photos`).
     pub mediafs_tree: Option<OwnedFd>,
-    /// True after `mount_mediafs` succeeded and was not detached on fallback.
-    pub mediafs_attached: bool,
     /// An empty directory of the daemon's, where the replaced files are
     /// assembled before each is mounted in its place.
     scratch: PathBuf,
@@ -320,7 +318,6 @@ impl Kernel {
         Self {
             generation: String::new(),
             mediafs_tree: None,
-            mediafs_attached: false,
             scratch: scratch.to_path_buf(),
         }
     }
@@ -413,12 +410,10 @@ impl Sys for Kernel {
                 MOVE_MOUNT_F_EMPTY_PATH,
             )
         })?;
-        self.mediafs_attached = true;
         Ok(true)
     }
 
     fn detach_mount(&mut self, path: &str) -> io::Result<()> {
-        self.mediafs_attached = false;
         let target = c(path)?;
         checked(unsafe { libc::umount2(target.as_ptr(), libc::MNT_DETACH) } as libc::c_long)
             .map(drop)

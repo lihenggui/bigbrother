@@ -91,7 +91,6 @@
     <string name="jail_not_in_effect_device_state">Sans effet : redémarrez l’application</string>
     <string name="jail_hook_status_unknown">L’état des restrictions de « Cadre du sous-système » est inconnu.</string>
     <string name="jail_partly_in_effect_storage">En vigueur partiellement : les fichiers déjà choisis restent accessibles</string>
-    <string name="jail_partly_in_effect_photos">En vigueur partiellement : la vue photo est indisponible tandis que le stockage reste isolé</string>
     <string name="jail_partly_in_effect_installed_apps">En vigueur partiellement : certains paramètres système nomment encore des applications masquées</string>
     <string name="jail_partly_in_effect_debug_state">En vigueur partiellement : l’application peut encore se connecter au port de débogage</string>
     <string name="jail_not_in_effect_mounts">Sans effet : l’isolement du stockage ne fonctionne pas</string>

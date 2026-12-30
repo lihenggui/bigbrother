@@ -105,14 +105,13 @@ enum class SandboxItem(val id: String) {
     /**
      * Those of the parts not in place, [unmet], without which it is not in
      * effect. An app has storage of its own also without the hook for file
-     * grants, which keeps from it only the files it was let pick before, and
-     * without the photo-view FUSE server in Photos mode. The installed apps
-     * are hidden also without the hook for their names, which keeps from it
-     * those the system gives for something else. Debugging reads as off also
-     * while its ports can be reached.
+     * grants, which keeps from it only the files it was let pick before. The
+     * installed apps are hidden also without the hook for their names, which
+     * keeps from it those the system gives for something else. Debugging reads
+     * as off also while its ports can be reached.
      */
     fun failing(unmet: Set<SandboxPart>): Set<SandboxPart> = when (this) {
-        STORAGE -> unmet - SandboxPart.URI_GRANTS_HOOK - SandboxPart.MEDIAFS
+        STORAGE -> unmet - SandboxPart.URI_GRANTS_HOOK
         INSTALLED_APPS -> unmet - SandboxPart.APP_NAMES_HOOK
         DEBUG_STATE -> unmet - SandboxPart.DEBUG_PORTS
         else -> unmet
@@ -201,9 +200,6 @@ enum class SandboxPart(val id: String) {
     MOUNT_SETUP_FAILED("mount_setup_failed"),
     MOUNT_TIMED_OUT("mount_timed_out"),
     MOUNT_LAUNCH_REFUSED("mount_launch_refused"),
-
-    /** The FUSE server exposing authorized photos and videos in Photos mode. */
-    MEDIAFS("mediafs"),
 
     /** The app's app ops, held by the daemon. */
     APP_OPS("app_ops"),
@@ -544,7 +540,6 @@ data class SandboxStatus(
         SandboxPart.MOUNT_SETUP_FAILED,
         SandboxPart.MOUNT_TIMED_OUT,
         SandboxPart.MOUNT_LAUNCH_REFUSED,
-        SandboxPart.MEDIAFS,
         SandboxPart.ANSWER_KEPT,
         SandboxPart.DEBUG_PORTS,
         SandboxPart.DEVICE_STATE,

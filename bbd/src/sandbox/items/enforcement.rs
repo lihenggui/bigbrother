@@ -54,9 +54,6 @@ impl Settings {
             if item == Item::Storage && !parts.uri_grants_hook {
                 missing.push(Part::UriGrantsHook);
             }
-            if item == Item::Storage && self.mode(item) == Mode::Photos && !parts.mediafs {
-                missing.push(Part::MediaFs);
-            }
             if item == Item::DeviceIds && !parts.android_id_hook {
                 missing.push(Part::AndroidIdHook);
             }

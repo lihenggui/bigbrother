@@ -53,7 +53,7 @@ use super::process::{
 use crate::{
     backoff::Backoff,
     proc::process_start,
-    sandbox::{Effect, Entry, Resumed, Status, dirs, items::Settings, mounts},
+    sandbox::{Effect, Entry, Resumed, dirs, items::Settings, mounts},
     sync::{read, write},
 };
 
@@ -651,20 +651,6 @@ impl Effect for MediaFs {
         }
         self.schedule_next_check(Instant::now(), budget_hit);
         recovered.into_iter().collect()
-    }
-
-    fn report(&self, status: &mut Status) {
-        status.mediafs_uids.extend(self.active.keys().copied());
-    }
-
-    fn report_live(&self, status: &mut Status) {
-        for (&uid, server) in &self.active {
-            if server_pid_alive(server.pid, server.start_ticks)
-                && mounted_dev_in_pid(server.pid, &self.root.join(&server.generation)).is_some()
-            {
-                status.mediafs_uids.insert(uid);
-            }
-        }
     }
 
     fn forget(&mut self, uid: u32) {

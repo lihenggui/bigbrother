@@ -116,7 +116,7 @@ class ItemGroupsTest {
     @Test
     fun givenAdvancedItemPartlyInEffect_whenTheirRowIsOpened_thenOnlyTheItemSaysSo() {
         composeRule.setContent { AppPage(unmet = mapOf(SandboxItem.DEBUG_STATE to setOf(SandboxPart.DEBUG_PORTS))) }
-        val partly = string(SandboxItem.DEBUG_STATE.partlyInEffect())
+        val partly = string(SandboxItem.DEBUG_STATE.partlyInEffect)
         advancedRow().assert(hasText(partly))
 
         advancedRow().performClick()

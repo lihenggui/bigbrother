@@ -214,10 +214,6 @@ pub struct Status {
     #[serde(skip)]
     pub gated_uids: BTreeSet<u32>,
     #[serde(skip)]
-    pub mediafs_uids: BTreeSet<u32>,
-    #[serde(skip)]
-    pub mediafs_fallback: BTreeSet<u32>,
-    #[serde(skip)]
     pub mount_failures: BTreeMap<u32, Part>,
     /// Which of [`KEPT`](super::items::KEPT) a native service that still
     /// runs was told each uid holds.

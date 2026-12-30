@@ -108,7 +108,6 @@ fn recording_reports_when_dns_names_are_unavailable() {
 fn all_parts() -> InPlace {
     InPlace {
         mounts: true,
-        mediafs: true,
         android_id_hook: true,
         app_list_hook: true,
         visible_apps_hook: true,
@@ -300,26 +299,6 @@ fn an_item_is_in_effect_only_with_all_its_parts() {
     );
     assert_eq!(unmet[&Item::Camera], [Part::AppOps]);
     assert_eq!(unmet[&Item::Network], [Part::Mounts, Part::PacketFilter]);
-
-    // Photos mode reports Part::MediaFs when the FUSE view is not running,
-    // while isolated storage does not require mediafs.
-    let mut photos = Settings::default();
-    photos.set(Item::Storage, Some(Mode::Photos)).unwrap();
-    let without_mediafs = InPlace {
-        mediafs: false,
-        ..all
-    };
-    assert_eq!(
-        photos.unmet(&without_mediafs, |_| true)[&Item::Storage],
-        [Part::MediaFs]
-    );
-    assert_eq!(serde_json::to_value(Part::MediaFs).unwrap(), "mediafs");
-    assert!(photos.unmet(&all, |_| true).is_empty());
-    assert!(
-        Settings::default()
-            .unmet(&without_mediafs, |_| true)
-            .is_empty()
-    );
 }
 
 #[test]
@@ -784,7 +763,6 @@ fn selected_photos_is_storage_only_and_leaves_user_selected_op_unheld() {
 
     let in_place = InPlace {
         mounts: true,
-        mediafs: true,
         uri_grants_hook: true,
         contacts_hook: true,
         clipboard_hook: true,
@@ -835,7 +813,6 @@ fn photos_mode_is_storage_only_and_releases_only_visual_media_ops() {
 
     let in_place = InPlace {
         mounts: true,
-        mediafs: true,
         uri_grants_hook: true,
         contacts_hook: true,
         clipboard_hook: true,

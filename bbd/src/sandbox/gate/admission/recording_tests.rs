@@ -58,7 +58,6 @@ fn mount_policy(resolver: Resolver) -> Arc<Gated> {
         resolver,
         health: Default::default(),
         relay_failed: Some(Arc::default()),
-        mediafs_fallback: Arc::default(),
         unhidden: Arc::default(),
     })
 }

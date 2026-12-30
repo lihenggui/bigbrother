@@ -147,12 +147,6 @@ class SandboxStatusTest {
         val noMounts = rootOnly.copy(unmet = mapOf(SandboxItem.STORAGE to setOf(SandboxPart.MOUNTS, SandboxPart.URI_GRANTS_HOOK)))
         assertEquals(setOf(SandboxItem.STORAGE), noMounts.notInEffect)
         assertEquals(setOf(SandboxPart.MOUNTS), SandboxItem.STORAGE.failing(noMounts.unmet.getValue(SandboxItem.STORAGE)))
-
-        val noMediaFs = app(enabled = true, items = mapOf(SandboxItem.STORAGE to SandboxMode.PHOTOS)).copy(
-            unmet = mapOf(SandboxItem.STORAGE to setOf(SandboxPart.MEDIAFS)),
-        )
-        assertEquals(emptySet(), noMediaFs.notInEffect)
-        assertEquals(emptySet(), SandboxItem.STORAGE.failing(noMediaFs.unmet.getValue(SandboxItem.STORAGE)))
     }
 
     private fun app(enabled: Boolean, items: Map<SandboxItem, SandboxMode>) = SandboxedApp(10156, "com.example.notes", enabled, created = 0, settings = emptyMap(), items = items)
