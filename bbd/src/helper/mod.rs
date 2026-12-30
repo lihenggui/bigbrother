@@ -38,7 +38,7 @@ use queries::{Queries, Ready};
 
 const READY_WAIT: Duration = Duration::from_secs(4);
 const RESTART_BACKOFF: Backoff = Backoff {
-    first: Duration::from_secs(10),
+    first: Duration::from_secs(2),
     max: Duration::from_secs(60),
     healthy: Some(Duration::from_secs(600)),
 };

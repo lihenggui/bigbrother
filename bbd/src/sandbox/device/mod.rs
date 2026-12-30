@@ -286,7 +286,7 @@ fn is_mounted(mountinfo: &str, place: &str) -> bool {
 }
 
 /// What is hidden from a process with the mounts `mountinfo`.
-fn hidden_in(mountinfo: &str) -> Hidden {
+pub(super) fn hidden_in(mountinfo: &str) -> Hidden {
     mounted(mountinfo)
         .filter(|(_, point)| *point == PROPERTIES)
         .last()

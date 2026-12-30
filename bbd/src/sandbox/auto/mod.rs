@@ -645,6 +645,14 @@ impl Sandbox {
     }
 
     pub fn auto_helper_restarted(&mut self, writer: &SandboxStore, packages: &mut Packages) {
+        self.retry_failed_auto(writer, packages);
+    }
+
+    pub(super) fn auto_storage_ready(&mut self, writer: &SandboxStore, packages: &mut Packages) {
+        self.retry_failed_auto(writer, packages);
+    }
+
+    fn retry_failed_auto(&mut self, writer: &SandboxStore, packages: &mut Packages) {
         if self.auto.on && !self.auto.known.failed.is_empty() {
             self.auto
                 .recoveries

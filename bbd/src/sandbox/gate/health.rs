@@ -13,8 +13,17 @@
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 //! Admission failures stay visible until a later launch verifies the mounts.
+//!
+//! Rapid retries immediately after a failure are refused during a short
+//! backoff cooldown so crashing services do not thrash the mount worker. Once
+//! the cooldown expires (or an external event calls [`AdmissionHealth::recover`]),
+//! the next launch automatically retries mounting so transient failures heal on
+//! their own.
 
-use std::sync::{Arc, atomic::Ordering};
+use std::{
+    sync::{Arc, atomic::Ordering},
+    time::{Duration, Instant},
+};
 
 use super::{Gated, Shared, required};
 use crate::{
@@ -25,9 +34,15 @@ use crate::{
     sync::{lock, read},
 };
 
+const TIMEOUT_COOLDOWN: Duration = Duration::from_secs(5);
+const SETUP_COOLDOWN: Duration = Duration::from_secs(15);
+const MAX_COOLDOWN: Duration = Duration::from_secs(60);
+
 #[derive(Clone, Copy, Default)]
 pub(super) struct AdmissionHealth {
     failure: Option<Part>,
+    failures: u32,
+    retry_after: Option<Instant>,
     retry: bool,
     missed_stop: bool,
 }
@@ -39,12 +54,29 @@ impl AdmissionHealth {
     }
 
     pub(super) fn refuses_start(&self) -> bool {
-        self.failure.is_some() && !self.retry
+        self.refuses_start_at(Instant::now())
+    }
+
+    pub(super) fn refuses_start_at(&self, now: Instant) -> bool {
+        self.failure.is_some() && !self.retry && self.retry_after.is_some_and(|until| now < until)
     }
 
     pub(super) fn fail(&mut self, cause: Part) {
+        self.fail_at(cause, Instant::now());
+    }
+
+    pub(super) fn fail_at(&mut self, cause: Part, now: Instant) {
         self.failure = Some(cause);
+        self.failures = self.failures.saturating_add(1);
         self.retry = false;
+        let base = if cause == Part::MountTimedOut {
+            TIMEOUT_COOLDOWN
+        } else {
+            SETUP_COOLDOWN
+        };
+        let shift = self.failures.saturating_sub(1).min(4);
+        let delay = base.saturating_mul(1u32 << shift).min(MAX_COOLDOWN);
+        self.retry_after = Some(now + delay);
     }
 
     pub(super) fn recover(&mut self) {
@@ -52,6 +84,7 @@ impl AdmissionHealth {
             // Keep the failure visible and sweeps disabled until a launch
             // verifies the new conditions.
             self.retry = true;
+            self.retry_after = None;
         }
     }
 
@@ -61,7 +94,10 @@ impl AdmissionHealth {
 
     pub(super) fn admitted(&mut self) {
         self.failure = None;
+        self.failures = 0;
+        self.retry_after = None;
         self.retry = false;
+        self.missed_stop = false;
     }
 }
 
@@ -118,5 +154,33 @@ impl Shared {
                 status.mount_launch_refused.insert(uid);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn admission_failure_auto_retries_after_cooldown_and_clears_missed_stop() {
+        let mut health = AdmissionHealth::default();
+        let t0 = Instant::now();
+        health.missed_stop();
+        assert_eq!(health.cause(), Some(Part::MountStartFailed));
+
+        health.fail_at(Part::MountTimedOut, t0);
+        assert!(health.refuses_start_at(t0));
+        assert!(health.refuses_start_at(t0 + Duration::from_secs(4)));
+        assert!(!health.refuses_start_at(t0 + TIMEOUT_COOLDOWN));
+
+        // Consecutive failures back off exponentially up to MAX_COOLDOWN.
+        health.fail_at(Part::MountSetupFailed, t0);
+        assert!(health.refuses_start_at(t0 + Duration::from_secs(29)));
+        assert!(!health.refuses_start_at(t0 + Duration::from_secs(30)));
+
+        // A successful launch clears both failure state and missed_stop.
+        health.admitted();
+        assert_eq!(health.cause(), None);
+        assert!(!health.refuses_start_at(t0));
     }
 }

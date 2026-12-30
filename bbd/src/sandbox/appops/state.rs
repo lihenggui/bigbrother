@@ -45,6 +45,11 @@ pub(super) struct State {
     /// Until when an app that a new helper has not answered for is reported
     /// as being checked; after that, as unknown.
     pub(super) checking_until: Option<Instant>,
+    /// Until when a first helper disconnect stays in a quiet recovery window
+    /// instead of reporting the guard unavailable.
+    pub(super) restarting_until: Option<Instant>,
+    /// Whether at least one helper process has connected and reported ready.
+    pub(super) ever_connected: bool,
     /// Answers not yet taken by who asked.
     pub(super) answer: Option<Answer>,
     pub(super) request: Option<(u32, u64, String)>,
@@ -80,6 +85,12 @@ pub(super) struct Guarded {
     pub(super) check_until: Option<Instant>,
     /// Whether the uid is held could not be read.
     pub(super) unknown: bool,
+    /// Whether one immediate re-verification was already sent after
+    /// `unknown-readback` for the current helper session.
+    pub(super) readback_retried: bool,
+    /// Until when an immediate re-verification after `unknown-readback` stays
+    /// reported as checking for this uid only.
+    pub(super) retry_until: Option<Instant>,
     /// The ops the running helper last found it could not hold, and until
     /// when that counts. Without it the uid is not known to be held.
     pub(super) unheld: Option<(Instant, BTreeSet<String>)>,
@@ -117,6 +128,8 @@ impl Guarded {
             self.receipts.clear();
         }
         self.invalidate();
+        self.readback_retried = false;
+        self.retry_until = None;
         self.check_until = None;
         self.verifying = false;
         self.unsure.clear();
@@ -129,6 +142,8 @@ impl Guarded {
         self.pending_held = None;
         self.verify_pending = false;
         self.unheld = None;
+        self.readback_retried = false;
+        self.retry_until = None;
         self.unsure.clear();
     }
 
@@ -136,6 +151,8 @@ impl Guarded {
     pub(super) fn disconnected(&mut self) {
         self.unheld = None;
         self.unknown = false;
+        self.readback_retried = false;
+        self.retry_until = None;
         self.check_until = None;
         self.receipts.clear();
         self.verify_pending = false;

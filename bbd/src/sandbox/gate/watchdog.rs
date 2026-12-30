@@ -142,6 +142,7 @@ enum Busy {
     /// the worker to return to its home namespace before replacing it.
     Abandoned {
         since: Instant,
+        uid: u32,
     },
 }
 
@@ -251,12 +252,14 @@ impl Watchdog {
                 }
                 *busy = Some(Busy::Abandoned {
                     since: Instant::now(),
+                    uid: work.event.uid,
                 });
             }
             return true;
         }
-        if let Some(Busy::Abandoned { since }) = *busy {
+        if let Some(Busy::Abandoned { since, uid }) = *busy {
             if since.elapsed() >= WORKER_HANG_LIMIT {
+                self.queued_timeouts.insert(uid);
                 if !self.replace_worker(worker, "mount worker stayed unresponsive") {
                     return false;
                 }
@@ -313,29 +316,40 @@ impl Watchdog {
             return true;
         };
         let Some(done) = received else {
-            if let Some(Busy::Active(work)) = busy.take() {
-                let sync_cancel = work.event.kind == GATE_OPTIONAL;
-                if !worker.cancel(work.id, sync_cancel)
-                    || !self.abandon_work(&work.event, Part::MountStartFailed)
-                {
-                    return false;
+            match busy.take() {
+                Some(Busy::Active(work)) => {
+                    let sync_cancel = work.event.kind == GATE_OPTIONAL;
+                    if !worker.cancel(work.id, sync_cancel)
+                        || !self.abandon_work(&work.event, Part::MountStartFailed)
+                    {
+                        return false;
+                    }
                 }
-            } else {
-                *busy = None;
+                Some(Busy::Abandoned { uid, .. }) => {
+                    self.queued_timeouts.insert(uid);
+                }
+                None => {}
             }
             return self.replace_worker(worker, "mount worker exited unexpectedly");
         };
         let lost = done.lost;
-        let was_abandoned = matches!(busy, Some(Busy::Abandoned { .. }));
-        if let Some(Busy::Active(work)) = busy.take()
-            && !self.finish_work(worker, work, done)
-        {
-            return false;
-        }
+        let abandoned_uid = match busy.take() {
+            Some(Busy::Active(work)) => {
+                if !self.finish_work(worker, work, done) {
+                    return false;
+                }
+                None
+            }
+            Some(Busy::Abandoned { uid, .. }) => {
+                self.queued_timeouts.insert(uid);
+                Some(uid)
+            }
+            None => None,
+        };
         if lost {
             return self.replace_worker(worker, "mount worker could not leave an app namespace");
         }
-        if was_abandoned {
+        if abandoned_uid.is_some() {
             self.rearm_queued_timeouts();
         }
         true
@@ -503,7 +517,7 @@ fn next_deadline(
 ) -> Option<Duration> {
     let busy_left = busy.map(|busy| match busy {
         Busy::Active(work) => remaining(&work.event),
-        Busy::Abandoned { since } => hang_limit.saturating_sub(since.elapsed()),
+        Busy::Abandoned { since, .. } => hang_limit.saturating_sub(since.elapsed()),
     });
     busy_left
         .into_iter()
@@ -908,7 +922,7 @@ mod tests {
     #[test]
     fn abandoned_worker_deadline_caps_wait_and_respects_queued_starts() {
         let since = Instant::now() - Duration::from_secs(10);
-        let busy = Busy::Abandoned { since };
+        let busy = Busy::Abandoned { since, uid: 10100 };
         let no_queue = next_deadline(Some(&busy), &VecDeque::new(), WORKER_HANG_LIMIT).unwrap();
         assert!(no_queue <= Duration::from_secs(5));
 

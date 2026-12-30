@@ -176,6 +176,7 @@ impl Sandbox {
         for effect in &mut self.effects {
             effect.storage_ready(&apps);
         }
+        self.auto_storage_ready(writer, packages);
     }
 
     pub fn next_mediafs_check(&self) -> Option<Instant> {
