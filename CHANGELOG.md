@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [v0.8.2] - 2026-12-30
+
 ### Added
 
 - Show isolated apps a phone in its normal state. Four items under **Advanced
@@ -564,7 +566,8 @@
   as an APK.
 - Update the installed module from the app without rebooting.
 
-[Unreleased]: https://github.com/lihenggui/bigbrother/compare/v0.8.0...main
+[Unreleased]: https://github.com/lihenggui/bigbrother/compare/v0.8.2...main
+[v0.8.2]: https://github.com/lihenggui/bigbrother/compare/v0.8.0...v0.8.2
 [v0.8.0]: https://github.com/lihenggui/bigbrother/compare/v0.7.7...v0.8.0
 [v0.7.7]: https://github.com/lihenggui/bigbrother/compare/v0.7.6...v0.7.7
 [v0.7.6]: https://github.com/lihenggui/bigbrother/compare/v0.7.5...v0.7.6
