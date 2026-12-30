@@ -17,11 +17,13 @@
 package li.mercury.bigbrother.feature.jail.impl
 
 import android.os.Build
+import li.mercury.bigbrother.core.model.SandboxEffect
 import li.mercury.bigbrother.core.model.SandboxHookState
 import li.mercury.bigbrother.core.model.SandboxItem
 import li.mercury.bigbrother.core.model.SandboxMode
 import li.mercury.bigbrother.core.model.SandboxPart
 import li.mercury.bigbrother.core.model.SandboxedApp
+import li.mercury.bigbrother.core.model.SystemHooks
 import li.mercury.bigbrother.core.ui.SandboxItemGroup
 import li.mercury.bigbrother.core.ui.isModeSupported
 import kotlin.test.Test
@@ -88,81 +90,13 @@ class ItemsTest {
     }
 
     @Test
-    fun givenDifferentHookStates_whenAnItemIsUnavailable_thenOnlyMissingScopeSuggestsLSPosed() {
-        val item = SandboxItem.DEVICE_IDS
-        val part = SandboxPart.ANDROID_ID_HOOK
-        val unmet = setOf(part, SandboxPart.APP_OPS)
-        assertEquals(R.string.jail_not_in_effect_hook, notInEffect(item, unmet, mapOf(part to SandboxHookState.NOT_LOADED)))
-        assertEquals(R.string.jail_hook_incompatible, notInEffect(item, unmet, mapOf(part to SandboxHookState.INCOMPATIBLE)))
-        assertEquals(R.string.jail_hook_degraded, notInEffect(item, unmet, mapOf(part to SandboxHookState.DEGRADED)))
-        assertEquals(R.string.jail_hook_unavailable, notInEffect(item, unmet, emptyMap()))
-    }
-
-    @Test
-    fun givenAnAnswerAServiceKeeps_whenAnItemIsUnavailable_thenItTakesEffectAfterARestart() {
-        val unmet = setOf(SandboxPart.ANSWER_KEPT)
-        assertEquals(R.string.jail_not_in_effect_until_restart, notInEffect(SandboxItem.SCREEN_CONTENT, unmet, emptyMap()))
-        // A hook that is not there says more.
-        val health = mapOf(SandboxPart.PERMISSIONS_HOOK to SandboxHookState.DEGRADED)
-        assertEquals(R.string.jail_hook_degraded, notInEffect(SandboxItem.SCREEN_CONTENT, unmet + health.keys, health))
-    }
-
-    @Test
-    fun givenSubHookNotLoadedOrAudioPending_whenAnItemIsUnavailable_thenShowsTheExactCause() {
-        // When other hooks are already loaded, an unloaded sub-hook only needs a restart.
-        assertEquals(
-            R.string.jail_not_in_effect_until_restart,
-            notInEffect(
-                SandboxItem.SCREEN_CONTENT,
-                setOf(SandboxPart.PROJECTION_HOOK),
-                mapOf(SandboxPart.PERMISSIONS_HOOK to SandboxHookState.WORKING, SandboxPart.PROJECTION_HOOK to SandboxHookState.NOT_LOADED),
-            ),
-        )
-        // When no hook is loaded at all, ask the user to enable the LSPosed scope.
-        assertEquals(
-            R.string.jail_not_in_effect_hook,
-            notInEffect(
-                SandboxItem.SCREEN_CONTENT,
-                setOf(SandboxPart.PROJECTION_HOOK),
-                mapOf(SandboxPart.PERMISSIONS_HOOK to SandboxHookState.NOT_LOADED, SandboxPart.PROJECTION_HOOK to SandboxHookState.NOT_LOADED),
-            ),
-        )
-        assertEquals(
-            R.string.jail_hook_incompatible,
-            notInEffect(
-                SandboxItem.DEVICE_IDS,
-                setOf(SandboxPart.LEGACY_ACCESS_HOOK),
-                mapOf(SandboxPart.PERMISSIONS_HOOK to SandboxHookState.WORKING, SandboxPart.LEGACY_ACCESS_HOOK to SandboxHookState.INCOMPATIBLE),
-            ),
-        )
-        assertEquals(
-            R.string.jail_not_in_effect_audio_answers,
-            notInEffect(
-                SandboxItem.MICROPHONE,
-                setOf(SandboxPart.AUDIO_ANSWERS),
-                mapOf(SandboxPart.PERMISSIONS_HOOK to SandboxHookState.WORKING),
-            ),
-        )
-    }
-
-    @Test
-    fun givenAProcessThatStillSeesTheDevice_whenTheItemIsUnavailable_thenSaysToRestartTheApp() {
-        val item = SandboxItem.DEBUG_STATE
-        val unmet = setOf(SandboxPart.DEVICE_STATE)
-        assertEquals(R.string.jail_not_in_effect_device_state, notInEffect(item, unmet, emptyMap()))
-        // A hook that is not there says more.
-        val health = mapOf(SandboxPart.USB_STATE_HOOK to SandboxHookState.INCOMPATIBLE)
-        assertEquals(R.string.jail_hook_incompatible, notInEffect(item, unmet + health.keys, health))
-        assertEquals(R.string.jail_gate_missing, notInEffect(item, setOf(SandboxPart.MOUNTS), emptyMap()))
-    }
-
-    @Test
-    fun givenMissingAndDegradedHooks_whenAnItemNeedsBoth_thenShowsDegradation() {
-        val health = mapOf(
-            SandboxPart.ANDROID_ID_HOOK to SandboxHookState.NOT_LOADED,
-            SandboxPart.AD_ID_HOOK to SandboxHookState.DEGRADED,
-        )
-        assertEquals(R.string.jail_hook_degraded, notInEffect(SandboxItem.DEVICE_IDS, health.keys, health))
+    fun givenPartsMissing_whenAnItemIsUnavailable_thenSaysTheOneThatMattersMost() {
+        val hook = SandboxPart.PERMISSIONS_HOOK
+        assertEquals(R.string.jail_not_in_effect, notInEffect(SandboxItem.DEVICE_IDS, setOf(hook)))
+        assertEquals(R.string.jail_not_in_effect_app_ops, notInEffect(SandboxItem.DEVICE_IDS, setOf(hook, SandboxPart.APP_OPS)))
+        assertEquals(R.string.jail_not_in_effect_app_ops, notInEffect(SandboxItem.DEVICE_IDS, setOf(SandboxPart.APP_OPS)))
+        assertEquals(R.string.jail_not_in_effect_audio_answers, notInEffect(SandboxItem.MICROPHONE, setOf(SandboxPart.AUDIO_ANSWERS)))
+        assertEquals(R.string.jail_gate_missing, notInEffect(SandboxItem.DEBUG_STATE, setOf(SandboxPart.MOUNTS, SandboxPart.USB_STATE_HOOK)))
     }
 
     @Test
@@ -194,9 +128,12 @@ class ItemsTest {
             SandboxItem.BOOTLOADER_STATE to setOf(SandboxPart.MOUNTS),
             SandboxItem.CPU_INFO to setOf(SandboxPart.MOUNTS),
         )
-        assertEquals(
-            UnmetItems(notInEffect = listOf(SandboxItem.ROOT_STATE), partly = listOf(SandboxItem.DEBUG_STATE)),
-            SandboxItemGroup.ADVANCED.unmetItems({ modes[it] ?: it.default }, { unmet[it].orEmpty() }),
-        )
+        fun unmetItems(unmet: Map<SandboxItem, Set<SandboxPart>>) = SandboxItemGroup.ADVANCED.unmetItems({ modes[it] ?: it.default }, { unmet[it].orEmpty() }, SystemHooks())
+        assertEquals(UnmetItems(notInEffect = listOf(SandboxItem.ROOT_STATE), partly = listOf(SandboxItem.DEBUG_STATE)), unmetItems(unmet))
+
+        val process = mapOf(SandboxItem.ROOT_STATE to setOf(SandboxPart.DEVICE_STATE))
+        assertEquals(UnmetItems(restart = SandboxEffect.AFTER_APP_RESTART), unmetItems(process))
+        val service = mapOf(SandboxItem.ACCESSIBILITY_STATE to setOf(SandboxPart.ANSWER_KEPT))
+        assertEquals(UnmetItems(restart = SandboxEffect.AFTER_DEVICE_RESTART), unmetItems(process + service))
     }
 }

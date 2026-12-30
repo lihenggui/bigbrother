@@ -302,6 +302,8 @@
     <string name="jail_items_off">Désactivé : %1$s</string>
     <string name="jail_items_custom">Personnalisé : %1$s</string>
     <string name="jail_items_not_in_effect">Sans effet : %1$s</string>
+    <string name="jail_not_in_effect_until_restart">Prendra effet au redémarrage de l’appareil</string>
+    <string name="jail_not_in_effect_until_app_restart">Prendra effet au redémarrage de l’application</string>
     <string name="jail_checking_app_ops">Vérification des restrictions Android…</string>
     <string name="jail_mode_selected_photos">Photos et vidéos sélectionnées</string>
     <string name="jail_mode_coarse">Position approximative</string>
@@ -310,6 +312,8 @@
     <string name="jail_summary_recording">Connexions en cours d’enregistrement</string>
     <string name="scopes_missing">Portées non sélectionnées · %1$d</string>
     <string name="scopes_restart">Redémarrez l’appareil</string>
+    <string name="restart_to_finish_setup">Redémarrez l’appareil pour terminer la configuration</string>
+    <string name="restart_to_finish_update">Redémarrez l’appareil pour terminer la mise à jour</string>
     <string name="scopes_unknown">Portée du module inconnue</string>
     <string name="scopes_selected">Toutes les portées sont sélectionnées</string>
     <string name="scopes_hide">Masquer le rappel</string>

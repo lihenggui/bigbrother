@@ -18,6 +18,7 @@ package li.mercury.bigbrother.feature.appdetail.impl
 
 import androidx.compose.runtime.Immutable
 import li.mercury.bigbrother.core.model.AppInfo
+import li.mercury.bigbrother.core.model.AppReport
 import li.mercury.bigbrother.core.model.AppSummary
 import li.mercury.bigbrother.core.model.LoadFailure
 import li.mercury.bigbrother.core.model.PackageDetails
@@ -58,8 +59,15 @@ internal data class AppDetailUiState(
 internal sealed interface Isolation {
     data object NotIsolated : Isolation
 
-    /** In the jail, as [app] reports what applies to it and what is in effect; [global] applies where it has no setting of its own. */
-    data class Isolated(val app: SandboxedApp, val global: Map<SandboxItem, SandboxMode> = emptyMap()) : Isolation
+    /**
+     * In the jail, as [app] reports what applies to it; [global] applies where it has no setting of its own.
+     * [report] tells what is not in effect.
+     */
+    data class Isolated(
+        val app: SandboxedApp,
+        val global: Map<SandboxItem, SandboxMode>,
+        val report: AppReport?,
+    ) : Isolation
 }
 
 internal sealed interface JailAction {

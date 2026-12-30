@@ -112,19 +112,6 @@ class SandboxStatusTest {
     }
 
     @Test
-    fun givenOnlyASideOfAnItemMissing_whenItemsNotInEffectListed_thenItIsLeftOut() {
-        val items = listOf(SandboxItem.INSTALLED_APPS, SandboxItem.DEBUG_STATE, SandboxItem.ROOT_STATE).associateWith { SandboxMode.ON }
-        val partly = app(enabled = true, items = items).copy(
-            unmet = mapOf(
-                SandboxItem.INSTALLED_APPS to setOf(SandboxPart.APP_NAMES_HOOK),
-                SandboxItem.DEBUG_STATE to setOf(SandboxPart.DEBUG_PORTS),
-                SandboxItem.ROOT_STATE to setOf(SandboxPart.DEVICE_STATE),
-            ),
-        )
-        assertEquals(setOf(SandboxItem.ROOT_STATE), partly.notInEffect)
-    }
-
-    @Test
     fun givenClipboardAsk_whenClipboardHookMissingOrWorking_thenChecksOnlyClipboardHook() {
         val status = appOpsNotHeld.copy(hookHealth = mapOf(SandboxPart.CLIPBOARD_HOOK to SandboxHookState.NOT_LOADED))
         assertEquals(setOf(SandboxPart.CLIPBOARD_HOOK), status.unmet(SandboxItem.CLIPBOARD, SandboxMode.ASK))
@@ -134,19 +121,11 @@ class SandboxStatusTest {
     }
 
     @Test
-    fun givenOnlyFileGrantsHookMissing_whenItemsNotInEffectListed_thenStorageLeftOut() {
-        val items = mapOf(SandboxItem.STORAGE to SandboxMode.ON, SandboxItem.DEVICE_IDS to SandboxMode.ON, SandboxItem.CAMERA to SandboxMode.OFF)
-        val rootOnly = app(enabled = true, items = items).copy(
-            unmet = mapOf(
-                SandboxItem.STORAGE to setOf(SandboxPart.URI_GRANTS_HOOK),
-                SandboxItem.DEVICE_IDS to setOf(SandboxPart.ANDROID_ID_HOOK),
-            ),
-        )
-        assertEquals(setOf(SandboxItem.DEVICE_IDS), rootOnly.notInEffect)
-
-        val noMounts = rootOnly.copy(unmet = mapOf(SandboxItem.STORAGE to setOf(SandboxPart.MOUNTS, SandboxPart.URI_GRANTS_HOOK)))
-        assertEquals(setOf(SandboxItem.STORAGE), noMounts.notInEffect)
-        assertEquals(setOf(SandboxPart.MOUNTS), SandboxItem.STORAGE.failing(noMounts.unmet.getValue(SandboxItem.STORAGE)))
+    fun givenAppOpsStillChecked_whenAskedWhatAnItemLacks_thenTheyAreLeftOut() {
+        val unmet = mapOf(SandboxItem.DEVICE_IDS to setOf(SandboxPart.APP_OPS, SandboxPart.ANDROID_ID_HOOK))
+        val checked = app(enabled = true, items = emptyMap()).copy(unmet = unmet)
+        assertEquals(unmet.getValue(SandboxItem.DEVICE_IDS), checked.knownUnmet(SandboxItem.DEVICE_IDS))
+        assertEquals(setOf(SandboxPart.ANDROID_ID_HOOK), checked.copy(appOpsChecking = true).knownUnmet(SandboxItem.DEVICE_IDS))
     }
 
     private fun app(enabled: Boolean, items: Map<SandboxItem, SandboxMode>) = SandboxedApp(10156, "com.example.notes", enabled, created = 0, settings = emptyMap(), items = items)

@@ -293,6 +293,8 @@
     <string name="jail_items_off">Aus: %1$s</string>
     <string name="jail_items_custom">Angepasst: %1$s</string>
     <string name="jail_items_not_in_effect">Nicht aktiv: %1$s</string>
+    <string name="jail_not_in_effect_until_restart">Wirksam nach einem Neustart des Geräts</string>
+    <string name="jail_not_in_effect_until_app_restart">Wirksam nach einem Neustart der App</string>
     <string name="jail_checking_app_ops">Android-Einschränkung wird überprüft…</string>
     <string name="jail_mode_selected_photos">Ausgewählte Fotos und Videos</string>
     <string name="jail_mode_coarse">Ungefährer Standort</string>
@@ -301,6 +303,8 @@
     <string name="jail_summary_recording">Verbindungen werden aufgezeichnet</string>
     <string name="scopes_missing">Nicht ausgewählte Bereiche · %1$d</string>
     <string name="scopes_restart">Gerät neu starten</string>
+    <string name="restart_to_finish_setup">Gerät neu starten, um die Einrichtung abzuschließen</string>
+    <string name="restart_to_finish_update">Gerät neu starten, um das Update abzuschließen</string>
     <string name="scopes_unknown">Modulbereich unbekannt</string>
     <string name="scopes_selected">Alle Bereiche ausgewählt</string>
     <string name="scopes_hide">Hinweis ausblenden</string>

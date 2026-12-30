@@ -22,6 +22,7 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,28 +32,35 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import li.mercury.bigbrother.core.common.dispatchers.BigBrotherDispatchers.DEFAULT
+import li.mercury.bigbrother.core.common.dispatchers.Dispatcher
 import li.mercury.bigbrother.core.data.RecordsException
 import li.mercury.bigbrother.core.data.repository.AppInfoRepository
+import li.mercury.bigbrother.core.data.repository.HookStatusRepository
 import li.mercury.bigbrother.core.data.repository.SandboxRepository
 import li.mercury.bigbrother.core.data.repository.SandboxStorageRepository
 import li.mercury.bigbrother.core.data.toLoadFailure
 import li.mercury.bigbrother.core.domain.GetAppVisibilityUseCase
-import li.mercury.bigbrother.core.model.AppInfo
-import li.mercury.bigbrother.core.model.HookScope
+import li.mercury.bigbrother.core.model.HookProblem
+import li.mercury.bigbrother.core.model.HookScopes
 import li.mercury.bigbrother.core.model.LoadFailure
 import li.mercury.bigbrother.core.model.SandboxAppStorage
 import li.mercury.bigbrother.core.model.SandboxItem
 import li.mercury.bigbrother.core.model.SandboxMode
+import li.mercury.bigbrother.core.model.SandboxPart
 import li.mercury.bigbrother.core.model.SandboxStatus
+import li.mercury.bigbrother.core.model.SystemHooks
 import li.mercury.bigbrother.core.model.labelOrPackageName
 import li.mercury.bigbrother.core.model.userIdOf
 import li.mercury.bigbrother.core.ui.GlobalPreset
 import li.mercury.bigbrother.core.ui.SandboxItemGroup
+import li.mercury.bigbrother.core.ui.ScopeMonitor
 import javax.inject.Inject
 
 @Immutable
@@ -82,13 +90,29 @@ data class JailSettingsUiState(
     /** Optimistic preset state shown on the preset card while mutations are in flight. */
     val pendingPreset: PendingPreset = PendingPreset.None,
     val rememberedClipboard: List<RememberedClipboardApp> = emptyList(),
-    val systemScope: HookScope = HookScope.UNKNOWN,
+    val scopes: HookScopes = HookScopes(),
 ) {
     fun modeOf(item: SandboxItem): SandboxMode = global?.get(item) ?: item.default
 
+    internal val hooks: SystemHooks = scopes.systemHooks(status?.hookHealth.orEmpty())
+
     /** What the closed advanced options have to report. */
-    internal val advancedUnmet: UnmetItems
-        get() = SandboxItemGroup.ADVANCED.unmetItems(::modeOf) { status?.unmet(it, modeOf(it)).orEmpty() }
+    internal val advancedUnmet: UnmetItems = SandboxItemGroup.ADVANCED.unmetItems(::modeOf, ::unmet, hooks)
+
+    /** Why hooks are not in place on this device, including hooks that no item here needs. */
+    internal val hookNotices: List<HookNotice> = status?.lacking(global.orEmpty()).orEmpty().let { lacking ->
+        hooks.notices(listOf(lacking), missing = status?.unmetHooks.orEmpty() + lacking.values.flatten())
+    }
+
+    /** Why any hook that an item needs is not in place. No notice names the one for visible apps, which exposes nothing. */
+    internal val hookProblems: Set<HookProblem> = buildSet {
+        hookNotices.mapTo(this) { it.problem }
+        val visibleApps = SandboxPart.VISIBLE_APPS_HOOK
+        if (visibleApps in unmet(SandboxItem.INSTALLED_APPS)) add(hooks.problemOf(visibleApps))
+    }
+
+    /** The parts of [item] in its global mode not in place on this device. */
+    fun unmet(item: SandboxItem): Set<SandboxPart> = status?.unmet(item, modeOf(item)).orEmpty()
 }
 
 private data class ReleasedStorageItem(
@@ -110,8 +134,11 @@ class JailSettingsViewModel @Inject constructor(
     private val appInfoRepository: AppInfoRepository,
     getAppVisibility: GetAppVisibilityUseCase,
     private val globalMutations: JailGlobalMutations,
+    hookStatusRepository: HookStatusRepository,
+    @Dispatcher(DEFAULT) defaultDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
     private val load = MutableStateFlow(JailSettingsUiState())
+    private val monitor = ScopeMonitor(hookStatusRepository.scopes)
     private val storageRefreshTicks = MutableStateFlow(0L)
     private var lastLoadedStorageTick = 0L
     private var lastLoadedStorage = ReleasedStorageSnapshot()
@@ -163,13 +190,15 @@ class JailSettingsViewModel @Inject constructor(
         sandboxRepository.apps,
         sandboxRepository.global,
         sandboxRepository.autoIsolate,
-        load,
+        combine(load, sandboxRepository.status, monitor.scopes) { loaded, status, scopes -> loaded.copy(status = status, scopes = scopes ?: HookScopes()) },
         globalMutations.state,
     ) { apps, global, autoIsolate, loaded, mutationState ->
         loaded.copy(
             global = global,
             autoIsolate = autoIsolate == true,
             status = loaded.status?.relevantTo(apps.orEmpty()),
+            // Another page may have read the status since.
+            failure = loaded.failure.takeIf { global == null || loaded.status == null },
             isolated = apps.orEmpty().count { it.enabled },
             applyingPreset = mutationState.applyingPreset,
             pendingPreset = mutationState.pendingPreset,
@@ -213,9 +242,10 @@ class JailSettingsViewModel @Inject constructor(
             releasedStorageFailure = storage.failure,
             rememberedClipboard = remembered,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), JailSettingsUiState())
+    }.flowOn(defaultDispatcher).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), JailSettingsUiState())
 
     fun refresh() {
+        monitor.refresh()
         storageRefreshTicks.update { it + 1 }
         refreshJob?.cancel()
         refreshJob = viewModelScope.launch {
@@ -232,6 +262,8 @@ class JailSettingsViewModel @Inject constructor(
             }
         }
     }
+
+    fun pause() = monitor.pause()
 
     fun clearClipboardChoice(app: RememberedClipboardApp) {
         val targetUid = app.uid
@@ -369,10 +401,10 @@ class JailSettingsViewModel @Inject constructor(
 
     private suspend fun refreshStatus() {
         try {
-            val status = sandboxRepository.relevantStatus()
-            load.update { it.copy(status = status, failure = null) }
+            sandboxRepository.refreshStatus()
+            load.update { it.copy(failure = null) }
         } catch (e: RecordsException) {
-            load.update { it.copy(status = null, failure = e.toLoadFailure()) }
+            load.update { it.copy(failure = e.toLoadFailure()) }
         }
     }
 }

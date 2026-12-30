@@ -285,6 +285,8 @@
     <string name="jail_items_off">オフ：%1$s</string>
     <string name="jail_items_custom">カスタム：%1$s</string>
     <string name="jail_items_not_in_effect">無効：%1$s</string>
+    <string name="jail_not_in_effect_until_restart">デバイスの再起動後に適用されます</string>
+    <string name="jail_not_in_effect_until_app_restart">アプリの再起動後に適用されます</string>
     <string name="jail_checking_app_ops">Androidの制限を確認中…</string>
     <string name="jail_mode_selected_photos">選択した写真と動画のみ</string>
     <string name="jail_mode_coarse">おおよその現在地</string>
@@ -293,6 +295,8 @@
     <string name="jail_summary_recording">接続を記録中</string>
     <string name="scopes_missing">未選択のスコープ · %1$d</string>
     <string name="scopes_restart">端末を再起動してください</string>
+    <string name="restart_to_finish_setup">デバイスを再起動して設定を完了</string>
+    <string name="restart_to_finish_update">デバイスを再起動して更新を完了</string>
     <string name="scopes_unknown">スコープを確認できません</string>
     <string name="scopes_selected">すべてのスコープを選択済み</string>
     <string name="scopes_hide">通知を非表示</string>

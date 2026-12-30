@@ -7,6 +7,11 @@
 - Updates take effect when you open the app, without restarting the device, if your
   version of LSPosed or Vector can replace a module while it runs. The update to
   this version still needs a restart.
+- When an update needs a restart of the device, say so once at the top of Jail, and
+  for what, instead of listing the items under every app. Items that only await a
+  restart are no longer shown as errors.
+- When the System Framework hook fails, name the data apps may have access to in
+  one card. An app in the list shows only problems of its own.
 
 ## [v0.8.2] - 2026-12-30
 

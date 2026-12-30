@@ -35,7 +35,7 @@ import li.mercury.bigbrother.core.model.SandboxedApp
 class TestSandboxRepository(
     apps: List<SandboxedApp> = emptyList(),
     global: Map<SandboxItem, SandboxMode> = emptyMap(),
-    var status: SandboxStatus = SandboxStatus(gate = true, appOps = true, androidIdHook = true, appListHook = true, uriGrantsHook = true, adIdHook = true, permissionsHook = true),
+    var deviceStatus: SandboxStatus = SandboxStatus(gate = true, appOps = true, androidIdHook = true, appListHook = true, uriGrantsHook = true, adIdHook = true, permissionsHook = true),
     autoIsolate: Boolean = false,
 ) : SandboxRepository {
     /** Thrown by every call while set. */
@@ -74,6 +74,13 @@ class TestSandboxRepository(
 
     private val globalModes = global.toMutableMap()
     private val stored = apps.toMutableList()
+
+    /** What the next [refresh] finds. */
+    fun replaceApps(apps: List<SandboxedApp>) {
+        stored.clear()
+        stored += apps
+    }
+
     private var autoIsolateOn = autoIsolate
 
     private val _apps = MutableStateFlow<List<SandboxedApp>?>(null)
@@ -98,9 +105,12 @@ class TestSandboxRepository(
         _autoIsolate.value = autoIsolateOn
     }
 
-    override suspend fun getStatus(): SandboxStatus {
+    private val _status = MutableStateFlow<SandboxStatus?>(null)
+    override val status: StateFlow<SandboxStatus?> = _status
+
+    override suspend fun refreshStatus() {
         check()
-        return status
+        _status.value = deviceStatus.relevantTo(_apps.value.orEmpty())
     }
 
     override suspend fun getRecentActivity(packageName: String, userId: Int, hours: Int): Map<SandboxItem, Long> {

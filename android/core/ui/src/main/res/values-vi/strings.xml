@@ -285,6 +285,8 @@
     <string name="jail_items_off">Đã tắt: %1$s</string>
     <string name="jail_items_custom">Tùy chỉnh: %1$s</string>
     <string name="jail_items_not_in_effect">Không có hiệu lực: %1$s</string>
+    <string name="jail_not_in_effect_until_restart">Có hiệu lực sau khi khởi động lại thiết bị</string>
+    <string name="jail_not_in_effect_until_app_restart">Có hiệu lực sau khi khởi động lại ứng dụng</string>
     <string name="jail_checking_app_ops">Đang kiểm tra hạn chế của Android…</string>
     <string name="jail_mode_selected_photos">Ảnh và video đã chọn</string>
     <string name="jail_mode_coarse">Vị trí ước chừng</string>
@@ -293,6 +295,8 @@
     <string name="jail_summary_recording">Đang ghi nhật ký kết nối</string>
     <string name="scopes_missing">Phạm vi chưa chọn · %1$d</string>
     <string name="scopes_restart">Khởi động lại thiết bị</string>
+    <string name="restart_to_finish_setup">Khởi động lại thiết bị để hoàn tất thiết lập</string>
+    <string name="restart_to_finish_update">Khởi động lại thiết bị để hoàn tất cập nhật</string>
     <string name="scopes_unknown">Không thể kiểm tra phạm vi</string>
     <string name="scopes_selected">Đã chọn tất cả phạm vi</string>
     <string name="scopes_hide">Ẩn lời nhắc</string>

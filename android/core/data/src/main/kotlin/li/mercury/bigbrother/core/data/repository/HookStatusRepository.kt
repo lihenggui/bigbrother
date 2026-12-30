@@ -42,6 +42,7 @@ import li.mercury.bigbrother.core.common.dispatchers.Dispatcher
 import li.mercury.bigbrother.core.data.RecordsException
 import li.mercury.bigbrother.core.data.root.ModulePaths
 import li.mercury.bigbrother.core.data.root.RootShell
+import li.mercury.bigbrother.core.data.toLoadFailure
 import li.mercury.bigbrother.core.datastore.HookVersionsDataSource
 import li.mercury.bigbrother.core.model.HookManager
 import li.mercury.bigbrother.core.model.HookScopes
@@ -81,6 +82,7 @@ internal class DefaultHookStatusRepository @Inject constructor(
     @ApplicationContext private val context: Context,
     private val shell: RootShell,
     private val hookVersions: HookVersionsDataSource,
+    private val sandboxRepository: SandboxRepository,
     @HookFingerprint private val hookFingerprint: String,
     @Dispatcher(IO) private val dispatcher: CoroutineDispatcher,
 ) : HookStatusRepository {
@@ -108,7 +110,7 @@ internal class DefaultHookStatusRepository @Inject constructor(
         lock.withLock {
             val sameHook = versionsWithSameHook()
             // Finished even if the screen is left meanwhile: the next read then finds the outcome.
-            if (replace) withContext(NonCancellable) { connected.forEach { service -> readOrNull { service.replaceHooks(sameHook) } } }
+            if (replace) withContext(NonCancellable) { replaceHooks(connected, sameHook) }
             val snapshots = connected.map { it.readScope(sameHook, replace) }
             var complete = true
             val targets = scopeTargets { authority ->
@@ -126,6 +128,18 @@ internal class DefaultHookStatusRepository @Inject constructor(
             history.snapshot(targets, snapshots, complete)
         }
     }.flowOn(dispatcher)
+
+    private suspend fun replaceHooks(connected: Set<XposedService>, sameHook: Set<Long>) {
+        val replaced = connected.filter { service -> readOrNull { service.replaceHooks(sameHook) } == true }
+        if (replaced.isEmpty()) return
+        // Both were read with what the old hook left undone.
+        try {
+            sandboxRepository.refresh()
+            sandboxRepository.refreshStatus()
+        } catch (e: RecordsException) {
+            Timber.w("Sandbox not read after a hook reload: %s", e.toLoadFailure())
+        }
+    }
 
     /** The earlier versions of this app whose hook is the installed one. Empty if that is unknown. */
     private suspend fun versionsWithSameHook(): Set<Long> = readOrNull {
@@ -161,15 +175,21 @@ internal class DefaultHookStatusRepository @Inject constructor(
     }
 }
 
-/** Loads this app's hook into the running processes that have another one. A process that refuses is not asked again. */
-internal suspend fun XposedService.replaceHooks(sameHook: Set<Long>) {
-    if (apiVersion < XposedService.API_102) return
+/**
+ * Loads this app's hook into the running processes that have another one, and returns whether there were any.
+ * A process that refuses is not asked again.
+ */
+internal suspend fun XposedService.replaceHooks(sameHook: Set<Long>): Boolean {
+    if (apiVersion < XposedService.API_102) return false
+    var asked = false
     for (target in runningTargets) {
         // One that refused or failed is no longer stale.
         if (target.state != HookedTarget.State.STALE || target.loadedVersionCode in sameHook) continue
+        asked = true
         val result = readOrNull { withTimeoutOrNull(RELOAD_TIMEOUT_MS) { reload(target) } }
         Timber.i("Hook reload: %s", result?.status ?: "no answer")
     }
+    return asked
 }
 
 private suspend fun XposedService.reload(target: HookedTarget): HotReloadResult = suspendCancellableCoroutine { waiting ->

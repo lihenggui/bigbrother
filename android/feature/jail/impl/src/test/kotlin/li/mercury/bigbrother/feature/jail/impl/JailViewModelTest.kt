@@ -23,12 +23,20 @@ import li.mercury.bigbrother.core.data.RecordsException
 import li.mercury.bigbrother.core.data.repository.AppInfoRepository
 import li.mercury.bigbrother.core.model.AppIconSource
 import li.mercury.bigbrother.core.model.AppInfo
+import li.mercury.bigbrother.core.model.HookProblem
+import li.mercury.bigbrother.core.model.HookScope
+import li.mercury.bigbrother.core.model.HookScopes
+import li.mercury.bigbrother.core.model.HookTarget
 import li.mercury.bigbrother.core.model.InstalledApp
 import li.mercury.bigbrother.core.model.LoadFailure
+import li.mercury.bigbrother.core.model.SandboxHookState
 import li.mercury.bigbrother.core.model.SandboxItem
+import li.mercury.bigbrother.core.model.SandboxPart
 import li.mercury.bigbrother.core.model.SandboxedApp
+import li.mercury.bigbrother.core.model.ScopeEntry
 import li.mercury.bigbrother.core.testing.MainDispatcherRule
 import li.mercury.bigbrother.core.testing.repository.TestAppInfoRepository
+import li.mercury.bigbrother.core.testing.repository.TestHookStatusRepository
 import li.mercury.bigbrother.core.testing.repository.TestSandboxRepository
 import org.junit.Rule
 import kotlin.test.Test
@@ -55,7 +63,9 @@ class JailViewModelTest {
         ),
     )
 
-    private fun viewModel(sandboxRepository: TestSandboxRepository = this.sandboxRepository) = JailViewModel(sandboxRepository, appInfoRepository, currentUserId = 0)
+    private val hookStatusRepository = TestHookStatusRepository()
+
+    private fun viewModel(sandboxRepository: TestSandboxRepository = this.sandboxRepository, appInfoRepository: AppInfoRepository = this.appInfoRepository) = JailViewModel(sandboxRepository, appInfoRepository, hookStatusRepository, currentUserId = 0, UnconfinedTestDispatcher())
 
     @Test
     fun givenIsolatedAndReleasedApps_whenRefreshed_thenOnlyIsolatedAppsListedByName() = runTest {
@@ -147,7 +157,7 @@ class JailViewModelTest {
 
     @Test
     fun givenAppOpsNotHeld_whenAppsIsolated_thenToldNotHeld() = runTest {
-        sandboxRepository.status = sandboxRepository.status.copy(appOps = false)
+        sandboxRepository.deviceStatus = sandboxRepository.deviceStatus.copy(appOps = false)
         val viewModel = viewModel()
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
 
@@ -160,7 +170,7 @@ class JailViewModelTest {
     fun givenAppOpsNotHeld_whenNoAppIsolated_thenNotTold() = runTest {
         // The daemon holds app ops only for an app in the sandbox.
         val repository = TestSandboxRepository(apps = listOf(sandboxed(10204, "com.example.shopping", enabled = false)))
-        repository.status = repository.status.copy(appOps = false)
+        repository.deviceStatus = repository.deviceStatus.copy(appOps = false)
         val viewModel = viewModel(repository)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
 
@@ -172,7 +182,7 @@ class JailViewModelTest {
     @Test
     fun givenStatusReadWithNoAppIsolated_whenAppIsolated_thenAppOpsNotTold() = runTest {
         val repository = TestSandboxRepository()
-        repository.status = repository.status.copy(appOps = false)
+        repository.deviceStatus = repository.deviceStatus.copy(appOps = false)
         val viewModel = viewModel(repository)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
         viewModel.refresh()
@@ -303,6 +313,38 @@ class JailViewModelTest {
     }
 
     @Test
+    fun givenAnOldHook_whenAnotherPageReadsTheAppsAfterItsReplacement_thenTheNoticeGoes() = runTest {
+        val hook = SandboxPart.USB_STATE_HOOK
+        fun listed(state: SandboxHookState, unmet: Set<SandboxPart>) = sandboxed(10156, "com.example.notes", enabled = true)
+            .copy(unmet = mapOf(SandboxItem.DEBUG_STATE to unmet), hookHealth = mapOf(SandboxPart.ANDROID_ID_HOOK to SandboxHookState.WORKING, hook to state))
+        val repository = TestSandboxRepository(apps = listOf(listed(SandboxHookState.NOT_LOADED, setOf(hook))))
+        val viewModel = viewModel(repository)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+        viewModel.refresh()
+        assertEquals(listOf(HookNotice(HookProblem.AWAITS_RESTART, listOf(SandboxItem.DEBUG_STATE))), viewModel.uiState.value.hookNotices)
+
+        repository.replaceApps(listOf(listed(SandboxHookState.WORKING, emptySet())))
+        repository.refresh()
+
+        assertEquals(emptyList(), viewModel.uiState.value.hookNotices)
+    }
+
+    @Test
+    fun givenThePageIsLeft_whenOpenedAgain_thenTheScopeIsReadAgain() = runTest {
+        val viewModel = viewModel()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+        viewModel.refresh()
+        viewModel.pause()
+        hookStatusRepository.framework.value = HookScopes(listOf(ScopeEntry(HookTarget.SYSTEM, "system", HookScope.EXCLUDED)))
+        assertEquals(HookScope.UNKNOWN, viewModel.uiState.value.scopes.system)
+
+        viewModel.refresh()
+
+        assertEquals(HookScope.EXCLUDED, viewModel.uiState.value.scopes.system)
+        assertEquals(2, hookStatusRepository.reads)
+    }
+
+    @Test
     fun givenAppInfoFailure_whenRefreshedAgain_thenKeepsAppsAliveAndRecoversLabels() = runTest {
         var failInfo = true
         val flakyInfo = object : AppInfoRepository by appInfoRepository {
@@ -311,7 +353,7 @@ class JailViewModelTest {
                 return appInfoRepository.getAppInfo(packageNames)
             }
         }
-        val viewModel = JailViewModel(sandboxRepository, flakyInfo, currentUserId = 0)
+        val viewModel = viewModel(appInfoRepository = flakyInfo)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
 
         viewModel.refresh()

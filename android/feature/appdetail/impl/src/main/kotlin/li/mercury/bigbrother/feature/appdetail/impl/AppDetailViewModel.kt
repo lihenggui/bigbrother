@@ -35,6 +35,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -47,17 +48,21 @@ import li.mercury.bigbrother.core.common.dispatchers.Dispatcher
 import li.mercury.bigbrother.core.data.RecordsException
 import li.mercury.bigbrother.core.data.repository.AccessRepository
 import li.mercury.bigbrother.core.data.repository.AppInfoRepository
+import li.mercury.bigbrother.core.data.repository.HookStatusRepository
 import li.mercury.bigbrother.core.data.repository.InstalledAppRepository
 import li.mercury.bigbrother.core.data.repository.SandboxRepository
 import li.mercury.bigbrother.core.data.toLoadFailure
 import li.mercury.bigbrother.core.model.AppSummary
+import li.mercury.bigbrother.core.model.HookScopes
 import li.mercury.bigbrother.core.model.LoadFailure
 import li.mercury.bigbrother.core.model.SandboxItem
 import li.mercury.bigbrother.core.model.SandboxMode
 import li.mercury.bigbrother.core.model.SandboxedApp
 import li.mercury.bigbrother.core.model.TimeRange
 import li.mercury.bigbrother.core.model.isNonCoreUid
+import li.mercury.bigbrother.core.model.report
 import li.mercury.bigbrother.core.model.userIdOf
+import li.mercury.bigbrother.core.ui.ScopeMonitor
 
 @HiltViewModel(assistedFactory = AppDetailViewModel.Factory::class)
 class AppDetailViewModel @AssistedInject constructor(
@@ -65,6 +70,7 @@ class AppDetailViewModel @AssistedInject constructor(
     private val appInfoRepository: AppInfoRepository,
     private val installedAppRepository: InstalledAppRepository,
     private val sandboxRepository: SandboxRepository,
+    hookStatusRepository: HookStatusRepository,
     @AppPackageName private val ownPackage: String,
     @CurrentUserId private val currentUserId: Int,
     @Dispatcher(DEFAULT) private val defaultDispatcher: CoroutineDispatcher,
@@ -83,6 +89,8 @@ class AppDetailViewModel @AssistedInject constructor(
             otherUser = userIdOf(uid).takeIf { it != currentUserId },
         ),
     )
+
+    private val monitor = ScopeMonitor(hookStatusRepository.scopes)
 
     /** The last load of the records that finished; any load started since clears it. */
     private var completedRecords: Load? = null
@@ -123,17 +131,20 @@ class AppDetailViewModel @AssistedInject constructor(
                 }
         }
         launch {
-            combine(sandboxRead, sandboxRepository.apps, sandboxRepository.global) { read, apps, global ->
-                apps?.takeIf { read || it !== unreadApps }?.let { it to global.orEmpty() }
+            combine(sandboxRead, sandboxRepository.apps, sandboxRepository.global, monitor.scopes) { read, apps, global, scopes ->
+                apps?.takeIf { read || it !== unreadApps }?.let { isolationOf(it, global.orEmpty(), scopes ?: HookScopes()) }
             }
                 .filterNotNull()
-                .collect { (apps, global) ->
-                    val isolation = withContext(defaultDispatcher) { isolationOf(apps, global) }
-                    mutableUiState.update { it.copy(isolation = isolation) }
-                }
+                .flowOn(defaultDispatcher)
+                .collect { isolation -> mutableUiState.update { it.copy(isolation = isolation) } }
         }
         mutableUiState.collect { send(it) }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), mutableUiState.value)
+
+    /** Reads the scope again: the user can have changed it in the framework's manager. */
+    fun onScreenResumed() = monitor.refresh()
+
+    fun onScreenPaused() = monitor.pause()
 
     fun retry() {
         requests.update { it.copy(refresh = it.refresh + 1) }
@@ -225,7 +236,10 @@ class AppDetailViewModel @AssistedInject constructor(
 
     // Matched by uid alone: an app of another Android user is isolated under
     // its own uid, though the package manager here describes this user's copy.
-    private fun isolationOf(apps: List<SandboxedApp>, global: Map<SandboxItem, SandboxMode>): Isolation = apps.firstOrNull { it.uid == uid && it.enabled }?.let { Isolation.Isolated(it, global) } ?: Isolation.NotIsolated
+    private fun isolationOf(apps: List<SandboxedApp>, global: Map<SandboxItem, SandboxMode>, scopes: HookScopes): Isolation {
+        val app = apps.firstOrNull { it.uid == uid && it.enabled } ?: return Isolation.NotIsolated
+        return Isolation.Isolated(app, global, app.report(scopes.systemHooks(app.hookHealth)))
+    }
 
     private suspend fun loadAccesses(range: TimeRange, forceRefresh: Boolean) {
         try {

@@ -103,8 +103,9 @@ the network until you block it.
 With **Real data**, or with the switch off, the app gets the real data that
 Android's permissions allow. Turning an item on restarts the app.
 
-Some items need [LSPosed or Vector](#what-lsposed-or-vector-adds). For an item
-marked **not in effect**, the page names the component to enable.
+Some items need [LSPosed or Vector](#what-lsposed-or-vector-adds). If they are
+**not in effect**, a card at the top of the page says what to do. Some updates take
+effect only after the device, or the app, restarts.
 
 ### Advanced options
 

@@ -177,8 +177,8 @@ class ProcessorPickerTest {
         var global: String? = null
         var customGlobal: String? = null
         composeRule.setContent {
-            app = sandboxedAppSummary(sandboxed(mapOf(item to mode)), strict)
-            followsOtherGlobal = sandboxedAppSummary(sandboxed(mapOf(item to SandboxMode.ON)), strict + (item to mode))
+            app = sandboxedAppSummary(sandboxed(mapOf(item to mode)), strict, report = null)?.text
+            followsOtherGlobal = sandboxedAppSummary(sandboxed(mapOf(item to SandboxMode.ON)), strict + (item to mode), report = null)?.text
             global = globalSummary(strict + (item to mode))
             customGlobal = globalSummary(strict + (item to mode) + (SandboxItem.CONTACTS to SandboxMode.OFF))
         }

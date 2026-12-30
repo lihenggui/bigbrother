@@ -20,6 +20,7 @@ import li.mercury.bigbrother.core.model.HookManager
 import li.mercury.bigbrother.core.model.HookScope
 import li.mercury.bigbrother.core.model.HookScopes
 import li.mercury.bigbrother.core.model.HookTarget
+import li.mercury.bigbrother.core.model.RestartReason
 import li.mercury.bigbrother.core.model.ScopeEntry
 
 internal data class Provider(val packageName: String, val uid: Int, val process: String)
@@ -68,7 +69,12 @@ internal class ScopeHistory {
                 HookScope.LOADED -> awaitingLoad.remove(name)
                 else -> Unit
             }
-            val restart = scope == HookScope.SELECTED && (name in awaitingLoad || processes.any { it.state == ModuleState.OUTDATED })
+            val restart = when {
+                scope != HookScope.SELECTED -> null
+                processes.any { it.state == ModuleState.OUTDATED } -> RestartReason.UPDATE
+                name in awaitingLoad -> RestartReason.SETUP
+                else -> null
+            }
             // With two frameworks connected, there is no telling which one to ask.
             val framework = frameworks.singleOrNull()
             val canRequest = scope == HookScope.EXCLUDED && framework != null && (target != HookTarget.SYSTEM || framework.canRequestSystem)

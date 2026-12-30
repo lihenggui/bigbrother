@@ -286,6 +286,8 @@
     <string name="jail_items_off">已关闭：%1$s</string>
     <string name="jail_items_custom">自定义：%1$s</string>
     <string name="jail_items_not_in_effect">未生效：%1$s</string>
+    <string name="jail_not_in_effect_until_restart">重启设备后生效</string>
+    <string name="jail_not_in_effect_until_app_restart">重启应用后生效</string>
     <string name="jail_checking_app_ops">正在验证 Android 限制…</string>
     <string name="jail_mode_selected_photos">仅选定照片和视频</string>
     <string name="jail_mode_coarse">大致位置</string>
@@ -294,6 +296,8 @@
     <string name="jail_summary_recording">正在记录连接</string>
     <string name="scopes_missing">还有 %1$d 项作用域未勾选</string>
     <string name="scopes_restart">需要重启设备</string>
+    <string name="restart_to_finish_setup">重启设备以完成设置</string>
+    <string name="restart_to_finish_update">重启设备以完成更新</string>
     <string name="scopes_unknown">无法确认作用域</string>
     <string name="scopes_selected">已勾选全部作用域</string>
     <string name="scopes_hide">暂不提醒</string>

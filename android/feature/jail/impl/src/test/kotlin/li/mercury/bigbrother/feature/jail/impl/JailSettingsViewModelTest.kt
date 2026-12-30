@@ -22,6 +22,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -49,6 +50,7 @@ import li.mercury.bigbrother.core.model.SandboxStorageSummary
 import li.mercury.bigbrother.core.model.UserData
 import li.mercury.bigbrother.core.testing.MainDispatcherRule
 import li.mercury.bigbrother.core.testing.repository.TestAppInfoRepository
+import li.mercury.bigbrother.core.testing.repository.TestHookStatusRepository
 import li.mercury.bigbrother.core.testing.repository.TestSandboxRepository
 import li.mercury.bigbrother.core.testing.repository.TestSandboxStorageRepository
 import li.mercury.bigbrother.core.testing.repository.TestUserDataRepository
@@ -59,6 +61,7 @@ import org.junit.Rule
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -83,6 +86,8 @@ class JailSettingsViewModelTest {
         return JailGlobalMutations(repo, appScope)
     }
 
+    private val hookStatusRepository = TestHookStatusRepository()
+
     private fun TestScope.viewModel(
         repo: SandboxRepository = sandboxRepository,
         globalMutations: JailGlobalMutations = mutations(repo),
@@ -93,6 +98,8 @@ class JailSettingsViewModelTest {
             appInfoRepository,
             GetAppVisibilityUseCase(userDataRepository, ownPackage = "li.mercury.bigbrother"),
             globalMutations,
+            hookStatusRepository,
+            UnconfinedTestDispatcher(testScheduler),
         )
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
         viewModel.refresh()
@@ -438,8 +445,27 @@ class JailSettingsViewModelTest {
     }
 
     @Test
+    fun givenStatusUnreadable_whenAnotherPageReadsIt_thenTheFailureIsGone() = runTest {
+        var failing = true
+        val repository = object : SandboxRepository by sandboxRepository {
+            override suspend fun refreshStatus() {
+                if (failing) throw RecordsException.CommandFailed()
+                sandboxRepository.refreshStatus()
+            }
+        }
+        val viewModel = viewModel(repository)
+        assertNotNull(viewModel.uiState.value.failure)
+
+        failing = false
+        repository.refreshStatus()
+
+        assertNull(viewModel.uiState.value.failure)
+        assertNotNull(viewModel.uiState.value.status)
+    }
+
+    @Test
     fun givenNewAppsNotIsolatedYet_whenLoaded_thenStatusSaysHowMany() = runTest {
-        sandboxRepository.status = sandboxRepository.status.copy(
+        sandboxRepository.deviceStatus = sandboxRepository.deviceStatus.copy(
             newAppsPending = 2,
             newAppsHeld = true,
         )
@@ -487,11 +513,11 @@ class JailSettingsViewModelTest {
 
     @Test
     fun givenAppOpsUnavailable_whenAChangeRestartsTheHelper_thenShowsTheCurrentStatus() = runTest {
-        sandboxRepository.status = sandboxRepository.status.copy(appOps = false)
+        sandboxRepository.deviceStatus = sandboxRepository.deviceStatus.copy(appOps = false)
         val viewModel = viewModel()
         assertEquals(setOf(SandboxPart.APP_OPS), viewModel.uiState.value.status?.unmet(SandboxItem.CONTACTS))
 
-        sandboxRepository.status = sandboxRepository.status.copy(appOps = true)
+        sandboxRepository.deviceStatus = sandboxRepository.deviceStatus.copy(appOps = true)
         viewModel.setOn(SandboxItem.CAMERA, on = true)
 
         assertEquals(emptySet(), viewModel.uiState.value.status?.unmet(SandboxItem.CONTACTS))
@@ -499,7 +525,7 @@ class JailSettingsViewModelTest {
 
     @Test
     fun givenAppOpsNotHeld_whenAllReleased_thenNoLongerTold() = runTest {
-        sandboxRepository.status = sandboxRepository.status.copy(appOps = false)
+        sandboxRepository.deviceStatus = sandboxRepository.deviceStatus.copy(appOps = false)
         val viewModel = viewModel()
         assertEquals(setOf(SandboxPart.APP_OPS), viewModel.uiState.value.status?.unmet(SandboxItem.CONTACTS))
 
@@ -670,6 +696,8 @@ class JailSettingsViewModelTest {
             appInfoRepository,
             GetAppVisibilityUseCase(userDataRepository, ownPackage = "li.mercury.bigbrother"),
             mutations(),
+            hookStatusRepository,
+            UnconfinedTestDispatcher(testScheduler),
         )
         viewModel.refresh()
         assertEquals(0, summaryCalls)
@@ -711,9 +739,10 @@ class JailSettingsViewModelTest {
         var statusCall = 0
         val base = TestSandboxRepository(apps = listOf(sandboxed(10156, "com.example.notes", enabled = true)))
         val repo = object : SandboxRepository by base {
-            override suspend fun getStatus(): SandboxStatus = when (++statusCall) {
-                1 -> firstStatusGate.await()
-                else -> newerStatus
+            override val status = MutableStateFlow<SandboxStatus?>(null)
+
+            override suspend fun refreshStatus() {
+                status.value = if (++statusCall == 1) firstStatusGate.await() else newerStatus
             }
         }
         val backgroundMutations = JailGlobalMutations(
@@ -726,6 +755,8 @@ class JailSettingsViewModelTest {
             appInfoRepository,
             GetAppVisibilityUseCase(userDataRepository, ownPackage = "li.mercury.bigbrother"),
             backgroundMutations,
+            hookStatusRepository,
+            UnconfinedTestDispatcher(testScheduler),
         )
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
 
@@ -761,6 +792,8 @@ class JailSettingsViewModelTest {
             appInfoRepository,
             GetAppVisibilityUseCase(userDataRepository, ownPackage = "li.mercury.bigbrother"),
             mutations(),
+            hookStatusRepository,
+            UnconfinedTestDispatcher(testScheduler),
         )
         val job = launch(StandardTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
         runCurrent()
@@ -808,6 +841,8 @@ class JailSettingsViewModelTest {
             flakyInfo,
             GetAppVisibilityUseCase(userDataRepository, ownPackage = "li.mercury.bigbrother"),
             mutations(repo),
+            hookStatusRepository,
+            UnconfinedTestDispatcher(testScheduler),
         )
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
 

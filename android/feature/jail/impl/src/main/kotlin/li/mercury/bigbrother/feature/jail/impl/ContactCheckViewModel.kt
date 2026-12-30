@@ -18,6 +18,7 @@ package li.mercury.bigbrother.feature.jail.impl
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -26,13 +27,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
@@ -44,20 +44,21 @@ import javax.inject.Inject
 
 internal enum class ContactCheck { CHECKING, READY, MISSING, UNKNOWN }
 
+/** Whether the hook in the contacts provider filters, and the [scope] that tells what to do if it does not. */
 @Immutable
-internal data class HookStatusUiState(
-    val scopes: HookScopes = HookScopes(),
-    val contacts: ContactCheck = ContactCheck.CHECKING,
+internal data class ContactStatus(
+    val check: ContactCheck = ContactCheck.CHECKING,
+    val scope: HookScope = HookScope.UNKNOWN,
 ) {
-    val contactHint: Int?
-        get() = when (contacts) {
+    val hint: Int?
+        get() = when (check) {
             ContactCheck.CHECKING -> R.string.jail_status_checking
 
             ContactCheck.READY -> null
 
             ContactCheck.UNKNOWN -> R.string.jail_contacts_unknown
 
-            ContactCheck.MISSING -> when (scopes.contacts) {
+            ContactCheck.MISSING -> when (scope) {
                 HookScope.EXCLUDED -> R.string.jail_contacts_enable
                 HookScope.SELECTED -> R.string.jail_contacts_restart
                 HookScope.LOADED -> R.string.jail_contacts_inactive
@@ -68,29 +69,26 @@ internal data class HookStatusUiState(
 
 @HiltViewModel
 @OptIn(ExperimentalCoroutinesApi::class)
-internal class HookStatusViewModel @Inject constructor(repository: HookStatusRepository) : ViewModel() {
+internal class ContactCheckViewModel @Inject constructor(private val repository: HookStatusRepository) : ViewModel() {
     private val refreshes = MutableStateFlow(0L)
-    private val inspectContacts = MutableStateFlow(false)
+    private val needed = MutableStateFlow(false)
 
-    // No provider calls from the jail list or while editing unrelated settings.
-    private val check = inspectContacts.transformLatest { needed ->
-        emit(ContactCheck.CHECKING)
-        if (needed) {
-            val result = try {
-                if (repository.checkContacts()) ContactCheck.READY else ContactCheck.MISSING
-            } catch (_: RecordsException) {
-                ContactCheck.UNKNOWN
-            }
-            emit(result)
-        }
-    }
-
-    val uiState: StateFlow<HookStatusUiState> = refreshes.flatMapLatest { request ->
+    val uiState: StateFlow<ContactCheck> = refreshes.flatMapLatest { request ->
         // Wait for resume before the first read. A paused, visible pane keeps its current display.
-        if (request == 0L) return@flatMapLatest emptyFlow()
-        // The provider can answer even when a framework is slow to report its scope.
-        combine(repository.scopes.onStart { emit(HookScopes()) }, check, ::HookStatusUiState)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000, replayExpirationMillis = 0), HookStatusUiState())
+        if (request == 0L) emptyFlow() else needed.transformLatest { needed -> check(needed) }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000, replayExpirationMillis = 0), ContactCheck.CHECKING)
+
+    // No provider calls while editing unrelated settings.
+    private suspend fun FlowCollector<ContactCheck>.check(needed: Boolean) {
+        emit(ContactCheck.CHECKING)
+        if (!needed) return
+        val result = try {
+            if (repository.checkContacts()) ContactCheck.READY else ContactCheck.MISSING
+        } catch (_: RecordsException) {
+            ContactCheck.UNKNOWN
+        }
+        emit(result)
+    }
 
     fun refresh() = refreshes.update { it + 1 }
 
@@ -98,25 +96,29 @@ internal class HookStatusViewModel @Inject constructor(repository: HookStatusRep
         refreshes.value = 0L
     }
 
-    fun inspectContacts(needed: Boolean) {
-        inspectContacts.value = needed
+    /** The hook in the provider may be another one now. */
+    fun onScopesChanged() = refreshes.update { if (it == 0L) it else it + 1 }
+
+    fun inspect(needed: Boolean) {
+        this.needed.value = needed
     }
 }
 
-internal class HookControls(
-    val status: HookStatusUiState,
+internal class ContactCheckControls(
+    val status: ContactStatus,
     val onInspect: (Boolean) -> Unit,
     val onRefresh: () -> Unit,
 )
 
 @Composable
-internal fun hookControls(onRefresh: () -> Unit, viewModel: HookStatusViewModel = hiltViewModel()): HookControls {
-    val state by viewModel.uiState.collectAsStateWithLifecycle()
+internal fun contactCheckControls(scopes: HookScopes, onRefresh: () -> Unit, viewModel: ContactCheckViewModel = hiltViewModel()): ContactCheckControls {
+    val check by viewModel.uiState.collectAsStateWithLifecycle()
     LifecycleResumeEffect(viewModel) {
         viewModel.refresh()
         onPauseOrDispose { viewModel.pause() }
     }
-    return HookControls(state, viewModel::inspectContacts) {
+    LaunchedEffect(viewModel, scopes) { viewModel.onScopesChanged() }
+    return ContactCheckControls(ContactStatus(check, scopes.contacts), viewModel::inspect) {
         viewModel.refresh()
         onRefresh()
     }

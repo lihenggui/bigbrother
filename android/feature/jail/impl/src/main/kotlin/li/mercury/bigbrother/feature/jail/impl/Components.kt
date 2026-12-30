@@ -59,6 +59,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.pluralStringResource
@@ -81,11 +82,13 @@ import li.mercury.bigbrother.core.designsystem.component.segmentShape
 import li.mercury.bigbrother.core.designsystem.icon.CageIcons
 import li.mercury.bigbrother.core.model.AppInfo
 import li.mercury.bigbrother.core.model.Chip
-import li.mercury.bigbrother.core.model.HookScope
-import li.mercury.bigbrother.core.model.SandboxHookState
+import li.mercury.bigbrother.core.model.SandboxEffect
 import li.mercury.bigbrother.core.model.SandboxItem
 import li.mercury.bigbrother.core.model.SandboxMode
 import li.mercury.bigbrother.core.model.SandboxPart
+import li.mercury.bigbrother.core.model.SystemHooks
+import li.mercury.bigbrother.core.model.effect
+import li.mercury.bigbrother.core.model.known
 import li.mercury.bigbrother.core.ui.AppIcon
 import li.mercury.bigbrother.core.ui.ExpandChevron
 import li.mercury.bigbrother.core.ui.FadeThrough
@@ -93,6 +96,8 @@ import li.mercury.bigbrother.core.ui.FirstFittingLine
 import li.mercury.bigbrother.core.ui.LocalWallClock
 import li.mercury.bigbrother.core.ui.OpenChevron
 import li.mercury.bigbrother.core.ui.Reveal
+import li.mercury.bigbrother.core.ui.StatusLine
+import li.mercury.bigbrother.core.ui.afterRestart
 import li.mercury.bigbrother.core.ui.isModeSupported
 import li.mercury.bigbrother.core.ui.rawTextSemantics
 import li.mercury.bigbrother.core.ui.relativeTime
@@ -120,6 +125,7 @@ internal fun LinkRow(
     titleStyle: @Composable TextStyle.() -> TextStyle = { this },
     trailing: (@Composable () -> Unit)? = null,
     supportingForms: List<String> = emptyList(),
+    supportingColor: Color = Color.Unspecified,
 ) {
     val hasSupporting = supporting != null || supportingForms.isNotEmpty()
     ListItem(
@@ -140,7 +146,7 @@ internal fun LinkRow(
             {
                 Column {
                     if (supportingForms.isNotEmpty()) FirstFittingLine(supportingForms)
-                    supporting?.let { Text(it) }
+                    supporting?.let { Text(it, color = supportingColor) }
                 }
             }
         } else {
@@ -219,8 +225,7 @@ internal fun ItemRow(
     count: Int,
     modifier: Modifier = Modifier,
     appOpsChecking: Boolean = false,
-    hookHealth: Map<SandboxPart, SandboxHookState> = emptyMap(),
-    systemScope: HookScope = HookScope.UNKNOWN,
+    hooks: SystemHooks = SystemHooks(),
     recentAccessAt: Long? = null,
     nowMillis: Long = LocalWallClock.current.millis(),
     canAsk: Boolean? = null,
@@ -241,7 +246,7 @@ internal fun ItemRow(
     val bottom by animateDpAsState(segmentCornerSize(outer = open || index == count - 1), spatial, label = "bottom")
     val gap = animateDpAsState(if (open) 6.dp else 0.dp, MaterialTheme.motionScheme.defaultSpatialSpec(), label = "gap")
     val title = stringResource(item.title)
-    val askUnavailableHint = askHint(systemScope, hookHealth).takeIf { item == SandboxItem.CLIPBOARD && canAsk == false }
+    val askUnavailableHint = askHint(hooks).takeIf { item == SandboxItem.CLIPBOARD && canAsk == false }
     Surface(
         modifier = modifier.verticalGap(gap),
         shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom),
@@ -254,7 +259,7 @@ internal fun ItemRow(
                     savedClipboardCount = activeRemembered.size.takeIf { item == SandboxItem.CLIPBOARD } ?: 0,
                     unmet, expanded.takeIf { expandable }, appOpsChecking, contacts.globalHint(mode),
                     mayCrash = item == SandboxItem.CPU_INFO && mode.shownChip in exceedingChips,
-                    hookHealth, systemScope, recentAccessAt, nowMillis, onExpandedChange,
+                    hooks, recentAccessAt, nowMillis, onExpandedChange,
                 )
                 VerticalDivider(Modifier.fillMaxHeight().padding(vertical = 20.dp))
                 val clearsList = item == SandboxItem.INSTALLED_APPS && mode is SandboxMode.Allow && !visibleApps.inherited
@@ -290,8 +295,7 @@ private fun RowScope.ItemRowHeader(
     appOpsChecking: Boolean,
     contactHint: Int?,
     mayCrash: Boolean,
-    hookHealth: Map<SandboxPart, SandboxHookState>,
-    systemScope: HookScope,
+    hooks: SystemHooks,
     recentAccessAt: Long?,
     nowMillis: Long,
     onExpandedChange: (Boolean) -> Unit,
@@ -321,24 +325,13 @@ private fun RowScope.ItemRowHeader(
         ShapedIcon(item.icon)
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
-            val failing = item.failing(unmet)
-            val inEffect = failing.isEmpty() || !mode.isOn
-            val checking = appOpsChecking && failing == setOf(SandboxPart.APP_OPS) && mode.isOn
-            val unsupportedMode = inEffect && !isModeSupported(mode)
-            val status = when {
-                unsupportedMode -> stringResource(unsupportedModeReason(mode))
-                inEffect && mode == SandboxMode.ASK && !decisions.isEmpty -> clipboardStatus(decisions)
-                contactHint != null && (inEffect || SandboxPart.CONTACTS_HOOK in unmet) && expanded != true -> stringResource(contactHint)
-                inEffect && mode.isOn && unmet.isNotEmpty() -> stringResource(item.partlyInEffect)
-                inEffect -> modeAndSavedLabel(item, mode, savedClipboardCount)
-                checking -> stringResource(li.mercury.bigbrother.core.ui.R.string.jail_checking_app_ops)
-                else -> unmetItemReason(item, failing, hookHealth, systemScope)
-            }
-            val color = if ((inEffect && !unsupportedMode) || checking) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
+            val hint = contactHint.takeIf { expanded != true }
+            val status = itemStatus(item, mode, decisions, savedClipboardCount, unmet, appOpsChecking, hint, hooks)
+            val color = if (status.problem) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
             // The tag leads the status line, so that it never pushes the title onto another line.
             TagThenStatus(tagged) {
                 // A new status, or the same one turning into a problem, fades through in place.
-                FadeThrough((if (mayCrash && inEffect) withCrashWarning(status) else AnnotatedString(status)) to color, kind = { it }) { (text, tint) ->
+                FadeThrough((if (mayCrash && !status.problem) withCrashWarning(status.text) else AnnotatedString(status.text)) to color, kind = { it }) { (text, tint) ->
                     Text(text, style = MaterialTheme.typography.bodyMedium, color = tint)
                 }
             }
@@ -346,6 +339,43 @@ private fun RowScope.ItemRowHeader(
         }
         if (expanded != null) ExpandChevron(expanded, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         if (item.opensSheet) OpenChevron()
+    }
+}
+
+/** What the item does to the app now, or why it does not. */
+@Composable
+private fun itemStatus(
+    item: SandboxItem,
+    mode: SandboxMode,
+    decisions: ClipboardDecisions,
+    savedClipboardCount: Int,
+    unmet: Set<SandboxPart>,
+    appOpsChecking: Boolean,
+    contactHint: Int?,
+    hooks: SystemHooks,
+): StatusLine {
+    val known = unmet.known(appOpsChecking)
+    val effect = if (mode.isOn) item.effect(known, hooks) else SandboxEffect.FULL
+    val restart = effect.afterRestart
+    return when {
+        effect == SandboxEffect.NONE && (contactHint == null || SandboxPart.CONTACTS_HOOK !in unmet) ->
+            StatusLine(unmetItemReason(item, item.failing(known).filterNotTo(mutableSetOf(), hooks::awaitsRestart)), problem = true)
+
+        appOpsChecking && mode.isOn && SandboxPart.APP_OPS in item.failing(unmet) -> StatusLine(stringResource(UiR.string.jail_checking_app_ops))
+
+        restart != null -> StatusLine(stringResource(restart))
+
+        !isModeSupported(mode) -> StatusLine(stringResource(unsupportedModeReason(mode)), problem = true)
+
+        mode == SandboxMode.ASK && !decisions.isEmpty -> StatusLine(clipboardStatus(decisions))
+
+        contactHint != null -> StatusLine(stringResource(contactHint), problem = effect == SandboxEffect.NONE)
+
+        effect == SandboxEffect.PARTLY_UNTIL_DEVICE_RESTART -> StatusLine(stringResource(R.string.jail_partly_in_effect_until_restart))
+
+        effect == SandboxEffect.PARTLY -> StatusLine(stringResource(item.partlyInEffect))
+
+        else -> StatusLine(modeAndSavedLabel(item, mode, savedClipboardCount))
     }
 }
 
@@ -450,7 +480,7 @@ private fun CustomTag() {
 
 /** A warning about a part of the sandbox that does not work on this device. */
 @Composable
-internal fun SandboxWarningCard(title: String, body: String, modifier: Modifier = Modifier) {
+internal fun SandboxWarningCard(title: String, body: String?, modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
@@ -461,7 +491,7 @@ internal fun SandboxWarningCard(title: String, body: String, modifier: Modifier 
             Icon(Icons.Outlined.Warning, contentDescription = null)
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(title, style = MaterialTheme.typography.titleSmall)
-                Text(body, style = MaterialTheme.typography.bodyMedium)
+                if (body != null) Text(body, style = MaterialTheme.typography.bodyMedium)
             }
         }
     }

@@ -301,6 +301,8 @@
     <string name="jail_items_off">Desactivado: %1$s</string>
     <string name="jail_items_custom">Personalizado: %1$s</string>
     <string name="jail_items_not_in_effect">Sin efecto: %1$s</string>
+    <string name="jail_not_in_effect_until_restart">Se aplicará al reiniciar el dispositivo</string>
+    <string name="jail_not_in_effect_until_app_restart">Se aplicará al reiniciar la aplicación</string>
     <string name="jail_checking_app_ops">Comprobando restricciones de Android…</string>
     <string name="jail_mode_selected_photos">Fotos y videos seleccionados</string>
     <string name="jail_mode_coarse">Ubicación aproximada</string>
@@ -309,6 +311,8 @@
     <string name="jail_summary_recording">Registrando conexiones</string>
     <string name="scopes_missing">Ámbitos sin seleccionar · %1$d</string>
     <string name="scopes_restart">Reinicia el dispositivo</string>
+    <string name="restart_to_finish_setup">Reinicia el dispositivo para completar la configuración</string>
+    <string name="restart_to_finish_update">Reinicia el dispositivo para completar la actualización</string>
     <string name="scopes_unknown">No se pudo comprobar el ámbito</string>
     <string name="scopes_selected">Todos los ámbitos seleccionados</string>
     <string name="scopes_hide">Ocultar aviso</string>

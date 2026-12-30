@@ -26,6 +26,7 @@ import kotlinx.coroutines.test.runTest
 import li.mercury.bigbrother.core.model.HookManager
 import li.mercury.bigbrother.core.model.HookScope
 import li.mercury.bigbrother.core.model.HookTarget
+import li.mercury.bigbrother.core.model.RestartReason
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -103,7 +104,7 @@ class HookStatusRepositoryTest {
     fun givenSelectionChange_whenMatchingProcessLoads_thenClearRestartAdvice() {
         history.snapshot(targets, listOf(systemOnly))
         val others = listOf(current.copy(uid = 10004), current.copy(process = "other"))
-        assertEquals(1, history.snapshot(targets, listOf(selected.copy(running = others))).pending)
+        assertEquals(RestartReason.SETUP, history.snapshot(targets, listOf(selected.copy(running = others))).restart)
         val loaded = history.snapshot(targets, listOf(selected.copy(running = listOf(current))))
         assertEquals(HookScope.LOADED, loaded.contacts)
         assertEquals(0, loaded.pending)
@@ -171,8 +172,8 @@ class HookStatusRepositoryTest {
             process(4, HookedProcess.TARGET_STATE_RELOADING, version = 23)
             process(5, HookedProcess.TARGET_STATE_STALE, version = 23)
         }
-        framework.service.replaceHooks(sameHook = setOf(24))
-        framework.service.replaceHooks(sameHook = setOf(24))
+        assertTrue(framework.service.replaceHooks(sameHook = setOf(24)))
+        assertFalse(framework.service.replaceHooks(sameHook = setOf(24)))
         assertEquals(listOf(1L, 5L), framework.asked)
         val current = ModuleState.CURRENT
         assertEquals(listOf(current, current, current, ModuleState.UNKNOWN, current), framework.states(setOf(24)))
@@ -217,7 +218,7 @@ class HookStatusRepositoryTest {
         val uncertain = selected.copy(running = listOf(current.copy(state = ModuleState.UNKNOWN)))
         assertEquals(0, history.snapshot(targets, listOf(uncertain)).pending)
         val old = selected.copy(running = listOf(current.copy(state = ModuleState.OUTDATED)))
-        assertEquals(1, history.snapshot(targets, listOf(old)).pending)
+        assertEquals(RestartReason.UPDATE, history.snapshot(targets, listOf(old)).restart)
         val cleared = history.snapshot(targets, listOf(selected.copy(packages = emptySet())))
         assertEquals(0, cleared.pending)
         val switched = history.snapshot(targets, listOf(systemOnly))

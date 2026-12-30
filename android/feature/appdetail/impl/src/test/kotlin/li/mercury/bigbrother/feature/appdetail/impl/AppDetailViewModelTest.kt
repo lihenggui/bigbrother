@@ -27,16 +27,25 @@ import kotlinx.coroutines.test.runTest
 import li.mercury.bigbrother.core.data.RecordsException
 import li.mercury.bigbrother.core.model.AppIconSource
 import li.mercury.bigbrother.core.model.AppInfo
+import li.mercury.bigbrother.core.model.AppReport
 import li.mercury.bigbrother.core.model.AppSummary
+import li.mercury.bigbrother.core.model.HookScope
+import li.mercury.bigbrother.core.model.HookScopes
+import li.mercury.bigbrother.core.model.HookTarget
 import li.mercury.bigbrother.core.model.InstalledApp
 import li.mercury.bigbrother.core.model.LoadFailure
+import li.mercury.bigbrother.core.model.SandboxEffect
+import li.mercury.bigbrother.core.model.SandboxHookState
 import li.mercury.bigbrother.core.model.SandboxItem
 import li.mercury.bigbrother.core.model.SandboxMode
+import li.mercury.bigbrother.core.model.SandboxPart
 import li.mercury.bigbrother.core.model.SandboxedApp
+import li.mercury.bigbrother.core.model.ScopeEntry
 import li.mercury.bigbrother.core.model.TimeRange
 import li.mercury.bigbrother.core.testing.MainDispatcherRule
 import li.mercury.bigbrother.core.testing.repository.TestAccessRepository
 import li.mercury.bigbrother.core.testing.repository.TestAppInfoRepository
+import li.mercury.bigbrother.core.testing.repository.TestHookStatusRepository
 import li.mercury.bigbrother.core.testing.repository.TestInstalledAppRepository
 import li.mercury.bigbrother.core.testing.repository.TestSandboxRepository
 import org.junit.Rule
@@ -61,6 +70,7 @@ class AppDetailViewModelTest {
     private val installed = TestInstalledAppRepository(apps = listOf(InstalledApp(PACKAGE, APP_UID, info)))
     private val sandbox = TestSandboxRepository()
     private val access = TestAccessRepository()
+    private val hooks = TestHookStatusRepository()
 
     @Test
     fun givenUnisolatedApp_whenConfirmed_thenIsolatesAndOpensItsSettings() = runTest {
@@ -243,6 +253,38 @@ class AppDetailViewModelTest {
     }
 
     @Test
+    fun givenAHookNotLoaded_whenTheScopeChangesWhileAway_thenTheReportFollowsOnReturn() = runTest {
+        val hook = SandboxPart.USB_STATE_HOOK
+        val app = SandboxedApp(
+            uid = APP_UID,
+            packageName = PACKAGE,
+            enabled = true,
+            created = 0,
+            settings = emptyMap(),
+            items = mapOf(SandboxItem.DEBUG_STATE to SandboxMode.ON),
+            unmet = mapOf(SandboxItem.DEBUG_STATE to setOf(hook)),
+            hookHealth = mapOf(hook to SandboxHookState.NOT_LOADED),
+        )
+        val model = viewModel(TestSandboxRepository(apps = listOf(app)))
+        fun report() = assertIs<Isolation.Isolated>(model.uiState.value.isolation).report
+        val notSelected = AppReport.NotInEffect(setOf(SandboxItem.DEBUG_STATE))
+        model.onScreenResumed()
+        runCurrent()
+        assertEquals(notSelected, report())
+
+        model.onScreenPaused()
+        runCurrent()
+        hooks.framework.value = HookScopes(listOf(ScopeEntry(HookTarget.SYSTEM, "system", HookScope.SELECTED)))
+        runCurrent()
+        assertEquals(notSelected, report())
+
+        model.onScreenResumed()
+        runCurrent()
+        assertEquals(AppReport.Restart(SandboxEffect.AFTER_DEVICE_RESTART), report())
+        assertEquals(2, hooks.reads)
+    }
+
+    @Test
     fun givenJailListUnreadable_whenLoaded_thenIsolationStaysUnknownAndRecordsShow() = runTest {
         sandbox.refreshFailure = RecordsException.NoRoot()
 
@@ -328,6 +370,7 @@ class AppDetailViewModelTest {
             appInfoRepository = TestAppInfoRepository(mapOf(PACKAGE to info)),
             installedAppRepository = installed,
             sandboxRepository = repository,
+            hookStatusRepository = hooks,
             ownPackage = "li.mercury.bigbrother",
             currentUserId = 0,
             defaultDispatcher = mainDispatcherRule.testDispatcher,

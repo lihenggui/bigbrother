@@ -44,7 +44,9 @@ import li.mercury.bigbrother.core.model.SandboxItem
 import li.mercury.bigbrother.core.model.SandboxMode
 import li.mercury.bigbrother.core.model.SandboxPart
 import li.mercury.bigbrother.core.model.SandboxedApp
+import li.mercury.bigbrother.core.model.SystemHooks
 import li.mercury.bigbrother.core.model.TimeRange
+import li.mercury.bigbrother.core.model.report
 import li.mercury.bigbrother.core.screenshottesting.DefaultTestDevices
 import li.mercury.bigbrother.core.screenshottesting.DemoApp
 import li.mercury.bigbrother.core.screenshottesting.DemoClockRule
@@ -245,7 +247,7 @@ class AppDetailScreenScreenshotTests {
     fun givenNetworkBlockedWithoutPacketFilter_whenShown_thenSaysItIsNotInEffect() {
         val app = isolated().app
         val unmet = app.copy(unmet = mapOf(SandboxItem.NETWORK to setOf(SandboxPart.PACKET_FILTER)))
-        composeTestRule.setContent { BigBrotherTheme { AppPage { it.copy(isolation = Isolation.Isolated(unmet)) } } }
+        composeTestRule.setContent { BigBrotherTheme { AppPage { it.copy(isolation = isolated(unmet)) } } }
 
         composeTestRule.onNodeWithText("Not in effect: Block network").assertExists()
         composeTestRule.onNodeWithText("No network", substring = true).assertDoesNotExist()
@@ -256,7 +258,7 @@ class AppDetailScreenScreenshotTests {
     fun givenAndroidRestrictionsBeingReadBack_whenShown_thenSaysTheyAreChecked() {
         val app = isolated().app
         val checking = app.copy(unmet = mapOf(SandboxItem.CONTACTS to setOf(SandboxPart.APP_OPS)), appOpsChecking = true)
-        composeTestRule.setContent { BigBrotherTheme { AppPage { it.copy(isolation = Isolation.Isolated(checking)) } } }
+        composeTestRule.setContent { BigBrotherTheme { AppPage { it.copy(isolation = isolated(checking)) } } }
 
         composeTestRule.onNodeWithText("Checking Android restriction…").assertExists()
     }
@@ -384,8 +386,10 @@ class AppDetailScreenScreenshotTests {
     private fun isolated(app: DemoApp = DemoApp.WEATHER, open: SandboxItem? = null): Isolation.Isolated {
         val items = SandboxItem.entries.associateWith { it.default } + (SandboxItem.NETWORK to SandboxMode.ON) +
             listOfNotNull(open).associateWith { SandboxMode.OFF }
-        return Isolation.Isolated(SandboxedApp(app.uid, app.packageName, true, 0, items, items))
+        return isolated(SandboxedApp(app.uid, app.packageName, true, 0, items, items))
     }
+
+    private fun isolated(app: SandboxedApp) = Isolation.Isolated(app, global = emptyMap(), app.report(SystemHooks()))
 
     private val isRangeOption = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)
 

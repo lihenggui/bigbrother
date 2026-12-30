@@ -47,21 +47,21 @@ internal class ContactControls(
     val global: Boolean = true,
     val inherited: Boolean = false,
     val available: Boolean = true,
-    val status: HookStatusUiState = HookStatusUiState(contacts = ContactCheck.READY),
+    val status: ContactStatus = ContactStatus(ContactCheck.READY),
     val checkWhenCollapsed: Boolean = false,
     val onInspect: (Boolean) -> Unit = {},
     val onOpen: (Boolean) -> Unit = {},
 ) {
     fun globalUnmet(mode: SandboxMode): Set<SandboxPart> {
         if (!available || mode !is SandboxMode.SelectedContacts) return emptySet()
-        return when (status.contacts) {
+        return when (status.check) {
             ContactCheck.READY, ContactCheck.CHECKING -> emptySet()
             ContactCheck.MISSING -> setOf(SandboxPart.CONTACTS_HOOK)
             ContactCheck.UNKNOWN -> setOf(SandboxPart.CONTACTS_UNKNOWN)
         }
     }
 
-    fun globalHint(mode: SandboxMode): Int? = if (global && available && mode is SandboxMode.SelectedContacts) status.contactHint else null
+    fun globalHint(mode: SandboxMode): Int? = if (global && available && mode is SandboxMode.SelectedContacts) status.hint else null
 }
 
 // A lazy row leaves composition as it scrolls off screen. Keep the check tied to the expanded setting.
@@ -79,7 +79,7 @@ internal fun addsContacts(mode: SandboxMode, selected: Set<ContactGrant>): Boole
 
 @Composable
 internal fun contactControls(
-    hooks: HookControls,
+    check: ContactCheckControls,
     mode: SandboxMode,
     onSave: (SandboxMode, (LoadFailure?) -> Unit) -> Unit,
     caller: String? = null,
@@ -106,7 +106,7 @@ internal fun contactControls(
             onClear = viewModel::clear,
             onRemoveUnavailable = viewModel::removeUnavailable,
             onRetry = viewModel::retry,
-            saveHint = hooks.status.contactHint.takeIf { addsContacts(mode, state.selected) },
+            saveHint = check.status.hint.takeIf { addsContacts(mode, state.selected) },
             onSave = { viewModel.save(onSave) },
         )
         state.confirmation?.let {
@@ -118,9 +118,9 @@ internal fun contactControls(
         global = caller == null,
         inherited = inherited,
         available = available,
-        status = hooks.status,
+        status = check.status,
         checkWhenCollapsed = state.open || (caller == null && mode is SandboxMode.SelectedContacts),
-        onInspect = hooks.onInspect,
+        onInspect = check.onInspect,
         onOpen = { preview -> viewModel.open(mode, inherited, preview) },
     )
 }
@@ -136,8 +136,8 @@ internal fun ContactChoices(mode: SandboxMode, controls: ContactControls, onChoo
             if (controls.available) {
                 ModeChoice(
                     title = stringResource(R.string.jail_contacts_selected),
-                    detail = stringResource(controls.status.contactHint ?: R.string.jail_contacts_detail),
-                    enabled = selected || controls.status.contacts == ContactCheck.READY,
+                    detail = stringResource(controls.status.hint ?: R.string.jail_contacts_detail),
+                    enabled = selected || controls.status.check == ContactCheck.READY,
                     selected = selected,
                     onClick = { controls.onOpen(false) },
                 )

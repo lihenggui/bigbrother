@@ -29,6 +29,7 @@ import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.HourglassEmpty
+import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ListItem
@@ -58,11 +59,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import li.mercury.bigbrother.core.designsystem.component.BigBrotherLoadingIndicator
 import li.mercury.bigbrother.core.designsystem.component.ShapedIcon
 import li.mercury.bigbrother.core.designsystem.icon.CageIcons
-import li.mercury.bigbrother.core.model.HookScope
-import li.mercury.bigbrother.core.model.SandboxHookState
+import li.mercury.bigbrother.core.model.HookProblem
 import li.mercury.bigbrother.core.model.SandboxItem
 import li.mercury.bigbrother.core.model.SandboxMode
-import li.mercury.bigbrother.core.model.SandboxStatus
 import li.mercury.bigbrother.core.ui.ContentKind
 import li.mercury.bigbrother.core.ui.FadeThrough
 import li.mercury.bigbrother.core.ui.GlobalPreset
@@ -71,6 +70,7 @@ import li.mercury.bigbrother.core.ui.LocalShowsDetailBesideList
 import li.mercury.bigbrother.core.ui.SectionHeader
 import li.mercury.bigbrother.core.ui.animatedRow
 import li.mercury.bigbrother.core.ui.failureReason
+import li.mercury.bigbrother.core.ui.title
 import li.mercury.bigbrother.feature.jail.impl.network.formatBytes
 
 /** The global settings of the jail, item by item, and what works on this device. */
@@ -82,16 +82,16 @@ fun JailSettingsScreen(
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val hooks = hookControls(viewModel::refresh)
-    LifecycleResumeEffect(Unit) {
+    val contactCheck = contactCheckControls(state.scopes, viewModel::refresh)
+    LifecycleResumeEffect(viewModel) {
         viewModel.refresh()
-        onPauseOrDispose {}
+        onPauseOrDispose { viewModel.pause() }
     }
     JailSettingsScreen(
-        state = state.copy(systemScope = hooks.status.scopes.system),
+        state = state,
         showBack = !LocalShowsDetailBesideList.current,
         onBack = onBack,
-        onRefresh = hooks.onRefresh,
+        onRefresh = contactCheck.onRefresh,
         onSetOn = viewModel::setOn,
         onChoose = viewModel::choose,
         visibleApps = visibleAppsControls(
@@ -99,7 +99,7 @@ fun JailSettingsScreen(
             onSave = { mode, result -> viewModel.saveSelection(SandboxItem.INSTALLED_APPS, mode, result) },
         ),
         contacts = contactControls(
-            hooks = hooks,
+            check = contactCheck,
             mode = state.modeOf(SandboxItem.CONTACTS),
             onSave = { mode, result -> viewModel.saveSelection(SandboxItem.CONTACTS, mode, result) },
         ),
@@ -296,7 +296,7 @@ private fun LazyListScope.statusSection(
     val showReleasedStorage = state.releasedStorageApps > 0 || state.storageLocked || state.releasedStorageFailure != null
     val count = if (showReleasedStorage) 3 else 2
     item(key = "status_header", contentType = "section") { SectionHeader(stringResource(R.string.jail_section_status), Modifier.animatedRow(this, MaterialTheme.motionScheme)) }
-    item(key = "status", contentType = "status") { StatusRow(state.status, state.systemScope, state.autoIsolate && holdNeeded, count, Modifier.animatedRow(this, MaterialTheme.motionScheme)) }
+    item(key = "status", contentType = "status") { StatusRow(state, state.autoIsolate && holdNeeded, count, Modifier.animatedRow(this, MaterialTheme.motionScheme)) }
     if (showReleasedStorage) {
         item(key = "released_storage", contentType = "released-storage") {
             val separator = stringResource(R.string.jail_summary_separator)
@@ -357,26 +357,12 @@ private fun ReleaseAllDialog(isolated: Int, onDismiss: () -> Unit, onConfirm: ()
 /** Which parts of the sandbox work on this device; until known, neither good nor bad. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun StatusRow(status: SandboxStatus?, systemScope: HookScope, holdExpected: Boolean, count: Int, modifier: Modifier = Modifier) {
+private fun StatusRow(state: JailSettingsUiState, holdExpected: Boolean, count: Int, modifier: Modifier = Modifier) {
+    val status = state.status
     val problems = buildList {
         if (status != null && !status.gate) add(stringResource(R.string.jail_status_gate_missing))
-        if (status != null) {
-            val unmet = status.unmetHooks()
-            if (unmet.isNotEmpty()) {
-                val text = when (hookFailure(unmet, status.hookHealth)) {
-                    SandboxHookState.NOT_LOADED -> {
-                        if (needsSystemRestart(systemScope, status.hookHealth)) R.string.jail_not_in_effect_until_restart else R.string.jail_status_hook_missing
-                    }
-
-                    SandboxHookState.INCOMPATIBLE -> R.string.jail_hook_incompatible
-
-                    SandboxHookState.DEGRADED -> R.string.jail_hook_degraded
-
-                    else -> R.string.jail_hook_unavailable
-                }
-                add(stringResource(text))
-            }
-        }
+        // The cards above, or the item, say why.
+        if (state.hookProblems.any { it != HookProblem.AWAITS_RESTART }) add(stringResource(R.string.jail_some_not_in_effect))
         if (status != null && !status.appOps) add(stringResource(R.string.jail_status_appops_missing))
         if (status != null && !status.network) add(stringResource(R.string.jail_status_network_missing))
         val pending = status?.newAppsPending ?: 0
@@ -392,6 +378,7 @@ private fun StatusRow(status: SandboxStatus?, systemScope: HookScope, holdExpect
             add(stringResource(R.string.jail_status_new_apps_not_held))
         }
     }
+    val restart = state.hooks.restartReason.takeIf { HookProblem.AWAITS_RESTART in state.hookProblems }
     val colors = MaterialTheme.colorScheme
     ListItem(
         modifier = modifier,
@@ -400,19 +387,25 @@ private fun StatusRow(status: SandboxStatus?, systemScope: HookScope, holdExpect
         // The status arrives after the screen opens, and can change while it
         // is open: icon and text fade through to it in place.
         leadingContent = {
-            FadeThrough((status != null) to problems.isEmpty(), kind = { it }) { (known, fine) ->
-                when {
-                    !known -> ShapedIcon(Icons.Outlined.HourglassEmpty)
-                    fine -> ShapedIcon(Icons.Outlined.CheckCircle)
-                    else -> ShapedIcon(Icons.Outlined.ErrorOutline, containerColor = colors.errorContainer, contentColor = colors.onErrorContainer)
+            val icon = when {
+                status == null -> Icons.Outlined.HourglassEmpty
+                problems.isNotEmpty() -> Icons.Outlined.ErrorOutline
+                restart != null -> Icons.Outlined.RestartAlt
+                else -> Icons.Outlined.CheckCircle
+            }
+            FadeThrough(icon, kind = { it }) { shown ->
+                when (shown) {
+                    Icons.Outlined.ErrorOutline -> ShapedIcon(shown, containerColor = colors.errorContainer, contentColor = colors.onErrorContainer)
+                    else -> ShapedIcon(shown)
                 }
             }
         },
         supportingContent = {
+            val lines = problems + listOfNotNull(restart?.let { stringResource(it.title) })
             val text = when {
                 status == null -> stringResource(R.string.jail_status_checking)
-                problems.isEmpty() -> stringResource(R.string.jail_status_ok)
-                else -> problems.joinToString(stringResource(R.string.jail_list_separator))
+                lines.isNotEmpty() -> lines.joinToString(stringResource(R.string.jail_list_separator))
+                else -> stringResource(R.string.jail_status_ok)
             }
             val color = if (status != null && problems.isNotEmpty()) colors.error else colors.onSurfaceVariant
             FadeThrough(text to color, kind = { it }) { (shown, tint) -> Text(shown, color = tint) }

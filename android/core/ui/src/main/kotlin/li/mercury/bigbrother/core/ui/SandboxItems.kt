@@ -20,11 +20,15 @@ import android.os.Build
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
+import li.mercury.bigbrother.core.model.AppReport
 import li.mercury.bigbrother.core.model.Chip
+import li.mercury.bigbrother.core.model.SandboxEffect
 import li.mercury.bigbrother.core.model.SandboxItem
 import li.mercury.bigbrother.core.model.SandboxMode
-import li.mercury.bigbrother.core.model.SandboxPart
 import li.mercury.bigbrother.core.model.SandboxedApp
+import li.mercury.bigbrother.core.model.effect
+import li.mercury.bigbrother.core.model.report
+import li.mercury.bigbrother.core.model.restart
 
 /** The items by what they keep from the app. */
 enum class SandboxItemGroup(@StringRes val title: Int, val items: List<SandboxItem>) {
@@ -261,22 +265,29 @@ private fun titles(items: List<SandboxItem>): String = items.map { stringResourc
 @Composable
 fun notInEffectSummary(items: List<SandboxItem>): String = stringResource(R.string.jail_items_not_in_effect, titles(items))
 
+/** A line of status. [problem] marks something that should be in effect and is not. */
+data class StatusLine(val text: String, val problem: Boolean = false)
+
+/** What an item says until a restart puts it in effect, or null if it does not wait for one. */
+@get:StringRes
+val SandboxEffect.afterRestart: Int?
+    get() = when (this) {
+        SandboxEffect.AFTER_APP_RESTART -> R.string.jail_not_in_effect_until_app_restart
+        SandboxEffect.AFTER_DEVICE_RESTART -> R.string.jail_not_in_effect_until_restart
+        SandboxEffect.FULL, SandboxEffect.PARTLY, SandboxEffect.PARTLY_UNTIL_DEVICE_RESTART, SandboxEffect.NONE -> null
+    }
+
 /**
- * What sets an isolated app apart, in one line: items that are on but not
- * enforced, before anything else, or else how its settings differ from the
- * [global] ones. While Android's restrictions are still being read back,
- * that is said. Null when it is isolated as every other app is.
+ * What sets an isolated app apart, in one line: the [report] of what is wrong
+ * with it, or else how its settings differ from the [global] ones. Null when
+ * it is isolated as every other app is.
  */
 @Composable
-fun sandboxedAppSummary(app: SandboxedApp, global: Map<SandboxItem, SandboxMode>): String? {
-    val notInEffect = app.notInEffect
-    val named = (ITEM_ORDER + NETWORK_ITEMS).filter { it in notInEffect }
-    val checking = app.appOpsChecking && named.all { it.failing(app.unmet.getValue(it)) == setOf(SandboxPart.APP_OPS) }
-    return when {
-        named.isEmpty() -> itemsDifference(app.settings, global)
-        checking -> stringResource(R.string.jail_checking_app_ops)
-        else -> notInEffectSummary(named)
-    }
+fun sandboxedAppSummary(app: SandboxedApp, global: Map<SandboxItem, SandboxMode>, report: AppReport?): StatusLine? = when (report) {
+    is AppReport.NotInEffect -> StatusLine(notInEffectSummary((ITEM_ORDER + NETWORK_ITEMS).filter { it in report.items }), problem = true)
+    AppReport.Checking -> StatusLine(stringResource(R.string.jail_checking_app_ops))
+    is AppReport.Restart -> report.effect.afterRestart?.let { StatusLine(stringResource(it)) }
+    null -> itemsDifference(app.settings, global)?.let { StatusLine(it) }
 }
 
 private val NETWORK_ITEMS = listOf(SandboxItem.NETWORK, SandboxItem.NETWORK_RECORD)

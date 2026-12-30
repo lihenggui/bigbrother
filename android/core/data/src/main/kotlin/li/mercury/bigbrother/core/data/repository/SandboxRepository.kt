@@ -57,10 +57,14 @@ interface SandboxRepository {
     /** Whether apps installed from now on are isolated, with the global settings; null until read. */
     val autoIsolate: StateFlow<Boolean?>
 
-    /** Reads [apps], [global] and [autoIsolate] again. */
+    /** Which parts of the sandbox work on this device; null until read, and if the last read failed. */
+    val status: StateFlow<SandboxStatus?>
+
+    /** Reads [apps], [global] and [autoIsolate] again. If the hooks changed, a [status] read before is too. */
     suspend fun refresh()
 
-    suspend fun getStatus(): SandboxStatus
+    /** Reads [status] again, and the [apps] if the hooks changed. */
+    suspend fun refreshStatus()
 
     /** Latest access timestamp (epochSeconds) per sandbox item within the last [hours] for this installation. */
     suspend fun getRecentActivity(packageName: String, userId: Int, hours: Int = 1): Map<SandboxItem, Long>
@@ -118,29 +122,72 @@ internal class RootSandboxRepository @Inject constructor(
     private val _autoIsolate = MutableStateFlow<Boolean?>(null)
     override val autoIsolate: StateFlow<Boolean?> = _autoIsolate.asStateFlow()
 
+    private val _status = MutableStateFlow<SandboxStatus?>(null)
+    override val status: StateFlow<SandboxStatus?> = _status.asStateFlow()
+
     private val readLock = Mutex()
 
     override suspend fun refresh(): Unit = withContext(defaultDispatcher) {
         readLock.withLock {
-            val apps = bbd.listSandboxApps().map { it.asExternalModel() }
+            val apps = listApps()
             // The apps are told apart by how they differ from the global
             // settings, so those are published first; without them, the apps still are.
             try {
                 publishGlobal(bbd.getSandboxGlobal())
             } finally {
-                _apps.value = apps
+                publishApps(apps)
             }
         }
     }
 
-    private suspend fun readApps(): List<SandboxedApp> = bbd.listSandboxApps().map { it.asExternalModel() }.also { _apps.value = it }
+    override suspend fun refreshStatus(): Unit = withContext(defaultDispatcher) {
+        readLock.withLock {
+            readStatus()
+            if (!hooksDiffer()) return@withLock
+            try {
+                publishApps(listApps())
+            } catch (e: RecordsException) {
+                Timber.w("Sandbox status read, isolated apps not: %s", e.toLoadFailure())
+            }
+        }
+    }
+
+    private suspend fun listApps(): List<SandboxedApp> = bbd.listSandboxApps().map { it.asExternalModel() }
+
+    private suspend fun publishApps(apps: List<SandboxedApp>) {
+        _apps.value = apps
+        if (!hooksDiffer()) return
+        try {
+            readStatus()
+        } catch (e: RecordsException) {
+            Timber.w("Isolated apps read, status not: %s", e.toLoadFailure())
+        }
+    }
+
+    /**
+     * App ops reported not held while no app needed them say nothing about
+     * an app put in afterwards, which the daemon holds them for first.
+     */
+    private suspend fun readStatus() {
+        _status.value = try {
+            bbd.getSandboxStatus().asExternalModel().relevantTo(_apps.value.orEmpty())
+        } catch (e: RecordsException) {
+            _status.value = null
+            throw e
+        }
+    }
+
+    /** Whether the hooks changed between reading [apps] and [status], which both tell of them. */
+    private fun hooksDiffer(): Boolean {
+        val listed = _apps.value?.firstOrNull() ?: return false
+        val status = _status.value ?: return false
+        return listed.hookHealth != status.hookHealth
+    }
 
     private fun publishGlobal(settings: BbdSandboxGlobal) {
         _global.value = settings.items
         _autoIsolate.value = settings.auto
     }
-
-    override suspend fun getStatus(): SandboxStatus = bbd.getSandboxStatus().asExternalModel()
 
     override suspend fun getRecentActivity(packageName: String, userId: Int, hours: Int): Map<SandboxItem, Long> = bbd.getSandboxRecentActivity(packageName, userId, hours)
 
@@ -186,7 +233,9 @@ internal class RootSandboxRepository @Inject constructor(
         return refreshAfter("set") {
             withContext(defaultDispatcher) {
                 readLock.withLock {
-                    val updated = readApps().firstOrNull { it.packageName == packageName && it.userId == userId }
+                    val apps = listApps()
+                    publishApps(apps)
+                    val updated = apps.firstOrNull { it.packageName == packageName && it.userId == userId }
                     if (_global.value == null) publishGlobal(bbd.getSandboxGlobal())
                     updated
                 }
@@ -202,7 +251,7 @@ internal class RootSandboxRepository @Inject constructor(
                 // Take the returned settings even when refreshing the apps fails.
                 if (settings != null) publishGlobal(settings)
                 refreshAfter("global") {
-                    readApps()
+                    publishApps(listApps())
                     if (settings == null) publishGlobal(bbd.getSandboxGlobal())
                 }
             }

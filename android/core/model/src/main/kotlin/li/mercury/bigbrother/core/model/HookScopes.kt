@@ -31,9 +31,12 @@ data class ScopeEntry(
     val target: HookTarget,
     val packageName: String,
     val scope: HookScope,
-    val needsRestart: Boolean = false,
+    /** What a restart of the device finishes for this target; null if it needs none. */
+    val restart: RestartReason? = null,
     val canRequest: Boolean = false,
-)
+) {
+    val needsRestart: Boolean get() = restart != null
+}
 
 data class HookScopes(
     val entries: List<ScopeEntry> = emptyList(),
@@ -45,7 +48,14 @@ data class HookScopes(
     val contacts: HookScope get() = scopeOf(HookTarget.CONTACTS)
     val missing: Int get() = entries.count { it.scope == HookScope.EXCLUDED }
     val pending: Int get() = entries.count { it.needsRestart }
+
+    /** What restarting the device finishes, an update before anything else; null if nothing waits for it. */
+    val restart: RestartReason? get() = entries.mapNotNull { it.restart }.maxOrNull()
     val unknown: Boolean get() = !discoveryComplete || entries.isEmpty() || entries.any { it.scope == HookScope.UNKNOWN }
 
-    private fun scopeOf(target: HookTarget) = entries.firstOrNull { it.target == target }?.scope ?: HookScope.UNKNOWN
+    /** The hooks in system_server, which report [health]. */
+    fun systemHooks(health: Map<SandboxPart, SandboxHookState>): SystemHooks = SystemHooks(health, system, entryOf(HookTarget.SYSTEM)?.restart)
+
+    private fun entryOf(target: HookTarget) = entries.firstOrNull { it.target == target }
+    private fun scopeOf(target: HookTarget) = entryOf(target)?.scope ?: HookScope.UNKNOWN
 }
