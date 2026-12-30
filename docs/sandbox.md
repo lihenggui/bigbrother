@@ -651,6 +651,8 @@ permissions as it keeps "ignored": the app gets the data while it is in
 the foreground and nothing in the background. For location these are the
 coarse and the precise location ops; the Wi-Fi scan op goes with the
 coarse location one, under which the system keeps its mode.
+While the permission is denied, the system keeps its op ignored. That gives
+the app no more than "foreground" would, so it counts as held.
 
 Some apps check the op along with its permission, and ask for the
 permission again while the op is ignored. The [hook](#the-hook) answers an

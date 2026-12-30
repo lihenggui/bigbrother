@@ -18,6 +18,7 @@ package li.mercury.bigbrother.catalog
 
 import li.mercury.bigbrother.catalog.AppOpsGuardProtocol.Command
 import li.mercury.bigbrother.catalog.AppOpsGuardProtocol.MODE_DEFAULT
+import li.mercury.bigbrother.catalog.AppOpsGuardProtocol.MODE_FOREGROUND
 import li.mercury.bigbrother.catalog.AppOpsGuardProtocol.MODE_IGNORED
 import li.mercury.bigbrother.catalog.AppOpsGuardProtocol.OpState
 import li.mercury.bigbrother.catalog.AppOpsGuardProtocol.PermissionState
@@ -636,7 +637,7 @@ internal class AppOpsGuardHandler(
             val destructive = op.name in DESTRUCTIVE_OPS
             val mode = guard.targets.ops.getValue(op.name)
             val current = read.modes[switch] ?: op.defaultMode
-            if (current == mode || (attempted && readMode(op, uid) == mode)) {
+            if (keeps(op, uid, current, mode) || (attempted && readMode(op, uid) == mode)) {
                 if (destructive) guard.retries.observedHeld(op.name)
                 accepted = true
             } else if (!destructive ||
@@ -660,11 +661,19 @@ internal class AppOpsGuardHandler(
             val op = aliases.first()
             val actual = readback.modes[switch] ?: op.defaultMode
             for (alias in aliases) {
-                if (guard.retries.suspended(op.name) || actual != guard.targets.ops.getValue(alias.name)) unheld += alias.name
+                if (guard.retries.suspended(op.name) || !keeps(op, uid, actual, guard.targets.ops.getValue(alias.name))) unheld += alias.name
             }
         }
         return HoldOpsResult(unheld)
     }
+
+    /**
+     * Whether [current] keeps from [uid] what [mode] would. The system
+     * ignores the op of a denied permission, and up to Android 14 sets it
+     * back whenever it is held to the foreground instead.
+     */
+    private fun keeps(op: GuardedOp, uid: Int, current: Int?, mode: Int): Boolean = current == mode ||
+        (mode == MODE_FOREGROUND && current == MODE_IGNORED && runtimePermissions.grantMode(op, uid) == MODE_IGNORED)
 
     private fun holdPermissions(uid: Int, observeChoices: Boolean): List<String> = guarded.getValue(uid).targets.permissions.filter { permission ->
         try {

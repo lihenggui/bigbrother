@@ -20,6 +20,7 @@ import li.mercury.bigbrother.catalog.AppOpsGuardProtocol.MODE_ALLOWED
 import li.mercury.bigbrother.catalog.AppOpsGuardProtocol.MODE_FOREGROUND
 import li.mercury.bigbrother.catalog.AppOpsGuardProtocol.MODE_IGNORED
 import li.mercury.bigbrother.catalog.FakeAndroid.Companion.ALL_FILES_OP_NAME
+import li.mercury.bigbrother.catalog.FakeAndroid.Companion.CAMERA
 import li.mercury.bigbrother.catalog.FakeAndroid.Companion.CONTACTS
 import li.mercury.bigbrother.catalog.FakeAndroid.Companion.FINE
 import li.mercury.bigbrother.catalog.FakeAndroid.Companion.PACKAGE
@@ -142,6 +143,24 @@ class HeldAtOnceTest {
 
         assertEquals(MODE_IGNORED, android.mode(CAMERA_OP))
         assertTrue(android.helperWrites.isEmpty())
+    }
+
+    @Test
+    fun givenADeniedPermissionHeldToTheForeground_whenChecked_thenItIsInEffectAndNotWritten() {
+        for (derived in listOf(false, true)) {
+            val android = FakeAndroid(permissionBackedRuntimeOps = derived)
+            val handler = helperTold(android, "$CAMERA_OP=4")
+            android.printed.clear()
+
+            repeat(20) { handler.checkAll() }
+
+            assertTrue(android.helperWrites.isEmpty(), "derived=$derived: ${android.helperWrites}")
+            assertTrue(android.printed.none { CAMERA_OP in it }, "derived=$derived: ${android.printed}")
+
+            android.settingsGrant(CAMERA)
+            handler.checkAll()
+            assertEquals(MODE_FOREGROUND, android.mode(CAMERA_OP), "derived=$derived")
+        }
     }
 
     @Test
