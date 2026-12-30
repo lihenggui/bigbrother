@@ -76,6 +76,7 @@ pub(crate) struct Contacts {
     exchange: Box<Exchange>,
     rules: Rules,
     batch: Option<Rules>,
+    acknowledged: Option<(BTreeSet<u32>, Instant)>,
     next: Option<Instant>,
     wait_for_deny: bool,
     clear_until: Option<Instant>,
@@ -87,6 +88,7 @@ impl Contacts {
             exchange: Box::new(move |rows, publish| bridge.contact_scopes(rows, publish)),
             rules: BTreeMap::new(),
             batch: None,
+            acknowledged: None,
             next: None,
             wait_for_deny: false,
             clear_until: None,
@@ -258,10 +260,16 @@ impl Effect for Contacts {
     }
 
     fn renew_contacts(&mut self) {
-        // A missing helper or hook is reported by a fresh probe below. Never
-        // turn it into a persistent denial or a reason to stop an application.
+        // A missing helper or hook is reported as unmet/unknown. Never turn it
+        // into a persistent denial or a reason to stop an application.
         let now = Instant::now();
-        let acknowledged = self.send(true).is_some();
+        let active = self.send(true);
+        let acknowledged = active.is_some();
+        self.acknowledged = if self.rules.is_empty() {
+            None
+        } else {
+            active.map(|uids| (uids, now))
+        };
         self.next = if !self.rules.is_empty() {
             self.clear_until = Some(now + LEASE);
             Some(now + if acknowledged { RENEW } else { RETRY })
@@ -274,6 +282,19 @@ impl Effect for Contacts {
     }
 
     fn report(&self, status: &mut Status) {
+        if self.rules.is_empty() {
+            return;
+        }
+        if let Some((uids, at)) = &self.acknowledged
+            && at.elapsed() < LEASE
+        {
+            status.contacts_uids.clone_from(uids);
+        } else {
+            status.contacts_unknown = true;
+        }
+    }
+
+    fn report_live(&self, status: &mut Status) {
         if self.rules.is_empty() {
             return;
         }
@@ -489,5 +510,40 @@ mod tests {
         sandbox.refresh_contacts();
         assert_eq!(writes.load(Ordering::Relaxed), 4);
         assert!(sandbox.next_contacts_renewal().is_none());
+    }
+
+    #[test]
+    fn cached_report_uses_last_renewal_without_probing_the_provider() {
+        let mut f = Fixture::new("contacts-cached-report");
+        let probes = Arc::new(AtomicUsize::new(0));
+        let calls = probes.clone();
+        let mut contacts = Contacts::new(Bridge::new());
+        contacts.exchange = Box::new(move |rows, publish| {
+            if !publish {
+                calls.fetch_add(1, Ordering::Relaxed);
+            }
+            let uids: BTreeSet<u32> = rows
+                .iter()
+                .map(|r| r.split_once(' ').unwrap().0.parse().unwrap())
+                .collect();
+            Some(uids)
+        });
+        let mut sandbox = f.sandbox_with(vec![Box::new(contacts)]);
+        sandbox
+            .enable(&f.writer, &mut f.packages, "com.app", 0, 1000)
+            .unwrap();
+        let change = BTreeMap::from([(Item::Contacts, Mode::parse("selected:"))]);
+        sandbox
+            .configure(&f.writer, &mut f.packages, "com.app", 0, &change)
+            .unwrap();
+
+        let cached = sandbox.status_cached();
+        assert!(cached.contacts_uids.contains(&10100));
+        assert!(!cached.contacts_unknown);
+        assert_eq!(probes.load(Ordering::Relaxed), 0);
+
+        let live = sandbox.status();
+        assert!(live.contacts_uids.contains(&10100));
+        assert_eq!(probes.load(Ordering::Relaxed), 1);
     }
 }

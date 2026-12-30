@@ -165,6 +165,13 @@ pub trait Effect: Send {
 
     fn retry_network(&mut self) {}
 
+    /// Next periodic verification of external packet-filter rules.
+    fn next_network_check(&self) -> Option<std::time::Instant> {
+        None
+    }
+
+    fn check_network(&mut self) {}
+
     /// adbd may have begun or ceased to listen on a port.
     fn listeners_changed(&mut self) {}
 
@@ -172,8 +179,13 @@ pub trait Effect: Send {
     /// or the previous rules are back in the book.
     fn finish_refresh(&mut self, _uid: u32) {}
 
-    /// Fill in what the effect knows about its own state.
+    /// Fill in what the effect knows about its own state without blocking I/O.
     fn report(&self, _status: &mut Status) {}
+
+    /// Fill in live status, probing external services or tools when needed.
+    fn report_live(&self, status: &mut Status) {
+        self.report(status);
+    }
 
     /// Tell Android it can act on a choice only after the daemon saved it.
     fn found_written(&mut self, _uid: u32) {}

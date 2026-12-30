@@ -551,6 +551,7 @@ async fn run_sandbox(
             &mut package_versions,
         );
         let due = maintenance_deadline(&mut live.sandbox, Instant::now(), clock::now());
+        let mut check_held = true;
         tokio::select! {
             _ = &mut stopped => break,
             _ = found.notified() => live.sandbox.keep_found(&store),
@@ -561,11 +562,11 @@ async fn run_sandbox(
             _ = listeners_changed.notified() => live.sandbox.listeners_changed(),
             _ = sleep_until(due), if due.is_some() => {
                 maintain(&mut live.sandbox, &store, &mut packages);
+                check_held = false;
             }
             _ = store_maintain.tick() => {
-                if let Err(e) = store.maintain(clock::now()) {
-                    eprintln!("bbd: warning: sandbox store maintenance failed: {e:#}");
-                }
+                maintain_store(&store);
+                check_held = false;
             }
             // A command is read without holding up the others, and carried
             // out once it has arrived.
@@ -592,7 +593,7 @@ async fn run_sandbox(
                 handle_new_starts(uid, &mut new_starts, &mut live.sandbox, &store, &mut packages);
             }
         }
-        live.sandbox.note_held(&store, &packages, clock::now());
+        note_held_if_due(&mut live.sandbox, &store, &packages, check_held);
     }
     // Stop the relay and detach recording covers without marking `net_names`
     // unsupported on this device: the daemon is shutting down normally.
@@ -600,6 +601,22 @@ async fn run_sandbox(
     control::unlisten_commands(&db);
     live.sandbox.keep_found(&store);
     live.sandbox.keep_held(&store);
+}
+
+fn maintain_store(store: &SandboxStore) {
+    if let Err(e) = store.maintain(clock::now()) {
+        eprintln!("bbd: warning: sandbox store maintenance failed: {e:#}");
+    }
+}
+
+fn note_held_if_due(sandbox: &mut Sandbox, store: &SandboxStore, packages: &Packages, force: bool) {
+    if force
+        || sandbox
+            .next_held_look()
+            .is_some_and(|at| at <= Instant::now())
+    {
+        sandbox.note_held(store, packages, clock::now());
+    }
 }
 
 fn maintenance_deadline(sandbox: &mut Sandbox, at: Instant, wall: i64) -> Option<Instant> {

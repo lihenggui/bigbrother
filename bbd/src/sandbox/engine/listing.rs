@@ -31,13 +31,27 @@ use crate::{
 };
 
 impl Sandbox {
+    /// Live status for CLI/UI queries, probing external services and rules.
     pub fn status(&self) -> Status {
+        self.collect_status(true)
+    }
+
+    /// Cached in-memory status for periodic background bookkeeping (`note_held`).
+    pub(in crate::sandbox) fn status_cached(&self) -> Status {
+        self.collect_status(false)
+    }
+
+    fn collect_status(&self, live: bool) -> Status {
         let mut status = Status {
             exceeding_chips: cpu::exceeding().iter().map(|&id| id.into()).collect(),
             ..Status::default()
         };
         for effect in &self.effects {
-            effect.report(&mut status);
+            if live {
+                effect.report_live(&mut status);
+            } else {
+                effect.report(&mut status);
+            }
         }
         self.auto.report(&mut status);
         status
