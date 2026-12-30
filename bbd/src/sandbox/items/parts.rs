@@ -55,6 +55,8 @@ pub enum Part {
     UsbStateHook,
     /// The accessibility services that are on.
     AccessibilityHook,
+    /// The names of hidden apps in other answers than the app list.
+    AppNamesHook,
     /// The ports of adbd.
     DebugPorts,
     /// What tells a process of the app the state of the device.
@@ -91,6 +93,7 @@ impl Part {
             Part::AnswerKept => "answer_kept",
             Part::UsbStateHook => "usb_state_hook",
             Part::AccessibilityHook => "accessibility_hook",
+            Part::AppNamesHook => "app_names_hook",
             Part::DebugPorts => "debug_ports",
             Part::DeviceState => "device_state",
         }
@@ -136,6 +139,7 @@ pub struct InPlace {
     pub debug_ports: bool,
     /// The hook tells of no accessibility service of another app.
     pub accessibility_hook: bool,
+    pub app_names_hook: bool,
     /// What no process of the app can tell of the state of the device.
     pub hidden: Hidden,
     /// The helper read the app back recently: the app ops it is held to,

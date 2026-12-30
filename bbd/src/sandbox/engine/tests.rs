@@ -581,6 +581,7 @@ fn check_status_and_errors(ask: &mut impl FnMut(&str) -> serde_json::Value) {
                     "projection_hook": "not_loaded", "groups_hook": "not_loaded",
                     "kept_answers_hook": "not_loaded", "self_ops_hook": "not_loaded", "usb_state_hook": "not_loaded",
                     "accessibility_hook": "not_loaded",
+                    "app_names_hook": "not_loaded",
                 },
             },
             "admitted": 0, "failed": 0, "new_apps_stopped": 0, "new_apps_pending": 0,

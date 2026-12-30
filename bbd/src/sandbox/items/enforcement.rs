@@ -74,8 +74,13 @@ impl Settings {
             if item == Item::InstalledApps {
                 if !parts.app_list_hook {
                     missing.push(Part::AppListHook);
-                } else if matches!(self.mode(item), Mode::Allow(_)) && !parts.visible_apps_hook {
-                    missing.push(Part::VisibleAppsHook);
+                } else {
+                    if matches!(self.mode(item), Mode::Allow(_)) && !parts.visible_apps_hook {
+                        missing.push(Part::VisibleAppsHook);
+                    }
+                    if !parts.app_names_hook {
+                        missing.push(Part::AppNamesHook);
+                    }
                 }
             }
             push_missing_state(parts, item, &mut missing);

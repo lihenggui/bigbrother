@@ -583,6 +583,7 @@ fn parse_status(text: &str, boot_id: &str, acknowledged: bool) -> HookStatus {
         self_ops_hook: state("self_ops"),
         usb_state_hook: state("usb_state"),
         accessibility_hook: state("accessibility"),
+        app_names_hook: state("app_names"),
     }
     .into();
     // A hook loaded before it had audioserver take its answers has no line.
@@ -1071,6 +1072,9 @@ mod tests {
                 accessibility_hook: case
                     .get("accessibility")
                     .map_or(HookState::NotLoaded, |_| expected("accessibility")),
+                app_names_hook: case
+                    .get("app_names")
+                    .map_or(HookState::NotLoaded, |_| expected("app_names")),
             }
             .into();
             status.audio_answers = case.get("audio_answers") == Some("1");

@@ -54,6 +54,9 @@ internal class SandboxList(
         /** The uids debugging is hidden from. */
         val debuggingHiddenFrom: Set<Int> get() = entries.filterValues { it.hidesDebugging }.keys
 
+        /** The uids other apps are hidden from, each with the exceptions made for it. */
+        val appsHiddenFrom: Map<Int, Set<String>> get() = entries.filterValues { it.hidesApps }.mapValues { it.value.visiblePackages }
+
         /** The permissions withheld from [uid]. */
         fun withheldFrom(uid: Int): Set<String> = entries[uid]?.withheldPermissions.orEmpty()
     }
@@ -70,7 +73,9 @@ internal class SandboxList(
     /** How to answer [uid] about the settings, or null to leave them as they are. */
     fun settingsPolicyOf(uid: Int): SettingsPolicy? = snapshot.entries[uid]?.settingsPolicy
 
+    fun hidesAppsFrom(uid: Int): Boolean = snapshot.entries[uid]?.hidesApps == true
     fun hidesDebuggingFrom(uid: Int): Boolean = snapshot.entries[uid]?.hidesDebugging == true
+    fun hidesAccessibilityFrom(uid: Int): Boolean = snapshot.entries[uid]?.hidesAccessibility == true
     fun isolatesStorageOf(uid: Int): Boolean = snapshot.entries[uid]?.isolatesStorage == true
 
     /** Runs on the worker so a slow read never interrupts enforcement. */

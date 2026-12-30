@@ -128,6 +128,7 @@ fn all_parts() -> InPlace {
         dns_names: true,
         usb_state_hook: true,
         accessibility_hook: true,
+        app_names_hook: true,
         debug_ports: true,
         hidden: Hidden::ALL,
         readback: true,
@@ -936,6 +937,11 @@ fn visible_apps_are_an_atomic_installed_apps_mode() {
     );
     parts.visible_apps_hook = true;
     assert!(!missing(&parts));
+    // The names of hidden apps in other answers are told apart from the list.
+    let unmet = |parts: &InPlace| default.unmet(parts, |_| true)[&Item::InstalledApps].clone();
+    assert!(unmet(&parts).contains(&Part::AppNamesHook));
+    parts.app_list_hook = false;
+    assert!(!unmet(&parts).contains(&Part::AppNamesHook));
 }
 
 #[test]

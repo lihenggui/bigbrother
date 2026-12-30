@@ -317,6 +317,8 @@ pub struct HookHealth {
     /// The hook answers which accessibility services are on.
     #[serde(default)]
     pub accessibility_hook: HookState,
+    #[serde(default)]
+    pub app_names_hook: HookState,
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

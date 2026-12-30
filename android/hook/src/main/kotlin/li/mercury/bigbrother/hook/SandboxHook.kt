@@ -57,6 +57,10 @@ import java.util.concurrent.atomic.AtomicReference
  * - Whether USB debugging is on, which some settings and the broadcast of the
  *   USB port's state show to any app. A sandboxed app gets the answers it would
  *   get with debugging off.
+ * - Which accessibility services are on, which the accessibility manager and
+ *   some settings tell any app. A sandboxed app is told only of its own.
+ * - The names of hidden apps in what the system says of itself: the services
+ *   and administrators the user turned on, and the app that provides a VPN.
  * - Which services and providers the app reaches. One with an Android ID
  *   of its own finds none of those that give advertising and device
  *   identifiers, as on a device without them: Android's own advertising
@@ -85,11 +89,12 @@ internal class SandboxHook(private val module: XposedInterface) {
             when (part) {
                 HookPart.PERMISSIONS -> ::onPermissionsDegraded
                 HookPart.SELF_OPS -> ::onSelfOpsDegraded
-                HookPart.USB_STATE -> ::onUsbStateDegraded
+                HookPart.USB_STATE, HookPart.APP_NAMES -> ::onBroadcastsDegraded
                 else -> ::onDegraded
             },
         )
     }
+    private lateinit var apps: AppFilters
     private val kept = KeptAnswers()
     private lateinit var audioserver: Audioserver
     private val audio = AudioAnswers(onSettled = { worker.execute(::writeStatus) }, forgetNow = { audioserver.forget() })
@@ -117,6 +122,7 @@ internal class SandboxHook(private val module: XposedInterface) {
             }
             return
         }
+        apps = AppFilters.find(classLoader, list, healthOf::getValue)
         for (part in HookPart.entries) attach(part, classLoader)
         worker.execute {
             try {
@@ -159,7 +165,7 @@ internal class SandboxHook(private val module: XposedInterface) {
             }
         }
         if (snapshot.selfOpsByUid != previous.selfOpsByUid && healthOf.getValue(HookPart.SELF_OPS).active) forgetOpAnswers()
-        if (snapshot.debuggingHiddenFrom != previous.debuggingHiddenFrom && healthOf.getValue(HookPart.USB_STATE).active) forgetUsbState()
+        if (snapshot.debuggingHiddenFrom != previous.debuggingHiddenFrom || snapshot.appsHiddenFrom != previous.appsHiddenFrom) forgetBroadcasts()
         writeStatus()
     }
 
@@ -204,7 +210,11 @@ internal class SandboxHook(private val module: XposedInterface) {
 
         HookPart.SELF_OPS -> hookSelfOps(health, classLoader)
 
-        HookPart.USB_STATE -> hookUsbState(health, classLoader)
+        HookPart.USB_STATE -> hookBroadcasts(health, classLoader, UsbStateRule(list))
+
+        HookPart.ACCESSIBILITY -> hookAccessibility(health, classLoader)
+
+        HookPart.APP_NAMES -> hookAppNames(health, classLoader)
     }
 
     @SuppressLint("PrivateApi")
@@ -213,8 +223,8 @@ internal class SandboxHook(private val module: XposedInterface) {
         val methods = HiddenApiBypass.getDeclaredMethods(transport).filterIsInstance<Method>()
         val calls = methods.targets("call", ::isSettingsCall) ?: return false
         val queries = methods.targets("query", ::isSettingsQuery) ?: return false
-        for (method in calls) hookProtective(method, SettingsCallHooker(health, list))
-        for (method in queries) hookProtective(method, SettingsQueryHooker(health, list))
+        for (method in calls) hookProtective(method, SettingsCallHooker(health, list, apps))
+        for (method in queries) hookProtective(method, SettingsQueryHooker(health, list, apps))
         return true
     }
 
@@ -361,10 +371,25 @@ internal class SandboxHook(private val module: XposedInterface) {
         return true
     }
 
-    private fun hookUsbState(health: Health, classLoader: ClassLoader): Boolean {
-        val targets = UsbStateTargets.find(classLoader) ?: return false
-        for ((method, hooker) in targets.hookers(health, list)) hookProtective(method, hooker)
+    private fun hookBroadcasts(health: Health, classLoader: ClassLoader, rule: BroadcastRule): Boolean {
+        val targets = BroadcastTargets.find(classLoader) ?: return false
+        for ((method, hooker) in targets.hookers(health, rule)) hookProtective(method, hooker)
         return deoptimize(targets.callers)
+    }
+
+    private fun hookAccessibility(health: Health, classLoader: ClassLoader): Boolean {
+        if (!health.active) return false
+        val services = AppListing.accessibilityServices(classLoader) ?: return false
+        hookProtective(services.method, AppListingHooker(health, apps.otherServices, services.packageOf))
+        return true
+    }
+
+    private fun hookAppNames(health: Health, classLoader: ClassLoader): Boolean {
+        if (!health.active) return false
+        val listings = AppListing.find(classLoader) ?: return false
+        for (listing in listings) hookProtective(listing.method, AppListingHooker(health, apps.hidden, listing.packageOf))
+        hookProtective(NetworkInfoHooker.target(), NetworkInfoHooker(health, apps.hidden))
+        return hookBroadcasts(health, classLoader, ConnectionRule(apps.hidden))
     }
 
     private fun hookKeptAnswers(health: Health, classLoader: ClassLoader): Boolean {
@@ -441,11 +466,11 @@ internal class SandboxHook(private val module: XposedInterface) {
         }
     }
 
-    private fun forgetUsbState() {
+    private fun forgetBroadcasts() {
         try {
-            forgetUsbStateAnswers()
+            (ConnectionRule.ACTIONS + ACTION_USB_STATE).forEach(::forgetBroadcast)
         } catch (_: Throwable) {
-            log(Log.ERROR, "could not clear the cached USB state")
+            log(Log.ERROR, "could not have the kept broadcasts forgotten")
         }
     }
 
@@ -495,9 +520,9 @@ internal class SandboxHook(private val module: XposedInterface) {
         worker.execute(::forgetOpAnswers)
     }
 
-    private fun onUsbStateDegraded(message: String) {
+    private fun onBroadcastsDegraded(message: String) {
         onDegraded(message)
-        worker.execute(::forgetUsbState)
+        worker.execute(::forgetBroadcasts)
     }
 
     private fun onDegraded(message: String) {
@@ -640,73 +665,6 @@ internal class SandboxHook(private val module: XposedInterface) {
         }
     }
 
-    /**
-     * The releases the packages of a uid target, as system_server sees
-     * them. `IPackageManager.getApplicationInfo(String, flags, userId)`
-     * takes its flags as a `long` from Android 13 and an `int` before.
-     */
-    private class TargetSdks(
-        private val packageManager: Method,
-        private val packagesForUid: Method,
-        private val applicationInfo: Method,
-    ) {
-        private val flags: Any = if (applicationInfo.parameterTypes[1] == Long::class.javaPrimitiveType) 0L else 0
-
-        fun of(uid: Int): List<Int> {
-            val identity = Binder.clearCallingIdentity()
-            try {
-                val manager = packageManager.invoke(null)
-                val packages = packagesForUid.invoke(manager, uid) as Array<*>? ?: return emptyList()
-                return packages.mapNotNull { name ->
-                    (applicationInfo.invoke(manager, name, flags, uid / PER_USER_RANGE) as ApplicationInfo?)?.targetSdkVersion
-                }
-            } finally {
-                Binder.restoreCallingIdentity(identity)
-            }
-        }
-    }
-
-    /**
-     * Has a bind of an identifier service by an app with an Android ID of
-     * its own fail as if there were no such service: `bindService` returns
-     * false, which the identifier SDKs take for a device without it. Not
-     * an error of the system's, which would throw in the app. Named class,
-     * not a lambda: see `ProviderHook.RecordingHooker`.
-     */
-    private class IdServiceHooker(
-        health: Health,
-        private val list: SandboxList,
-        private val targets: TargetSdks,
-    ) : FailSafeHooker(health, "identifier services") {
-        override fun replacement(chain: XposedInterface.Chain): Any? {
-            val intent = chain.getArg(2) as Intent? ?: return null
-            val component = intent.component
-            val kind = idServiceBound(component?.packageName ?: intent.`package`, component?.className, intent.action) ?: return null
-            // The app's own: the activity manager reads it the same way.
-            val uid = Binder.getCallingUid()
-            if (!list.withholdsAdIdFrom(uid)) return null
-            if (kind == IdServiceKind.PLAY_SERVICES && !playServicesGivesIdUnasked(targets.of(uid))) return null
-            return NOT_BOUND
-        }
-    }
-
-    /**
-     * Gives an app with an Android ID of its own no provider of a device
-     * identifier, as if there were none: what it asks of it returns
-     * nothing. Named class, not a lambda: see
-     * `ProviderHook.RecordingHooker`.
-     */
-    private class IdProviderHooker(
-        health: Health,
-        private val list: SandboxList,
-    ) : FailSafeHooker(health, "identifier providers") {
-        override fun replacement(chain: XposedInterface.Chain): Any? {
-            val name = chain.getArg(2) as String? ?: return null
-            if (!isIdProvider(name) || !list.withholdsAdIdFrom(Binder.getCallingUid())) return null
-            return NULL_ANSWER
-        }
-    }
-
     /** As [PackagePermissionHooker], for a check by uid. */
     private class UidPermissionHooker(
         health: Health,
@@ -733,6 +691,10 @@ internal class SandboxHook(private val module: XposedInterface) {
         private val health: Health,
         private val name: String,
     ) : XposedInterface.Hooker {
+        protected companion object {
+            /** Has the hooked method return null. */
+            val NULL_ANSWER = Any()
+        }
 
         /**
          * The value to return in place of the original call, or null to let
@@ -773,12 +735,6 @@ internal class SandboxHook(private val module: XposedInterface) {
 
         /** Android 12 and later. */
         const val PROVIDER_HELPER_CLASS = "com.android.server.am.ContentProviderHelper"
-
-        /** What `bindServiceLocked` returns for a service not found; `bindService` then returns false. */
-        const val NOT_BOUND = 0
-
-        /** A [FailSafeHooker.replacement] that has the hooked method return null. */
-        val NULL_ANSWER = Any()
 
         /** Android 11 and later. */
         const val URI_PERMISSION_CLASS = "com.android.server.uri.UriPermission"

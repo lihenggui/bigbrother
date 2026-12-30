@@ -177,8 +177,11 @@ impl Effect for Restart {
         let turned_on = Item::ALL
             .into_iter()
             .any(|item| !before.requires_restart(item) && after.requires_restart(item));
+        // The app can keep what it was told while the services were hidden.
+        let services = Item::AccessibilityState;
+        let services_shown = before.requires_restart(services) && !after.requires_restart(services);
         let mounts = after.mounts();
-        if before.mounts() != mounts || turned_on {
+        if before.mounts() != mounts || turned_on || services_shown {
             if let Some(updates) = &mut self.updates {
                 updates.push((entry.clone(), mounts));
             } else {

@@ -47,27 +47,31 @@ class UsbStateHookTest {
 
     private fun Intent.functions(): Set<String> = extras!!.keySet() - "connected"
 
+    private val rule by lazy { UsbStateRule(list) }
+
+    private fun withoutDebugging(intent: Intent): Intent = checkNotNull(rule.shown(intent, 10_205))
+
     @Test
     fun givenDebuggingOn_whenTakenOutOfTheUsbState_thenItReadsAsWithDebuggingOff() {
-        assertEquals(setOf("mtp"), usbStateWithoutDebugging(usbState("adb")).functions())
-        assertEquals(setOf("mtp"), usbStateWithoutDebugging(usbState("mtp", "adb")).functions())
-        assertEquals(setOf("rndis"), usbStateWithoutDebugging(usbState("rndis", "adb")).functions())
-        assertTrue(usbStateWithoutDebugging(usbState("adb")).getBooleanExtra("connected", false))
+        assertEquals(setOf("mtp"), withoutDebugging(usbState("adb")).functions())
+        assertEquals(setOf("mtp"), withoutDebugging(usbState("mtp", "adb")).functions())
+        assertEquals(setOf("rndis"), withoutDebugging(usbState("rndis", "adb")).functions())
+        assertTrue(withoutDebugging(usbState("adb")).getBooleanExtra("connected", false))
     }
 
     @Test
     fun givenNothingOfDebugging_whenLookedAt_thenTheIntentDoesNotTell() {
-        assertTrue(tellsOfDebugging(usbState("adb")))
-        assertFalse(tellsOfDebugging(usbState("mtp")))
-        assertFalse(tellsOfDebugging(Intent("com.example.OTHER").putExtra("adb", true)))
-        assertFalse(tellsOfDebugging(Intent()))
+        assertTrue(rule.concerns(usbState("adb")))
+        assertFalse(rule.concerns(usbState("mtp")))
+        assertFalse(rule.concerns(Intent("com.example.OTHER").putExtra("adb", true)))
+        assertFalse(rule.concerns(Intent()))
     }
 
     @Test
     fun givenTheSystemsIntent_whenAnswered_thenOnlyTheAppItIsHiddenFromGetsACopy() {
         val sticky = usbState("adb")
         val health = SandboxHook.Health {}
-        fun answer(uid: Int) = UsbStateAnswerHooker(health, list) { uid }.intercept(TestHookChain { sticky })
+        fun answer(uid: Int) = BroadcastAnswerHooker(health, rule) { uid }.intercept(TestHookChain { sticky })
 
         assertEquals(setOf("mtp"), (answer(10_205) as Intent).functions())
         assertSame(sticky, answer(10_206))
@@ -79,7 +83,7 @@ class UsbStateHookTest {
     fun givenADelivery_whenItIsForTheApp_thenOnlyTheIntentIsReplaced() {
         val sent = usbState("adb")
         fun chain() = TestHookChain(listOf("process", "receiver", sent, 7)) { "sent as it was" }
-        fun deliver(chain: TestHookChain, uid: Int?) = UsbStateDeliveryHooker(SandboxHook.Health {}, list, intentAt = 2) { uid }.intercept(chain)
+        fun deliver(chain: TestHookChain, uid: Int?) = BroadcastDeliveryHooker(SandboxHook.Health {}, rule, intentAt = 2) { uid }.intercept(chain)
 
         val hidden = chain()
         hidden.substituted = { arguments ->
@@ -99,13 +103,13 @@ class UsbStateHookTest {
         val health = SandboxHook.Health {}
         val sent = usbState("adb")
         val answered = TestHookChain { sent }
-        assertSame(sent, UsbStateAnswerHooker(health, list) { error("no uid") }.intercept(answered))
+        assertSame(sent, BroadcastAnswerHooker(health, rule) { error("no uid") }.intercept(answered))
         assertEquals(1, answered.originalCalls)
         assertFalse(health.active)
 
         val broken = SandboxHook.Health {}
         val delivered = TestHookChain(listOf(sent)) { null }
-        UsbStateDeliveryHooker(broken, list, intentAt = 0) { error("no uid") }.intercept(delivered)
+        BroadcastDeliveryHooker(broken, rule, intentAt = 0) { error("no uid") }.intercept(delivered)
         assertEquals(1, delivered.originalCalls)
         assertEquals(HookState.DEGRADED, broken.state)
     }
@@ -114,7 +118,7 @@ class UsbStateHookTest {
     fun givenTheSystemRefuses_whenRegistered_thenTheAppGetsTheRefusal() {
         val health = SandboxHook.Health {}
         val refused = TestHookChain { throw SecurityException("denied") }
-        assertFailsWith<SecurityException> { UsbStateAnswerHooker(health, list) { 10_205 }.intercept(refused) }
+        assertFailsWith<SecurityException> { BroadcastAnswerHooker(health, rule) { 10_205 }.intercept(refused) }
         assertTrue(health.active)
     }
 }
