@@ -263,8 +263,8 @@ input handling to Android. A callback from an earlier window cannot
 cancel its replacement. On devices missing those callbacks, use the
 on-screen buttons to answer.
 
-Allow and Deny can apply once, for 1, 5, 10, 30 or 60 minutes, or until
-revoked, tracked separately for reads and writes. Silence, dismissal and an
+Allow and Deny can apply once, for 5 minutes, for 1 hour or until revoked,
+tracked separately for reads and writes. Silence, dismissal and an
 unsuccessful delivery never save a grant. A remembered read answer covers later
 eligible plain text, even if the contents change. A remembered write answer
 covers later foreground clipboard writes and clears. Every allowed read still
