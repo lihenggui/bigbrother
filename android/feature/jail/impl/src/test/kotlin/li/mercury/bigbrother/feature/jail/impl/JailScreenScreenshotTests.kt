@@ -112,7 +112,7 @@ class JailScreenScreenshotTests {
     }
 
     @Test
-    fun givenIsolatedApp_whenOpened_thenItemsItAsksForShownFirst() {
+    fun givenIsolatedApp_whenOpened_thenItemsGroupedByKind() {
         composeTestRule.captureMultiDevice("JailApp") { JailApp() }
     }
 
@@ -261,17 +261,25 @@ class JailScreenScreenshotTests {
 
     @Test
     fun givenAdvancedOptions_whenOneOpened_thenSaysWhatItHidesAndHowTheOthersAre() {
-        composeTestRule.captureForDevice("phone_whole", WHOLE_PAGE, "JailAppAdvancedOpened") {
-            JailApp(
-                expanded = SandboxItem.ROOT_STATE,
-                unmet = mapOf(
-                    SandboxItem.INSTALLED_APPS to setOf(SandboxPart.APP_NAMES_HOOK),
-                    SandboxItem.DEBUG_STATE to setOf(SandboxPart.DEBUG_PORTS),
-                    SandboxItem.ACCESSIBILITY_STATE to setOf(SandboxPart.ACCESSIBILITY_HOOK),
-                ),
-                hookHealth = HOOKS_NOT_LOADED,
-            ) { it.withSettings(mapOf(SandboxItem.BOOTLOADER_STATE to SandboxMode.OFF)) }
-        }
+        captureWhole("JailAppAdvancedOpened") { JailAppAdvancedUnmet(expanded = SandboxItem.ROOT_STATE) }
+    }
+
+    @Test
+    fun givenAdvancedOptionsNotInEffect_whenClosed_thenTheirRowSaysSo() {
+        captureWhole("JailAppAdvancedNotInEffect") { JailAppAdvancedUnmet(expanded = null) }
+    }
+
+    @Composable
+    private fun JailAppAdvancedUnmet(expanded: SandboxItem?) {
+        JailApp(
+            expanded = expanded,
+            unmet = mapOf(
+                SandboxItem.INSTALLED_APPS to setOf(SandboxPart.APP_NAMES_HOOK),
+                SandboxItem.DEBUG_STATE to setOf(SandboxPart.DEBUG_PORTS),
+                SandboxItem.ACCESSIBILITY_STATE to setOf(SandboxPart.ACCESSIBILITY_HOOK),
+            ),
+            hookHealth = HOOKS_NOT_LOADED,
+        ) { it.withSettings(mapOf(SandboxItem.BOOTLOADER_STATE to SandboxMode.OFF)) }
     }
 
     @Test
@@ -486,8 +494,8 @@ class JailScreenScreenshotTests {
     }
 
     @Test
-    fun givenPermissionsNotKnown_whenOpened_thenListsEveryItem() {
-        capturePhone("JailAppAllItems") { JailApp(expanded = null) { it.copy(requested = null) } }
+    fun givenItemsTheAppHasNoPermissionFor_whenShown_thenListedUnderTheirButton() {
+        captureWhole("JailAppAllItems") { JailApp(expanded = null, foldedOpen = true) }
     }
 
     @Test
@@ -516,16 +524,17 @@ class JailScreenScreenshotTests {
 
     @Test
     fun givenSandboxPartsMissing_whenSettingsShownWhole_thenItemsAndStatusSayWhy() {
-        composeTestRule.captureForDevice("phone_whole", WHOLE_PAGE, "JailSettingsNothingInPlace") {
-            JailSettings(globalSettings().copy(status = NOTHING_IN_PLACE))
-        }
+        captureWhole("JailSettingsNothingInPlace") { JailSettings(globalSettings().copy(status = NOTHING_IN_PLACE)) }
+    }
+
+    @Test
+    fun givenAdvancedOptions_whenOpenedInSettings_thenListedUnderTheirRow() {
+        captureWhole("JailSettingsAdvancedOpened") { JailSettings(globalSettings(), advancedOpen = true) }
     }
 
     @Test
     fun givenStatusNotYetKnown_whenSettingsShownWhole_thenStatusIsNeitherGoodNorBad() {
-        composeTestRule.captureForDevice("phone_whole", WHOLE_PAGE, "JailSettingsStatusUnknown") {
-            JailSettings(globalSettings().copy(status = null))
-        }
+        captureWhole("JailSettingsStatusUnknown") { JailSettings(globalSettings().copy(status = null)) }
     }
 
     @Test
@@ -559,6 +568,10 @@ class JailScreenScreenshotTests {
         composeTestRule.captureForDevice("phone", DefaultTestDevices.PHONE.spec, name, body = body)
     }
 
+    private fun captureWhole(name: String, body: @Composable () -> Unit) {
+        composeTestRule.captureForDevice("phone_whole", WHOLE_PAGE, name, body = body)
+    }
+
     /** One of each message the jail tells in a snackbar, by the name its screenshot takes. */
     private fun messages(): List<Pair<String, JailMessage>> {
         val apps = installedApps()
@@ -586,7 +599,7 @@ class JailScreenScreenshotTests {
     )
 
     @Composable
-    private fun JailSettings(state: JailSettingsUiState) {
+    private fun JailSettings(state: JailSettingsUiState, advancedOpen: Boolean = false) {
         JailSettingsScreen(
             state = state,
             showBack = true,
@@ -597,6 +610,7 @@ class JailScreenScreenshotTests {
             onSetAutoIsolate = {},
             onReleaseAll = {},
             onErrorDismiss = {},
+            groups = rememberItemGroupsState(advancedOpen = advancedOpen),
         )
     }
 
@@ -702,6 +716,7 @@ class JailScreenScreenshotTests {
         unmet: Map<SandboxItem, Set<SandboxPart>> = emptyMap(),
         hookHealth: Map<SandboxPart, SandboxHookState> = emptyMap(),
         expanded: SandboxItem? = SandboxItem.LOCATION,
+        foldedOpen: Boolean = false,
         visibleApps: VisibleAppsControls = VisibleAppsControls(),
         onChoose: (SandboxItem, SandboxMode?) -> Unit = { _, _ -> },
         state: (JailAppUiState) -> JailAppUiState = { it },
@@ -731,7 +746,7 @@ class JailScreenScreenshotTests {
             onErrorDismiss = {},
             onSetRecording = {},
             onOpenNetwork = { _, _ -> },
-            initiallyExpanded = expanded,
+            groups = rememberItemGroupsState(expanded, foldedOpen),
             visibleApps = visibleApps,
         )
     }

@@ -52,6 +52,7 @@ import li.mercury.bigbrother.core.model.SandboxStatus
 import li.mercury.bigbrother.core.model.labelOrPackageName
 import li.mercury.bigbrother.core.model.userIdOf
 import li.mercury.bigbrother.core.ui.GlobalPreset
+import li.mercury.bigbrother.core.ui.SandboxItemGroup
 import javax.inject.Inject
 
 @Immutable
@@ -82,7 +83,13 @@ data class JailSettingsUiState(
     val pendingPreset: PendingPreset = PendingPreset.None,
     val rememberedClipboard: List<RememberedClipboardApp> = emptyList(),
     val systemScope: HookScope = HookScope.UNKNOWN,
-)
+) {
+    fun modeOf(item: SandboxItem): SandboxMode = global?.get(item) ?: item.default
+
+    /** What the closed advanced options have to report. */
+    internal val advancedUnmet: UnmetItems
+        get() = SandboxItemGroup.ADVANCED.unmetItems(::modeOf) { status?.unmet(it, modeOf(it)).orEmpty() }
+}
 
 private data class ReleasedStorageItem(
     val storage: SandboxAppStorage,

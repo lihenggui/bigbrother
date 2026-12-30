@@ -62,12 +62,12 @@ import li.mercury.bigbrother.core.ui.title
 import li.mercury.bigbrother.core.ui.R as UiR
 
 /**
- * Keep the isolation heading on one line. When space is tight, the reset
- * button moves below it.
+ * The first heading of the items, with the way back to the global settings at
+ * its end. When space is tight, the reset button moves below it.
  */
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun ItemsHeader(showReset: Boolean, onReset: () -> Unit, modifier: Modifier = Modifier) {
+internal fun ItemsHeader(title: String, showReset: Boolean, onReset: () -> Unit, modifier: Modifier = Modifier) {
     FlowRow(
         modifier = modifier
             .fillMaxWidth()
@@ -76,7 +76,7 @@ internal fun ItemsHeader(showReset: Boolean, onReset: () -> Unit, modifier: Modi
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = stringResource(R.string.jail_section_items),
+            text = title,
             style = MaterialTheme.typography.titleSmallEmphasized,
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier

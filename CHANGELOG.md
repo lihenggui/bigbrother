@@ -20,6 +20,9 @@
 
 ### Changed
 
+- Group the items on an isolated app's page like those of the global settings.
+- Fold **Advanced options** in Jail into one row. It says when one of them is not
+  in effect.
 - When the kernel is not supported, say to go back to the one the device came
   with.
 

@@ -91,8 +91,6 @@
     <string name="jail_release">End isolation</string>
     <!-- Opens the selected app’s recorded data access. -->
     <string name="jail_records">Records</string>
-    <!-- Heading for individual kinds of data that Jail can isolate. -->
-    <string name="jail_section_items">Isolation</string>
     <!-- Security: Enabled and disabled items give the app different data. -->
     <!-- Clears the app’s own setting of every isolation item and of the network so each follows the global settings again. -->
     <string name="jail_reset">Reset all to global settings</string>

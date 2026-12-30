@@ -25,7 +25,7 @@ import li.mercury.bigbrother.core.model.SandboxMode
 import li.mercury.bigbrother.core.model.SandboxPart
 import li.mercury.bigbrother.core.model.SandboxedApp
 
-/** The items by what they keep from the app, as the global settings list them. */
+/** The items by what they keep from the app. */
 enum class SandboxItemGroup(@StringRes val title: Int, val items: List<SandboxItem>) {
     FILES(R.string.jail_group_files, listOf(SandboxItem.STORAGE)),
     PERSONAL(
@@ -253,6 +253,10 @@ private val SandboxMode.nameAlone: Int?
 @Composable
 private fun titles(items: List<SandboxItem>): String = items.map { stringResource(it.title) }.joinToString(stringResource(R.string.summary_separator))
 
+/** Names the [items] that are on but not enforced. */
+@Composable
+fun notInEffectSummary(items: List<SandboxItem>): String = stringResource(R.string.jail_items_not_in_effect, titles(items))
+
 /**
  * What sets an isolated app apart, in one line: items that are on but not
  * enforced, before anything else, or else how its settings differ from the
@@ -267,7 +271,7 @@ fun sandboxedAppSummary(app: SandboxedApp, global: Map<SandboxItem, SandboxMode>
     return when {
         named.isEmpty() -> itemsDifference(app.settings, global)
         checking -> stringResource(R.string.jail_checking_app_ops)
-        else -> stringResource(R.string.jail_items_not_in_effect, titles(named))
+        else -> notInEffectSummary(named)
     }
 }
 

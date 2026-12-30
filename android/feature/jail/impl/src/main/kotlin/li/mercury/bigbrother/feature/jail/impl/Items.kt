@@ -59,18 +59,17 @@ import li.mercury.bigbrother.core.ui.isModeSupported
 import li.mercury.bigbrother.core.ui.onLabel
 import li.mercury.bigbrother.core.ui.R as UiR
 
-/** The items of an app's page without the advanced options, which have a section of their own. */
-internal val PAGE_ITEMS: List<SandboxItem> = ITEM_ORDER - SandboxItemGroup.ADVANCED.items.toSet()
-
 /**
- * Those of [PAGE_ITEMS] listed open for an app that asks for [requested], every
- * one when that is not known. Those it recently tried to reach while isolated
- * and those not in effect for it are listed open too: another package of its uid
- * may hold what they keep.
+ * The privacy items folded away for an app that asks for [requested]: those it
+ * has no permission for. None is when that is not known. An item it recently
+ * tried to reach or that is not in effect stays listed, as another package of
+ * its uid may have the permission.
  */
-internal fun concernedItems(requested: Set<String>?, recent: Set<SandboxItem>, unmet: Map<SandboxItem, Set<SandboxPart>>): List<SandboxItem> = requested?.let {
-    PAGE_ITEMS.filter { item -> item.concerns(requested) || item in recent || !unmet[item].isNullOrEmpty() }
-} ?: PAGE_ITEMS
+internal fun foldedItems(requested: Set<String>?, recent: Set<SandboxItem>, unmet: Map<SandboxItem, Set<SandboxPart>>): List<SandboxItem> {
+    if (requested == null) return emptyList()
+    return (ITEM_ORDER - SandboxItemGroup.ADVANCED.items.toSet())
+        .filterNot { it.concerns(requested) || it in recent || !unmet[it].isNullOrEmpty() }
+}
 
 internal val SandboxItem.icon: ImageVector
     get() = when (this) {

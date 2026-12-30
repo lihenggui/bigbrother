@@ -22,6 +22,7 @@ import li.mercury.bigbrother.core.model.SandboxItem
 import li.mercury.bigbrother.core.model.SandboxMode
 import li.mercury.bigbrother.core.model.SandboxPart
 import li.mercury.bigbrother.core.model.SandboxedApp
+import li.mercury.bigbrother.core.ui.SandboxItemGroup
 import li.mercury.bigbrother.core.ui.isModeSupported
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -165,13 +166,37 @@ class ItemsTest {
     }
 
     @Test
-    fun givenAnItemNotInEffect_whenTheAppDoesNotAskForWhatItKeeps_thenItIsListedOpen() {
+    fun givenAnItemNotInEffectOrRecentlyRequested_whenTheAppHasNoPermissionForIt_thenItIsNotFolded() {
         val requested = setOf("android.permission.CAMERA")
         val unmet = mapOf(SandboxItem.LOCATION to setOf(SandboxPart.PERMISSIONS_HOOK), SandboxItem.CONTACTS to emptySet())
-        val listed = concernedItems(requested, recent = emptySet(), unmet = unmet)
-        assertEquals(true, SandboxItem.LOCATION in listed)
-        assertEquals(true, SandboxItem.CAMERA in listed)
-        assertEquals(false, SandboxItem.CONTACTS in listed)
-        assertEquals(PAGE_ITEMS, concernedItems(null, emptySet(), emptyMap()))
+        val folded = foldedItems(requested, recent = setOf(SandboxItem.CALENDAR), unmet = unmet)
+        assertEquals(
+            listOf(
+                SandboxItem.CONTACTS,
+                SandboxItem.MESSAGES,
+                SandboxItem.NOTIFICATION_CONTENT,
+                SandboxItem.SCREEN_CONTENT,
+                SandboxItem.MICROPHONE,
+                SandboxItem.BODY_SENSORS,
+                SandboxItem.NEARBY_DEVICES,
+            ),
+            folded,
+        )
+        assertEquals(emptyList(), foldedItems(requested = null, recent = emptySet(), unmet = emptyMap()))
+    }
+
+    @Test
+    fun givenAdvancedOptions_whenSomeAreUnmet_thenTellsApartNotInEffectPartlyAndOff() {
+        val modes = mapOf(SandboxItem.BOOTLOADER_STATE to SandboxMode.OFF)
+        val unmet = mapOf(
+            SandboxItem.DEBUG_STATE to setOf(SandboxPart.DEBUG_PORTS),
+            SandboxItem.ROOT_STATE to setOf(SandboxPart.MOUNTS),
+            SandboxItem.BOOTLOADER_STATE to setOf(SandboxPart.MOUNTS),
+            SandboxItem.CPU_INFO to setOf(SandboxPart.MOUNTS),
+        )
+        assertEquals(
+            UnmetItems(notInEffect = listOf(SandboxItem.ROOT_STATE), partly = listOf(SandboxItem.DEBUG_STATE)),
+            SandboxItemGroup.ADVANCED.unmetItems({ modes[it] ?: it.default }, { unmet[it].orEmpty() }),
+        )
     }
 }
