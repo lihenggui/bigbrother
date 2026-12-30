@@ -24,12 +24,14 @@
 //! which is off: an app put in the sandbox is not cut off by that alone.
 
 mod enforcement;
+mod hidden;
 mod parts;
 
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+pub use hidden::Hidden;
 pub use parts::{InPlace, Part};
 
 use crate::sandbox_item::{Item, Mode};
@@ -39,14 +41,16 @@ use crate::sandbox_item::{Item, Mode};
 /// list names them: the device identifiers (the app's own ANDROID_ID, and
 /// none of the services and providers that give identifiers), the
 /// installed apps (system, self and explicit exceptions), storage (no file
-/// grant but those of the moment) and USB debugging (off in the settings and
-/// in the state of the USB port).
-pub const HOOKED: [Item; 5] = [
+/// grant but those of the moment), USB debugging (off in the settings and
+/// in the state of the USB port) and the accessibility services (only the
+/// app's own).
+pub const HOOKED: [Item; 6] = [
     Item::DeviceIds,
     Item::InstalledApps,
     Item::Storage,
     Item::Clipboard,
     Item::DebugState,
+    Item::AccessibilityState,
 ];
 
 /// The permission with which an app reads the advertising ID.
@@ -118,7 +122,7 @@ pub enum OpMode {
 }
 
 impl Item {
-    pub const ALL: [Item; 19] = [
+    pub const ALL: [Item; 22] = [
         Item::Storage,
         Item::CpuInfo,
         Item::Contacts,
@@ -132,6 +136,9 @@ impl Item {
         Item::BodySensors,
         Item::DeviceIds,
         Item::DebugState,
+        Item::RootState,
+        Item::BootloaderState,
+        Item::AccessibilityState,
         Item::InstalledApps,
         Item::NearbyDevices,
         Item::NotificationContent,
@@ -156,6 +163,9 @@ impl Item {
             Item::BodySensors => "body_sensors",
             Item::DeviceIds => "device_ids",
             Item::DebugState => "debug_state",
+            Item::RootState => "root_state",
+            Item::BootloaderState => "bootloader_state",
+            Item::AccessibilityState => "accessibility_state",
             Item::InstalledApps => "installed_apps",
             Item::NearbyDevices => "nearby_devices",
             Item::NotificationContent => "notification_content",
@@ -227,7 +237,9 @@ impl Item {
             ],
             Item::Accounts => &["android.permission.GET_ACCOUNTS_PRIVILEGED", DUMP],
             Item::Location | Item::NotificationContent => &[DUMP, READ_LOGS, READ_DROPBOX_DATA],
-            Item::NearbyDevices | Item::Clipboard | Item::DebugState => &[DUMP],
+            Item::NearbyDevices | Item::Clipboard | Item::DebugState | Item::AccessibilityState => {
+                &[DUMP]
+            }
             // In the foreground too: none of these asks whether the app is
             // in the foreground.
             Item::Microphone => &[
@@ -253,6 +265,8 @@ impl Item {
             | Item::Calendar
             | Item::Camera
             | Item::BodySensors
+            | Item::RootState
+            | Item::BootloaderState
             | Item::Network
             | Item::NetworkRecord => &[],
         }
@@ -261,11 +275,16 @@ impl Item {
     /// The app ops through which the item's data is handed out. The app ops
     /// helper (`AppOpsGuardProtocol.GUARDED_OPS`) knows every one of them.
     /// The notifications and the screen content go through no app op: the
-    /// system hands them to the app's services itself. The state of USB
-    /// debugging has no app op either.
+    /// system hands them to the app's services itself. The states of the
+    /// device have no app op either.
     pub fn ops(self) -> &'static [&'static str] {
         match self {
-            Item::NotificationContent | Item::ScreenContent | Item::DebugState => &[],
+            Item::NotificationContent
+            | Item::ScreenContent
+            | Item::DebugState
+            | Item::RootState
+            | Item::BootloaderState
+            | Item::AccessibilityState => &[],
             Item::Storage => &[
                 "android:read_external_storage",
                 "android:write_external_storage",
@@ -398,9 +417,9 @@ impl StorageMount {
 pub struct Mounts {
     pub storage: StorageMount,
     pub cpu_info: bool,
-    /// The property files and sockets that tell of USB debugging. An app
-    /// starts without these if they cannot be mounted.
-    pub debugging: bool,
+    /// The states of the device to hide (`device`). An app starts even if
+    /// they cannot be hidden.
+    pub hidden: Hidden,
 }
 
 impl Mounts {
@@ -412,7 +431,7 @@ impl Mounts {
     /// Whether the app needs the same to start with `other`.
     pub fn requires_same(self, other: Self) -> bool {
         let without = Self {
-            debugging: other.debugging,
+            hidden: other.hidden,
             ..self
         };
         without == other
@@ -601,6 +620,15 @@ impl Settings {
         self.mode(Item::NetworkRecord) != Mode::Off
     }
 
+    /// The states of the device to hide from the app.
+    fn hidden(&self) -> Hidden {
+        Item::ALL
+            .into_iter()
+            .filter(|&item| self.mode(item) != Mode::Off)
+            .filter_map(Hidden::by)
+            .fold(Hidden::NOTHING, |hidden, state| hidden | state)
+    }
+
     pub fn mounts(&self) -> Mounts {
         let storage = match self.mode(Item::Storage) {
             Mode::Off => StorageMount::None,
@@ -610,7 +638,7 @@ impl Settings {
         Mounts {
             storage,
             cpu_info: self.mode(Item::CpuInfo) != Mode::Off,
-            debugging: self.mode(Item::DebugState) != Mode::Off,
+            hidden: self.hidden(),
         }
     }
 

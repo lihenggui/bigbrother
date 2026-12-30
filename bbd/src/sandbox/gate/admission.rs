@@ -32,9 +32,9 @@ use crate::{
     log::{Limited, Policy, SANDBOX_INTERVAL},
     proc::{Process, enter, parse_stat, real_uid, start_ticks, uid_of_pid},
     sandbox::{
-        debugging::{Hider, LetGo, Start},
+        device::{Hider, LetGo, Start},
         dirs,
-        items::Part,
+        items::{Hidden, Part},
         mediafs,
         mounts::{self, Kernel},
         names::{Serving, SocketId},
@@ -193,7 +193,7 @@ impl Keeper {
         Self {
             shared,
             kernel: Kernel::new(scratch),
-            hider: Hider::new(scratch),
+            hider: Hider::default(),
             mediafs_root: scratch.with_file_name("mediafs"),
             unhidden: Limited::new(SANDBOX_INTERVAL, Policy::Shared),
         }
@@ -329,12 +329,12 @@ impl Keeper {
         let recording = event.kind == GATE_RECORD;
         let checks_resolver = recording || self.required_cover(gated) != Cover::None;
         let checks_cpu_info = !recording && gated.mounts.cpu_info;
-        let hides_debugging = !recording && gated.mounts.debugging;
-        if !checks_resolver && !checks_cpu_info && !hides_debugging {
+        let hides = !recording && gated.mounts.hidden.any();
+        if !checks_resolver && !checks_cpu_info && !hides {
             return Ok(String::new());
         }
         let mountinfo = match fs::read_to_string(format!("/proc/{}/mountinfo", event.pid)) {
-            // Debugging is then not hidden, and the app starts anyway.
+            // Nothing is hidden then, and the app starts anyway.
             Err(_) if !checks_resolver && !checks_cpu_info => String::new(),
             read => read.context("reading its mounts")?,
         };
@@ -373,7 +373,8 @@ impl Keeper {
         }
         // This replaces the directory of the resolver's socket, so it comes
         // before the socket is covered.
-        let hidden = (!recording && gated.mounts.debugging).then(|| self.hider.hide(start));
+        let wanted = gated.mounts.hidden;
+        let hidden = (!recording && wanted.any()).then(|| self.hider.hide(start, home, wanted));
         if let Err(e) = enter(start.namespace) {
             self.kernel.mediafs_tree = None;
             *lost = enter(home).is_err();
@@ -395,17 +396,23 @@ impl Keeper {
         mounted
     }
 
-    /// Note whether debugging was hidden from an app. If it was not, the app
-    /// starts anyway.
-    fn note_hidden(&mut self, pid: u32, gated: &Gated, hidden: anyhow::Result<()>) {
-        let Err(e) = hidden else {
-            return gated.unhidden.started(pid, true);
-        };
+    /// Note what was hidden from an app. The app starts even if something was not.
+    fn note_hidden(
+        &mut self,
+        pid: u32,
+        gated: &Gated,
+        (hidden, result): (Hidden, anyhow::Result<()>),
+    ) {
         // An app that was ended while held is no failure.
-        if !has_ended(state_of(pid as i32)) {
-            gated.unhidden.started(pid, false);
-            self.unhidden
-                .log(format_args!("bbd: sandbox: hiding debugging: {e:#}"));
+        if result.is_err() && has_ended(state_of(pid as i32)) {
+            return;
+        }
+        let shown = gated.mounts.hidden.without(hidden);
+        gated.unhidden.started(pid, shown);
+        if let Err(e) = result {
+            self.unhidden.log(format_args!(
+                "bbd: sandbox: hiding the state of the device: {e:#}"
+            ));
         }
     }
 

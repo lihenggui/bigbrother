@@ -10,7 +10,7 @@
 # bad     the hook finds no sandboxed app in the file
 #
 # The meaning has one word per sandboxed uid:
-# app=<uid>/<android id>[/device_ids][/installed_apps][/storage][/clipboard][/debug_state][/ask=<key>][/visible=<packages>]
+# app=<uid>/<android id>[/device_ids][/installed_apps][/storage][/clipboard][/debug_state][/accessibility_state][/ask=<key>][/visible=<packages>]
 # [/self_ops=<op>+<op>][/<permission>]..., naming the hook's items that are on
 # for it, the app ops it answers the uid about itself as its permissions say,
 # and the permissions it answers the uid it does not hold. A permission has
@@ -32,6 +32,7 @@ line	10100 00000000000000aa\nitems 10100 device_ids,storage\nwithhold 10100 none
 line	10100 00000000000000aa\nwithhold 10100 com.google.android.gms.permission.AD_ID,android.permission.READ_PRIVILEGED_PHONE_STATE,android.permission.READ_NETWORK_USAGE_HISTORY\n	app=10100/00000000000000aa/device_ids/installed_apps/com.google.android.gms.permission.AD_ID/android.permission.READ_PRIVILEGED_PHONE_STATE/android.permission.READ_NETWORK_USAGE_HISTORY
 line	10100 00000000000000aa\nitems 10100 device_ids\nwithhold 10100 com.google.android.gms.permission.AD_ID,android.permission.READ_PRIVILEGED_PHONE_STATE,android.permission.LOCAL_MAC_ADDRESS\n	app=10100/00000000000000aa/device_ids/com.google.android.gms.permission.AD_ID/android.permission.READ_PRIVILEGED_PHONE_STATE/android.permission.LOCAL_MAC_ADDRESS
 line	10100 00000000000000aa\nitems 10100 debug_state\nwithhold 10100 android.permission.DUMP\n	app=10100/00000000000000aa/debug_state/android.permission.DUMP
+line	10100 00000000000000aa\nitems 10100 accessibility_state\nwithhold 10100 android.permission.DUMP\n	app=10100/00000000000000aa/accessibility_state/android.permission.DUMP
 # The two items an older hook takes for granted are named along with a later one.
 line	10100 00000000000000aa\nitems 10100 device_ids,installed_apps,debug_state\nwithhold 10100 none\n	app=10100/00000000000000aa/device_ids/installed_apps/debug_state
 # Only permissions withheld: no item.

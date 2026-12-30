@@ -302,10 +302,8 @@ fn a_global_hook_change_publishes_once_for_all_apps_and_restores_once_on_commit_
     assert_eq!(writes.load(Relaxed), writes_before + 1);
     let list = std::fs::read_to_string(&list_path).unwrap();
     for uid in [10100, 10200] {
-        assert!(
-            list.lines()
-                .any(|line| line == format!("items {uid} device_ids,storage,debug_state"))
-        );
+        assert!(list.lines().any(|line| line
+            == format!("items {uid} device_ids,storage,debug_state,accessibility_state")));
     }
     let _fault = reject_global_commit(&f);
     let on = BTreeMap::from([(Item::InstalledApps, Mode::On)]);

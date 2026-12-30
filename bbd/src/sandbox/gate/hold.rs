@@ -18,7 +18,7 @@
 use bb_common::{GATE_OPTIONAL, GATE_RECORD, GATE_REQUIRED};
 
 use crate::sandbox::{
-    items::{Mounts, StorageMount},
+    items::{Hidden, Mounts, StorageMount},
     resolver::Cover,
 };
 
@@ -45,7 +45,7 @@ impl Resolver {
 }
 
 pub(super) fn recording_only((mounts, resolver): Hold) -> bool {
-    resolver == Resolver::Record && !mounts.required() && !mounts.debugging
+    resolver == Resolver::Record && !mounts.required() && !mounts.hidden.any()
 }
 
 /// Whether the app must not start if what its starts are held for fails.
@@ -58,7 +58,7 @@ pub(super) fn required((mounts, resolver): Hold) -> bool {
 pub(super) fn kind(hold: Hold) -> u32 {
     if required(hold) {
         GATE_REQUIRED
-    } else if hold.0.debugging {
+    } else if hold.0.hidden.any() {
         GATE_OPTIONAL
     } else {
         GATE_RECORD
@@ -70,7 +70,7 @@ pub(super) const NOT_HELD: Hold = (
     Mounts {
         storage: StorageMount::None,
         cpu_info: false,
-        debugging: false,
+        hidden: Hidden::NOTHING,
     },
     Resolver::None,
 );
@@ -97,9 +97,9 @@ mod tests {
 
     #[test]
     fn a_start_is_ended_only_for_mounts_the_app_may_not_start_without() {
-        let mounts = |cpu_info, debugging| Mounts {
+        let mounts = |cpu_info, hides| Mounts {
             cpu_info,
-            debugging,
+            hidden: if hides { Hidden::ALL } else { Hidden::NOTHING },
             ..Default::default()
         };
         for (hold, wanted) in [
@@ -118,21 +118,21 @@ mod tests {
     }
 
     #[test]
-    fn a_closed_gate_allows_hiding_debugging() {
-        let debugging = Mounts {
-            debugging: true,
+    fn a_closed_gate_allows_hiding_the_state_of_the_device() {
+        let hiding = Mounts {
+            hidden: Hidden::ALL,
             ..Default::default()
         };
         assert!(changes_allowed_when_closed(
             NOT_HELD,
-            (debugging, Resolver::None)
+            (hiding, Resolver::None)
         ));
         let files = Mounts {
             storage: StorageMount::Isolated,
             ..Default::default()
         };
         let both = Mounts {
-            debugging: true,
+            hidden: Hidden::ALL,
             ..files
         };
         assert!(changes_allowed_when_closed(
@@ -140,7 +140,7 @@ mod tests {
             (both, Resolver::None)
         ));
         assert!(!changes_allowed_when_closed(
-            (debugging, Resolver::None),
+            (hiding, Resolver::None),
             (both, Resolver::None)
         ));
     }

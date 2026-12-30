@@ -28,7 +28,7 @@ use std::{
     os::unix::fs::FileExt as _,
 };
 
-use super::{LetGo, Start, files::PROPERTIES};
+use super::{LetGo, Start, properties::PROPERTIES};
 
 /// What bionic names the memory of a table. A process has several, because the
 /// linker and each copy of libc have their own.

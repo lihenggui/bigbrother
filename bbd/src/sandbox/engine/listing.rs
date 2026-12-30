@@ -146,7 +146,8 @@ fn in_place(status: &Status, uid: u32, packages: &crate::packages::Packages) -> 
         recording: status.recording_uids.contains(&uid),
         dns_names: status.dns_uids.contains(&uid),
         usb_state_hook: status.hook.health.usb_state_hook == HookState::Working,
-        debug_properties: status.debugging_uids.contains(&uid),
+        accessibility_hook: status.hook.health.accessibility_hook == HookState::Working,
+        hidden: status.hidden.get(&uid).copied().unwrap_or_default(),
         readback: status.held_ops.contains_key(&uid),
     }
 }

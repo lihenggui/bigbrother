@@ -582,6 +582,7 @@ fn parse_status(text: &str, boot_id: &str, acknowledged: bool) -> HookStatus {
         kept_answers_hook: state("kept_answers"),
         self_ops_hook: state("self_ops"),
         usb_state_hook: state("usb_state"),
+        accessibility_hook: state("accessibility"),
     }
     .into();
     // A hook loaded before it had audioserver take its answers has no line.
@@ -658,9 +659,9 @@ mod tests {
         assert_eq!(
             list(),
             format!(
-                "10100 00000000000000bb\nitems 10100 device_ids,installed_apps,storage,debug_state\n\
+                "10100 00000000000000bb\nitems 10100 device_ids,installed_apps,storage,debug_state,accessibility_state\n\
                  withhold 10100 {withheld}\n\
-                 1010100 00000000000000aa\nitems 1010100 device_ids,installed_apps,storage,debug_state\n\
+                 1010100 00000000000000aa\nitems 1010100 device_ids,installed_apps,storage,debug_state,accessibility_state\n\
                  withhold 1010100 {withheld}\n"
             )
         );
@@ -671,7 +672,7 @@ mod tests {
         assert_eq!(
             list(),
             format!(
-                "1010100 00000000000000aa\nitems 1010100 device_ids,installed_apps,storage,debug_state\n\
+                "1010100 00000000000000aa\nitems 1010100 device_ids,installed_apps,storage,debug_state,accessibility_state\n\
                  withhold 1010100 {withheld}\n"
             )
         );
@@ -701,6 +702,7 @@ mod tests {
             Item::NotificationContent,
             Item::ScreenContent,
             Item::DebugState,
+            Item::AccessibilityState,
         ] {
             own.set(item, Some(Mode::Off)).unwrap();
         }
@@ -748,7 +750,8 @@ mod tests {
         // before they are taken up again (a uid taken out first).
         app.settings = "device_ids=off,storage=off,contacts=off,messages=off,calendar=off,\
              clipboard_accounts=off,location=off,camera=off,microphone=off,body_sensors=off,\
-             nearby_devices=off,notification_content=off,screen_content=off,debug_state=off"
+             nearby_devices=off,notification_content=off,screen_content=off,debug_state=off,\
+             accessibility_state=off"
             .into();
         let snapshot = Snapshot::default();
         snapshot.write().unwrap().insert(app.uid, app.clone());
@@ -1065,6 +1068,9 @@ mod tests {
                 usb_state_hook: case
                     .get("usb_state")
                     .map_or(HookState::NotLoaded, |_| expected("usb_state")),
+                accessibility_hook: case
+                    .get("accessibility")
+                    .map_or(HookState::NotLoaded, |_| expected("accessibility")),
             }
             .into();
             status.audio_answers = case.get("audio_answers") == Some("1");

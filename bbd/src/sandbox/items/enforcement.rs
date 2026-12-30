@@ -16,7 +16,7 @@
 
 use std::collections::BTreeMap;
 
-use super::{InPlace, Item, KEPT, Mode, Part, Settings};
+use super::{Hidden, InPlace, Item, KEPT, Mode, Part, Settings};
 
 impl Settings {
     /// The parts of each item that is on that are not in place for an app
@@ -78,14 +78,17 @@ impl Settings {
                     missing.push(Part::VisibleAppsHook);
                 }
             }
-            if item == Item::DebugState {
-                if !parts.usb_state_hook {
-                    missing.push(Part::UsbStateHook);
-                }
+            if item == Item::DebugState && !parts.usb_state_hook {
+                missing.push(Part::UsbStateHook);
+            }
+            if item == Item::AccessibilityState && !parts.accessibility_hook {
+                missing.push(Part::AccessibilityHook);
+            }
+            if let Some(state) = Hidden::by(item) {
                 if !parts.mounts {
                     missing.push(Part::Mounts);
-                } else if !parts.debug_properties {
-                    missing.push(Part::DebugProperties);
+                } else if !parts.hidden.has(state) {
+                    missing.push(Part::DeviceState);
                 }
             }
             if item == Item::Network && !parts.packet_filter {

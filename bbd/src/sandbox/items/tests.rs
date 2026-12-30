@@ -127,42 +127,61 @@ fn all_parts() -> InPlace {
         recording: true,
         dns_names: true,
         usb_state_hook: true,
-        debug_properties: true,
+        accessibility_hook: true,
+        hidden: Hidden::ALL,
         readback: true,
     }
 }
 
-#[test]
-fn hiding_debugging_takes_the_hook_and_the_properties() {
-    let mut items = Settings::all_on();
-    for item in Item::ALL {
-        if item != Item::DebugState {
-            items.modes.insert(item, Mode::Off);
-        }
+/// Settings with `item` on and every other off.
+fn only(item: Item) -> Settings {
+    let mut items = Settings::default();
+    for each in Item::ALL {
+        let mode = if each == item { Mode::On } else { Mode::Off };
+        items.modes.insert(each, mode);
     }
-    assert!(items.unmet(&all_parts(), |_| true).is_empty());
-    for (parts, missing) in [
+    items
+}
+
+#[test]
+fn each_state_of_the_device_is_hidden_by_parts_of_its_own() {
+    use Item::{AccessibilityState, BootloaderState, DebugState, RootState};
+    let without = |change: fn(&mut InPlace)| {
+        let mut parts = all_parts();
+        change(&mut parts);
+        parts
+    };
+    for (parts, missing, items) in [
         (
-            InPlace {
-                usb_state_hook: false,
-                ..all_parts()
-            },
+            without(|parts| parts.usb_state_hook = false),
             Part::UsbStateHook,
+            vec![DebugState],
         ),
         (
-            InPlace {
-                debug_properties: false,
-                ..all_parts()
-            },
-            Part::DebugProperties,
+            without(|parts| parts.accessibility_hook = false),
+            Part::AccessibilityHook,
+            vec![AccessibilityState],
+        ),
+        (
+            without(|parts| parts.hidden = Hidden::DEBUGGING),
+            Part::DeviceState,
+            vec![RootState, BootloaderState],
+        ),
+        (
+            without(|parts| parts.hidden = Hidden::ALL.without(Hidden::DEBUGGING)),
+            Part::DeviceState,
+            vec![DebugState],
         ),
     ] {
-        assert_eq!(
-            items.unmet(&parts, |_| true),
-            BTreeMap::from([(Item::DebugState, vec![missing])])
-        );
-        // No other item goes with it.
-        assert_eq!(Settings::all_on().unmet(&parts, |_| true).len(), 1);
+        for item in [DebugState, RootState, BootloaderState, AccessibilityState] {
+            assert!(only(item).unmet(&all_parts(), |_| true).is_empty());
+            let unmet = only(item).unmet(&parts, |_| true);
+            let expected = items.contains(&item).then(|| (item, vec![missing]));
+            assert_eq!(unmet, expected.into_iter().collect(), "{item:?}");
+        }
+        // No other item goes with them.
+        let all = Settings::all_on().unmet(&parts, |_| true);
+        assert_eq!(all.into_keys().collect::<Vec<_>>(), items);
     }
 }
 
@@ -189,13 +208,13 @@ fn an_app_held_to_nothing_does_not_wait_for_the_helper() {
 }
 
 #[test]
-fn hiding_debugging_changes_nothing_an_app_needs_to_start() {
+fn hiding_the_state_of_the_device_changes_nothing_an_app_needs_to_start() {
     let with = Settings::all_on().mounts();
     let without = Mounts {
-        debugging: false,
+        hidden: Hidden::NOTHING,
         ..with
     };
-    assert!(with.debugging && with.requires_same(without));
+    assert!(with.hidden == Hidden::ALL && with.requires_same(without));
     assert!(!with.requires_same(Mounts {
         cpu_info: false,
         ..with
@@ -576,7 +595,8 @@ fn the_hook_carries_out_its_items_that_are_on_in_list_order() {
             Item::DeviceIds,
             Item::InstalledApps,
             Item::Storage,
-            Item::DebugState
+            Item::DebugState,
+            Item::AccessibilityState
         ]
     );
 }

@@ -42,8 +42,8 @@ use aya::maps::{Array, HashMap as BpfHashMap, MapData, MapError, RingBuf};
 use super::{
     Effect, Entry, Resumed, Sandbox, Status,
     auto_admission::Admission,
-    debugging::{self, Unhidden},
     destinations::{Book, has_name_rules},
+    device::{self, Unhidden},
     dirs::{self, MEDIA_RW},
     items::{Mounts, Settings},
     items_of, mounts,
@@ -85,7 +85,7 @@ struct Gated {
     resolver: Resolver,
     relay_failed: Option<Arc<AtomicBool>>,
     health: Mutex<AdmissionHealth>,
-    /// Its processes that can still tell that debugging is on.
+    /// Its processes that can still tell what is to be hidden from them.
     unhidden: Arc<Unhidden>,
 }
 
@@ -350,7 +350,7 @@ impl Storage {
             .or_else(|| (resolver.cover() == Cover::Relay).then(Arc::default));
         let unhidden = apps
             .get(&uid)
-            .filter(|app| mounts.debugging && app.mounts.debugging)
+            .filter(|app| mounts.hidden.any() && app.mounts.hidden.any())
             .map_or_else(Arc::default, |app| app.unhidden.clone());
         let gated = Gated {
             package: entry.package.clone(),
@@ -491,13 +491,13 @@ impl Storage {
         Err(e)
     }
 
-    /// Find the processes that started while no daemon hid debugging from them.
+    /// Find the processes that started while no daemon hid anything from them.
     fn note_running(&self) {
         let apps = read(&self.shared.apps);
-        if apps.values().any(|app| app.mounts.debugging) {
-            debugging::note_running(|uid| {
-                let app = apps.get(&uid).filter(|app| app.mounts.debugging)?;
-                Some(&app.unhidden)
+        if apps.values().any(|app| app.mounts.hidden.any()) {
+            device::note_running(|uid| {
+                let app = apps.get(&uid).filter(|app| app.mounts.hidden.any())?;
+                Some((app.mounts.hidden, &app.unhidden))
             });
         }
     }
@@ -513,7 +513,7 @@ impl Storage {
     fn set_resolver(&mut self, entry: &Entry, policy: Resolver) -> anyhow::Result<bool> {
         // An app with the shared directory of sockets looks for the relay there.
         if policy.cover() == Cover::Relay
-            && let Err(e) = debugging::sockets::sync_if_used()
+            && let Err(e) = device::sockets::sync_if_used()
         {
             self.socket_errors.log(format_args!(
                 "bbd: sandbox: cannot update the directory of sockets: {e}"
@@ -699,9 +699,12 @@ impl Effect for Storage {
         self.shared.report_gate(status);
         if status.gate {
             status
-                .debugging_uids
+                .hidden
                 .extend(read(&self.shared.apps).iter().filter_map(|(&uid, app)| {
-                    (app.mounts.debugging && app.unhidden.none()).then_some(uid)
+                    let wanted = app.mounts.hidden;
+                    wanted
+                        .any()
+                        .then(|| (uid, wanted.without(app.unhidden.shown())))
                 }));
             status
                 .network_dns_uids

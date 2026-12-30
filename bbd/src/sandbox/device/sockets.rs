@@ -21,10 +21,7 @@
 //! when a service creates its socket again.
 
 use std::{
-    collections::HashSet,
-    ffi::OsString,
     fs, io,
-    os::unix::fs::{DirBuilderExt as _, MetadataExt as _, PermissionsExt as _, chown},
     path::{Path, PathBuf},
     sync::{
         Mutex,
@@ -32,9 +29,7 @@ use std::{
     },
 };
 
-use rustix::fs::{XattrFlags, lgetxattr, lsetxattr};
-
-use super::SELINUX_LABEL;
+use super::mirror::{Name, make_private, mirror};
 use crate::{sandbox::names::SHARED_SOCKETS, sync::lock};
 
 pub const SOCKETS: &str = "/dev/socket";
@@ -44,8 +39,6 @@ pub const SOCKETS: &str = "/dev/socket";
 const PRIVATE: &str = "/dev/sockets";
 
 const ADBD: &str = "adbd";
-/// A link until it is renamed into place.
-const PENDING: &str = ".new";
 /// Services can have a directory of their own, but none below it is copied.
 const DEPTH: u32 = 1;
 
@@ -58,12 +51,16 @@ static FOLLOWED: AtomicBool = AtomicBool::new(false);
 pub fn sync() -> io::Result<()> {
     let _one_at_a_time = lock(&SYNC);
     make_private(Path::new(PRIVATE))?;
-    mirror(
-        Path::new(SOCKETS),
-        Path::new(SHARED_SOCKETS),
-        Some(ADBD),
-        DEPTH,
-    )
+    copy(Path::new(SOCKETS), Path::new(SHARED_SOCKETS))
+}
+
+fn copy(from: &Path, to: &Path) -> io::Result<()> {
+    let adbd = from.join(ADBD);
+    let name = |path: &Path| match path == adbd {
+        true => Name::LeaveOut,
+        false => Name::Link,
+    };
+    mirror(from, to, &name, DEPTH)
 }
 
 pub fn set_followed(followed: bool) {
@@ -99,109 +96,14 @@ pub fn directories() -> io::Result<Vec<PathBuf>> {
     Ok(directories)
 }
 
-fn make_private(directory: &Path) -> io::Result<()> {
-    let e = match fs::DirBuilder::new().mode(0o700).create(directory) {
-        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => e,
-        made => return made,
-    };
-    let made = fs::symlink_metadata(directory)?;
-    if !made.is_dir() || made.uid() != rustix::process::geteuid().as_raw() {
-        return Err(e);
-    }
-    if made.mode() & 0o7777 != 0o700 {
-        fs::set_permissions(directory, fs::Permissions::from_mode(0o700))?;
-    }
-    Ok(())
-}
-
-fn mirror(from: &Path, to: &Path, hidden: Option<&str>, depth: u32) -> io::Result<()> {
-    make_like(from, to)?;
-    let mut names = HashSet::new();
-    for entry in fs::read_dir(from)? {
-        let name = entry?.file_name();
-        if hidden.is_some_and(|hidden| name == hidden) {
-            continue;
-        }
-        match link(from, to, &name, depth) {
-            Ok(()) => {}
-            // The service went away since the directory was listed.
-            Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
-            Err(e) => return Err(e),
-        }
-        names.insert(name);
-    }
-    for entry in fs::read_dir(to)? {
-        let entry = entry?;
-        if names.contains(&entry.file_name()) {
-            continue;
-        }
-        if entry.file_type()?.is_dir() {
-            fs::remove_dir_all(entry.path())?;
-        } else {
-            fs::remove_file(entry.path())?;
-        }
-    }
-    Ok(())
-}
-
-fn link(from: &Path, to: &Path, name: &OsString, depth: u32) -> io::Result<()> {
-    let (source, target) = (from.join(name), to.join(name));
-    let real = fs::symlink_metadata(&source)?;
-    if real.is_dir() {
-        // At the last level a directory is created and left empty.
-        return if depth == 0 {
-            make_like(&source, &target)
-        } else {
-            mirror(&source, &target, None, depth - 1)
-        };
-    }
-    match fs::symlink_metadata(&target) {
-        Ok(linked) if linked.ino() == real.ino() && linked.dev() == real.dev() => return Ok(()),
-        Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
-        _ => {}
-    }
-    // Renamed into place, so that an app connecting now finds the old socket or
-    // the new one.
-    let pending = to.join(PENDING);
-    match fs::remove_file(&pending) {
-        Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
-        _ => {}
-    }
-    fs::hard_link(&source, &pending)?;
-    fs::rename(&pending, &target)
-}
-
-/// Make `to` a directory with the owner, mode and label of `from`.
-fn make_like(from: &Path, to: &Path) -> io::Result<()> {
-    let real = fs::symlink_metadata(from)?;
-    match fs::symlink_metadata(to) {
-        Ok(made) if made.is_dir() && alike(&real, &made) => return Ok(()),
-        Ok(made) if made.is_dir() => {}
-        Ok(_) => return Err(io::ErrorKind::AlreadyExists.into()),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => fs::create_dir(to)?,
-        Err(e) => return Err(e),
-    }
-    let mut label = [0; 256];
-    match lgetxattr(from, SELINUX_LABEL, &mut label[..]) {
-        Ok(length) => lsetxattr(to, SELINUX_LABEL, &label[..length], XattrFlags::empty())?,
-        // A filesystem without labels, as in the tests.
-        Err(rustix::io::Errno::NODATA | rustix::io::Errno::OPNOTSUPP) => {}
-        Err(e) => return Err(e.into()),
-    }
-    chown(to, Some(real.uid()), Some(real.gid()))?;
-    // Last, because a directory with the right mode counts as finished.
-    fs::set_permissions(to, fs::Permissions::from_mode(real.mode() & 0o7777))
-}
-
-fn alike(a: &fs::Metadata, b: &fs::Metadata) -> bool {
-    (a.uid(), a.gid(), a.mode()) == (b.uid(), b.gid(), b.mode())
-}
-
 #[cfg(test)]
 mod tests {
-    use std::os::unix::net::{UnixListener, UnixStream};
+    use std::os::unix::{
+        fs::{MetadataExt as _, PermissionsExt as _},
+        net::{UnixListener, UnixStream},
+    };
 
-    use super::*;
+    use super::{super::mirror::PENDING, *};
 
     struct Sockets(std::path::PathBuf);
 
@@ -222,13 +124,7 @@ mod tests {
         }
 
         fn sync(&self) {
-            mirror(
-                &self.0.join("socket"),
-                &self.0.join("sockets"),
-                Some(ADBD),
-                DEPTH,
-            )
-            .unwrap();
+            copy(&self.0.join("socket"), &self.0.join("sockets")).unwrap();
         }
 
         fn names(&self) -> Vec<String> {

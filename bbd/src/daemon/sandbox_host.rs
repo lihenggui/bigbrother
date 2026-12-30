@@ -229,7 +229,7 @@ fn start_sandbox(context: SandboxStart<'_>) -> Option<(LiveSandbox, SandboxStore
         network,
         names,
     );
-    sandbox.add_effect(Box::new(sandbox::debugging::Debugging::new()));
+    sandbox.add_effect(Box::new(sandbox::device::DeviceState::new()));
     // Pre-mount visual media FUSE views before adding UIDs to the storage gate.
     sandbox.add_effect(Box::new(sandbox::mediafs::MediaFs::new(
         db,

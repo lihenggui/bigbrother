@@ -326,7 +326,7 @@ impl Completion {
         let work = self.work(*event);
         if event.kind == GATE_MISSED_NEW {
             match work.policy {
-                Some(policy) => policy.unhidden.started(event.pid, false),
+                Some(policy) => policy.unhidden.started(event.pid, policy.mounts.hidden),
                 None => self.tell_unknown(event.uid),
             }
             return;
@@ -411,8 +411,8 @@ impl Completion {
             }
             Err(e) => {
                 let signal = self.failure_signal(event, policy, Some(cause), verified_child);
-                if let Some(policy) = policy.filter(|app| app.mounts.debugging) {
-                    policy.unhidden.started(event.pid, false);
+                if let Some(policy) = policy.filter(|app| app.mounts.hidden.any()) {
+                    policy.unhidden.started(event.pid, policy.mounts.hidden);
                 }
                 rescan = event.kind == GATE_NEW && read(&shared.auto).ends_queued_start(event.uid);
                 lock(&shared.stats).failed += 1;
@@ -729,7 +729,7 @@ mod tests {
             install_id: "install".into(),
             packages: Vec::new(),
             mounts: crate::sandbox::items::Mounts {
-                debugging: true,
+                hidden: crate::sandbox::items::Hidden::DEBUGGING,
                 ..Default::default()
             },
             resolver: Resolver::Record,
@@ -748,9 +748,9 @@ mod tests {
         };
         let policy = hiding_policy();
         write(&shared.apps).insert(event.uid, policy.clone());
-        assert!(policy.unhidden.none());
+        assert!(!policy.unhidden.shown().any());
         Completion::new(shared.clone()).missed(&event);
-        assert!(!policy.unhidden.none());
+        assert!(policy.unhidden.shown().any());
     }
 
     #[test]
@@ -767,7 +767,7 @@ mod tests {
         event.kind = GATE_OPTIONAL;
         let policy = hiding_policy();
         write(&shared.apps).insert(event.uid, policy.clone());
-        assert!(policy.unhidden.none());
+        assert!(!policy.unhidden.shown().any());
         let mut completion = Completion::new(shared.clone());
         let cause = Some(Part::MountSetupFailed);
         let signal = completion.failure_signal(&event, Some(&policy), cause, |_| true);
@@ -783,7 +783,7 @@ mod tests {
             .unwrap();
         assert!(!still_stopped(child.id()));
         assert!(child.try_wait().unwrap().is_none());
-        assert!(!policy.unhidden.none());
+        assert!(policy.unhidden.shown().any());
         assert!(lock(&policy.health).cause().is_none());
         let mut status = Status::default();
         shared.report_gate(&mut status);
