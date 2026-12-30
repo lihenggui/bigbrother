@@ -74,8 +74,11 @@ use super::{
 use crate::{
     helper::Guard,
     log::{Limited, Policy, SANDBOX_INTERVAL},
+    sandbox_item::{Item, Mode},
     store::{AppOpsUndo, SandboxStore},
 };
+
+const WRITE_CONTACTS_OP: &str = "android:write_contacts";
 
 mod protocol;
 mod state;
@@ -314,6 +317,73 @@ fn forget_given_back(entry: &mut Entry, names: &[String]) {
         .join(",");
 }
 
+/// Merge newly captured preimage values into `entry`'s saved ops/permissions
+/// while keeping earlier saved values for already-held targets.
+fn merge_captured_preimage(
+    entry: &mut Entry,
+    held_str: &str,
+    next: &BTreeMap<&str, &str>,
+    preimage: &str,
+    after: Option<&Settings>,
+) {
+    let held: HashSet<_> = names_in(held_str).into_iter().collect();
+    let mut originals: BTreeMap<_, _> = pairs(&entry.saved_ops)
+        .chain(pairs(&entry.saved_permissions))
+        .filter(|(name, _)| held.contains(name) || is_permission(name))
+        .collect();
+    for (name, value) in pairs(preimage) {
+        if next.contains_key(name) && !held.contains(name) {
+            originals.insert(name, value);
+        }
+    }
+    if after.is_some_and(|items| matches!(items.mode(Item::Contacts), Mode::SelectedContacts(_)))
+        && next.contains_key(WRITE_CONTACTS_OP)
+        && !originals.contains_key(WRITE_CONTACTS_OP)
+    {
+        // Ensure upgraded selected-contacts entries finish capture even if
+        // the helper omits an unrequested or unsupported write_contacts op.
+        originals.insert(WRITE_CONTACTS_OP, "default");
+    }
+    let regranted: Vec<String> = pairs(preimage)
+        .filter(|(name, value)| {
+            is_permission(name)
+                && held.contains(name)
+                && next.contains_key(name)
+                && value.starts_with("granted")
+        })
+        .map(|(name, value)| format!("{name}={value}"))
+        .collect();
+    let saved = originals
+        .into_iter()
+        .map(|(name, value)| format!("{name}={value}"))
+        .collect::<Vec<_>>()
+        .join(",");
+    (entry.saved_ops, entry.saved_permissions) = split_saved(&saved);
+    keep_regranted(entry, &regranted);
+}
+
+/// Whether an upgraded `contacts=selected` entry has not yet captured the
+/// original `android:write_contacts` op mode.
+pub(super) fn needs_write_contacts_capture(entry: &Entry, items: &Settings) -> bool {
+    matches!(items.mode(Item::Contacts), Mode::SelectedContacts(_))
+        && !names_in(&entry.saved_ops).contains(&WRITE_CONTACTS_OP)
+}
+
+/// Targets that were already enforced for `entry` under `items`: omits
+/// `android:write_contacts` on upgraded `contacts=selected` entries until its
+/// original mode has been captured and saved.
+fn held_targets_for(entry: &Entry, items: &Settings) -> String {
+    let targets = targets_of(items);
+    if !needs_write_contacts_capture(entry, items) {
+        return targets;
+    }
+    pairs(&targets)
+        .filter(|(name, _)| *name != WRITE_CONTACTS_OP)
+        .map(|(name, mode)| format!("{name}={mode}"))
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
 /// When disabling the module, committed restrictions need their saved grants
 /// back. The interrupted change can also have touched items outside that policy.
 pub fn offline_restore(
@@ -321,7 +391,7 @@ pub fn offline_restore(
     items: &Settings,
     undo: Option<&AppOpsUndo>,
 ) -> Option<String> {
-    let targets = targets_of(items);
+    let targets = held_targets_for(entry, items);
     let names = to_give_back(entry, &targets);
     if names.is_empty() {
         return undo.map(undo_line);
@@ -359,7 +429,10 @@ impl Effect for AppOps {
         before: Option<&Settings>,
         after: Option<&Settings>,
     ) -> anyhow::Result<Option<String>> {
-        let held = before.map(targets_of).unwrap_or_default();
+        let held = before
+            .map(|items| held_targets_for(entry, items))
+            .unwrap_or_default();
+        let staged_held = held.clone();
         let holding = after.map(targets_of).unwrap_or_default();
         if held == holding && (after.is_some() || entry.saved_permissions.is_empty()) {
             return Ok(None);
@@ -406,32 +479,8 @@ impl Effect for AppOps {
             "the Android preimage is too large"
         );
 
-        let held: HashSet<_> = names_in(&held).into_iter().collect();
-        let mut originals: BTreeMap<_, _> = pairs(&entry.saved_ops)
-            .chain(pairs(&entry.saved_permissions))
-            .filter(|(name, _)| held.contains(name) || is_permission(name))
-            .collect();
-        for (name, value) in pairs(&preimage) {
-            if next.contains_key(name) && !held.contains(name) {
-                originals.insert(name, value);
-            }
-        }
-        let regranted: Vec<String> = pairs(&preimage)
-            .filter(|(name, value)| {
-                is_permission(name)
-                    && held.contains(name)
-                    && next.contains_key(name)
-                    && value.starts_with("granted")
-            })
-            .map(|(name, value)| format!("{name}={value}"))
-            .collect();
-        let saved = originals
-            .into_iter()
-            .map(|(name, value)| format!("{name}={value}"))
-            .collect::<Vec<_>>()
-            .join(",");
-        (entry.saved_ops, entry.saved_permissions) = split_saved(&saved);
-        keep_regranted(entry, &regranted);
+        merge_captured_preimage(entry, &held, &next, &preimage, after);
+        self.shared.state().uid(entry.uid).pending_held = Some(staged_held);
         Ok(Some(preimage))
     }
 
@@ -474,10 +523,13 @@ impl Effect for AppOps {
         let Some(guarded) = state.uids.get_mut(&uid) else {
             return;
         };
+        guarded.pending_held = None;
         if !std::mem::take(&mut guarded.blocked) {
             return;
         }
-        let targets = items.map(targets_of).unwrap_or_default();
+        let targets = items
+            .map(|items| held_targets_for(entry, items))
+            .unwrap_or_default();
         if targets.is_empty() {
             state.forget(uid);
         } else {
@@ -519,13 +571,15 @@ impl Effect for AppOps {
     fn disable(&mut self, entry: &mut Entry, _: &[String], items: &Settings) -> anyhow::Result<()> {
         let uid = entry.uid;
         self.shared.bind(uid, &entry.package, &entry.install_id);
-        let held = self
-            .shared
-            .state()
-            .uid(uid)
-            .targets
-            .clone()
-            .unwrap_or_else(|| targets_of(items));
+        let held = {
+            let mut state = self.shared.state();
+            let guarded = state.uid(uid);
+            guarded
+                .pending_held
+                .clone()
+                .or_else(|| guarded.targets.clone())
+                .unwrap_or_else(|| held_targets_for(entry, items))
+        };
         let names = to_give_back(entry, &held);
         if names.is_empty() {
             return Ok(());
@@ -558,7 +612,14 @@ impl Effect for AppOps {
         before: &Settings,
         after: &Settings,
     ) -> anyhow::Result<()> {
-        let (held, holding) = (targets_of(before), targets_of(after));
+        let held = self
+            .shared
+            .state()
+            .uids
+            .get(&entry.uid)
+            .and_then(|g| g.pending_held.clone())
+            .unwrap_or_else(|| held_targets_for(entry, before));
+        let holding = targets_of(after);
         if held == holding {
             return Ok(());
         }
@@ -612,7 +673,7 @@ impl Effect for AppOps {
                 guarded.owner = Some(owner);
             }
             // The helper is told of them as it starts.
-            let targets = targets_of(&app.items);
+            let targets = held_targets_for(&app.entry, &app.items);
             if !targets.is_empty() {
                 guarded.targets = Some(targets);
             }

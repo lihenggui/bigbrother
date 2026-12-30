@@ -81,6 +81,7 @@
     <string name="jail_not_in_effect_device_state">未生效：請重新啟動應用程式</string>
     <string name="jail_hook_status_unknown">「系統框架」限制的狀態未知。</string>
     <string name="jail_partly_in_effect_storage">部分生效：先前選擇的檔案仍可存取</string>
+    <string name="jail_partly_in_effect_photos">部分生效：相片檢視暫時無法使用，儲存空間仍保持隔離</string>
     <string name="jail_partly_in_effect_installed_apps">部分生效：部分系統設定仍會顯示被隱藏的應用程式</string>
     <string name="jail_partly_in_effect_debug_state">部分生效：應用程式仍能連線到偵錯連接埠</string>
     <string name="jail_not_in_effect_mounts">未生效：儲存空間隔離未執行</string>

@@ -313,6 +313,7 @@ fn an_item_is_in_effect_only_with_all_its_parts() {
         photos.unmet(&without_mediafs, |_| true)[&Item::Storage],
         [Part::MediaFs]
     );
+    assert_eq!(serde_json::to_value(Part::MediaFs).unwrap(), "mediafs");
     assert!(photos.unmet(&all, |_| true).is_empty());
     assert!(
         Settings::default()

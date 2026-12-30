@@ -184,6 +184,9 @@ fn an_upgrade_blocks_the_followers_left_open_once_and_journals_their_state() {
     let mut entry = f.writer.sandbox_entry(1_010_100).unwrap().unwrap();
     entry.settings.clear();
     f.writer.put_sandbox(&entry).unwrap();
+    let mut primary = f.writer.sandbox_entry(10100).unwrap().unwrap();
+    primary.saved_ops = "android:write_contacts=default".into();
+    f.writer.put_sandbox(&primary).unwrap();
 
     let (effect, helper) = recording_helper(|_, _| {});
     let mut sandbox = f.sandbox_with(vec![effect]);

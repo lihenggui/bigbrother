@@ -96,6 +96,7 @@
     <string name="jail_not_in_effect_device_state">Не действует: перезапустите приложение</string>
     <string name="jail_hook_status_unknown">Состояние ограничений для области «Системный фреймворк» неизвестно.</string>
     <string name="jail_partly_in_effect_storage">Действует частично: ранее выбранные файлы остаются доступны</string>
+    <string name="jail_partly_in_effect_photos">Действует частично: просмотр фото недоступен, хранилище остаётся изолированным</string>
     <string name="jail_partly_in_effect_installed_apps">Действует частично: некоторые системные настройки ещё называют скрытые приложения</string>
     <string name="jail_partly_in_effect_debug_state">Действует частично: приложение ещё может подключиться к порту отладки</string>
     <string name="jail_not_in_effect_mounts">Не действует: изоляция хранилища не работает</string>

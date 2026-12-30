@@ -81,6 +81,7 @@
     <string name="jail_not_in_effect_device_state">Không có hiệu lực: khởi động lại ứng dụng</string>
     <string name="jail_hook_status_unknown">Không rõ trạng thái của các hạn chế trong “Framework Hệ thống”.</string>
     <string name="jail_partly_in_effect_storage">Có hiệu lực một phần: vẫn truy cập được các tệp đã chọn trước đó</string>
+    <string name="jail_partly_in_effect_photos">Có hiệu lực một phần: chế độ xem ảnh tạm không khả dụng trong khi bộ nhớ vẫn được cách ly</string>
     <string name="jail_partly_in_effect_installed_apps">Có hiệu lực một phần: một số cài đặt hệ thống vẫn nêu tên ứng dụng bị ẩn</string>
     <string name="jail_partly_in_effect_debug_state">Có hiệu lực một phần: ứng dụng vẫn kết nối được cổng gỡ lỗi</string>
     <string name="jail_not_in_effect_mounts">Không có hiệu lực: tính năng cách ly bộ nhớ không chạy</string>

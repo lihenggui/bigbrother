@@ -585,8 +585,7 @@ async fn run_sandbox(
             _ = storage_ready.notified() => live.sandbox.storage_ready(&store, &mut packages),
             _ = listeners_changed.notified() => live.sandbox.listeners_changed(),
             _ = sleep_until(due), if due.is_some() => {
-                maintain(&mut live.sandbox, &store, &mut packages);
-                check_held = false;
+                check_held = maintain(&mut live.sandbox, &store, &mut packages);
             }
             _ = store_maintain.tick() => {
                 maintain_store(&store);
@@ -659,26 +658,31 @@ fn maintenance_deadline(sandbox: &mut Sandbox, at: Instant, wall: i64) -> Option
     .min()
 }
 
-fn maintain(sandbox: &mut Sandbox, store: &SandboxStore, packages: &mut Packages) {
+fn maintain(sandbox: &mut Sandbox, store: &SandboxStore, packages: &mut Packages) -> bool {
     let at = Instant::now();
     let due = |time: Option<Instant>| time.is_some_and(|time| time <= at);
+    let mut changed = false;
     if due(sandbox.next_appops_recovery()) {
         sandbox.recover_appops(store, packages);
+        changed = true;
     }
     if due(sandbox.next_found_save()) {
         sandbox.keep_found(store);
     }
     if due(sandbox.next_settle()) {
         sandbox.settle_modes(store, packages);
+        changed = true;
     }
     if due(sandbox.auto_next_look()) {
         sandbox.isolate_new(store, packages);
+        changed = true;
     }
     sandbox.renew_contacts(at);
     sandbox.run_network_work(Instant::now(), clock::now());
     if due(sandbox.next_mediafs_check()) {
         sandbox.check_mediafs();
     }
+    changed
 }
 
 fn watch_package_updates(

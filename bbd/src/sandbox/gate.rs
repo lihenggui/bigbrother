@@ -61,7 +61,7 @@ mod health;
 mod hold;
 mod watchdog;
 
-use health::AdmissionHealth;
+use health::{AdmissionHealth, MediaFsFallback};
 pub(super) use hold::Resolver;
 use hold::{
     Hold, NOT_HELD, adds_mounts, changes_allowed_when_closed, held, kind, recording_only, required,
@@ -84,6 +84,8 @@ struct Gated {
     /// What it finds at the socket of the system's resolver (`resolver`).
     resolver: Resolver,
     relay_failed: Option<Arc<AtomicBool>>,
+    /// Live processes of a `storage=photos` app that fell back to isolated storage.
+    mediafs_fallback: Arc<MediaFsFallback>,
     health: Mutex<AdmissionHealth>,
     /// Its processes that can still tell what is to be hidden from them.
     unhidden: Arc<Unhidden>,
@@ -358,6 +360,9 @@ impl Storage {
             .get(&uid)
             .filter(|app| mounts.hidden.any() && app.mounts.hidden.any())
             .map_or_else(Arc::default, |app| app.unhidden.clone());
+        let mediafs_fallback = before
+            .filter(|app| mounts.storage.is_photos() && app.mounts.storage.is_photos())
+            .map_or_else(Arc::default, |app| app.mediafs_fallback.clone());
         let gated = Gated {
             package: entry.package.clone(),
             install_id: entry.install_id.clone(),
@@ -365,6 +370,7 @@ impl Storage {
             mounts,
             resolver,
             relay_failed,
+            mediafs_fallback,
             health: Mutex::new(health),
             unhidden,
         };
@@ -682,6 +688,15 @@ impl Effect for Storage {
                 .is_ok()
             {
                 lock(&policy.health).recover();
+            }
+        }
+    }
+
+    fn mediafs_ready(&mut self, apps: &[Resumed]) {
+        let gated = read(&self.shared.apps);
+        for app in apps {
+            if let Some(policy) = gated.get(&app.entry.uid) {
+                policy.mediafs_fallback.clear_failed();
             }
         }
     }

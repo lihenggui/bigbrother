@@ -15,7 +15,7 @@
 //! Process, metadata, and mountinfo helpers for detached `bbd mediafs` servers.
 
 use std::{
-    collections::HashMap,
+    collections::HashSet,
     fs,
     io::Read as _,
     os::unix::fs::PermissionsExt as _,
@@ -34,7 +34,7 @@ use rustix::{
 
 use crate::proc::{Process, parse_stat, process_start};
 
-const READY_TIMEOUT: Duration = Duration::from_secs(3);
+pub(super) const READY_TIMEOUT: Duration = Duration::from_secs(3);
 const STOP_WAIT: Duration = Duration::from_millis(250);
 
 #[derive(Debug, PartialEq, Eq)]
@@ -249,21 +249,21 @@ pub(super) fn find_servers_under(root: &Path) -> Vec<(u32, u64, PathBuf)> {
 }
 
 pub(super) fn stop_all_servers_under(root: &Path) -> anyhow::Result<()> {
-    let mut pids = HashMap::new();
+    let mut targets = HashSet::new();
     if let Ok(entries) = fs::read_dir(root) {
         for entry in entries.flatten() {
             let name = entry.file_name().to_string_lossy().into_owned();
             if let Some(generation) = name.strip_suffix(".meta")
                 && let Some(meta) = read_meta(root, generation)
             {
-                pids.insert(meta.pid, meta.start_ticks);
+                targets.insert((meta.pid, meta.start_ticks));
             }
         }
     }
     for (pid, start_ticks, _) in find_servers_under(root) {
-        pids.entry(pid).or_insert(start_ticks);
+        targets.insert((pid, start_ticks));
     }
-    for (pid, start_ticks) in pids {
+    for (pid, start_ticks) in targets {
         stop_server_pid(pid, start_ticks);
     }
     let remaining = find_servers_under(root);
@@ -283,10 +283,15 @@ pub(super) fn write_meta(
     package: &str,
 ) -> anyhow::Result<()> {
     let path = meta_path(root, generation);
+    let tmp = root.join(format!("{generation}.meta.tmp"));
     let content = format!("{pid}\n{start_ticks}\n{package}");
-    fs::write(&path, content.as_bytes())
-        .and_then(|()| fs::set_permissions(&path, fs::Permissions::from_mode(0o600)))
-        .context("writing mediafs owner metadata")
+    let written = fs::write(&tmp, content.as_bytes())
+        .and_then(|()| fs::set_permissions(&tmp, fs::Permissions::from_mode(0o600)))
+        .and_then(|()| fs::rename(&tmp, &path));
+    if written.is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+    written.context("writing mediafs owner metadata")
 }
 
 pub(super) fn read_meta(root: &Path, generation: &str) -> Option<Meta> {

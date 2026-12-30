@@ -86,6 +86,7 @@
     <string name="jail_not_in_effect_device_state">Nicht aktiv: App neu starten</string>
     <string name="jail_hook_status_unknown">Der Status der Beschränkungen für „System-Framework“ ist unbekannt.</string>
     <string name="jail_partly_in_effect_storage">Teilweise aktiv: zuvor ausgewählte Dateien bleiben zugänglich</string>
+    <string name="jail_partly_in_effect_photos">Teilweise aktiv: Die Fotoansicht ist nicht verfügbar, der Speicher bleibt isoliert</string>
     <string name="jail_partly_in_effect_installed_apps">Teilweise aktiv: Einige Systemeinstellungen nennen ausgeblendete Apps noch</string>
     <string name="jail_partly_in_effect_debug_state">Teilweise aktiv: Der Debugging-Port ist für die App noch erreichbar</string>
     <string name="jail_not_in_effect_mounts">Nicht aktiv: Die Speicherisolation läuft nicht</string>

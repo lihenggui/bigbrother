@@ -81,6 +81,7 @@
     <string name="jail_not_in_effect_device_state">未適用：アプリを再起動してください</string>
     <string name="jail_hook_status_unknown">「システムフレームワーク」の制限の状態は不明です。</string>
     <string name="jail_partly_in_effect_storage">一部適用：以前に選択したファイルには引き続きアクセスできます</string>
+    <string name="jail_partly_in_effect_photos">一部適用：写真ビューは利用できませんが、ストレージは隔離されたままです</string>
     <string name="jail_partly_in_effect_installed_apps">一部適用：一部のシステム設定には非表示のアプリの名前が残ります</string>
     <string name="jail_partly_in_effect_debug_state">一部適用：アプリはまだデバッグ用ポートに接続できます</string>
     <string name="jail_not_in_effect_mounts">未適用：ストレージの隔離は動作していません</string>

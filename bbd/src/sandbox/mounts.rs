@@ -308,6 +308,8 @@ pub struct Kernel {
     /// Optional pre-cloned detached `mediafs` FUSE mount taken from the host
     /// namespace before entering the app's namespace (`storage=photos`).
     pub mediafs_tree: Option<OwnedFd>,
+    /// True after `mount_mediafs` succeeded and was not detached on fallback.
+    pub mediafs_attached: bool,
     /// An empty directory of the daemon's, where the replaced files are
     /// assembled before each is mounted in its place.
     scratch: PathBuf,
@@ -318,6 +320,7 @@ impl Kernel {
         Self {
             generation: String::new(),
             mediafs_tree: None,
+            mediafs_attached: false,
             scratch: scratch.to_path_buf(),
         }
     }
@@ -376,7 +379,7 @@ impl Sys for Kernel {
     }
 
     fn ensure_own_data_dir(&mut self, media: &str, uid: u32, package: &str) -> io::Result<()> {
-        ensure_own_data_dir_in(Path::new(media), uid, package).map(drop)
+        ensure_own_data_dir_in(Path::new(media), uid, &self.generation, package).map(drop)
     }
 
     fn clone_tree(&mut self, path: &str) -> io::Result<Option<OwnedFd>> {
@@ -410,10 +413,12 @@ impl Sys for Kernel {
                 MOVE_MOUNT_F_EMPTY_PATH,
             )
         })?;
+        self.mediafs_attached = true;
         Ok(true)
     }
 
     fn detach_mount(&mut self, path: &str) -> io::Result<()> {
+        self.mediafs_attached = false;
         let target = c(path)?;
         checked(unsafe { libc::umount2(target.as_ptr(), libc::MNT_DETACH) } as libc::c_long)
             .map(drop)
@@ -521,10 +526,26 @@ impl Sys for Kernel {
     }
 }
 
-/// Create `<media>/Android/data/<package>` when shared storage is unlocked and
-/// the directory does not yet exist, inheriting `Android/data`'s group and
-/// SELinux label. Returns `Ok(true)` only when this call created it.
-fn ensure_own_data_dir_in(media: &Path, uid: u32, package: &str) -> io::Result<bool> {
+/// Create `<media>/Android/data/<package>` when shared storage is unlocked,
+/// the real directory does not yet exist, and the sandbox does not already
+/// hold populated files there from an older release. Inherits `Android/data`'s
+/// group and SELinux label. Returns `Ok(true)` only when this call created it.
+fn ensure_own_data_dir_in(
+    media: &Path,
+    uid: u32,
+    generation: &str,
+    package: &str,
+) -> io::Result<bool> {
+    ensure_own_data_dir_kept_by(media, 0, uid, generation, package)
+}
+
+fn ensure_own_data_dir_kept_by(
+    media: &Path,
+    keeper: u32,
+    uid: u32,
+    generation: &str,
+    package: &str,
+) -> io::Result<bool> {
     let top = match Dir::open(media) {
         Ok(dir) => dir,
         Err(e) if is_unavailable_storage(&e) => return Ok(false),
@@ -546,6 +567,9 @@ fn ensure_own_data_dir_in(media: &Path, uid: u32, package: &str) -> io::Result<b
         Err(e) if e.kind() == io::ErrorKind::NotFound => {}
         Err(e) => return Err(e),
     }
+    if sandbox_has_data_entries(media, keeper, uid, generation, package)? {
+        return Ok(false);
+    }
     let parent_gid = data.stat()?.st_gid;
     let gid = if parent_gid == 0 {
         dirs::MEDIA_RW
@@ -562,6 +586,34 @@ fn ensure_own_data_dir_in(media: &Path, uid: u32, package: &str) -> io::Result<b
         return Err(e);
     }
     Ok(true)
+}
+
+fn sandbox_has_data_entries(
+    media: &Path,
+    keeper: u32,
+    uid: u32,
+    generation: &str,
+    package: &str,
+) -> io::Result<bool> {
+    if generation.is_empty() {
+        return Ok(false);
+    }
+    let sandbox = match dirs::open_sandbox_kept_by(media, keeper, uid, generation) {
+        Ok(dir) => dir,
+        Err(e) if is_unavailable_storage(&e) => return Ok(false),
+        Err(e) => return Err(e),
+    };
+    let pkg_dir = match sandbox
+        .open_child("Android")
+        .and_then(|android| android.open_child("data"))
+        .and_then(|data| data.open_child(package))
+    {
+        Ok(dir) => dir,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(false),
+        Err(e) => return Err(e),
+    };
+    let (entries, _) = pkg_dir.read_entries_bounded(1)?;
+    Ok(!entries.is_empty())
 }
 
 fn is_unavailable_storage(error: &io::Error) -> bool {
@@ -912,11 +964,11 @@ mod tests {
         let base = std::env::temp_dir().join(format!("bb_mounts_data_{}", std::process::id()));
         let _ = fs::remove_dir_all(&base);
         // Missing media root or Android/data is skipped cleanly.
-        assert!(!ensure_own_data_dir_in(&base, 10100, "com.fresh").unwrap());
+        assert!(!ensure_own_data_dir_in(&base, 10100, "", "com.fresh").unwrap());
         fs::create_dir_all(base.join("Android/data")).unwrap();
 
         // Missing package directory is created with shared-storage mode 0o2770.
-        assert!(ensure_own_data_dir_in(&base, 10100, "com.fresh").unwrap());
+        assert!(ensure_own_data_dir_in(&base, 10100, "", "com.fresh").unwrap());
         let created = base.join("Android/data/com.fresh");
         assert!(created.is_dir());
         assert_eq!(
@@ -926,7 +978,7 @@ mod tests {
 
         // Existing directory and its mode are left untouched.
         fs::set_permissions(&created, fs::Permissions::from_mode(0o700)).unwrap();
-        assert!(!ensure_own_data_dir_in(&base, 10100, "com.fresh").unwrap());
+        assert!(!ensure_own_data_dir_in(&base, 10100, "", "com.fresh").unwrap());
         assert_eq!(
             fs::symlink_metadata(&created).unwrap().mode() & 0o7777,
             0o0700
@@ -936,7 +988,26 @@ mod tests {
         let outside = base.join("outside");
         fs::create_dir(&outside).unwrap();
         std::os::unix::fs::symlink(&outside, base.join("Android/data/com.link")).unwrap();
-        assert!(ensure_own_data_dir_in(&base, 10100, "com.link").is_err());
+        assert!(ensure_own_data_dir_in(&base, 10100, "", "com.link").is_err());
+
+        // An upgraded sandbox that already holds files in its own Android/data/<pkg>
+        // must not have an empty real directory created over them.
+        let uid = rustix::process::geteuid().as_raw();
+        let gid = rustix::process::getegid().as_raw();
+        let generation = format!("{uid}-existing");
+        dirs::prepare_under(&base, (uid, gid), uid, gid, &generation).unwrap();
+        let sandbox = dirs::open_sandbox_kept_by(&base, uid, uid, &generation).unwrap();
+        let (android, _) = sandbox.make("Android").unwrap();
+        let (data, _) = android.make("data").unwrap();
+        let (pkg, _) = data.make("com.legacy").unwrap();
+        pkg.create_file_excl("prefs.bin", 0o600).unwrap();
+        assert!(!ensure_own_data_dir_kept_by(&base, uid, uid, &generation, "com.legacy").unwrap());
+        assert!(!base.join("Android/data/com.legacy").exists());
+
+        // An empty sandbox Android/data/<pkg> still allows pre-creating the real dir.
+        data.make("com.empty").unwrap();
+        assert!(ensure_own_data_dir_kept_by(&base, uid, uid, &generation, "com.empty").unwrap());
+        assert!(base.join("Android/data/com.empty").is_dir());
 
         let _ = fs::remove_dir_all(&base);
     }

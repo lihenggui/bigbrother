@@ -31,6 +31,7 @@ pub enum Part {
     MountSetupFailed,
     MountTimedOut,
     MountLaunchRefused,
+    #[serde(rename = "mediafs")]
     MediaFs,
     AppOps,
     AppOpsUnknown,

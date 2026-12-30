@@ -77,7 +77,11 @@ impl Sandbox {
             let mut settled = entry.clone();
             let result = super::settings::sync_modes(&mut settled, &sharing, &global, false)
                 .and_then(|()| {
-                    if settled.settings == entry.settings {
+                    let needs_capture = super::appops::needs_write_contacts_capture(
+                        &entry,
+                        &super::items_of(&entry, &global),
+                    );
+                    if settled.settings == entry.settings && !needs_capture {
                         return Ok(());
                     }
                     self.commit_settings(writer, entry, settled, &sharing)

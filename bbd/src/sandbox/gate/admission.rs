@@ -47,8 +47,12 @@ use crate::{
 /// How long a process is waited for to come to a stop. It stops as it leaves
 /// the system call it was caught in, which takes microseconds.
 const STOP_WAIT: Duration = Duration::from_secs(2);
+/// Bound waiting for a mount worker thread to finish startup so replacing a
+/// wedged worker cannot block the watchdog indefinitely.
+const WORKER_START_TIMEOUT: Duration = Duration::from_secs(2);
 
 pub(super) struct Work {
+    pub id: u64,
     pub event: GateEvent,
     pub policy: Option<Arc<Gated>>,
 }
@@ -95,6 +99,10 @@ impl Worker {
             failed.store(true, Ordering::Relaxed);
         }
     }
+    pub(super) fn cancel(&self, id: u64, sync: bool) -> bool {
+        self.let_go.cancel(id, sync)
+    }
+
     pub(super) fn respawn(&mut self, shared: &Arc<Shared>, scratch: &Path) -> anyhow::Result<()> {
         let (starts, results, let_go) = spawn_mount_worker(shared, scratch)?;
         let old = std::mem::replace(&mut self.let_go, let_go);
@@ -151,8 +159,8 @@ fn spawn_mount_worker(shared: &Arc<Shared>, scratch: &Path) -> anyhow::Result<Mo
         })
         .context("starting the mount worker")?;
     started
-        .recv()
-        .context("the mount worker ended as it started")??;
+        .recv_timeout(WORKER_START_TIMEOUT)
+        .context("the mount worker did not start in time")??;
     Ok((starts, results, let_go))
 }
 
@@ -321,6 +329,7 @@ impl Keeper {
                 _ => Vec::new(),
             };
             let start = Start {
+                id: work.id,
                 pid: event.pid,
                 process,
                 namespace: &theirs,
@@ -418,7 +427,7 @@ impl Keeper {
         let mounted = if recording {
             self.record_resolver(event.uid, gated)
         } else {
-            self.mount_required(event.uid, gated, files, required)
+            self.mount_required(event.pid, event.uid, gated, files, required)
         };
         self.kernel.mediafs_tree = None;
         if let Err(e) = enter(home) {
@@ -453,12 +462,14 @@ impl Keeper {
 
     fn mount_required(
         &mut self,
+        pid: u32,
         uid: u32,
         gated: &Gated,
         files: &[Replacement],
         required: Cover,
     ) -> anyhow::Result<bool> {
         self.kernel.generation = format!("{uid}-{}", gated.install_id);
+        self.kernel.mediafs_attached = false;
         mounts::apply(
             &mut self.kernel,
             uid,
@@ -467,6 +478,11 @@ impl Keeper {
             gated.mounts.storage.is_active(),
             required,
         )?;
+        if gated.mounts.storage.is_photos() {
+            gated
+                .mediafs_fallback
+                .started(pid, !self.kernel.mediafs_attached);
+        }
         Ok(required == Cover::Relay)
     }
 
@@ -826,6 +842,7 @@ pub(super) mod tests {
             resolver: Resolver::None,
             health: Default::default(),
             relay_failed: None,
+            mediafs_fallback: Arc::default(),
             unhidden: Arc::default(),
         });
         write(&shared.apps).insert(event.uid, policy.clone());
@@ -871,6 +888,7 @@ pub(super) mod tests {
 
         let event = new_app_start(child.id());
         let work = Work {
+            id: 1,
             event,
             policy: None,
         };

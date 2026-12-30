@@ -91,6 +91,7 @@
     <string name="jail_not_in_effect_device_state">Sem efeito: reinicie o app</string>
     <string name="jail_hook_status_unknown">Não se sabe o estado das restrições do escopo «Framework do Sistema».</string>
     <string name="jail_partly_in_effect_storage">Em vigor parcialmente: os arquivos escolhidos antes continuam acessíveis</string>
+    <string name="jail_partly_in_effect_photos">Em vigor parcialmente: a visualização de fotos está indisponível enquanto o armazenamento permanece isolado</string>
     <string name="jail_partly_in_effect_installed_apps">Em vigor parcialmente: algumas configurações do sistema ainda citam apps ocultos</string>
     <string name="jail_partly_in_effect_debug_state">Em vigor parcialmente: o app ainda pode se conectar à porta de depuração</string>
     <string name="jail_not_in_effect_mounts">Sem efeito: o isolamento do armazenamento não está em execução</string>

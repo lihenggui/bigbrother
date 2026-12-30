@@ -15,7 +15,7 @@
 //! Own the stop journal and process dispositions independently of mount work.
 
 use std::{
-    collections::VecDeque,
+    collections::{BTreeSet, VecDeque},
     fs, io,
     path::{Path, PathBuf},
     sync::{Arc, Mutex, atomic::Ordering},
@@ -107,6 +107,8 @@ pub(super) fn start(
         storage_ready,
         gate_failed,
         respawns: RespawnBudget::new(MAX_RESPAWNS, RESPAWN_WINDOW),
+        next_work_id: 1,
+        queued_timeouts: BTreeSet::new(),
     };
     let thread = std::thread::Builder::new()
         .name("gate".into())
@@ -128,6 +130,10 @@ struct Watchdog {
     storage_ready: Arc<Notify>,
     gate_failed: Arc<Notify>,
     respawns: RespawnBudget,
+    next_work_id: u64,
+    /// UIDs whose queued starts timed out while the worker was stuck, so they
+    /// can retry once the worker recovers.
+    queued_timeouts: BTreeSet<u32>,
 }
 
 enum Busy {
@@ -178,13 +184,14 @@ impl Watchdog {
         let mut clean_stop = false;
         loop {
             // A worker that saw locked storage can still be placing its
-            // stand-in when the key arrives.
-            if busy.is_none() && std::mem::take(&mut storage_changed) {
-                self.storage_ready.notify_one();
-            }
+            // stand-in when the key arrives. Check both before and after
+            // advancing state so a worker replacement that clears `busy` with
+            // an empty queue delivers the notification before sleeping.
+            self.notify_storage_if_idle(&busy, &mut storage_changed);
             if !self.advance_state(&mut worker, &mut busy, &mut queue) {
                 break;
             }
+            self.notify_storage_if_idle(&busy, &mut storage_changed);
             let deadline = next_deadline(busy.as_ref(), &queue, WORKER_HANG_LIMIT);
             tokio::select! {
                 biased;
@@ -212,20 +219,36 @@ impl Watchdog {
         }
     }
 
+    fn notify_storage_if_idle(&self, busy: &Option<Busy>, storage_changed: &mut bool) {
+        if busy.is_none() && std::mem::take(storage_changed) {
+            self.storage_ready.notify_one();
+        }
+    }
+
     fn advance_state(
         &mut self,
         worker: &mut Worker,
         busy: &mut Option<Busy>,
         queue: &mut VecDeque<GateEvent>,
     ) -> bool {
-        self.drain_expired_queue(queue);
+        if !self.drain_expired_queue(queue) {
+            return false;
+        }
         if let Some(Busy::Active(_)) = busy {
             if busy
                 .as_ref()
                 .is_some_and(|b| matches!(b, Busy::Active(w) if remaining(&w.event).is_zero()))
                 && let Some(Busy::Active(work)) = busy.take()
             {
-                self.abandon_work(&work.event, Part::MountTimedOut);
+                let sync_cancel = work.event.kind == GATE_OPTIONAL;
+                // Cancel any further device-state mutation before disposing of
+                // the process. If an optional start is still mid-write after
+                // the brief sync bound, keep the journal entry and close gate.
+                if !worker.cancel(work.id, sync_cancel)
+                    || !self.abandon_work(&work.event, Part::MountTimedOut)
+                {
+                    return false;
+                }
                 *busy = Some(Busy::Abandoned {
                     since: Instant::now(),
                 });
@@ -244,16 +267,25 @@ impl Watchdog {
         }
         while let Some(event) = queue.pop_front() {
             if remaining(&event).is_zero() {
-                self.abandon_work(&event, Part::MountTimedOut);
+                self.queued_timeouts.insert(event.uid);
+                if !self.abandon_work(&event, Part::MountTimedOut) {
+                    return false;
+                }
                 continue;
             }
-            let work = self.completion.work(event);
+            let id = self.next_work_id;
+            self.next_work_id = self.next_work_id.wrapping_add(1).max(1);
+            let work = self.completion.work(id, event);
             let sent = worker.starts.try_send(Work {
+                id,
                 event,
                 policy: work.policy.clone(),
             });
             if sent.is_err() {
-                self.abandon_work(&event, Part::MountStartFailed);
+                self.queued_timeouts.insert(event.uid);
+                if !self.abandon_work(&event, Part::MountStartFailed) {
+                    return false;
+                }
                 if !self.replace_worker(worker, "mount worker stopped accepting starts") {
                     return false;
                 }
@@ -261,6 +293,11 @@ impl Watchdog {
             }
             *busy = Some(Busy::Active(work));
             break;
+        }
+        // Re-arm any queued starts that expired while the worker was stuck or
+        // starting its replacement once the worker is healthy again.
+        if !self.queued_timeouts.is_empty() {
+            self.rearm_queued_timeouts();
         }
         true
     }
@@ -277,13 +314,19 @@ impl Watchdog {
         };
         let Some(done) = received else {
             if let Some(Busy::Active(work)) = busy.take() {
-                self.abandon_work(&work.event, Part::MountStartFailed);
+                let sync_cancel = work.event.kind == GATE_OPTIONAL;
+                if !worker.cancel(work.id, sync_cancel)
+                    || !self.abandon_work(&work.event, Part::MountStartFailed)
+                {
+                    return false;
+                }
             } else {
                 *busy = None;
             }
             return self.replace_worker(worker, "mount worker exited unexpectedly");
         };
         let lost = done.lost;
+        let was_abandoned = matches!(busy, Some(Busy::Abandoned { .. }));
         if let Some(Busy::Active(work)) = busy.take()
             && !self.finish_work(worker, work, done)
         {
@@ -292,25 +335,45 @@ impl Watchdog {
         if lost {
             return self.replace_worker(worker, "mount worker could not leave an app namespace");
         }
+        if was_abandoned {
+            self.rearm_queued_timeouts();
+        }
         true
     }
 
-    fn drain_expired_queue(&mut self, queue: &mut VecDeque<GateEvent>) {
+    fn drain_expired_queue(&mut self, queue: &mut VecDeque<GateEvent>) -> bool {
         while queue
             .front()
             .is_some_and(|event| remaining(event).is_zero())
         {
             if let Some(event) = queue.pop_front() {
-                self.abandon_work(&event, Part::MountTimedOut);
+                self.queued_timeouts.insert(event.uid);
+                if !self.abandon_work(&event, Part::MountTimedOut) {
+                    return false;
+                }
+            }
+        }
+        true
+    }
+
+    fn abandon_work(&mut self, event: &GateEvent, cause: Part) -> bool {
+        match self.completion.abandon(event, cause) {
+            Ok(()) => {
+                self.forget(event);
+                true
+            }
+            Err(e) => {
+                // Retain the journal entry so shutdown or restart can settle it.
+                self.completion.log(event.uid, &e);
+                false
             }
         }
     }
 
-    fn abandon_work(&mut self, event: &GateEvent, cause: Part) {
-        if let Err(e) = self.completion.abandon(event, cause) {
-            self.completion.log(event.uid, &e);
+    fn rearm_queued_timeouts(&mut self) {
+        for uid in std::mem::take(&mut self.queued_timeouts) {
+            self.completion.shared.recover_uid(uid);
         }
-        self.forget(event);
     }
 
     fn replace_worker(&mut self, worker: &mut Worker, reason: &str) -> bool {
@@ -321,6 +384,7 @@ impl Watchdog {
         match worker.respawn(&self.completion.shared, &self.scratch) {
             Ok(()) => {
                 eprintln!("bbd: sandbox: {reason}; started a replacement mount worker");
+                self.rearm_queued_timeouts();
                 true
             }
             Err(e) => {
@@ -408,7 +472,7 @@ fn read_ring(
         match event.kind {
             GATE_STORAGE_READY => *storage_changed = true,
             GATE_MISSED | GATE_MISSED_NEW => completion.missed(&event),
-            GATE_RECORD => worker.record(completion.work(event)),
+            GATE_RECORD => worker.record(completion.work(0, event)),
             _ => queue.push_back(event),
         }
     }
@@ -480,8 +544,9 @@ impl Completion {
         }
     }
 
-    fn work(&self, event: GateEvent) -> Work {
+    fn work(&self, id: u64, event: GateEvent) -> Work {
         Work {
+            id,
             policy: read(&self.shared.apps).get(&event.uid).cloned(),
             event,
         }
@@ -507,13 +572,13 @@ impl Completion {
         }
         if may_record {
             // Recording can have changed while the required mounts were prepared.
-            worker.record(self.work(work.event));
+            worker.record(self.work(0, work.event));
         }
         Ok(())
     }
 
     fn missed(&mut self, event: &GateEvent) {
-        let work = self.work(*event);
+        let work = self.work(0, *event);
         if event.kind == GATE_MISSED_NEW {
             match work.policy {
                 Some(policy) => policy.unhidden.started(event.pid, policy.mounts.hidden),
@@ -539,7 +604,7 @@ impl Completion {
     }
 
     fn abandon(&mut self, event: &GateEvent, cause: Part) -> anyhow::Result<()> {
-        let work = self.work(*event);
+        let work = self.work(0, *event);
         let Some(process) = open_process(event)? else {
             if event.kind == GATE_NEW && read(&self.shared.auto).ends_queued_start(event.uid) {
                 self.tell_unknown(event.uid);
@@ -801,7 +866,7 @@ mod tests {
             let (send, mut receive) = mpsc::unbounded_channel();
             let _worker = (!worker_exits).then_some(send);
             let mut completion = Completion::new(shared);
-            let busy = Busy::Active(completion.work(event));
+            let busy = Busy::Active(completion.work(1, event));
             let deadline = next_deadline(Some(&busy), &VecDeque::new(), WORKER_HANG_LIMIT);
             let poll = result_before_deadline(&mut receive, deadline).await;
             assert_eq!(poll.is_some(), worker_exits);
@@ -915,6 +980,7 @@ mod tests {
             resolver: Resolver::None,
             health: Default::default(),
             relay_failed: None,
+            mediafs_fallback: Arc::default(),
             unhidden: Arc::default(),
         });
         write(&shared.apps).insert(uid, gated.clone());
@@ -954,6 +1020,7 @@ mod tests {
             resolver: Resolver::Record,
             health: Default::default(),
             relay_failed: None,
+            mediafs_fallback: Arc::default(),
             unhidden: Arc::default(),
         })
     }
@@ -1040,7 +1107,7 @@ mod tests {
         let mut sweeps = 0;
         let apps = std::slice::from_ref(&app);
         let decision = |cause| {
-            let work = completion.work(event);
+            let work = completion.work(1, event);
             completion.failure_signal(&event, work.policy.as_ref(), cause, |_| true)
         };
         let status = || {

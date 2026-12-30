@@ -37,7 +37,8 @@ use super::{
 };
 
 /// Schema version stored in `sandbox.db`'s `user_version`.
-pub(super) const SANDBOX_SCHEMA_VERSION: i32 = 1;
+pub(super) const SANDBOX_SCHEMA_VERSION: i32 = 2;
+const V1_SANDBOX_SCHEMA: i32 = 1;
 
 const LEGACY_APPOPS_UNDO_VERSION: i32 = 13;
 const LEGACY_NAME_ADDRESSES_VERSION: i32 = 14;
@@ -197,7 +198,7 @@ enum SandboxFileState {
 fn validate_sandbox_schema(conn: &Connection) -> anyhow::Result<()> {
     let version = version_of(conn)?;
     anyhow::ensure!(
-        version == SANDBOX_SCHEMA_VERSION,
+        (V1_SANDBOX_SCHEMA..=SANDBOX_SCHEMA_VERSION).contains(&version),
         "unsupported sandbox database schema {version} (expected {SANDBOX_SCHEMA_VERSION})"
     );
     for table in REQUIRED_SANDBOX_TABLES {
@@ -416,15 +417,71 @@ pub(super) fn open_sandbox_connection(telemetry_db: &Path) -> anyhow::Result<Con
     }
     let sb = sandbox_path(telemetry_db);
     with_init_lock(&sb, || ensure_sandbox_ready(telemetry_db, &sb))?;
-    let conn = Connection::open(&sb).with_context(|| format!("opening {}", sb.display()))?;
+    let mut conn = Connection::open(&sb).with_context(|| format!("opening {}", sb.display()))?;
     validate_sandbox_schema(&conn)?;
     conn.pragma_update(None, "foreign_keys", true)?;
     conn.pragma_update(None, "journal_mode", "WAL")?;
     conn.pragma_update(None, "synchronous", "FULL")?;
     conn.pragma_update(None, "journal_size_limit", 1024 * 1024)?;
+    if version_of(&conn)? < SANDBOX_SCHEMA_VERSION {
+        migrate_sandbox_v1_to_v2(&mut conn)?;
+    }
     conn.execute_batch(HELD_TABLE)
         .context("adding when items were in force")?;
     Ok(conn)
+}
+
+/// Strip stale `android:write_contacts` entries left in `saved_ops` by v1
+/// releases on enabled `contacts=selected:` rows so the first startup captures
+/// Android's live `write_contacts` mode before enforcing it.
+fn migrate_sandbox_v1_to_v2(conn: &mut Connection) -> anyhow::Result<()> {
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    if version_of(&tx)? < SANDBOX_SCHEMA_VERSION {
+        let global_contacts: Option<String> = tx
+            .query_row(
+                "SELECT mode FROM sandbox_global WHERE item = 'contacts'",
+                [],
+                |row| row.get(0),
+            )
+            .ok();
+        let rows: Vec<(u32, String, String)> = {
+            let mut stmt =
+                tx.prepare("SELECT uid, settings, saved_ops FROM sandbox WHERE enabled = 1")?;
+            stmt.query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+                .collect::<rusqlite::Result<_>>()?
+        };
+        for (uid, settings, saved_ops) in rows {
+            if effective_contacts_is_selected(&settings, global_contacts.as_deref()) {
+                let cleaned = strip_saved_op(&saved_ops, "android:write_contacts");
+                if cleaned != saved_ops {
+                    tx.execute(
+                        "UPDATE sandbox SET saved_ops = ?1 WHERE uid = ?2",
+                        rusqlite::params![cleaned, uid],
+                    )?;
+                }
+            }
+        }
+        tx.pragma_update(None, "user_version", SANDBOX_SCHEMA_VERSION)?;
+    }
+    tx.commit()?;
+    Ok(())
+}
+
+fn effective_contacts_is_selected(settings: &str, global_contacts: Option<&str>) -> bool {
+    let own = settings
+        .split(',')
+        .filter_map(|pair| pair.split_once('='))
+        .find_map(|(item, mode)| (item == "contacts").then_some(mode));
+    own.or(global_contacts)
+        .is_some_and(|mode| mode.starts_with("selected:"))
+}
+
+fn strip_saved_op(saved_ops: &str, target: &str) -> String {
+    saved_ops
+        .split(',')
+        .filter(|pair| !pair.is_empty() && pair.split_once('=').is_none_or(|(k, _)| k != target))
+        .collect::<Vec<_>>()
+        .join(",")
 }
 
 fn ensure_sandbox_ready(telemetry_db: &Path, sb: &Path) -> anyhow::Result<()> {

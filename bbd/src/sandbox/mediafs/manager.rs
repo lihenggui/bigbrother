@@ -22,7 +22,7 @@
 //! adopted on `resume()`.
 
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeSet, HashMap, HashSet},
     fs::{self, File},
     io,
     os::{
@@ -46,7 +46,7 @@ use rustix::{
 };
 
 use super::process::{
-    detach_mount_best_effort, detach_mount_checked, find_servers_under, meta_path,
+    READY_TIMEOUT, detach_mount_best_effort, detach_mount_checked, find_servers_under, meta_path,
     mounted_dev_in_pid, mounts_at_or_under, read_meta, server_pid_alive, spawn_mediafs,
     stop_all_servers_under, stop_server_pid, write_meta,
 };
@@ -58,11 +58,22 @@ use crate::{
 };
 
 const HEALTH_CHECK_INTERVAL: Duration = Duration::from_secs(30);
+/// Cap synchronous recovery work per maintenance pass so slow server starts
+/// never starve commands or the 30-second selected-contacts lease.
+const RECOVERY_PASS_BUDGET: Duration = Duration::from_secs(4);
+const YIELD_INTERVAL: Duration = Duration::from_millis(50);
 const RECOVERY_BACKOFF: Backoff = Backoff {
     first: Duration::from_secs(5),
     max: Duration::from_secs(300),
     healthy: Some(Duration::from_secs(600)),
 };
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum MountOutcome {
+    Adopted,
+    Spawned,
+    Failed,
+}
 
 /// Live set of kernel `dev_t` values (`(major << 20) | minor`) belonging to
 /// active `bbd mediafs` FUSE mounts, shared with the event tracer so newly
@@ -232,6 +243,10 @@ pub struct MediaFs {
     active: HashMap<u32, ActiveServer>,
     failures: HashMap<u32, u32>,
     retry_at: HashMap<u32, Instant>,
+    /// UIDs whose server was replaced outside the health timer and still need
+    /// stale FUSE mounts swept.
+    pending_sweep: BTreeSet<u32>,
+    last_checked: u32,
     next_check: Option<Instant>,
 }
 
@@ -245,6 +260,8 @@ impl MediaFs {
             active: HashMap::new(),
             failures: HashMap::new(),
             retry_at: HashMap::new(),
+            pending_sweep: BTreeSet::new(),
+            last_checked: 0,
             next_check: None,
         }
     }
@@ -269,11 +286,11 @@ impl MediaFs {
         }
     }
 
-    fn try_mount(&mut self, entry: &Entry, context: &str, now: Instant) -> bool {
+    fn try_mount(&mut self, entry: &Entry, context: &str, now: Instant) -> MountOutcome {
         match self.ensure_mounted(entry, now) {
-            Ok(()) => {
+            Ok(outcome) => {
                 self.retry_at.remove(&entry.uid);
-                true
+                outcome
             }
             Err(e) => {
                 // Leave unmounted; gate falls back to the isolated bind mount.
@@ -287,12 +304,16 @@ impl MediaFs {
                 self.failures.insert(entry.uid, failures);
                 self.retry_at
                     .insert(entry.uid, now + RECOVERY_BACKOFF.delay(failures));
-                false
+                MountOutcome::Failed
             }
         }
     }
 
-    fn schedule_next_check(&mut self, now: Instant) {
+    fn schedule_next_check(&mut self, now: Instant, yield_soon: bool) {
+        if !self.pending_sweep.is_empty() || yield_soon {
+            self.next_check = Some(now + YIELD_INTERVAL);
+            return;
+        }
         if self.wanted.is_empty() {
             self.next_check = None;
             return;
@@ -309,17 +330,20 @@ impl MediaFs {
         let target = self.root.join(&server.generation);
         let alive = server_pid_alive(server.pid, server.start_ticks)
             && mounted_dev_in_pid(server.pid, &target).is_some();
-        if alive
-            && RECOVERY_BACKOFF
+        if alive {
+            // Drop any stale retry scheduled while the server remained alive.
+            self.retry_at.remove(&uid);
+            if RECOVERY_BACKOFF
                 .healthy
                 .is_some_and(|healthy| now.saturating_duration_since(server.started_at) >= healthy)
-        {
-            self.failures.remove(&uid);
+            {
+                self.failures.remove(&uid);
+            }
         }
         alive
     }
 
-    fn ensure_mounted(&mut self, entry: &Entry, now: Instant) -> anyhow::Result<()> {
+    fn ensure_mounted(&mut self, entry: &Entry, now: Instant) -> anyhow::Result<MountOutcome> {
         self.ensure_root_dir()?;
         let generation = generation_of(entry);
         let target = self.root.join(&generation);
@@ -355,7 +379,7 @@ impl MediaFs {
                         started_at,
                     },
                 );
-                return Ok(());
+                return Ok(MountOutcome::Adopted);
             }
             stop_server_pid(meta.pid, meta.start_ticks);
         }
@@ -386,7 +410,12 @@ impl MediaFs {
             stop_server_pid(pid, start_ticks);
             anyhow::bail!("mediafs FUSE mount missing after startup");
         };
-        write_meta(&self.root, &generation, pid, start_ticks, &entry.package)?;
+        if let Err(e) = write_meta(&self.root, &generation, pid, start_ticks, &entry.package) {
+            // Stop the detached server if metadata cannot be persisted so retries
+            // never accumulate duplicate servers for the same generation.
+            stop_server_pid(pid, start_ticks);
+            return Err(e);
+        }
         self.record_active(
             entry.uid,
             ActiveServer {
@@ -397,13 +426,14 @@ impl MediaFs {
                 started_at: now,
             },
         );
-        Ok(())
+        Ok(MountOutcome::Spawned)
     }
 
     fn stop_uid(&mut self, uid: u32, fallback_gen: Option<&str>) {
         self.wanted.remove(&uid);
         self.failures.remove(&uid);
         self.retry_at.remove(&uid);
+        self.pending_sweep.remove(&uid);
         let prev = self.active.remove(&uid);
         let generation = prev
             .as_ref()
@@ -473,15 +503,15 @@ impl Effect for MediaFs {
             self.wanted.insert(entry.uid, entry.clone());
             self.failures.remove(&entry.uid);
             self.retry_at.remove(&entry.uid);
-            self.try_mount(entry, "mediafs unavailable", now);
-            self.schedule_next_check(now);
+            let _ = self.try_mount(entry, "mediafs unavailable", now);
+            self.schedule_next_check(now, false);
         }
         Ok(())
     }
 
     fn disable(&mut self, entry: &mut Entry, _: &[String], _: &Settings) -> anyhow::Result<()> {
         self.stop_uid(entry.uid, Some(&generation_of(entry)));
-        self.schedule_next_check(Instant::now());
+        self.schedule_next_check(Instant::now(), false);
         Ok(())
     }
 
@@ -496,21 +526,32 @@ impl Effect for MediaFs {
         let now_photos = after.mounts().storage.is_photos();
         let now = Instant::now();
         match (was, now_photos) {
-            (false, true) | (true, true) => {
+            (false, true) => {
                 self.wanted.insert(entry.uid, entry.clone());
                 self.failures.remove(&entry.uid);
                 self.retry_at.remove(&entry.uid);
-                self.try_mount(entry, "mediafs unavailable", now);
+                let _ = self.try_mount(entry, "mediafs unavailable", now);
+            }
+            (true, true) => {
+                self.wanted.insert(entry.uid, entry.clone());
+                self.failures.remove(&entry.uid);
+                self.retry_at.remove(&entry.uid);
+                if self.try_mount(entry, "mediafs unavailable", now) == MountOutcome::Spawned {
+                    // Replaced a crashed server during an unrelated setting update:
+                    // schedule a sweep so processes drop any disconnected FUSE mount.
+                    self.pending_sweep.insert(entry.uid);
+                }
             }
             (true, false) => self.stop_uid(entry.uid, Some(&generation_of(entry))),
             (false, false) => {}
         }
-        self.schedule_next_check(now);
+        self.schedule_next_check(now, false);
         Ok(())
     }
 
     fn resume(&mut self, apps: &[Resumed]) {
         let now = Instant::now();
+        let previous_wanted: HashSet<u32> = self.wanted.keys().copied().collect();
         self.wanted.clear();
         self.failures.clear();
         self.retry_at.clear();
@@ -519,13 +560,21 @@ impl Effect for MediaFs {
             if app.items.mounts().storage.is_photos() {
                 self.wanted.insert(app.entry.uid, app.entry.clone());
                 wanted.insert(generation_of(&app.entry));
-                self.try_mount(&app.entry, "mediafs unavailable on resume", now);
+                if self.try_mount(&app.entry, "mediafs unavailable on resume", now)
+                    == MountOutcome::Spawned
+                    && previous_wanted.contains(&app.entry.uid)
+                {
+                    // Reconciliation replaced a server for an already-resumed UID.
+                    self.pending_sweep.insert(app.entry.uid);
+                }
             }
         }
+        self.pending_sweep
+            .retain(|uid| self.wanted.contains_key(uid));
         self.reap_stale_mounts(&wanted);
         let live: HashSet<u32> = self.active.values().map(|s| s.kdev).collect();
         self.devs.replace_all(live);
-        self.schedule_next_check(now);
+        self.schedule_next_check(now, false);
     }
 
     fn storage_ready(&mut self, apps: &[Resumed]) {
@@ -535,10 +584,14 @@ impl Effect for MediaFs {
                 self.wanted.insert(app.entry.uid, app.entry.clone());
                 self.failures.remove(&app.entry.uid);
                 self.retry_at.remove(&app.entry.uid);
-                self.try_mount(&app.entry, "mediafs unavailable after unlock", now);
+                if self.try_mount(&app.entry, "mediafs unavailable after unlock", now)
+                    == MountOutcome::Spawned
+                {
+                    self.pending_sweep.insert(app.entry.uid);
+                }
             }
         }
-        self.schedule_next_check(now);
+        self.schedule_next_check(now, false);
     }
 
     fn next_mediafs_check(&self) -> Option<Instant> {
@@ -547,11 +600,21 @@ impl Effect for MediaFs {
 
     fn check_mediafs(&mut self) -> Vec<u32> {
         let now = Instant::now();
-        let mut recovered = Vec::new();
-        let wanted: Vec<Entry> = self.wanted.values().cloned().collect();
+        let deadline = now + RECOVERY_PASS_BUDGET;
+        let mut recovered: BTreeSet<u32> = std::mem::take(&mut self.pending_sweep);
+        let mut wanted: Vec<Entry> = self.wanted.values().cloned().collect();
+        wanted.sort_unstable_by_key(|entry| entry.uid);
+        if !wanted.is_empty() {
+            let next = wanted.partition_point(|entry| entry.uid <= self.last_checked);
+            let count = wanted.len();
+            wanted.rotate_left(next % count);
+        }
+        let mut budget_hit = false;
+        let mut attempted = 0usize;
         for entry in wanted {
             let uid = entry.uid;
             if self.active_is_healthy(uid, now) {
+                self.last_checked = uid;
                 continue;
             }
             if let Some(dead) = self.active.remove(&uid) {
@@ -563,28 +626,35 @@ impl Effect for MediaFs {
                     self.failures.insert(uid, failures);
                     self.retry_at
                         .insert(uid, now + RECOVERY_BACKOFF.delay(failures));
+                    self.last_checked = uid;
                     continue;
                 }
                 // Record the crash so a quick follow-up crash backs off instead of thrashing.
                 self.failures.insert(uid, 1);
             }
             if self.retry_at.get(&uid).is_some_and(|&due| due > now) {
+                self.last_checked = uid;
                 continue;
             }
-            if self.try_mount(&entry, "mediafs recovery failed", now) {
-                recovered.push(uid);
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            if attempted > 0 && remaining < READY_TIMEOUT {
+                budget_hit = true;
+                break;
+            }
+            self.last_checked = uid;
+            attempted += 1;
+            if self.try_mount(&entry, "mediafs recovery failed", Instant::now())
+                != MountOutcome::Failed
+            {
+                recovered.insert(uid);
             }
         }
-        self.schedule_next_check(now);
-        recovered
+        self.schedule_next_check(Instant::now(), budget_hit);
+        recovered.into_iter().collect()
     }
 
     fn report(&self, status: &mut Status) {
-        for (&uid, server) in &self.active {
-            if server_pid_alive(server.pid, server.start_ticks) {
-                status.mediafs_uids.insert(uid);
-            }
-        }
+        status.mediafs_uids.extend(self.active.keys().copied());
     }
 
     fn report_live(&self, status: &mut Status) {
@@ -599,6 +669,6 @@ impl Effect for MediaFs {
 
     fn forget(&mut self, uid: u32) {
         self.stop_uid(uid, None);
-        self.schedule_next_check(Instant::now());
+        self.schedule_next_check(Instant::now(), false);
     }
 }

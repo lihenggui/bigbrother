@@ -91,6 +91,7 @@
     <string name="jail_not_in_effect_device_state">Sin efecto: reinicia la aplicación</string>
     <string name="jail_hook_status_unknown">Se desconoce el estado de las restricciones de «Framework del sistema».</string>
     <string name="jail_partly_in_effect_storage">En vigor parcialmente: los archivos elegidos antes siguen accesibles</string>
+    <string name="jail_partly_in_effect_photos">En vigor parcialmente: la vista de fotos no está disponible mientras el almacenamiento sigue aislado</string>
     <string name="jail_partly_in_effect_installed_apps">En vigor parcialmente: algunos ajustes del sistema aún nombran aplicaciones ocultas</string>
     <string name="jail_partly_in_effect_debug_state">En vigor parcialmente: la aplicación aún puede conectarse al puerto de depuración</string>
     <string name="jail_not_in_effect_mounts">Sin efecto: el aislamiento del almacenamiento no está activo</string>

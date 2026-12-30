@@ -944,4 +944,71 @@ mod tests {
         drop(store);
         std::fs::remove_dir_all(dir).unwrap();
     }
+
+    #[test]
+    fn migrates_sandbox_v1_to_v2_stripping_stale_write_contacts_on_selected_entries() {
+        let dir = std::env::temp_dir().join(format!("bbd-test-sb-v1-v2-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = dir.join("bb.db");
+        let sb = sandbox_path(&db);
+
+        // Seed a v1 sandbox.db with:
+        // - uid 10100: enabled, contacts=selected (via global), stale write_contacts in saved_ops
+        // - uid 10101: enabled, contacts=on (own override), valid write_contacts in saved_ops
+        // - uid 10102: disabled, contacts=selected (via global), untouched
+        let store = SandboxStore::open(&db).unwrap();
+        store
+            .put_sandbox_global(&[("contacts", "selected:1.0123456789abcdef0123456789abcdef")])
+            .unwrap();
+        let entry = |uid, enabled, settings: &str| crate::store::SandboxEntry {
+            uid,
+            package: format!("com.example.app{uid}"),
+            install_id: format!("inst-{uid}"),
+            enabled,
+            android_id: "0123456789abcdef".into(),
+            saved_ops: "android:camera=0,android:write_contacts=2/0,android:read_sms=1".into(),
+            saved_permissions: String::new(),
+            created: 100,
+            settings: settings.into(),
+        };
+        store.put_sandbox(&entry(10100, true, "")).unwrap();
+        store
+            .put_sandbox(&entry(10101, true, "contacts=on"))
+            .unwrap();
+        store.put_sandbox(&entry(10102, false, "")).unwrap();
+        drop(store);
+
+        let conn = Connection::open(&sb).unwrap();
+        conn.pragma_update(None, "user_version", 1).unwrap();
+        drop(conn);
+
+        // Read-only access works before migration; opening writer migrates v1 -> v2.
+        assert_eq!(
+            SandboxReader::open(&db)
+                .unwrap()
+                .sandbox_entries()
+                .unwrap()
+                .len(),
+            3
+        );
+        let migrated = SandboxStore::open(&db).unwrap();
+        assert_eq!(
+            migrated.sandbox_entry(10100).unwrap().unwrap().saved_ops,
+            "android:camera=0,android:read_sms=1"
+        );
+        assert_eq!(
+            migrated.sandbox_entry(10101).unwrap().unwrap().saved_ops,
+            "android:camera=0,android:write_contacts=2/0,android:read_sms=1"
+        );
+        assert_eq!(
+            migrated.sandbox_entry(10102).unwrap().unwrap().saved_ops,
+            "android:camera=0,android:write_contacts=2/0,android:read_sms=1"
+        );
+        drop(migrated);
+        let conn = Connection::open(&sb).unwrap();
+        assert_eq!(version_of(&conn).unwrap(), SANDBOX_SCHEMA_VERSION);
+        drop(conn);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 }
