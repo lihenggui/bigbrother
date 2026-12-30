@@ -216,6 +216,7 @@ class SandboxRulesTest {
         for (case in cases.ofType("line") + cases.ofType("read") + cases.ofType("bad")) {
             val apps = case.all("app").associate { app ->
                 val parts = app.split('/')
+                val selfOps = parts.firstOrNull { it.startsWith("self_ops=") }?.substringAfter('=')?.split('+')?.toSet().orEmpty()
                 parts[0].toInt() to SandboxedUid(
                     parts[1],
                     ownAndroidId = "device_ids" in parts,
@@ -228,12 +229,12 @@ class SandboxRulesTest {
                         val key = parts.firstOrNull { it.startsWith("ask=") }?.let { ClipboardKey(uid, it.substringAfter('=')) }
                         ClipboardPolicy(uid, null, key)
                     } else {
-                        null
+                        ClipboardPolicy(parts[0].toInt(), null, null, pasteOnly = true).takeIf { "android:read_clipboard" in selfOps }
                     },
                     // A permission has dots and an app op a colon, an item neither.
                     visiblePackages = parts.firstOrNull { it.startsWith("visible=") }?.substringAfter('=')?.split('+')?.toSet().orEmpty(),
                     withheldPermissions = parts.drop(2).filter { !it.startsWith("visible=") && !it.startsWith("self_ops=") && ('.' in it || ':' in it) }.toSet(),
-                    selfOps = parts.firstOrNull { it.startsWith("self_ops=") }?.substringAfter('=')?.split('+')?.toSet().orEmpty(),
+                    selfOps = selfOps,
                 )
             }
             assertEquals(apps, parseSandboxList(case.line), case.line)

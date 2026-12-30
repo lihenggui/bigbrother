@@ -267,7 +267,7 @@
     <!-- Security: An apparently granted permission still returns no calendar data. -->
     <string name="jail_item_calendar_on_detail">Shown as granted; calendar queries return nothing.</string>
     <!-- Security: The app receives an empty response. -->
-    <string name="jail_item_clipboard_on_detail">The clipboard appears empty.</string>
+    <string name="jail_item_clipboard_on_detail">The clipboard appears empty. When you paste, tap to confirm.</string>
     <string name="jail_item_accounts_on_detail">The account list appears empty.</string>
     <string name="jail_mode_ask">Ask each time</string>
     <!-- Security: The app receives no location in this mode. -->

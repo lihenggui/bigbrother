@@ -20,11 +20,23 @@ import android.annotation.SuppressLint
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.Context
+import android.hardware.input.InputManager
+import android.os.Build
+import android.os.RemoteCallbackList
+import android.os.SystemClock
+import android.view.Display
+import android.view.InputDevice
+import android.view.InputEvent
+import android.view.KeyCharacterMap
+import android.view.KeyEvent
 import io.github.libxposed.api.XposedInterface.Chain
 import java.lang.reflect.Method
 import java.lang.reflect.Modifier
 
 internal class ClipboardPreview(val service: Any, val clip: ClipData, val text: String)
+
+/** The clip there is, and the uid that copied it if this system tells. */
+internal class CurrentClip(val data: ClipData, val uid: Int?)
 
 @SuppressLint("PrivateApi")
 internal class ClipboardApi(private val loader: ClassLoader) {
@@ -66,12 +78,23 @@ internal class ClipboardApi(private val loader: ClassLoader) {
     private val context = thread.getMethod("getSystemUiContext")
     private val wm = loader.loadClass("com.android.server.wm.WindowManagerInternal")
     private val focus = wm.getMethod("isUidFocused", intType)
+    private val setTimestamp by lazy { ClipDescription::class.java.getMethod("setTimestamp", java.lang.Long.TYPE) }
+    private val listenersOf by lazy { slot.getDeclaredField("primaryClipListeners").apply { isAccessible = true } }
+    private val listenerUid by lazy { loader.loadClass("$base\$ListenerInfo").getDeclaredField("mUid").apply { isAccessible = true } }
+    private val changed by lazy { loader.loadClass("android.content.IOnPrimaryClipChangedListener").getMethod("dispatchPrimaryClipChanged") }
+
+    // system_server has one clipboard service.
+    @Volatile private var running: Any? = null
+    private val keyboard = runCatching { wm.getMethod("getInputMethodWindowVisibleHeight", intType) }.getOrNull()
     private val local = loader.loadClass("com.android.server.LocalServices").getMethod("getService", Class::class.java)
 
     private val userId = slot.getDeclaredField("userId").apply { isAccessible = true }
+    private val sourceUid = slot.declaredFields.firstOrNull { it.name == "primaryClipUid" && it.type == intType }?.apply { isAccessible = true }
     private val deviceId = if (perDevice) slot.getDeclaredField("deviceId").apply { isAccessible = true } else null
     private val has = reader("hasPrimaryClip", java.lang.Boolean.TYPE)
-    val probes = listOf(has, reader("hasClipboardText", java.lang.Boolean.TYPE), reader("getPrimaryClipDescription", ClipDescription::class.java))
+    private val hasText = reader("hasClipboardText", java.lang.Boolean.TYPE)
+    private val description = reader("getPrimaryClipDescription", ClipDescription::class.java)
+    val probes = listOf(has, hasText, description)
     val setClip: Method = impl.declaredMethods.single { it.name == "setPrimaryClip" }.apply { isAccessible = true }
     val clearClip: Method = impl.declaredMethods.single { it.name == "clearPrimaryClip" }.apply { isAccessible = true }
     val write = writer()
@@ -124,7 +147,7 @@ internal class ClipboardApi(private val loader: ClassLoader) {
     fun backKey(): Pair<Method, Int?> {
         val policy = loader.loadClass("com.android.server.policy.PhoneWindowManager")
         val gesture = try {
-            policy.getDeclaredMethod("notifyKeyGestureCompletedOnActionUp", android.view.KeyEvent::class.java, intType)
+            policy.getDeclaredMethod("notifyKeyGestureCompletedOnActionUp", KeyEvent::class.java, intType)
         } catch (_: NoSuchMethodException) {
             // Android 12–15 signal the completed Back key press directly.
             return policy.getDeclaredMethod("backKeyPress").apply { check(returnType == java.lang.Boolean.TYPE) } to null
@@ -148,6 +171,23 @@ internal class ClipboardApi(private val loader: ClassLoader) {
 
     fun focused(uid: Int): Boolean = local.invoke(null, wm)?.let { focus.invoke(it, uid) } == true
 
+    fun keyboardHeight(): Int = keyboard?.invoke(local.invoke(null, wm), Display.DEFAULT_DISPLAY) as? Int ?: 0
+
+    /** Android passes the key only to a window of [uid]. Before Android 13 the caller's own check of the focus has to do. */
+    fun pressPaste(uid: Int) {
+        val input = checkNotNull(ui().getSystemService(InputManager::class.java))
+        val event = InputEvent::class.java
+        val now = SystemClock.uptimeMillis()
+        for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
+            val key = KeyEvent(now, now, action, KeyEvent.KEYCODE_PASTE, 0, 0, KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0, InputDevice.SOURCE_KEYBOARD)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                InputManager::class.java.getMethod("injectInputEvent", event, intType, intType).invoke(input, key, INJECT_ASYNC, uid)
+            } else {
+                InputManager::class.java.getMethod("injectInputEvent", event, intType).invoke(input, key, INJECT_ASYNC)
+            }
+        }
+    }
+
     fun defaultDevice(chain: Chain, uid: Int): Boolean = device == null || device.invoke(outer.get(chain.thisObject), 0, uid) == 0
 
     fun present(chain: Chain): Boolean = has.invoke(chain.thisObject, *chain.args.toTypedArray()) == true
@@ -162,14 +202,69 @@ internal class ClipboardApi(private val loader: ClassLoader) {
         }
     }
 
+    fun current(chain: Chain): CurrentClip? {
+        val instance = checkNotNull(outer.get(chain.thisObject)).also { running = it }
+        return synchronized(checkNotNull(lock.get(instance))) {
+            val clipboard = primarySlot(instance) ?: return null
+            CurrentClip(data.get(clipboard) as? ClipData ?: return null, sourceUid?.getInt(clipboard))
+        }
+    }
+
+    /** What [probe] tells an app of its own [clip]. */
+    fun describeOwn(probe: Method, clip: ClipData): Any? = when (probe) {
+        hasText -> carriesText(clip)
+        has -> true
+        else -> clip.description
+    }
+
+    /** What [probe] tells an app of a [clip] that another one copied. [time] is when the app first asked about it. */
+    fun describe(probe: Method, clip: ClipData, time: Long): Any? = when (probe) {
+        hasText, has -> carriesText(clip)
+        else -> if (carriesText(clip)) textDescription(time) else null
+    }
+
+    fun textDescription(time: Long) = ClipDescription("", arrayOf(ClipDescription.MIMETYPE_TEXT_PLAIN)).also { setTimestamp.invoke(it, time) }
+
+    /**
+     * Tells the listeners of [uid] that the clipboard changed. Android leaves them out while the app op is ignored,
+     * and a browser pastes what it read before until it hears of a change.
+     */
+    fun announce(uid: Int) {
+        val instance = running ?: return
+        synchronized(checkNotNull(lock.get(instance))) {
+            val listeners = listenersOf.get(primarySlot(instance) ?: return) as RemoteCallbackList<*>
+            val count = listeners.beginBroadcast()
+            try {
+                for (i in 0 until count) {
+                    // A process of the app that has just ended must not keep the others from hearing of it.
+                    if (listenerUid.getInt(listeners.getBroadcastCookie(i)) == uid) runCatching { changed.invoke(listeners.getBroadcastItem(i)) }
+                }
+            } finally {
+                listeners.finishBroadcast()
+            }
+        }
+    }
+
     fun unchanged(chain: Chain, preview: ClipboardPreview): Boolean = chain.thisObject === preview.service &&
         Thread.holdsLock(checkNotNull(lock.get(preview.service))) && currentClip(preview.service) === preview.clip && plainText(preview.clip) == preview.text
 
-    private fun currentClip(instance: Any): ClipData? {
+    private fun currentClip(instance: Any): ClipData? = primarySlot(instance)?.let { data.get(it) as? ClipData }
+
+    private fun primarySlot(instance: Any): Any? {
         val clipboard = if (perDevice) find.invoke(instance, 0, 0) else find.invoke(instance, 0)
-        return clipboard?.takeIf(::primary)?.let { data.get(it) as? ClipData }
+        return clipboard?.takeIf(::primary)
+    }
+
+    private companion object {
+        /** `InputManager.INJECT_INPUT_EVENT_MODE_ASYNC`. */
+        const val INJECT_ASYNC = 0
     }
 }
+
+private fun carriesText(clip: ClipData): Boolean = (0 until clip.itemCount).any { !clip.getItemAt(it).text.isNullOrEmpty() }
+
+/** The text of [clip] as a text field pastes it, without its styles, links and files. */
+internal fun pasteText(clip: ClipData): String = (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).text }.joinToString("\n")
 
 internal fun plainText(clip: ClipData): String? = try {
     checkedPlainText(clip)

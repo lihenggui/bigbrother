@@ -26,4 +26,6 @@
     <string name="clipboard_clear_request">%1$s quer limpar a área de transferência</string>
     <string name="clipboard_write_sensitive">Conteúdo sensível</string>
     <string name="clipboard_write_non_text">Conteúdo não textual</string>
+    <string name="clipboard_paste">Colar em %1$s</string>
+    <string name="clipboard_paste_again">Toque em Colar novamente</string>
 </resources>

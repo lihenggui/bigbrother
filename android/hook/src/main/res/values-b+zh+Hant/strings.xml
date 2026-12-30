@@ -26,4 +26,6 @@
     <string name="clipboard_clear_request">%1$s 想要清除剪貼簿</string>
     <string name="clipboard_write_sensitive">敏感內容</string>
     <string name="clipboard_write_non_text">非文字內容</string>
+    <string name="clipboard_paste">貼到 %1$s</string>
+    <string name="clipboard_paste_again">再點一次「貼上」</string>
 </resources>

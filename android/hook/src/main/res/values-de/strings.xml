@@ -26,4 +26,6 @@
     <string name="clipboard_clear_request">%1$s möchte die Zwischenablage leeren</string>
     <string name="clipboard_write_sensitive">Sensibler Inhalt</string>
     <string name="clipboard_write_non_text">Nicht-Text-Inhalt</string>
+    <string name="clipboard_paste">In %1$s einfügen</string>
+    <string name="clipboard_paste_again">Erneut auf „Einfügen“ tippen</string>
 </resources>

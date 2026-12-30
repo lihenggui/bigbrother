@@ -496,7 +496,7 @@
         <item quantity="many">%1$d приложений</item>
         <item quantity="other">%1$d приложения</item>
     </plurals>
-    <string name="jail_item_clipboard_on_detail">Буфер обмена выглядит пустым.</string>
+    <string name="jail_item_clipboard_on_detail">Буфер обмена выглядит пустым. При вставке нажмите для подтверждения.</string>
     <string name="jail_item_accounts_on_detail">Список аккаунтов выглядит пустым.</string>
     <string name="jail_mode_ask">Спрашивать каждый раз</string>
     <string name="jail_add_files">Добавить файлы</string>

@@ -27,4 +27,6 @@
         @string/clipboard_write_request,
         @string/clipboard_clear_request,
         @string/clipboard_write_sensitive,
-        @string/clipboard_write_non_text" />
+        @string/clipboard_write_non_text,
+        @string/clipboard_paste,
+        @string/clipboard_paste_again" />

@@ -462,7 +462,7 @@
         <item quantity="many">%1$d apps</item>
         <item quantity="other">%1$d apps</item>
     </plurals>
-    <string name="jail_item_clipboard_on_detail">A área de transferência aparece vazia.</string>
+    <string name="jail_item_clipboard_on_detail">A área de transferência aparece vazia. Ao colar, toque para confirmar.</string>
     <string name="jail_item_accounts_on_detail">A lista de contas aparece vazia.</string>
     <string name="jail_mode_ask">Perguntar sempre</string>
     <string name="jail_add_files">Adicionar arquivos</string>

@@ -462,7 +462,7 @@
         <item quantity="many">%1$d applications</item>
         <item quantity="other">%1$d applications</item>
     </plurals>
-    <string name="jail_item_clipboard_on_detail">Le presse-papiers semble vide.</string>
+    <string name="jail_item_clipboard_on_detail">Le presse-papiers semble vide. Pour coller, appuyez pour confirmer.</string>
     <string name="jail_item_accounts_on_detail">La liste des comptes semble vide.</string>
     <string name="jail_mode_ask">Toujours demander</string>
     <string name="jail_add_files">Ajouter des fichiers</string>

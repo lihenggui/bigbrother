@@ -393,7 +393,7 @@
     <plurals name="jail_storage_released_apps">
         <item quantity="other">%1$d 個應用程式</item>
     </plurals>
-    <string name="jail_item_clipboard_on_detail">剪貼簿顯示為空白。</string>
+    <string name="jail_item_clipboard_on_detail">剪貼簿顯示為空白，貼上時需點按確認。</string>
     <string name="jail_item_accounts_on_detail">帳戶清單顯示為空白。</string>
     <string name="jail_mode_ask">每次詢問</string>
     <string name="jail_add_files">新增檔案</string>

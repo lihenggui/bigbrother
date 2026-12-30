@@ -26,4 +26,6 @@
     <string name="clipboard_clear_request">%1$s wants to clear the clipboard</string>
     <string name="clipboard_write_sensitive">Sensitive content</string>
     <string name="clipboard_write_non_text">Non-text content</string>
+    <string name="clipboard_paste">Paste into %1$s</string>
+    <string name="clipboard_paste_again">Tap Paste again</string>
 </resources>

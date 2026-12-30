@@ -427,7 +427,7 @@
         <item quantity="one">%1$d uygulama</item>
         <item quantity="other">%1$d uygulama</item>
     </plurals>
-    <string name="jail_item_clipboard_on_detail">Pano boş görünür.</string>
+    <string name="jail_item_clipboard_on_detail">Pano boş görünür. Yapıştırırken onaylamak için dokunun.</string>
     <string name="jail_item_accounts_on_detail">Hesap listesi boş görünür.</string>
     <string name="jail_mode_ask">Her seferinde sor</string>
     <string name="jail_add_files">Dosya ekle</string>

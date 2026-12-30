@@ -21,10 +21,13 @@ import android.content.ClipData
 import android.content.ClipDescription
 import android.content.Context
 import android.os.Binder
+import android.os.SystemClock
 import android.util.Log
 import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedInterface.Chain
 import li.mercury.bigbrother.hook.ClipboardConsent.Request
+import java.lang.reflect.Method
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** Resolve the whole contract before activating any interception. */
 internal class ClipboardHook(
@@ -40,13 +43,17 @@ internal class ClipboardHook(
     private lateinit var api: ClipboardApi
 
     @Volatile private var prompt: ClipboardPrompt? = null
+    private lateinit var paste: ClipboardPaste
+    private lateinit var pasteButton: PasteButton
+    private val pasteFailed = AtomicBoolean()
 
     fun install(module: XposedInterface, loader: ClassLoader): Boolean {
         api = ClipboardApi(loader)
+        installPaste(module)
         module.hook(api.write).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(Callback(::changed))
         // An exception before the framework grants URIs must reach our own synchronous caller.
         module.hook(api.owner).setExceptionMode(XposedInterface.ExceptionMode.PASSTHROUGH).intercept(Callback(::owner))
-        for (method in api.probes) module.hook(method).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(Callback(::probe))
+        for (method in api.probes) module.hook(method).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(Callback { probe(it, method) })
         module.hook(api.read).setExceptionMode(XposedInterface.ExceptionMode.PASSTHROUGH).intercept(Callback(::read))
         module.hook(api.setClip).setExceptionMode(XposedInterface.ExceptionMode.PASSTHROUGH).intercept(Callback(::writeClip))
         module.hook(api.clearClip).setExceptionMode(XposedInterface.ExceptionMode.PASSTHROUGH).intercept(Callback(::clearClip))
@@ -60,9 +67,27 @@ internal class ClipboardHook(
         return true
     }
 
+    private fun installPaste(module: XposedInterface) {
+        // If pasting breaks, its apps keep an empty clipboard, and Ask goes on working.
+        val failed = {
+            if (pasteFailed.compareAndSet(false, true)) runCatching { module.log(Log.ERROR, "BigBrother", "could not offer a paste") }
+        }
+        val offers = PasteOffers(SystemClock::elapsedRealtime)
+        val screen = object : PasteButton.Screen {
+            override fun ui() = api.ui()
+            override fun inFront(recipient: ClipboardPolicy) = this@ClipboardHook.inFront(recipient)
+            override fun keyboardHeight() = api.keyboardHeight()
+            override fun announce(uid: Int) = api.announce(uid)
+            override fun pressPaste(uid: Int) = api.pressPaste(uid)
+        }
+        pasteButton = PasteButton(offers, screen, module.moduleApplicationInfo.packageName, failed)
+        paste = ClipboardPaste(api, offers, eligible = { chain, recipient -> eligible(chain, recipient, api.ui()) }, pasteButton::show, failed)
+    }
+
     fun close() {
         gate.cancelActive()
         prompt?.close()
+        if (::pasteButton.isInitialized) pasteButton.close()
     }
 
     private class Callback(private val call: (Chain) -> Any?) : XposedInterface.Hooker {
@@ -122,6 +147,12 @@ internal class ClipboardHook(
         return list.snapshot.clipboard(uid)
     }
 
+    /** What an app writes is asked about only if its reads are. */
+    private fun asked(uid: Int): ClipboardPolicy? = policy(uid)?.takeUnless { it.pasteOnly }
+
+    private fun inFront(recipient: ClipboardPolicy): Boolean = api.focused(recipient.uid) &&
+        !checkNotNull(api.ui().getSystemService(KeyguardManager::class.java)).isKeyguardLocked && policy(recipient.uid) == recipient
+
     private fun eligible(
         chain: Chain,
         recipient: ClipboardPolicy,
@@ -139,11 +170,11 @@ internal class ClipboardHook(
     }
 
     /** Preserve native permission and presence checks, but never return labels, extras or classifications. */
-    private fun probe(chain: Chain): Any? {
+    private fun probe(chain: Chain, method: Method): Any? {
+        val recipient = policy(Binder.getCallingUid()) ?: return chain.proceed()
+        if (recipient.pasteOnly) return paste.probe(chain, method, recipient)
         val answer = chain.proceed()
         if (answer == null || answer == false || checkingPresence.get() == true) return answer
-        val uid = Binder.getCallingUid()
-        val recipient = policy(uid) ?: return answer
         return try {
             val supported = gate.decision(recipient.key, ClipboardOperation.READ)?.allowed != false &&
                 eligible(chain, recipient, api.ui()) && api.preview(chain) != null
@@ -160,6 +191,7 @@ internal class ClipboardHook(
 
     private fun read(chain: Chain): Any? {
         val recipient = policy(Binder.getCallingUid()) ?: return chain.proceed()
+        if (recipient.pasteOnly) return paste.read(chain, recipient)
         val window = prompt ?: return chain.proceed()
         if (gate.decision(recipient.key, ClipboardOperation.READ)?.allowed == false) return null
         val generation = gate.generation()
@@ -183,7 +215,7 @@ internal class ClipboardHook(
     }
 
     private fun writeClip(chain: Chain): Any? {
-        val recipient = policy(Binder.getCallingUid()) ?: return chain.proceed()
+        val recipient = asked(Binder.getCallingUid()) ?: return chain.proceed()
         val window = prompt ?: return chain.proceed()
         // Let Android handle malformed null or empty ClipData with its standard exception.
         val clip = (chain.getArg(0) as? ClipData)?.takeIf { runCatching { it.itemCount }.getOrDefault(0) > 0 }
@@ -194,7 +226,7 @@ internal class ClipboardHook(
     }
 
     private fun clearClip(chain: Chain): Any? {
-        val recipient = policy(Binder.getCallingUid()) ?: return chain.proceed()
+        val recipient = asked(Binder.getCallingUid()) ?: return chain.proceed()
         val window = prompt ?: return chain.proceed()
         return handleWrite(chain, recipient, window, { ClipboardPromptContent.Clear }, pkgIndex = 0) {
             api.primaryRequest(chain)
@@ -259,12 +291,8 @@ internal class ClipboardHook(
         primaryCheck: () -> Boolean = { api.primaryRequest(chain) },
     ): Boolean = try {
         val recipient = r.policy
-        val uid = recipient.uid
         val ui = api.ui()
-        val keyguard = checkNotNull(ui.getSystemService(KeyguardManager::class.java))
-        window.open(r, ui, checkNotNull(recipient.owner).packageName, content) {
-            api.focused(uid) && !keyguard.isKeyguardLocked && policy(uid) == recipient
-        }
+        window.open(r, ui, checkNotNull(recipient.owner).packageName, content) { inFront(recipient) }
         gate.await(r) && eligible(chain, recipient, ui, pkgIndex, primaryCheck())
     } catch (_: Throwable) {
         // Once a question has started, never retry this request as an ordinary Android call.

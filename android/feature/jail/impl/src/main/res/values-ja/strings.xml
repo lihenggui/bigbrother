@@ -393,7 +393,7 @@
     <plurals name="jail_storage_released_apps">
         <item quantity="other">%1$d 件のアプリ</item>
     </plurals>
-    <string name="jail_item_clipboard_on_detail">クリップボードは空として表示されます。</string>
+    <string name="jail_item_clipboard_on_detail">クリップボードは空として表示されます。貼り付けるときはタップして確認します。</string>
     <string name="jail_item_accounts_on_detail">アカウント一覧は空として表示されます。</string>
     <string name="jail_mode_ask">毎回確認</string>
     <string name="jail_add_files">ファイルを追加</string>

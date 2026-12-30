@@ -89,7 +89,7 @@ the network until you block it.
 | Files and media | Its own storage, empty at first. A file you pick for it in Android's file picker can be opened. | Selected photos and videos, Allow photos and videos |
 | Contacts | An empty list | Selected contacts only |
 | Messages and call log, Calendar, Accounts | Nothing | |
-| Clipboard | An empty clipboard | Ask each time |
+| Clipboard | An empty clipboard, and the text you paste | Ask each time |
 | Location | No location | Approximate location, Only while in use |
 | Camera, Microphone | No picture, silence | Only while in use |
 | Body sensors and activity | No heart rate, steps or activity | |
@@ -163,13 +163,18 @@ get the empty list instead.
 
 ### Clipboard
 
+To paste text into an isolated app, tap **Paste** in the text field as usual, then
+the **Paste into** button that appears at the bottom of the screen. The app gets
+that text once you tap the button. Text the app copied itself pastes right away,
+and so does text you insert from your keyboard's clipboard.
+
 With **Ask each time**, a dialog appears when the app wants to read, write or
 clear the clipboard. The app waits up to 15 seconds; no answer counts as **Deny**.
 Your answer applies once, for up to an hour or always. Remembered answers are on
 the app's Jail page, where you can clear them.
 
-This needs the **System Framework** scope in LSPosed or Vector. Apps for which
-[contacts cannot be selected](#contacts) get an empty clipboard.
+Both need the **System Framework** scope in LSPosed or Vector. In apps for which
+[contacts cannot be selected](#contacts), paste from your keyboard's clipboard.
 
 ### Installed apps
 
@@ -205,7 +210,7 @@ apps.
 
 | Scope | Records | Jail |
 | --- | --- | --- |
-| System Framework | | Device identifiers, Debugging status, Accessibility status, Installed apps and asking for the clipboard. Files you pick for an app open for that one use. Privileged permissions of preinstalled apps are withheld. Apps stop asking for permissions they already have. |
+| System Framework | | Device identifiers, Debugging status, Accessibility status, Installed apps, pasting and asking for the clipboard. Files you pick for an app open for that one use. Privileged permissions of preinstalled apps are withheld. Apps stop asking for permissions they already have. |
 | Contacts Storage | Queries for contacts and the call log | Selected contacts only |
 | Media Storage | Files opened through the media library | |
 | External Storage | Files opened through the file picker | |

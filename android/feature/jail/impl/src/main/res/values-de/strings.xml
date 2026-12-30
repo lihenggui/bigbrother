@@ -427,7 +427,7 @@
         <item quantity="one">%1$d App</item>
         <item quantity="other">%1$d Apps</item>
     </plurals>
-    <string name="jail_item_clipboard_on_detail">Die Zwischenablage erscheint leer.</string>
+    <string name="jail_item_clipboard_on_detail">Die Zwischenablage erscheint leer. Tippen Sie beim Einfügen zur Bestätigung.</string>
     <string name="jail_item_accounts_on_detail">Die Kontoliste erscheint leer.</string>
     <string name="jail_mode_ask">Jedes Mal fragen</string>
     <string name="jail_add_files">Dateien hinzufügen</string>
