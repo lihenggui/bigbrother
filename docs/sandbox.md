@@ -497,7 +497,8 @@ With `cpu_info` on, `/proc/cpuinfo` keeps the list of cores and their
 instructions (`Features`). Model, vendor, hardware and serial number are left
 out. On `arm64`, the four numbers that identify a core (`CPU implementer`,
 `CPU variant`, `CPU part`, `CPU revision`) are those of the performance core of
-the Snapdragon 835 for every core.
+the Snapdragon 835 for every core, and so is the ID register of each core in
+`/sys/devices/system/cpu/cpu<n>/regs/identification/midr_el1`.
 
 Programs choose code for a core by these numbers, and some assume instructions
 from them that `Features` does not list. The Snapdragon 835 has only the first

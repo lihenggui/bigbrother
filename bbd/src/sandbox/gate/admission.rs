@@ -37,7 +37,7 @@ use crate::{
         dirs,
         items::{Hidden, Part},
         mediafs,
-        mounts::{self, Kernel},
+        mounts::{self, Kernel, Replacement},
         names::{Serving, SocketId},
         resolver::{self, Cover},
     },
@@ -106,7 +106,7 @@ pub(super) fn start(shared: &Arc<Shared>, scratch: &Path) -> anyhow::Result<Work
     std::thread::Builder::new()
         .name("mount-gate".into())
         .spawn(move || {
-            let (home, cpuinfo) = match setup() {
+            let (home, cpu) = match setup() {
                 Ok(setup) => setup,
                 Err(e) => {
                     // The owner can already have dropped the startup reply.
@@ -118,7 +118,7 @@ pub(super) fn start(shared: &Arc<Shared>, scratch: &Path) -> anyhow::Result<Work
                 return;
             }
             while let Ok(work) = work.recv() {
-                let result = keeper.prepare(&work, &home, &cpuinfo);
+                let result = keeper.prepare(&work, &home, &cpu);
                 let lost = result.lost;
                 if done.send(result).is_err() || lost {
                     break;
@@ -152,7 +152,7 @@ fn start_recording(shared: &Arc<Shared>, scratch: &Path) -> Option<mpsc::SyncSen
             };
             while let Ok(work) = work.recv() {
                 // There is no admission result to wait for on this lane.
-                if keeper.prepare(&work, &home, "").lost {
+                if keeper.prepare(&work, &home, &[]).lost {
                     eprintln!("bbd: sandbox: the recording worker could not leave a namespace");
                     break;
                 }
@@ -167,10 +167,10 @@ fn start_recording(shared: &Arc<Shared>, scratch: &Path) -> Option<mpsc::SyncSen
     }
 }
 
-fn setup() -> anyhow::Result<(File, String)> {
+fn setup() -> anyhow::Result<(File, Vec<Replacement>)> {
     let home = own_namespace()?;
-    let real = fs::read_to_string(cpu::CPUINFO).context("reading /proc/cpuinfo")?;
-    Ok((home, cpu::cpuinfo(&real)))
+    let cpu = cpu::replacements().context("reading what names the processor")?;
+    Ok((home, cpu))
 }
 
 pub(super) struct Keeper {
@@ -200,7 +200,7 @@ impl Keeper {
         }
     }
 
-    fn prepare(&mut self, work: &Work, home: &File, cpuinfo: &str) -> Done {
+    fn prepare(&mut self, work: &Work, home: &File, cpu: &[Replacement]) -> Done {
         let event = &work.event;
         let cause = Part::MountStartFailed;
         let process = match open_process(event) {
@@ -229,7 +229,7 @@ impl Keeper {
             (Err(e), cause)
         } else {
             (
-                self.set_up(&process, work, home, cpuinfo, &mut lost),
+                self.set_up(&process, work, home, cpu, &mut lost),
                 Part::MountSetupFailed,
             )
         };
@@ -246,7 +246,7 @@ impl Keeper {
         process: &Process,
         work: &Work,
         home: &File,
-        cpuinfo: &str,
+        cpu: &[Replacement],
         lost: &mut bool,
     ) -> anyhow::Result<Held> {
         let event = &work.event;
@@ -301,9 +301,9 @@ impl Keeper {
                 pid: event.pid,
                 process,
                 namespace: &theirs,
-                mountinfo: &self.checked_mountinfo(event, gated)?,
+                mountinfo: &self.checked_mountinfo(event, gated, cpu)?,
             };
-            let covered = self.mount_for(event, &start, gated, home, cpuinfo, lost)?;
+            let covered = self.mount_for(event, &start, gated, home, cpu, lost)?;
             Ok((Held::Sandboxed, covered))
         })();
         if (recording || gated.resolver == Resolver::Names)
@@ -326,7 +326,12 @@ impl Keeper {
     /// The mounts of a held app, or an error if one that is about to be made
     /// would reach other processes. Read once, as it takes longer than making
     /// the mounts if there are many. Empty if no mount depends on it.
-    fn checked_mountinfo(&self, event: &GateEvent, gated: &Gated) -> anyhow::Result<String> {
+    fn checked_mountinfo(
+        &self,
+        event: &GateEvent,
+        gated: &Gated,
+        cpu: &[Replacement],
+    ) -> anyhow::Result<String> {
         let recording = event.kind == GATE_RECORD;
         let checks_resolver = recording || self.required_cover(gated) != Cover::None;
         let checks_cpu_info = !recording && gated.mounts.cpu_info;
@@ -343,7 +348,12 @@ impl Keeper {
         let scratch = self.kernel.scratch().to_string_lossy();
         anyhow::ensure!(
             (!checks_resolver || resolver::spreads(&mountinfo) == Some(false))
-                && (!checks_cpu_info || own(cpu::CPUINFO) && own(&scratch)),
+                && (!checks_cpu_info
+                    || own(&scratch)
+                        && cpu
+                            .iter()
+                            .flat_map(|file| &file.targets)
+                            .all(|path| own(path))),
             "its mounts are shared with others"
         );
         Ok(mountinfo)
@@ -355,7 +365,7 @@ impl Keeper {
         start: &Start<'_>,
         gated: &Gated,
         home: &File,
-        cpuinfo: &str,
+        cpu: &[Replacement],
         lost: &mut bool,
     ) -> anyhow::Result<bool> {
         let recording = event.kind == GATE_RECORD;
@@ -384,7 +394,7 @@ impl Keeper {
         let mounted = if recording {
             self.record_resolver(event.uid, gated)
         } else {
-            self.mount_required(event.uid, gated, cpuinfo, required)
+            self.mount_required(event.uid, gated, cpu, required)
         };
         self.kernel.mediafs_tree = None;
         if let Err(e) = enter(home) {
@@ -421,15 +431,11 @@ impl Keeper {
         &mut self,
         uid: u32,
         gated: &Gated,
-        cpuinfo: &str,
+        cpu: &[Replacement],
         required: Cover,
     ) -> anyhow::Result<bool> {
         self.kernel.generation = format!("{uid}-{}", gated.install_id);
-        let files: &[(&str, &str)] = if gated.mounts.cpu_info {
-            &[(cpu::CPUINFO, cpuinfo)]
-        } else {
-            &[]
-        };
+        let files = if gated.mounts.cpu_info { cpu } else { &[] };
         mounts::apply(
             &mut self.kernel,
             uid,
@@ -845,7 +851,7 @@ pub(super) mod tests {
             event,
             policy: None,
         };
-        let done = keeper.prepare(&work, &home, "");
+        let done = keeper.prepare(&work, &home, &[]);
         Completion::new(shared.clone())
             .finish(&event, None, &done.process.unwrap(), done.held, done.cause)
             .unwrap();

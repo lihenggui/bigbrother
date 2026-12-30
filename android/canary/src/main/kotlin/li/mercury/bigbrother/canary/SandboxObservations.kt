@@ -95,11 +95,18 @@ private fun reportKernelInfo(view: (String, () -> Any?) -> Unit) {
             CPU_NAMING_KEYS.any { line.startsWith(it) } && !line.endsWith(STAND_IN_PART)
         }
     }
-    // The part of each core in /proc/cpuinfo. Empty on x86, which has none.
+    // The part of each core in /proc/cpuinfo, and its ID register. Empty on
+    // x86, which has neither.
     view("cpu_parts") {
         File("/proc/cpuinfo").readLines()
             .filter { it.startsWith("CPU part") }
             .joinToString(",") { it.substringAfter(": ") }
+    }
+    view("cpu_registers") {
+        File("/sys/devices/system/cpu").listFiles { file -> CORE.matches(file.name) }.orEmpty()
+            .map { File(it, "regs/identification/midr_el1") }
+            .filter { it.exists() }
+            .joinToString(",") { it.readText().trim() }
     }
     view("cpu_count") { File("/proc/cpuinfo").readLines().count { it.startsWith("processor") } }
     view("mem_total_kb") {
@@ -354,3 +361,6 @@ private val CPU_NAMING_KEYS = listOf("model name", "Hardware", "CPU part", "vend
 
 /** The part every isolated app finds in place of the device's. */
 private const val STAND_IN_PART = ": 0x800"
+
+/** The directory of a core in `/sys/devices/system/cpu`. */
+private val CORE = Regex("cpu\\d+")

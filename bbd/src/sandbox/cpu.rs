@@ -22,12 +22,23 @@
 //! [`STAND_IN`] is a core of phones with the first version of the 64-bit
 //! instruction set, which every device has.
 
+use std::{fs, io};
+
+use super::mounts::Replacement;
+
 /// The file with the features and the ID of each core.
 ///
 /// A file is only replaced if apps can read the real one: a file that was
 /// unreadable and now has content gives the sandbox away. Not
 /// `/proc/sys/kernel/random/boot_id`: apps do not start with a made-up one.
 pub const CPUINFO: &str = "/proc/cpuinfo";
+
+/// The directory with one directory for each core.
+const CORES: &str = "/sys/devices/system/cpu";
+
+/// In the directory of a core, on arm64: its ID register, which has the same
+/// four numbers as [`CPUINFO`]. Missing while the core is offline.
+const ID_REGISTER: &str = "regs/identification/midr_el1";
 
 /// The lines of [`CPUINFO`] that are kept, by their key: how many cores there
 /// are and what instructions they have, which programs need. Those that make
@@ -69,10 +80,56 @@ impl Core {
             _ => None,
         }
     }
+
+    /// The content of [`ID_REGISTER`].
+    fn register(&self) -> String {
+        /// The architecture is told by the feature registers.
+        const ARCHITECTURE: u32 = 0xf;
+        let id = self.implementer << 24
+            | self.variant << 20
+            | ARCHITECTURE << 16
+            | self.part << 4
+            | self.revision;
+        format!("{id:#018x}\n")
+    }
+}
+
+/// What to mount for an app that is not to know the chip. Read once: the
+/// cores are the same until the device restarts, and those that are offline
+/// have a directory too.
+pub fn replacements() -> io::Result<Vec<Replacement>> {
+    let mut files = vec![Replacement {
+        content: cpuinfo(&fs::read_to_string(CPUINFO)?),
+        targets: vec![CPUINFO.into()],
+        optional: false,
+    }];
+    // The other parts of the sandbox work without these.
+    let targets = id_registers(&cores().unwrap_or_else(|e| {
+        eprintln!("bbd: sandbox: the ID registers of the cores stay as they are: {e}");
+        Vec::new()
+    }));
+    if targets
+        .iter()
+        .any(|target| fs::exists(target).unwrap_or(false))
+    {
+        files.push(Replacement {
+            content: STAND_IN.register(),
+            targets,
+            optional: true,
+        });
+    }
+    Ok(files)
+}
+
+/// The entries of [`CORES`].
+fn cores() -> io::Result<Vec<String>> {
+    fs::read_dir(CORES)?
+        .map(|entry| Ok(entry?.file_name().to_string_lossy().into_owned()))
+        .collect()
 }
 
 /// [`CPUINFO`] with the ID of [`STAND_IN`] for every core.
-pub fn cpuinfo(real: &str) -> String {
+fn cpuinfo(real: &str) -> String {
     let mut out = String::new();
     for line in real.lines() {
         let (before, _) = line.split_once(':').unwrap_or((line, ""));
@@ -89,6 +146,18 @@ pub fn cpuinfo(real: &str) -> String {
         }
     }
     out
+}
+
+/// The ID registers of the cores among `names`, the entries of [`CORES`].
+fn id_registers(names: &[String]) -> Vec<String> {
+    names
+        .iter()
+        .filter(|name| {
+            name.strip_prefix("cpu")
+                .is_some_and(|number| number.parse::<u32>().is_ok())
+        })
+        .map(|name| format!("{CORES}/{name}/{ID_REGISTER}"))
+        .collect()
 }
 
 #[cfg(test)]
@@ -121,5 +190,22 @@ mod tests {
                    flags\t\t: fpu sse2\ncache size\t: 512 KB\n\n";
         assert_eq!(cpuinfo(x86), "processor\t: 0\nflags\t\t: fpu sse2\n\n");
         assert_eq!(cpuinfo(""), "");
+    }
+
+    #[test]
+    fn the_id_register_has_the_numbers_of_the_stand_in() {
+        assert_eq!(STAND_IN.register(), "0x0000000051af8001\n");
+    }
+
+    #[test]
+    fn only_the_directories_of_cores_have_an_id_register() {
+        let names = ["cpu0", "cpu11", "cpufreq", "cpuidle", "online", "cpu"].map(String::from);
+        assert_eq!(
+            id_registers(&names),
+            [
+                "/sys/devices/system/cpu/cpu0/regs/identification/midr_el1",
+                "/sys/devices/system/cpu/cpu11/regs/identification/midr_el1",
+            ]
+        );
     }
 }

@@ -591,10 +591,12 @@ volumes="$(seen "$inside" volumes)"
 check "no other storage volume is listed ($volumes)" \
     [ "$volumes" = null -o "$volumes" = "emulated,self" ]
 check "the chip is not named in /proc/cpuinfo" [ "$(seen "$inside" cpu_named)" = false ]
-# The same core for every app, once for each core. On x86 both are empty:
-# its cores have no part.
+# The same core for every app, once for each core. On x86 all of these are
+# empty: its cores have neither a part nor an ID register.
 check "each core has the part of the stand-in ($(seen "$inside" cpu_parts))" \
     [ "$(seen "$inside" cpu_parts)" = "$(seen "$outside" cpu_parts | sed 's/0x[^,]*/0x800/g')" ]
+check "and its ID register ($(seen "$inside" cpu_registers))" \
+    [ "$(seen "$inside" cpu_registers)" = "$(seen "$outside" cpu_registers | sed 's/0x[^,]*/0x0000000051af8001/g')" ]
 # The processes of the app under uids of their own, which the gate does not
 # hold: the system gives them no storage.
 check "an isolated process finds no storage ($(seen "$inside" isolated_storage))" \
