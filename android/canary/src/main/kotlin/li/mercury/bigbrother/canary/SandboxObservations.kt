@@ -61,7 +61,7 @@ internal fun Activity.reportSandboxView(view: (String, () -> Any?) -> Unit) {
     reportPersonalData(view)
     reportNetwork(view)
     reportIdentity(view)
-    reportDebugging(view)
+    reportDeviceState(view)
 }
 
 private fun Activity.reportStorage(view: (String, () -> Any?) -> Unit) {
@@ -177,19 +177,10 @@ private fun Activity.reportNetwork(view: (String, () -> Any?) -> Unit) {
         LocalSocket().use { it.connect(LocalSocketAddress(RESOLVER, LocalSocketAddress.Namespace.FILESYSTEM)) }
         "connected"
     }
+    view("lookup") { lookUp(RESOLVER) }
     // The socket the sandbox's daemon relays lookups on, asked directly,
-    // whatever is mounted for this app: `answered` if a lookup sent
-    // there comes back with anything, `closed` if it is not taken.
-    view("relay") {
-        LocalSocket().use {
-            it.connect(LocalSocketAddress(RELAY, LocalSocketAddress.Namespace.FILESYSTEM))
-            it.soTimeout = REACH_TIMEOUT_MS
-            it.outputStream.write("getaddrinfo $RELAY_NAME ^ 1024 0 1 0 0\u0000".toByteArray())
-            // Not through the stream: on Android 12, one that is reset ends a
-            // debuggable app.
-            if (Os.read(it.fileDescriptor, ByteArray(1), 0, 1) > 0) "answered" else "closed"
-        }
-    }
+    // whatever is mounted for this app.
+    view("relay") { lookUp(RELAY) }
 }
 
 @Suppress("DEPRECATION")
@@ -307,9 +298,22 @@ private const val EXTRA_NET = "net"
 /** Where netd listens for the lookups of apps. */
 private const val RESOLVER = "/dev/socket/dnsproxyd"
 
-/** Where the sandbox's daemon does (`SOCKET` in bbd/src/sandbox/names.rs), and a name to ask it for. */
-private const val RELAY = "/dev/socket/dnsproxyd_relay"
-private const val RELAY_NAME = "relay.sandbox-check.example"
+/**
+ * `answered` if a lookup sent to [socket] comes back with anything, `closed`
+ * if it is not taken.
+ */
+private fun lookUp(socket: String) = LocalSocket().use {
+    it.connect(LocalSocketAddress(socket, LocalSocketAddress.Namespace.FILESYSTEM))
+    it.soTimeout = REACH_TIMEOUT_MS
+    it.outputStream.write("getaddrinfo $LOOKED_UP ^ 1024 0 1 0 0\u0000".toByteArray())
+    // Not through the stream: on Android 12, one that is reset ends a
+    // debuggable app.
+    if (Os.read(it.fileDescriptor, ByteArray(1), 0, 1) > 0) "answered" else "closed"
+}
+
+/** Where the sandbox's daemon answers lookups (`RELAY_SOCKET` in bbd/src/sandbox/names.rs), and a name to ask for. */
+private const val RELAY = "/dev/sockets/dnsproxyd"
+private const val LOOKED_UP = "relay.sandbox-check.example"
 
 /** How Google Play services' client library reaches the advertising ID. */
 private const val PLAY_SERVICES = "com.google.android.gms"

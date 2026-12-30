@@ -47,7 +47,8 @@ internal data class ClipboardPolicy(val uid: Int, val owner: SandboxOwner?, val 
  * With [hidesApps] enabled, [visiblePackages] lists exceptions to the default
  * filter. With [isolatesStorage] enabled, only temporary file grants apply
  * ([strengthOfTheMoment]). With [hidesDebugging] enabled, USB debugging and
- * the developer options look turned off. The daemon supplies
+ * the developer options look turned off, and with [hidesAccessibility] so do
+ * the accessibility services of other apps. The daemon supplies
  * [withheldPermissions] and [selfOps], the app ops held whose checks by the
  * app itself get what its permission says ([SelfOpHooker]).
  */
@@ -58,16 +59,18 @@ internal data class SandboxedUid(
     val visiblePackages: Set<String> = emptySet(),
     val isolatesStorage: Boolean = false,
     val hidesDebugging: Boolean = false,
+    val hidesAccessibility: Boolean = false,
     val clipboard: ClipboardPolicy? = null,
     val withheldPermissions: Set<String> = emptySet(),
     val selfOps: Set<String> = emptySet(),
 ) {
     /** How its reads of the settings are answered, or null to leave them as they are. */
-    val settingsPolicy: SettingsPolicy? = if (ownAndroidId || hidesApps || hidesDebugging) {
-        SettingsPolicy(androidId.takeIf { ownAndroidId }, hidesApps, hidesDebugging)
-    } else {
-        null
-    }
+    val settingsPolicy: SettingsPolicy? = SettingsPolicy(
+        androidId.takeIf { ownAndroidId },
+        hidesApps = hidesApps,
+        hidesDebugging = hidesDebugging,
+        hidesAccessibility = hidesAccessibility,
+    ).takeIf { it != SettingsPolicy() }
 }
 
 /**
@@ -75,8 +78,8 @@ internal data class SandboxedUid(
  * `bbd/src/sandbox/identity.rs`): one `<uid> <android id>` pair per line,
  * separated by white space, the id being 16 hexadecimal digits; a line
  * `items <uid> <item>[,<item>]` naming the hook's items that are on for the
- * uid (`device_ids`, `installed_apps`, `storage`, `clipboard`, `debug_state`),
- * `none` if there are none. A `visible <uid> <package>[+<package>]` line lists
+ * uid (`device_ids`, `installed_apps`, `storage`, `clipboard`, `debug_state`,
+ * `accessibility_state`), `none` if there are none. A `visible <uid> <package>[+<package>]` line lists
  * the exceptions for installed apps. A line
  * `withhold <uid> <permission>[,<permission>]` names the permissions the uid is
  * answered it does not hold, and [PROJECT_MEDIA_OP] if it is answered it may
@@ -146,6 +149,7 @@ internal fun parseSandboxList(text: String): Map<Int, SandboxedUid> {
             visiblePackages = if (INSTALLED_APPS in named) visible[uid].orEmpty() else emptySet(),
             isolatesStorage = STORAGE in named,
             hidesDebugging = DEBUG_STATE in named,
+            hidesAccessibility = ACCESSIBILITY_STATE in named,
             clipboard = if ("clipboard" in named) ClipboardPolicy(uid, owners[uid], keys[uid]) else null,
             withheldPermissions = withheld[uid]?.minus(NONE)
                 ?: if (ownAndroidId) setOf(AD_ID_PERMISSION) else emptySet(),
@@ -179,6 +183,7 @@ private const val DEVICE_IDS = "device_ids"
 private const val INSTALLED_APPS = "installed_apps"
 private const val STORAGE = "storage"
 private const val DEBUG_STATE = "debug_state"
+private const val ACCESSIBILITY_STATE = "accessibility_state"
 
 /** `Intent.FLAG_GRANT_READ_URI_PERMISSION` and `FLAG_GRANT_WRITE_URI_PERMISSION`. */
 private const val READ_AND_WRITE = 0x1 or 0x2
@@ -385,6 +390,8 @@ internal enum class HookPart(val key: String, val label: String) {
     KEPT_ANSWERS("kept_answers", "kept answers"),
     SELF_OPS("self_ops", "app-op self-checks"),
     USB_STATE("usb_state", "USB state"),
+    ACCESSIBILITY("accessibility", "accessibility"),
+    APP_NAMES("app_names", "app names"),
 }
 
 internal enum class HookState(val id: String) {
@@ -396,9 +403,10 @@ internal enum class HookState(val id: String) {
 /**
  * The state to report for each part, from that of its own hooks ([hooks]).
  * The app list also needs the Android ID hook, which hides the settings
- * that name apps, and its exceptions need the app list. The USB state needs
- * it for the settings that tell of debugging. Every part but the answers
- * kept needs the sandbox list.
+ * that name apps, and its exceptions and the names in other answers need the
+ * app list. The USB state and accessibility need the Android ID hook for the
+ * settings that tell of them. Every part but the answers kept needs the
+ * sandbox list.
  */
 internal fun effectiveStates(hooks: Map<HookPart, HookState>, listReady: Boolean): Map<HookPart, HookState> {
     val settings = hooks.getValue(HookPart.ANDROID_ID)
@@ -406,8 +414,8 @@ internal fun effectiveStates(hooks: Map<HookPart, HookState>, listReady: Boolean
     return hooks.mapValues { (part, state) ->
         when (part) {
             HookPart.APP_LIST -> appList.withListReady(listReady)
-            HookPart.VISIBLE_APPS -> combinedHealth(appList, state).withListReady(listReady)
-            HookPart.USB_STATE -> combinedHealth(state, settings).withListReady(listReady)
+            HookPart.VISIBLE_APPS, HookPart.APP_NAMES -> combinedHealth(appList, state).withListReady(listReady)
+            HookPart.USB_STATE, HookPart.ACCESSIBILITY -> combinedHealth(state, settings).withListReady(listReady)
             HookPart.KEPT_ANSWERS -> state
             else -> state.withListReady(listReady)
         }

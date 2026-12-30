@@ -16,7 +16,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{Item, KEPT, PERMISSION_GROUPS, PROJECT_MEDIA_OP};
+use super::{Hidden, Item, KEPT, PERMISSION_GROUPS, PROJECT_MEDIA_OP};
 
 /// What carries out an item. Most items are only app ops; storage is app
 /// ops, mounts, and the system server hook withholding the file grants
@@ -53,8 +53,14 @@ pub enum Part {
     AnswerKept,
     /// The broadcast of the USB port's state.
     UsbStateHook,
-    /// The system properties and the directory of sockets.
-    DebugProperties,
+    /// The accessibility services that are on.
+    AccessibilityHook,
+    /// The names of hidden apps in other answers than the app list.
+    AppNamesHook,
+    /// The ports of adbd.
+    DebugPorts,
+    /// What tells a process of the app the state of the device.
+    DeviceState,
 }
 
 impl Part {
@@ -86,7 +92,10 @@ impl Part {
             Part::Recording => "recording",
             Part::AnswerKept => "answer_kept",
             Part::UsbStateHook => "usb_state_hook",
-            Part::DebugProperties => "debug_properties",
+            Part::AccessibilityHook => "accessibility_hook",
+            Part::AppNamesHook => "app_names_hook",
+            Part::DebugPorts => "debug_ports",
+            Part::DeviceState => "device_state",
         }
     }
 }
@@ -126,8 +135,13 @@ pub struct InPlace {
     pub dns_names: bool,
     /// The hook leaves USB debugging out of the settings and the broadcast.
     pub usb_state_hook: bool,
-    /// The app finds USB debugging off in the system properties.
-    pub debug_properties: bool,
+    /// The app cannot connect to adbd, or adbd listens on no port.
+    pub debug_ports: bool,
+    /// The hook tells of no accessibility service of another app.
+    pub accessibility_hook: bool,
+    pub app_names_hook: bool,
+    /// What no process of the app can tell of the state of the device.
+    pub hidden: Hidden,
     /// The helper read the app back recently: the app ops it is held to,
     /// and the grants of the permissions items withhold.
     pub readback: bool,

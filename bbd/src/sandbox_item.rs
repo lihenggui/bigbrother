@@ -44,6 +44,12 @@ pub enum Item {
     DeviceIds,
     /// Whether USB debugging and the developer options are on.
     DebugState,
+    /// That the phone is rooted.
+    RootState,
+    /// That the bootloader is unlocked.
+    BootloaderState,
+    /// Which accessibility services are on.
+    AccessibilityState,
     /// The installed apps, and how they are used.
     InstalledApps,
     /// Bluetooth and Wi-Fi devices nearby.

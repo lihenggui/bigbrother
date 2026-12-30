@@ -226,6 +226,7 @@
     <string name="jail_group_personal">個人資料</string>
     <string name="jail_group_sensors">位置與感測器</string>
     <string name="jail_group_device">裝置與應用程式</string>
+    <string name="jail_group_advanced">進階選項</string>
     <string name="jail_item_storage">檔案和媒體</string>
     <string name="jail_item_cpu_info">處理器資訊</string>
     <string name="jail_item_contacts">聯絡人</string>
@@ -239,6 +240,9 @@
     <string name="jail_item_body_sensors">人體感測器和體能活動</string>
     <string name="jail_item_device_ids">裝置識別碼</string>
     <string name="jail_item_debug_state">偵錯狀態</string>
+    <string name="jail_item_root_state">root 狀態</string>
+    <string name="jail_item_bootloader_state">Bootloader 狀態</string>
+    <string name="jail_item_accessibility_state">無障礙狀態</string>
     <string name="jail_item_installed_apps">已安裝的應用程式</string>
     <string name="jail_item_nearby_devices">鄰近裝置</string>
     <string name="jail_item_notification_content">通知內容</string>
@@ -255,6 +259,9 @@
     <string name="jail_item_body_sensors_on">無資料</string>
     <string name="jail_item_device_ids_on">虛擬 ID</string>
     <string name="jail_item_debug_state_on">顯示為關閉</string>
+    <string name="jail_item_root_state_on">顯示為無 root</string>
+    <string name="jail_item_bootloader_state_on">顯示為已鎖定</string>
+    <string name="jail_item_accessibility_state_on">隱藏其他應用程式的服務</string>
     <string name="jail_item_installed_apps_on">僅系統應用程式和自身</string>
     <string name="withheld_accounts">僅自有和共用的帳戶</string>
     <string name="withheld_installed_apps">僅系統應用程式、可見的應用程式和自身</string>

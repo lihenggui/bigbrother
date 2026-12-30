@@ -24,7 +24,7 @@ has the new view.
 | Personal data | No access to calendar, messages, call log, accounts, location, clipboard, camera, microphone, body sensors, media, usage statistics, nearby devices | App ops set to "ignored" for the app's uid; for an approximate location, the precise location permission revoked | root |
 | Other apps' notifications, the screen | Nothing. Its notification listeners and accessibility services lose their access until the app leaves the sandbox | The access is revoked and restored | root |
 | Identity | A stable ANDROID_ID per app, an advertising ID of zeros and a filtered list of installed apps with optional exceptions | Hooks in system_server | LSPosed or Vector |
-| USB debugging | Off, with wireless debugging and developer options, in the settings, the USB broadcast, the system properties and `/dev/socket`. Debugging itself keeps working | Hooks in system_server for the settings and the broadcast; [mounts as the app starts](#usb-debugging) for the rest | root, plus LSPosed or Vector for the settings and the broadcast |
+| State of the device | USB debugging off, no root, a locked bootloader and no accessibility service of another app on. All of them keep working | [Several](#the-state-of-the-device): mounts as the app starts, the packet filter, and hooks in system_server for settings, broadcasts and accessibility services | root, plus LSPosed or Vector for the hooks |
 | Network | No connection. Packets to other devices are refused at once and name lookups fail; connections within the device work. Off by default | A rule in the kernel's packet filter, which looks the socket's uid up in a list; a mount over the socket of the system's resolver in the app's processes | root |
 
 The mounts, the app ops and the packet filter work without LSPosed or Vector.
@@ -40,7 +40,9 @@ advertising ID hooks and the phone-state app ops. The permission hook is a part
 of an item only for an app the system grants a permission the item withholds
 (see below). Storage without the hook for picked files is the exception: the
 app has storage of its own but keeps the files it was let pick before. The list
-names the hook, and the app shows the item as partly in effect.
+names the hook, and the app shows the item as partly in effect. The same goes
+for `installed_apps` without the hook that leaves names out of other answers, and
+for `debug_state` while the app can reach a port of debugging.
 
 The sandbox applies to a uid. Packages that share a uid are sandboxed
 together, and `enable` names them. The sandbox stays with a verified
@@ -82,11 +84,14 @@ modes in the table. `foreground` works like Android's "only while using the app"
 | `microphone` | Silence; the sound of other apps and of calls cannot be recorded | off, on, foreground |
 | `body_sensors` | No body sensor or activity data, nor, from Android 16, heart rate, skin temperature or oxygen saturation | off, on |
 | `device_ids` | An ANDROID_ID of its own; an advertising ID of zeros; no phone number, phone state or MAC addresses | off, on |
-| `debug_state` | USB debugging, wireless debugging and developer options shown as off | off, on |
 | `installed_apps` | System apps, packages with the same app ID and any selected apps. No usage statistics | off, on, `allow:pkg.one+pkg.two` |
 | `nearby_devices` | No Bluetooth or Wi-Fi devices nearby | off, on |
 | `notification_content` | No notification access: other apps' notifications cannot be read; its own still show | off, on |
 | `screen_content` | Its accessibility services off: what is on screen cannot be read or acted on; the screen is captured only with Android's consent | off, on |
+| `debug_state` | USB debugging, wireless debugging and developer options shown as off; the ports of debugging refused | off, on |
+| `root_state` | No mounts or files of a root manager and its modules, and no `su` from them | off, on |
+| `bootloader_state` | System properties of a locked bootloader | off, on |
+| `accessibility_state` | No accessibility service of another app shown as on | off, on |
 | `network` | No network: connections fail at once, and no name is looked up | off, on |
 | `network_record` | Nothing is kept from the app: where it connects is recorded | off, on |
 
@@ -323,10 +328,12 @@ the refreshed listing before repeating the operation.
 ### Applying changes
 
 A change takes effect at once. The app's processes are ended when its mounts
-change (`storage`, `cpu_info`, `debug_state`) or when an item that was off is
-turned on, so that data read before does not stay in memory. Making location
-coarse also ends them if the app had precise location, because Android ends an
-app when it revokes a permission.
+change (`storage`, `cpu_info`, `debug_state`, `root_state`,
+`bootloader_state`) or when an item that was off is turned on, so that data
+read before does not stay in memory. Turning `accessibility_state` off ends
+them too, because an app can keep the answers it got while it was on. Making
+location coarse also ends them if the app had precise location, because Android
+ends an app when it revokes a permission.
 
 `network`, `network_record` and blocked destinations end no process: open
 connections are refused from then on, and the running processes lose the
@@ -422,22 +429,22 @@ view of storage in it, and then calls `setresuid` to become the app. No code
 of the app has run by then, and nothing is mounted for it afterwards: this
 is the one moment at which what the app sees can be replaced.
 
-An eBPF program on `setresuid` (`gate_setresuid`) stops a child of zygote
-that is about to take a sandboxed uid with `storage`, `cpu_info` or
-`debug_state` on, and reports it to the daemon. The mount worker, a thread of
-the daemon that does nothing else, enters the child's mount namespace and makes
-the sandbox's mounts. The process then continues. Apps that are not sandboxed
-pay for one hash lookup when they start, and the read of the switch for
-[newly installed apps](#newly-installed-apps).
+An eBPF program on `setresuid` (`gate_setresuid`) stops a child of zygote that
+is about to take a sandboxed uid with `storage`, `cpu_info`, `debug_state`,
+`root_state` or `bootloader_state` on, and reports it to the daemon. The mount
+worker, a thread of the daemon that does nothing else, enters the child's
+mount namespace and makes the sandbox's mounts. The process then continues.
+Apps that are not sandboxed pay for one hash lookup when they start, and the
+read of the switch for [newly installed apps](#newly-installed-apps).
 
 A start is held for a few milliseconds.
 
 The kernel journals the PID and its start time before stopping it. An
 independent reader ends a stop after three seconds, or when the mount
 worker exits. A start that still requires mounts is ended. A start whose
-policy needs no mounts is resumed. So is one that needs them only for
-`debug_state`: the settings and the broadcast still show debugging as off, and
-Jail reports the item as not in effect. The next daemon also checks the journal
+policy needs no mounts is resumed. So is one that needs them only to hide [the
+state of the device](#the-state-of-the-device), and Jail reports the items as
+not in effect. The next daemon also checks the journal
 for starts left stopped by a crash.
 
 While the kernel gate is attached, it ends a start registered for required
@@ -484,34 +491,56 @@ was withheld or refused. `withheld_ts` is when it was last kept from what it had
 got before. Records are kept by the hour, so both can be off by up to an hour
 where isolation came into force or ended within one.
 
-### USB debugging
+### The state of the device
 
-An app can tell from several places that USB debugging is on. With
-`debug_state` on, it finds this there:
+Four items hide what was done to the device. The table lists what an app finds
+with each of them on.
 
-| Where | What the app finds | How |
-| --- | --- | --- |
-| The settings `adb_enabled`, `adb_wifi_enabled` and `development_settings_enabled` | `0`, if the setting exists | The hook on the settings provider |
-| The broadcast `android.hardware.usb.action.USB_STATE` | No `adb`; `mtp` if nothing else is left, as with debugging off | A hook on the delivery of broadcasts, including the sticky one |
-| `init.svc.adbd`, `service.adb.tcp.port`, `sys.usb.config`, `sys.usb.state`, `persist.sys.usb.config` | `stopped`, no port, no `adb` | Copies of their property files, mounted as the app starts |
-| `/dev/socket` | No `adbd` | A second directory with links to the other sockets, mounted as the app starts |
+| Item | Where | What the app finds | How |
+| --- | --- | --- | --- |
+| `debug_state` | The settings `adb_enabled`, `adb_wifi_enabled` and `development_settings_enabled` | `0`, if the setting exists | The hook on the settings provider |
+| | The broadcast `android.hardware.usb.action.USB_STATE` | No `adb`; `mtp` if nothing else is left, as with debugging off | A hook on the delivery of broadcasts, including the sticky one |
+| | `init.svc.adbd`, `service.adb.tcp.port`, `sys.usb.config`, `sys.usb.state`, `persist.sys.usb.config` | `stopped`, no port, no `adb` | [Property files](#system-properties) of its own |
+| | `/dev/socket` | No `adbd` | A second directory with links to the other sockets, mounted as the app starts |
+| | The TCP ports adbd listens on | Connection refused | [The packet filter](#the-packet-filter) |
+| `root_state` | Mounts of the root manager and its modules, and the files in them, such as `su` | None | [Detached](#root-mounts) as the app starts |
+| | `ro.dalvik.vm.native.bridge` | The system's own library | Property files of its own |
+| `bootloader_state` | `ro.boot.verifiedbootstate`, `ro.boot.flash.locked`, `ro.boot.vbmeta.device_state`, `ro.boot.veritymode` and two properties of manufacturers | A locked bootloader and a verified system | Property files of its own |
+| `accessibility_state` | `AccessibilityManager.getEnabledAccessibilityServiceList`; the settings that name services, such as `enabled_accessibility_services` | No service but its own | Hooks on the accessibility manager and the settings provider |
 
-An app gets the copies that match the property files at its start, so it sees
-every property in them as it was then. The daemon keeps the copies in a tmpfs in
-a mount namespace of its own, makes another only when a file has changed, and
-mounts them in the app's namespace. The directory of sockets is kept up to date
-for running apps. It is made under `/dev/sockets`, which only root can enter.
+Debugging, root and the accessibility services keep working. An app can still
+ask whether accessibility is on (`AccessibilityManager.isEnabled`), because apps
+adapt to a screen reader by that. Hardware key attestation reports the bootloader
+as it is.
 
-An app is a child of zygote and inherits the property files zygote has mapped.
-A mount does not reach those, and the file of `persist.sys.usb.config` is
-always among them. bionic keeps the addresses of its mappings in tables. The
-daemon empties the entries of the copied files in that process's tables, and
-does so only while the app is held at its start. The process then maps each
-file again the next time it asks for a property in it, and gets the copy. Other
-processes read the true values.
+If a step fails, the app starts anyway. `bbd sandbox list` names `device_state`
+while a process of the app can tell the state, and `debug_ports` while the ports
+can be reached.
 
-Connecting to the port of `adb tcpip` still works from an app that may use the
-network.
+#### System properties
+
+Property files are mapped from `/dev/__properties__`, one for each SELinux
+context. An app gets a directory mounted over it that has links to the files,
+and copies of the few in which a property is changed. It sees the other
+properties in a copy as they were at its start. The daemon makes a new copy only
+when a file has changed. Apps with the same items on share a directory.
+
+An app is a child of zygote and inherits the property files zygote has mapped,
+which a mount does not reach. bionic keeps the addresses of its mappings in
+tables. The daemon empties the entries of the copied files in that process's
+tables, and does so only while the app is held at its start. The process then
+maps each file again the next time it asks for a property in it, and gets the
+copy.
+
+#### Root mounts
+
+Every app inherits the mounts of the root manager and its modules from zygote.
+The daemon finds them in the app's `mountinfo` by their source (`magisk`, `KSU`,
+`APatch`), by a root or an overlay directory in `/data/adb`, or by the image the
+modules are kept in, and detaches them in the app's mount namespace. The app
+then has the system's own files in those places: what a module replaces, such as
+a font, is the original again. Nothing is detached on a mount that is shared
+with other processes.
 
 ### Photo and video projection
 
@@ -674,13 +703,22 @@ for that app can retry the restore.
 
 The daemon keeps a chain of its own in the `filter` table of the kernel's
 packet filter (netfilter), for IPv4 and for IPv6, which the `OUTPUT` chain
-jumps to first. Its one rule asks an eBPF program (`network_refused`,
+jumps to first. Its last rule asks an eBPF program (`network_refused`,
 pinned at `/sys/fs/bpf/bb_network` for the rule to name) whether the
 socket a packet is sent from belongs to a uid kept from the network, and a
 packet that does is refused: TCP is answered with a reset, anything else
 with an ICMP error, so that a connection fails at once rather than timing
 out. What goes out over the loopback interface is passed: apps talk to
 their own processes that way.
+
+A rule before it, for the loopback interface, refuses the TCP ports adbd listens
+on to apps with `debug_state` on (`adb_refused`, pinned at `/sys/fs/bpf/bb_adb`):
+the one of `adb tcpip`, the one of wireless debugging, which changes each time,
+and those `adb reverse` opens. An eBPF program reports when a socket of root or
+the shell begins or ceases to listen, and only then does the daemon look the
+ports up. If the program cannot be attached, the daemon looks every 30 seconds.
+The rule is there only while adbd has such a port. If it cannot be written, the
+app still starts and `debug_state` is reported as not in effect.
 
 The uids are a map the program looks up, so a packet costs one rule and
 one lookup however many apps are kept from the network, and taking the
@@ -801,6 +839,16 @@ provider's entry points (`ContentProvider.Transport.call` and `query`) and
 the package manager's visibility check (`shouldFilterApplication`), and
 answers by the calling uid, which Binder reports and an app cannot forge.
 
+Other answers of the system name apps too. For an app with `installed_apps` on,
+the hook leaves the hidden ones out of the settings that list accessibility
+services, input methods and notification listeners, the accessibility services
+that are on, the device administrators and, before Android 14, the input
+methods. It also removes the name of a hidden VPN app from `NetworkInfo` and the
+broadcasts that carry it. The package manager tells it which apps are hidden.
+The status reports this as a part of its own (`app_names=1`,
+`app_names_health=working`), and `bbd sandbox list` names `app_names_hook` where
+it is missing.
+
 The advertising ID is not Android's but Google Play services', which gives
 it to an app that targets Android 13 or later only if the app holds the
 `com.google.android.gms.permission.AD_ID` permission, and an ID of zeros
@@ -831,7 +879,7 @@ not hold them:
 | `screen_content` | `MANAGE_MEDIA_PROJECTION` | Screen capture it grants itself, with no consent asked |
 | `screen_content` | `READ_FRAME_BUFFER` | Screenshots of the screen and of recent tasks |
 | `installed_apps`, `location`, `notification_content` | `READ_LOGS`, `READ_DROPBOX_DATA` | Every app's log, and the system's reports of what crashed or stopped answering (DropBox): the apps run, the notifications posted, the places |
-| `installed_apps`, `location`, `notification_content`, `accounts`, `clipboard`, `device_ids`, `debug_state`, `nearby_devices`, `screen_content` | `DUMP` | The system services' dumps (`dumpsys`): the apps and their use, the last locations, the notifications, the accounts, the identifiers, the state of the USB port, the devices nearby, the windows and what they show |
+| `installed_apps`, `location`, `notification_content`, `accounts`, `clipboard`, `device_ids`, `debug_state`, `accessibility_state`, `nearby_devices`, `screen_content` | `DUMP` | The system services' dumps (`dumpsys`): the apps and their use, the last locations, the notifications, the accounts, the identifiers, the state of the USB port, the accessibility services, the devices nearby, the windows and what they show |
 
 The microphone's are withheld in the foreground too: none of these asks whether
 the app is in the foreground. `DUMP` stays withheld while any of its items is
@@ -977,9 +1025,10 @@ persist one again at any time.
 
 The daemon lists the uids with hook items or withheld permissions in
 `/data/system/big_brother_sandbox`. The `items` line names active
-`device_ids`, `installed_apps`, `storage`, `debug_state` and `clipboard` (only
-for `ask`), or `none` for an empty list. If the line is missing, the hook
-assumes `device_ids` and `installed_apps` are active.
+`device_ids`, `installed_apps`, `storage`, `debug_state`,
+`accessibility_state` and `clipboard` (only for `ask`), or `none` for an empty
+list. If the line is missing, the hook assumes `device_ids` and
+`installed_apps` are active.
 
 A `visible <uid> <package>[+<package>]` line lists the exceptions for a
 uid with `installed_apps` enabled. The hook looks up a package name only

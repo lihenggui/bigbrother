@@ -349,7 +349,7 @@ class JailPresetsScreenshotTests {
             uriGrantsHook = true,
             adIdHook = true,
             permissionsHook = true,
-            hookHealth = mapOf(SandboxPart.USB_STATE_HOOK to SandboxHookState.WORKING),
+            hookHealth = setOf(SandboxPart.USB_STATE_HOOK, SandboxPart.ACCESSIBILITY_HOOK, SandboxPart.APP_NAMES_HOOK).associateWith { SandboxHookState.WORKING },
         )
     }
 }

@@ -28,7 +28,8 @@ use std::{
 
 use anyhow::Context as _;
 
-use super::{NETD, RELAY_SOCKET};
+use super::{FORMER_RELAY_SOCKET, NETD, PRIVATE_SOCKETS, RELAY_SOCKET};
+use crate::dir::make_private;
 
 /// The label of netd's processes, and of the file of its socket.
 const NETD_LABEL: &str = "u:r:netd:s0";
@@ -40,12 +41,15 @@ const INET_GID: libc::gid_t = 3003;
 
 /// The daemon's socket, labelled as netd's.
 pub(super) fn listen() -> anyhow::Result<UnixListener> {
-    match std::fs::remove_file(RELAY_SOCKET) {
-        Err(e) if e.kind() != io::ErrorKind::NotFound => {
-            return Err(e).context("removing the socket of the daemon before");
+    for before in [RELAY_SOCKET, FORMER_RELAY_SOCKET] {
+        match std::fs::remove_file(before) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => {
+                return Err(e).context("removing the socket of the daemon before");
+            }
+            _ => {}
         }
-        _ => {}
     }
+    make_private(Path::new(PRIVATE_SOCKETS)).context("making the directory of the socket")?;
     const SOCKCREATE: &str = "/proc/thread-self/attr/sockcreate";
     std::fs::write(SOCKCREATE, NETD_LABEL).context("labelling the socket")?;
     let bound = UnixListener::bind(RELAY_SOCKET);

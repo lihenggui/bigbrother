@@ -260,6 +260,21 @@ class JailScreenScreenshotTests {
     }
 
     @Test
+    fun givenAdvancedOptions_whenOneOpened_thenSaysWhatItHidesAndHowTheOthersAre() {
+        composeTestRule.captureForDevice("phone_whole", WHOLE_PAGE, "JailAppAdvancedOpened") {
+            JailApp(
+                expanded = SandboxItem.ROOT_STATE,
+                unmet = mapOf(
+                    SandboxItem.INSTALLED_APPS to setOf(SandboxPart.APP_NAMES_HOOK),
+                    SandboxItem.DEBUG_STATE to setOf(SandboxPart.DEBUG_PORTS),
+                    SandboxItem.ACCESSIBILITY_STATE to setOf(SandboxPart.ACCESSIBILITY_HOOK),
+                ),
+                hookHealth = HOOKS_NOT_LOADED,
+            ) { it.withSettings(mapOf(SandboxItem.BOOTLOADER_STATE to SandboxMode.OFF)) }
+        }
+    }
+
+    @Test
     fun givenWorkingClipboardHook_whenChoosingAsk_thenRequestsClipboardConsent() {
         var chosen: Pair<SandboxItem, SandboxMode?>? = null
         capturePhone("JailAppClipboard") {
@@ -752,7 +767,7 @@ class JailScreenScreenshotTests {
             netRecord = true,
             dnsNames = true,
             traffic = true,
-            hookHealth = mapOf(SandboxPart.USB_STATE_HOOK to SandboxHookState.WORKING),
+            hookHealth = setOf(SandboxPart.USB_STATE_HOOK, SandboxPart.ACCESSIBILITY_HOOK, SandboxPart.APP_NAMES_HOOK).associateWith { SandboxHookState.WORKING },
         )
         val HOOKS_NOT_LOADED = setOf(
             SandboxPart.ANDROID_ID_HOOK,
@@ -765,6 +780,8 @@ class JailScreenScreenshotTests {
             SandboxPart.GROUPS_HOOK,
             SandboxPart.KEPT_ANSWERS_HOOK,
             SandboxPart.USB_STATE_HOOK,
+            SandboxPart.ACCESSIBILITY_HOOK,
+            SandboxPart.APP_NAMES_HOOK,
         )
             .associateWith { SandboxHookState.NOT_LOADED }
         val NOTHING_IN_PLACE = SandboxStatus(gate = false, appOps = false, androidIdHook = false, appListHook = false, uriGrantsHook = false, adIdHook = false, permissionsHook = false, hookHealth = HOOKS_NOT_LOADED)
@@ -773,6 +790,6 @@ class JailScreenScreenshotTests {
         const val OTHER_USER = 10
 
         /** A phone tall enough for the whole of the global settings, down to the status at their end. */
-        const val WHOLE_PAGE = "spec:shape=Normal,width=412,height=2600,unit=dp,dpi=480"
+        const val WHOLE_PAGE = "spec:shape=Normal,width=412,height=3400,unit=dp,dpi=480"
     }
 }

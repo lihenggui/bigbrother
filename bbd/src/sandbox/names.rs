@@ -86,15 +86,22 @@ use crate::{
 /// Where netd listens for the lookups of apps.
 pub(super) const NETD: &str = "/dev/socket/dnsproxyd";
 
-/// Where the daemon listens for lookups. Beside netd's, in the filesystem
-/// every mount namespace has; the name says nothing of the sandbox, as an
-/// app can read its own mounts.
-pub(super) const RELAY_SOCKET: &str = "/dev/socket/dnsproxyd_relay";
+/// What apps get mounted in place of the system's sockets. Only root can enter
+/// it: an app kept from the network has the resolver's socket covered in
+/// `/dev/socket`, and must not find another link to it here. It is under
+/// `/dev`, which every mount namespace has, and hard links to the sockets work
+/// only within that filesystem. An app sees the name in its mounts, so it must
+/// not point to the sandbox.
+pub(super) const PRIVATE_SOCKETS: &str = "/dev/sockets";
+
+/// Where the daemon listens for lookups.
+pub(super) const RELAY_SOCKET: &str = "/dev/sockets/dnsproxyd";
+
+/// Where it did up to v0.8.0. An update leaves running apps with the mount.
+pub(super) const FORMER_RELAY_SOCKET: &str = "/dev/socket/dnsproxyd_relay";
 
 /// The directory mounted over `/dev/socket` for apps that must not see adbd's
-/// socket. It is under `/dev`, because its hard links cannot leave the
-/// filesystem of the sockets. An app sees the name in its mounts, so it must
-/// not point to the sandbox.
+/// socket.
 pub(super) const SHARED_SOCKETS: &str = "/dev/sockets/all";
 
 /// The most lookups relayed at once, for all apps and for one. One more

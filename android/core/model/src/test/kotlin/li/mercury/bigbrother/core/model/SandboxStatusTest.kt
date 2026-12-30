@@ -46,11 +46,12 @@ class SandboxStatusTest {
 
     @Test
     fun givenOldHook_whenOnlyTheExceptionListIsUnsupported_thenSystemFilteringStillWorks() {
-        val status = appOpsNotHeld.copy(appOps = true)
+        val names = mapOf(SandboxPart.APP_NAMES_HOOK to SandboxHookState.WORKING)
+        val status = appOpsNotHeld.copy(appOps = true, hookHealth = names)
         val mode = SandboxMode.Allow(setOf("com.example.one"))
         assertTrue(status.unmet(SandboxItem.INSTALLED_APPS).isEmpty())
         assertEquals(setOf(SandboxPart.VISIBLE_APPS_HOOK), status.unmet(SandboxItem.INSTALLED_APPS, mode))
-        val updated = status.copy(hookHealth = mapOf(SandboxPart.VISIBLE_APPS_HOOK to SandboxHookState.WORKING))
+        val updated = status.copy(hookHealth = names + (SandboxPart.VISIBLE_APPS_HOOK to SandboxHookState.WORKING))
         assertTrue(updated.unmet(SandboxItem.INSTALLED_APPS, mode).isEmpty())
         assertEquals(setOf(SandboxPart.APP_LIST_HOOK), status.copy(appListHook = false).unmet(SandboxItem.INSTALLED_APPS, mode))
     }
@@ -60,7 +61,7 @@ class SandboxStatusTest {
         val status = SandboxStatus(gate = true, appOps = true, androidIdHook = false, appListHook = true, uriGrantsHook = true, adIdHook = true, permissionsHook = true)
 
         assertEquals(setOf(SandboxPart.ANDROID_ID_HOOK), status.unmet(SandboxItem.DEVICE_IDS))
-        assertEquals(emptySet(), status.unmet(SandboxItem.INSTALLED_APPS))
+        assertEquals(emptySet(), status.unmet(SandboxItem.CONTACTS))
     }
 
     @Test
@@ -77,7 +78,7 @@ class SandboxStatusTest {
             network = true,
             netRecord = true,
             dnsNames = true,
-            hookHealth = mapOf(SandboxPart.USB_STATE_HOOK to SandboxHookState.WORKING),
+            hookHealth = NEWER_HOOKS.associateWith { SandboxHookState.WORKING },
         )
         assertTrue(noPerms.lacks(SandboxPart.PERMISSIONS_HOOK))
         assertEquals(setOf(SandboxPart.PERMISSIONS_HOOK), noPerms.unmet(SandboxItem.DEVICE_IDS))
@@ -94,17 +95,33 @@ class SandboxStatusTest {
     }
 
     @Test
-    fun givenOldHook_whenDebuggingIsHidden_thenOnlyThatItemLacksIt() {
+    fun givenOldHook_whenItemsChecked_thenOnlyThoseItCannotServeLackIt() {
         val status = SandboxStatus(gate = true, appOps = true, androidIdHook = true, appListHook = true, uriGrantsHook = true, adIdHook = true, permissionsHook = true, network = true)
+        val lacking = mapOf(
+            SandboxItem.DEBUG_STATE to setOf(SandboxPart.USB_STATE_HOOK),
+            SandboxItem.ACCESSIBILITY_STATE to setOf(SandboxPart.ACCESSIBILITY_HOOK),
+            SandboxItem.INSTALLED_APPS to setOf(SandboxPart.APP_NAMES_HOOK),
+        )
+        for (item in SandboxItem.entries) assertEquals(lacking[item].orEmpty(), status.unmet(item), item.name)
 
-        assertEquals(setOf(SandboxPart.USB_STATE_HOOK), status.unmet(SandboxItem.DEBUG_STATE))
-        for (item in SandboxItem.entries.filter { it != SandboxItem.DEBUG_STATE }) {
-            assertEquals(emptySet(), status.unmet(item), item.name)
+        val working = status.copy(hookHealth = NEWER_HOOKS.associateWith { SandboxHookState.WORKING })
+        for (item in SandboxItem.entries) assertEquals(emptySet(), working.unmet(item), item.name)
+        for (item in listOf(SandboxItem.DEBUG_STATE, SandboxItem.ROOT_STATE, SandboxItem.BOOTLOADER_STATE)) {
+            assertEquals(setOf(SandboxPart.MOUNTS), working.copy(gate = false).unmet(item), item.name)
         }
+    }
 
-        val working = status.copy(hookHealth = mapOf(SandboxPart.USB_STATE_HOOK to SandboxHookState.WORKING))
-        assertEquals(emptySet(), working.unmet(SandboxItem.DEBUG_STATE))
-        assertEquals(setOf(SandboxPart.MOUNTS), working.copy(gate = false).unmet(SandboxItem.DEBUG_STATE))
+    @Test
+    fun givenOnlyASideOfAnItemMissing_whenItemsNotInEffectListed_thenItIsLeftOut() {
+        val items = listOf(SandboxItem.INSTALLED_APPS, SandboxItem.DEBUG_STATE, SandboxItem.ROOT_STATE).associateWith { SandboxMode.ON }
+        val partly = app(enabled = true, items = items).copy(
+            unmet = mapOf(
+                SandboxItem.INSTALLED_APPS to setOf(SandboxPart.APP_NAMES_HOOK),
+                SandboxItem.DEBUG_STATE to setOf(SandboxPart.DEBUG_PORTS),
+                SandboxItem.ROOT_STATE to setOf(SandboxPart.DEVICE_STATE),
+            ),
+        )
+        assertEquals(setOf(SandboxItem.ROOT_STATE), partly.notInEffect)
     }
 
     @Test
@@ -133,4 +150,9 @@ class SandboxStatusTest {
     }
 
     private fun app(enabled: Boolean, items: Map<SandboxItem, SandboxMode>) = SandboxedApp(10156, "com.example.notes", enabled, created = 0, settings = emptyMap(), items = items)
+
+    private companion object {
+        /** The hooks an app update can bring before the system restarts with them. */
+        val NEWER_HOOKS = setOf(SandboxPart.USB_STATE_HOOK, SandboxPart.ACCESSIBILITY_HOOK, SandboxPart.APP_NAMES_HOOK)
+    }
 }

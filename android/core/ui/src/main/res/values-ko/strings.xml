@@ -226,6 +226,7 @@
     <string name="jail_group_personal">개인 데이터</string>
     <string name="jail_group_sensors">위치 및 센서</string>
     <string name="jail_group_device">기기 및 앱</string>
+    <string name="jail_group_advanced">고급 옵션</string>
     <string name="jail_item_storage">파일 및 미디어</string>
     <string name="jail_item_cpu_info">프로세서 정보</string>
     <string name="jail_item_contacts">연락처</string>
@@ -239,6 +240,9 @@
     <string name="jail_item_body_sensors">생체 신호 센서 및 신체 활동</string>
     <string name="jail_item_device_ids">기기 식별자</string>
     <string name="jail_item_debug_state">디버깅 상태</string>
+    <string name="jail_item_root_state">root 상태</string>
+    <string name="jail_item_bootloader_state">부트로더 상태</string>
+    <string name="jail_item_accessibility_state">접근성 상태</string>
     <string name="jail_item_installed_apps">설치된 앱</string>
     <string name="jail_item_nearby_devices">근처 기기</string>
     <string name="jail_item_notification_content">알림 내용</string>
@@ -255,6 +259,9 @@
     <string name="jail_item_body_sensors_on">데이터 없음</string>
     <string name="jail_item_device_ids_on">가상 ID</string>
     <string name="jail_item_debug_state_on">꺼짐으로 표시</string>
+    <string name="jail_item_root_state_on">root 권한 없음으로 표시</string>
+    <string name="jail_item_bootloader_state_on">잠김으로 표시</string>
+    <string name="jail_item_accessibility_state_on">다른 앱의 서비스 숨김</string>
     <string name="jail_item_installed_apps_on">시스템 앱과 자기 자신만</string>
     <string name="withheld_accounts">자체 계정과 공유된 계정만</string>
     <string name="withheld_installed_apps">시스템 앱, 표시할 앱, 자기 자신만</string>

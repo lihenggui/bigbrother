@@ -173,6 +173,8 @@ pub fn sandbox_status() -> Vec<Case> {
             "kept_answers",
             "self_ops",
             "usb_state",
+            "accessibility",
+            "app_names",
             "kept",
             "permissions",
             "legacy_access",

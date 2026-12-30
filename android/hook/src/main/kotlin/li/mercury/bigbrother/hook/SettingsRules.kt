@@ -68,8 +68,34 @@ internal sealed interface SettingsAction {
     /** Read the real setting, and replace a non-empty value with [value]. */
     data class MaskIfPresent(val value: String) : SettingsAction
 
+    /** Read the real setting, and leave the apps hidden from the caller out of those it names. */
+    data object NameShownApps : SettingsAction
+
+    /** Read the real setting, and leave out the accessibility services that are not the caller's own. */
+    data object NameOwnServices : SettingsAction
+
     /** Report the setting as absent (null value / omitted row). */
     data object Hide : SettingsAction
+}
+
+/** What the caller gets for a setting that is [value]. [leavesOut] tells which packages not to name. */
+internal fun SettingsAction.applied(value: String, leavesOut: (SettingsAction, String) -> Boolean): String = when (this) {
+    is SettingsAction.Replace -> this.value
+    is SettingsAction.MaskIfPresent -> if (value.isEmpty()) value else this.value
+    SettingsAction.NameShownApps, SettingsAction.NameOwnServices -> withoutApps(value) { leavesOut(this, it) }
+    SettingsAction.Pass, SettingsAction.Hide -> value
+}
+
+/**
+ * [value] without the apps [leftOut] tells. It lists packages or components,
+ * separated by colons or, in a few settings, commas. An input method has its
+ * subtypes behind it (`<component>;<subtype>`).
+ */
+private fun withoutApps(value: String, leftOut: (String) -> Boolean): String {
+    val separator = if (',' in value) "," else ":"
+    return value.split(separator)
+        .filterNot { entry -> entry.isNotEmpty() && leftOut(entry.substringBefore(';').substringBefore('/')) }
+        .joinToString(separator)
 }
 
 /** Whether a content URI's authority is the settings provider's (`settings` or `<user>@settings`). */
@@ -91,15 +117,23 @@ internal fun neutralDeviceName(model: String?): String = model?.trim()?.takeIf {
 /**
  * How the settings are answered for one sandboxed caller. With an [androidId],
  * it gets that one and no other identifier. [hidesApps] hides the lists of
- * apps, and [hidesDebugging] shows debugging as turned off.
+ * apps, [hidesDebugging] shows debugging as turned off, and
+ * [hidesAccessibility] hides the accessibility services of other apps.
  */
-internal data class SettingsPolicy(val androidId: String?, val hidesApps: Boolean, val hidesDebugging: Boolean)
+internal data class SettingsPolicy(
+    val androidId: String? = null,
+    val hidesApps: Boolean = false,
+    val hidesDebugging: Boolean = false,
+    val hidesAccessibility: Boolean = false,
+)
 
 /** Decides how a `SettingsProvider` key read should be handled for one sandboxed caller. */
 internal fun settingsKeyAction(table: SettingsTable, key: String?, policy: SettingsPolicy, neutralName: String): SettingsAction {
     if (key.isNullOrEmpty()) return SettingsAction.Pass
     // In any table: the provider redirects a key to the table it was moved to.
     if (policy.hidesDebugging && key in DEBUGGING_KEYS) return SettingsAction.MaskIfPresent(TURNED_OFF)
+    // `accessibility_enabled` keeps its value: apps adapt to a screen reader by it.
+    if (policy.hidesAccessibility && key in ACCESSIBILITY_SERVICE_KEYS) return SettingsAction.NameOwnServices
     val androidId = policy.androidId
     if (androidId != null) {
         if (table == SettingsTable.SECURE && key == "android_id") {
@@ -117,6 +151,7 @@ internal fun settingsKeyAction(table: SettingsTable, key: String?, policy: Setti
         if (isHiddenIdentifierSetting(key)) return SettingsAction.Hide
     }
     if (policy.hidesApps && key in HIDDEN_PACKAGE_LIST_KEYS) return SettingsAction.Hide
+    if (policy.hidesApps && (key in APP_NAMING_KEYS || key in ACCESSIBILITY_SERVICE_KEYS)) return SettingsAction.NameShownApps
     return SettingsAction.Pass
 }
 
@@ -129,6 +164,7 @@ internal fun rewriteSettingsListEntries(
     entries: List<String>,
     policy: SettingsPolicy,
     neutralName: String,
+    leavesOut: (SettingsAction, String) -> Boolean,
 ): ArrayList<String> {
     val result = ArrayList<String>(entries.size)
     for (entry in entries) {
@@ -146,13 +182,8 @@ internal fun rewriteSettingsListEntries(
 
             is SettingsAction.Replace -> result.add("$key=${action.value}")
 
-            is SettingsAction.MaskIfPresent -> {
-                if (value.isNotEmpty() && value != "null") {
-                    result.add("$key=${action.value}")
-                } else {
-                    result.add(entry)
-                }
-            }
+            // A setting without a value is listed as "null".
+            is SettingsAction.MaskIfPresent, SettingsAction.NameShownApps, SettingsAction.NameOwnServices -> result.add(if (value == "null") entry else "$key=${action.applied(value, leavesOut)}")
         }
     }
     return result
@@ -172,6 +203,42 @@ private fun isHiddenIdentifierSetting(key: String): Boolean {
  */
 private val DEBUGGING_KEYS = setOf("adb_enabled", "adb_wifi_enabled", "development_settings_enabled")
 private const val TURNED_OFF = "0"
+
+/** The accessibility services that are on, and those started by a shortcut, a button or a gesture. */
+private val ACCESSIBILITY_SERVICE_KEYS = setOf(
+    "accessibility_button_target_component",
+    "accessibility_button_targets",
+    "accessibility_gesture_targets",
+    "accessibility_shortcut_target_service",
+    "enabled_accessibility_services",
+    "notified_non_accessibility_category_services",
+    "touch_exploration_granted_accessibility_services",
+)
+
+/** Other AOSP keys that name the apps the user gave a role. Not the input method in use, which every app may know. */
+private val APP_NAMING_KEYS = setOf(
+    "assistant",
+    "autofill_service",
+    "call_screening_default_component",
+    "debug_app",
+    "dialer_default_application",
+    "disabled_print_services",
+    "emergency_assistance_application",
+    "enabled_input_methods",
+    "enabled_notification_assistant",
+    "enabled_notification_listeners",
+    "enabled_notification_policy_access_packages",
+    "enabled_print_services",
+    "enabled_vr_listeners",
+    "input_methods_subtype_history",
+    "nfc_payment_default_component",
+    "screensaver_components",
+    "selected_spell_checker",
+    "sms_default_application",
+    "tts_default_synth",
+    "voice_interaction_service",
+    "voice_recognition_service",
+)
 
 /** AOSP keys that hold the user's custom name for the device. */
 private val DEVICE_NAME_KEYS = setOf("device_name", "bluetooth_name")

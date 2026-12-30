@@ -17,7 +17,10 @@
 use std::{
     ffi::{CStr, CString},
     fs, io,
-    os::fd::{AsFd, AsRawFd, BorrowedFd, OwnedFd, RawFd},
+    os::{
+        fd::{AsFd, AsRawFd, BorrowedFd, OwnedFd, RawFd},
+        unix::fs::{DirBuilderExt as _, MetadataExt as _, PermissionsExt as _},
+    },
     path::Path,
     sync::Once,
 };
@@ -47,6 +50,22 @@ pub fn user_de_root() -> &'static Path {
     } else {
         Path::new(USER_DE)
     }
+}
+
+/// Create `directory` so that only root can enter it.
+pub fn make_private(directory: &Path) -> io::Result<()> {
+    let e = match fs::DirBuilder::new().mode(0o700).create(directory) {
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => e,
+        made => return made,
+    };
+    let made = fs::symlink_metadata(directory)?;
+    if !made.is_dir() || made.uid() != rustix::process::geteuid().as_raw() {
+        return Err(e);
+    }
+    if made.mode() & 0o7777 != 0o700 {
+        fs::set_permissions(directory, fs::Permissions::from_mode(0o700))?;
+    }
+    Ok(())
 }
 
 /// One entry inside an open [`Dir`], classified without following symlinks.

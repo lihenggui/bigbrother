@@ -234,6 +234,7 @@
     <string name="jail_group_personal">Kişisel veriler</string>
     <string name="jail_group_sensors">Konum ve sensörler</string>
     <string name="jail_group_device">Cihaz ve uygulamalar</string>
+    <string name="jail_group_advanced">Gelişmiş seçenekler</string>
     <string name="jail_item_storage">Dosyalar ve medya</string>
     <string name="jail_item_cpu_info">İşlemci bilgileri</string>
     <string name="jail_item_contacts">Kişiler</string>
@@ -247,6 +248,9 @@
     <string name="jail_item_body_sensors">Vücut sensörleri ve fiziksel aktivite</string>
     <string name="jail_item_device_ids">Cihaz tanımlayıcıları</string>
     <string name="jail_item_debug_state">Hata ayıklama durumu</string>
+    <string name="jail_item_root_state">root durumu</string>
+    <string name="jail_item_bootloader_state">Bootloader durumu</string>
+    <string name="jail_item_accessibility_state">Erişilebilirlik durumu</string>
     <string name="jail_item_installed_apps">Yüklü uygulamalar</string>
     <string name="jail_item_nearby_devices">Yakındaki cihazlar</string>
     <string name="jail_item_notification_content">Bildirim içeriği</string>
@@ -263,6 +267,9 @@
     <string name="jail_item_body_sensors_on">Veri yok</string>
     <string name="jail_item_device_ids_on">Sanal kimlik</string>
     <string name="jail_item_debug_state_on">Kapalı görünür</string>
+    <string name="jail_item_root_state_on">root yok olarak görünür</string>
+    <string name="jail_item_bootloader_state_on">Kilitli görünür</string>
+    <string name="jail_item_accessibility_state_on">Diğer uygulamaların hizmetleri gizli</string>
     <string name="jail_item_installed_apps_on">Yalnızca sistem uygulamaları ve kendisi</string>
     <string name="withheld_accounts">Yalnızca kendi hesapları ve paylaşılan hesaplar</string>
     <string name="withheld_installed_apps">Yalnızca sistem uygulamaları, görünür uygulamalar ve kendisi</string>

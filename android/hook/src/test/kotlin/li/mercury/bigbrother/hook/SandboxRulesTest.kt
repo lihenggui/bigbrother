@@ -153,39 +153,39 @@ class SandboxRulesTest {
     fun givenSettingsKeys_whenEvaluated_thenAppliesPerItemPolicy() {
         assertEquals(
             SettingsAction.Replace("0123456789abcdef"),
-            settingsKeyAction(SettingsTable.SECURE, "android_id", SettingsPolicy("0123456789abcdef", hidesApps = false, hidesDebugging = false), neutralName = "Pixel"),
+            settingsKeyAction(SettingsTable.SECURE, "android_id", SettingsPolicy("0123456789abcdef"), neutralName = "Pixel"),
         )
         assertEquals(
             SettingsAction.MaskIfPresent("0123456789abcdef"),
-            settingsKeyAction(SettingsTable.SYSTEM, "android_id", SettingsPolicy("0123456789abcdef", hidesApps = false, hidesDebugging = false), neutralName = "Pixel"),
+            settingsKeyAction(SettingsTable.SYSTEM, "android_id", SettingsPolicy("0123456789abcdef"), neutralName = "Pixel"),
         )
         assertEquals(
             SettingsAction.Pass,
-            settingsKeyAction(SettingsTable.GLOBAL, "android_id", SettingsPolicy("0123456789abcdef", hidesApps = false, hidesDebugging = false), neutralName = "Pixel"),
+            settingsKeyAction(SettingsTable.GLOBAL, "android_id", SettingsPolicy("0123456789abcdef"), neutralName = "Pixel"),
         )
         assertEquals(
             SettingsAction.MaskIfPresent("Pixel"),
-            settingsKeyAction(SettingsTable.GLOBAL, "device_name", SettingsPolicy("0123456789abcdef", hidesApps = false, hidesDebugging = false), neutralName = "Pixel"),
+            settingsKeyAction(SettingsTable.GLOBAL, "device_name", SettingsPolicy("0123456789abcdef"), neutralName = "Pixel"),
         )
         assertEquals(
             SettingsAction.MaskIfPresent("Pixel"),
-            settingsKeyAction(SettingsTable.SECURE, "bluetooth_name", SettingsPolicy("0123456789abcdef", hidesApps = false, hidesDebugging = false), neutralName = "Pixel"),
+            settingsKeyAction(SettingsTable.SECURE, "bluetooth_name", SettingsPolicy("0123456789abcdef"), neutralName = "Pixel"),
         )
         assertEquals(
             SettingsAction.Hide,
-            settingsKeyAction(SettingsTable.SECURE, "ad_aaid", SettingsPolicy("0123456789abcdef", hidesApps = false, hidesDebugging = false), neutralName = "Pixel"),
+            settingsKeyAction(SettingsTable.SECURE, "ad_aaid", SettingsPolicy("0123456789abcdef"), neutralName = "Pixel"),
         )
         assertEquals(
             SettingsAction.Hide,
-            settingsKeyAction(SettingsTable.GLOBAL, "virtualsim_account_rule_123", SettingsPolicy("0123456789abcdef", hidesApps = false, hidesDebugging = false), neutralName = "Pixel"),
+            settingsKeyAction(SettingsTable.GLOBAL, "virtualsim_account_rule_123", SettingsPolicy("0123456789abcdef"), neutralName = "Pixel"),
         )
         assertEquals(
             SettingsAction.Hide,
-            settingsKeyAction(SettingsTable.SECURE, "miui_home_hide_app_list", SettingsPolicy(null, hidesApps = true, hidesDebugging = false), neutralName = "Pixel"),
+            settingsKeyAction(SettingsTable.SECURE, "miui_home_hide_app_list", SettingsPolicy(hidesApps = true), neutralName = "Pixel"),
         )
         assertEquals(
             SettingsAction.Pass,
-            settingsKeyAction(SettingsTable.SECURE, "miui_home_hide_app_list", SettingsPolicy("0123456789abcdef", hidesApps = false, hidesDebugging = false), neutralName = "Pixel"),
+            settingsKeyAction(SettingsTable.SECURE, "miui_home_hide_app_list", SettingsPolicy("0123456789abcdef"), neutralName = "Pixel"),
         )
         assertEquals("Android", neutralDeviceName("  "))
         assertEquals("Pixel 9", neutralDeviceName(" Pixel 9 "))
@@ -222,6 +222,7 @@ class SandboxRulesTest {
                     hidesApps = "installed_apps" in parts,
                     isolatesStorage = "storage" in parts,
                     hidesDebugging = "debug_state" in parts,
+                    hidesAccessibility = "accessibility_state" in parts,
                     clipboard = if ("clipboard" in parts) {
                         val uid = parts[0].toInt()
                         val key = parts.firstOrNull { it.startsWith("ask=") }?.let { ClipboardKey(uid, it.substringAfter('=')) }
@@ -264,6 +265,8 @@ class SandboxRulesTest {
                 "kept_answers",
                 "self_ops",
                 "usb_state",
+                "accessibility",
+                "app_names",
                 "kept",
                 "boot",
                 "ack",
@@ -315,8 +318,17 @@ class SandboxRulesTest {
         assertEquals(listless, effectiveStates(working, listReady = false))
         for (part in HookPart.entries) {
             val affected = when (part) {
-                HookPart.ANDROID_ID -> setOf(part, HookPart.APP_LIST, HookPart.VISIBLE_APPS, HookPart.USB_STATE)
-                HookPart.APP_LIST -> setOf(part, HookPart.VISIBLE_APPS)
+                HookPart.ANDROID_ID -> setOf(
+                    part,
+                    HookPart.APP_LIST,
+                    HookPart.VISIBLE_APPS,
+                    HookPart.APP_NAMES,
+                    HookPart.USB_STATE,
+                    HookPart.ACCESSIBILITY,
+                )
+
+                HookPart.APP_LIST -> setOf(part, HookPart.VISIBLE_APPS, HookPart.APP_NAMES)
+
                 else -> setOf(part)
             }
             for (state in listOf(HookState.DEGRADED, HookState.INCOMPATIBLE)) {

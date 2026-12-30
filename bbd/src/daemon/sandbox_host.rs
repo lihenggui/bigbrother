@@ -32,12 +32,13 @@ use crate::{
     clock, control,
     log::{Limited, Policy, RECURRING_INTERVAL},
     packages::{PackageVersions, Packages},
-    probes::{Probes, attach_feature, attach_traffic},
+    probes::{Probes, attach_feature, attach_listeners, attach_traffic},
     sandbox::{
         self, Sandbox,
         appops::AppOps,
         auto,
         destinations::Destinations,
+        device::ports::Ports,
         gate::Storage,
         names::{self, Names, RefusedLookups, Serving},
         network::Network,
@@ -75,6 +76,8 @@ pub(super) fn start(
     let helper_restarted = Arc::new(Notify::new());
     let names_stopped = Arc::new(Notify::new());
     let storage_ready = Arc::new(Notify::new());
+    let listeners_changed = Arc::new(Notify::new());
+    tracer.listeners_changed = Some(listeners_changed.clone());
     let sandbox = if opts.sandbox {
         start_sandbox(SandboxStart {
             probes,
@@ -109,6 +112,7 @@ pub(super) fn start(
             contacts_changed,
             names_stopped,
             storage_ready,
+            listeners_changed,
         })
         .inspect_err(|e| eprintln!("bbd: warning: the sandbox is off: {e:#}"))
         .ok()
@@ -184,13 +188,15 @@ fn start_sandbox(context: SandboxStart<'_>) -> Option<(LiveSandbox, SandboxStore
             sandbox::sweep::Restart::new(gate.mount_readiness(), sandbox::mediafs::mediafs_root(db))
         })
         .unwrap_or_default();
-    // Whether an app is kept from single destinations: what the one effect
-    // finds out and the other needs the packet filter's rules for.
-    let ruled = Arc::new(std::sync::atomic::AtomicBool::new(false));
-    // The filter looks at the maps of the destinations too: it is loaded
-    // before they are taken.
-    let network = Network::start(&mut probes.ebpf, ruled.clone());
-    let destinations = Destinations::start(&mut probes.ebpf, sandbox.book(), ruled);
+    // Set by two other effects while an app is kept from single destinations
+    // or from the ports of adbd. The network's effect then keeps the rules of
+    // the packet filter in place.
+    let others = sandbox::network::Others::default();
+    // The filter uses the maps of those two as well, so it is loaded before
+    // they are taken.
+    let network = Network::start(&mut probes.ebpf, others.clone());
+    let destinations = Destinations::start(&mut probes.ebpf, sandbox.book(), others.destinations);
+    let refuses_ports = network.as_ref().is_ok_and(Network::refuses_ports);
     let (names, recording_covers) = start_name_relay(
         &sandbox,
         tracer,
@@ -220,6 +226,7 @@ fn start_sandbox(context: SandboxStart<'_>) -> Option<(LiveSandbox, SandboxStore
         &sandbox.snapshot(),
         &sandbox.global(),
     )));
+    sandbox.add_effect(Box::new(start_ports(probes, refuses_ports, others.ports)));
     build_net_effects(
         probes,
         tracer,
@@ -229,7 +236,7 @@ fn start_sandbox(context: SandboxStart<'_>) -> Option<(LiveSandbox, SandboxStore
         network,
         names,
     );
-    sandbox.add_effect(Box::new(sandbox::debugging::Debugging::new()));
+    sandbox.add_effect(Box::new(sandbox::device::DeviceState::new()));
     // Pre-mount visual media FUSE views before adding UIDs to the storage gate.
     sandbox.add_effect(Box::new(sandbox::mediafs::MediaFs::new(
         db,
@@ -250,6 +257,23 @@ fn start_sandbox(context: SandboxStart<'_>) -> Option<(LiveSandbox, SandboxStore
         },
         store,
     ))
+}
+
+/// Keep apps from the ports of adbd, if the packet filter `refuses` them. The
+/// kernel reports changes of them before they are first looked up, so that none
+/// is missed.
+fn start_ports(
+    probes: &mut Probes,
+    refuses: bool,
+    needed: Arc<std::sync::atomic::AtomicBool>,
+) -> Ports {
+    let watched = attach_listeners(&mut probes.ebpf, &probes.offsets)
+        .inspect_err(|e| eprintln!("bbd: warning: new ports of adbd are noticed late: {e:#}"))
+        .is_ok();
+    match refuses {
+        true => Ports::start(&mut probes.ebpf, watched, needed),
+        false => Ports::unavailable(watched, needed),
+    }
 }
 
 fn release_orphaned_starts() {
@@ -445,6 +469,8 @@ struct SandboxParts {
     contacts_changed: Arc<Notify>,
     names_stopped: Arc<Notify>,
     storage_ready: Arc<Notify>,
+    /// Woken when adbd may have begun or ceased to listen on a port.
+    listeners_changed: Arc<Notify>,
 }
 
 /// The sandbox, run on a thread of its own. Carrying out a command waits
@@ -501,6 +527,7 @@ async fn run_sandbox(
         contacts_changed,
         names_stopped,
         storage_ready,
+        listeners_changed,
     } = parts;
     // `store` is already open and ready before binding the command socket.
     let commands = listen_commands(&db);
@@ -531,6 +558,7 @@ async fn run_sandbox(
             _ = contacts_changed.notified() => live.sandbox.refresh_contacts(),
             _ = names_stopped.notified() => stop_relay(&mut live, &db),
             _ = storage_ready.notified() => live.sandbox.storage_ready(&store, &mut packages),
+            _ = listeners_changed.notified() => live.sandbox.listeners_changed(),
             _ = sleep_until(due), if due.is_some() => {
                 maintain(&mut live.sandbox, &store, &mut packages);
             }

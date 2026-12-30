@@ -20,6 +20,7 @@ import android.os.Build
 import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.DirectionsRun
+import androidx.compose.material.icons.outlined.AccessibilityNew
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.CalendarMonth
@@ -30,6 +31,7 @@ import androidx.compose.material.icons.outlined.FiberManualRecord
 import androidx.compose.material.icons.outlined.Fingerprint
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.LocationOn
+import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.Notifications
@@ -37,6 +39,7 @@ import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.ScreenshotMonitor
 import androidx.compose.material.icons.outlined.Sms
+import androidx.compose.material.icons.outlined.Tag
 import androidx.compose.material.icons.outlined.Usb
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -51,19 +54,23 @@ import li.mercury.bigbrother.core.model.SandboxPart
 import li.mercury.bigbrother.core.model.SandboxStatus
 import li.mercury.bigbrother.core.model.SandboxedApp
 import li.mercury.bigbrother.core.ui.ITEM_ORDER
+import li.mercury.bigbrother.core.ui.SandboxItemGroup
 import li.mercury.bigbrother.core.ui.isModeSupported
 import li.mercury.bigbrother.core.ui.onLabel
 import li.mercury.bigbrother.core.ui.R as UiR
 
+/** The items of an app's page without the advanced options, which have a section of their own. */
+internal val PAGE_ITEMS: List<SandboxItem> = ITEM_ORDER - SandboxItemGroup.ADVANCED.items.toSet()
+
 /**
- * The items listed open for an app that asks for [requested], every one when
- * that is not known. Those it recently tried to reach while isolated and those
- * not in effect for it are listed open too: another package of its uid may
- * hold what they keep.
+ * Those of [PAGE_ITEMS] listed open for an app that asks for [requested], every
+ * one when that is not known. Those it recently tried to reach while isolated
+ * and those not in effect for it are listed open too: another package of its uid
+ * may hold what they keep.
  */
 internal fun concernedItems(requested: Set<String>?, recent: Set<SandboxItem>, unmet: Map<SandboxItem, Set<SandboxPart>>): List<SandboxItem> = requested?.let {
-    ITEM_ORDER.filter { item -> item.concerns(requested) || item in recent || !unmet[item].isNullOrEmpty() }
-} ?: ITEM_ORDER
+    PAGE_ITEMS.filter { item -> item.concerns(requested) || item in recent || !unmet[item].isNullOrEmpty() }
+} ?: PAGE_ITEMS
 
 internal val SandboxItem.icon: ImageVector
     get() = when (this) {
@@ -80,6 +87,9 @@ internal val SandboxItem.icon: ImageVector
         SandboxItem.BODY_SENSORS -> Icons.AutoMirrored.Outlined.DirectionsRun
         SandboxItem.DEVICE_IDS -> Icons.Outlined.Fingerprint
         SandboxItem.DEBUG_STATE -> Icons.Outlined.Usb
+        SandboxItem.ROOT_STATE -> Icons.Outlined.Tag
+        SandboxItem.BOOTLOADER_STATE -> Icons.Outlined.LockOpen
+        SandboxItem.ACCESSIBILITY_STATE -> Icons.Outlined.AccessibilityNew
         SandboxItem.INSTALLED_APPS -> Icons.Outlined.Apps
         SandboxItem.NEARBY_DEVICES -> Icons.Outlined.DevicesOther
         SandboxItem.NOTIFICATION_CONTENT -> Icons.Outlined.Notifications
@@ -104,6 +114,9 @@ private val SandboxItem.onDetail: Int
         SandboxItem.BODY_SENSORS -> R.string.jail_item_body_sensors_on_detail
         SandboxItem.DEVICE_IDS -> R.string.jail_item_device_ids_on_detail
         SandboxItem.DEBUG_STATE -> R.string.jail_item_debug_state_on_detail
+        SandboxItem.ROOT_STATE -> R.string.jail_item_root_state_on_detail
+        SandboxItem.BOOTLOADER_STATE -> R.string.jail_item_bootloader_state_on_detail
+        SandboxItem.ACCESSIBILITY_STATE -> R.string.jail_item_accessibility_state_on_detail
         SandboxItem.INSTALLED_APPS -> R.string.jail_item_installed_apps_on_detail
         SandboxItem.NEARBY_DEVICES -> R.string.jail_item_nearby_devices_on_detail
         SandboxItem.NOTIFICATION_CONTENT -> R.string.jail_item_notification_content_on_detail
@@ -135,6 +148,7 @@ internal fun modeLabel(item: SandboxItem, mode: SandboxMode): String = when (mod
         when (item) {
             SandboxItem.NETWORK -> R.string.jail_network_allowed_detail
             SandboxItem.INSTALLED_APPS -> R.string.jail_visible_off
+            in SandboxItemGroup.ADVANCED.items -> R.string.jail_mode_off_state
             else -> R.string.jail_mode_off
         },
     )
@@ -232,10 +246,18 @@ internal fun notInEffect(item: SandboxItem, unmet: Set<SandboxPart>, hookHealth:
 
     SandboxPart.APP_OPS_UNKNOWN in unmet -> R.string.jail_app_ops_unknown
 
-    SandboxPart.DEBUG_PROPERTIES in unmet -> R.string.jail_not_in_effect_debug_properties
+    SandboxPart.DEVICE_STATE in unmet -> R.string.jail_not_in_effect_device_state
 
     else -> R.string.jail_not_in_effect_app_ops
 }
+
+/** What an item leaves the app that is in effect with only a side of it missing ([SandboxItem.failing]). */
+internal val SandboxItem.partlyInEffect: Int
+    @StringRes get() = when (this) {
+        SandboxItem.INSTALLED_APPS -> R.string.jail_partly_in_effect_installed_apps
+        SandboxItem.DEBUG_STATE -> R.string.jail_partly_in_effect_debug_state
+        else -> R.string.jail_partly_in_effect_storage
+    }
 
 private val HOOK_PARTS = setOf(
     SandboxPart.ANDROID_ID_HOOK,
@@ -248,6 +270,8 @@ private val HOOK_PARTS = setOf(
     SandboxPart.GROUPS_HOOK,
     SandboxPart.KEPT_ANSWERS_HOOK,
     SandboxPart.USB_STATE_HOOK,
+    SandboxPart.ACCESSIBILITY_HOOK,
+    SandboxPart.APP_NAMES_HOOK,
 )
 
 /** The hooks not in place on this device, whichever items need them. */

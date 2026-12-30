@@ -71,7 +71,7 @@
         <item quantity="other">%d weitere Elemente, nach denen die App nicht fragt</item>
     </plurals>
     <string name="jail_fewer_items">Weniger anzeigen</string>
-    <string name="jail_restart_note">Wenn Sie ein Element aktivieren oder Speicher- oder Prozessorinformationen ändern, wird die App neu gestartet.</string>
+    <string name="jail_restart_note">Wenn Sie ein Element aktivieren oder Speicher, Prozessorinformationen oder eine erweiterte Option ändern, wird die App neu gestartet.</string>
     <string name="jail_custom">Angepasst</string>
     <string name="jail_item_recent_access">Angefragt · %s</string>
     <string name="jail_choices_shown">Ausgeklappt</string>
@@ -84,9 +84,11 @@
     <string name="jail_hook_degraded">Die Beschränkungen funktionieren nicht mehr. Starten Sie das Gerät neu.</string>
     <string name="jail_not_in_effect_until_restart">Wirksam nach einem Neustart des Geräts</string>
     <string name="jail_not_in_effect_audio_answers">Warten auf Anwendung durch den Audiodienst</string>
-    <string name="jail_not_in_effect_debug_properties">Nicht aktiv: App neu starten oder USB-Debugging ausschalten</string>
+    <string name="jail_not_in_effect_device_state">Nicht aktiv: App neu starten</string>
     <string name="jail_hook_status_unknown">Der Status der Beschränkungen für „System-Framework“ ist unbekannt.</string>
     <string name="jail_partly_in_effect_storage">Teilweise aktiv: zuvor ausgewählte Dateien bleiben zugänglich</string>
+    <string name="jail_partly_in_effect_installed_apps">Teilweise aktiv: Einige Systemeinstellungen nennen ausgeblendete Apps noch</string>
+    <string name="jail_partly_in_effect_debug_state">Teilweise aktiv: Der Debugging-Port ist für die App noch erreichbar</string>
     <string name="jail_not_in_effect_mounts">Nicht aktiv: Die Speicherisolation läuft nicht</string>
     <string name="jail_mount_start_failed">Der App-Start konnte nicht angehalten werden.</string>
     <string name="jail_mount_setup_failed">Die Isolation konnte beim Start nicht angewendet werden.</string>
@@ -193,6 +195,9 @@
     <string name="jail_item_body_sensors_on_detail">Herzfrequenz, Schritte und körperliche Aktivität sind nicht verfügbar.</string>
     <string name="jail_item_device_ids_on_detail">Die App erhält eine eigene, feste virtuelle Android ID. Werbe-ID, Telefonnummer und Telefonstatus können nicht gelesen werden.</string>
     <string name="jail_item_debug_state_on_detail">USB-Debugging, Debugging über WLAN und Entwickleroptionen erscheinen als ausgeschaltet. Das Debugging selbst funktioniert weiter.</string>
+    <string name="jail_item_root_state_on_detail">Die App findet weder Dateien des root-Managers noch Module oder den Befehl su. Was Module am System ändern, etwa Schriftarten, wirkt in der App nicht.</string>
+    <string name="jail_item_bootloader_state_on_detail">Systemeigenschaften zeigen den Bootloader als gesperrt. Über die Hardware-Schlüsselattestierung kann eine App den echten Status weiterhin erfahren.</string>
+    <string name="jail_item_accessibility_state_on_detail">Die App erfährt nicht, welche Dienste anderer Apps eingeschaltet sind. Screenreader und andere Dienste funktionieren in ihr weiter.</string>
     <string name="jail_item_installed_apps_on_detail">Die Liste der installierten Apps zeigt nur die System-Apps und die isolierte App selbst. Nutzungsstatistiken sind nicht lesbar.</string>
     <string name="jail_visible_count">System-Apps und die App selbst + %1$d</string>
     <string name="jail_visible_unavailable_hook">Ausnahmen sind nicht aktiv. Nur System-Apps und die App selbst sind sichtbar.</string>
@@ -226,6 +231,7 @@
     <string name="jail_mode_photos_detail">Andere Dateien bleiben isoliert; Fotos und Videos aus der Mediathek bleiben lesbar.</string>
     <string name="jail_mode_photos_unsupported">Fotos und Videos erfordern Android 13+; Speicher bleibt isoliert</string>
     <string name="jail_mode_off">Echte Daten</string>
+    <string name="jail_mode_off_state">Echter Status</string>
     <string name="jail_list_separator">", "</string>
     <string name="jail_select">Wählen Sie eine isolierte App oder die globalen Einstellungen aus</string>
 

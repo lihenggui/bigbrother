@@ -76,7 +76,7 @@
         <item quantity="other">%d éléments supplémentaires que l\'application ne demande pas</item>
     </plurals>
     <string name="jail_fewer_items">Afficher moins</string>
-    <string name="jail_restart_note">L\'activation d\'un élément ou la modification des informations de stockage ou du processeur redémarre l\'application.</string>
+    <string name="jail_restart_note">L\'activation d\'un élément ou la modification du stockage, des informations du processeur ou d\'une option avancée redémarre l\'application.</string>
     <string name="jail_custom">Personnalisé</string>
     <string name="jail_item_recent_access">Demandé · %s</string>
     <string name="jail_choices_shown">Développé</string>
@@ -89,9 +89,11 @@
     <string name="jail_hook_degraded">Les restrictions ne fonctionnent plus. Redémarrez l’appareil.</string>
     <string name="jail_not_in_effect_until_restart">Prendra effet au redémarrage de l’appareil</string>
     <string name="jail_not_in_effect_audio_answers">En attente d’application par le service audio</string>
-    <string name="jail_not_in_effect_debug_properties">Sans effet : redémarrez l’application ou désactivez le débogage USB</string>
+    <string name="jail_not_in_effect_device_state">Sans effet : redémarrez l’application</string>
     <string name="jail_hook_status_unknown">L’état des restrictions de « Cadre du sous-système » est inconnu.</string>
     <string name="jail_partly_in_effect_storage">En vigueur partiellement : les fichiers déjà choisis restent accessibles</string>
+    <string name="jail_partly_in_effect_installed_apps">En vigueur partiellement : certains paramètres système nomment encore des applications masquées</string>
+    <string name="jail_partly_in_effect_debug_state">En vigueur partiellement : l’application peut encore se connecter au port de débogage</string>
     <string name="jail_not_in_effect_mounts">Sans effet : l’isolement du stockage ne fonctionne pas</string>
     <string name="jail_mount_start_failed">Le démarrage de l’application n’a pas pu être suspendu.</string>
     <string name="jail_mount_setup_failed">Impossible d\'appliquer l\'isolement au démarrage.</string>
@@ -206,6 +208,9 @@
     <string name="jail_item_body_sensors_on_detail">La fréquence cardiaque, les pas et l\'activité physique ne sont pas disponibles.</string>
     <string name="jail_item_device_ids_on_detail">L’application reçoit son propre Android ID virtuel et stable. L’identifiant publicitaire, le numéro et l’état du téléphone ne peuvent pas être lus.</string>
     <string name="jail_item_debug_state_on_detail">Le débogage USB, le débogage sans fil et les options pour les développeurs apparaissent désactivés. Le débogage continue de fonctionner.</string>
+    <string name="jail_item_root_state_on_detail">L’application ne trouve ni fichiers du gestionnaire root, ni modules, ni commande su. Ce que les modules changent dans le système, comme les polices, n’y a pas d’effet.</string>
+    <string name="jail_item_bootloader_state_on_detail">Les propriétés système l’indiquent verrouillé. Une application qui utilise l’attestation matérielle de clés peut encore connaître l’état réel.</string>
+    <string name="jail_item_accessibility_state_on_detail">L’application ne sait pas quels services d’autres applications sont activés. Les lecteurs d’écran et les autres services continuent d’y fonctionner.</string>
     <string name="jail_item_installed_apps_on_detail">La liste des applications installées montre uniquement les applications système et l’application isolée elle-même. Les statistiques d’utilisation sont illisibles.</string>
     <string name="jail_visible_count">Applis système et elle-même + %1$d</string>
     <string name="jail_visible_unavailable_hook">Les exceptions sont inactives. Seules les applications système et l’application elle-même sont visibles.</string>
@@ -239,6 +244,7 @@
     <string name="jail_mode_photos_detail">Isole les autres fichiers ; autorise la lecture de votre bibliothèque photo et vidéo.</string>
     <string name="jail_mode_photos_unsupported">Autoriser les photos et vidéos nécessite Android 13+ ; le stockage reste isolé</string>
     <string name="jail_mode_off">Données réelles</string>
+    <string name="jail_mode_off_state">État réel</string>
     <string name="jail_list_separator">", "</string>
     <string name="jail_select">Sélectionnez une application isolée ou les paramètres globaux</string>
 

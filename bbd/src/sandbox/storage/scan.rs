@@ -225,7 +225,9 @@ pub(super) fn is_android_entry(
 }
 
 pub(super) fn is_standard_dir(name: &str) -> bool {
-    STANDARD.iter().any(|s| s.eq_ignore_ascii_case(name))
+    STANDARD
+        .iter()
+        .any(|(standard, _)| standard.eq_ignore_ascii_case(name))
 }
 
 pub(super) fn open_parent<'a>(

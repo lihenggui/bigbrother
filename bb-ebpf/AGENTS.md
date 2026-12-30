@@ -76,6 +76,13 @@ These programs run on every file open and many system calls of every process.
   and, for an app's packet, two map lookups; only the packets of an app
   kept from single destinations are read, for two more. It must stay that
   small.
+- `adb_refused` is not a recorder either: the packet filter runs it for every
+  packet that stays on the device while it has rules. It costs one map lookup;
+  only the packets of an app USB debugging is hidden from are read.
+- `listener_changed` runs for every state change of every socket and returns
+  after two comparisons unless the socket begins or ceases to listen. It wakes
+  the daemon at once, but only for a socket of root or of the shell: apps cannot
+  cause these wakeups.
 - `inet_sock_set_state` reports the bytes of a TCP connection that has
   ended, for the apps whose connections are recorded. It runs for every
   state change of every socket and returns after one comparison for all

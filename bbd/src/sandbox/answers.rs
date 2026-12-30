@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::sandbox_item::Item;
 
-use super::items::{Part, Settings};
+use super::items::{Hidden, Part, Settings};
 
 /// The answer to `sandbox.enable`.
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -230,9 +230,13 @@ pub struct Status {
     pub network_dns_uids: BTreeSet<u32>,
     #[serde(skip)]
     pub recording_uids: BTreeSet<u32>,
-    /// Uids that found USB debugging off in the properties as they started.
+    /// What no process of a uid can tell of the state of the device.
     #[serde(skip)]
-    pub debugging_uids: BTreeSet<u32>,
+    pub hidden: BTreeMap<u32, Hidden>,
+    /// While adbd listens on a port: the uids to refuse it to, and whether the
+    /// packet filter has them listed.
+    #[serde(skip)]
+    pub adb_ports: BTreeMap<u32, bool>,
     /// Uids whose DNS uses the active relay.
     #[serde(skip)]
     pub dns_uids: BTreeSet<u32>,
@@ -310,6 +314,11 @@ pub struct HookHealth {
     /// broadcast of the USB port's state.
     #[serde(default)]
     pub usb_state_hook: HookState,
+    /// The hook answers which accessibility services are on.
+    #[serde(default)]
+    pub accessibility_hook: HookState,
+    #[serde(default)]
+    pub app_names_hook: HookState,
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

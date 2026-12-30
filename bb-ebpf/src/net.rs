@@ -23,15 +23,16 @@ use bb_common::filter::{
     NET_PUBLIC, ipv4_class, ipv4_mapped, ipv6_class, is_unrecorded_destination, netlink_matters,
 };
 use bb_common::{
-    AF_INET, AF_INET6, ConnectEvent, EV_CONNECT, EV_NETLINK, EV_TRAFFIC, NOBODY, NetRuleKey,
-    NetlinkEvent, OFF_SK_DADDR, OFF_SK_DPORT, OFF_SK_FAMILY, OFF_SK_UID, OFF_SK_V6_DADDR,
-    OFF_SKB_DATA, OFF_SKB_LEN, OFF_SOCK_PROTOCOL, OFF_TCP_ACKED, OFF_TCP_RECEIVED, TrafficEvent,
+    AF_INET, AF_INET6, ConnectEvent, EV_CONNECT, EV_LISTENER, EV_NETLINK, EV_TRAFFIC, EventHeader,
+    NOBODY, NetRuleKey, NetlinkEvent, OFF_SK_DADDR, OFF_SK_DPORT, OFF_SK_FAMILY, OFF_SK_UID,
+    OFF_SK_V6_DADDR, OFF_SKB_DATA, OFF_SKB_LEN, OFF_SOCK_PROTOCOL, OFF_TCP_ACKED, OFF_TCP_RECEIVED,
+    TrafficEvent,
 };
 
 use crate::{
     common::{
-        EVENTS, OFFSETS, REPORT_INTERVAL_NS, arch, count_drop, header, read_at, read_user,
-        should_trace, wakeup_flags,
+        BPF_RB_FORCE_WAKEUP, EVENTS, OFFSETS, REPORT_INTERVAL_NS, arch, count_drop, header,
+        read_at, read_user, should_trace, wakeup_flags,
     },
     paths::expect_result,
 };
@@ -295,6 +296,69 @@ pub fn network_refused(ctx: SkBuffContext) -> i64 {
     i64::from(destination_refused(&ctx, uid).unwrap_or(false))
 }
 
+/// The uids of the sandboxed apps that must not find USB debugging on.
+#[map]
+static ADB_HIDDEN: HashMap<u32, u32> = HashMap::with_max_entries(1024, 0);
+
+/// The TCP ports adbd listens on.
+#[map]
+static ADB_PORTS: HashMap<u32, u32> = HashMap::with_max_entries(64, 0);
+
+/// Whether an app that must not find USB debugging on sends a packet to a port
+/// of adbd: the match of a rule for the packets that stay on this device.
+///
+/// The rule exists only with the one of [`network_refused`], or while adbd
+/// listens on a port and is hidden from an app. A uid is looked up for each
+/// such packet, and only the packets of those apps are looked into.
+#[socket_filter]
+pub fn adb_refused(ctx: SkBuffContext) -> i64 {
+    let uid = ctx.skb.get_socket_uid();
+    if unsafe { ADB_HIDDEN.get(&uid) }.is_none() {
+        return 0;
+    }
+    let to_adbd = |port: u16| unsafe { ADB_PORTS.get(&u32::from(port)) }.is_some();
+    i64::from(tcp_port(&ctx).is_some_and(to_adbd))
+}
+
+const UID_ROOT: u32 = 0;
+const UID_SHELL: u32 = 2000;
+/// The state of a socket that listens (`TCP_LISTEN`).
+const TCP_LISTEN: u64 = 10;
+
+/// A socket has changed state. Reports that one of root or of the shell, as
+/// adbd's are, began or ceased to listen.
+///
+/// Runs for every state change of every socket. It makes two comparisons, and
+/// reads the owner of a socket that listens.
+#[raw_tracepoint(tracepoint = "inet_sock_set_state")]
+pub fn listener_changed(ctx: RawTracePointContext) -> i32 {
+    let _ = try_listener_changed(&ctx);
+    0
+}
+
+fn try_listener_changed(ctx: &RawTracePointContext) -> Result<(), i32> {
+    // (sk, oldstate, newstate)
+    let old_state: u64 = ctx.arg(1);
+    let new_state: u64 = ctx.arg(2);
+    if old_state != TCP_LISTEN && new_state != TCP_LISTEN {
+        return Ok(());
+    }
+    let sk: *const u8 = ctx.arg(0);
+    let uid = unsafe { read_at::<u32>(sk, OFFSETS.load()[OFF_SK_UID])? };
+    if uid != UID_ROOT && uid != UID_SHELL {
+        return Ok(());
+    }
+    let Some(mut entry) = EVENTS.reserve::<EventHeader>(0) else {
+        count_drop();
+        return Err(-1);
+    };
+    entry.write(header(EV_LISTENER, uid, 0));
+    // Not left for the next batch: until the daemon has the port, an app can
+    // connect to it.
+    entry.submit(BPF_RB_FORCE_WAKEUP);
+    Ok(())
+}
+
 /// The state a TCP socket ends in (`TCP_CLOSE`).
 const TCP_CLOSE: u64 = 7;
 
@@ -387,6 +451,31 @@ fn packet_bytes<const N: usize>(ctx: &SkBuffContext, offset: u32) -> Option<[u8;
         )
     };
     (rc == 0).then_some(bytes)
+}
+
+/// The port a TCP packet goes to, or `None` for any other packet.
+#[inline(always)]
+fn tcp_port(ctx: &SkBuffContext) -> Option<u16> {
+    let first: [u8; 1] = packet_bytes(ctx, 0)?;
+    let (transport, protocol) = match first[0] >> 4 {
+        4 => {
+            let header: [u8; 10] = packet_bytes(ctx, 0)?;
+            // Only the first fragment has a transport header.
+            if u16::from_be_bytes([header[6], header[7]]) & 0x1fff != 0 {
+                return None;
+            }
+            (u32::from(header[0] & 0xf) * 4, header[9])
+        }
+        6 => {
+            let next: [u8; 1] = packet_bytes(ctx, 6)?;
+            ipv6_transport(ctx, next[0])?
+        }
+        _ => return None,
+    };
+    if protocol != IPPROTO_TCP {
+        return None;
+    }
+    Some(u16::from_be_bytes(packet_bytes(ctx, transport + 2)?))
 }
 
 /// Whether the packet goes to a destination `uid` is kept from. A packet

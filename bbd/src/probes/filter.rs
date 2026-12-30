@@ -307,6 +307,20 @@ mod tests {
     }
 
     #[test]
+    fn the_filter_for_the_ports_of_adbd_uses_its_two_lists() {
+        let fd_of = |map: &str| match map {
+            "ADB_HIDDEN" => Some(100),
+            "ADB_PORTS" => Some(101),
+            _ => None,
+        };
+        for object in [MODERN_OBJECT, LEGACY_OBJECT] {
+            let filter = Filter::prepare(object, "adb_refused", fd_of).unwrap();
+            let used: std::collections::BTreeSet<_> = map_fds(&filter.instructions).collect();
+            assert_eq!(used, [100, 101].into());
+        }
+    }
+
+    #[test]
     fn a_program_with_a_map_that_is_not_open_is_not_loaded() {
         let without_rules = |map: &str| fd_of(map).filter(|_| map != "NETWORK_RULES");
         assert!(Filter::prepare(MODERN_OBJECT, "network_refused", without_rules).is_err());

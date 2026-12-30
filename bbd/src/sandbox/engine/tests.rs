@@ -517,7 +517,8 @@ fn check_item_answers(ask: &mut impl FnMut(&str) -> serde_json::Value) {
             "items": {
                 "storage": "on", "cpu_info": "on", "contacts": "on", "messages": "on",
                 "calendar": "on", "accounts": "on", "clipboard": "on", "location": "coarse", "camera": "off",
-                "microphone": "on", "body_sensors": "on", "device_ids": "on", "debug_state": "on",
+                "microphone": "on", "body_sensors": "on", "device_ids": "on", "debug_state": "on", "root_state": "on",
+             "bootloader_state": "on", "accessibility_state": "on",
                 "installed_apps": "on", "nearby_devices": "on", "notification_content": "on",
                 "screen_content": "on", "network": "off", "network_record": "off",
             },
@@ -579,6 +580,8 @@ fn check_status_and_errors(ask: &mut impl FnMut(&str) -> serde_json::Value) {
                     "permissions_hook": "not_loaded", "legacy_access_hook": "not_loaded",
                     "projection_hook": "not_loaded", "groups_hook": "not_loaded",
                     "kept_answers_hook": "not_loaded", "self_ops_hook": "not_loaded", "usb_state_hook": "not_loaded",
+                    "accessibility_hook": "not_loaded",
+                    "app_names_hook": "not_loaded",
                 },
             },
             "admitted": 0, "failed": 0, "new_apps_stopped": 0, "new_apps_pending": 0,

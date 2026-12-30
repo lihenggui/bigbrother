@@ -54,11 +54,12 @@ import li.mercury.bigbrother.core.model.SandboxedApp
 import li.mercury.bigbrother.core.ui.AppPageTopBar
 import li.mercury.bigbrother.core.ui.ContentKind
 import li.mercury.bigbrother.core.ui.FadeThrough
-import li.mercury.bigbrother.core.ui.ITEM_ORDER
 import li.mercury.bigbrother.core.ui.LoadFailureMessage
 import li.mercury.bigbrother.core.ui.LocalShowsDetailBesideList
 import li.mercury.bigbrother.core.ui.LocalWallClock
 import li.mercury.bigbrother.core.ui.Note
+import li.mercury.bigbrother.core.ui.SandboxItemGroup
+import li.mercury.bigbrother.core.ui.SectionHeader
 import li.mercury.bigbrother.core.ui.animatedRow
 import li.mercury.bigbrother.core.ui.appLabelArgument
 import li.mercury.bigbrother.core.ui.appLabelStyle
@@ -383,7 +384,7 @@ private fun LazyListScope.jailAppItemSection(
     onReset: () -> Unit,
 ) {
     val concerned = concernedItems(state.requested, activeRecent.items.keys, app.unmet)
-    val others = ITEM_ORDER - concerned.toSet()
+    val others = PAGE_ITEMS - concerned.toSet()
     item(key = "items", contentType = "section") {
         val target = if (app.settings[SandboxItem.INSTALLED_APPS] is SandboxMode.Allow) {
             globalVisibilitySummary(state.globalMode(SandboxItem.INSTALLED_APPS), visibleApps)
@@ -407,6 +408,9 @@ private fun LazyListScope.jailAppItemSection(
         }
         if (showAll) jailItemRows(others, state, app, activeRecent, expanded, onExpand, onSetOn, onChoose, onClearClipboardChoice, visibleApps, contacts)
     }
+    val advanced = SandboxItemGroup.ADVANCED
+    item(key = advanced.name, contentType = "section") { SectionHeader(stringResource(advanced.title), Modifier.animatedRow(this, MaterialTheme.motionScheme)) }
+    jailItemRows(advanced.items, state, app, activeRecent, expanded, onExpand, onSetOn, onChoose, onClearClipboardChoice, visibleApps, contacts)
     // Under the items it is about: blocking the network does not restart the app.
     item(key = "restart", contentType = "note") { Note(stringResource(R.string.jail_restart_note), Modifier.animatedRow(this, MaterialTheme.motionScheme).padding(top = 8.dp)) }
 }

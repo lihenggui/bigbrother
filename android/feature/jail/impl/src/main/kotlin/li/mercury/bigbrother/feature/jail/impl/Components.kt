@@ -320,7 +320,7 @@ private fun RowScope.ItemRowHeader(
 
                 contactHint != null && (inEffect || SandboxPart.CONTACTS_HOOK in unmet) && expanded != true -> stringResource(contactHint)
 
-                inEffect && mode.isOn && unmet.isNotEmpty() -> stringResource(R.string.jail_partly_in_effect_storage)
+                inEffect && mode.isOn && unmet.isNotEmpty() -> stringResource(item.partlyInEffect)
 
                 inEffect -> {
                     val base = modeLabel(item, mode)

@@ -76,7 +76,7 @@
         <item quantity="other">Mais %d itens que o app não pede</item>
     </plurals>
     <string name="jail_fewer_items">Mostrar menos</string>
-    <string name="jail_restart_note">Ativar um item ou alterar informações de armazenamento ou processador reinicia o app.</string>
+    <string name="jail_restart_note">Ativar um item ou alterar o armazenamento, as informações do processador ou uma opção avançada reinicia o app.</string>
     <string name="jail_custom">Personalizado</string>
     <string name="jail_item_recent_access">Solicitado · %s</string>
     <string name="jail_choices_shown">Expandido</string>
@@ -89,9 +89,11 @@
     <string name="jail_hook_degraded">As restrições pararam de funcionar. Reinicie o dispositivo.</string>
     <string name="jail_not_in_effect_until_restart">Entra em vigor após reiniciar o dispositivo</string>
     <string name="jail_not_in_effect_audio_answers">Aguardando o serviço de áudio aplicar as restrições</string>
-    <string name="jail_not_in_effect_debug_properties">Sem efeito: reinicie o app ou desative a depuração USB</string>
+    <string name="jail_not_in_effect_device_state">Sem efeito: reinicie o app</string>
     <string name="jail_hook_status_unknown">Não se sabe o estado das restrições do escopo «Framework do Sistema».</string>
     <string name="jail_partly_in_effect_storage">Em vigor parcialmente: os arquivos escolhidos antes continuam acessíveis</string>
+    <string name="jail_partly_in_effect_installed_apps">Em vigor parcialmente: algumas configurações do sistema ainda citam apps ocultos</string>
+    <string name="jail_partly_in_effect_debug_state">Em vigor parcialmente: o app ainda pode se conectar à porta de depuração</string>
     <string name="jail_not_in_effect_mounts">Sem efeito: o isolamento do armazenamento não está em execução</string>
     <string name="jail_mount_start_failed">Não foi possível suspender a inicialização do app.</string>
     <string name="jail_mount_setup_failed">Não foi possível aplicar o isolamento na inicialização.</string>
@@ -206,6 +208,9 @@
     <string name="jail_item_body_sensors_on_detail">Frequência cardíaca, passos e atividade física não estão disponíveis.</string>
     <string name="jail_item_device_ids_on_detail">O app recebe um Android ID virtual próprio e fixo. O ID de publicidade, o número de telefone e o estado do telefone não podem ser lidos.</string>
     <string name="jail_item_debug_state_on_detail">A depuração USB, a depuração por Wi-Fi e as opções do desenvolvedor aparecem desativadas. A depuração continua funcionando.</string>
+    <string name="jail_item_root_state_on_detail">O app não encontra arquivos do gerenciador root, módulos nem o comando su. O que os módulos mudam no sistema, como fontes, não tem efeito nele.</string>
+    <string name="jail_item_bootloader_state_on_detail">As propriedades do sistema o mostram bloqueado. Um app que usa atestado de chave por hardware ainda pode saber o estado real.</string>
+    <string name="jail_item_accessibility_state_on_detail">O app não sabe quais serviços de outros apps estão ativados. Leitores de tela e outros serviços continuam funcionando nele.</string>
     <string name="jail_item_installed_apps_on_detail">A lista de apps instalados mostra apenas os apps do sistema e o próprio app. As estatísticas de uso não podem ser lidas.</string>
     <string name="jail_visible_count">Apps do sistema e o próprio app + %1$d</string>
     <string name="jail_visible_unavailable_hook">As exceções estão inativas. Só os apps do sistema e o próprio app estão visíveis.</string>
@@ -239,6 +244,7 @@
     <string name="jail_mode_photos_detail">Mantém outros arquivos isolados; permite ler sua biblioteca de fotos e vídeos.</string>
     <string name="jail_mode_photos_unsupported">Permitir fotos e vídeos exige Android 13+; o armazenamento segue isolado</string>
     <string name="jail_mode_off">Dados reais</string>
+    <string name="jail_mode_off_state">Status real</string>
     <string name="jail_list_separator">", "</string>
     <string name="jail_select">Selecione um app isolado ou as configurações globais</string>
 

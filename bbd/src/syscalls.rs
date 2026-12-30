@@ -177,6 +177,16 @@ pub const TRAFFIC: Feature = Feature {
     alternatives: false,
 };
 
+/// Which sockets of the system listen (`probes::attach_listeners`).
+pub const LISTENERS: Feature = Feature {
+    name: "listeners",
+    table: &[],
+    return_program: None,
+    inner: None,
+    offsets: &[bb_common::OFF_SK_UID],
+    alternatives: false,
+};
+
 /// `setresuid`, which zygote's child calls to become the app. On arm64,
 /// 32-bit processes reach the same function through `setresuid32`; the
 /// second is the 16-bit call of the old 32-bit table.

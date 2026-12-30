@@ -16,7 +16,7 @@
 
 use std::collections::BTreeMap;
 
-use super::{InPlace, Item, KEPT, Mode, Part, Settings};
+use super::{Hidden, InPlace, Item, KEPT, Mode, Part, Settings};
 
 impl Settings {
     /// The parts of each item that is on that are not in place for an app
@@ -74,20 +74,16 @@ impl Settings {
             if item == Item::InstalledApps {
                 if !parts.app_list_hook {
                     missing.push(Part::AppListHook);
-                } else if matches!(self.mode(item), Mode::Allow(_)) && !parts.visible_apps_hook {
-                    missing.push(Part::VisibleAppsHook);
+                } else {
+                    if matches!(self.mode(item), Mode::Allow(_)) && !parts.visible_apps_hook {
+                        missing.push(Part::VisibleAppsHook);
+                    }
+                    if !parts.app_names_hook {
+                        missing.push(Part::AppNamesHook);
+                    }
                 }
             }
-            if item == Item::DebugState {
-                if !parts.usb_state_hook {
-                    missing.push(Part::UsbStateHook);
-                }
-                if !parts.mounts {
-                    missing.push(Part::Mounts);
-                } else if !parts.debug_properties {
-                    missing.push(Part::DebugProperties);
-                }
-            }
+            push_missing_state(parts, item, &mut missing);
             if item == Item::Network && !parts.packet_filter {
                 missing.push(Part::PacketFilter);
             }
@@ -103,6 +99,26 @@ impl Settings {
             }
         }
         unmet
+    }
+}
+
+/// What is missing of an item that hides a state of the device.
+fn push_missing_state(parts: &InPlace, item: Item, missing: &mut Vec<Part>) {
+    if item == Item::DebugState && !parts.usb_state_hook {
+        missing.push(Part::UsbStateHook);
+    }
+    if item == Item::DebugState && !parts.debug_ports {
+        missing.push(Part::DebugPorts);
+    }
+    if item == Item::AccessibilityState && !parts.accessibility_hook {
+        missing.push(Part::AccessibilityHook);
+    }
+    if let Some(state) = Hidden::by(item) {
+        if !parts.mounts {
+            missing.push(Part::Mounts);
+        } else if !parts.hidden.has(state) {
+            missing.push(Part::DeviceState);
+        }
     }
 }
 

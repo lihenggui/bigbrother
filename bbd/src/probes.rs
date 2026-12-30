@@ -331,13 +331,24 @@ pub fn attach_feature(
 /// connections of the apps recorded, as each ends.
 pub fn attach_traffic(ebpf: &mut aya::Ebpf, offsets: &[u32]) -> anyhow::Result<()> {
     ensure_offsets(&syscalls::TRAFFIC, offsets)?;
+    attach_sock_state(ebpf, "inet_sock_set_state")
+}
+
+/// Load and attach the program that reports when adbd may have begun or ceased
+/// to listen.
+pub fn attach_listeners(ebpf: &mut aya::Ebpf, offsets: &[u32]) -> anyhow::Result<()> {
+    ensure_offsets(&syscalls::LISTENERS, offsets)?;
+    attach_sock_state(ebpf, "listener_changed")
+}
+
+fn attach_sock_state(ebpf: &mut aya::Ebpf, name: &str) -> anyhow::Result<()> {
     let program: &mut RawTracePoint = ebpf
-        .program_mut("inet_sock_set_state")
-        .context("program inet_sock_set_state missing from object")?
+        .program_mut(name)
+        .with_context(|| format!("program {name} missing from object"))?
         .try_into()?;
     program
         .load()
-        .context("verifier rejected inet_sock_set_state")?;
+        .with_context(|| format!("verifier rejected {name}"))?;
     program
         .attach("inet_sock_set_state")
         .context("attaching to the inet_sock_set_state tracepoint")?;
@@ -371,6 +382,7 @@ fn verify_one_program(
 ) -> anyhow::Result<()> {
     match name {
         "inet_sock_set_state" => ensure_offsets(&syscalls::TRAFFIC, offsets)?,
+        "listener_changed" => ensure_offsets(&syscalls::LISTENERS, offsets)?,
         "gate_setresuid" => ensure_offsets(&syscalls::GATE, offsets)?,
         _ => {}
     }
