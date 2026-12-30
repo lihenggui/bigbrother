@@ -87,6 +87,13 @@ pub trait Sys {
     /// Stop mounts made later by the system under `path` from reaching this
     /// namespace: a storage volume mounted again would land on the sandbox.
     fn make_private(&mut self, path: &str) -> io::Result<()>;
+    /// Ensure `/data/media/<user>/Android/data/<package>` exists when storage
+    /// is unlocked so first-launch files land in the real app data directory
+    /// rather than inside the sandbox, where a later real directory would
+    /// shadow them.
+    fn ensure_own_data_dir(&mut self, _media: &str, _uid: u32, _package: &str) -> io::Result<()> {
+        Ok(())
+    }
     /// A copy of the mount of the directory at `path`, with what is mounted
     /// in it; `None` if there is no such directory.
     fn clone_tree(&mut self, path: &str) -> io::Result<Option<Self::Tree>>;
@@ -183,6 +190,10 @@ fn replace_storage<S: Sys>(sys: &mut S, uid: u32, packages: &[String]) -> anyhow
     let mut own = Vec::new();
     for kind in OWN_KINDS {
         for package in packages {
+            if *kind == "data" {
+                // Best-effort: locked or missing storage still proceeds with a stand-in.
+                let _ = sys.ensure_own_data_dir(&media, uid, package);
+            }
             let tree = sys
                 .clone_tree(&format!("{media}/Android/{kind}/{package}"))
                 .with_context(|| format!("taking the app's own {kind} directory"))?;
@@ -364,6 +375,10 @@ impl Sys for Kernel {
         mount(None, path, None, libc::MS_REC | libc::MS_PRIVATE, None)
     }
 
+    fn ensure_own_data_dir(&mut self, media: &str, uid: u32, package: &str) -> io::Result<()> {
+        ensure_own_data_dir_in(Path::new(media), uid, package).map(drop)
+    }
+
     fn clone_tree(&mut self, path: &str) -> io::Result<Option<OwnedFd>> {
         let flags = OPEN_TREE_CLONE
             | AT_RECURSIVE
@@ -506,6 +521,66 @@ impl Sys for Kernel {
     }
 }
 
+/// Create `<media>/Android/data/<package>` when shared storage is unlocked and
+/// the directory does not yet exist, inheriting `Android/data`'s group and
+/// SELinux label. Returns `Ok(true)` only when this call created it.
+fn ensure_own_data_dir_in(media: &Path, uid: u32, package: &str) -> io::Result<bool> {
+    let top = match Dir::open(media) {
+        Ok(dir) => dir,
+        Err(e) if is_unavailable_storage(&e) => return Ok(false),
+        Err(e) => return Err(e),
+    };
+    if top.is_fscrypt_locked()? {
+        return Ok(false);
+    }
+    let data = match top
+        .open_child("Android")
+        .and_then(|android| android.open_child("data"))
+    {
+        Ok(dir) => dir,
+        Err(e) if is_unavailable_storage(&e) => return Ok(false),
+        Err(e) => return Err(e),
+    };
+    match data.open_child(package) {
+        Ok(_) => return Ok(false),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+        Err(e) => return Err(e),
+    }
+    let parent_gid = data.stat()?.st_gid;
+    let gid = if parent_gid == 0 {
+        dirs::MEDIA_RW
+    } else {
+        parent_gid
+    };
+    let (dir, created) = data.make(package)?;
+    if !created {
+        return Ok(false);
+    }
+    if let Err(e) = own_new_data_dir(&dir, uid, gid) {
+        // Never leave a root-owned directory behind in Android/data.
+        let _ = data.rmdir_child(package);
+        return Err(e);
+    }
+    Ok(true)
+}
+
+fn is_unavailable_storage(error: &io::Error) -> bool {
+    error.kind() == io::ErrorKind::NotFound || error.raw_os_error() == Some(libc::ENOKEY)
+}
+
+fn own_new_data_dir(dir: &Dir, uid: u32, gid: u32) -> io::Result<()> {
+    match dir.own(uid, gid, 0o2770) {
+        Err(e)
+            if e.kind() == io::ErrorKind::PermissionDenied
+                && !rustix::process::geteuid().is_root() =>
+        {
+            rustix::fs::fchmod(dir, rustix::fs::Mode::from_raw_mode(0o2770))?;
+            Ok(())
+        }
+        result => result,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -515,7 +590,7 @@ mod tests {
     struct Recorder {
         steps: Vec<String>,
         /// The directories that exist, for `clone_tree`.
-        existing: Vec<&'static str>,
+        existing: Vec<String>,
         storage: Vec<&'static str>,
         /// What binding the sandbox fails with, if it is to fail.
         bind_error: Option<i32>,
@@ -523,6 +598,7 @@ mod tests {
         symlink_at: Option<&'static str>,
         mediafs_available: bool,
         fail_first_open_dir: bool,
+        precreate_data: bool,
     }
 
     impl Sys for Recorder {
@@ -544,8 +620,17 @@ mod tests {
             Ok(())
         }
 
+        fn ensure_own_data_dir(&mut self, media: &str, uid: u32, package: &str) -> io::Result<()> {
+            let path = format!("{media}/Android/data/{package}");
+            self.steps.push(format!("ensure_data {path} {uid}"));
+            if self.precreate_data && !self.existing.contains(&path) {
+                self.existing.push(path);
+            }
+            Ok(())
+        }
+
         fn clone_tree(&mut self, path: &str) -> io::Result<Option<String>> {
-            if !self.existing.contains(&path) {
+            if !self.existing.iter().any(|entry| entry == path) {
                 return Ok(None);
             }
             self.steps.push(format!("clone {path}"));
@@ -625,8 +710,8 @@ mod tests {
     fn the_sandbox_replaces_storage_and_keeps_the_apps_own_directories() {
         let mut sys = Recorder {
             existing: vec![
-                "/data/media/10/Android/data/com.a",
-                "/data/media/10/Android/media/com.b",
+                "/data/media/10/Android/data/com.a".into(),
+                "/data/media/10/Android/media/com.b".into(),
             ],
             storage: vec!["emulated", "self", "1A2B-3C4D"],
             ..Default::default()
@@ -646,7 +731,9 @@ mod tests {
             [
                 "private /storage",
                 // Before the sandbox is mounted over them.
+                "ensure_data /data/media/10/Android/data/com.a 1010100",
                 "clone /data/media/10/Android/data/com.a",
+                "ensure_data /data/media/10/Android/data/com.b 1010100",
                 "clone /data/media/10/Android/media/com.b",
                 "bind the sandbox of 1010100 to /storage/emulated/10",
                 "mkdir /storage/emulated/10/Android 1010100",
@@ -669,7 +756,7 @@ mod tests {
             let mut sys = Recorder {
                 // Not reachable either while the storage is locked, but
                 // never mounted over nothing if it were.
-                existing: vec!["/data/media/0/Android/data/com.a"],
+                existing: vec!["/data/media/0/Android/data/com.a".into()],
                 storage: vec!["emulated", "self"],
                 bind_error: Some(errno),
                 ..Default::default()
@@ -687,6 +774,7 @@ mod tests {
                 sys.steps,
                 [
                     "private /storage",
+                    "ensure_data /data/media/0/Android/data/com.a 10100",
                     "clone /data/media/0/Android/data/com.a",
                     "empty /storage/emulated/0",
                     "replace /proc/cpuinfo",
@@ -698,7 +786,7 @@ mod tests {
     #[test]
     fn only_what_the_app_is_sandboxed_for_is_replaced() {
         let mut sys = Recorder {
-            existing: vec!["/data/media/0/Android/data/com.a"],
+            existing: vec!["/data/media/0/Android/data/com.a".into()],
             storage: vec!["emulated", "self", "1A2B-3C4D"],
             ..Default::default()
         };
@@ -756,7 +844,7 @@ mod tests {
     #[test]
     fn broken_mediafs_mount_falls_back_to_isolated_storage() {
         let mut sys = Recorder {
-            existing: vec!["/data/media/0/Android/data/com.a"],
+            existing: vec!["/data/media/0/Android/data/com.a".into()],
             mediafs_available: true,
             fail_first_open_dir: true,
             ..Default::default()
@@ -774,6 +862,7 @@ mod tests {
             sys.steps,
             [
                 "private /storage",
+                "ensure_data /data/media/0/Android/data/com.a 10100",
                 "clone /data/media/0/Android/data/com.a",
                 "mount mediafs on /storage/emulated/0",
                 "detach /storage/emulated/0",
@@ -784,6 +873,72 @@ mod tests {
                 "attach /data/media/0/Android/data/com.a /storage/emulated/0/Android/data/com.a",
             ]
         );
+    }
+
+    #[test]
+    fn precreating_missing_data_dir_mounts_it_on_first_launch() {
+        let mut sys = Recorder {
+            precreate_data: true,
+            ..Default::default()
+        };
+        apply(
+            &mut sys,
+            10100,
+            &["com.fresh".to_string()],
+            &[],
+            true,
+            Cover::None,
+        )
+        .unwrap();
+        assert_eq!(
+            sys.steps,
+            [
+                "private /storage",
+                "ensure_data /data/media/0/Android/data/com.fresh 10100",
+                "clone /data/media/0/Android/data/com.fresh",
+                "bind the sandbox of 10100 to /storage/emulated/0",
+                "mkdir /storage/emulated/0/Android 10100",
+                "mkdir /storage/emulated/0/Android/data 10100",
+                "mkdir /storage/emulated/0/Android/data/com.fresh 10100",
+                "attach /data/media/0/Android/data/com.fresh /storage/emulated/0/Android/data/com.fresh",
+            ]
+        );
+    }
+
+    #[test]
+    fn ensure_own_data_dir_creates_missing_directory_and_leaves_existing_or_links_alone() {
+        use std::os::unix::fs::MetadataExt as _;
+
+        let base = std::env::temp_dir().join(format!("bb_mounts_data_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        // Missing media root or Android/data is skipped cleanly.
+        assert!(!ensure_own_data_dir_in(&base, 10100, "com.fresh").unwrap());
+        fs::create_dir_all(base.join("Android/data")).unwrap();
+
+        // Missing package directory is created with shared-storage mode 0o2770.
+        assert!(ensure_own_data_dir_in(&base, 10100, "com.fresh").unwrap());
+        let created = base.join("Android/data/com.fresh");
+        assert!(created.is_dir());
+        assert_eq!(
+            fs::symlink_metadata(&created).unwrap().mode() & 0o0777,
+            0o0770
+        );
+
+        // Existing directory and its mode are left untouched.
+        fs::set_permissions(&created, fs::Permissions::from_mode(0o700)).unwrap();
+        assert!(!ensure_own_data_dir_in(&base, 10100, "com.fresh").unwrap());
+        assert_eq!(
+            fs::symlink_metadata(&created).unwrap().mode() & 0o7777,
+            0o0700
+        );
+
+        // A symlink at the target name is refused rather than followed.
+        let outside = base.join("outside");
+        fs::create_dir(&outside).unwrap();
+        std::os::unix::fs::symlink(&outside, base.join("Android/data/com.link")).unwrap();
+        assert!(ensure_own_data_dir_in(&base, 10100, "com.link").is_err());
+
+        let _ = fs::remove_dir_all(&base);
     }
 
     #[test]
@@ -805,7 +960,7 @@ mod tests {
 
         // A symbolic link where the app's own directory is to be mounted.
         let mut sys = Recorder {
-            existing: vec!["/data/media/0/Android/data/com.a"],
+            existing: vec!["/data/media/0/Android/data/com.a".into()],
             symlink_at: Some("data"),
             ..Default::default()
         };
