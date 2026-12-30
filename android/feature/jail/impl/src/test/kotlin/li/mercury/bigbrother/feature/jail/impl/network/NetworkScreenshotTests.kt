@@ -73,6 +73,7 @@ import li.mercury.bigbrother.feature.jail.impl.JailAppScreen
 import li.mercury.bigbrother.feature.jail.impl.JailAppUiState
 import li.mercury.bigbrother.feature.jail.impl.JailSettingsScreen
 import li.mercury.bigbrother.feature.jail.impl.JailSettingsUiState
+import li.mercury.bigbrother.feature.jail.impl.rememberItemGroupsState
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -517,7 +518,7 @@ class NetworkScreenshotTests {
             onErrorDismiss = {},
             onSetRecording = {},
             onOpenNetwork = { _, _ -> },
-            initiallyExpanded = expanded,
+            groups = rememberItemGroupsState(expanded),
         )
     }
 
@@ -525,7 +526,7 @@ class NetworkScreenshotTests {
 
     private companion object {
         /** Tall enough for an app's page down to the end of the network section. */
-        const val WHOLE_PAGE = "spec:shape=Normal,width=412,height=1900,unit=dp,dpi=480"
+        const val WHOLE_PAGE = "spec:shape=Normal,width=412,height=2700,unit=dp,dpi=480"
 
         /** Tall enough for the activity down to its footer. */
         const val ACTIVITY_WHOLE = "spec:shape=Normal,width=412,height=2200,unit=dp,dpi=480"

@@ -63,7 +63,6 @@
 
     <string name="jail_release">Isolation beenden</string>
     <string name="jail_records">Zugriffsprotokoll</string>
-    <string name="jail_section_items">Isolation</string>
     <string name="jail_reset">Alle auf globale Einstellungen zurücksetzen</string>
     <string name="jail_reset_item">Auf globale Einstellung zurücksetzen (%1$s)</string>
     <plurals name="jail_more_items">

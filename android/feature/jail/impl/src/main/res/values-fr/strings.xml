@@ -67,7 +67,6 @@
 
     <string name="jail_release">Lever l’isolement</string>
     <string name="jail_records">Journal des accès</string>
-    <string name="jail_section_items">Isolement</string>
     <string name="jail_reset">Tout rétablir sur les paramètres globaux</string>
     <string name="jail_reset_item">Rétablir le paramètre global (%1$s)</string>
     <plurals name="jail_more_items">

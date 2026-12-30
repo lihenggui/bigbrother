@@ -59,7 +59,6 @@
 
     <string name="jail_release">격리 해제</string>
     <string name="jail_records">접근 기록</string>
-    <string name="jail_section_items">격리 항목</string>
     <string name="jail_reset">모두 전역 설정으로 재설정</string>
     <string name="jail_reset_item">전역 설정으로 재설정(%1$s)</string>
     <plurals name="jail_more_items">

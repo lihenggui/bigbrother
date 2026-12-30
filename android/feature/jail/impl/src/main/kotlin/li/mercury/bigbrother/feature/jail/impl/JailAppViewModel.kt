@@ -65,6 +65,7 @@ import li.mercury.bigbrother.core.model.TimeRange
 import li.mercury.bigbrother.core.model.labelOrPackageName
 import li.mercury.bigbrother.core.model.userIdOf
 import li.mercury.bigbrother.core.ui.ITEM_ORDER
+import li.mercury.bigbrother.core.ui.SandboxItemGroup
 import li.mercury.bigbrother.feature.jail.impl.storage.AppStorageSummaryState
 import li.mercury.bigbrother.feature.jail.impl.storage.ReleasePrompt
 
@@ -81,7 +82,7 @@ data class JailAppUiState(
     val otherUser: Int? = null,
     val global: Map<SandboxItem, SandboxMode> = emptyMap(),
     /**
-     * The permissions the app asks for: which items concern it. Null if not
+     * The permissions the app asks for: which items are folded away. Null if not
      * known, for an app not installed for this app's user.
      */
     val requested: Set<String>? = null,
@@ -126,6 +127,16 @@ data class JailAppUiState(
 
     /** Whether any item that resetting all of them covers is custom. */
     val hasCustomItems: Boolean get() = RESET_ITEMS.any(::isCustom)
+
+    /** What the closed advanced options have to report. */
+    internal val advancedUnmet: UnmetItems
+        get() = app?.let { SandboxItemGroup.ADVANCED.unmetItems(it::modeOf, it::knownUnmet) } ?: UnmetItems()
+}
+
+/** The parts of [item] not in place, without the app ops while they are still being checked. */
+private fun SandboxedApp.knownUnmet(item: SandboxItem): Set<SandboxPart> {
+    val parts = unmet[item].orEmpty()
+    return if (appOpsChecking) parts - SandboxPart.APP_OPS else parts
 }
 
 /** The items "Reset all to global settings" has follow the global settings again. */

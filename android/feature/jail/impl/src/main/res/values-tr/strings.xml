@@ -63,7 +63,6 @@
 
     <string name="jail_release">Yalıtımı kaldır</string>
     <string name="jail_records">Erişim kayıtları</string>
-    <string name="jail_section_items">Yalıtım</string>
     <string name="jail_reset">Tümünü genel ayarlara sıfırla</string>
     <string name="jail_reset_item">Genel ayara sıfırla (%1$s)</string>
     <plurals name="jail_more_items">

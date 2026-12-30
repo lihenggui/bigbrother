@@ -37,7 +37,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -150,7 +149,7 @@ internal fun JailAppScreen(
     onDismissReleasePrompt: () -> Unit = {},
     onOpenStorage: (uid: Int, packageName: String, installId: String?) -> Unit = { _, _, _ -> },
     onClearClipboardChoice: () -> Unit = {},
-    initiallyExpanded: SandboxItem? = null,
+    groups: ItemGroupsState = rememberItemGroupsState(),
 ) {
     val snackbar = remember { SnackbarHostState() }
     ErrorEffect(state.error, snackbar, onErrorDismiss)
@@ -177,7 +176,7 @@ internal fun JailAppScreen(
         JailAppBody(
             state = state,
             padding = padding,
-            initiallyExpanded = initiallyExpanded,
+            groups = groups,
             onRefresh = onRefresh,
             onRelease = onRelease,
             onOpenRecords = onOpenRecords,
@@ -204,7 +203,7 @@ internal fun JailAppScreen(
 private fun JailAppBody(
     state: JailAppUiState,
     padding: PaddingValues,
-    initiallyExpanded: SandboxItem?,
+    groups: ItemGroupsState,
     onRefresh: () -> Unit,
     onRelease: () -> Unit,
     onOpenRecords: (uid: Int, packageName: String) -> Unit,
@@ -229,17 +228,12 @@ private fun JailAppBody(
             app == null -> Unit
 
             else -> {
-                var expanded by rememberSaveable { mutableStateOf(initiallyExpanded) }
-                ObserveContacts(contacts, expanded)
-                var showAll by rememberSaveable { mutableStateOf(false) }
+                ObserveContacts(contacts, groups.expanded)
                 JailAppItems(
                     state = shown,
                     app = app,
                     padding = padding,
-                    expanded = expanded,
-                    showAll = showAll,
-                    onExpand = { expanded = it },
-                    onToggleShowAll = { showAll = !showAll },
+                    groups = groups,
                     onRelease = onRelease,
                     onOpenRecords = onOpenRecords,
                     onOpenNetwork = onOpenNetwork,
@@ -284,10 +278,7 @@ private fun JailAppItems(
     state: JailAppUiState,
     app: SandboxedApp,
     padding: PaddingValues,
-    expanded: SandboxItem?,
-    showAll: Boolean,
-    onExpand: (SandboxItem?) -> Unit,
-    onToggleShowAll: () -> Unit,
+    groups: ItemGroupsState,
     onRelease: () -> Unit,
     onOpenRecords: (uid: Int, packageName: String) -> Unit,
     onOpenNetwork: (uid: Int, packageName: String) -> Unit,
@@ -317,7 +308,7 @@ private fun JailAppItems(
         item(key = "records", contentType = "link") {
             RecordsRow(state.records, { onOpenRecords(app.uid, app.packageName) }, Modifier.animatedRow(this, MaterialTheme.motionScheme).padding(top = 8.dp))
         }
-        jailAppItemSection(state, app, activeRecent, expanded, showAll, onExpand, onToggleShowAll, onSetOn, onChoose, onClearClipboardChoice, visibleApps, contacts, onReset)
+        jailAppItemSection(state, app, activeRecent, groups, onSetOn, onChoose, onClearClipboardChoice, visibleApps, contacts, onReset)
         val storageInstallId = (state.storage as? AppStorageSummaryState.Ready)?.installId?.takeIf { it.isNotBlank() }
         storageSection(
             app = app,
@@ -330,9 +321,9 @@ private fun JailAppItems(
             requested = state.requested,
             destinations = state.destinations,
             destinationsFailure = state.destinationsFailure,
-            expanded = expanded == SandboxItem.NETWORK,
+            expanded = groups.expanded == SandboxItem.NETWORK,
             actions = NetworkSectionActions(
-                onExpandedChange = { open -> onExpand(SandboxItem.NETWORK.takeIf { open }) },
+                onExpandedChange = { open -> groups.expanded = SandboxItem.NETWORK.takeIf { open } },
                 onSetBlocked = { blocked -> onSetOn(SandboxItem.NETWORK, blocked) },
                 onChoose = { mode -> onChoose(SandboxItem.NETWORK, mode) },
                 onSetRecording = onSetRecording,
@@ -372,10 +363,7 @@ private fun LazyListScope.jailAppItemSection(
     state: JailAppUiState,
     app: SandboxedApp,
     activeRecent: ActiveRecent,
-    expanded: SandboxItem?,
-    showAll: Boolean,
-    onExpand: (SandboxItem?) -> Unit,
-    onToggleShowAll: () -> Unit,
+    groups: ItemGroupsState,
     onSetOn: (SandboxItem, Boolean) -> Unit,
     onChoose: (SandboxItem, SandboxMode?) -> Unit,
     onClearClipboardChoice: () -> Unit,
@@ -383,80 +371,86 @@ private fun LazyListScope.jailAppItemSection(
     contacts: ContactControls,
     onReset: () -> Unit,
 ) {
-    val concerned = concernedItems(state.requested, activeRecent.items.keys, app.unmet)
-    val others = PAGE_ITEMS - concerned.toSet()
-    item(key = "items", contentType = "section") {
-        val target = if (app.settings[SandboxItem.INSTALLED_APPS] is SandboxMode.Allow) {
-            globalVisibilitySummary(state.globalMode(SandboxItem.INSTALLED_APPS), visibleApps)
-        } else {
-            null
-        }
-        val clearsContacts = app.settings[SandboxItem.CONTACTS] is SandboxMode.SelectedContacts
-        val detail = if (clearsContacts) {
-            val contactTarget = stringResource(R.string.jail_reset_item, resetLabel(SandboxItem.CONTACTS, state.globalMode(SandboxItem.CONTACTS)))
-            listOfNotNull(target, contactTarget).joinToString("\n")
-        } else {
-            target
-        }
-        val reset = confirmSelectionLoss(target != null, clearsContacts, detail, onReset)
-        ItemsHeader(state.hasCustomItems, reset, Modifier.animatedRow(this, MaterialTheme.motionScheme))
-    }
-    jailItemRows(concerned, state, app, activeRecent, expanded, onExpand, onSetOn, onChoose, onClearClipboardChoice, visibleApps, contacts)
-    if (others.isNotEmpty()) {
-        item(key = "more", contentType = "show-all") {
-            ShowAllToggle(showAll, others.size, onToggleShowAll, Modifier.animatedRow(this, MaterialTheme.motionScheme))
-        }
-        if (showAll) jailItemRows(others, state, app, activeRecent, expanded, onExpand, onSetOn, onChoose, onClearClipboardChoice, visibleApps, contacts)
-    }
-    val advanced = SandboxItemGroup.ADVANCED
-    item(key = advanced.name, contentType = "section") { SectionHeader(stringResource(advanced.title), Modifier.animatedRow(this, MaterialTheme.motionScheme)) }
-    jailItemRows(advanced.items, state, app, activeRecent, expanded, onExpand, onSetOn, onChoose, onClearClipboardChoice, visibleApps, contacts)
+    itemGroups(
+        groups = groups,
+        advancedUnmet = state.advancedUnmet,
+        folded = foldedItems(state.requested, activeRecent.items.keys, app.unmet),
+        header = { group, modifier ->
+            val title = stringResource(group.title)
+            // Its items need no permission, so it is always there.
+            if (group == SandboxItemGroup.FILES) {
+                ItemsHeader(title, state.hasCustomItems, confirmReset(state, app, visibleApps, onReset), modifier)
+            } else {
+                SectionHeader(title, modifier)
+            }
+        },
+        row = { item, index, count, modifier ->
+            JailItemRow(item, index, count, state, app, activeRecent, groups, onSetOn, onChoose, onClearClipboardChoice, visibleApps, contacts, modifier)
+        },
+    )
     // Under the items it is about: blocking the network does not restart the app.
     item(key = "restart", contentType = "note") { Note(stringResource(R.string.jail_restart_note), Modifier.animatedRow(this, MaterialTheme.motionScheme).padding(top = 8.dp)) }
 }
 
-private fun LazyListScope.jailItemRows(
-    items: List<SandboxItem>,
+/** [onReset], after asking when it would lose a selection of apps or contacts. */
+@Composable
+private fun confirmReset(state: JailAppUiState, app: SandboxedApp, visibleApps: VisibleAppsControls, onReset: () -> Unit): () -> Unit {
+    val target = if (app.settings[SandboxItem.INSTALLED_APPS] is SandboxMode.Allow) {
+        globalVisibilitySummary(state.globalMode(SandboxItem.INSTALLED_APPS), visibleApps)
+    } else {
+        null
+    }
+    val clearsContacts = app.settings[SandboxItem.CONTACTS] is SandboxMode.SelectedContacts
+    val detail = if (clearsContacts) {
+        val contactTarget = stringResource(R.string.jail_reset_item, resetLabel(SandboxItem.CONTACTS, state.globalMode(SandboxItem.CONTACTS)))
+        listOfNotNull(target, contactTarget).joinToString("\n")
+    } else {
+        target
+    }
+    return confirmSelectionLoss(target != null, clearsContacts, detail, onReset)
+}
+
+@Composable
+private fun JailItemRow(
+    item: SandboxItem,
+    index: Int,
+    count: Int,
     state: JailAppUiState,
     app: SandboxedApp,
     activeRecent: ActiveRecent,
-    expanded: SandboxItem?,
-    onExpand: (SandboxItem?) -> Unit,
+    groups: ItemGroupsState,
     onSetOn: (SandboxItem, Boolean) -> Unit,
     onChoose: (SandboxItem, SandboxMode?) -> Unit,
     onClearClipboardChoice: () -> Unit,
     visibleApps: VisibleAppsControls,
     contacts: ContactControls,
+    modifier: Modifier = Modifier,
 ) {
-    items.forEachIndexed { index, item ->
-        item(key = item.id, contentType = "jail-item") {
-            ItemRow(
-                item = item,
-                mode = app.modeOf(item),
-                clipboard = ClipboardControls(onClearSingle = onClearClipboardChoice.takeIf { item == SandboxItem.CLIPBOARD }),
-                visibleApps = visibleApps,
-                contacts = contacts,
-                decisions = if (item == SandboxItem.CLIPBOARD) {
-                    ClipboardDecisions(read = app.clipboardDecision, write = app.clipboardWriteDecision)
-                } else {
-                    ClipboardDecisions()
-                },
-                canAsk = app.canAskForClipboard(),
-                resetTo = state.resetTo(item),
-                unmet = app.unmet[item].orEmpty(),
-                systemScope = state.systemScope,
-                hookHealth = app.hookHealth,
-                appOpsChecking = app.appOpsChecking,
-                recentAccessAt = activeRecent.items[item],
-                nowMillis = activeRecent.nowMillis,
-                expanded = expanded == item,
-                onExpandedChange = { open -> onExpand(item.takeIf { open }) },
-                onCheckedChange = { on -> onSetOn(item, on) },
-                onChoose = { mode -> onChoose(item, mode) },
-                index = index,
-                count = items.size,
-                modifier = Modifier.animatedRow(this, MaterialTheme.motionScheme),
-            )
-        }
-    }
+    ItemRow(
+        item = item,
+        mode = app.modeOf(item),
+        clipboard = ClipboardControls(onClearSingle = onClearClipboardChoice.takeIf { item == SandboxItem.CLIPBOARD }),
+        visibleApps = visibleApps,
+        contacts = contacts,
+        decisions = if (item == SandboxItem.CLIPBOARD) {
+            ClipboardDecisions(read = app.clipboardDecision, write = app.clipboardWriteDecision)
+        } else {
+            ClipboardDecisions()
+        },
+        canAsk = app.canAskForClipboard(),
+        resetTo = state.resetTo(item),
+        unmet = app.unmet[item].orEmpty(),
+        systemScope = state.systemScope,
+        hookHealth = app.hookHealth,
+        appOpsChecking = app.appOpsChecking,
+        recentAccessAt = activeRecent.items[item],
+        nowMillis = activeRecent.nowMillis,
+        expanded = groups.expanded == item,
+        onExpandedChange = { open -> groups.expanded = item.takeIf { open } },
+        onCheckedChange = { on -> onSetOn(item, on) },
+        onChoose = { mode -> onChoose(item, mode) },
+        index = index,
+        count = count,
+        modifier = modifier,
+    )
 }

@@ -67,7 +67,6 @@
 
     <string name="jail_release">Encerrar isolamento</string>
     <string name="jail_records">Registros de acesso</string>
-    <string name="jail_section_items">Isolamento</string>
     <string name="jail_reset">Redefinir tudo para as configurações globais</string>
     <string name="jail_reset_item">Redefinir para a configuração global (%1$s)</string>
     <plurals name="jail_more_items">

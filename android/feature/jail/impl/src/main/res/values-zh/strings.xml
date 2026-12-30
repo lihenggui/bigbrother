@@ -59,7 +59,6 @@
 
     <string name="jail_release">解除隔离</string>
     <string name="jail_records">访问记录</string>
-    <string name="jail_section_items">隔离项目</string>
     <string name="jail_reset">全部恢复为全局设置</string>
     <string name="jail_reset_item">恢复为全局设置（%1$s）</string>
     <plurals name="jail_more_items">

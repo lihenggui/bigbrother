@@ -67,7 +67,6 @@
 
     <string name="jail_release">Quitar aislamiento</string>
     <string name="jail_records">Registros de acceso</string>
-    <string name="jail_section_items">Aislamiento</string>
     <string name="jail_reset">Restablecer todo a los ajustes globales</string>
     <string name="jail_reset_item">Restablecer al ajuste global (%1$s)</string>
     <plurals name="jail_more_items">
