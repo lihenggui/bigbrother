@@ -19,6 +19,7 @@
     <string name="section_display">Anzeige</string>
     <string name="section_about">Über die App</string>
     <string name="recording_active">Aufzeichnung läuft</string>
+    <string name="recording_checking">Status wird geprüft…</string>
     <string name="recording_unknown">Aufzeichnungsstatus unbekannt</string>
     <string name="retention">Aufzeichnungen werden 30 Tage lang aufbewahrt</string>
     <string name="coverage_title">Wird auf diesem Gerät nicht unterstützt</string>
@@ -38,14 +39,14 @@
     <string name="remove_module_summary">Stoppt die Aufzeichnung und löscht die Aufzeichnungen</string>
     <string name="remove_module_removing">Aufnahme wird entfernt…</string>
     <string name="remove_module_title">Aufnahme entfernen?</string>
-    <string name="remove_module_body">Die Aufzeichnung endet und die Aufzeichnungen werden gelöscht. Apps im Gefängnis erhalten wieder echte Daten und werden neu gestartet. Die Aufzeichnung lässt sich in der Übersicht erneut einrichten.</string>
+    <string name="remove_module_body">Stoppt die Aufzeichnung, löscht alle Einträge und stellt den normalen Zugriff für isolierte Apps wieder her. Du kannst die Aufzeichnung in der Übersicht erneut einrichten.</string>
     <string name="remove_module_confirm">Entfernen</string>
     <string name="cancel">Abbrechen</string>
     <string name="module_in_manager">Im root-Manager als Modul installiert</string>
     <string name="module_in_manager_summary">Um die Aufzeichnung zu entfernen, entfernen Sie das Modul dort und starten Sie neu. Dadurch werden die Datensätze gelöscht.</string>
     <string name="module_in_manager_pending">Wird nach dem nächsten Neustart wirksam</string>
     <string name="lsposed_title">LSPosed- oder Vector-Modul</string>
-    <string name="lsposed_summary">Aktivieren Sie Big Brother in LSPosed oder Vector, um den Zugriff auf die Medienbibliothek, Kontakte, Nachrichten und den Kalender aufzuzeichnen.</string>
+    <string name="lsposed_summary">Aktiviere Big Brother in LSPosed oder Vector für alle Aufzeichnungs- und Jail-Funktionen.</string>
     <string name="setting_system_apps">System-Apps anzeigen</string>
     <string name="setting_system_apps_summary">Auch nicht zugeordnete Prozesse.</string>
     <string name="theme">Thema</string>
@@ -57,7 +58,7 @@
     <string name="source_code">Quellcode</string>
     <string name="license">Lizenz</string>
     <string name="export_logs">Protokolle exportieren</string>
-    <string name="export_logs_summary">Die Protokolle der App und der Aufzeichnung, für einen Fehlerbericht</string>
+    <string name="export_logs_summary">App- und Dienstprotokolle für Fehlerberichte</string>
     <string name="export_logs_collecting">Protokolle sammeln…</string>
     <string name="scopes_title">Modulbereich</string>
     <string name="scopes_refresh">Bereich aktualisieren</string>
@@ -69,8 +70,8 @@
     <string name="scopes_request_message">Genehmige alle Scope-Anfragen von Big Brother in der Benachrichtigungsleiste.</string>
     <string name="scopes_recheck">Prüfe nach dem Neustart die Auswahl in %1$s.</string>
     <string name="scopes_check">Prüfe in %1$s, ob Big Brother aktiviert ist, und aktualisiere diese Seite.</string>
-    <string name="scopes_done">In %1$s sind alle unterstützten Komponenten dieses Geräts ausgewählt.</string>
-    <string name="scopes_note">Hier stehen nur Komponenten dieses Geräts. Aktive Einschränkungen findest du unter „Gefängnis“.</string>
+    <string name="scopes_done">Alle erforderlichen Bereiche sind in %1$s aktiviert.</string>
+    <string name="scopes_note">Es werden nur auf diesem Gerät vorhandene Systemkomponenten aufgeführt.</string>
     <string name="scopes_not_selected">Nicht ausgewählt</string>
     <string name="scopes_waiting">Neustart ausstehend</string>
     <string name="scopes_unconfirmed">Unbekannt</string>
@@ -82,10 +83,10 @@
     <string name="scopes_open">%1$s öffnen</string>
     <string name="scope_system">System-Framework</string>
     <string name="scope_system_summary">Geräte-IDs und installierte Apps verbergen</string>
-    <string name="scope_system_details">Das Gefängnis kann Kennungen und Nicht-System-Apps verbergen, Dateifreigaben verwalten und auf unterstützten Geräten vor dem Lesen der Zwischenablage nachfragen.</string>
+    <string name="scope_system_details">Verbirgt installierte Apps und Werbe-IDs, randomisiert die Android-ID, ignoriert zuvor gewählte Dateien und aktiviert Zwischenablage-Abfragen.</string>
     <string name="scope_contacts">Kontaktspeicher</string>
     <string name="scope_contacts_summary">Kontakte gezielt teilen und Abfragen der Kontakte und Anrufliste erfassen</string>
-    <string name="scope_contacts_details">Du kannst Namen, Nummern und E-Mail-Adressen einzeln freigeben. Für eine leere Kontaktliste genügt root.</string>
+    <string name="scope_contacts_details">Erlaubt isolierten Apps nur das Lesen ausgewählter Kontaktfelder. „Leere Liste“ verbirgt alle Kontakte allein per Root.</string>
     <string name="scope_media">Medienspeicher</string>
     <string name="scope_media_summary">Über die Mediathek geöffnete Dateien erfassen</string>
     <string name="scope_media_details">Erfasst, welche Fotos, Videos und Audiodateien Apps über die Android-Mediathek öffnen.</string>

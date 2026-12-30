@@ -53,17 +53,9 @@ internal data class ContactStatus(
     val hint: Int?
         get() = when (check) {
             ContactCheck.CHECKING -> R.string.jail_status_checking
-
             ContactCheck.READY -> null
-
-            ContactCheck.UNKNOWN -> R.string.jail_contacts_unknown
-
-            ContactCheck.MISSING -> when (scope) {
-                HookScope.EXCLUDED -> R.string.jail_contacts_enable
-                HookScope.SELECTED -> R.string.jail_contacts_restart
-                HookScope.LOADED -> R.string.jail_contacts_inactive
-                HookScope.UNKNOWN -> R.string.jail_contacts_check_scope
-            }
+            ContactCheck.UNKNOWN -> R.string.jail_contacts_retry
+            ContactCheck.MISSING -> contactScopeHint(scope)
         }
 }
 

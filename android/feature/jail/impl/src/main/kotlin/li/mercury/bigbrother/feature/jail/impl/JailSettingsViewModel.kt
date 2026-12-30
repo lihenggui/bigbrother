@@ -73,6 +73,8 @@ data class JailSettingsUiState(
     val status: SandboxStatus? = null,
     /** How many apps are in the sandbox. */
     val isolated: Int = 0,
+    /** Whether any isolated app currently blocks network access. */
+    val appBlocksNetwork: Boolean = false,
     /** Released apps that still retain saved files in isolated storage. */
     val releasedStorageApps: Int = 0,
     val releasedStorageFiles: Int = 0,
@@ -200,6 +202,7 @@ class JailSettingsViewModel @Inject constructor(
             // Another page may have read the status since.
             failure = loaded.failure.takeIf { global == null || loaded.status == null },
             isolated = apps.orEmpty().count { it.enabled },
+            appBlocksNetwork = apps.orEmpty().any { it.enabled && (it.modeOf(SandboxItem.NETWORK).isOn || it.networkRules > 0) },
             applyingPreset = mutationState.applyingPreset,
             pendingPreset = mutationState.pendingPreset,
         )

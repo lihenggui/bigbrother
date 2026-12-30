@@ -37,21 +37,21 @@
     <string name="looked_only_note">列出資料夾、檢查檔案是否存在、監視檔案變更或開啟檔案遭拒，未讀取檔案內容。</string>
 
     <string name="status_stopped">已停止記錄</string>
-    <string name="daemon_stopped">此期間的存取不會被記錄。</string>
+    <string name="daemon_stopped">停止期間不會記錄應用程式存取。</string>
     <string name="status_storage_low">已暫停記錄</string>
     <string name="status_storage_low_body">儲存空間不足，清理空間後將恢復記錄。</string>
-    <string name="status_storage_busy_body">目前無法寫入新記錄，空間可用後將自動恢復。</string>
+    <string name="status_storage_busy_body">正在等待儲存空間釋放，可用後將自動恢復記錄。</string>
     <string name="daemon_starting">正在啟動記錄…</string>
     <string name="start_daemon">啟動記錄</string>
     <string name="install_module">啟用記錄</string>
     <string name="updating_module">正在完成更新…</string>
     <string name="update_failed_title">未能完成更新</string>
     <string name="module_pending_reboot">需要重新啟動</string>
-    <string name="module_pending_reboot_body">透過 root 管理工具安裝的模組會在下次重新啟動後生效。</string>
+    <string name="module_pending_reboot_body">重新啟動裝置以啟用在 root 管理器中安裝的模組。</string>
     <string name="installing_module">正在啟用記錄…</string>
     <string name="install_failed_title">無法啟用記錄</string>
     <string name="setup_body">Big Brother 必須有 root 權限才能記錄。設定記錄時無須重新啟動。</string>
-    <string name="setup_pending_body">透過 root 管理工具安裝的模組會在下次重新啟動後生效。現在也可以設定記錄功能，無須重新啟動。</string>
+    <string name="setup_pending_body">重新啟動裝置即可啟用 root 管理器中的模組，也可以現在直接設定記錄，無需重新啟動。</string>
     <string name="scopes_reminder_title">檢查模組設定</string>
     <string name="scopes_hidden">已隱藏總覽提醒</string>
     <string name="scopes_undo">復原</string>

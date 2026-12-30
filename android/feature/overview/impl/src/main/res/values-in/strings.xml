@@ -37,21 +37,21 @@
     <string name="looked_only_note">Mencantumkan folder, memeriksa keberadaan file, memantau perubahan file, atau ditolak saat membuka file, tanpa membaca isinya.</string>
 
     <string name="status_stopped">Perekaman dihentikan</string>
-    <string name="daemon_stopped">Akses selama perekaman berhenti tidak dicatat.</string>
+    <string name="daemon_stopped">Akses aplikasi tidak direkam saat dihentikan.</string>
     <string name="status_storage_low">Perekaman dijeda</string>
     <string name="status_storage_low_body">Penyimpanan hampir penuh. Kosongkan ruang untuk melanjutkan perekaman.</string>
-    <string name="status_storage_busy_body">Catatan baru tidak dapat ditulis saat ini. Perekaman akan dilanjutkan secara otomatis saat ruang tersedia.</string>
+    <string name="status_storage_busy_body">Menunggu ruang penyimpanan. Perekaman akan dilanjutkan secara otomatis.</string>
     <string name="daemon_starting">Mulai merekam…</string>
     <string name="start_daemon">Mulai merekam</string>
     <string name="install_module">Siapkan rekaman</string>
     <string name="updating_module">Menyelesaikan pembaruan…</string>
     <string name="update_failed_title">Pembaruan tidak dapat diselesaikan</string>
     <string name="module_pending_reboot">Perlu dimulai ulang</string>
-    <string name="module_pending_reboot_body">Modul yang di-flash di pengelola root akan berlaku setelah perangkat dimulai ulang.</string>
+    <string name="module_pending_reboot_body">Mulai ulang perangkat untuk mengaktifkan modul yang dipasang di pengelola root.</string>
     <string name="installing_module">Menyiapkan perekaman…</string>
     <string name="install_failed_title">Perekaman tidak dapat diatur</string>
     <string name="setup_body">Big Brother menggunakan akses root untuk merekam akses. Penyiapan tidak memerlukan mulai ulang.</string>
-    <string name="setup_pending_body">Modul yang di-flash di pengelola root akan berlaku setelah perangkat dimulai ulang. Perekaman juga dapat diatur sekarang, tanpa memulai ulang.</string>
+    <string name="setup_pending_body">Mulai ulang perangkat untuk mengaktifkan modul pengelola root, atau siapkan perekaman sekarang tanpa mulai ulang.</string>
     <string name="scopes_reminder_title">Periksa setelan modul</string>
     <string name="scopes_hidden">Pengingat disembunyikan</string>
     <string name="scopes_undo">Urungkan</string>

@@ -47,21 +47,21 @@
     <string name="looked_only_note">Dossiers listés, existence de fichiers vérifiée, fichiers surveillés ou ouverture refusée, sans lecture de leur contenu.</string>
 
     <string name="status_stopped">L\'enregistrement s\'est arrêté</string>
-    <string name="daemon_stopped">Entre-temps, l\'accès n\'est pas enregistré.</string>
+    <string name="daemon_stopped">Les accès des applications ne sont pas enregistrés pendant l’arrêt.</string>
     <string name="status_storage_low">Enregistrement en pause</string>
     <string name="status_storage_low_body">Le stockage est presque plein. Libérez de l\'espace pour reprendre l\'enregistrement.</string>
-    <string name="status_storage_busy_body">Impossible d\'écrire de nouveaux enregistrements pour le moment. L\'enregistrement reprendra automatiquement dès que de l\'espace sera disponible.</string>
+    <string name="status_storage_busy_body">En attente d’espace de stockage. L’enregistrement reprendra automatiquement.</string>
     <string name="daemon_starting">Démarrage de l\'enregistrement…</string>
     <string name="start_daemon">Commencer l\'enregistrement</string>
     <string name="install_module">Configurer l\'enregistrement</string>
     <string name="updating_module">Fin de la mise à jour…</string>
     <string name="update_failed_title">La mise à jour n\'a pas pu être terminée</string>
     <string name="module_pending_reboot">Redémarrage nécessaire</string>
-    <string name="module_pending_reboot_body">Le module installé via le gestionnaire root prend effet après le prochain redémarrage.</string>
+    <string name="module_pending_reboot_body">Redémarrez l’appareil pour activer le module installé dans le gestionnaire root.</string>
     <string name="installing_module">Configuration de l\'enregistrement…</string>
     <string name="install_failed_title">L\'enregistrement n\'a pas pu être configuré</string>
     <string name="setup_body">Big Brother enregistre les accès avec les droits root. La configuration ne nécessite pas de redémarrage.</string>
-    <string name="setup_pending_body">Le module installé via le gestionnaire root prend effet après le prochain redémarrage. Vous pouvez aussi configurer l’enregistrement maintenant, sans redémarrage.</string>
+    <string name="setup_pending_body">Redémarrez l’appareil pour activer le module du gestionnaire root, ou configurez l’enregistrement maintenant sans redémarrer.</string>
     <string name="scopes_reminder_title">Vérifier le module</string>
     <string name="scopes_hidden">Rappel masqué</string>
     <string name="scopes_undo">Annuler</string>

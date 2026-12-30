@@ -19,6 +19,7 @@
     <string name="section_display">表示</string>
     <string name="section_about">アプリについて</string>
     <string name="recording_active">記録中</string>
+    <string name="recording_checking">状態を確認中…</string>
     <string name="recording_unknown">記録状態不明</string>
     <string name="retention">記録は30日間保存されます</string>
     <string name="coverage_title">このデバイスではサポートされていません</string>
@@ -38,14 +39,14 @@
     <string name="remove_module_summary">記録を停止し、保存済みの記録を削除します</string>
     <string name="remove_module_removing">記録を削除中…</string>
     <string name="remove_module_title">記録機能を削除しますか？</string>
-    <string name="remove_module_body">記録が停止し、保存済みの記録が削除されます。監獄に入っているアプリは実際のデータを再び受け取るようになり、再起動されます。記録は「概要」から再設定できます。</string>
+    <string name="remove_module_body">記録を停止してすべての記録を削除し、隔離中のアプリの通常アクセスを復元します。記録は「概要」から再設定できます。</string>
     <string name="remove_module_confirm">削除</string>
     <string name="cancel">キャンセル</string>
     <string name="module_in_manager">root管理アプリでモジュールとしてインストール済み</string>
     <string name="module_in_manager_summary">記録機能を削除するには、root管理アプリでモジュールを削除し、デバイスを再起動してください。保存済みの記録も削除されます。</string>
     <string name="module_in_manager_pending">次回の再起動後に有効になります</string>
     <string name="lsposed_title">LSPosedまたはVectorモジュール</string>
-    <string name="lsposed_summary">メディアライブラリ、連絡先、メッセージ、カレンダーへのアクセスを記録するには、LSPosedまたはVectorでBig Brotherを有効にしてください。</string>
+    <string name="lsposed_summary">記録と Jail のすべての機能を使うには、LSPosed または Vector で Big Brother を有効にしてください。</string>
     <string name="setting_system_apps">システムアプリを表示</string>
     <string name="setting_system_apps_summary">アプリを特定できないプロセスも含みます。</string>
     <string name="theme">テーマ</string>
@@ -57,7 +58,7 @@
     <string name="source_code">ソースコード</string>
     <string name="license">ライセンス</string>
     <string name="export_logs">ログをエクスポート</string>
-    <string name="export_logs_summary">バグレポート用のアプリと記録のログ</string>
+    <string name="export_logs_summary">不具合報告用のアプリおよびサービスのログ</string>
     <string name="export_logs_collecting">ログを収集しています…</string>
     <string name="scopes_title">モジュールのスコープ</string>
     <string name="scopes_refresh">スコープを更新</string>
@@ -69,8 +70,8 @@
     <string name="scopes_request_message">通知パネルで Big Brother の適用範囲のリクエストをすべて許可してください。</string>
     <string name="scopes_recheck">再起動後に %1$s で選択内容を確認してください。</string>
     <string name="scopes_check">%1$s で Big Brother が有効か確認し、この画面を更新してください。</string>
-    <string name="scopes_done">この端末で対応するすべての項目が %1$s で選択されています。</string>
-    <string name="scopes_note">この端末のシステム コンポーネントのみ表示しています。適用中の制限は「監獄」で確認できます。</string>
+    <string name="scopes_done">必要なすべてのスコープが %1$s で有効になっています。</string>
+    <string name="scopes_note">このデバイスに存在するシステムコンポーネントのみが表示されます。</string>
     <string name="scopes_not_selected">未選択</string>
     <string name="scopes_waiting">再起動待ち</string>
     <string name="scopes_unconfirmed">不明</string>
@@ -82,10 +83,10 @@
     <string name="scopes_open">%1$s を開く</string>
     <string name="scope_system">システム フレームワーク</string>
     <string name="scope_system_summary">端末 ID とインストール済みアプリを非表示にする</string>
-    <string name="scope_system_details">監獄では識別子やシステム以外のアプリを隠し、ファイル選択時の権限を管理できます。対応端末ではクリップボードの読み取り前に確認できます。</string>
+    <string name="scope_system_details">インストール済みアプリと広告 ID を隠し、Android ID をランダム化し、以前選択されたファイルを無視し、クリップボード確認を有効にします。</string>
     <string name="scope_contacts">連絡先ストレージ</string>
     <string name="scope_contacts_summary">選んだ連絡先を共有し、連絡先と通話履歴の照会を記録</string>
-    <string name="scope_contacts_details">隔離したアプリに共有する名前、電話番号、メールアドレスを選べます。空の連絡先リストを返すには root だけで十分です。</string>
+    <string name="scope_contacts_details">隔離アプリが選択した連絡先項目のみを読み取れるようにします。「空のリスト」は root のみですべての連絡先を隠します。</string>
     <string name="scope_media">メディア ストレージ</string>
     <string name="scope_media_summary">メディア ライブラリから開いたファイルを記録</string>
     <string name="scope_media_details">Android のメディア ライブラリからアプリが開いた写真、動画、音声ファイルを記録します。</string>

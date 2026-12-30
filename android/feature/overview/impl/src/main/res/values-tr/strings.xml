@@ -42,21 +42,21 @@
     <string name="looked_only_note">Klasörleri listeledi, dosyaların var olup olmadığını denetledi, değişiklikleri izledi veya dosya açması reddedildi; içeriklerini okumadı.</string>
 
     <string name="status_stopped">Kayıt durduruldu</string>
-    <string name="daemon_stopped">Kayıt durduğunda gerçekleşen erişimler kaydedilmez.</string>
+    <string name="daemon_stopped">Durdurulmuşken uygulama erişimleri kaydedilmez.</string>
     <string name="status_storage_low">Kayıt duraklatıldı</string>
     <string name="status_storage_low_body">Depolama alanı neredeyse dolu. Kayda devam etmek için yer açın.</string>
-    <string name="status_storage_busy_body">Şu anda yeni kayıt yazılamıyor. Yer açıldığında kayıt otomatik olarak devam eder.</string>
+    <string name="status_storage_busy_body">Depolama alanı bekleniyor. Alan açıldığında kayıt otomatik olarak devam eder.</string>
     <string name="daemon_starting">Kayıt başlatılıyor…</string>
     <string name="start_daemon">Kaydı başlat</string>
     <string name="install_module">Kaydı ayarla</string>
     <string name="updating_module">Güncelleme tamamlanıyor…</string>
     <string name="update_failed_title">Güncelleme tamamlanamadı</string>
     <string name="module_pending_reboot">Yeniden başlatma gerekli</string>
-    <string name="module_pending_reboot_body">root yöneticisinden yüklenen modül, cihaz bir sonraki yeniden başlatıldığında etkinleşir.</string>
+    <string name="module_pending_reboot_body">Root yöneticisinde yüklenen modülü etkinleştirmek için cihazı yeniden başlatın.</string>
     <string name="installing_module">Kayıt ayarlanıyor…</string>
     <string name="install_failed_title">Kayıt ayarlanamadı</string>
     <string name="setup_body">Big Brother, erişimleri root yetkisiyle kaydeder. Kurulum için yeniden başlatmak gerekmez.</string>
-    <string name="setup_pending_body">root yöneticisinden yüklenen modül, cihaz bir sonraki yeniden başlatıldığında etkinleşir. Kayıt, cihazı yeniden başlatmadan da kurulabilir.</string>
+    <string name="setup_pending_body">Root yöneticisi modülünü etkinleştirmek için cihazı yeniden başlatın veya yeniden başlatmadan kaydı şimdi kurun.</string>
     <string name="scopes_reminder_title">Modül ayarlarını kontrol edin</string>
     <string name="scopes_hidden">Hatırlatma gizlendi</string>
     <string name="scopes_undo">Geri al</string>

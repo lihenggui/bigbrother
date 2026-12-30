@@ -29,9 +29,9 @@
     <string name="no_root_title">rootアクセスが必要です</string>
     <string name="no_root_body">root管理アプリ（KernelSU、Magisk、APatchなど）でrootアクセスを許可してから、もう一度お試しください。</string>
     <string name="no_module_title">記録が設定されていません</string>
-    <string name="no_module_body">「概要」で記録を設定してください。</string>
+    <string name="no_module_body">記録を設定するには「概要」を開いてください。</string>
     <string name="old_module_title">アップデートが完了していません</string>
-    <string name="old_module_body">アップデートが完了するまで利用できません。「概要」を開くとアップデートが完了します。</string>
+    <string name="old_module_body">モジュールの更新を完了するには「概要」を開いてください。</string>
     <string name="error_title">記録を読み込めませんでした</string>
 
     <string name="topic_mac_address_title">MACアドレス</string>
@@ -190,13 +190,13 @@
     <string name="sensor_pose_6dof">6DoFポーズ</string>
     <string name="sensor_head_tracker">ヘッドトラッカー</string>
     <string name="sensor_heading">方位</string>
-    <string name="command_failed">操作を完了できませんでした。</string>
-    <string name="daemon_bad_response">応答を読み取れませんでした。</string>
-    <string name="database_busy">記録データベースは使用中です。</string>
+    <string name="command_failed">操作に失敗しました。もう一度お試しください。</string>
+    <string name="daemon_bad_response">記録サービスから予期しない応答が返されました。</string>
+    <string name="database_busy">記録データベースがビジー状態です。もう一度お試しください。</string>
     <string name="daemon_unavailable">記録は動作していません。</string>
     <string name="destination_missing">この接続先は利用できなくなりました。</string>
     <string name="app_missing">このAndroidユーザーにはアプリがインストールされていません。</string>
-    <string name="timed_out">操作がタイムアウトになりました。</string>
+    <string name="timed_out">タイムアウトしました。もう一度お試しください。</string>
     <string name="invalid_period">現在より短く、記録がある期間を選択してください。</string>
     <string name="module_version_unreadable">インストールされているバージョンを読み取れませんでした。</string>
     <string name="unsupported_architecture">このデバイスのプロセッサでは記録できません。</string>
@@ -204,13 +204,13 @@
     <string name="kernel_too_old">カーネル5.10以降が必要です。</string>
     <string name="module_archive_invalid">アプリパッケージから記録に必要なファイルを読み取れませんでした。アプリを再インストールしてください。</string>
     <string name="database_incompatible">このバージョンでは既存の記録を読み取れません。</string>
-    <string name="module_install_failed">セットアップが完了しませんでした。不具合を報告するには、「設定」からログをエクスポートしてください。</string>
-    <string name="module_update_failed">もう一度お試しください。再度失敗する場合は、不具合報告用のログを「設定」からエクスポートしてください。</string>
+    <string name="module_install_failed">セットアップに失敗しました。問題を報告するには「設定」からログをエクスポートしてください。</string>
+    <string name="module_update_failed">更新に失敗しました。もう一度試すか、「設定」からログをエクスポートしてください。</string>
     <string name="daemon_start_failed">記録を開始できませんでした。</string>
     <string name="installed_apps_unavailable">インストールされているアプリを読み取れませんでした。</string>
     <string name="module_disabled">Big Brotherモジュールがroot管理アプリで無効になっているか、削除予定です。root管理アプリで設定を変更してください。</string>
     <string name="module_remove_failed">削除されていません。もう一度やり直してください。</string>
-    <string name="daemon_not_reporting">記録機能は起動しましたが、まだ何も記録されていません。この状態が続く場合は、不具合報告用のログを「設定」からエクスポートしてください。</string>
+    <string name="daemon_not_reporting">記録を開始しましたが、まだデータが届いていません。続く場合は「設定」からログをエクスポートしてください。</string>
     <string name="file_access_denied">共有ストレージにアクセスできません。rootアクセスが許可されていることを確認してください。</string>
     <string name="export_logs_failed">ログを収集できませんでした。</string>
     <string name="storage_locked">隔離ストレージにアクセスするにはデバイスのロックを解除してください。</string>
@@ -287,7 +287,7 @@
     <string name="jail_items_not_in_effect">無効：%1$s</string>
     <string name="jail_not_in_effect_until_restart">デバイスの再起動後に適用されます</string>
     <string name="jail_not_in_effect_until_app_restart">アプリの再起動後に適用されます</string>
-    <string name="jail_checking_app_ops">Androidの制限を確認中…</string>
+    <string name="jail_checking_app_ops">制限を適用中…</string>
     <string name="jail_mode_selected_photos">選択した写真と動画のみ</string>
     <string name="jail_mode_coarse">おおよその現在地</string>
     <string name="jail_mode_photos">写真と動画を許可</string>
@@ -297,7 +297,7 @@
     <string name="scopes_restart">端末を再起動してください</string>
     <string name="restart_to_finish_setup">デバイスを再起動して設定を完了</string>
     <string name="restart_to_finish_update">デバイスを再起動して更新を完了</string>
-    <string name="scopes_unknown">スコープを確認できません</string>
+    <string name="scopes_unknown">Vector または LSPosed でモジュールスコープを確認してください</string>
     <string name="scopes_selected">すべてのスコープを選択済み</string>
     <string name="scopes_hide">通知を非表示</string>
 </resources>

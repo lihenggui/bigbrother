@@ -33,7 +33,7 @@ class SandboxEffectTest {
     fun givenAnOlderHookRunning_whenItemsNeedANewerOne_thenTheyAwaitADeviceRestart() {
         assertEquals(SandboxEffect.FULL, SandboxItem.DEBUG_STATE.effect(emptySet(), updated))
         assertEquals(SandboxEffect.AFTER_DEVICE_RESTART, SandboxItem.DEBUG_STATE.effect(setOf(SandboxPart.USB_STATE_HOOK), updated))
-        assertEquals(SandboxEffect.PARTLY_UNTIL_DEVICE_RESTART, SandboxItem.INSTALLED_APPS.effect(setOf(SandboxPart.APP_NAMES_HOOK), updated))
+        assertEquals(SandboxEffect.FULL, SandboxItem.INSTALLED_APPS.effect(setOf(SandboxPart.APP_NAMES_HOOK), updated))
         assertEquals(RestartReason.UPDATE, updated.restartReason)
     }
 
@@ -53,10 +53,11 @@ class SandboxEffectTest {
     }
 
     @Test
-    fun givenASideOfAnItemMissing_whenNoRestartBringsIt_thenItIsPartlyInEffect() {
-        assertEquals(SandboxEffect.PARTLY, SandboxItem.DEBUG_STATE.effect(setOf(SandboxPart.DEBUG_PORTS), updated))
+    fun givenASecondaryPartMissing_whenCoreEnforcementWorks_thenItemStaysInEffect() {
+        assertEquals(SandboxEffect.FULL, SandboxItem.DEBUG_STATE.effect(setOf(SandboxPart.DEBUG_PORTS), updated))
+        assertEquals(SandboxEffect.FULL, SandboxItem.NETWORK.effect(setOf(SandboxPart.MOUNTS), updated))
         val stopped = SystemHooks(mapOf(SandboxPart.URI_GRANTS_HOOK to SandboxHookState.DEGRADED))
-        assertEquals(SandboxEffect.PARTLY, SandboxItem.STORAGE.effect(setOf(SandboxPart.URI_GRANTS_HOOK), stopped))
+        assertEquals(SandboxEffect.FULL, SandboxItem.STORAGE.effect(setOf(SandboxPart.URI_GRANTS_HOOK), stopped))
         assertEquals(SandboxEffect.NONE, SandboxItem.STORAGE.effect(setOf(SandboxPart.MOUNTS, SandboxPart.URI_GRANTS_HOOK), stopped))
     }
 
@@ -81,7 +82,7 @@ class SandboxEffectTest {
     fun givenItemsThatAwaitDifferentRestarts_whenAskedForOne_thenItIsThatOfTheDevice() {
         assertEquals(SandboxEffect.AFTER_DEVICE_RESTART, listOf(SandboxEffect.AFTER_APP_RESTART, SandboxEffect.AFTER_DEVICE_RESTART).restart())
         assertEquals(SandboxEffect.AFTER_APP_RESTART, listOf(SandboxEffect.NONE, SandboxEffect.AFTER_APP_RESTART).restart())
-        assertEquals(null, listOf(SandboxEffect.FULL, SandboxEffect.PARTLY_UNTIL_DEVICE_RESTART).restart())
+        assertEquals(null, listOf(SandboxEffect.FULL).restart())
     }
 
     @Test
@@ -111,7 +112,7 @@ class SandboxEffectTest {
         val covered = SandboxItem.entries.associateWith { SYSTEM_HOOKS }
         val waiting = SandboxItem.DEBUG_STATE to setOf(SandboxPart.USB_STATE_HOOK)
         assertEquals(null, app(waiting).report(updated, covered))
-        assertEquals(AppReport.NotInEffect(setOf(SandboxItem.NETWORK)), app(waiting, SandboxItem.NETWORK to setOf(SandboxPart.MOUNTS)).report(updated, covered))
+        assertEquals(AppReport.NotInEffect(setOf(SandboxItem.NETWORK)), app(waiting, SandboxItem.NETWORK to setOf(SandboxPart.PACKET_FILTER)).report(updated, covered))
         assertEquals(AppReport.Restart(SandboxEffect.AFTER_APP_RESTART), app(waiting, SandboxItem.ROOT_STATE to setOf(SandboxPart.DEVICE_STATE)).report(updated, covered))
     }
 

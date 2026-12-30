@@ -29,9 +29,9 @@
     <string name="no_root_title">Cần có quyền truy cập root</string>
     <string name="no_root_body">Cấp quyền root trong trình quản lý root (KernelSU, Magisk hoặc APatch), sau đó thử lại.</string>
     <string name="no_module_title">Chưa thiết lập tính năng ghi nhật ký</string>
-    <string name="no_module_body">Thiết lập ghi nhật ký trong mục Tổng quan.</string>
+    <string name="no_module_body">Mở Tổng quan để thiết lập ghi nhật ký.</string>
     <string name="old_module_title">Cập nhật chưa hoàn tất</string>
-    <string name="old_module_body">Tính năng này không dùng được cho đến khi cập nhật xong. Mở mục Tổng quan để hoàn tất cập nhật.</string>
+    <string name="old_module_body">Mở Tổng quan để hoàn tất cập nhật mô-đun.</string>
     <string name="error_title">Không tải được nhật ký truy cập</string>
 
     <string name="topic_mac_address_title">Địa chỉ MAC</string>
@@ -190,13 +190,13 @@
     <string name="sensor_pose_6dof">tư thế 6DoF</string>
     <string name="sensor_head_tracker">Theo dõi đầu</string>
     <string name="sensor_heading">Hướng</string>
-    <string name="command_failed">Hoạt động không thể hoàn thành.</string>
-    <string name="daemon_bad_response">Không thể đọc được phản hồi.</string>
-    <string name="database_busy">Cơ sở dữ liệu nhật ký đang bận.</string>
+    <string name="command_failed">Thao tác thất bại. Hãy thử lại.</string>
+    <string name="daemon_bad_response">Phản hồi bất thường từ dịch vụ ghi nhật ký.</string>
+    <string name="database_busy">Cơ sở dữ liệu nhật ký đang bận. Hãy thử lại.</string>
     <string name="daemon_unavailable">Tính năng ghi nhật ký không chạy.</string>
     <string name="destination_missing">Điểm đến không còn nữa.</string>
     <string name="app_missing">Ứng dụng này không còn được cài đặt cho người dùng Android này nữa.</string>
-    <string name="timed_out">Đã hết thời gian hoạt động.</string>
+    <string name="timed_out">Yêu cầu quá thời gian. Hãy thử lại.</string>
     <string name="invalid_period">Chọn khoảng thời gian ngắn hơn, không trống.</string>
     <string name="module_version_unreadable">Phiên bản đã cài đặt không thể đọc được.</string>
     <string name="unsupported_architecture">Tính năng ghi nhật ký không hỗ trợ bộ xử lý của thiết bị này.</string>
@@ -204,13 +204,13 @@
     <string name="kernel_too_old">Cần có kernel 5.10 hoặc mới hơn.</string>
     <string name="module_archive_invalid">Không thể đọc được các tệp cần thiết để ghi từ gói ứng dụng. Cài đặt lại ứng dụng.</string>
     <string name="database_incompatible">Phiên bản này không thể đọc các bản ghi hiện có.</string>
-    <string name="module_install_failed">Quá trình thiết lập chưa hoàn tất. Xuất nhật ký trong Cài đặt để báo cáo lỗi.</string>
-    <string name="module_update_failed">Hãy thử lại. Nếu vẫn thất bại, hãy xuất nhật ký trong Cài đặt để báo cáo lỗi.</string>
+    <string name="module_install_failed">Thiết lập thất bại. Xuất nhật ký trong Cài đặt để báo lỗi.</string>
+    <string name="module_update_failed">Cập nhật thất bại. Thử lại hoặc xuất nhật ký trong Cài đặt.</string>
     <string name="daemon_start_failed">Không thể bắt đầu ghi nhật ký.</string>
     <string name="installed_apps_unavailable">Không thể đọc được các ứng dụng đã cài đặt.</string>
     <string name="module_disabled">Mô-đun Big Brother đang tắt hoặc được đánh dấu để gỡ trong trình quản lý root. Hãy đổi chế độ cài đặt tại đó.</string>
     <string name="module_remove_failed">Không được gỡ bỏ. Hãy thử lại.</string>
-    <string name="daemon_not_reporting">Nó đã được bắt đầu nhưng chưa ghi lại bất cứ điều gì. Nếu tình trạng này vẫn tiếp diễn, hãy xuất nhật ký trong Cài đặt để báo cáo lỗi.</string>
+    <string name="daemon_not_reporting">Đã bắt đầu ghi nhưng chưa có dữ liệu. Nếu tình trạng tiếp diễn, hãy xuất nhật ký trong Cài đặt.</string>
     <string name="file_access_denied">Bộ nhớ chia sẻ không thể truy cập được. Kiểm tra xem quyền truy cập root có được cấp hay không.</string>
     <string name="export_logs_failed">Nhật ký không thể được thu thập.</string>
     <string name="storage_locked">Mở khóa thiết bị để truy cập bộ nhớ cách ly.</string>
@@ -287,7 +287,7 @@
     <string name="jail_items_not_in_effect">Không có hiệu lực: %1$s</string>
     <string name="jail_not_in_effect_until_restart">Có hiệu lực sau khi khởi động lại thiết bị</string>
     <string name="jail_not_in_effect_until_app_restart">Có hiệu lực sau khi khởi động lại ứng dụng</string>
-    <string name="jail_checking_app_ops">Đang kiểm tra hạn chế của Android…</string>
+    <string name="jail_checking_app_ops">Đang áp dụng giới hạn…</string>
     <string name="jail_mode_selected_photos">Ảnh và video đã chọn</string>
     <string name="jail_mode_coarse">Vị trí ước chừng</string>
     <string name="jail_mode_photos">Cho phép ảnh và video</string>
@@ -297,7 +297,7 @@
     <string name="scopes_restart">Khởi động lại thiết bị</string>
     <string name="restart_to_finish_setup">Khởi động lại thiết bị để hoàn tất thiết lập</string>
     <string name="restart_to_finish_update">Khởi động lại thiết bị để hoàn tất cập nhật</string>
-    <string name="scopes_unknown">Không thể kiểm tra phạm vi</string>
+    <string name="scopes_unknown">Kiểm tra phạm vi mô-đun trong Vector hoặc LSPosed</string>
     <string name="scopes_selected">Đã chọn tất cả phạm vi</string>
     <string name="scopes_hide">Ẩn lời nhắc</string>
 </resources>

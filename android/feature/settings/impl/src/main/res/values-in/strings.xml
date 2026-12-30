@@ -19,6 +19,7 @@
     <string name="section_display">Layar</string>
     <string name="section_about">Tentang</string>
     <string name="recording_active">Sedang merekam</string>
+    <string name="recording_checking">Memeriksa status…</string>
     <string name="recording_unknown">Status perekaman tidak diketahui</string>
     <string name="retention">Catatan disimpan selama 30 hari</string>
     <string name="coverage_title">Tidak didukung di perangkat ini</string>
@@ -38,14 +39,14 @@
     <string name="remove_module_summary">Berhenti merekam dan menghapus catatan</string>
     <string name="remove_module_removing">Menghapus rekaman…</string>
     <string name="remove_module_title">Hapus rekaman?</string>
-    <string name="remove_module_body">Perekaman berhenti dan catatan dihapus. Aplikasi di Penjara kembali menerima data asli dan dimulai ulang. Perekaman dapat disiapkan kembali di Ringkasan.</string>
+    <string name="remove_module_body">Menghentikan perekaman, menghapus semua rekaman, dan mengembalikan akses normal untuk aplikasi terisolasi. Perekaman dapat disiapkan lagi dari Ringkasan.</string>
     <string name="remove_module_confirm">Hapus</string>
     <string name="cancel">Batalkan</string>
     <string name="module_in_manager">Diinstal sebagai modul di pengelola root</string>
     <string name="module_in_manager_summary">Untuk menghapus komponen perekaman, hapus modul di pengelola root lalu mulai ulang perangkat. Catatan akan dihapus.</string>
     <string name="module_in_manager_pending">Berlaku setelah perangkat dimulai ulang</string>
     <string name="lsposed_title">Modul LSPosed atau Vector</string>
-    <string name="lsposed_summary">Aktifkan Big Brother di LSPosed atau Vector untuk merekam akses ke perpustakaan media, kontak, pesan, dan kalender.</string>
+    <string name="lsposed_summary">Aktifkan Big Brother di LSPosed atau Vector untuk fitur perekaman dan Jail lengkap.</string>
     <string name="setting_system_apps">Tampilkan aplikasi sistem</string>
     <string name="setting_system_apps_summary">Termasuk proses yang tidak dilacak ke aplikasi.</string>
     <string name="theme">Tema</string>
@@ -57,7 +58,7 @@
     <string name="source_code">Kode sumber</string>
     <string name="license">Lisensi</string>
     <string name="export_logs">Ekspor log</string>
-    <string name="export_logs_summary">Log aplikasi dan rekaman, untuk laporan bug</string>
+    <string name="export_logs_summary">Log aplikasi dan layanan untuk laporan bug</string>
     <string name="export_logs_collecting">Mengumpulkan log…</string>
     <string name="scopes_title">Cakupan modul</string>
     <string name="scopes_refresh">Muat ulang cakupan</string>
@@ -69,8 +70,8 @@
     <string name="scopes_request_message">Setujui semua permintaan cakupan dari Big Brother di panel notifikasi.</string>
     <string name="scopes_recheck">Setelah memulai ulang, periksa pilihan di %1$s.</string>
     <string name="scopes_check">Pastikan Big Brother aktif di %1$s, lalu muat ulang halaman ini.</string>
-    <string name="scopes_done">Semua komponen yang didukung perangkat ini telah dipilih di %1$s.</string>
-    <string name="scopes_note">Hanya komponen pada perangkat ini yang ditampilkan. Lihat batasan yang berlaku di Penjara.</string>
+    <string name="scopes_done">Semua cakupan yang diperlukan sudah aktif di %1$s.</string>
+    <string name="scopes_note">Hanya komponen sistem yang ada di perangkat ini yang ditampilkan.</string>
     <string name="scopes_not_selected">Belum dipilih</string>
     <string name="scopes_waiting">Perlu mulai ulang</string>
     <string name="scopes_unconfirmed">Tidak diketahui</string>
@@ -82,10 +83,10 @@
     <string name="scopes_open">Buka %1$s</string>
     <string name="scope_system">Framework Sistem</string>
     <string name="scope_system_summary">Sembunyikan ID perangkat dan aplikasi terinstal</string>
-    <string name="scope_system_details">Penjara dapat menyembunyikan ID dan aplikasi nonsistem, mengelola izin pemilih file, dan meminta konfirmasi sebelum membaca papan klip pada perangkat yang didukung.</string>
+    <string name="scope_system_details">Menyembunyikan aplikasi terpasang dan ID iklan, mengacak ID Android, mengabaikan file yang dipilih sebelumnya, dan mengaktifkan konfirmasi papan klip.</string>
     <string name="scope_contacts">Penyimpanan Kontak</string>
     <string name="scope_contacts_summary">Bagikan kontak pilihan dan catat kueri kontak serta log panggilan</string>
-    <string name="scope_contacts_details">Pilih nama, nomor telepon, dan alamat email yang boleh dibaca aplikasi terisolasi. Untuk daftar kosong cukup gunakan root.</string>
+    <string name="scope_contacts_details">Memungkinkan aplikasi terisolasi hanya membaca bidang kontak yang dipilih. Daftar kosong menyembunyikan semua kontak hanya dengan root.</string>
     <string name="scope_media">Penyimpanan Media</string>
     <string name="scope_media_summary">Catat file yang dibuka lewat koleksi media</string>
     <string name="scope_media_details">Mencatat foto, video, dan file audio yang dibuka aplikasi lewat koleksi media Android.</string>

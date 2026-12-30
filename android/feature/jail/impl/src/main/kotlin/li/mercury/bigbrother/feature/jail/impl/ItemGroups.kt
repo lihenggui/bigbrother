@@ -82,12 +82,11 @@ internal fun rememberItemGroupsState(
     advancedOpen: Boolean = expanded in SandboxItemGroup.ADVANCED.items,
 ): ItemGroupsState = rememberSaveable(saver = ItemGroupsState.Saver) { ItemGroupsState(expanded, foldedOpen, advancedOpen) }
 
-/** The items of a group that are on but not enforced, whether a restart puts others in effect, and those enforced only in part. */
+/** The items of a group that are on but not enforced, and whether a restart puts others in effect. */
 @Immutable
 internal data class UnmetItems(
     val notInEffect: List<SandboxItem> = emptyList(),
     val restart: SandboxEffect? = null,
-    val partly: List<SandboxItem> = emptyList(),
 )
 
 internal fun SandboxItemGroup.unmetItems(modeOf: (SandboxItem) -> SandboxMode, unmetOf: (SandboxItem) -> Set<SandboxPart>, hooks: SystemHooks): UnmetItems {
@@ -95,7 +94,6 @@ internal fun SandboxItemGroup.unmetItems(modeOf: (SandboxItem) -> SandboxMode, u
     return UnmetItems(
         notInEffect = byEffect[SandboxEffect.NONE].orEmpty(),
         restart = byEffect.keys.restart(),
-        partly = byEffect[SandboxEffect.PARTLY].orEmpty(),
     )
 }
 
@@ -178,9 +176,6 @@ private fun AdvancedOptionsRow(
             // Opened, the rows below say this themselves.
             UnmetLine(unmet.notInEffect.takeIf { !expanded && it.isNotEmpty() }, colors.error) { notInEffectSummary(it) }
             UnmetLine(unmet.restart?.afterRestart.takeIf { !expanded }, colors.onSurfaceVariant) { stringResource(it) }
-            UnmetLine(unmet.partly.takeIf { !expanded && it.isNotEmpty() }, colors.onSurfaceVariant) { items ->
-                items.map { stringResource(it.partlyInEffect) }.joinToString("\n")
-            }
         }
     }
 }

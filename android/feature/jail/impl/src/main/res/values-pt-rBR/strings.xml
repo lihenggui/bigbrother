@@ -26,11 +26,11 @@
     <string name="jail_empty_device_title">Dispositivo e apps</string>
     <string name="jail_empty_device">Um Android ID virtual. Apenas os apps do sistema ficam visíveis</string>
     <string name="jail_some_not_in_effect">Parte do isolamento está sem efeito</string>
-    <string name="jail_hook_missing">No LSPosed ou Vector, ative o escopo «Framework do Sistema» para o Big Brother e reinicie o dispositivo.</string>
-    <string name="jail_gate_missing_title">As informações de armazenamento e processador não podem ser isoladas</string>
-    <string name="jail_gate_missing">O isolamento não está disponível quando os apps são iniciados.</string>
-    <string name="jail_appops_missing_title">Contatos, localização, câmera e muito mais não estão isolados</string>
-    <string name="jail_appops_missing">O componente do Big Brother que restringe esses dados não está em execução. Ele será reiniciado automaticamente.</string>
+    <string name="jail_hook_missing">Ative Estrutura do sistema para o Big Brother no LSPosed ou Vector e reinicie o dispositivo.</string>
+    <string name="jail_gate_missing_title">Isolamento ao iniciar indisponível</string>
+    <string name="jail_gate_missing">Este kernel não oferece suporte ao isolamento de armazenamento e informações do processador ao iniciar.</string>
+    <string name="jail_appops_missing_title">Isolamento de permissões indisponível</string>
+    <string name="jail_appops_missing">Reinicie o dispositivo para restaurar o isolamento de contatos, localização, câmera e itens semelhantes.</string>
 
     <string name="jail_isolated">%1$s isolado</string>
     <string name="jail_undo">Desfazer</string>
@@ -83,26 +83,20 @@
     <string name="jail_show_choices">Mostrar opções</string>
     <string name="jail_hide_choices">Ocultar opções</string>
     <string name="jail_not_in_effect">Sem efeito</string>
-    <string name="jail_hook_degraded_title">Parte do isolamento parou de funcionar. Reinicie o dispositivo</string>
+    <string name="jail_hook_degraded_title">Reinicie o dispositivo para restaurar o isolamento</string>
     <string name="jail_hook_incompatible_title">Esta versão do Android não oferece suporte a parte do isolamento</string>
-    <string name="jail_hook_unknown_title">Não foi possível verificar parte do isolamento</string>
+    <string name="jail_hook_unknown_title">Verifique o escopo de Estrutura do sistema e reinicie</string>
     <string name="jail_items_exposed">Os apps podem ter acesso a: %1$s</string>
     <string name="jail_items_await_restart">Ainda sem efeito: %1$s</string>
     <string name="jail_hook_incompatible">Não compatível com esta versão do Android</string>
-    <string name="jail_hook_degraded">As restrições pararam de funcionar. Reinicie o dispositivo.</string>
-    <string name="jail_not_in_effect_audio_answers">Aguardando o serviço de áudio aplicar as restrições</string>
-    <string name="jail_hook_status_unknown">Não se sabe o estado das restrições do escopo «Framework do Sistema».</string>
-    <string name="jail_partly_in_effect_until_restart">Entra totalmente em vigor após reiniciar o dispositivo</string>
-    <string name="jail_partly_in_effect_storage">Em vigor parcialmente: os arquivos escolhidos antes continuam acessíveis</string>
-    <string name="jail_partly_in_effect_installed_apps">Em vigor parcialmente: algumas configurações do sistema ainda citam apps ocultos</string>
-    <string name="jail_partly_in_effect_debug_state">Em vigor parcialmente: o app ainda pode se conectar à porta de depuração</string>
-    <string name="jail_not_in_effect_mounts">Sem efeito: o isolamento do armazenamento não está em execução</string>
-    <string name="jail_mount_start_failed">Não foi possível suspender a inicialização do app.</string>
-    <string name="jail_mount_setup_failed">Não foi possível aplicar o isolamento na inicialização.</string>
-    <string name="jail_mount_timed_out">O isolamento expirou na inicialização.</string>
-    <string name="jail_mount_launch_refused">%1$s O app não pode ser iniciado enquanto esta opção de isolamento estiver ativada. Desative os itens afetados ou retire o app da prisão para que ele possa ser iniciado.</string>
-    <string name="jail_app_ops_unknown">Não foi possível verificar o estado da restrição do Android.</string>
-    <string name="jail_not_in_effect_app_ops">A restrição está indisponível. O app ainda pode ter acesso aos dados.</string>
+    <string name="jail_hook_degraded">Reinicie o dispositivo para restaurar esta restrição.</string>
+    <string name="jail_not_in_effect_mounts">O isolamento de armazenamento não é compatível com este kernel.</string>
+    <string name="jail_mount_start_failed">Não foi possível isolar ao iniciar.</string>
+    <string name="jail_mount_setup_failed">Não foi possível configurar o isolamento na inicialização</string>
+    <string name="jail_mount_timed_out">Tempo limite esgotado no isolamento ao iniciar.</string>
+    <string name="jail_mount_launch_refused">%1$s Tente abrir o app novamente ou desative os itens afetados para iniciá-lo.</string>
+    <string name="jail_not_in_effect_app_ops">Reinicie o dispositivo para restaurar esta restrição.</string>
+    <string name="jail_app_ops_retry">Atualize para verificar novamente ou reinicie o dispositivo</string>
 
     <string name="jail_settings_subtitle">Para apps isolados sem configuração própria</string>
     <string name="jail_auto_isolate">Isolar apps recém-instalados</string>
@@ -116,26 +110,21 @@
     <string name="jail_preset_custom_summary">Seleção personalizada.</string>
     <string name="jail_section_status">Estado</string>
     <string name="jail_status_title">Componentes</string>
-    <string name="jail_status_ok">O isolamento do armazenamento, o hook de «Framework do Sistema» e o filtro de rede estão em vigor</string>
-    <string name="jail_status_network_missing">Filtragem de rede não disponível neste kernel</string>
+    <string name="jail_status_ok">Isolamento ativo</string>
+    <string name="jail_status_network_missing">O bloqueio de rede não é compatível com este kernel</string>
     <string name="jail_status_checking">Verificando…</string>
-    <string name="jail_status_gate_missing">Isolamento de armazenamento indisponível</string>
-    <string name="jail_status_appops_missing">As restrições de contatos, localização e outros dados estão sem efeito</string>
-    <string name="jail_status_new_apps_not_held">Novos apps podem ser iniciados antes do isolamento</string>
-    <plurals name="jail_status_new_apps_held">
-        <item quantity="one">%d app recém-instalado ainda não foi isolado. A inicialização foi bloqueada</item>
-        <item quantity="many">%d apps recém-instalados ainda não foram isolados. A inicialização foi bloqueada</item>
-        <item quantity="other">%d apps recém-instalados ainda não foram isolados. A inicialização foi bloqueada</item>
-    </plurals>
+    <string name="jail_status_gate_missing">O isolamento ao iniciar não é compatível com este kernel</string>
+    <string name="jail_status_appops_missing">Isolamento de permissões indisponível — reinicie o dispositivo</string>
+    <string name="jail_status_new_apps_not_held">Novos apps são isolados após a abertura</string>
     <plurals name="jail_status_new_apps_failed">
-        <item quantity="one">Não foi possível isolar %d novo app. Ele pode ser iniciado sem isolamento.</item>
-        <item quantity="many">Não foi possível isolar %d novos apps. Eles podem ser iniciados sem isolamento.</item>
-        <item quantity="other">Não foi possível isolar %d novos apps. Eles podem ser iniciados sem isolamento.</item>
+        <item quantity="one">Não foi possível isolar %d novo app</item>
+        <item quantity="many">Não foi possível isolar %d novos apps</item>
+        <item quantity="other">Não foi possível isolar %d novos apps</item>
     </plurals>
     <plurals name="jail_status_new_apps_pending">
-        <item quantity="one">%d app recém-instalado ainda não isolado</item>
-        <item quantity="many">%d apps recém-instalados ainda não foram isolados</item>
-        <item quantity="other">%d apps recém-instalados ainda não foram isolados</item>
+        <item quantity="one">Isolando %d novo app…</item>
+        <item quantity="many">Isolando %d novos apps…</item>
+        <item quantity="other">Isolando %d novos apps…</item>
     </plurals>
     <string name="jail_release_all">Encerrar todo o isolamento</string>
     <string name="jail_release_all_summary">Arquivos em armazenamento isolado são mantidos</string>
@@ -159,11 +148,10 @@
     <string name="jail_item_contacts_on_detail">A permissão aparece como concedida. Consultas de contatos não retornam dados.</string>
     <string name="jail_contacts_selected">Apenas contatos selecionados</string>
     <string name="jail_contacts_detail">Permitir apenas a leitura dos nomes, números de telefone e e-mails escolhidos.</string>
-    <string name="jail_contacts_inactive">O filtro de contatos está inativo. Valem as permissões do Android.</string>
-    <string name="jail_contacts_unknown">Não foi possível verificar o filtro de contatos.</string>
-    <string name="jail_contacts_enable">No Vector ou LSPosed, ative o Armazenamento de contatos para o Big Brother e reinicie o dispositivo.</string>
-    <string name="jail_contacts_restart">O Armazenamento de contatos está selecionado. Reinicie o dispositivo para carregar o módulo.</string>
-    <string name="jail_contacts_check_scope">Confira se o Armazenamento de contatos está selecionado para o Big Brother no Vector ou LSPosed.</string>
+    <string name="jail_contacts_enable">Ative Armazenamento de contatos para o Big Brother no Vector ou LSPosed e reinicie o dispositivo.</string>
+    <string name="jail_contacts_restart">Reinicie o dispositivo para ativar Armazenamento de contatos.</string>
+    <string name="jail_contacts_check_scope">Verifique se Armazenamento de contatos está ativado no Vector ou LSPosed e reinicie o dispositivo.</string>
+    <string name="jail_contacts_retry">Atualize para verificar Armazenamento de contatos</string>
     <string name="jail_contacts_primary">Somente o usuário principal pode escolher contatos para os próprios apps.</string>
     <string name="jail_contacts_manage_global">Gerenciar lista global</string>
     <string name="jail_contacts_customize">Personalizar para este app</string>
@@ -212,7 +200,7 @@
     <string name="jail_item_device_ids_on_detail">O app recebe um Android ID virtual próprio e fixo. O ID de publicidade, o número de telefone e o estado do telefone não podem ser lidos.</string>
     <string name="jail_item_debug_state_on_detail">A depuração USB, a depuração por Wi-Fi e as opções do desenvolvedor aparecem desativadas. A depuração continua funcionando.</string>
     <string name="jail_item_root_state_on_detail">O app não encontra arquivos do gerenciador root, módulos nem o comando su. O que os módulos mudam no sistema, como fontes, não tem efeito nele.</string>
-    <string name="jail_item_bootloader_state_on_detail">As propriedades do sistema o mostram bloqueado. Um app que usa atestado de chave por hardware ainda pode saber o estado real.</string>
+    <string name="jail_item_bootloader_state_on_detail">As propriedades do sistema informam o bootloader como bloqueado.</string>
     <string name="jail_item_accessibility_state_on_detail">O app não sabe quais serviços de outros apps estão ativados. Leitores de tela e outros serviços continuam funcionando nele.</string>
     <string name="jail_item_installed_apps_on_detail">A lista de apps instalados mostra apenas os apps do sistema e o próprio app. As estatísticas de uso não podem ser lidas.</string>
     <string name="jail_visible_count">Apps do sistema e o próprio app + %1$d</string>
@@ -256,6 +244,7 @@
 
     <string name="jail_section_network">Rede</string>
     <string name="jail_network_allowed_detail">Conecta-se conforme o sistema permite</string>
+    <string name="jail_network_connections_blocked">Conexões bloqueadas</string>
     <string name="jail_network_record_summary">Domínios, endereços e portas aos quais se conecta; guardado por 30 dias</string>
     <string name="jail_network_recording_since">Registro desde %1$s</string>
     <string name="jail_network_activity">Atividade de rede</string>
@@ -269,11 +258,10 @@
         <item quantity="many">%1$d bloqueados</item>
         <item quantity="other">%1$d bloqueado</item>
     </plurals>
-    <string name="jail_network_name_rules_not_in_effect">As regras de domínio salvas podem não ser aplicadas por completo</string>
+    <string name="jail_network_name_rules_not_in_effect">Regras de domínio indisponíveis</string>
     <string name="jail_network_recording_unavailable">Registro de conexão indisponível</string>
     <string name="jail_network_no_permission">O app não solicita acesso à rede</string>
     <string name="jail_not_in_effect_packet_filter">Filtragem de rede indisponível</string>
-    <string name="jail_not_in_effect_resolver">Em vigor parcialmente: as consultas de nomes não são bloqueadas</string>
     <string name="jail_network_global_note">Para apps isolados sem configuração própria. As conexões dentro do dispositivo continuam funcionando; os apps não são reiniciados.</string>
     <string name="jail_network_note">As conexões dentro do dispositivo continuam funcionando; o app não é reiniciado.</string>
 
@@ -477,7 +465,6 @@
     <string name="jail_item_clipboard_on_detail">A área de transferência aparece vazia.</string>
     <string name="jail_item_accounts_on_detail">A lista de contas aparece vazia.</string>
     <string name="jail_mode_ask">Perguntar sempre</string>
-    <string name="jail_ask_unavailable">Não é possível perguntar. O Android decide.</string>
     <string name="jail_add_files">Adicionar arquivos</string>
     <string name="jail_import_to">Copiar para %1$s (%2$s)?</string>
     <string name="jail_import_notice">O app pode manter ou compartilhar as cópias. Os arquivos são copiados para a raiz do armazenamento isolado. Os arquivos existentes são mantidos.</string>

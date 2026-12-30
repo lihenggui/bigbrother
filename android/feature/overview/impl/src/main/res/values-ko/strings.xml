@@ -37,21 +37,21 @@
     <string name="looked_only_note">폴더 목록 조회, 파일 존재 여부 확인, 변경 감시 또는 거부된 파일 열기만 했으며 내용은 읽지 않았습니다.</string>
 
     <string name="status_stopped">기록 중지됨</string>
-    <string name="daemon_stopped">그 동안의 접속은 기록되지 않습니다.</string>
+    <string name="daemon_stopped">중지된 동안 앱 접근이 기록되지 않습니다.</string>
     <string name="status_storage_low">기록 일시중지됨</string>
     <string name="status_storage_low_body">저장공간이 거의 가득 찼습니다. 공간을 확보하면 기록이 재개됩니다.</string>
-    <string name="status_storage_busy_body">지금은 새 기록을 쓸 수 없습니다. 공간이 확보되면 기록이 자동으로 재개됩니다.</string>
+    <string name="status_storage_busy_body">저장 공간을 기다리는 중입니다. 확보되면 기록이 자동으로 재개됩니다.</string>
     <string name="daemon_starting">기록 시작 중…</string>
     <string name="start_daemon">기록 시작</string>
     <string name="install_module">기록 설정</string>
     <string name="updating_module">업데이트를 마무리하는 중…</string>
     <string name="update_failed_title">업데이트를 완료할 수 없습니다</string>
     <string name="module_pending_reboot">다시 시작해야 함</string>
-    <string name="module_pending_reboot_body">root 관리자에서 설치한 모듈은 기기를 다시 시작한 후 적용됩니다.</string>
+    <string name="module_pending_reboot_body">루트 관리자에서 설치한 모듈을 활성화하려면 기기를 재시작하세요.</string>
     <string name="installing_module">기록 설정 중…</string>
     <string name="install_failed_title">기록을 설정할 수 없습니다</string>
     <string name="setup_body">Big Brother는 root 권한으로 접근을 기록합니다. 설정할 때 기기를 다시 시작할 필요가 없습니다.</string>
-    <string name="setup_pending_body">root 관리자에서 설치한 모듈은 기기를 다시 시작한 후 적용됩니다. 기기를 다시 시작하지 않고 지금 기록을 설정할 수도 있습니다.</string>
+    <string name="setup_pending_body">루트 관리자 모듈을 활성화하려면 재시작하거나, 재시작 없이 지금 바로 기록을 설정할 수 있습니다.</string>
     <string name="scopes_reminder_title">모듈 설정 확인</string>
     <string name="scopes_hidden">알림을 숨겼습니다</string>
     <string name="scopes_undo">실행 취소</string>

@@ -19,6 +19,7 @@
     <string name="section_display">Ekran</string>
     <string name="section_about">Hakkında</string>
     <string name="recording_active">Kayıt sürüyor</string>
+    <string name="recording_checking">Durum kontrol ediliyor…</string>
     <string name="recording_unknown">Kayıt durumu bilinmiyor</string>
     <string name="retention">Kayıtlar 30 gün süreyle saklandı</string>
     <string name="coverage_title">Bu cihazda desteklenmiyor</string>
@@ -38,14 +39,14 @@
     <string name="remove_module_summary">Kaydı durdurur ve kayıtları siler</string>
     <string name="remove_module_removing">Kayıt kaldırılıyor…</string>
     <string name="remove_module_title">Kayıt kaldırılsın mı?</string>
-    <string name="remove_module_body">Kayıt durur ve kayıtlar silinir. Hapishanedeki uygulamalar tekrar gerçek verileri alır ve yeniden başlatılır. Kayıt, Genel bakış sekmesinden yeniden ayarlanabilir.</string>
+    <string name="remove_module_body">Kaydı durdurur, tüm kayıtları siler ve yalıtılmış uygulamaların normal erişimini geri yükler. Kaydı Genel Bakış’tan yeniden kurabilirsiniz.</string>
     <string name="remove_module_confirm">Kaldır</string>
     <string name="cancel">İptal</string>
     <string name="module_in_manager">root yöneticisinde modül olarak yüklü</string>
     <string name="module_in_manager_summary">Kaydı kaldırmak için root yöneticisinden modülü kaldırıp cihazı yeniden başlatın. Kayıtlar silinir.</string>
     <string name="module_in_manager_pending">Bir sonraki yeniden başlatmanın ardından etkili olur</string>
     <string name="lsposed_title">LSPosed veya Vector modülü</string>
-    <string name="lsposed_summary">Medya kitaplığına, kişilere, mesajlara ve takvime erişimi kaydetmek için LSPosed veya Vector\'da Big Brother\'ı etkinleştirin.</string>
+    <string name="lsposed_summary">Tam kayıt ve Jail özellikleri için LSPosed veya Vector’da Big Brother’ı etkinleştirin.</string>
     <string name="setting_system_apps">Sistem uygulamalarını göster</string>
     <string name="setting_system_apps_summary">Bir uygulamaya kadar izlenmeyen işlemleri de kapsar.</string>
     <string name="theme">Tema</string>
@@ -57,7 +58,7 @@
     <string name="source_code">Kaynak kodu</string>
     <string name="license">Lisans</string>
     <string name="export_logs">Günlükleri dışa aktar</string>
-    <string name="export_logs_summary">Bir hata raporu için uygulamanın ve kaydın günlükleri</string>
+    <string name="export_logs_summary">Hata bildirimleri için uygulama ve hizmet günlükleri</string>
     <string name="export_logs_collecting">Günlükler toplanıyor…</string>
     <string name="scopes_title">Modül kapsamı</string>
     <string name="scopes_refresh">Kapsamı yenile</string>
@@ -69,8 +70,8 @@
     <string name="scopes_request_message">Bildirim panelinde Big Brother için tüm kapsam taleplerini onaylayın.</string>
     <string name="scopes_recheck">Yeniden başlattıktan sonra %1$s içindeki seçimi kontrol edin.</string>
     <string name="scopes_check">%1$s içinde Big Brother modülünün etkin olduğunu doğrulayıp bu sayfayı yenileyin.</string>
-    <string name="scopes_done">Bu cihazda desteklenen tüm bileşenler %1$s içinde seçili.</string>
-    <string name="scopes_note">Yalnızca bu cihazdaki bileşenler listelenir. Etkin kısıtlamaları Hapishane bölümünde görebilirsiniz.</string>
+    <string name="scopes_done">Gerekli tüm kapsamlar %1$s içinde etkin.</string>
+    <string name="scopes_note">Yalnızca bu cihazda bulunan sistem bileşenleri listelenir.</string>
     <string name="scopes_not_selected">Seçilmedi</string>
     <string name="scopes_waiting">Yeniden başlatma bekleniyor</string>
     <string name="scopes_unconfirmed">Bilinmiyor</string>
@@ -82,10 +83,10 @@
     <string name="scopes_open">%1$s uygulamasını aç</string>
     <string name="scope_system">Sistem çerçevesi</string>
     <string name="scope_system_summary">Cihaz kimliklerini ve yüklü uygulamaları gizle</string>
-    <string name="scope_system_details">Hapishane, kimlikleri ve sistem dışı uygulamaları gizleyebilir, dosya seçici izinlerini yönetebilir ve desteklenen cihazlarda pano okunmadan önce onay isteyebilir.</string>
+    <string name="scope_system_details">Yüklü uygulamaları ve reklam kimliklerini gizler, Android kimliğini rastgeleleştirir, önceden seçilen dosyaları yok sayar ve pano istemlerini etkinleştirir.</string>
     <string name="scope_contacts">Kişi depolama alanı</string>
     <string name="scope_contacts_summary">Seçili kişileri paylaş ve kişi ve arama kaydı sorgularını kaydet</string>
-    <string name="scope_contacts_details">Yalıtılan uygulamalara açılacak adları, numaraları ve e-posta adreslerini seçebilirsiniz. Boş liste için root yeterlidir.</string>
+    <string name="scope_contacts_details">Yalıtılmış uygulamaların yalnızca seçili kişi alanlarını okumasını sağlar. Boş liste, tüm kişileri yalnızca root ile gizler.</string>
     <string name="scope_media">Medya depolama alanı</string>
     <string name="scope_media_summary">Medya kitaplığından açılan dosyaları kaydet</string>
     <string name="scope_media_details">Uygulamaların Android medya kitaplığından açtığı fotoğraf, video ve ses dosyalarını kaydeder.</string>

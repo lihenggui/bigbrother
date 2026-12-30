@@ -29,9 +29,9 @@
     <string name="no_root_title">root erişimi gerekli</string>
     <string name="no_root_body">root yöneticisinde (KernelSU, Magisk veya APatch) root erişimi verip tekrar deneyin.</string>
     <string name="no_module_title">Kayıt kurulmadı</string>
-    <string name="no_module_body">Genel bakış sekmesinde kaydı ayarlayın.</string>
+    <string name="no_module_body">Kaydı kurmak için Genel Bakış’ı açın.</string>
     <string name="old_module_title">Güncelleme tamamlanmadı</string>
-    <string name="old_module_body">Bu özellik güncelleme bitene kadar kullanılamaz. Güncellemeyi tamamlamak için Genel bakış sekmesini açın.</string>
+    <string name="old_module_body">Modül güncellemesini tamamlamak için Genel Bakış’ı açın.</string>
     <string name="error_title">Kayıtlar yüklenemedi</string>
 
     <string name="topic_mac_address_title">MAC adresi</string>
@@ -198,13 +198,13 @@
     <string name="sensor_pose_6dof">6DoF pozu</string>
     <string name="sensor_head_tracker">Kafa izleyici</string>
     <string name="sensor_heading">Yön</string>
-    <string name="command_failed">İşlem tamamlanamadı.</string>
-    <string name="daemon_bad_response">Yanıt okunamadı.</string>
-    <string name="database_busy">Kayıt veritabanı meşgul.</string>
+    <string name="command_failed">İşlem başarısız oldu. Tekrar deneyin.</string>
+    <string name="daemon_bad_response">Kayıt hizmetinden beklenmeyen yanıt alındı.</string>
+    <string name="database_busy">Kayıt veritabanı meşgul. Tekrar deneyin.</string>
     <string name="daemon_unavailable">Kayıt çalışmıyor.</string>
     <string name="destination_missing">Hedef artık mevcut değil.</string>
     <string name="app_missing">Bu uygulama artık bu Android kullanıcısı için yüklü değil.</string>
-    <string name="timed_out">İşlem zaman aşımına uğradı.</string>
+    <string name="timed_out">İstek zaman aşımına uğradı. Tekrar deneyin.</string>
     <string name="invalid_period">Daha kısa, boş olmayan bir zaman aralığı seçin.</string>
     <string name="module_version_unreadable">Yüklenen sürüm okunamadı.</string>
     <string name="unsupported_architecture">Kayıt bu cihazın işlemcisini desteklemiyor.</string>
@@ -212,13 +212,13 @@
     <string name="kernel_too_old">Çekirdek 5.10 veya daha yenisi gereklidir.</string>
     <string name="module_archive_invalid">Kayıt için gereken dosyalar uygulama paketinden okunamadı. Uygulamayı yeniden yükleyin.</string>
     <string name="database_incompatible">Bu sürüm mevcut kayıtları okuyamıyor.</string>
-    <string name="module_install_failed">Kurulum tamamlanmadı. Bir hata raporu için günlükleri Ayarlar\'da dışa aktarın.</string>
-    <string name="module_update_failed">Tekrar deneyin. Tekrar başarısız olursa, bir hata raporu için günlükleri Ayarlar\'a aktarın.</string>
+    <string name="module_install_failed">Kurulum başarısız oldu. Sorunu bildirmek için Ayarlar’dan günlükleri dışa aktarın.</string>
+    <string name="module_update_failed">Güncelleme başarısız oldu. Tekrar deneyin veya Ayarlar’dan günlükleri dışa aktarın.</string>
     <string name="daemon_start_failed">Kayıt başlatılamadı.</string>
     <string name="installed_apps_unavailable">Yüklenen uygulamalar okunamadı.</string>
     <string name="module_disabled">Big Brother modülü root yöneticisinde kapalı veya kaldırılmak üzere işaretlenmiş. Ayarı oradan değiştirin.</string>
     <string name="module_remove_failed">Kaldırılmadı. Tekrar deneyin.</string>
-    <string name="daemon_not_reporting">Başlatıldı ancak henüz bir şey kaydedilmedi. Bu durum devam ederse, bir hata raporu için günlükleri Ayarlar\'a aktarın.</string>
+    <string name="daemon_not_reporting">Kayıt başlatıldı ancak henüz veri gelmedi. Sorun devam ederse Ayarlar’dan günlükleri dışa aktarın.</string>
     <string name="file_access_denied">Paylaşılan depolama alanına erişilemiyor. root erişimi verildiğini kontrol edin.</string>
     <string name="export_logs_failed">Günlükler toplanamadı.</string>
     <string name="storage_locked">Yalıtılmış depolamaya erişmek için cihazın kilidini açın.</string>
@@ -295,7 +295,7 @@
     <string name="jail_items_not_in_effect">Etkin değil: %1$s</string>
     <string name="jail_not_in_effect_until_restart">Cihaz yeniden başlatıldıktan sonra etkin olur</string>
     <string name="jail_not_in_effect_until_app_restart">Uygulama yeniden başlatıldıktan sonra etkin olur</string>
-    <string name="jail_checking_app_ops">Android kısıtlaması kontrol ediliyor…</string>
+    <string name="jail_checking_app_ops">Kısıtlamalar uygulanıyor…</string>
     <string name="jail_mode_selected_photos">Seçilen fotoğraflar ve videolar</string>
     <string name="jail_mode_coarse">Yaklaşık konum</string>
     <string name="jail_mode_photos">Fotoğraflara ve videolara izin ver</string>
@@ -305,7 +305,7 @@
     <string name="scopes_restart">Cihazı yeniden başlatın</string>
     <string name="restart_to_finish_setup">Kurulumu tamamlamak için cihazı yeniden başlatın</string>
     <string name="restart_to_finish_update">Güncellemeyi tamamlamak için cihazı yeniden başlatın</string>
-    <string name="scopes_unknown">Modül kapsamı doğrulanamadı</string>
+    <string name="scopes_unknown">Vector veya LSPosed’da modül kapsamlarını kontrol edin</string>
     <string name="scopes_selected">Tüm kapsamlar seçili</string>
     <string name="scopes_hide">Hatırlatmayı gizle</string>
 </resources>

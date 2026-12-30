@@ -29,9 +29,9 @@
     <string name="no_root_title">root 권한 필요</string>
     <string name="no_root_body">root 관리자(KernelSU, Magisk 또는 APatch)에서 root 권한을 허용한 후 다시 시도하세요.</string>
     <string name="no_module_title">기록이 설정되지 않음</string>
-    <string name="no_module_body">개요에서 기록을 설정하세요.</string>
+    <string name="no_module_body">기록을 설정하려면 개요를 여세요.</string>
     <string name="old_module_title">업데이트가 완료되지 않았습니다</string>
-    <string name="old_module_body">업데이트가 완료될 때까지 이 기능을 사용할 수 없습니다. 개요를 열면 업데이트가 완료됩니다.</string>
+    <string name="old_module_body">모듈 업데이트를 완료하려면 개요를 여세요.</string>
     <string name="error_title">기록을 불러올 수 없음</string>
 
     <string name="topic_mac_address_title">MAC 주소</string>
@@ -190,13 +190,13 @@
     <string name="sensor_pose_6dof">6DoF 포즈</string>
     <string name="sensor_head_tracker">헤드 트래커</string>
     <string name="sensor_heading">방위</string>
-    <string name="command_failed">작업을 완료할 수 없습니다.</string>
-    <string name="daemon_bad_response">응답을 읽을 수 없습니다.</string>
-    <string name="database_busy">기록 데이터베이스가 사용 중입니다.</string>
+    <string name="command_failed">작업에 실패했습니다. 다시 시도하세요.</string>
+    <string name="daemon_bad_response">기록 서비스에서 예상치 못한 응답이 반환되었습니다.</string>
+    <string name="database_busy">기록 데이터베이스가 사용 중입니다. 다시 시도하세요.</string>
     <string name="daemon_unavailable">기록 기능이 실행 중이 아닙니다.</string>
     <string name="destination_missing">목적지를 더 이상 사용할 수 없습니다.</string>
     <string name="app_missing">이 Android 사용자에게는 이 앱이 더 이상 설치되지 않습니다.</string>
-    <string name="timed_out">작업 시간이 초과되었습니다.</string>
+    <string name="timed_out">요청 시간이 초과되었습니다. 다시 시도하세요.</string>
     <string name="invalid_period">더 짧고 비어 있지 않은 기간을 선택하세요.</string>
     <string name="module_version_unreadable">설치된 버전을 읽을 수 없습니다.</string>
     <string name="unsupported_architecture">기록은 이 기기의 프로세서를 지원하지 않습니다.</string>
@@ -204,13 +204,13 @@
     <string name="kernel_too_old">커널 5.10 이상이 필요합니다.</string>
     <string name="module_archive_invalid">기록에 필요한 파일을 앱 패키지에서 읽을 수 없습니다. 앱을 다시 설치하세요.</string>
     <string name="database_incompatible">이 버전에서는 기존 기록을 읽을 수 없습니다.</string>
-    <string name="module_install_failed">설정을 완료하지 못했습니다. 버그를 신고하려면 설정에서 로그를 내보내세요.</string>
-    <string name="module_update_failed">다시 시도하세요. 다시 실패하면 설정에서 버그 신고용 로그를 내보내세요.</string>
+    <string name="module_install_failed">설정에 실패했습니다. 문제를 보고하려면 설정에서 로그를 내보내세요.</string>
+    <string name="module_update_failed">업데이트에 실패했습니다. 다시 시도하거나 설정에서 로그를 내보내세요.</string>
     <string name="daemon_start_failed">기록을 시작할 수 없습니다.</string>
     <string name="installed_apps_unavailable">설치된 앱을 읽을 수 없습니다.</string>
     <string name="module_disabled">Big Brother 모듈이 root 관리자에서 꺼져 있거나 삭제할 항목으로 지정되어 있습니다. root 관리자에서 설정을 변경하세요.</string>
     <string name="module_remove_failed">제거되지 않았습니다. 다시 시도해 보세요.</string>
-    <string name="daemon_not_reporting">시작되었지만 아직 아무것도 기록되지 않았습니다. 이 문제가 지속되면 버그 신고를 위해 설정에서 로그를 내보내세요.</string>
+    <string name="daemon_not_reporting">기록이 시작되었지만 아직 데이터가 수신되지 않았습니다. 계속되면 설정에서 로그를 내보내세요.</string>
     <string name="file_access_denied">공유 저장공간에 접근할 수 없습니다. root 권한이 허용되었는지 확인하세요.</string>
     <string name="export_logs_failed">로그를 수집할 수 없습니다.</string>
     <string name="storage_locked">격리 저장공간에 접근하려면 기기의 잠금을 해제하세요.</string>
@@ -287,7 +287,7 @@
     <string name="jail_items_not_in_effect">적용되지 않음: %1$s</string>
     <string name="jail_not_in_effect_until_restart">기기를 다시 시작하면 적용됨</string>
     <string name="jail_not_in_effect_until_app_restart">앱을 다시 시작하면 적용됨</string>
-    <string name="jail_checking_app_ops">Android 제한사항 확인 중…</string>
+    <string name="jail_checking_app_ops">제한 적용 중…</string>
     <string name="jail_mode_selected_photos">선택한 사진 및 동영상</string>
     <string name="jail_mode_coarse">대략적인 위치</string>
     <string name="jail_mode_photos">사진 및 동영상 허용</string>
@@ -297,7 +297,7 @@
     <string name="scopes_restart">기기를 다시 시작하세요</string>
     <string name="restart_to_finish_setup">기기를 다시 시작하여 설정 완료</string>
     <string name="restart_to_finish_update">기기를 다시 시작하여 업데이트 완료</string>
-    <string name="scopes_unknown">범위를 확인할 수 없음</string>
+    <string name="scopes_unknown">Vector 또는 LSPosed에서 모듈 범위를 확인하세요</string>
     <string name="scopes_selected">모든 범위 선택됨</string>
     <string name="scopes_hide">알림 숨기기</string>
 </resources>

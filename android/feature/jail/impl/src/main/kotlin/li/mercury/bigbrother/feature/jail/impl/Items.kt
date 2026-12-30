@@ -47,6 +47,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import li.mercury.bigbrother.core.model.ClipboardDecision
 import li.mercury.bigbrother.core.model.HookProblem
+import li.mercury.bigbrother.core.model.HookScope
 import li.mercury.bigbrother.core.model.SandboxHookState
 import li.mercury.bigbrother.core.model.SandboxItem
 import li.mercury.bigbrother.core.model.SandboxMode
@@ -196,8 +197,13 @@ private fun clipboardChoiceLabel(choice: ClipboardDecision): String {
 
 /** Why [item] is not in effect without the parts in [failing], none of which a restart brings back. */
 @Composable
-internal fun unmetItemReason(item: SandboxItem, failing: Set<SandboxPart>): String {
-    val reason = stringResource(notInEffect(item, failing))
+internal fun unmetItemReason(
+    item: SandboxItem,
+    failing: Set<SandboxPart>,
+    hooks: SystemHooks = SystemHooks(),
+    contactScope: HookScope = HookScope.UNKNOWN,
+): String {
+    val reason = stringResource(notInEffect(item, failing, hooks, contactScope))
     return if (SandboxPart.MOUNT_LAUNCH_REFUSED in failing) {
         stringResource(R.string.jail_mount_launch_refused, reason)
     } else {
@@ -207,18 +213,21 @@ internal fun unmetItemReason(item: SandboxItem, failing: Set<SandboxPart>): Stri
 
 /** A missing mount or packet filter changes what the whole item can do. */
 @StringRes
-internal fun notInEffect(item: SandboxItem, failing: Set<SandboxPart>): Int = when {
+internal fun notInEffect(
+    item: SandboxItem,
+    failing: Set<SandboxPart>,
+    hooks: SystemHooks = SystemHooks(),
+    contactScope: HookScope = HookScope.UNKNOWN,
+): Int = when {
     SandboxPart.VISIBLE_APPS_HOOK in failing -> R.string.jail_visible_unavailable_hook
 
-    SandboxPart.CONTACTS_HOOK in failing -> R.string.jail_contacts_inactive
+    SandboxPart.CONTACTS_HOOK in failing -> contactScopeHint(contactScope)
 
-    SandboxPart.CONTACTS_UNKNOWN in failing -> R.string.jail_contacts_unknown
+    SandboxPart.CONTACTS_UNKNOWN in failing -> R.string.jail_contacts_retry
 
-    SandboxPart.CLIPBOARD_HOOK in failing -> R.string.jail_ask_unavailable
+    SandboxPart.CLIPBOARD_HOOK in failing -> askHint(hooks)
 
     SandboxPart.PACKET_FILTER in failing -> R.string.jail_not_in_effect_packet_filter
-
-    item == SandboxItem.NETWORK -> R.string.jail_not_in_effect_resolver
 
     SandboxPart.MOUNT_START_FAILED in failing -> R.string.jail_mount_start_failed
 
@@ -228,9 +237,7 @@ internal fun notInEffect(item: SandboxItem, failing: Set<SandboxPart>): Int = wh
 
     SandboxPart.MOUNTS in failing -> if (item == SandboxItem.STORAGE) R.string.jail_not_in_effect_mounts else R.string.jail_gate_missing
 
-    SandboxPart.AUDIO_ANSWERS in failing -> R.string.jail_not_in_effect_audio_answers
-
-    SandboxPart.APP_OPS_UNKNOWN in failing -> R.string.jail_app_ops_unknown
+    SandboxPart.APP_OPS_UNKNOWN in failing -> R.string.jail_app_ops_retry
 
     SandboxPart.APP_OPS in failing -> R.string.jail_not_in_effect_app_ops
 
@@ -238,13 +245,13 @@ internal fun notInEffect(item: SandboxItem, failing: Set<SandboxPart>): Int = wh
     else -> R.string.jail_not_in_effect
 }
 
-/** What an item leaves the app that is in effect with only a side of it missing ([SandboxItem.failing]). */
-internal val SandboxItem.partlyInEffect: Int
-    @StringRes get() = when (this) {
-        SandboxItem.INSTALLED_APPS -> R.string.jail_partly_in_effect_installed_apps
-        SandboxItem.DEBUG_STATE -> R.string.jail_partly_in_effect_debug_state
-        else -> R.string.jail_partly_in_effect_storage
-    }
+/** Actionable recovery step when the Contacts Storage hook is not active. */
+@StringRes
+internal fun contactScopeHint(scope: HookScope): Int = when (scope) {
+    HookScope.EXCLUDED -> R.string.jail_contacts_enable
+    HookScope.SELECTED, HookScope.LOADED -> R.string.jail_contacts_restart
+    HookScope.UNKNOWN -> R.string.jail_contacts_check_scope
+}
 
 /**
  * Whether this app's page can choose clipboard prompts: false to show why not, or null to omit
@@ -254,16 +261,11 @@ internal fun SandboxedApp.canAskForClipboard(): Boolean? = if (userId == 0) hook
 
 /** Why the clipboard cannot be asked for. */
 @StringRes
-internal fun askHint(hooks: SystemHooks): Int = when {
-    hooks.health[SandboxPart.CLIPBOARD_HOOK] == SandboxHookState.WORKING -> R.string.jail_ask_unavailable
-
-    else -> when (hooks.problemOf(SandboxPart.CLIPBOARD_HOOK)) {
-        HookProblem.AWAITS_RESTART -> UiR.string.jail_not_in_effect_until_restart
-        HookProblem.NOT_SELECTED -> R.string.jail_hook_missing
-        HookProblem.INCOMPATIBLE -> R.string.jail_hook_incompatible
-        HookProblem.DEGRADED -> R.string.jail_hook_degraded
-        HookProblem.UNKNOWN -> R.string.jail_hook_status_unknown
-    }
+internal fun askHint(hooks: SystemHooks): Int = when (hooks.problemOf(SandboxPart.CLIPBOARD_HOOK)) {
+    HookProblem.AWAITS_RESTART -> UiR.string.jail_not_in_effect_until_restart
+    HookProblem.NOT_SELECTED, HookProblem.UNKNOWN -> R.string.jail_hook_missing
+    HookProblem.INCOMPATIBLE -> R.string.jail_hook_incompatible
+    HookProblem.DEGRADED -> R.string.jail_hook_degraded
 }
 
 /**

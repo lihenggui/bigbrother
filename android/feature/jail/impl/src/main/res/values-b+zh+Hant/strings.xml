@@ -26,11 +26,11 @@
     <string name="jail_empty_device_title">裝置與應用程式</string>
     <string name="jail_empty_device">使用虛擬 Android ID，只會顯示系統應用程式</string>
     <string name="jail_some_not_in_effect">部分隔離未生效</string>
-    <string name="jail_hook_missing">在 LSPosed 或 Vector 中為 Big Brother 啟用「系統框架」（香港介面稱「系統架構」），然後重新啟動裝置。</string>
-    <string name="jail_gate_missing_title">無法隔離儲存空間和處理器資訊</string>
-    <string name="jail_gate_missing">應用程式啟動時無法啟用隔離。</string>
-    <string name="jail_appops_missing_title">無法隔離聯絡人、位置、相機等</string>
-    <string name="jail_appops_missing">Big Brother 用來限制這些項目的元件目前未執行，會自動重新啟動。</string>
+    <string name="jail_hook_missing">在 LSPosed 或 Vector 中為 Big Brother 啟用「系統框架」，然後重新啟動裝置。</string>
+    <string name="jail_gate_missing_title">啟動隔離無法使用</string>
+    <string name="jail_gate_missing">目前核心不支援在應用程式啟動時隔離儲存空間與處理器資訊。</string>
+    <string name="jail_appops_missing_title">權限隔離未生效</string>
+    <string name="jail_appops_missing">請重新啟動裝置以恢復聯絡人、位置、相機等項目的隔離。</string>
 
     <string name="jail_isolated">%1$s 已隔離</string>
     <string name="jail_undo">撤銷</string>
@@ -73,26 +73,20 @@
     <string name="jail_show_choices">顯示選項</string>
     <string name="jail_hide_choices">隱藏選項</string>
     <string name="jail_not_in_effect">未生效</string>
-    <string name="jail_hook_degraded_title">部分隔離已失效，請重新啟動裝置</string>
+    <string name="jail_hook_degraded_title">重新啟動裝置以恢復隔離</string>
     <string name="jail_hook_incompatible_title">目前 Android 版本不支援部分隔離</string>
-    <string name="jail_hook_unknown_title">無法確認部分隔離是否生效</string>
+    <string name="jail_hook_unknown_title">請檢查「系統框架」作用域並重新啟動裝置</string>
     <string name="jail_items_exposed">應用程式可能取得：%1$s</string>
     <string name="jail_items_await_restart">%1$s尚未生效</string>
     <string name="jail_hook_incompatible">目前 Android 版本不支援此限制</string>
-    <string name="jail_hook_degraded">限制已停止生效。請重新啟動裝置。</string>
-    <string name="jail_not_in_effect_audio_answers">正在等待音訊服務套用限制</string>
-    <string name="jail_hook_status_unknown">「系統框架」限制的狀態未知。</string>
-    <string name="jail_partly_in_effect_until_restart">重新啟動裝置後完全生效</string>
-    <string name="jail_partly_in_effect_storage">部分生效：先前選擇的檔案仍可存取</string>
-    <string name="jail_partly_in_effect_installed_apps">部分生效：部分系統設定仍會顯示被隱藏的應用程式</string>
-    <string name="jail_partly_in_effect_debug_state">部分生效：應用程式仍能連線到偵錯連接埠</string>
-    <string name="jail_not_in_effect_mounts">未生效：儲存空間隔離未執行</string>
-    <string name="jail_mount_start_failed">無法在啟動時暫緩執行應用程式。</string>
-    <string name="jail_mount_setup_failed">啟動時未能啟用隔離。</string>
-    <string name="jail_mount_timed_out">應用程式啟動時隔離逾時。</string>
-    <string name="jail_mount_launch_refused">%1$s 此隔離項目開啟時，應用程式無法啟動。關閉受影響的項目，或將應用程式移出監獄，即可啟動。</string>
-    <string name="jail_app_ops_unknown">無法確認 Android 限制是否生效。</string>
-    <string name="jail_not_in_effect_app_ops">無法套用限制。應用程式仍可能存取資料。</string>
+    <string name="jail_hook_degraded">重新啟動裝置以恢復此限制。</string>
+    <string name="jail_not_in_effect_mounts">目前核心不支援儲存空間隔離。</string>
+    <string name="jail_mount_start_failed">應用程式啟動時隔離未完成。</string>
+    <string name="jail_mount_setup_failed">無法準備啟動隔離環境</string>
+    <string name="jail_mount_timed_out">啟動隔離逾時。</string>
+    <string name="jail_mount_launch_refused">%1$s 請重新開啟應用程式，或關閉相關項目後再啟動。</string>
+    <string name="jail_not_in_effect_app_ops">請重新啟動裝置以恢復此限制。</string>
+    <string name="jail_app_ops_retry">重新整理以再次檢查，或重新啟動裝置</string>
 
     <string name="jail_settings_subtitle">適用於未單獨設定的已隔離應用程式</string>
     <string name="jail_auto_isolate">自動隔離新安裝的應用程式</string>
@@ -106,20 +100,17 @@
     <string name="jail_preset_custom_summary">自訂設定。</string>
     <string name="jail_section_status">狀態</string>
     <string name="jail_status_title">元件</string>
-    <string name="jail_status_ok">儲存空間隔離、「系統框架」掛鉤及網路篩選已生效</string>
-    <string name="jail_status_network_missing">此核心不支援網路過濾</string>
+    <string name="jail_status_ok">隔離運作正常</string>
+    <string name="jail_status_network_missing">目前核心不支援網路封鎖</string>
     <string name="jail_status_checking">正在檢查…</string>
-    <string name="jail_status_gate_missing">無法使用儲存空間隔離</string>
-    <string name="jail_status_appops_missing">聯絡人、位置等項目的限制未生效</string>
-    <string name="jail_status_new_apps_not_held">新安裝的應用程式可能在隔離前啟動</string>
-    <plurals name="jail_status_new_apps_held">
-        <item quantity="other">有 %d 個新安裝的應用程式尚未隔離，目前無法啟動</item>
-    </plurals>
+    <string name="jail_status_gate_missing">目前核心不支援啟動隔離</string>
+    <string name="jail_status_appops_missing">權限隔離異常，請重新啟動裝置</string>
+    <string name="jail_status_new_apps_not_held">新應用程式將在啟動後隔離</string>
     <plurals name="jail_status_new_apps_failed">
-        <item quantity="other">無法隔離 %d 個新應用程式。這些應用程式可以在未隔離的情況下啟動。</item>
+        <item quantity="other">未能隔離 %d 個新應用程式</item>
     </plurals>
     <plurals name="jail_status_new_apps_pending">
-        <item quantity="other">有 %d 個新安裝的應用程式尚未隔離</item>
+        <item quantity="other">正在隔離 %d 個新應用程式…</item>
     </plurals>
     <string name="jail_release_all">解除全部隔離</string>
     <string name="jail_release_all_summary">隔離儲存空間中的檔案保留</string>
@@ -139,11 +130,10 @@
     <string name="jail_item_contacts_on_detail">權限顯示為已授予，但聯絡人查詢傳回空結果。</string>
     <string name="jail_contacts_selected">僅限所選聯絡人</string>
     <string name="jail_contacts_detail">只能讀取所選的姓名、電話號碼和電子郵件地址。</string>
-    <string name="jail_contacts_inactive">聯絡人篩選未生效，存取範圍由 Android 權限決定。</string>
-    <string name="jail_contacts_unknown">無法確認聯絡人篩選是否生效。</string>
-    <string name="jail_contacts_enable">在 Vector 或 LSPosed 中為 Big Brother 勾選「聯絡人儲存空間」，然後重新啟動裝置。</string>
-    <string name="jail_contacts_restart">已勾選「聯絡人儲存空間」。請重新啟動裝置以載入模組。</string>
-    <string name="jail_contacts_check_scope">請在 Vector 或 LSPosed 中檢查 Big Brother 的「聯絡人儲存空間」作用範圍。</string>
+    <string name="jail_contacts_enable">在 Vector 或 LSPosed 中為 Big Brother 啟用「聯絡人儲存空間」，然後重新啟動裝置。</string>
+    <string name="jail_contacts_restart">重新啟動裝置以啟用「聯絡人儲存空間」。</string>
+    <string name="jail_contacts_check_scope">請在 Vector 或 LSPosed 中確認已啟用「聯絡人儲存空間」，然後重新啟動裝置。</string>
+    <string name="jail_contacts_retry">重新整理以檢查聯絡人儲存空間</string>
     <string name="jail_contacts_primary">只有主要使用者能為自己安裝的應用程式選取聯絡人。</string>
     <string name="jail_contacts_manage_global">管理全域清單</string>
     <string name="jail_contacts_customize">個別設定</string>
@@ -186,7 +176,7 @@
     <string name="jail_item_device_ids_on_detail">應用程式會取得專用且固定的虛擬 Android ID，無法讀取廣告 ID、電話號碼或電話狀態。</string>
     <string name="jail_item_debug_state_on_detail">USB 偵錯、無線偵錯和開發人員選項均顯示為關閉，偵錯功能本身不受影響。</string>
     <string name="jail_item_root_state_on_detail">應用程式找不到 root 管理工具的檔案、模組和 su 指令。模組對系統的修改（如字型）在該應用程式中不生效。</string>
-    <string name="jail_item_bootloader_state_on_detail">系統屬性顯示為已鎖定。使用硬體金鑰認證的應用程式仍能得知真實狀態。</string>
+    <string name="jail_item_bootloader_state_on_detail">系統屬性顯示 Bootloader 已鎖定。</string>
     <string name="jail_item_accessibility_state_on_detail">應用程式無法得知其他應用程式的哪些服務已開啟。螢幕閱讀器等服務在該應用程式中照常運作。</string>
     <string name="jail_item_installed_apps_on_detail">已安裝的應用程式清單只會列出系統應用程式和該應用程式本身。無法讀取使用統計資料。</string>
     <string name="jail_visible_count">系統應用程式和自身 + %1$d 個</string>
@@ -230,6 +220,7 @@
 
     <string name="jail_section_network">網路</string>
     <string name="jail_network_allowed_detail">按系統設定聯網</string>
+    <string name="jail_network_connections_blocked">已封鎖網路連線</string>
     <string name="jail_network_record_summary">記錄連線的網域名稱、位址和連接埠，保留 30 天</string>
     <string name="jail_network_recording_since">自 %1$s 起記錄</string>
     <string name="jail_network_activity">網路活動</string>
@@ -239,11 +230,10 @@
     <plurals name="jail_network_blocked_count">
         <item quantity="other">已封鎖 %1$d 個</item>
     </plurals>
-    <string name="jail_network_name_rules_not_in_effect">已儲存的網域規則可能無法完全生效</string>
+    <string name="jail_network_name_rules_not_in_effect">網域規則未生效</string>
     <string name="jail_network_recording_unavailable">無法記錄連線</string>
     <string name="jail_network_no_permission">此應用程式未申請網路權限</string>
     <string name="jail_not_in_effect_packet_filter">無法進行網路過濾</string>
-    <string name="jail_not_in_effect_resolver">部分生效：網域名稱查詢未被封鎖</string>
     <string name="jail_network_global_note">作用於未單獨設定的已隔離應用程式。裝置內的連線仍可運作，應用程式不會重新啟動。</string>
     <string name="jail_network_note">裝置內的連線仍可運作，應用程式不會重新啟動。</string>
 
@@ -406,7 +396,6 @@
     <string name="jail_item_clipboard_on_detail">剪貼簿顯示為空白。</string>
     <string name="jail_item_accounts_on_detail">帳戶清單顯示為空白。</string>
     <string name="jail_mode_ask">每次詢問</string>
-    <string name="jail_ask_unavailable">無法詢問，依 Android 規則處理。</string>
     <string name="jail_add_files">新增檔案</string>
     <string name="jail_import_to">複製到 %1$s（%2$s）？</string>
     <string name="jail_import_notice">應用程式可以保留或分享副本。檔案將複製到隔離儲存空間根目錄，現有檔案會保留。</string>

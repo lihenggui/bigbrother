@@ -52,21 +52,21 @@
     <string name="looked_only_note">Просмотр папок, проверка наличия файлов, отслеживание изменений или отклонённые попытки открыть файлы без чтения содержимого.</string>
 
     <string name="status_stopped">Запись остановлена</string>
-    <string name="daemon_stopped">Доступ в это время не записывается.</string>
+    <string name="daemon_stopped">Пока запись остановлена, обращения приложений не фиксируются.</string>
     <string name="status_storage_low">Запись приостановлена</string>
     <string name="status_storage_low_body">Хранилище почти заполнено. Освободите место, чтобы возобновить запись.</string>
-    <string name="status_storage_busy_body">Сейчас не удалось записать новые события. Запись возобновится автоматически, когда освободится место.</string>
+    <string name="status_storage_busy_body">Ожидание свободного места. Запись возобновится автоматически.</string>
     <string name="daemon_starting">Запуск записи…</string>
     <string name="start_daemon">Начать запись</string>
     <string name="install_module">Настроить запись</string>
     <string name="updating_module">Завершение обновления…</string>
     <string name="update_failed_title">Обновление не может быть завершено</string>
     <string name="module_pending_reboot">Требуется перезагрузка</string>
-    <string name="module_pending_reboot_body">Модуль, установленный в менеджере root, начнёт действовать после следующей перезагрузки.</string>
+    <string name="module_pending_reboot_body">Перезагрузите устройство, чтобы активировать модуль из root-менеджера.</string>
     <string name="installing_module">Настройка записи…</string>
     <string name="install_failed_title">Не удалось настроить запись</string>
     <string name="setup_body">Для записи Big Brother требуется доступ root. Настройка не требует перезагрузки.</string>
-    <string name="setup_pending_body">Модуль, установленный в менеджере root, начнёт действовать после следующей перезагрузки. Запись можно настроить и сейчас, без перезагрузки.</string>
+    <string name="setup_pending_body">Перезагрузите устройство, чтобы активировать модуль root-менеджера, или настройте запись сейчас без перезагрузки.</string>
     <string name="scopes_reminder_title">Проверить настройки модуля</string>
     <string name="scopes_hidden">Напоминание скрыто</string>
     <string name="scopes_undo">Отменить</string>

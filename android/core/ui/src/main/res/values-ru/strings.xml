@@ -29,9 +29,9 @@
     <string name="no_root_title">Нужен root-доступ</string>
     <string name="no_root_body">Предоставьте доступ root в менеджере root (KernelSU, Magisk или APatch), затем повторите попытку.</string>
     <string name="no_module_title">Запись не настроена</string>
-    <string name="no_module_body">Настройте запись на вкладке «Обзор».</string>
+    <string name="no_module_body">Откройте «Обзор», чтобы настроить запись.</string>
     <string name="old_module_title">Обновление не завершено</string>
-    <string name="old_module_body">До завершения обновления эта функция недоступна. Откройте вкладку «Обзор», чтобы завершить обновление.</string>
+    <string name="old_module_body">Откройте «Обзор», чтобы завершить обновление модуля.</string>
     <string name="error_title">Не удалось загрузить записи</string>
 
     <string name="topic_mac_address_title">MAC-адрес</string>
@@ -216,13 +216,13 @@
     <string name="sensor_pose_6dof">Поза 6DoF</string>
     <string name="sensor_head_tracker">Трекер головы</string>
     <string name="sensor_heading">Азимут</string>
-    <string name="command_failed">Операцию не удалось завершить.</string>
-    <string name="daemon_bad_response">Ответ прочитать не удалось.</string>
-    <string name="database_busy">База данных записей занята.</string>
+    <string name="command_failed">Не удалось выполнить действие. Попробуйте снова.</string>
+    <string name="daemon_bad_response">Неожиданный ответ службы записи.</string>
+    <string name="database_busy">База данных записей занята. Попробуйте снова.</string>
     <string name="daemon_unavailable">Запись не ведется.</string>
     <string name="destination_missing">Пункт назначения больше не доступен.</string>
     <string name="app_missing">Это приложение больше не установлено для этого пользователя Android.</string>
-    <string name="timed_out">Время операции истекло.</string>
+    <string name="timed_out">Время ожидания истекло. Попробуйте снова.</string>
     <string name="invalid_period">Выберите более короткий, непустой временной диапазон.</string>
     <string name="module_version_unreadable">Установленную версию невозможно прочитать.</string>
     <string name="unsupported_architecture">Запись не поддерживает процессор этого устройства.</string>
@@ -230,13 +230,13 @@
     <string name="kernel_too_old">Требуется ядро 5.10 или новее.</string>
     <string name="module_archive_invalid">Файлы, необходимые для записи, не удалось прочитать из пакета приложения. Переустановите приложение.</string>
     <string name="database_incompatible">Эта версия не может читать существующие записи.</string>
-    <string name="module_install_failed">Установка не завершена. Экспортируйте журналы в настройках для отчета об ошибке.</string>
-    <string name="module_update_failed">Попробуйте еще раз. Если снова произойдет сбой, экспортируйте журналы в настройках для отчета об ошибке.</string>
+    <string name="module_install_failed">Настройка не удалась. Экспортируйте журналы в настройках, чтобы сообщить о проблеме.</string>
+    <string name="module_update_failed">Обновление не удалось. Попробуйте снова или экспортируйте журналы в настройках.</string>
     <string name="daemon_start_failed">Не удалось начать запись.</string>
     <string name="installed_apps_unavailable">Установленные приложения не читаются.</string>
     <string name="module_disabled">Модуль Big Brother отключён или помечен для удаления в менеджере root. Измените настройку в менеджере.</string>
     <string name="module_remove_failed">Не удалено. Попробуйте еще раз.</string>
-    <string name="daemon_not_reporting">Запись запущена, но данных пока нет. Если это не изменится, экспортируйте журналы в разделе «Настройки» для отчёта об ошибке.</string>
+    <string name="daemon_not_reporting">Запись запущена, но данные пока не поступают. Если проблема сохраняется, экспортируйте журналы в настройках.</string>
     <string name="file_access_denied">Общее хранилище недоступно. Проверьте, предоставлен ли root-доступ.</string>
     <string name="export_logs_failed">Журналы не удалось собрать.</string>
     <string name="storage_locked">Разблокируйте устройство, чтобы получить доступ к изолированному хранилищу.</string>
@@ -313,7 +313,7 @@
     <string name="jail_items_not_in_effect">Не действует: %1$s</string>
     <string name="jail_not_in_effect_until_restart">Вступит в силу после перезагрузки устройства</string>
     <string name="jail_not_in_effect_until_app_restart">Вступит в силу после перезапуска приложения</string>
-    <string name="jail_checking_app_ops">Проверка ограничений Android…</string>
+    <string name="jail_checking_app_ops">Применение ограничений…</string>
     <string name="jail_mode_selected_photos">Выбранные фото и видео</string>
     <string name="jail_mode_coarse">Приблизительное местоположение</string>
     <string name="jail_mode_photos">Разрешить фото и видео</string>
@@ -323,7 +323,7 @@
     <string name="scopes_restart">Перезагрузите устройство</string>
     <string name="restart_to_finish_setup">Перезагрузите устройство, чтобы завершить настройку</string>
     <string name="restart_to_finish_update">Перезагрузите устройство, чтобы завершить обновление</string>
-    <string name="scopes_unknown">Не удалось проверить область действия</string>
+    <string name="scopes_unknown">Проверьте области модуля в Vector или LSPosed</string>
     <string name="scopes_selected">Выбраны все области</string>
     <string name="scopes_hide">Скрыть напоминание</string>
 </resources>

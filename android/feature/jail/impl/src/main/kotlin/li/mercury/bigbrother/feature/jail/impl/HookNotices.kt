@@ -69,11 +69,10 @@ internal fun SystemHooks.notices(
 }
 
 /** The parts of each item that the cards above the list of apps report: the [notices], and those for storage and app ops. */
-internal fun SandboxStatus?.coveredParts(notices: List<HookNotice>): Map<SandboxItem, Set<SandboxPart>> = SandboxItem.entries.associateWith { item ->
+internal fun SandboxStatus?.coveredParts(notices: List<HookNotice>): Map<SandboxItem, Set<SandboxPart>> = SandboxItem.entries.associateWith {
     buildSet {
         addAll(SYSTEM_HOOKS)
-        // Without it, only name lookups get through a blocked network: no card says so.
-        if (this@coveredParts?.gate == false && item != SandboxItem.NETWORK) add(SandboxPart.MOUNTS)
+        if (this@coveredParts?.gate == false) add(SandboxPart.MOUNTS)
         if (this@coveredParts?.appOps == false) add(SandboxPart.APP_OPS)
         if (notices.any { it.problem == HookProblem.AWAITS_RESTART || it.problem == HookProblem.DEGRADED }) {
             // Restarting the device also restarts every app and service.

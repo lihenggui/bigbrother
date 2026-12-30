@@ -364,21 +364,24 @@ private fun StatusRow(state: JailSettingsUiState, holdExpected: Boolean, count: 
         // The cards above, or the item, say why.
         if (state.hookProblems.any { it != HookProblem.AWAITS_RESTART }) add(stringResource(R.string.jail_some_not_in_effect))
         if (status != null && !status.appOps) add(stringResource(R.string.jail_status_appops_missing))
-        if (status != null && !status.network) add(stringResource(R.string.jail_status_network_missing))
-        val pending = status?.newAppsPending ?: 0
-        if (pending > 0) {
-            val text = if (status?.newAppsHeld == true) R.plurals.jail_status_new_apps_held else R.plurals.jail_status_new_apps_pending
-            add(pluralStringResource(text, pending, pending))
-        }
+        val networkBlockingUsed = state.modeOf(SandboxItem.NETWORK).isOn || state.appBlocksNetwork
+        if (status != null && !status.network && networkBlockingUsed) add(stringResource(R.string.jail_status_network_missing))
         val failed = status?.newAppsFailed ?: 0
         if (failed > 0) {
             add(pluralStringResource(R.plurals.jail_status_new_apps_failed, failed, failed))
+        }
+    }
+    val restart = state.hooks.restartReason.takeIf { HookProblem.AWAITS_RESTART in state.hookProblems }
+    val notes = buildList {
+        restart?.let { add(stringResource(it.title)) }
+        val pending = status?.newAppsPending ?: 0
+        if (pending > 0) {
+            add(pluralStringResource(R.plurals.jail_status_new_apps_pending, pending, pending))
         }
         if (holdExpected && status != null && !status.newAppsHeld) {
             add(stringResource(R.string.jail_status_new_apps_not_held))
         }
     }
-    val restart = state.hooks.restartReason.takeIf { HookProblem.AWAITS_RESTART in state.hookProblems }
     val colors = MaterialTheme.colorScheme
     ListItem(
         modifier = modifier,
@@ -401,7 +404,7 @@ private fun StatusRow(state: JailSettingsUiState, holdExpected: Boolean, count: 
             }
         },
         supportingContent = {
-            val lines = problems + listOfNotNull(restart?.let { stringResource(it.title) })
+            val lines = problems + notes
             val text = when {
                 status == null -> stringResource(R.string.jail_status_checking)
                 lines.isNotEmpty() -> lines.joinToString(stringResource(R.string.jail_list_separator))

@@ -37,21 +37,21 @@
     <string name="looked_only_note">フォルダの一覧取得、ファイルの存在確認、変更の監視、または拒否されたファイルのオープンのみで、内容は読み取っていません。</string>
 
     <string name="status_stopped">記録停止中</string>
-    <string name="daemon_stopped">その間のアクセスは記録されません。</string>
+    <string name="daemon_stopped">停止中はアプリのアクセスは記録されません。</string>
     <string name="status_storage_low">記録を一時停止中</string>
     <string name="status_storage_low_body">ストレージの空き容量が不足しています。空き容量を確保すると記録が再開されます。</string>
-    <string name="status_storage_busy_body">現在新しい記録を書き込めません。空き容量が確保されると記録は自動的に再開されます。</string>
+    <string name="status_storage_busy_body">ストレージの空き容量を待機しています。確保され次第、自動で再開します。</string>
     <string name="daemon_starting">記録を開始しています…</string>
     <string name="start_daemon">記録を開始</string>
     <string name="install_module">記録をセットアップ</string>
     <string name="updating_module">アップデートを完了しています…</string>
     <string name="update_failed_title">アップデートを完了できませんでした</string>
     <string name="module_pending_reboot">再起動が必要です</string>
-    <string name="module_pending_reboot_body">root管理アプリでインストールしたモジュールは、次回の再起動後に有効になります。</string>
+    <string name="module_pending_reboot_body">root マネージャーでインストールしたモジュールを有効にするには、デバイスを再起動してください。</string>
     <string name="installing_module">記録をセットアップ中…</string>
     <string name="install_failed_title">記録を設定できませんでした</string>
     <string name="setup_body">Big Brotherはrootアクセスで記録します。セットアップ時に再起動は不要です。</string>
-    <string name="setup_pending_body">root管理アプリでインストールしたモジュールは、次回の再起動後に有効になります。再起動せずに記録をセットアップすることもできます。</string>
+    <string name="setup_pending_body">root マネージャーのモジュールを有効にするには再起動してください。再起動せずに今すぐ記録を設定することもできます。</string>
     <string name="scopes_reminder_title">モジュール設定を確認</string>
     <string name="scopes_hidden">通知を非表示にしました</string>
     <string name="scopes_undo">元に戻す</string>
