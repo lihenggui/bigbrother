@@ -284,6 +284,8 @@
     <string name="file_access_denied">Shared storage is not accessible. Check that root access is granted.</string>
     <string name="export_logs_failed">The logs could not be collected.</string>
     <string name="storage_locked">Unlock the device to access isolated storage.</string>
+    <string name="folder_not_shareable">This folder cannot be shared. Choose another folder in the internal storage.</string>
+    <string name="file_picker_off">The system file picker is turned off. Turn on the Files app in Android settings and try again.</string>
 
     <!-- Well-known media library collections. -->
     <string name="collection_images">Photos</string>

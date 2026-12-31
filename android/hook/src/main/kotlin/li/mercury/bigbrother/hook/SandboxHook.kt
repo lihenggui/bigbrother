@@ -28,7 +28,6 @@ import li.mercury.bigbrother.hook.HookThreads.awaitEnd
 import li.mercury.bigbrother.hook.HookThreads.finish
 import org.lsposed.hiddenapibypass.HiddenApiBypass
 import java.io.File
-import java.lang.reflect.Field
 import java.lang.reflect.Method
 import java.lang.reflect.Modifier
 import java.util.EnumMap
@@ -331,27 +330,10 @@ internal class SandboxHook(private val module: XposedInterface, private val file
         return true
     }
 
-    @SuppressLint("PrivateApi")
     private fun hookUriGrants(health: Health, classLoader: ClassLoader): Boolean {
-        val grant = Class.forName(URI_PERMISSION_CLASS, false, classLoader)
-        val method = grant.declaredMethods.asList().targets("getStrength") { it.matches("int", "int") }?.singleOrNull() ?: return false
-        val callers = Class.forName(URI_GRANTS_CLASS, false, classLoader).declaredMethods.asList()
-            .targets("checkUriPermissionLocked") { it.matches("boolean", GRANT_URI_CLASS, "int", "int") } ?: return false
-        val field = { name: String ->
-            grant.getDeclaredField(name).apply {
-                check(type == Int::class.javaPrimitiveType && !Modifier.isStatic(modifiers))
-                isAccessible = true
-            }
-        }
-        val hooker = UriGrantHooker(
-            health,
-            list,
-            targetUid = field("targetUid"),
-            ownedModeFlags = field("ownedModeFlags"),
-            globalModeFlags = field("globalModeFlags"),
-        )
-        hookProtective(method, hooker)
-        return deoptimize(callers)
+        val grants = UriGrantChecks.find(classLoader) ?: return false
+        hookProtective(grants.strength, UriGrantHooker(health, list, grants))
+        return deoptimize(grants.callers)
     }
 
     @SuppressLint("PrivateApi")
@@ -515,11 +497,6 @@ internal class SandboxHook(private val module: XposedInterface, private val file
         if (method.name != name) return@firstOrNull false
         val signature = method.signature()
         signature.matches(returns, "java.lang.String", "long", "int") || signature.matches(returns, "java.lang.String", "int", "int")
-    }
-
-    /** A recognized overload cannot establish coverage of a different one. */
-    private fun List<Method>.targets(name: String, supported: (HookSignature) -> Boolean): List<Method>? = filter { it.name == name && !Modifier.isStatic(it.modifiers) }.takeIf { methods ->
-        methods.isNotEmpty() && methods.all { supported(it.signature()) }
     }
 
     /**
@@ -700,29 +677,6 @@ internal class SandboxHook(private val module: XposedInterface, private val file
     }
 
     /**
-     * Answers how strong a grant to a file is, for an app whose storage is
-     * isolated, from the grants of the moment alone. Named class, not a
-     * lambda: see `ProviderHook.RecordingHooker`.
-     */
-    private class UriGrantHooker(
-        health: Health,
-        private val list: SandboxList,
-        private val targetUid: Field,
-        private val ownedModeFlags: Field,
-        private val globalModeFlags: Field,
-    ) : FailSafeHooker(health, "file grants") {
-        override fun replacement(chain: XposedInterface.Chain): Any? {
-            val grant = chain.thisObject ?: return null
-            if (!list.isolatesStorageOf(targetUid.getInt(grant))) return null
-            return strengthOfTheMoment(
-                chain.getArg(0) as Int,
-                ownedModeFlags.getInt(grant),
-                globalModeFlags.getInt(grant),
-            )
-        }
-    }
-
-    /**
      * Runs the original method unless [replacement] returns a value to
      * answer with instead. If [replacement] throws, the original runs as if
      * the hook were not there, and the first such failure is logged; the
@@ -775,11 +729,6 @@ internal class SandboxHook(private val module: XposedInterface, private val file
 
         /** Android 12 and later. */
         const val PROVIDER_HELPER_CLASS = "com.android.server.am.ContentProviderHelper"
-
-        /** Android 11 and later. */
-        const val URI_PERMISSION_CLASS = "com.android.server.uri.UriPermission"
-        const val URI_GRANTS_CLASS = "com.android.server.uri.UriGrantsManagerService"
-        const val GRANT_URI_CLASS = "com.android.server.uri.GrantUri"
 
         val FILTER_CLASSES = listOf(
             // Android 13 to 17.

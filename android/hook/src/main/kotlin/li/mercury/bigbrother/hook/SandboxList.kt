@@ -77,6 +77,7 @@ internal class SandboxList(
     fun hidesDebuggingFrom(uid: Int): Boolean = snapshot.entries[uid]?.hidesDebugging == true
     fun hidesAccessibilityFrom(uid: Int): Boolean = snapshot.entries[uid]?.hidesAccessibility == true
     fun isolatesStorageOf(uid: Int): Boolean = snapshot.entries[uid]?.isolatesStorage == true
+    fun foldersSharedWith(uid: Int): Set<String> = snapshot.entries[uid]?.sharedFolders.orEmpty()
 
     /** Runs on the worker so a slow read never interrupts enforcement. */
     fun reload() {

@@ -455,6 +455,12 @@ fn draw_name() -> io::Result<String> {
     Ok(format!(".{:08x}", u32::from_le_bytes(bytes)))
 }
 
+/// Whether `name` is of the form that [`draw_name`] gives.
+pub(super) fn is_drawn_name(name: &str) -> bool {
+    name.strip_prefix('.')
+        .is_some_and(|digits| digits.len() == 8 && digits.bytes().all(|b| b.is_ascii_hexdigit()))
+}
+
 fn no_free_name() -> io::Error {
     io::Error::new(
         io::ErrorKind::AlreadyExists,

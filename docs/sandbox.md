@@ -18,7 +18,7 @@ has the new view.
 
 | | What the app gets | How | Needs |
 | --- | --- | --- | --- |
-| Shared storage | A directory of its own in place of `/storage/emulated/<user>`, empty at first, which it can write to. Its own `Android/data`, `obb` and `media` directories stay. Other volumes (SD cards) are empty. A file chosen for it in the system's file picker is open to it for that use only. | Mounts made in the app's mount namespace as it starts; a hook in system_server for the files picked through the system | root; LSPosed or Vector for picked files |
+| Shared storage | A directory of its own in place of `/storage/emulated/<user>`, empty at first, which it can write to. Its own `Android/data`, `obb` and `media` directories stay. Other volumes (SD cards) are empty. A file chosen for it in the system's file picker is open to it for that use only, and a [shared folder](#shared-folders) until it is no longer shared. | Mounts made in the app's mount namespace as it starts; a hook in system_server for the files picked through the system | root; LSPosed or Vector for picked files |
 | Kernel information | Another [processor](#the-processor), with the device's number of cores and instructions | The same mounts | root |
 | Contacts | An empty list by default or [selected contact details](#selected-contacts) | App ops for an empty list, a read-only view for selected details | root, plus LSPosed or Vector for selected details |
 | Personal data | No access to calendar, messages, call log, accounts, location, clipboard, camera, microphone, body sensors, media, usage statistics, nearby devices | App ops set to "ignored" for the app's uid; for an approximate location, the precise location permission revoked | root |
@@ -131,6 +131,39 @@ metadata redacted. Other files stay hidden, and writes go to the app's sandbox
 directory. An app that targets Android 12 or earlier reads `MediaStore` through
 `READ_EXTERNAL_STORAGE` and gets no media library. On Android 12 the mode is the
 same as `on`.
+
+### Shared folders
+
+```sh
+$bbd sandbox share com.example.app Documents/Notes
+$bbd sandbox unshare com.example.app Documents/Notes
+```
+
+A shared folder is the device's own, at its own path in the app's storage. The
+app reads, creates, changes, renames and deletes files in it, as with a folder
+chosen in Android's folder picker, and the media library is told of each change.
+Everything else the app writes goes to its sandbox directory; between the two, a
+file is copied, not renamed, as between volumes. The folders apply in every mode of
+`storage` but `off`. A change of them restarts the app.
+
+An app can have up to 32 folders of the internal storage. The whole storage and
+`Android` cannot be shared.
+
+Photos and videos of other apps are read as Android gives them to an app without
+the media location permission. The app can replace such a file as a whole, append
+to it, rename it or delete it. Writing into the middle of one, shortening it and
+giving it the name of another kind of file fail with `EPERM`. The app reads and
+changes what it wrote itself like any other file, until the device restarts or
+the folders change; from then on those photos count as another app's.
+
+File locks hold among the app's own processes. In the file picker's provider,
+grants the app keeps for files and folders apply again while a shared folder
+contains them; this needs the hook in system_server. As on any device, a photo
+opened through such a grant has its location.
+
+An app with shared folders is not started while the file system that shows them
+is missing. The daemon starts that file system again within seconds, and waits
+longer when it keeps ending.
 
 ### Selected contacts
 
@@ -513,6 +546,7 @@ access of the record to after its last one. These count as obtained:
 
 - what was asked for in a mode that gives the app some of the data (`coarse`,
   `photos`).
+- files, for an app with shared folders.
 - a lookup of an app that was among the exceptions to `installed_apps` at any
   time in the last 90 days.
 - a permission the system says was used, and a query that returned something.
@@ -606,30 +640,45 @@ then has the system's own files in those places: what a module replaces, such as
 a font, is the original again. Nothing is detached on a mount that is shared
 with other processes.
 
-### Photo and video projection
+### Photo, video and folder projection
 
-For `storage=photos` on Android 13+, the daemon runs a per-app FUSE server
-(`bbd mediafs`) in its own isolated `MS_SLAVE` mount namespace, so no pre-mounts
-appear in `zygote` or app mount tables. When the app starts, the gate enters
-that namespace to clone the mount with `open_tree`, then moves it onto
-`/storage/emulated/<user>` in the app's mount namespace. If the FUSE mount is
-unavailable, the gate falls back to the isolated sandbox directory.
+For `storage=photos` on Android 13+ and for an app with shared folders, the
+daemon runs a per-app FUSE server (`bbd mediafs`) in its own isolated `MS_SLAVE`
+mount namespace, so no pre-mounts appear in `zygote` or app mount tables. When
+the app starts, the gate enters that namespace to clone the mount with
+`open_tree`, then moves it onto `/storage/emulated/<user>` in the app's mount
+namespace. If the FUSE mount is unavailable, an app with shared folders is not
+started, as the folders would look empty to it. Other apps get the isolated
+sandbox directory.
 
 Each FUSE instance merges two layers: the app's writable sandbox directory on
 top, and a read-only view of authorized photos and videos beneath it at their
-original relative paths (excluding `Android/data`, `obb` and `media`). A
-root-only Unix socket in the resident framework helper lists `MediaStore` rows
-and opens descriptors only when the requested package belongs to the UID, the
-UID holds the full runtime photo or video grant, and at least one package in
-that UID holds it without `FLAG_REVOKED_COMPAT` and with raw app op
-`MODE_ALLOWED`. Every opened file descriptor is redacted through
-`MediaProvider` so location metadata stays stripped regardless of file
-ownership.
+original relative paths (excluding `Android/data`, `obb` and `media`). Shared
+folders take the place of both layers at their paths. A root-only Unix socket in
+the resident framework helper lists `MediaStore` rows and opens their
+descriptors only when the requested package belongs to the UID, the UID holds
+the full runtime photo or video grant, and at least one package in that UID
+holds it without `FLAG_REVOKED_COMPAT` and with raw app op `MODE_ALLOWED`. Every
+descriptor is redacted through `MediaProvider` so location metadata stays
+stripped regardless of file ownership.
+
+The server reaches the files of a shared folder through the system's own view of
+the storage (`/mnt/user/<user>/emulated/<user>`), which gives new files the owner
+and mode of any others. Each path is resolved from the folder with `openat2` and
+may not leave it or pass a symbolic link. Photos and videos are opened for
+reading through the helper's redacted descriptors, except those with nothing but
+the app's own data in them, which it created or emptied and wrote anew. Until it
+is started again, the server remembers the last 8,192 such files with their
+length; one that has another length by now was written by another app and is
+redacted. `MediaProvider` finds an open photo by its name, so while one is being
+opened, a rename of a photo or a directory in a shared folder by any isolated app
+waits, for up to six seconds.
+After a change, the helper has `MediaProvider` scan the path.
 
 `bbd mediafs` double-forks into PID 1 so active mounts stay connected across
 `bbd run` restarts, records its PID and kernel start time to guard against PID
 reuse, and is detached before `uninstall.sh` removes module data. While any app
-uses `storage=photos`, the daemon periodically checks each server's liveness,
+has such a view, the daemon periodically checks each server's liveness,
 respawns crashed servers with capped backoff, and restarts processes still
 holding a dead or fallback mount once the new FUSE instance is up. Non-root
 inode numbers encode the backing layer in their low two bits so the tracer

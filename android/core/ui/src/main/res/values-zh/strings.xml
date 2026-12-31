@@ -215,6 +215,8 @@
     <string name="file_access_denied">无法访问共享存储，请确认已授予 root 权限。</string>
     <string name="export_logs_failed">无法收集日志。</string>
     <string name="storage_locked">解锁设备后即可访问隔离存储。</string>
+    <string name="folder_not_shareable">无法共享此文件夹，请选择内部存储中的其他文件夹。</string>
+    <string name="file_picker_off">系统文件选择器已停用，请在系统设置中启用“文件”应用后重试。</string>
 
     <string name="collection_images">照片</string>
     <string name="collection_videos">视频</string>

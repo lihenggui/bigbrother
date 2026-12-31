@@ -35,6 +35,7 @@ private const val CLIENT_TIMEOUT_MS = 5_000
 private const val SOCKET_MODE_OWNER_ONLY = 0x180 // 0600
 private const val WORKER_THREADS = 4
 private const val WORKER_QUEUE_CAPACITY = 16
+private const val SCAN_QUEUE_CAPACITY = 1024
 private const val SHUTDOWN_WAIT_SECONDS = 2L
 private val ERROR_LOG_INTERVAL_NANOS = TimeUnit.SECONDS.toNanos(30)
 
@@ -49,15 +50,10 @@ internal class MediaBrokerServer(
     private val handler: MediaBrokerHandler<ParcelFileDescriptor>,
 ) {
     private val lastErrorLogNanos = AtomicLong(0L)
-    private val workers = ThreadPoolExecutor(
-        WORKER_THREADS,
-        WORKER_THREADS,
-        30L,
-        TimeUnit.SECONDS,
-        ArrayBlockingQueue(WORKER_QUEUE_CAPACITY),
-    ) { runnable ->
-        Thread(runnable, "media-broker-worker").apply { isDaemon = true }
-    }.apply { allowCoreThreadTimeOut(true) }
+    private val workers = executor(WORKER_THREADS, WORKER_QUEUE_CAPACITY, "media-broker-worker")
+
+    /** A large folder takes long to go through, and the photos an app opens must not wait for it. */
+    private val scanner = executor(1, SCAN_QUEUE_CAPACITY, "media-broker-scanner")
 
     fun run(onReady: () -> Unit = {}) {
         val (server, ownedFd) = bindFilesystemSocket(socketPath)
@@ -90,7 +86,9 @@ internal class MediaBrokerServer(
                 }
                 when (request) {
                     is MediaRequest.ListMedia -> serveList(socket, request)
-                    is MediaRequest.OpenMedia -> serveOpen(socket, request)
+                    is MediaRequest.OpenMedia -> serveFile(socket, handler.openMedia(request))
+                    is MediaRequest.OpenShared -> serveFile(socket, handler.openShared(request))
+                    is MediaRequest.Scan -> writeResponse(socket, if (scanLater(request)) "END\n" else "ERR\n")
                 }
             }
         } catch (e: Throwable) {
@@ -101,6 +99,20 @@ internal class MediaBrokerServer(
                 // Socket may already be closed or disconnected.
             }
         }
+    }
+
+    /** Whether there is room for it. */
+    private fun scanLater(request: MediaRequest.Scan): Boolean = try {
+        scanner.execute {
+            try {
+                handler.scan(request)
+            } catch (e: Throwable) {
+                logRateLimited(e)
+            }
+        }
+        true
+    } catch (_: RejectedExecutionException) {
+        false
     }
 
     private fun serveList(socket: LocalSocket, request: MediaRequest.ListMedia) {
@@ -114,8 +126,7 @@ internal class MediaBrokerServer(
         out.flush()
     }
 
-    private fun serveOpen(socket: LocalSocket, request: MediaRequest.OpenMedia) {
-        val pfd = handler.openMedia(request)
+    private fun serveFile(socket: LocalSocket, pfd: ParcelFileDescriptor?) {
         if (pfd == null) {
             writeResponse(socket, "ERR\n")
             return
@@ -178,12 +189,23 @@ internal class MediaBrokerServer(
 
     private fun shutdownWorkers() {
         workers.shutdownNow()
+        scanner.shutdownNow()
         try {
             workers.awaitTermination(SHUTDOWN_WAIT_SECONDS, TimeUnit.SECONDS)
         } catch (_: InterruptedException) {
             Thread.currentThread().interrupt()
         }
     }
+
+    private fun executor(threads: Int, capacity: Int, name: String) = ThreadPoolExecutor(
+        threads,
+        threads,
+        30L,
+        TimeUnit.SECONDS,
+        ArrayBlockingQueue(capacity),
+    ) { runnable ->
+        Thread(runnable, name).apply { isDaemon = true }
+    }.apply { allowCoreThreadTimeOut(true) }
 
     private fun closeQuietly(socket: LocalSocket) {
         try {

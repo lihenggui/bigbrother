@@ -252,6 +252,36 @@ class BbdSandboxTest {
     }
 
     @Test
+    fun givenSharedFolders_whenRead_thenKeptAsListed() = runTest {
+        val base = parseJsonObject(bbdFixture("sandbox-apps"))
+        val apps = base.getValue("apps").jsonArray
+        val folders = JsonArray(listOf(JsonPrimitive("DCIM/Trips 2026"), JsonPrimitive("Documents/Notes")))
+        val listJson = JsonObject(base + ("apps" to JsonArray(listOf(JsonObject(apps[0].jsonObject + ("folders" to folders))))))
+
+        val shared = RootShellBbdDataSource(TestBbdRootShell(listJson.toString()), Dispatchers.Unconfined).listSandboxApps().single()
+        val none = RootShellBbdDataSource(TestBbdRootShell(base.toString()), Dispatchers.Unconfined).listSandboxApps().single()
+
+        assertEquals(listOf("DCIM/Trips 2026", "Documents/Notes"), shared.asExternalModel().sharedFolders)
+        assertEquals(emptyList(), none.asExternalModel().sharedFolders)
+    }
+
+    @Test
+    fun givenFolder_whenSharedAndNoLonger_thenQuotedFromTheTopOfTheStorageAndOutOfLabels() = runTest {
+        val shell = TestBbdRootShell("")
+        val source = RootShellBbdDataSource(shell, Dispatchers.Unconfined)
+
+        source.setSandboxFolder("com.example.caller", 10, "-Notes/it's", shared = true)
+        source.setSandboxFolder("com.example.caller", 10, "-Notes/it's", shared = false)
+
+        val folder = """'/sdcard/-Notes/it'\''s'"""
+        assertEquals(
+            listOf("share 'com.example.caller' $folder --user 10", "unshare 'com.example.caller' $folder --user 10"),
+            shell.lines.map { it.substringAfter(" sandbox ").substringBefore(" --json;") },
+        )
+        assertEquals(listOf("bbd sandbox share", "bbd sandbox unshare"), shell.labels)
+    }
+
+    @Test
     fun givenVisibleApps_whenSetGloballyAndPerApp_thenOneQuotedModeIsReadBackAndNamesStayOutOfLabels() = runTest {
         val shell = TestBbdRootShell("""{"items":{"installed_apps":"allow:com.example.one+com.example.two","camera":"allow:com.example.one"},"auto":false}""")
         val source = RootShellBbdDataSource(shell, Dispatchers.Unconfined)

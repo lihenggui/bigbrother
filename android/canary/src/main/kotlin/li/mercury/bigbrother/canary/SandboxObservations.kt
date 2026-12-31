@@ -26,6 +26,7 @@ import android.content.Intent
 import android.content.ServiceConnection
 import android.content.pm.ApplicationInfo
 import android.location.LocationManager
+import android.media.ExifInterface
 import android.net.LocalSocket
 import android.net.LocalSocketAddress
 import android.net.Uri
@@ -57,6 +58,7 @@ import kotlin.math.roundToInt
  */
 internal fun Activity.reportSandboxView(view: (String, () -> Any?) -> Unit) {
     reportStorage(view)
+    intent.getStringExtra(EXTRA_FOLDER)?.let { reportSharedFolder(File("/storage/emulated/0", it), view) }
     reportKernelInfo(view)
     reportPersonalData(view)
     reportNetwork(view)
@@ -86,6 +88,35 @@ private fun Activity.reportStorage(view: (String, () -> Any?) -> Unit) {
     }
     view("write") { File(shared, "Download/bb_canary.txt").apply { writeText("written") }.readText() }
     view("own_dir") { File(getExternalFilesDir(null), "bb_canary.txt").apply { writeText("written") }.readText() }
+}
+
+/** What this app can do in a folder the check put into the real storage and may have shared with it. */
+private fun reportSharedFolder(folder: File, view: (String, () -> Any?) -> Unit) {
+    view("folder") { folder.list()?.sorted()?.joinToString(",") }
+    view("folder_read") { File(folder, "note.txt").readText().trim() }
+    view("folder_beside") { File(folder.parentFile, "bb_beside.txt").readText().trim() }
+    // As an editor saves: into a new file that then takes the place of the old one.
+    view("folder_save") {
+        val draft = File(folder, "note.tmp").apply { writeText("saved by the app") }
+        if (draft.renameTo(File(folder, "saved.txt"))) File(folder, "saved.txt").readText() else "not renamed"
+    }
+    view("folder_append") { File(folder, "log.txt").apply { appendText("+app") }.readText().trim() }
+    view("folder_replace") { File(folder, "long.txt").apply { writeText("short") }.readText() }
+    view("folder_delete") { File(folder, "old.txt").delete() }
+    view("folder_new_folder") { File(folder, "New").mkdir() }
+    // Shared storage ignores a character that cannot be seen, and opens the photo.
+    view("folder_photo_disguised") { "${File(folder, "located.jp\u200bg").readBytes().size} bytes" }
+    val photos = mapOf(
+        // Not on shared storage, where nothing is taken out of it.
+        "whole" to File("/data/local/tmp/bb_located.jpg"),
+        "located" to File(folder, "located.jpg"),
+        "hidden" to File(folder, "Hidden/located.jpg"),
+    )
+    for ((name, file) in photos) {
+        view("folder_photo_$name") {
+            "${file.readBytes().size} bytes at ${ExifInterface(file.path).getAttribute(ExifInterface.TAG_GPS_LATITUDE)}"
+        }
+    }
 }
 
 private fun reportKernelInfo(view: (String, () -> Any?) -> Unit) {
@@ -315,6 +346,9 @@ private const val EXTRA_OPS = "ops"
 
 /** The address `scripts/check-sandbox.sh` has the network tried at, `host:port`. */
 private const val EXTRA_NET = "net"
+
+/** A folder of the shared storage, from its top, for [reportSharedFolder]; without it none is looked at. */
+private const val EXTRA_FOLDER = "folder"
 
 /** Where netd listens for the lookups of apps. */
 private const val RESOLVER = "/dev/socket/dnsproxyd"

@@ -49,6 +49,7 @@ internal fun daemonCommandFailure(error: String): RecordsException.CommandFailed
         headline.endsWith(" is not installed") -> LoadFailure.Operation.APP_MISSING
         headline == "no such destination" -> LoadFailure.Operation.DESTINATION_MISSING
         headline == "isolated storage is unavailable until the user unlocks the device" -> LoadFailure.Operation.STORAGE_LOCKED
+        " cannot be shared" in headline || headline == "only a folder of the device's own storage can be shared" -> LoadFailure.Operation.FOLDER_NOT_SHAREABLE
         headline == "timed out" -> LoadFailure.Operation.TIMED_OUT
         else -> LoadFailure.Operation.COMMAND_FAILED
     }

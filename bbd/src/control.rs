@@ -209,6 +209,22 @@ pub enum Request {
         user: u32,
         settings: BTreeMap<Item, Option<Mode>>,
     },
+    /// Share a folder of the device's storage with an app whose storage is
+    /// isolated, by its path from the top of the storage.
+    #[serde(rename = "sandbox.share")]
+    SandboxShare {
+        package: String,
+        #[serde(default)]
+        user: u32,
+        folder: String,
+    },
+    #[serde(rename = "sandbox.unshare")]
+    SandboxUnshare {
+        package: String,
+        #[serde(default)]
+        user: u32,
+        folder: String,
+    },
     /// The global settings: every item's mode for an app without its own.
     #[serde(rename = "sandbox.global")]
     SandboxGlobal,
@@ -283,6 +299,8 @@ fn is_known(cmd: &serde_json::Value) -> bool {
                 | "sandbox.list"
                 | "sandbox.status"
                 | "sandbox.set"
+                | "sandbox.share"
+                | "sandbox.unshare"
                 | "sandbox.global"
                 | "sandbox.set_global"
                 | "net.block"

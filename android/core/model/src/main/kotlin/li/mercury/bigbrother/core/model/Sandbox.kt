@@ -453,6 +453,8 @@ data class SandboxedApp(
     val autoIsolatedAt: Long? = null,
     val clipboardDecision: ClipboardDecision? = null,
     val clipboardWriteDecision: ClipboardDecision? = null,
+    /** The folders of the device's storage it reads and writes although its storage is isolated, such as `Documents/Notes`. */
+    val sharedFolders: List<String> = emptyList(),
 ) {
     val userId: Int get() = userIdOf(uid)
 

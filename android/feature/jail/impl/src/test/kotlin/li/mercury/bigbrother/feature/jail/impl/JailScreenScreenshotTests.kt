@@ -51,6 +51,8 @@ import li.mercury.bigbrother.core.screenshottesting.captureForDevice
 import li.mercury.bigbrother.core.screenshottesting.captureMultiDevice
 import li.mercury.bigbrother.core.screenshottesting.screenshotName
 import li.mercury.bigbrother.core.ui.LocalWallClock
+import li.mercury.bigbrother.feature.jail.impl.storage.AppStorageSummaryState
+import li.mercury.bigbrother.feature.jail.impl.storage.SharedFolderActions
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -298,6 +300,18 @@ class JailScreenScreenshotTests {
         capturePhone("JailAppPhotos") {
             JailApp(expanded = SandboxItem.STORAGE) { state ->
                 state.withSettings(checkNotNull(state.app).settings + (SandboxItem.STORAGE to SandboxMode.PHOTOS))
+            }
+        }
+    }
+
+    @Test
+    fun givenSharedFolders_whenShownWhole_thenListsThemUnderTheIsolatedStorage() {
+        captureWhole("JailAppSharedFolders") {
+            JailApp(expanded = null, sharedFolders = SharedFolderActions(onAdd = {})) { state ->
+                state.copy(
+                    app = checkNotNull(state.app).copy(sharedFolders = listOf("DCIM/Camera", "Documents/Notes")),
+                    storage = AppStorageSummaryState.Ready(fileCount = 0, totalBytes = 0),
+                )
             }
         }
     }
@@ -778,6 +792,7 @@ class JailScreenScreenshotTests {
         foldedOpen: Boolean = false,
         visibleApps: VisibleAppsControls = VisibleAppsControls(),
         onChoose: (SandboxItem, SandboxMode?) -> Unit = { _, _ -> },
+        sharedFolders: SharedFolderActions = SharedFolderActions(),
         state: (JailAppUiState) -> JailAppUiState = { it },
     ) {
         val app = DemoApp.WEATHER
@@ -807,6 +822,7 @@ class JailScreenScreenshotTests {
             onOpenNetwork = { _, _ -> },
             groups = rememberItemGroupsState(expanded, foldedOpen),
             visibleApps = visibleApps,
+            sharedFolders = sharedFolders,
         )
     }
 

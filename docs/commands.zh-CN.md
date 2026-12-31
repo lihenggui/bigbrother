@@ -88,6 +88,8 @@ bbd sandbox global storage=selected_photos
 
 | 命令 | 说明 |
 | --- | --- |
+| `bbd sandbox share <package> <folder>` | 让应用读取、修改和删除设备存储中某个文件夹（如 `Documents/Notes`）里的文件 |
+| `bbd sandbox unshare <package> <folder>` | 停止共享文件夹，其中的文件不受影响 |
 | `bbd sandbox storage summary` | 各应用的文件数量和大小 |
 | `bbd sandbox storage list <package>` | 单个应用的文件 |
 | `bbd sandbox storage export <package> --all\|--path <rel> [--move]` | 把文件复制或移动到共享存储的 `BigBrother/` |

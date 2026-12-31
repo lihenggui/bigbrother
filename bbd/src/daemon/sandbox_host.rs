@@ -737,6 +737,8 @@ fn handle_new_starts(
     // A stale installed UID can be reported before the package-list event.
     sandbox.release_reassigned(store, packages);
     sandbox.auto_started(store, packages, starts);
+    // An app is not started without its shared folders.
+    sandbox.check_mediafs();
 }
 
 fn stop_relay(live: &mut LiveSandbox, db: &Path) {

@@ -59,6 +59,7 @@ use anyhow::Context as _;
 use super::answers::{self, HookHealth, HookState};
 use super::{
     Effect, Entry, Global, HookStatus, Resumed, Snapshot, Status, appops,
+    folders::Folders,
     items::{KEPT, OpMode, Settings},
     items_of,
 };
@@ -105,6 +106,9 @@ struct Listed {
     withheld: Vec<&'static str>,
     /// The app ops of [`self_ops`].
     self_ops: Vec<&'static str>,
+    /// The folders shared with it, in which it keeps the access the user
+    /// gives it in Android's file picker.
+    folders: Folders,
 }
 
 /// The app ops held ignored for `entry`, less those already off when it was
@@ -144,6 +148,7 @@ fn listed(entry: &Entry, items: &Settings) -> Option<Listed> {
         items: hooked,
         withheld,
         self_ops,
+        folders: items.folders().clone(),
     })
 }
 
@@ -381,6 +386,9 @@ fn list_text(apps: &BTreeMap<u32, Listed>) -> String {
         text.push_str(&format!("withhold {uid} {withheld}\n"));
         if !listed.self_ops.is_empty() {
             text.push_str(&format!("self_ops {uid} {}\n", listed.self_ops.join(",")));
+        }
+        if !listed.folders.is_empty() {
+            text.push_str(&format!("folders {uid} {}\n", listed.folders.to_text()));
         }
     }
     text
@@ -963,25 +971,19 @@ mod tests {
                     let uid = parts.next().unwrap().parse().unwrap();
                     let android_id = parts.next().unwrap().to_string();
                     let named: Vec<&str> = parts.collect();
+                    let value = |key: &str| named.iter().find_map(|part| part.strip_prefix(key));
                     let listed = Listed {
                         package: String::new(),
                         install_id: String::new(),
                         android_id,
-                        clipboard_key: named
-                            .iter()
-                            .find_map(|s| s.strip_prefix("ask="))
-                            .map(str::to_owned),
-                        visible: named
-                            .iter()
-                            .find_map(|part| part.strip_prefix("visible="))
-                            .map(|names| {
-                                let Mode::Allow(apps) =
-                                    Mode::parse(&format!("allow:{names}")).unwrap()
-                                else {
-                                    unreachable!()
-                                };
-                                apps
-                            }),
+                        clipboard_key: value("ask=").map(str::to_owned),
+                        visible: value("visible=").map(|names| {
+                            let Mode::Allow(apps) = Mode::parse(&format!("allow:{names}")).unwrap()
+                            else {
+                                unreachable!()
+                            };
+                            apps
+                        }),
                         items: HOOKED
                             .into_iter()
                             .filter(|item| named.contains(&item.name()))
@@ -991,8 +993,9 @@ mod tests {
                         withheld: named
                             .iter()
                             .filter(|name| {
-                                !name.starts_with("visible=")
-                                    && !name.starts_with("self_ops=")
+                                !["visible=", "self_ops=", "folders="]
+                                    .iter()
+                                    .any(|key| name.starts_with(key))
                                     && (name.contains('.') || name.contains(':'))
                             })
                             .map(|name| {
@@ -1004,9 +1007,7 @@ mod tests {
                             })
                             .copied()
                             .collect(),
-                        self_ops: named
-                            .iter()
-                            .find_map(|part| part.strip_prefix("self_ops="))
+                        self_ops: value("self_ops=")
                             .into_iter()
                             .flat_map(|ops| ops.split('+'))
                             .map(|name| {
@@ -1018,6 +1019,9 @@ mod tests {
                             })
                             .copied()
                             .collect(),
+                        folders: value("folders=")
+                            .map(|folders| Folders::parse(&folders.replace("%2F", "/")))
+                            .unwrap_or_default(),
                     };
                     (uid, listed)
                 })

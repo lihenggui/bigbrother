@@ -231,6 +231,8 @@
     <string name="file_access_denied">Le stockage partagé n\'est pas accessible. Vérifiez que l\'accès root est accordé.</string>
     <string name="export_logs_failed">Les journaux n\'ont pas pu être collectés.</string>
     <string name="storage_locked">Déverrouillez l’appareil pour accéder au stockage isolé.</string>
+    <string name="folder_not_shareable">Ce dossier ne peut pas être partagé. Choisissez un autre dossier du stockage interne.</string>
+    <string name="file_picker_off">Le sélecteur de fichiers du système est désactivé. Activez l\'application Fichiers dans les paramètres Android, puis réessayez.</string>
 
     <string name="collection_images">Photos</string>
     <string name="collection_videos">Vidéos</string>

@@ -26,6 +26,7 @@
 mod enforcement;
 mod hidden;
 mod parts;
+mod view;
 
 use std::collections::BTreeMap;
 
@@ -33,7 +34,9 @@ use serde::{Deserialize, Serialize};
 
 pub use hidden::Hidden;
 pub use parts::{InPlace, Part};
+pub use view::{StorageMount, View};
 
+use super::folders::Folders;
 use crate::{
     chip::Chip,
     sandbox_item::{Item, Mode},
@@ -393,27 +396,10 @@ pub struct Settings {
     /// carried out now, also to a daemon that starts later.
     #[serde(skip)]
     limited: bool,
-}
-
-/// What the sandbox mounts over `/storage/emulated/<user>` for an app.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum StorageMount {
-    #[default]
-    None,
-    /// Bind-mounted isolated sandbox directory (`storage=on` and `storage=selected_photos`).
-    Isolated,
-    /// Pre-mounted dual-source visual media FUSE (`storage=photos`), falling back to `Isolated`.
-    Photos,
-}
-
-impl StorageMount {
-    pub fn is_active(self) -> bool {
-        self != Self::None
-    }
-
-    pub fn is_photos(self) -> bool {
-        self == Self::Photos
-    }
+    /// The folders of the device's storage shared with the app. Only an
+    /// app's own settings have any.
+    #[serde(skip)]
+    folders: Folders,
 }
 
 /// What the sandbox mounts in an app's namespace as it starts.
@@ -489,6 +475,11 @@ impl Settings {
                 .map(str::to_owned);
         }
         settings.limited = text.split(',').any(|part| part == LIMITED);
+        settings.folders = text
+            .split(',')
+            .find_map(|part| part.strip_prefix("folders="))
+            .map(Folders::parse)
+            .unwrap_or_default();
         settings
     }
 
@@ -523,6 +514,9 @@ impl Settings {
             .map(|(item, mode)| format!("{}={mode}", item.name()))
             .chain(self.clipboard_key().map(|key| format!("ask_key={key}")))
             .chain(self.limited.then(|| LIMITED.to_owned()))
+            .chain(
+                (!self.folders.is_empty()).then(|| format!("folders={}", self.folders.to_text())),
+            )
             .collect::<Vec<_>>()
             .join(",")
     }
@@ -586,12 +580,38 @@ impl Settings {
         let clipboard_key = (modes.get(&Item::Clipboard) == Some(&Mode::Ask))
             .then(|| self.clipboard_key.clone())
             .flatten();
+        // With its storage not isolated, the app has every folder.
+        let folders = if modes.get(&Item::Storage) == Some(&Mode::Off) {
+            Folders::default()
+        } else {
+            self.folders.clone()
+        };
         Self {
             modes,
             clipboard_key,
             // Worked into the modes.
             limited: false,
+            folders,
         }
+    }
+
+    /// The folders shared with the app.
+    pub fn folders(&self) -> &Folders {
+        &self.folders
+    }
+
+    pub(super) fn folders_mut(&mut self) -> &mut Folders {
+        &mut self.folders
+    }
+
+    /// What the app's storage shows besides its own files, in settings that
+    /// apply ([`Self::over`]).
+    pub fn view(&self) -> Option<View> {
+        let view = View {
+            photos: self.mode(Item::Storage) == Mode::Photos,
+            folders: self.folders.clone(),
+        };
+        (view.photos || !view.folders.is_empty()).then_some(view)
     }
 
     /// The mode of `item` in settings that apply ([`Self::over`]).
@@ -643,8 +663,10 @@ impl Settings {
     pub fn mounts(&self) -> Mounts {
         let storage = match self.mode(Item::Storage) {
             Mode::Off => StorageMount::None,
-            Mode::Photos => StorageMount::Photos,
-            _ => StorageMount::Isolated,
+            _ => self.view().map_or(StorageMount::Isolated, |view| {
+                let required = !view.folders.is_empty();
+                StorageMount::View { required }
+            }),
         };
         let chip = match self.mode(Item::CpuInfo) {
             Mode::Off => None,

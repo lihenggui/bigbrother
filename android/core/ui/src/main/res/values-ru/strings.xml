@@ -240,6 +240,8 @@
     <string name="file_access_denied">Общее хранилище недоступно. Проверьте, предоставлен ли root-доступ.</string>
     <string name="export_logs_failed">Журналы не удалось собрать.</string>
     <string name="storage_locked">Разблокируйте устройство, чтобы получить доступ к изолированному хранилищу.</string>
+    <string name="folder_not_shareable">К этой папке нельзя открыть доступ. Выберите другую папку во внутренней памяти.</string>
+    <string name="file_picker_off">Системное средство выбора файлов отключено. Включите приложение «Файлы» в настройках Android и повторите попытку.</string>
 
     <string name="collection_images">Фотографии</string>
     <string name="collection_videos">Видео</string>

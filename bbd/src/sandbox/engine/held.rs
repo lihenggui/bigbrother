@@ -270,8 +270,12 @@ fn in_force(items: &Settings, missing: &BTreeMap<Item, Vec<Part>>, checking: boo
             }
         }
         // The files of the shared storage are replaced by the mounts alone.
-        // With photos let through, they are read as files too.
-        if whole && item == Item::Storage && !missing.contains(&Part::Mounts) {
+        // With photos let through or folders shared, some are the real ones.
+        if whole
+            && item == Item::Storage
+            && items.view().is_none()
+            && !missing.contains(&Part::Mounts)
+        {
             add(FILES_HELD.into(), &[]);
         }
     }

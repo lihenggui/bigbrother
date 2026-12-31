@@ -222,6 +222,8 @@
     <string name="file_access_denied">Paylaşılan depolama alanına erişilemiyor. root erişimi verildiğini kontrol edin.</string>
     <string name="export_logs_failed">Günlükler toplanamadı.</string>
     <string name="storage_locked">Yalıtılmış depolamaya erişmek için cihazın kilidini açın.</string>
+    <string name="folder_not_shareable">Bu klasör paylaşılamaz. Dahili depolamadan başka bir klasör seçin.</string>
+    <string name="file_picker_off">Sistem dosya seçicisi devre dışı. Android ayarlarından Dosyalar uygulamasını etkinleştirip tekrar deneyin.</string>
 
     <string name="collection_images">Fotoğraflar</string>
     <string name="collection_videos">Videolar</string>

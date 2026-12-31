@@ -378,6 +378,24 @@ enum SandboxCommand {
         #[arg(long, default_value_t = 0)]
         user: u32,
     },
+    /// Share a folder of the device's storage, such as Documents/Notes, with
+    /// an app whose storage is isolated: the app reads and writes the files
+    /// in it.
+    Share {
+        package: String,
+        folder: String,
+        /// Android user the app is installed for.
+        #[arg(long, default_value_t = 0)]
+        user: u32,
+    },
+    /// Stop sharing a folder with an app; the files in it stay.
+    Unshare {
+        package: String,
+        folder: String,
+        /// Android user the app is installed for.
+        #[arg(long, default_value_t = 0)]
+        user: u32,
+    },
     /// Read the global settings or set ITEM=MODE defaults, including
     /// contacts=selected:ROW.DIGEST+ROW.DIGEST for apps without an override.
     Global {
@@ -554,6 +572,24 @@ fn sandbox_command(db: &Path, command: SandboxCommand, json: bool) -> anyhow::Re
             package,
             user,
             settings: settings.into_iter().collect(),
+        },
+        SandboxCommand::Share {
+            package,
+            folder,
+            user,
+        } => control::Request::SandboxShare {
+            package,
+            user,
+            folder,
+        },
+        SandboxCommand::Unshare {
+            package,
+            folder,
+            user,
+        } => control::Request::SandboxUnshare {
+            package,
+            user,
+            folder,
         },
         SandboxCommand::Global { settings } if settings.is_empty() => {
             control::Request::SandboxGlobal

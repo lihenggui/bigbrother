@@ -102,6 +102,13 @@ interface SandboxRepository {
         refresh: Boolean = true,
     ): SandboxedApp?
 
+    /**
+     * Has the app read and write [folder] of the device's storage, such as
+     * `Documents/Notes`, although its storage is isolated; or with [shared]
+     * false no longer. The files stay as they are.
+     */
+    suspend fun setFolder(packageName: String, userId: Int, folder: String, shared: Boolean)
+
     suspend fun setGlobal(changes: Map<SandboxItem, SandboxMode>)
 
     /** Turns the isolation of newly installed apps on or off; turning it on leaves installed apps as they are. */
@@ -241,6 +248,11 @@ internal class RootSandboxRepository @Inject constructor(
                 }
             }
         }
+    }
+
+    override suspend fun setFolder(packageName: String, userId: Int, folder: String, shared: Boolean) {
+        bbd.setSandboxFolder(packageName, userId, folder, shared)
+        refreshAfter(if (shared) "share" else "unshare")
     }
 
     override suspend fun setGlobal(changes: Map<SandboxItem, SandboxMode>) {

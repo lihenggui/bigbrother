@@ -17,6 +17,7 @@
 package li.mercury.bigbrother.catalog
 
 import java.io.Closeable
+import java.net.URLDecoder
 
 internal enum class MediaKind(
     val code: Char,
@@ -56,6 +57,12 @@ internal sealed interface MediaRequest {
         val kind: MediaKind,
         val id: Long,
     ) : MediaRequest
+
+    /** The photo or video at [path] in a folder shared with the app, to read without its location. */
+    data class OpenShared(override val uid: Int, override val packageName: String, val path: String) : MediaRequest
+
+    /** Have the media library take up what is at [path] now, or that nothing is. */
+    data class Scan(override val uid: Int, override val packageName: String, val path: String) : MediaRequest
 }
 
 internal interface MediaAccessSystem<FD : Closeable> {
@@ -70,11 +77,17 @@ internal interface MediaAccessSystem<FD : Closeable> {
      */
     fun listVisualMedia(userId: Int, kinds: Set<MediaKind>, onEntry: (MediaEntry) -> Unit)
     fun openRedactedMedia(userId: Int, uid: Int, kind: MediaKind, id: Long): FD?
+
+    /** The file at [path] in the storage of [userId], read-only and without its location. */
+    fun openRedactedFile(userId: Int, path: String): FD?
+    fun scan(userId: Int, path: String)
 }
 
 internal object MediaBrokerProtocol {
     const val SOCKET_ENV = "BB_MEDIA_BROKER_SOCKET"
-    const val MAX_REQUEST_BYTES = 512
+
+    /** Room for the longest path, with every byte of it written as `%XX`. */
+    const val MAX_REQUEST_BYTES = 3 * 4096 + 512
     private const val FIRST_APPLICATION_UID = 10_000
 
     private val PACKAGE_NAME_REGEX = Regex("^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+$")
@@ -87,6 +100,8 @@ internal object MediaBrokerProtocol {
         return when (parts.firstOrNull()) {
             "LIST" -> parseList(parts)
             "OPEN" -> parseOpen(parts)
+            "SHARED" -> parseWithPath(parts, MediaRequest::OpenShared)
+            "SCAN" -> parseWithPath(parts, MediaRequest::Scan)
             else -> null
         }
     }
@@ -105,6 +120,18 @@ internal object MediaBrokerProtocol {
         val kind = MediaKind.fromCode(parts[3]) ?: return null
         val id = parts[4].toLongOrNull()?.takeIf { it > 0L } ?: return null
         return MediaRequest.OpenMedia(uid, pkg, kind, id)
+    }
+
+    private fun parseWithPath(parts: List<String>, request: (Int, String, String) -> MediaRequest): MediaRequest? {
+        if (parts.size != 4) return null
+        val uid = parseAppUid(parts[1]) ?: return null
+        val pkg = parsePackageName(parts[2]) ?: return null
+        val path = try {
+            validateRelativePath(URLDecoder.decode(parts[3], "UTF-8"))
+        } catch (_: IllegalArgumentException) {
+            null
+        } ?: return null
+        return request(uid, pkg, path)
     }
 
     private fun parseAppUid(text: String): Int? {

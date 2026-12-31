@@ -17,22 +17,23 @@
 use std::os::fd::OwnedFd;
 
 use rustix::{
-    fs::fstat,
+    fs::{FileType, OFlags, Stat, fstat, futimens},
     io::{Errno, fcntl_dupfd_cloexec},
 };
 
 use super::{
     FsState,
-    upper::{apply_setattr_fd, apply_setattr_rel, stat_rel},
+    changes::Opened,
+    upper::{apply_setattr_fd, apply_setattr_rel, set_times, stat_rel},
 };
 use crate::{
     sandbox::mediafs::{
         protocol::{
-            Device, FATTR_FH, FUSE_GETATTR_FH, FuseAttr, FuseAttrOut, FuseGetattrIn, FuseInHeader,
-            FuseSetattrIn, as_bytes, cstr_from_slice, entry_out_for, read_struct, reply_bytes,
-            reply_err,
+            Device, FATTR_FH, FATTR_SIZE, FUSE_GETATTR_FH, FuseAttr, FuseAttrOut, FuseGetattrIn,
+            FuseInHeader, FuseSetattrIn, as_bytes, cstr_from_slice, entry_out_for, read_struct,
+            reply_bytes, reply_err,
         },
-        tree::{Origin, join_rel},
+        tree::{FileId, Node, Origin, join_rel},
     },
     sync::lock,
 };
@@ -55,14 +56,19 @@ pub(super) fn handle_lookup(dev: &Device, state: &FsState, hdr: &FuseInHeader, b
         return;
     };
     // The app's own files come before media of the same name, so finding one
-    // does not depend on the snapshot.
-    let mut resolved = state.resolve_private(&rel, true);
-    if matches!(resolved, Ok(None)) {
+    // does not depend on the snapshot, nor does what is in a shared folder.
+    let in_shared = state.shared.holds(&rel);
+    let mut resolved = if in_shared {
+        state.resolve_rel(&rel, true)
+    } else {
+        state.resolve_private(&rel, true)
+    };
+    if !in_shared && matches!(resolved, Ok(None)) {
         // Refresh stale or uninitialized snapshots (bounded for non-root; non-blocking for uid 0).
         state.ensure_fresh(hdr.uid, false);
         resolved = state.resolve_rel(&rel, true);
     }
-    if matches!(resolved, Ok(None)) && hdr.uid != 0 {
+    if !in_shared && matches!(resolved, Ok(None)) && hdr.uid != 0 {
         state.ensure_fresh(hdr.uid, true);
         resolved = state.resolve_rel(&rel, true);
     }
@@ -93,7 +99,11 @@ pub(super) fn handle_getattr(dev: &Device, state: &FsState, hdr: &FuseInHeader, 
     {
         match fstat(&fd) {
             Ok(st) => {
-                let attr = state.attr_from_stat(hdr.nodeid, &st);
+                let attr = if node.origin == Origin::Shared {
+                    state.attr_for_shared(hdr.nodeid, &st)
+                } else {
+                    state.attr_from_stat(hdr.nodeid, &st)
+                };
                 reply_attr(dev, hdr.unique, attr);
                 return;
             }
@@ -131,13 +141,17 @@ pub(super) fn handle_getattr(dev: &Device, state: &FsState, hdr: &FuseInHeader, 
                 None => reply_err(dev, hdr.unique, Errno::NOENT),
             }
         }
+        Origin::Shared => match find_shared(state, hdr.nodeid, &node) {
+            Ok((st, _)) => reply_attr(dev, hdr.unique, state.attr_for_shared(hdr.nodeid, &st)),
+            Err(e) => reply_err(dev, hdr.unique, e),
+        },
         Origin::Synthetic => {
             state.ensure_fresh(hdr.uid, false);
             let media = state.current_media();
             if node
                 .rel
                 .as_deref()
-                .is_some_and(|rel| media.dirs.contains_key(rel))
+                .is_some_and(|rel| media.dirs.contains_key(rel) || state.shared.leads(rel))
             {
                 reply_attr(dev, hdr.unique, state.attr_for_synthetic_dir(hdr.nodeid));
             } else {
@@ -181,6 +195,10 @@ pub(super) fn handle_setattr(dev: &Device, state: &FsState, hdr: &FuseInHeader, 
         reply_err(dev, hdr.unique, Errno::INVAL);
         return;
     };
+    if node.origin == Origin::Shared {
+        setattr_shared(dev, state, hdr, &node, &inp);
+        return;
+    }
     if node.origin != Origin::Private {
         reply_err(dev, hdr.unique, Errno::ROFS);
         return;
@@ -206,6 +224,91 @@ pub(super) fn handle_setattr(dev: &Device, state: &FsState, hdr: &FuseInHeader, 
         Ok(st) => reply_attr(dev, hdr.unique, state.attr_from_stat(hdr.nodeid, &st)),
         Err(e) => reply_err(dev, hdr.unique, e),
     }
+}
+
+fn setattr_shared(
+    dev: &Device,
+    state: &FsState,
+    hdr: &FuseInHeader,
+    node: &Node,
+    inp: &FuseSetattrIn,
+) {
+    match change_shared(state, hdr.nodeid, node, inp) {
+        Ok(st) => {
+            reply_attr(dev, hdr.unique, state.attr_for_shared(hdr.nodeid, &st));
+            // The times of a directory are nothing to the media library.
+            if let Some(rel) = &node.rel
+                && FileType::from_raw_mode(st.st_mode) == FileType::RegularFile
+            {
+                state.changed(rel.clone());
+            }
+        }
+        Err(e) => reply_err(dev, hdr.unique, e),
+    }
+}
+
+/// Change the size and the times of a file in a shared folder. The owner and
+/// the mode are the system's.
+fn change_shared(
+    state: &FsState,
+    ino: u64,
+    node: &Node,
+    inp: &FuseSetattrIn,
+) -> rustix::io::Result<Stat> {
+    if inp.valid & FATTR_SIZE != 0 {
+        let (file, known) = if inp.valid & FATTR_FH != 0 {
+            // Never at its name in place of what is open: there may be
+            // another file by now.
+            open_to_write(state, inp.fh)?
+        } else {
+            let rel = node.rel.as_deref().ok_or(Errno::NOENT)?;
+            let _name = state.shared.keep_photo(rel)?;
+            state.open_known(rel, OFlags::WRONLY)?
+        };
+        state.resize_shared(&file, known, inp.size)?;
+    }
+    let (stat, open) = find_shared(state, ino, node)?;
+    let Some(times) = set_times(inp) else {
+        return Ok(stat);
+    };
+    match (open, node.rel.as_deref()) {
+        (Some(file), _) => futimens(&file, &times)?,
+        (None, Some(rel)) => state.shared.set_times(rel, &times)?,
+        (None, None) => return Err(Errno::NOENT),
+    }
+    find_shared(state, ino, node).map(|(stat, _)| stat)
+}
+
+/// The file in a shared folder `node` stands for, with a descriptor of it if
+/// it is only open: deleted, or replaced by another at its name.
+fn find_shared(
+    state: &FsState,
+    ino: u64,
+    node: &Node,
+) -> rustix::io::Result<(Stat, Option<OwnedFd>)> {
+    let at_name = match node.rel.as_deref() {
+        Some(rel) => state.shared.stat(rel)?,
+        None => None,
+    };
+    if let Some(stat) = at_name
+        && node.shared() == Some(FileId::of(&stat))
+    {
+        return Ok((stat, None));
+    }
+    if let Some(file) = dup_any_handle_for_ino(state, ino)
+        && let Ok(stat) = fstat(&file)
+    {
+        return Ok((stat, Some(file)));
+    }
+    at_name.map(|stat| (stat, None)).ok_or(Errno::NOENT)
+}
+
+/// A file in a shared folder that the app has open to write to.
+fn open_to_write(state: &FsState, fh: u64) -> rustix::io::Result<(OwnedFd, Opened)> {
+    let handles = lock(&state.handles);
+    let handle = handles.get(&fh).ok_or(Errno::BADF)?;
+    let known = handle.shared.ok_or(Errno::INVAL)?;
+    Ok((fcntl_dupfd_cloexec(&handle.fd, 0)?, known))
 }
 
 fn dup_handle_fd(state: &FsState, fh: u64) -> Option<OwnedFd> {

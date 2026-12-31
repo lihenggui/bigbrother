@@ -402,7 +402,7 @@ impl Keeper {
     ) -> anyhow::Result<bool> {
         let recording = event.kind == GATE_RECORD;
         let required = self.required_cover(gated);
-        self.kernel.mediafs_tree = if !recording && gated.mounts.storage.is_photos() {
+        self.kernel.mediafs_tree = if !recording && gated.mounts.storage.is_view() {
             let generation = format!("{}-{}", event.uid, gated.install_id);
             // Fall back to the isolated sandbox directory if mediafs is unavailable.
             mediafs::clone_mounted_tree(&self.mediafs_root, event.uid, &generation, home, lost)
@@ -473,7 +473,7 @@ impl Keeper {
             uid,
             &gated.packages,
             files,
-            gated.mounts.storage.is_active(),
+            gated.mounts.storage,
             required,
         )?;
         Ok(required == Cover::Relay)

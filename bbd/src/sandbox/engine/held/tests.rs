@@ -109,6 +109,11 @@ fn files_are_in_force_only_while_the_mounts_leave_the_app_none() {
     let mounts = missing(&[(Item::Storage, Part::Mounts)]);
     let held = in_force(&Settings::default(), &mounts, false).held;
     assert!(!held.contains("files") && !held.contains("storage"));
+    // The files in a shared folder are the real ones; the media library is
+    // still kept from the app.
+    let shared = Settings::parse("folders=Documents/Notes");
+    let held = in_force(&shared, &BTreeMap::new(), false).held;
+    assert!(!held.contains("files") && held.contains("storage"));
     // Photos let through are read as files.
     for mode in ["photos", "selected_photos", "off"] {
         let items = Settings::parse(&format!("storage={mode}"));

@@ -38,12 +38,15 @@ use rustix::{
 };
 
 use super::{
-    ops::{FsState, handle_request},
+    ops::{FsState, Names, Shared, handle_request},
     protocol::Device,
 };
-use crate::sandbox::{dirs, mounts};
+use crate::{
+    packages::user_of,
+    sandbox::{dirs, items::View, mounts},
+};
 
-const WORKER_THREADS: usize = 2;
+const WORKER_THREADS: usize = 4;
 const READ_BUFFER_BYTES: usize = 128 * 1024 + 4096;
 
 #[derive(clap::Args, Debug)]
@@ -63,6 +66,10 @@ pub struct MediaFsArgs {
     /// Root-only media broker Unix domain socket path.
     #[arg(long)]
     pub broker: PathBuf,
+    /// What the storage shows of the device's (`View::to_text`), read from
+    /// the environment, which other apps cannot see.
+    #[arg(long, env = "BB_MEDIAFS_VIEW")]
+    pub view: String,
 }
 
 pub fn run(args: MediaFsArgs) -> anyhow::Result<()> {
@@ -85,12 +92,27 @@ pub fn run(args: MediaFsArgs) -> anyhow::Result<()> {
         active: true,
     };
 
-    let state = Arc::new(FsState::new(args.package, args.uid, args.broker, sandbox));
+    let view = View::parse(&args.view).context("reading what the storage shows")?;
+    let names = (args.broker.parent().zip(args.mount_point.parent()))
+        .map(|(data, mounts)| Names::new(data.to_owned(), mounts.to_owned()))
+        .context("finding the directories to lock")?;
+    let shared = Shared::of_user(view.folders, user_of(args.uid), names);
+    let state = Arc::new(FsState::new(
+        args.package,
+        args.uid,
+        args.broker,
+        sandbox,
+        view.photos,
+        shared,
+    ));
     state.enable_open_pool();
     let refresh_handle = state
         .start_refresh_worker()
         .context("starting mediafs refresh worker")?;
     state.trigger_refresh_if_stale();
+    let library_handle = state
+        .start_library_worker()
+        .context("starting mediafs library worker")?;
 
     let workers = spawn_workers(&dev, &state)?;
 
@@ -103,8 +125,10 @@ pub fn run(args: MediaFsArgs) -> anyhow::Result<()> {
     if let Err(err) = signaled {
         state.shutdown_open_pool();
         state.stop_refresh_worker();
+        state.stop_library_worker();
         drop(mount_guard);
         let _ = refresh_handle.join();
+        let _ = library_handle.join();
         return Err(err).context("signaling mediafs readiness (spawner gone)");
     }
     mount_guard.active = false;
@@ -116,7 +140,9 @@ pub fn run(args: MediaFsArgs) -> anyhow::Result<()> {
     }
     state.shutdown_open_pool();
     state.stop_refresh_worker();
+    state.stop_library_worker();
     let _ = refresh_handle.join();
+    let _ = library_handle.join();
     Ok(())
 }
 

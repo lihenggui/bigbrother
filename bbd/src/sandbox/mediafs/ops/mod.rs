@@ -14,9 +14,15 @@
 
 //! FUSE filesystem state, asynchronous MediaStore refresh worker, and dispatch.
 
+mod changes;
 mod dir;
 mod file;
+mod library;
 mod metadata;
+mod names;
+mod own;
+mod photos;
+mod shared;
 mod upper;
 
 use std::{
@@ -30,24 +36,28 @@ use std::{
 };
 
 use rustix::{
-    fs::{Stat, fstatvfs},
+    fs::{FileType, OFlags, Stat, fstatvfs},
     io::Errno,
 };
 
 use super::{
     broker,
     protocol::{
-        Device, FUSE_ACCESS, FUSE_BATCH_FORGET, FUSE_BIG_WRITES, FUSE_CREATE, FUSE_DESTROY,
-        FUSE_DO_READDIRPLUS, FUSE_FLUSH, FUSE_FORGET, FUSE_FSYNC, FUSE_FSYNCDIR, FUSE_GETATTR,
-        FUSE_INIT, FUSE_KERNEL_MINOR_VERSION, FUSE_KERNEL_VERSION, FUSE_LOOKUP, FUSE_LSEEK,
-        FUSE_MKDIR, FUSE_OPEN, FUSE_OPENDIR, FUSE_READ, FUSE_READDIR, FUSE_READDIRPLUS,
+        Device, FUSE_ACCESS, FUSE_AUTO_INVAL_DATA, FUSE_BATCH_FORGET, FUSE_BIG_WRITES, FUSE_CREATE,
+        FUSE_DESTROY, FUSE_DO_READDIRPLUS, FUSE_FLUSH, FUSE_FORGET, FUSE_FSYNC, FUSE_FSYNCDIR,
+        FUSE_GETATTR, FUSE_INIT, FUSE_KERNEL_MINOR_VERSION, FUSE_KERNEL_VERSION, FUSE_LOOKUP,
+        FUSE_LSEEK, FUSE_MKDIR, FUSE_OPEN, FUSE_OPENDIR, FUSE_READ, FUSE_READDIR, FUSE_READDIRPLUS,
         FUSE_READDIRPLUS_AUTO, FUSE_RELEASE, FUSE_RELEASEDIR, FUSE_RENAME, FUSE_RENAME2,
         FUSE_RMDIR, FUSE_SETATTR, FUSE_STATFS, FUSE_UNLINK, FUSE_WRITE, FuseAttr,
         FuseBatchForgetIn, FuseForgetIn, FuseForgetOne, FuseInHeader, FuseInitIn, FuseInitOut,
         FuseKstatfs, FuseStatfsOut, as_bytes, read_struct, reply_bytes, reply_err,
     },
-    tree::{MediaItem, MediaTree, Node, NodeKey, NodeTable, Origin},
+    tree::{FileId, MediaItem, MediaTree, Node, NodeKey, NodeTable, Origin},
 };
+use changes::Opened;
+pub use names::Names;
+pub use shared::Shared;
+
 use crate::{
     dir::Dir,
     sandbox::dirs::MEDIA_RW,
@@ -68,19 +78,44 @@ const REFRESH_WAIT: Duration = Duration::from_millis(500);
 /// Bounded lazy worker pool for broker `OPEN` calls so slow MediaProvider
 /// IPC cannot saturate FUSE dispatch workers serving metadata/admission.
 const OPEN_POOL_WORKERS: usize = 2;
-const OPEN_POOL_QUEUE: usize = 16;
 
 pub(super) struct BrokerOpenJob {
     pub dev: Device,
     pub unique: u64,
     pub ino: u64,
-    pub item: MediaItem,
+    pub what: BrokerOpen,
+}
+
+pub(super) enum BrokerOpen {
+    Media(MediaItem),
+    /// A photo or video in a shared folder, and how the app opens it.
+    Shared(OFlags),
 }
 
 pub(super) struct FileHandle {
     pub ino: u64,
     pub fd: OwnedFd,
+    /// What the app reads in place of `fd`: a photo without its location.
+    pub read_from: Option<OwnedFd>,
     pub origin: Origin,
+    /// For a file in a shared folder that is written to or is a photo.
+    pub shared: Option<Opened>,
+    /// Written to, in a shared folder: the media library is told once the
+    /// app closes it.
+    pub changed: bool,
+}
+
+impl FileHandle {
+    pub fn new(ino: u64, fd: OwnedFd, origin: Origin) -> Self {
+        Self {
+            ino,
+            fd,
+            read_from: None,
+            origin,
+            shared: None,
+            changed: false,
+        }
+    }
 }
 
 pub(super) struct DirHandle {
@@ -89,6 +124,7 @@ pub(super) struct DirHandle {
     pub names: Vec<String>,
 }
 
+#[derive(Default)]
 struct RefreshState {
     requested: bool,
     stopped: bool,
@@ -101,7 +137,8 @@ struct RefreshState {
 #[derive(Default)]
 struct OpenPool {
     enabled: bool,
-    tx: Option<mpsc::SyncSender<BrokerOpenJob>>,
+    /// Not bounded: an app has no more opens under way than it has threads.
+    tx: Option<mpsc::Sender<BrokerOpenJob>>,
     workers: Vec<thread::JoinHandle<()>>,
 }
 
@@ -110,6 +147,10 @@ pub struct FsState {
     pub(super) app_uid: u32,
     pub(super) broker_sock: PathBuf,
     pub(super) upper: Dir,
+    pub(super) shared: Shared,
+    library: library::Library,
+    /// Whether the photos and videos Android lets the app read are shown.
+    photos: bool,
     media: RwLock<Arc<MediaTree>>,
     refresh_state: Mutex<RefreshState>,
     refresh_cv: Condvar,
@@ -121,21 +162,24 @@ pub struct FsState {
 }
 
 impl FsState {
-    pub fn new(pkg: String, app_uid: u32, broker_sock: PathBuf, upper: Dir) -> Self {
+    pub fn new(
+        pkg: String,
+        app_uid: u32,
+        broker_sock: PathBuf,
+        upper: Dir,
+        photos: bool,
+        shared: Shared,
+    ) -> Self {
         Self {
             pkg,
             app_uid,
             broker_sock,
             upper,
+            shared,
+            library: library::Library::default(),
+            photos,
             media: RwLock::new(Arc::new(MediaTree::default())),
-            refresh_state: Mutex::new(RefreshState {
-                requested: false,
-                stopped: false,
-                loaded_once: false,
-                completed_seq: 0,
-                last_attempt: None,
-                last_success: None,
-            }),
+            refresh_state: Mutex::default(),
             refresh_cv: Condvar::new(),
             nodes: Mutex::new(NodeTable::new()),
             next_fh: AtomicU64::new(1),
@@ -161,16 +205,16 @@ impl FsState {
         }
     }
 
-    /// Dispatch a lower-layer media `OPEN` onto the lazy worker pool when
+    /// Dispatch an `OPEN` that asks the broker onto the lazy worker pool when
     /// enabled, or run inline in unit tests.
-    pub(super) fn dispatch_media_open(self: &Arc<Self>, job: BrokerOpenJob) {
+    pub(super) fn dispatch_open(self: &Arc<Self>, job: BrokerOpenJob) {
         let sender = {
             let mut pool = lock(&self.open_pool);
             if !pool.enabled {
                 None
             } else {
                 if pool.tx.is_none() {
-                    let (tx, rx) = mpsc::sync_channel::<BrokerOpenJob>(OPEN_POOL_QUEUE);
+                    let (tx, rx) = mpsc::channel::<BrokerOpenJob>();
                     let rx = Arc::new(Mutex::new(rx));
                     let mut workers = Vec::with_capacity(OPEN_POOL_WORKERS);
                     for idx in 0..OPEN_POOL_WORKERS {
@@ -184,7 +228,7 @@ impl FsState {
                                         Ok(job) => job,
                                         Err(_) => break,
                                     };
-                                    file::complete_media_open(&state, job);
+                                    file::complete_open(&state, job);
                                 }
                             })
                         {
@@ -201,12 +245,11 @@ impl FsState {
         };
         if let Some(tx) = sender {
             let (dev, unique) = (job.dev.clone(), job.unique);
-            if tx.try_send(job).is_err() {
-                // Reply EAGAIN if the bounded queue is saturated.
-                reply_err(&dev, unique, Errno::AGAIN);
+            if tx.send(job).is_err() {
+                reply_err(&dev, unique, Errno::IO);
             }
         } else {
-            file::complete_media_open(self, job);
+            file::complete_open(self, job);
         }
     }
 
@@ -226,6 +269,9 @@ impl FsState {
     }
 
     pub fn trigger_refresh_if_stale(&self) {
+        if !self.photos {
+            return;
+        }
         let mut st = lock(&self.refresh_state);
         let due = st
             .last_attempt
@@ -246,7 +292,7 @@ impl FsState {
         if expired && !read(&self.media).files.is_empty() {
             let empty = Arc::new(MediaTree::default());
             *write(&self.media) = empty.clone();
-            lock(&self.nodes).sync_with_media(&empty);
+            self.sync_nodes(&empty);
             return empty;
         }
         Arc::clone(&*read(&self.media))
@@ -257,6 +303,9 @@ impl FsState {
     /// broker listing to finish so first direct-path opens and revocations take
     /// effect immediately.
     pub(super) fn ensure_fresh(&self, caller_uid: u32, on_miss: bool) {
+        if !self.photos {
+            return;
+        }
         if caller_uid == 0 {
             self.trigger_refresh_if_stale();
             return;
@@ -291,6 +340,10 @@ impl FsState {
         }
     }
 
+    fn sync_nodes(&self, media: &MediaTree) {
+        lock(&self.nodes).sync_with_media(media, |rel| self.shared.leads(rel));
+    }
+
     fn refresh_loop(&self) {
         loop {
             {
@@ -313,7 +366,7 @@ impl FsState {
                 Ok(tree) => {
                     let tree = Arc::new(tree);
                     *write(&self.media) = tree.clone();
-                    lock(&self.nodes).sync_with_media(&tree);
+                    self.sync_nodes(&tree);
                     let mut st = lock(&self.refresh_state);
                     st.loaded_once = true;
                     st.completed_seq = st.completed_seq.saturating_add(1);
@@ -331,7 +384,7 @@ impl FsState {
                     if expired {
                         let empty = Arc::new(MediaTree::default());
                         *write(&self.media) = empty.clone();
-                        lock(&self.nodes).sync_with_media(&empty);
+                        self.sync_nodes(&empty);
                     }
                 }
             }
@@ -342,7 +395,7 @@ impl FsState {
     pub(crate) fn set_media_for_test(&self, tree: MediaTree) {
         let tree = Arc::new(tree);
         *write(&self.media) = tree.clone();
-        lock(&self.nodes).sync_with_media(&tree);
+        self.sync_nodes(&tree);
         let mut st = lock(&self.refresh_state);
         st.loaded_once = true;
         st.last_attempt = Some(Instant::now());
@@ -384,6 +437,19 @@ impl FsState {
             rdev: st.st_rdev as u32,
             blksize: 4096,
             flags: 0,
+        }
+    }
+
+    /// As the app's own: the system lets it in by its folder.
+    pub(super) fn attr_for_shared(&self, ino: u64, st: &Stat) -> FuseAttr {
+        let dir = FileType::from_raw_mode(st.st_mode) == FileType::Directory;
+        FuseAttr {
+            mode: if dir {
+                libc::S_IFDIR | 0o2770
+            } else {
+                libc::S_IFREG | 0o660
+            },
+            ..self.attr_from_stat(ino, st)
         }
     }
 
@@ -453,7 +519,30 @@ impl FsState {
         Ok(Some((ino, self.attr_from_stat(ino, &st))))
     }
 
-    /// Resolve `rel` across upper (private) then lower (media/synthetic).
+    /// Resolve `rel` in a shared folder, where only the device's own files
+    /// are. `inc_lookup` is that of `resolve_rel`.
+    fn resolve_shared(
+        &self,
+        rel: &str,
+        inc_lookup: bool,
+    ) -> rustix::io::Result<Option<(u64, FuseAttr)>> {
+        let Some(st) = self.shared.stat(rel)? else {
+            return Ok(None);
+        };
+        let key = NodeKey::Shared(FileId::of(&st));
+        let mut nodes = lock(&self.nodes);
+        let ino = if inc_lookup {
+            nodes.lookup_or_alloc(rel, Origin::Shared, key)
+        } else {
+            nodes
+                .peek_existing(rel, Origin::Shared, key)
+                .unwrap_or(((st.st_ino & 0x3fff_ffff) << 2) | (Origin::Shared as u64))
+        };
+        Ok(Some((ino, self.attr_for_shared(ino, &st))))
+    }
+
+    /// Resolve `rel` in a shared folder, or else across upper (private) then
+    /// lower (media/synthetic).
     /// Increments `nlookup` only when `inc_lookup` is true; plain `READDIR`
     /// (`inc_lookup == false`) never allocates unreferenced nodes into `NodeTable`.
     pub(super) fn resolve_rel(
@@ -461,6 +550,9 @@ impl FsState {
         rel: &str,
         inc_lookup: bool,
     ) -> rustix::io::Result<Option<(u64, FuseAttr)>> {
+        if self.shared.holds(rel) {
+            return self.resolve_shared(rel, inc_lookup);
+        }
         if let Some(found) = self.resolve_private(rel, inc_lookup)? {
             return Ok(Some(found));
         }
@@ -479,7 +571,7 @@ impl FsState {
             };
             return Ok(Some((ino, self.attr_for_media(ino, item))));
         }
-        if media.dirs.contains_key(rel) {
+        if media.dirs.contains_key(rel) || self.shared.leads(rel) {
             let ino = if inc_lookup {
                 lock(&self.nodes).lookup_or_alloc(rel, Origin::Synthetic, NodeKey::Synthetic)
             } else {
@@ -504,7 +596,7 @@ pub fn handle_request(dev: &Device, state: &Arc<FsState>, buf: &[u8]) {
     }
     let body = &buf[size_of::<FuseInHeader>()..declared];
     match hdr.opcode {
-        FUSE_INIT => handle_init(dev, &hdr, body),
+        FUSE_INIT => handle_init(dev, state, &hdr, body),
         FUSE_DESTROY => {
             let _ = reply_bytes(dev, hdr.unique, &[]);
         }
@@ -522,9 +614,7 @@ pub fn handle_request(dev: &Device, state: &Arc<FsState>, buf: &[u8]) {
         FUSE_WRITE => file::handle_write(dev, state, &hdr, body),
         FUSE_LSEEK => file::handle_lseek(dev, state, &hdr, body),
         FUSE_FSYNC => file::handle_fsync(dev, state, &hdr, body),
-        FUSE_FLUSH => {
-            let _ = reply_bytes(dev, hdr.unique, &[]);
-        }
+        FUSE_FLUSH => file::handle_flush(dev, state, &hdr, body),
         FUSE_RELEASE => file::handle_release(dev, state, &hdr, body),
         FUSE_MKDIR => dir::handle_mkdir(dev, state, &hdr, body),
         FUSE_UNLINK => dir::handle_unlink(dev, state, &hdr, body),
@@ -539,12 +629,17 @@ pub fn handle_request(dev: &Device, state: &Arc<FsState>, buf: &[u8]) {
     }
 }
 
-fn handle_init(dev: &Device, hdr: &FuseInHeader, body: &[u8]) {
+fn handle_init(dev: &Device, state: &FsState, hdr: &FuseInHeader, body: &[u8]) {
     let Some(inp) = read_struct::<FuseInitIn>(body) else {
         reply_err(dev, hdr.unique, Errno::INVAL);
         return;
     };
-    let flags = inp.flags & (FUSE_DO_READDIRPLUS | FUSE_READDIRPLUS_AUTO | FUSE_BIG_WRITES);
+    let mut wanted = FUSE_DO_READDIRPLUS | FUSE_READDIRPLUS_AUTO | FUSE_BIG_WRITES;
+    if state.shared.folders().next().is_some() {
+        // Another app can write to a file this one has open.
+        wanted |= FUSE_AUTO_INVAL_DATA;
+    }
+    let flags = inp.flags & wanted;
     let out = FuseInitOut {
         major: FUSE_KERNEL_VERSION,
         minor: FUSE_KERNEL_MINOR_VERSION.min(inp.minor),

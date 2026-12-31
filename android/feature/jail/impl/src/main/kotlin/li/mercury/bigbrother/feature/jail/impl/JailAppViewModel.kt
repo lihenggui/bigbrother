@@ -582,6 +582,39 @@ class JailAppViewModel @AssistedInject constructor(
     /** The app, while it is in the sandbox: once it has left, nothing is changed. */
     private fun shownApp(): SandboxedApp? = uiState.value.takeUnless { it.left }?.app
 
+    /**
+     * Has the app read and write [folder]; null is one the picker offers that
+     * cannot be shared. Android can end this app while the picker is open, so
+     * the page may still be loading when the folder arrives.
+     */
+    fun shareFolder(folder: String?) {
+        if (folder == null) {
+            load.update { it.copy(error = LoadFailure.Operation.FOLDER_NOT_SHAREABLE) }
+            return
+        }
+        viewModelScope.launch {
+            uiState.first { !it.loading }
+            setFolder(folder, shared = true)
+        }
+    }
+
+    fun showPickerOff() {
+        load.update { it.copy(error = LoadFailure.Operation.FILE_PICKER_OFF) }
+    }
+
+    fun unshareFolder(folder: String) {
+        viewModelScope.launch { setFolder(folder, shared = false) }
+    }
+
+    private suspend fun setFolder(folder: String, shared: Boolean) {
+        val app = shownApp() ?: return
+        try {
+            sandboxRepository.setFolder(app.packageName, app.userId, folder, shared)
+        } catch (e: RecordsException) {
+            load.update { it.copy(error = e.toLoadFailure()) }
+        }
+    }
+
     fun saveSelection(item: SandboxItem, mode: SandboxMode, onResult: (LoadFailure?) -> Unit) {
         change(mapOf(item to mode), onResult)
     }

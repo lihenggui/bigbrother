@@ -16,6 +16,7 @@
 
 package li.mercury.bigbrother.hook
 
+import java.net.URLDecoder
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -233,14 +234,34 @@ class SandboxRulesTest {
                     },
                     // A permission has dots and an app op a colon, an item neither.
                     visiblePackages = parts.firstOrNull { it.startsWith("visible=") }?.substringAfter('=')?.split('+')?.toSet().orEmpty(),
-                    withheldPermissions = parts.drop(2).filter { !it.startsWith("visible=") && !it.startsWith("self_ops=") && ('.' in it || ':' in it) }.toSet(),
+                    withheldPermissions = parts.drop(2).filter { '=' !in it && ('.' in it || ':' in it) }.toSet(),
                     selfOps = selfOps,
+                    sharedFolders = parts.firstOrNull { it.startsWith("folders=") }?.substringAfter('=')?.split('+')
+                        ?.map { URLDecoder.decode(it, "UTF-8") }?.toSet().orEmpty(),
                 )
             }
             assertEquals(apps, parseSandboxList(case.line), case.line)
             val audio = case.get("audio")?.split('/')?.let { it[0] to it[1] }
             assertEquals(audio, parseAudioHeader(case.line), case.line)
         }
+    }
+
+    @Test
+    fun givenSharedFolders_whenADocumentIsPlaced_thenOnlyThoseInThemCount() {
+        val folders = setOf("DCIM", "Documents/Notes")
+        val isIn = { path: String -> isInFolders(folders, path.split(' ')) }
+        assertTrue(isIn("tree primary:DCIM"))
+        assertTrue(isIn("tree primary:dcim/Camera/"))
+        assertTrue(isIn("document primary:Documents/Notes/a.txt"))
+        assertTrue(isIn("tree primary:Documents/Notes document primary:Documents/Notes/a.txt"))
+        assertFalse(isIn("tree primary:"))
+        assertFalse(isIn("tree primary:Documents"))
+        assertFalse(isIn("tree primary:DCIM2"))
+        assertFalse(isIn("document primary:DCIM/../Documents/tax.txt"))
+        assertFalse(isIn("tree 1234-ABCD:DCIM"))
+        assertFalse(isIn("root primary:DCIM"))
+        assertFalse(isIn("tree"))
+        assertFalse(isInFolders(emptySet(), listOf("tree", "primary:DCIM")))
     }
 
     @Test

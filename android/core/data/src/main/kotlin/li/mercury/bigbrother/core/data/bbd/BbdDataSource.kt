@@ -97,6 +97,9 @@ internal interface BbdDataSource {
 
     suspend fun setSandboxItems(packageName: String, userId: Int, changes: Map<SandboxItem, SandboxMode?>)
 
+    /** Shares [folder], relative to the user's storage, with the app, or with [shared] false no longer does. */
+    suspend fun setSandboxFolder(packageName: String, userId: Int, folder: String, shared: Boolean)
+
     suspend fun setSandboxGlobal(changes: Map<SandboxItem, SandboxMode>): BbdSandboxGlobal?
 
     suspend fun setSandboxAuto(on: Boolean): Boolean?

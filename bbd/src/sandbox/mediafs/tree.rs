@@ -16,7 +16,9 @@
 
 use std::collections::{BTreeSet, HashMap};
 
-/// Origin of a file or directory inside a `storage=photos` FUSE mount.
+use rustix::fs::Stat;
+
+/// Origin of a file or directory inside a FUSE mount.
 ///
 /// Encoded in the low 2 bits of every non-root FUSE inode number so kernel
 /// file-open events can distinguish sandbox-private files from projected
@@ -27,6 +29,8 @@ pub enum Origin {
     Private = 0,
     Media = 1,
     Synthetic = 2,
+    /// In a shared folder: the device's own.
+    Shared = 3,
 }
 
 impl Origin {
@@ -34,8 +38,14 @@ impl Origin {
         match ino & 3 {
             1 => Self::Media,
             2 => Self::Synthetic,
+            3 => Self::Shared,
             _ => Self::Private,
         }
+    }
+
+    /// Whether it is a file of the device, not one of the app's sandbox.
+    pub fn is_device(self) -> bool {
+        matches!(self, Self::Media | Self::Shared)
     }
 }
 
@@ -116,8 +126,25 @@ pub fn join_rel(parent: &str, name: &str) -> Option<String> {
 pub enum NodeKey {
     Root,
     Private { dev: u64, ino: u64 },
+    Shared(FileId),
     Media { kind: char, id: u64 },
     Synthetic,
+}
+
+/// A file on the device's storage, whatever its name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct FileId {
+    dev: u64,
+    ino: u64,
+}
+
+impl FileId {
+    pub fn of(stat: &Stat) -> Self {
+        Self {
+            dev: stat.st_dev,
+            ino: stat.st_ino,
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -128,6 +155,16 @@ pub struct Node {
     pub key: NodeKey,
     pub nlookup: u64,
     pub open_handles: u64,
+}
+
+impl Node {
+    /// The file it stands for, if that is in a shared folder.
+    pub fn shared(&self) -> Option<FileId> {
+        match self.key {
+            NodeKey::Shared(file) => Some(file),
+            _ => None,
+        }
+    }
 }
 
 pub struct NodeTable {
@@ -198,6 +235,13 @@ impl NodeTable {
         ino
     }
 
+    /// The file in a shared folder last found at `rel`.
+    pub fn shared_at(&self, rel: &str) -> Option<FileId> {
+        self.by_path
+            .get(rel)
+            .and_then(|ino| self.nodes.get(ino)?.shared())
+    }
+
     pub fn forget(&mut self, ino: u64, nlookup: u64) {
         if ino == 1 {
             return;
@@ -242,8 +286,8 @@ impl NodeTable {
         }
     }
 
-    /// Update pathname bindings for a renamed private node and its private
-    /// descendants, detaching any lower-layer nodes under either path.
+    /// Update pathname bindings for a renamed node and its descendants of the
+    /// same layer, detaching any lower-layer nodes under either path.
     pub fn rename_path(&mut self, old_rel: &str, new_rel: &str) {
         if old_rel == new_rel {
             return;
@@ -266,7 +310,7 @@ impl NodeTable {
             self.by_path.remove(old_p);
         }
         for (old_p, ino, origin) in affected {
-            if origin != Origin::Private {
+            if matches!(origin, Origin::Media | Origin::Synthetic) {
                 self.detach_node(ino);
                 continue;
             }
@@ -296,15 +340,16 @@ impl NodeTable {
         }
     }
 
-    /// Detach any Media or Synthetic nodes whose entry vanished or changed ID.
-    pub fn sync_with_media(&mut self, tree: &MediaTree) {
+    /// Detach any Media or Synthetic nodes whose entry vanished or changed
+    /// ID, but for the directories that `leads` to a shared folder.
+    pub fn sync_with_media(&mut self, tree: &MediaTree, leads: impl Fn(&str) -> bool) {
         let stale: Vec<u64> = self
             .nodes
             .iter()
             .filter_map(|(&ino, node)| {
                 let rel = node.rel.as_deref()?;
                 match node.origin {
-                    Origin::Private => None,
+                    Origin::Private | Origin::Shared => None,
                     Origin::Media => match tree.files.get(rel) {
                         Some(item)
                             if node.key
@@ -317,7 +362,9 @@ impl NodeTable {
                         }
                         _ => Some(ino),
                     },
-                    Origin::Synthetic => (!tree.dirs.contains_key(rel)).then_some(ino),
+                    Origin::Synthetic => {
+                        (!tree.dirs.contains_key(rel) && !leads(rel)).then_some(ino)
+                    }
                 }
             })
             .collect();

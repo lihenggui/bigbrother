@@ -11,9 +11,10 @@
 #
 # The meaning has one word per sandboxed uid:
 # app=<uid>/<android id>[/device_ids][/installed_apps][/storage][/clipboard][/debug_state][/accessibility_state][/ask=<key>][/visible=<packages>]
-# [/self_ops=<op>+<op>][/<permission>]..., naming the hook's items that are on
-# for it, the app ops it answers the uid about itself as its permissions say,
-# and the permissions it answers the uid it does not hold. A permission has
+# [/self_ops=<op>+<op>][/folders=<folder>+<folder>][/<permission>]..., naming
+# the hook's items that are on for it, the app ops it answers the uid about
+# itself as its permissions say, the shared folders as the line has them but
+# with %2F for a slash, and the permissions it answers the uid it does not hold. A permission has
 # dots, an item none. A uid without a withhold line is from a daemon before the
 # line: the advertising ID's permission is withheld with device_ids, as
 # then. An optional word audio=<mic>/<dump> checks the `# audio` header
@@ -69,6 +70,7 @@ read	# audio onlyone\n10100 00000000000000aa\nitems 10100 storage\nwithhold 1010
 read	# audio one two three\n10100 00000000000000aa\nitems 10100 storage\nwithhold 10100 none\n	app=10100/00000000000000aa/storage
 
 bad	10206
+line	10100 00000000000000aa\nitems 10100 storage\nwithhold 10100 none\nfolders 10100 DCIM+Documents/My%20Notes%2B%25\n	app=10100/00000000000000aa/storage/folders=DCIM+Documents%2FMy%20Notes%2B%25
 bad	10207 0123456789abcdef extra
 bad	abc 0123456789abcdef
 bad	-10208 0123456789abcdef

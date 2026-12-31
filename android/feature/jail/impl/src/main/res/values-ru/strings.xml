@@ -150,7 +150,7 @@
     </plurals>
     <string name="jail_cancel">Отмена</string>
 
-    <string name="jail_item_storage_on_detail">Отдельное изолированное хранилище. Реальные файлы скрыты, кроме выбранных через системный диалог.</string>
+    <string name="jail_item_storage_on_detail">Отдельное изолированное хранилище. Реальные файлы скрыты, кроме файлов в общих папках и выбранных через системный диалог.</string>
     <string name="jail_processor_title">Имитируемый процессор</string>
     <string name="jail_processor_may_crash">Возможны сбои</string>
     <string name="jail_processor_default">По умолчанию</string>
@@ -394,6 +394,10 @@
     <!-- Isolated storage files and export. -->
     <string name="jail_storage_title">Изолированное хранилище</string>
     <string name="jail_storage_empty_summary">Нет сохранённых файлов</string>
+    <string name="jail_folders_title">Общие папки</string>
+    <string name="jail_folders_add">Открыть доступ к папке</string>
+    <string name="jail_folders_add_detail">Приложение может читать, изменять и удалять файлы в ней</string>
+    <string name="jail_folders_remove">Закрыть доступ к %1$s</string>
     <string name="jail_storage_locked_summary">Разблокируйте устройство для доступа</string>
     <string name="jail_storage_export_all">Экспортировать всё</string>
     <string name="jail_storage_export">Экспортировать</string>

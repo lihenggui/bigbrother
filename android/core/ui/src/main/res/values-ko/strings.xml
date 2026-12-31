@@ -214,6 +214,8 @@
     <string name="file_access_denied">공유 저장공간에 접근할 수 없습니다. root 권한이 허용되었는지 확인하세요.</string>
     <string name="export_logs_failed">로그를 수집할 수 없습니다.</string>
     <string name="storage_locked">격리 저장공간에 접근하려면 기기의 잠금을 해제하세요.</string>
+    <string name="folder_not_shareable">이 폴더는 공유할 수 없습니다. 내부 저장공간의 다른 폴더를 선택하세요.</string>
+    <string name="file_picker_off">시스템 파일 선택기가 사용 중지되어 있습니다. Android 설정에서 파일 앱을 사용 설정한 후 다시 시도하세요.</string>
 
     <string name="collection_images">사진</string>
     <string name="collection_videos">비디오</string>

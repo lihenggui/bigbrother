@@ -21,13 +21,17 @@ import li.mercury.bigbrother.catalog.AppOpsGuardProtocol.MODE_ALLOWED
 import java.io.Closeable
 
 /**
- * Authorizes `LIST` and `OPEN` requests for `storage=photos` sandboxes.
+ * Authorizes the requests of `mediafs`: `LIST` and `OPEN` for `storage=photos`
+ * sandboxes, `SHARED` and `SCAN` for the folders the user shared with an app.
  *
  * Each `mediafs` instance is mounted once per UID, so shared-UID packages share
  * a single FUSE view. Images or videos are exposed when the requested package
  * belongs to the UID, the UID holds the full runtime grant, and any package in
  * that UID holds it without `FLAG_REVOKED_COMPAT` and with raw AppOp mode
  * `MODE_ALLOWED`. Partial Android 14+ grants expose nothing here.
+ *
+ * What is in a shared folder needs none of these permissions: `mediafs` asks
+ * only for files in the folders it was started with.
  */
 internal class MediaBrokerHandler<FD : Closeable>(
     private val system: MediaAccessSystem<FD>,
@@ -52,6 +56,19 @@ internal class MediaBrokerHandler<FD : Closeable>(
         if (!hasFullGrant(request.uid, packages, request.kind)) return null
         return system.openRedactedMedia(userOf(request.uid), request.uid, request.kind, request.id)
     }
+
+    fun openShared(request: MediaRequest.OpenShared): FD? {
+        if (!isInstalled(request)) return null
+        return system.openRedactedFile(userOf(request.uid), request.path)
+    }
+
+    fun scan(request: MediaRequest.Scan): Boolean {
+        if (!isInstalled(request)) return false
+        system.scan(userOf(request.uid), request.path)
+        return true
+    }
+
+    private fun isInstalled(request: MediaRequest) = system.packagesForUid(request.uid)?.contains(request.packageName) == true
 
     private fun hasFullGrant(uid: Int, packages: List<String>, kind: MediaKind): Boolean {
         if (!system.isPermissionGranted(uid, kind.permission)) return false

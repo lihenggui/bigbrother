@@ -17,6 +17,7 @@
 package li.mercury.bigbrother.hook
 
 import java.lang.reflect.Method
+import java.lang.reflect.Modifier
 
 /** Only use argument positions whose meaning is known for the whole declaration. */
 internal data class HookSignature(val returns: String, val parameters: List<String>) {
@@ -152,3 +153,8 @@ private val BIND_VARIANTS = setOf(
 )
 
 internal fun isIdentifierProvider(signature: HookSignature): Boolean = signature.matches("android.app.ContentProviderHolder", "android.app.IApplicationThread", "java.lang.String", "java.lang.String", "int", "boolean")
+
+/** A recognized overload cannot establish coverage of a different one. */
+internal fun List<Method>.targets(name: String, supported: (HookSignature) -> Boolean): List<Method>? = filter { it.name == name && !Modifier.isStatic(it.modifiers) }.takeIf { methods ->
+    methods.isNotEmpty() && methods.all { supported(it.signature()) }
+}

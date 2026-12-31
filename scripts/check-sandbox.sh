@@ -46,6 +46,11 @@ BBD='$([ -e /data/adb/modules/big_brother/bin/bbd ] && echo /data/adb/modules/bi
 # Put in the real shared storage; a sandboxed app must not find it.
 # MARKER in the canary's MainActivity.kt.
 MARKER=/data/media/0/Download/bb_sandbox_marker.txt
+# A folder of the real shared storage, shared with the app and not, and a
+# file beside it. Written through the system's own file system, which would
+# not notice what is written beneath it.
+FOLDER=Documents/bb_shared
+REAL=/mnt/user/0/emulated/0
 LIST=/data/system/big_brother_sandbox
 # What a new sandbox has in it, and the app's own directories.
 SANDBOX_ENTRIES="Alarms Android Audiobooks DCIM Documents Download Movies Music Notifications Pictures Podcasts Recordings Ringtones"
@@ -216,7 +221,7 @@ run_canary() {
     if [[ "$location" == yes ]]; then
         as_shell cmd location providers set-test-provider-location gps --location 52.52,13.405 --accuracy 5
     fi
-    launch_and_wait_for_canary 90 --es ops "$ALL_OPS" --es net "${net:-$NET_TARGET}" || { echo "error: $canary_error" >&2; exit 2; }
+    launch_and_wait_for_canary 90 --es ops "$ALL_OPS" --es net "${net:-$NET_TARGET}" --es folder "$FOLDER" || { echo "error: $canary_error" >&2; exit 2; }
     view="$canary_view"
 }
 
@@ -282,16 +287,19 @@ has_sandbox_settled() {
     return 1
 }
 
-# Whether every process of the canary has either the mediafs FUSE mount or its
-# isolated sandbox directory mounted as shared storage in photos mode.
-has_photos_mount() {
+# Whether every process of the canary has the file system that shows it photos
+# or shared folders mounted as shared storage, or else its sandbox directory.
+# Not the latter with `required`.
+has_view_mount() {
+    local either="(/[^ ]+/$uid-[0-9a-f]{32} /storage/emulated/0 |/ /storage/emulated/0 .* - fuse fuse )"
+    [[ "${1:-}" == required ]] && either="/ /storage/emulated/0 .* - fuse fuse "
     local pid mounts looked=0
     unmounted_pid=
     for pid in $(adb shell pidof "$PACKAGE" | tr -d '\r'); do
         mounts="$(as_root "cat /proc/$pid/mountinfo 2>/dev/null")"
         [[ -n "$mounts" ]] || continue
         looked=$((looked + 1))
-        grep -qE " (/[^ ]+/$uid-[0-9a-f]{32} /storage/emulated/0 |/ /storage/emulated/0 .* - fuse fuse )" <<<"$mounts" || {
+        grep -qE " $either" <<<"$mounts" || {
             unmounted_pid=$pid
             return 1
         }
@@ -299,11 +307,11 @@ has_photos_mount() {
     ((looked > 0))
 }
 
-has_photos_mount_settled() {
-    has_photos_mount && return 0
+has_view_mount_settled() {
+    has_view_mount "$@" && return 0
     sleep 1
-    has_photos_mount && return 0
-    echo "  note    pid $unmounted_pid has no photos-mode storage mount"
+    has_view_mount "$@" && return 0
+    echo "  note    pid $unmounted_pid has no mount for photos or shared folders"
     return 1
 }
 
@@ -428,7 +436,9 @@ accessibility="$(as_root "settings get secure enabled_accessibility_services" | 
 cleanup() {
     as_root "$BBD sandbox set $PACKAGE$ALL_GLOBAL" >/dev/null 2>&1 || true
     as_root "$BBD sandbox disable $PACKAGE" >/dev/null 2>&1 || true
-    as_root "rm -f $MARKER" || true
+    as_root "rm -rf $MARKER $REAL/$FOLDER $REAL/Documents/bb_beside.txt /data/local/tmp/bb_located.jpg" || true
+    # Or the media library would go on listing the photos.
+    as_root "content call --uri content://media/ --method scan_file --arg /storage/emulated/0/$FOLDER" >/dev/null || true
     if [[ -n "${canary_exported_rel:-}" ]]; then
         as_root_media_file "rm -f" "$canary_exported_rel" || true
         as_root "rmdir '/data/media/0/Download/BigBrother/$PACKAGE/Download' '/data/media/0/Download/BigBrother/$PACKAGE' '/data/media/0/Download/BigBrother'" 2>/dev/null || true
@@ -885,7 +895,7 @@ as_root "$BBD sandbox set $PACKAGE storage=photos" >/dev/null
 as_root "rm -f /data/media/0/Download/bb_canary.txt"
 run_canary
 photos_view="$view"
-check "photos-mode storage mount is in place" has_photos_mount_settled
+check "photos-mode storage mount is in place" has_view_mount_settled
 check "photos-mode mounts name nothing" names_nothing
 check "real files stay hidden in photos mode ($(seen "$photos_view" marker))" \
     grep -q '^refused' <<<"$(seen "$photos_view" marker)"
@@ -925,6 +935,81 @@ if [[ "$images_outside" != none ]]; then
             held android:read_media_visual_user_selected
     fi
 fi
+
+# A shared folder is the device's own: the app reads and writes the files in
+# it, and what is beside it stays hidden.
+echo "with a folder shared:"
+real="$REAL/$FOLDER"
+adb push testdata/photos/located.jpg /data/local/tmp/bb_located.jpg >/dev/null
+as_root "rm -rf $real && mkdir -p $real/Hidden && touch $real/Hidden/.nomedia && echo real >$real/note.txt &&
+    echo log >$real/log.txt && echo old >$real/old.txt && echo a long line >$real/long.txt && echo beside >$REAL/Documents/bb_beside.txt &&
+    cp /data/local/tmp/bb_located.jpg $real/located.jpg && cp /data/local/tmp/bb_located.jpg $real/Hidden/located.jpg"
+adb shell chmod 644 /data/local/tmp/bb_located.jpg
+photo="$(as_root "sha256sum <$real/located.jpg")"
+run_canary
+check "a folder not shared is out of reach ($(seen "$view" folder_read))" grep -q '^refused' <<<"$(seen "$view" folder_read)"
+ends_with() { # <pids> <share|unshare>: whether the change ends the running app
+    local pid
+    as_root "$BBD sandbox $2 $PACKAGE $FOLDER" >/dev/null
+    [[ -n "$1" ]] || return 1
+    for pid in $1; do as_root "! kill -0 $pid 2>/dev/null" || return 1; done
+}
+check "sharing one restarts the app" ends_with "$(adb shell pidof "$PACKAGE" | tr -d '\r')" share
+run_canary
+folder="$view"
+check "the folder is among the app's storage" has_view_mount_settled required
+check "its mounts name nothing" names_nothing
+check "the app lists the folder ($(seen "$folder" folder))" [ "$(seen "$folder" folder)" = Hidden,located.jpg,log.txt,long.txt,note.txt,old.txt ]
+check "it reads the files in it ($(seen "$folder" folder_read))" [ "$(seen "$folder" folder_read)" = real ]
+check "what is beside the folder stays hidden ($(seen "$folder" folder_beside))" grep -q '^refused' <<<"$(seen "$folder" folder_beside)"
+check "so do the other real files ($(seen "$folder" marker))" grep -q '^refused' <<<"$(seen "$folder" marker)"
+check "what the app saves is in the real folder ($(seen "$folder" folder_save))" \
+    [ "$(as_root "cat $real/saved.txt" | tr -d '\r')" = "saved by the app" ]
+check "what it adds to a file is in the real one" [ "$(as_root "tr -d '\n' <$real/log.txt" | tr -d '\r')" = log+app ]
+check "a file it writes anew has nothing left of the old one" [ "$(as_root "cat $real/long.txt" | tr -d '\r')" = short ]
+check "a file it deletes is gone" as_root "[ ! -e $real/old.txt ]"
+check "a folder it makes is there" as_root "[ -d $real/New ]"
+# Android writes zeros over a location.
+check "the photo was taken somewhere ($(seen "$folder" folder_photo_whole))" [ "$(seen "$folder" folder_photo_whole)" = "802 bytes at 10/1,20/1,30/1" ]
+for kind in located hidden; do
+    check "a photo has no location ($kind: $(seen "$folder" "folder_photo_$kind"))" \
+        grep -qxE '802 bytes at (null|0/[01],0/[01],0/[01])' <<<"$(seen "$folder" "folder_photo_$kind")"
+done
+check "nor is there one by another name for it ($(seen "$folder" folder_photo_disguised))" \
+    grep -q '^refused' <<<"$(seen "$folder" folder_photo_disguised)"
+check "the photo itself keeps it" [ "$(as_root "sha256sum <$real/located.jpg")" = "$photo" ]
+in_library() { [[ "$(as_root "content query --uri content://media/external/file --projection _data" | tr -d '\r')" == *"/$FOLDER/saved.txt"* ]]; }
+for _ in {1..10}; do in_library && break; sleep 1; done
+check "other apps find the saved file in the media library" in_library
+check "writes elsewhere stay isolated" as_root "[ ! -e /data/media/0/Download/bb_canary.txt ]"
+if [[ -n "$picked" && "$(status_field uri_grants)" == true ]]; then
+    check "a file picked before is out of reach while its folder is not shared" grep -q '^refused' <<<"$(seen "$folder" granted_file)"
+    as_root "$BBD sandbox share $PACKAGE Download" >/dev/null
+    run_canary
+    check "it can be read once its folder is ($(seen "$view" granted_file))" [ "$(seen "$view" granted_file)" = real ]
+    as_root "$BBD sandbox unshare $PACKAGE Download" >/dev/null
+else
+    skip_hook "a file picked in a shared folder: none was picked, or the hook is not in place"
+fi
+# Without its file system the app would find the folder empty.
+adb shell am force-stop "$PACKAGE"
+adb logcat -c
+as_root "for pid in \$(pidof bbd); do ! grep -q mediafs/$uid- /proc/\$pid/cmdline || kill -9 \$pid; done"
+runs_without_folder() { [[ -n "$(adb shell pidof "$PACKAGE" | tr -d '\r')" ]] && ! has_view_mount_settled required; }
+restarted=no
+for _ in {1..10}; do
+    start_canary --es folder "$FOLDER" 2>/dev/null || true
+    sleep 1
+    if runs_without_folder; then restarted=without; break; fi
+    if [[ -n "$(adb shell pidof "$PACKAGE" | tr -d '\r')" ]]; then restarted=yes; break; fi
+done
+check "with its file system killed, the app starts again with the folder ($restarted)" [ "$restarted" = yes ]
+run_canary
+check "and reads the files in it ($(seen "$view" folder_read))" [ "$(seen "$view" folder_read)" = real ]
+check "no longer shared, the app restarts" ends_with "$(adb shell pidof "$PACKAGE" | tr -d '\r')" unshare
+run_canary
+check "no longer shared, the folder is out of reach ($(seen "$view" folder_read))" grep -q '^refused' <<<"$(seen "$view" folder_read)"
+check "and the files in it are still there" as_root "[ -e $real/note.txt ]"
 
 echo "with the network kept from the app:"
 network=no

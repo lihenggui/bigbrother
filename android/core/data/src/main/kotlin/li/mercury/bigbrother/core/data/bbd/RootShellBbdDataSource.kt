@@ -242,6 +242,12 @@ internal class RootShellBbdDataSource @Inject constructor(
         sandboxChange("set ${packageName.shellQuoted()} ${changes.arguments()} --user $userId")
     }
 
+    override suspend fun setSandboxFolder(packageName: String, userId: Int, folder: String, shared: Boolean) {
+        val command = if (shared) "share" else "unshare"
+        // From the top of the storage: a name that starts with a dash would be taken for an option.
+        sandboxChange("$command ${packageName.shellQuoted()} ${"/sdcard/$folder".shellQuoted()} --user $userId")
+    }
+
     private fun Map<SandboxItem, SandboxMode?>.arguments() = entries.joinToString(" ") { (item, mode) ->
         val value = if (mode is SandboxMode.Allow || mode is SandboxMode.SelectedContacts) mode.id.shellQuoted() else mode?.id ?: "global"
         "${item.id}=$value"

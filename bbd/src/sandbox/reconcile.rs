@@ -201,7 +201,7 @@ impl Sandbox {
                 .filter_map(|uid| {
                     let entry = snapshot.get(&uid)?;
                     let items = self.items(entry);
-                    (items.mounts().storage.is_photos() && self.owns(entry)).then(|| Resumed {
+                    (items.mounts().storage.is_view() && self.owns(entry)).then(|| Resumed {
                         packages: Vec::new(),
                         entry: entry.clone(),
                         items,

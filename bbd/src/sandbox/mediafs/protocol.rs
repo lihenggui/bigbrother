@@ -55,6 +55,7 @@ pub const FUSE_LSEEK: u32 = 46;
 pub const FUSE_DO_READDIRPLUS: u32 = 1 << 13;
 pub const FUSE_READDIRPLUS_AUTO: u32 = 1 << 14;
 pub const FUSE_BIG_WRITES: u32 = 1 << 5;
+pub const FUSE_AUTO_INVAL_DATA: u32 = 1 << 12;
 
 pub const FUSE_GETATTR_FH: u32 = 1 << 0;
 pub const FUSE_FSYNC_FDATASYNC: u32 = 1 << 0;
@@ -143,6 +144,13 @@ wire_structs! {
         pub getattr_flags: u32,
         pub dummy: u32,
         pub fh: u64,
+    }
+
+    pub struct FuseFlushIn {
+        pub fh: u64,
+        pub unused: u32,
+        pub padding: u32,
+        pub lock_owner: u64,
     }
 
     pub struct FuseFsyncIn {

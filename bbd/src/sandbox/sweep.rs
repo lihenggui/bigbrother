@@ -183,7 +183,9 @@ impl Effect for Restart {
         let services = Item::AccessibilityState;
         let services_shown = before.requires_restart(services) && !after.requires_restart(services);
         let mounts = after.mounts();
-        if before.mounts() != mounts || turned_on || services_shown {
+        // Each process keeps the storage it started with.
+        let shows_other = before.view() != after.view();
+        if before.mounts() != mounts || shows_other || turned_on || services_shown {
             if let Some(updates) = &mut self.updates {
                 updates.push((entry.clone(), mounts));
             } else {
@@ -244,7 +246,7 @@ impl Effect for Restart {
     fn mediafs_ready(&mut self, apps: &[Resumed]) {
         for app in apps {
             let mounts = app.items.mounts();
-            if mounts.storage.is_photos() && self.ready(&app.entry, mounts) {
+            if mounts.storage.is_view() && self.ready(&app.entry, mounts) {
                 end(
                     &app.entry,
                     Which::Lacking(mounts),
@@ -324,13 +326,13 @@ fn end(
     };
     let expected_mediafs = match which {
         Which::Lacking(Mounts {
-            storage: StorageMount::Photos,
+            storage: StorageMount::View { .. },
             ..
         })
         | Which::Resumed {
             mounts:
                 Mounts {
-                    storage: StorageMount::Photos,
+                    storage: StorageMount::View { .. },
                     ..
                 },
             ..
@@ -959,7 +961,7 @@ mod tests {
         );
         let entry = storage_app().entry;
         let photos = Which::Lacking(Mounts {
-            storage: StorageMount::Photos,
+            storage: StorageMount::View { required: false },
             ..Default::default()
         });
         let isolated = Which::Lacking(Mounts {

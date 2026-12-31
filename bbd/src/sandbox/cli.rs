@@ -161,7 +161,9 @@ pub fn command(db: &Path, request: Request, json: bool) -> anyhow::Result<()> {
         }
         Request::SandboxList => print_list(&mut out, &serde_json::from_value(answer)?),
         Request::SandboxStatus => print_status(&mut out, &serde_json::from_value(answer)?),
-        Request::SandboxSet { package, .. } => {
+        Request::SandboxSet { package, .. }
+        | Request::SandboxShare { package, .. }
+        | Request::SandboxUnshare { package, .. } => {
             print_configured(&mut out, &package, &serde_json::from_value(answer)?)
         }
         Request::SandboxGlobal | Request::SandboxSetGlobal { .. } => {
@@ -235,6 +237,9 @@ fn print_list(out: &mut impl std::io::Write, listed: &Listed) -> std::io::Result
             format!(" ({})", not_on.join(", "))
         };
         writeln!(out, "{:<10} {state:<9} {}{not_on}", app.uid, app.package)?;
+        for folder in &app.folders {
+            writeln!(out, "{:<20} shares {folder}", "")?;
+        }
         if app.appops_checking {
             writeln!(out, "{:<20} checking Android restrictions", "")?;
         }
@@ -296,7 +301,11 @@ fn print_configured(
         } else {
             " (global)"
         }
-    })
+    })?;
+    for folder in &configured.folders {
+        writeln!(out, "shares {folder}")?;
+    }
+    Ok(())
 }
 
 fn print_status(out: &mut impl std::io::Write, status: &Status) -> std::io::Result<()> {
@@ -501,6 +510,7 @@ mod tests {
                         created: 0,
                         settings: Settings::default(),
                         items: Settings::default(),
+                        folders: Vec::new(),
                         unmet: BTreeMap::new(),
                         appops_checking: false,
                         network_rules: 0,
@@ -519,6 +529,7 @@ mod tests {
                         settings: Settings::parse("camera=off"),
                         items: Settings::parse("camera=off")
                             .over(&Settings::parse("location=coarse")),
+                        folders: vec!["Documents/Notes".into()],
                         unmet: BTreeMap::from([(
                             Item::DeviceIds,
                             vec![Part::AppOps, Part::AndroidIdHook],
@@ -548,6 +559,7 @@ mod tests {
              UID        STATE     PACKAGE\n\
              10100      disabled  com.app\n\
              10200      enabled   com.shared.one (location coarse, camera off)\n\
+             \x20                    shares Documents/Notes\n\
              \x20                    checking Android restrictions\n\
              \x20                    device_ids not in effect, missing android_id_hook\n\
              No apps in the sandbox.\n"

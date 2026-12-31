@@ -52,5 +52,7 @@ sealed interface LoadFailure {
         INSTALLED_APPS_UNAVAILABLE,
         LOG_EXPORT_FAILED,
         STORAGE_LOCKED,
+        FOLDER_NOT_SHAREABLE,
+        FILE_PICKER_OFF,
     }
 }

@@ -33,20 +33,27 @@ use rustix::net::{SendAncillaryBuffer, SendAncillaryMessage, SendFlags, sendmsg}
 
 use super::{
     broker::{list_over, open_fd_over},
-    ops::{FsState, handle_request},
+    ops::{FsState, Names, Shared, handle_request},
     process::{Meta, mounted_dev_from, mounts_at_or_under, parse_meta},
     protocol::{
         FATTR_FH, FATTR_MODE, FATTR_SIZE, FUSE_BATCH_FORGET, FUSE_CREATE, FUSE_FORGET,
         FUSE_GETATTR, FUSE_GETATTR_FH, FUSE_LOOKUP, FUSE_MKDIR, FUSE_OPEN, FUSE_OPENDIR, FUSE_READ,
         FUSE_READDIR, FUSE_READDIRPLUS, FUSE_RELEASE, FUSE_RELEASEDIR, FUSE_RENAME, FUSE_RMDIR,
-        FUSE_SETATTR, FUSE_UNLINK, FuseAttrOut, FuseBatchForgetIn, FuseCreateIn, FuseDirent,
-        FuseDirentPlus, FuseEntryOut, FuseForgetIn, FuseForgetOne, FuseGetattrIn, FuseInHeader,
-        FuseMkdirIn, FuseOpenIn, FuseOpenOut, FuseOutHeader, FuseReadIn, FuseReleaseIn,
-        FuseRenameIn, FuseSetattrIn, WireType, align8, as_bytes, read_struct,
+        FUSE_SETATTR, FUSE_UNLINK, FUSE_WRITE, FuseAttrOut, FuseBatchForgetIn, FuseCreateIn,
+        FuseDirent, FuseDirentPlus, FuseEntryOut, FuseForgetIn, FuseForgetOne, FuseGetattrIn,
+        FuseInHeader, FuseMkdirIn, FuseOpenIn, FuseOpenOut, FuseOutHeader, FuseReadIn,
+        FuseReleaseIn, FuseRenameIn, FuseSetattrIn, FuseWriteIn, WireType, align8, as_bytes,
+        read_struct,
     },
     tree::{MediaItem, MediaTree, NodeKey, NodeTable, Origin, join_rel, sanitize_rel},
 };
-use crate::{dir::Dir, sync::lock};
+use crate::{
+    dir::Dir,
+    sandbox::{folders::Folders, items::View},
+    sync::lock,
+};
+
+mod shared;
 
 static NEXT_UNIQUE: AtomicU64 = AtomicU64::new(1);
 
@@ -69,6 +76,8 @@ impl TempUpper {
             10214,
             PathBuf::from("/nonexistent/media_broker.sock"),
             Dir::open(&dir).unwrap(),
+            true,
+            Shared::default(),
         ));
         state.set_media_for_test(MediaTree::default());
         Self { dir, state }
@@ -700,6 +709,8 @@ fn with_broker_listing_first_photo(tag: &str, check: impl FnOnce(&Path, &Arc<FsS
         10214,
         sock_path,
         Dir::open(&dir).unwrap(),
+        true,
+        Shared::default(),
     ));
     let refresh = state.start_refresh_worker().unwrap();
 
@@ -901,13 +912,30 @@ fn mkdir_and_create_refuse_to_shadow_lower_media_entries() {
 }
 
 #[test]
-fn parse_meta_reads_current_three_line_and_legacy_two_line_formats() {
+fn parse_meta_reads_what_a_server_shows_and_the_formats_without_it() {
+    let photos = View {
+        photos: true,
+        folders: Folders::default(),
+    };
     assert_eq!(
         parse_meta("4242\n987654\ncom.example.gallery\n"),
         Some(Meta {
             pid: 4242,
             start_ticks: 987_654,
             package: "com.example.gallery".into(),
+            view: photos.clone(),
+        })
+    );
+    assert_eq!(
+        parse_meta("4242\n987654\ncom.example.gallery\nno_photos Music\n"),
+        Some(Meta {
+            pid: 4242,
+            start_ticks: 987_654,
+            package: "com.example.gallery".into(),
+            view: View {
+                photos: false,
+                folders: Folders::parse("Music"),
+            },
         })
     );
     assert_eq!(
@@ -916,6 +944,7 @@ fn parse_meta_reads_current_three_line_and_legacy_two_line_formats() {
             pid: 4242,
             start_ticks: 0,
             package: "com.example.gallery".into(),
+            view: photos,
         })
     );
     assert_eq!(parse_meta("0\n10\ncom.example.gallery"), None);

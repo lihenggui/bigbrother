@@ -502,7 +502,45 @@ fn requests_are_answered_with_one_json_line() {
     assert_eq!(listed["apps"][1]["settings"], serde_json::json!({}));
     assert_eq!(listed["apps"][1]["items"]["camera"], "on");
     check_item_answers(&mut ask);
+    check_folder_answers(&mut ask);
     check_status_and_errors(&mut ask);
+}
+
+fn check_folder_answers(ask: &mut impl FnMut(&str) -> serde_json::Value) {
+    let shared = ask(
+        r#"{"cmd":"sandbox.share","package":"com.shared.one","folder":"/sdcard/Documents/Notes/"}"#,
+    );
+    assert_eq!(shared["folders"], serde_json::json!(["Documents/Notes"]));
+    // It is no item: what the app has a mode of its own for stays the same.
+    assert_eq!(
+        shared["settings"],
+        serde_json::json!({"location": "coarse"})
+    );
+    let listed = ask(r#"{"cmd":"sandbox.list"}"#);
+    assert_eq!(
+        listed["apps"][1]["folders"],
+        serde_json::json!(["Documents/Notes"])
+    );
+    assert_eq!(listed["apps"][0].get("folders"), None);
+    // Changing an item keeps it.
+    assert_eq!(
+        ask(r#"{"cmd":"sandbox.set","package":"com.shared.one","settings":{"location":"coarse"}}"#)
+            ["folders"],
+        serde_json::json!(["Documents/Notes"])
+    );
+    assert_eq!(
+        ask(r#"{"cmd":"sandbox.share","package":"com.shared.one","folder":"Android/data"}"#)["ok"],
+        false
+    );
+    assert_eq!(
+        ask(r#"{"cmd":"sandbox.unshare","package":"com.shared.one","folder":"Music"}"#),
+        serde_json::json!({"ok": false, "error": "Music is not shared"})
+    );
+    assert_eq!(
+        ask(r#"{"cmd":"sandbox.unshare","package":"com.shared.one","folder":"documents/notes"}"#)
+            .get("folders"),
+        None
+    );
 }
 
 fn check_item_answers(ask: &mut impl FnMut(&str) -> serde_json::Value) {

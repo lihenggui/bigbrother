@@ -29,6 +29,7 @@ use rustix::{
 };
 
 use super::tree::{MediaItem, MediaTree};
+use crate::sandbox::folders::encode;
 
 const CONNECT_RETRIES: u32 = 5;
 const RETRY_DELAY: Duration = Duration::from_millis(100);
@@ -134,6 +135,27 @@ pub(super) fn open_fd_over(
     stream.write_all(req.as_bytes())?;
     stream.flush()?;
     recv_fd(&stream)
+}
+
+/// Request the file `rel` of the device's storage, read-only and without the
+/// place it was taken.
+pub fn open_shared(sock_path: &Path, uid: u32, pkg: &str, rel: &str) -> io::Result<OwnedFd> {
+    let mut stream = connect_with_retry(sock_path)?;
+    stream.write_all(format!("SHARED {uid} {pkg} {}\n", encode(rel)).as_bytes())?;
+    recv_fd(&stream)
+}
+
+/// Have the media library take up the file `rel` as it is now.
+pub fn scan(sock_path: &Path, uid: u32, pkg: &str, rel: &str) -> io::Result<()> {
+    let mut stream = connect_with_retry(sock_path)?;
+    stream.write_all(format!("SCAN {uid} {pkg} {}\n", encode(rel)).as_bytes())?;
+    let mut answer = String::new();
+    BufReader::new(stream).read_line(&mut answer)?;
+    if answer == "END\n" {
+        Ok(())
+    } else {
+        Err(io::Error::other("the media library did not take up a file"))
+    }
 }
 
 fn recv_fd(stream: &UnixStream) -> io::Result<OwnedFd> {

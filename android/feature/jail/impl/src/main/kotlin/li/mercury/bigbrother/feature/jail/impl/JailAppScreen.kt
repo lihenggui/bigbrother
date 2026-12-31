@@ -31,6 +31,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -39,6 +40,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -66,6 +68,9 @@ import li.mercury.bigbrother.feature.jail.impl.network.NetworkSectionActions
 import li.mercury.bigbrother.feature.jail.impl.network.networkSection
 import li.mercury.bigbrother.feature.jail.impl.storage.AppStorageSummaryState
 import li.mercury.bigbrother.feature.jail.impl.storage.JailAppReleaseDialog
+import li.mercury.bigbrother.feature.jail.impl.storage.SharedFolderActions
+import li.mercury.bigbrother.feature.jail.impl.storage.sharedFolderActions
+import li.mercury.bigbrother.feature.jail.impl.storage.sharedFoldersSection
 import li.mercury.bigbrother.feature.jail.impl.storage.storageSection
 
 /** What the sandbox keeps from one app in the jail, item by item. */
@@ -124,6 +129,12 @@ fun JailAppScreen(
         onSetRecording = viewModel::setRecording,
         onOpenNetwork = onOpenNetwork,
         onOpenStorage = onOpenStorage,
+        sharedFolders = sharedFolderActions(
+            ownUser = state.otherUser == null,
+            onShare = viewModel::shareFolder,
+            onPickerOff = viewModel::showPickerOff,
+            onRemove = viewModel::unshareFolder,
+        ),
         modifier = modifier,
     )
 }
@@ -151,6 +162,7 @@ internal fun JailAppScreen(
     onDismissReleasePrompt: () -> Unit = {},
     onOpenStorage: (uid: Int, packageName: String, installId: String?) -> Unit = { _, _, _ -> },
     onClearClipboardChoice: () -> Unit = {},
+    sharedFolders: SharedFolderActions = SharedFolderActions(),
     groups: ItemGroupsState = rememberItemGroupsState(),
 ) {
     val snackbar = remember { SnackbarHostState() }
@@ -162,18 +174,7 @@ internal fun JailAppScreen(
         modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = background,
         snackbarHost = { SnackbarHost(snackbar) },
-        topBar = {
-            AppPageTopBar(
-                icon = { IsolatedAppIcon(state.info, state.name) },
-                title = appNameWithUser(state.name, state.otherUser, state.packageName),
-                packageName = state.packageName,
-                showBack = showBack,
-                onBack = onBack,
-                background = background,
-                scrollBehavior = scrollBehavior,
-                titleStyle = { appLabelStyle(state.name, state.packageName, state.otherUser) },
-            )
-        },
+        topBar = { JailAppTopBar(state, showBack, onBack, background, scrollBehavior) },
     ) { padding ->
         JailAppBody(
             state = state,
@@ -190,6 +191,7 @@ internal fun JailAppScreen(
             onClearClipboardChoice = onClearClipboardChoice,
             visibleApps = visibleApps,
             contacts = contacts,
+            sharedFolders = sharedFolders,
             onSetRecording = onSetRecording,
         )
     }
@@ -210,6 +212,27 @@ internal fun JailAppScreen(
     )
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun JailAppTopBar(
+    state: JailAppUiState,
+    showBack: Boolean,
+    onBack: () -> Unit,
+    background: Color,
+    scrollBehavior: TopAppBarScrollBehavior,
+) {
+    AppPageTopBar(
+        icon = { IsolatedAppIcon(state.info, state.name) },
+        title = appNameWithUser(state.name, state.otherUser, state.packageName),
+        packageName = state.packageName,
+        showBack = showBack,
+        onBack = onBack,
+        background = background,
+        scrollBehavior = scrollBehavior,
+        titleStyle = { appLabelStyle(state.name, state.packageName, state.otherUser) },
+    )
+}
+
 @Composable
 private fun JailAppBody(
     state: JailAppUiState,
@@ -226,6 +249,7 @@ private fun JailAppBody(
     onClearClipboardChoice: () -> Unit,
     visibleApps: VisibleAppsControls,
     contacts: ContactControls,
+    sharedFolders: SharedFolderActions,
     onSetRecording: (Boolean) -> Unit,
 ) {
     FadeThrough(state, kind = { it.kind() }) { shown ->
@@ -255,6 +279,7 @@ private fun JailAppBody(
                     onClearClipboardChoice = onClearClipboardChoice,
                     visibleApps = visibleApps,
                     contacts = contacts,
+                    sharedFolders = sharedFolders,
                     onSetRecording = onSetRecording,
                 )
             }
@@ -300,6 +325,7 @@ private fun JailAppItems(
     onClearClipboardChoice: () -> Unit,
     visibleApps: VisibleAppsControls,
     contacts: ContactControls,
+    sharedFolders: SharedFolderActions,
     onSetRecording: (Boolean) -> Unit,
 ) {
     val activeRecent = rememberActiveRecent(state.recentActivity, app)
@@ -327,6 +353,7 @@ private fun JailAppItems(
             storage = state.storage,
             onOpenStorage = { onOpenStorage(app.uid, app.packageName, storageInstallId) },
         )
+        sharedFoldersSection(app, sharedFolders)
         networkSection(
             app = app,
             resetTo = state.resetTo(SandboxItem.NETWORK),
