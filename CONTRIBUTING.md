@@ -56,13 +56,14 @@ to notice, and checks that each left a record:
 
 ```sh
 (cd android && ./gradlew :canary:assembleDebug)
-./scripts/check-canary.sh
+./scripts/check-canary.sh               # --require-hook adds the hook's records
 ```
 
 `scripts/check-sandbox.sh` runs the same app outside the sandbox, inside it
 and outside again, and checks what it sees each time
 ([docs/sandbox.md](docs/sandbox.md)). It needs the LSPosed or Vector hook, with the
-`system` scope, for the identity checks, and skips them without it:
+`system` scope, for the identity checks. Without it they are skipped, or fail with
+`--require-hook`:
 
 ```sh
 ./scripts/check-sandbox.sh              # --stress 200 adds cold starts
@@ -130,10 +131,21 @@ starts the daemon:
 ./scripts/install-on-emulator.sh
 ```
 
-The Device workflow (`.github/workflows/device.yml`) runs these checks and the
-permission matrix on emulators of API 33 to 36, with the matrix shared between
-two more emulators of each (`--shard 1/2` and `--shard 2/2`). Without LSPosed
-or Vector there, the sandbox check skips what needs the hook.
+For the hook, start the emulator with a ramdisk that has Magisk in it.
+`--with-hook` then installs the module through Magisk, and Vector with the hook
+enabled for its scope. The releases of both are pinned in `scripts/hook-tools.sh`:
+
+```sh
+image="$ANDROID_HOME/system-images/android-36/google_apis/x86_64"
+./scripts/patch-ramdisk.sh "$image"
+emulator -avd <name> -no-snapshot -ramdisk "$image/ramdisk-magisk.img"
+./scripts/install-on-emulator.sh --with-hook
+```
+
+The Device workflow (`.github/workflows/device.yml`) runs these checks on
+emulators of API 33 to 36: the `checks` emulators have no hook, the `hook`
+emulators have it and also run `check-privileged.sh`, and two more of each share
+the permission matrix (`--shard 1/2` and `--shard 2/2`).
 
 Screenshot tests ([Roborazzi](https://github.com/takahirom/roborazzi)) render
 the screens with sample records and compare them with checked-in images:
@@ -212,7 +224,7 @@ requests and merge groups. All three exclude Markdown changes.
 | Workflow | Runs for these changes |
 | --- | --- |
 | CI | Files outside `docs/`. |
-| Device | The Rust components and Cargo files, the module, scripts, `testdata/permissions/`, `android/app/`, `android/helper/`, `android/hook/`, `android/canary/`, Gradle build logic and project configuration, `.github/actions/setup/`, `.github/actions/gradle/` or `device.yml`. Changes limited to `android/app/`, the parts that only record (the eBPF recorders, the daemon's decoding, binder, sensor and screen records, reports and the hook's record spool) and the scripts the permission shards do not run, run only the four `checks` emulators and skip the eight `permissions-1`/`permissions-2` shards. |
+| Device | The Rust components and Cargo files, the module, scripts, `testdata/permissions/`, `android/app/`, `android/helper/`, `android/hook/`, `android/canary/`, Gradle build logic and project configuration, `.github/actions/setup/`, `.github/actions/gradle/` or `device.yml`. Changes limited to `android/app/`, the parts that only record (the eBPF recorders, the daemon's decoding, binder, sensor and screen records, reports and the hook's record spool) and the scripts the permission shards do not run, run only the four `checks` and the four `hook` emulators and skip the eight `permissions-1`/`permissions-2` shards. |
 | Kernels | The Rust components and Cargo files, `scripts/check-kernels.sh` or `kernels.yml`. |
 
 CI runs the full build on pushes to `main`. Device runs nightly. Kernels

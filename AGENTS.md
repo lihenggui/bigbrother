@@ -20,7 +20,8 @@ CONTRIBUTING.md.
   `check-privileged.sh` and `check-permissions.sh` (on-device checks of the
   records, of the sandbox, of the privileged permissions it withholds and of
   the permissions an app leaves it with), and
-  `install-on-emulator.sh` (the module on an emulator without a root manager).
+  `install-on-emulator.sh` (the module on an emulator without a root manager,
+  or with Magisk, Vector and the hook on a ramdisk of `patch-ramdisk.sh`).
 - `testdata/permissions/matrix.tsv`: the permission states an app ends in
   after the sandbox, played by `check-permissions.sh` and on the JVM by
   `PermissionMatrixTest`.

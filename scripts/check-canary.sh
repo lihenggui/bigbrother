@@ -18,6 +18,10 @@
 # everything Big Brother is meant to notice, and compares the daemon's
 # records with what was done.
 #
+#   scripts/check-canary.sh                  the check
+#   scripts/check-canary.sh --require-hook   the records of the hook have to
+#                                            be there too
+#
 # Requires adb, a connected device with the module installed and running,
 # and the canary built: (cd android && ./gradlew :canary:assembleDebug)
 #
@@ -109,16 +113,28 @@ UNRECORDED=(
     "net://127.0.0.1:443"
     "net://0.0.0.0:443"
 )
-# Recorded only with the LSPosed hook enabled for these providers, and only
-# if the system let the query through (it has to be granted the permission).
 OPTIONAL=(
     # The system's own records, read every 30 s.
     "appop:android:read_clipboard"
     "appop:android:write_clipboard"
+)
+# Recorded only with the LSPosed hook enabled for these providers, and only
+# if the system let the query through (it has to be granted the permission).
+FROM_THE_HOOK=(
     "content://com.android.contacts/"
     "content://com.android.calendar/"
     "content://sms"
+    "content://media/external/images/media"
 )
+require_hook=no
+case "${1:-}" in
+"") ;;
+--require-hook) require_hook=yes ;;
+*)
+    echo "error: unknown option $1" >&2
+    exit 2
+    ;;
+esac
 
 # Run a command as root on the device: directly where adb itself is root
 # (an emulator after `adb root`), through su otherwise.
@@ -248,9 +264,20 @@ missing=0
 report=""
 say() { report+="$*"$'\n'; }
 
+# Whether a record with <text> was last added to since <time>.
+recorded_since() {
+    local last
+    while read -r last; do
+        ((last < $2)) || return 0
+    done < <(grep -o '{[^{}]*}' <<<"$records" | grep -F -- "$1" | sed -n 's/.*"last_ts":\([0-9]*\).*/\1/p')
+    return 1
+}
+
+# check <text> <required: yes, no> [<time>]: with a time, a record from
+# before it, which another app with the uid may have left, does not count.
 check() {
-    local want="$1" required="$2"
-    if grep -qF -- "$want" <<<"$records"; then
+    local want="$1" required="$2" since="${3:-}"
+    if grep -qF -- "$want" <<<"$records" && { [[ -z "$since" ]] || recorded_since "$want" "$since"; }; then
         say "  recorded  ${want%[,\"]}"
     elif [[ "$required" == yes ]]; then
         say "  MISSING   ${want%\"}"
@@ -382,6 +409,7 @@ for ((attempt = 1; ; attempt++)); do
     say "records for uid $uid:"
     for want in "${REQUIRED[@]}"; do check "$want" yes; done
     for want in "${OPTIONAL[@]}"; do check "$want" no; done
+    for want in "${FROM_THE_HOOK[@]}"; do check "$want" "$require_hook" "$run_start"; done
     for unwanted in "${UNRECORDED[@]}"; do check_unrecorded "$unwanted"; done
     check_counted_calls
     say "sensor sessions:"

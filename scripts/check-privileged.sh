@@ -68,6 +68,7 @@ PERMISSIONS=(
     "android.permission.DUMP accounts"
     "android.permission.DUMP device_ids"
     "android.permission.DUMP debug_state"
+    "android.permission.DUMP accessibility_state"
     "android.permission.DUMP nearby_devices"
     "android.permission.DUMP screen_content"
     "android.permission.READ_LOGS installed_apps"
@@ -77,13 +78,6 @@ PERMISSIONS=(
     "android.permission.READ_DROPBOX_DATA location"
     "android.permission.READ_DROPBOX_DATA notification_content"
 )
-# Every item of the sandbox (`bbd/src/sandbox/items.rs`).
-ITEMS="storage cpu_info contacts messages calendar accounts clipboard location camera microphone
-body_sensors device_ids debug_state installed_apps nearby_devices notification_content screen_content network
-network_record"
-ALL_GLOBAL=""
-for item in $ITEMS; do ALL_GLOBAL+=" $item=global"; done
-
 as_root() {
     if [[ "$(adb shell -n id -u | tr -d '\r')" == 0 ]]; then
         adb shell -n "$*"
@@ -116,6 +110,16 @@ status="$(as_root "$BBD sandbox status --json" | tr -d '\r')" || {
     echo "error: the permission hook is not in place; enable Big Brother's system scope in LSPosed or Vector and restart" >&2
     exit 2
 }
+
+# Every item of the sandbox, as the daemon names them: an item left on would
+# go on withholding what it shares with the one being checked.
+ITEMS="$(as_root "$BBD sandbox global" | tr -d '\r' | awk 'NF == 2 { print $1 }')"
+[[ " ${ITEMS//$'\n'/ } " == *" installed_apps "* ]] || {
+    echo "error: the daemon did not name the items of the sandbox" >&2
+    exit 2
+}
+ALL_GLOBAL=""
+for item in $ITEMS; do ALL_GLOBAL+=" $item=global"; done
 
 # The codes of the three checks on this device, from the helper's catalog
 # of its framework (BinderCatalog.kt), as the daemon reads them.
