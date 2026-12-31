@@ -27,6 +27,7 @@ use super::{
     DISABLE_ALL_WAIT, Entry, Sandbox,
     answers::{Configured, GlobalItems},
     effect::{Change, GlobalUpdate},
+    folders::Folders,
     items::Settings,
     items_of,
 };
@@ -52,6 +53,39 @@ impl Sandbox {
         user: u32,
         changes: &BTreeMap<Item, Option<Mode>>,
     ) -> anyhow::Result<Configured> {
+        let global = self.global_read().clone();
+        self.change_own(writer, packages, package, user, |settings, uid, sharing| {
+            apply_configure_changes(settings, uid, sharing, &global, changes)
+        })
+    }
+
+    /// Change the folders shared with `package`, as [`Self::configure`]
+    /// changes its items.
+    pub(super) fn change_folders(
+        &mut self,
+        writer: &SandboxStore,
+        packages: &mut Packages,
+        package: &str,
+        user: u32,
+        change: impl FnOnce(&mut Folders) -> anyhow::Result<()>,
+    ) -> anyhow::Result<Configured> {
+        self.change_own(writer, packages, package, user, |settings, _, _| {
+            let mut own = Settings::parse(settings);
+            change(own.folders_mut())?;
+            Ok(own)
+        })
+    }
+
+    /// Give `package` the settings that `change` makes of its own, its uid
+    /// and the packages that share it.
+    fn change_own(
+        &mut self,
+        writer: &SandboxStore,
+        packages: &mut Packages,
+        package: &str,
+        user: u32,
+        change: impl FnOnce(&str, u32, &[String]) -> anyhow::Result<Settings>,
+    ) -> anyhow::Result<Configured> {
         let uid = self.uid_of_entry(writer, packages, package, user)?;
         self.require_recovered(uid)?;
         let entry = match self.snapshot_read().get(&uid).cloned() {
@@ -69,14 +103,12 @@ impl Sandbox {
             "the installation has changed"
         );
         entry.package = owner;
-        let global = self.global_read().clone();
-        let own = apply_configure_changes(&entry.settings, uid, current, &global, changes)?;
+        let own = change(&entry.settings, uid, current)?;
         let before = self.items(&entry);
         let previous = entry.clone();
         entry.settings = own.to_text();
         let after = self.items(&entry);
-        if changes.contains_key(&Item::Contacts)
-            && matches!(after.mode(Item::Contacts), Mode::SelectedContacts(_))
+        if matches!(after.mode(Item::Contacts), Mode::SelectedContacts(_))
             && !matches!(before.mode(Item::Contacts), Mode::SelectedContacts(_))
             && super::contacts::eligible(uid, current)
         {
@@ -90,6 +122,7 @@ impl Sandbox {
         }
         Ok(Configured {
             uid,
+            folders: own.folders().iter().map(str::to_owned).collect(),
             settings: own,
             items: after,
         })

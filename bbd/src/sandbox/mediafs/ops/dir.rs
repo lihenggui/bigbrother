@@ -18,7 +18,7 @@
 use std::{collections::HashSet, mem::size_of, sync::atomic::Ordering};
 
 use rustix::{
-    fs::{self, renameat},
+    fs::{self, AtFlags, renameat},
     io::Errno,
 };
 
@@ -61,25 +61,11 @@ pub(super) fn handle_mkdir(dev: &Device, state: &FsState, hdr: &FuseInHeader, bo
         reply_err(dev, hdr.unique, Errno::INVAL);
         return;
     };
-    match stat_rel(&state.upper, &rel) {
-        Ok(Some(_)) => {
-            reply_err(dev, hdr.unique, Errno::EXIST);
-            return;
-        }
-        Ok(None) => {
-            let media = state.current_media();
-            if media.files.contains_key(&rel) || media.dirs.contains_key(&rel) {
-                reply_err(dev, hdr.unique, Errno::EXIST);
-                return;
-            }
-        }
-        Err(e) => {
-            reply_err(dev, hdr.unique, e);
-            return;
-        }
-    }
-    let created = ensure_dirs(&state.upper, parent_rel, state.app_uid)
-        .and_then(|parent| create_dir(&parent, &name, state.app_uid));
+    let created = if state.shared.holds(&rel) {
+        state.shared.create_dir(&rel)
+    } else {
+        create_private_dir(state, parent_rel, &name, &rel)
+    };
     if let Err(e) = created {
         reply_err(dev, hdr.unique, e);
         return;
@@ -93,6 +79,23 @@ pub(super) fn handle_mkdir(dev: &Device, state: &FsState, hdr: &FuseInHeader, bo
         Ok(None) => reply_err(dev, hdr.unique, Errno::IO),
         Err(e) => reply_err(dev, hdr.unique, e),
     }
+}
+
+fn create_private_dir(
+    state: &FsState,
+    parent_rel: &str,
+    name: &str,
+    rel: &str,
+) -> rustix::io::Result<()> {
+    let media = state.current_media();
+    if stat_rel(&state.upper, rel)?.is_some()
+        || media.files.contains_key(rel)
+        || media.dirs.contains_key(rel)
+    {
+        return Err(Errno::EXIST);
+    }
+    let parent = ensure_dirs(&state.upper, parent_rel, state.app_uid)?;
+    create_dir(&parent, name, state.app_uid).map(drop)
 }
 
 pub(super) fn handle_unlink(dev: &Device, state: &FsState, hdr: &FuseInHeader, body: &[u8]) {
@@ -112,31 +115,32 @@ pub(super) fn handle_unlink(dev: &Device, state: &FsState, hdr: &FuseInHeader, b
         reply_err(dev, hdr.unique, Errno::INVAL);
         return;
     };
-    match stat_rel(&state.upper, &rel) {
-        Ok(Some(_)) => {}
-        Ok(None) => {
-            let err = if state.current_media().files.contains_key(&rel) {
-                Errno::ROFS
-            } else {
-                Errno::NOENT
-            };
-            reply_err(dev, hdr.unique, err);
-            return;
-        }
-        Err(e) => {
-            reply_err(dev, hdr.unique, e);
-            return;
-        }
-    }
-    let removed = open_parent(&state.upper, &rel)
-        .and_then(|(parent, leaf)| parent.unlink_file(leaf).map_err(errno));
+    let removed = if state.shared.holds(&rel) {
+        state.remove_shared(&rel, AtFlags::empty())
+    } else {
+        unlink_private(state, &rel)
+    };
     if let Err(e) = removed {
         reply_err(dev, hdr.unique, e);
         return;
     }
-    // Detach path binding while preserving the inode for any open file descriptors.
-    lock(&state.nodes).detach_path(&rel);
     let _ = reply_bytes(dev, hdr.unique, &[]);
+    state.changed(rel);
+}
+
+fn unlink_private(state: &FsState, rel: &str) -> rustix::io::Result<()> {
+    if stat_rel(&state.upper, rel)?.is_none() {
+        return Err(if state.current_media().files.contains_key(rel) {
+            Errno::ROFS
+        } else {
+            Errno::NOENT
+        });
+    }
+    let (parent, leaf) = open_parent(&state.upper, rel)?;
+    parent.unlink_file(leaf).map_err(errno)?;
+    // Detach path binding while preserving the inode for any open file descriptors.
+    lock(&state.nodes).detach_path(rel);
+    Ok(())
 }
 
 pub(super) fn handle_rmdir(dev: &Device, state: &FsState, hdr: &FuseInHeader, body: &[u8]) {
@@ -156,27 +160,35 @@ pub(super) fn handle_rmdir(dev: &Device, state: &FsState, hdr: &FuseInHeader, bo
         reply_err(dev, hdr.unique, Errno::INVAL);
         return;
     };
-    // The lookup before this can have found the app's own directory without a
-    // refresh; what else is in it matters here.
-    state.ensure_fresh(hdr.uid, false);
-    let media = state.current_media();
-    let has_media_children = media.dirs.get(&rel).is_some_and(|set| !set.is_empty());
-    if has_media_children {
-        reply_err(dev, hdr.unique, Errno::NOTEMPTY);
-        return;
-    }
-    if media.dirs.contains_key(&rel) {
-        reply_err(dev, hdr.unique, Errno::ROFS);
-        return;
-    }
-    let removed = open_parent(&state.upper, &rel)
-        .and_then(|(parent, leaf)| parent.rmdir_child(leaf).map_err(errno));
+    let removed = if state.shared.holds(&rel) {
+        state.remove_shared(&rel, AtFlags::REMOVEDIR)
+    } else {
+        // The lookup before this can have found the app's own directory
+        // without a refresh; what else is in it matters here.
+        state.ensure_fresh(hdr.uid, false);
+        rmdir_private(state, &rel)
+    };
     if let Err(e) = removed {
         reply_err(dev, hdr.unique, e);
         return;
     }
-    lock(&state.nodes).detach_path(&rel);
     let _ = reply_bytes(dev, hdr.unique, &[]);
+    state.changed(rel);
+}
+
+fn rmdir_private(state: &FsState, rel: &str) -> rustix::io::Result<()> {
+    let media = state.current_media();
+    let has_media_children = media.dirs.get(rel).is_some_and(|set| !set.is_empty());
+    if has_media_children || state.shared.leads(rel) {
+        return Err(Errno::NOTEMPTY);
+    }
+    if media.dirs.contains_key(rel) {
+        return Err(Errno::ROFS);
+    }
+    let (parent, leaf) = open_parent(&state.upper, rel)?;
+    parent.rmdir_child(leaf).map_err(errno)?;
+    lock(&state.nodes).detach_path(rel);
+    Ok(())
 }
 
 pub(super) fn handle_rename(dev: &Device, state: &FsState, hdr: &FuseInHeader, body: &[u8]) {
@@ -199,21 +211,38 @@ pub(super) fn handle_rename(dev: &Device, state: &FsState, hdr: &FuseInHeader, b
         reply_err(dev, hdr.unique, Errno::INVAL);
         return;
     };
-    if let Err(e) = validate_rename_targets(state, &old_rel, &new_rel) {
-        reply_err(dev, hdr.unique, e);
-        return;
-    }
-    let renamed = open_parent(&state.upper, &old_rel).and_then(|(old_dir, old_leaf)| {
-        let new_dir = ensure_dirs(&state.upper, new_p, state.app_uid)?;
-        renameat(&old_dir, old_leaf, &new_dir, &new_name)
-    });
+    let renamed = match (state.shared.holds(&old_rel), state.shared.holds(&new_rel)) {
+        (true, true) => state.rename_shared(&old_rel, &new_rel),
+        (false, false) => rename_private(state, &old_rel, new_p, &new_name, &new_rel),
+        // As between two file systems: the app copies the file instead.
+        _ => Err(Errno::XDEV),
+    };
     if let Err(e) = renamed {
         reply_err(dev, hdr.unique, e);
         return;
     }
-    // Preserve inode identity for source and descendants, detaching any replaced destination.
-    lock(&state.nodes).rename_path(&old_rel, &new_rel);
     let _ = reply_bytes(dev, hdr.unique, &[]);
+    state.changed(old_rel);
+    state.changed(new_rel);
+}
+
+fn rename_private(
+    state: &FsState,
+    old_rel: &str,
+    new_parent: &str,
+    new_name: &str,
+    new_rel: &str,
+) -> rustix::io::Result<()> {
+    if state.shared.leads(old_rel) || state.shared.leads(new_rel) {
+        return Err(Errno::BUSY);
+    }
+    validate_rename_targets(state, old_rel, new_rel)?;
+    let (old_dir, old_leaf) = open_parent(&state.upper, old_rel)?;
+    let new_dir = ensure_dirs(&state.upper, new_parent, state.app_uid)?;
+    renameat(&old_dir, old_leaf, &new_dir, new_name)?;
+    // Preserve inode identity for source and descendants, detaching any replaced destination.
+    lock(&state.nodes).rename_path(old_rel, new_rel);
+    Ok(())
 }
 
 fn parse_rename(opcode: u32, body: &[u8]) -> Option<(u64, String, String)> {
@@ -267,29 +296,19 @@ pub(super) fn handle_opendir(dev: &Device, state: &FsState, hdr: &FuseInHeader) 
         reply_err(dev, hdr.unique, Errno::NOENT);
         return;
     };
-    state.ensure_fresh(hdr.uid, false);
-
-    let mut names = Vec::new();
-    let mut seen = HashSet::new();
-    let opened = open_dir(&state.upper, &parent_rel).and_then(|dir| {
-        collect_upper_names(&dir, &mut seen, &mut names)?;
-        Ok(dir)
-    });
-    let dir = match opened {
-        Ok(dir) => Some(dir),
-        Err(Errno::NOENT | Errno::NOTDIR) => None,
+    let listed = if state.shared.holds(&parent_rel) {
+        state.shared.names(&parent_rel).map(|names| (None, names))
+    } else {
+        state.ensure_fresh(hdr.uid, false);
+        merged_names(state, &parent_rel)
+    };
+    let (dir, names) = match listed {
+        Ok(listed) => listed,
         Err(e) => {
             reply_err(dev, hdr.unique, e);
             return;
         }
     };
-    if let Some(media_set) = state.current_media().dirs.get(&parent_rel) {
-        for name in media_set {
-            if seen.insert(name.clone()) {
-                names.push(name.clone());
-            }
-        }
-    }
     let fh = state.next_fh.fetch_add(1, Ordering::Relaxed);
     lock(&state.dir_handles).insert(
         fh,
@@ -307,6 +326,31 @@ pub(super) fn handle_opendir(dev: &Device, state: &FsState, hdr: &FuseInHeader) 
     if reply_bytes(dev, hdr.unique, as_bytes(&out)).is_err() {
         lock(&state.dir_handles).remove(&fh);
     }
+}
+
+/// The app's own directory `rel`, if it has it, and the names of what the
+/// app sees there.
+fn merged_names(state: &FsState, rel: &str) -> rustix::io::Result<(Option<Dir>, Vec<String>)> {
+    let mut names = Vec::new();
+    let mut seen = HashSet::new();
+    let opened = open_dir(&state.upper, rel).and_then(|dir| {
+        collect_upper_names(&dir, &mut seen, &mut names)?;
+        Ok(dir)
+    });
+    let dir = match opened {
+        Ok(dir) => Some(dir),
+        Err(Errno::NOENT | Errno::NOTDIR) => None,
+        Err(e) => return Err(e),
+    };
+    if let Some(media_set) = state.current_media().dirs.get(rel) {
+        for name in media_set {
+            if seen.insert(name.clone()) {
+                names.push(name.clone());
+            }
+        }
+    }
+    state.shared.add_names(rel, &mut names);
+    Ok((dir, names))
 }
 
 /// The names in `dir`; an error while reading leaves out the rest.
@@ -420,6 +464,11 @@ pub(super) fn handle_fsyncdir(dev: &Device, state: &FsState, hdr: &FuseInHeader,
         };
         (duped, dh.parent_rel.clone())
     };
+    if state.shared.holds(&parent_rel) {
+        // The system's file system has no request for it.
+        let _ = reply_bytes(dev, hdr.unique, &[]);
+        return;
+    }
     // If opened while synthetic and later materialized in upper, sync the backing dir now.
     let to_sync = match dir {
         Some(dir) => Some(dir),

@@ -32,16 +32,27 @@ use rustix::{
     mount::{UnmountFlags, unmount},
 };
 
-use crate::proc::{Process, parse_stat, process_start};
+use crate::{
+    proc::{Process, parse_stat, process_start},
+    sandbox::{folders::Folders, items::View},
+};
 
 pub(super) const READY_TIMEOUT: Duration = Duration::from_secs(3);
 const STOP_WAIT: Duration = Duration::from_millis(250);
+
+const PHOTOS: View = View {
+    photos: true,
+    folders: Folders::NONE,
+};
 
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct Meta {
     pub(super) pid: u32,
     pub(super) start_ticks: u64,
     pub(super) package: String,
+    /// What it shows; the photos alone where a server from before the
+    /// shared folders wrote nothing of it.
+    pub(super) view: View,
 }
 
 pub(super) fn meta_path(root: &Path, generation: &str) -> PathBuf {
@@ -80,6 +91,7 @@ pub(super) fn spawn_mediafs(
     uid: u32,
     package: &str,
     broker: &Path,
+    view: &View,
 ) -> anyhow::Result<u32> {
     let exe = std::env::current_exe().context("locating bbd executable")?;
     let mut child = Command::new(exe)
@@ -90,6 +102,7 @@ pub(super) fn spawn_mediafs(
         .arg("--broker")
         .arg(broker)
         .env("BB_MEDIAFS_PACKAGE", package)
+        .env("BB_MEDIAFS_VIEW", view.to_text())
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::inherit())
@@ -281,10 +294,11 @@ pub(super) fn write_meta(
     pid: u32,
     start_ticks: u64,
     package: &str,
+    view: &View,
 ) -> anyhow::Result<()> {
     let path = meta_path(root, generation);
     let tmp = root.join(format!("{generation}.meta.tmp"));
-    let content = format!("{pid}\n{start_ticks}\n{package}");
+    let content = format!("{pid}\n{start_ticks}\n{package}\n{}", view.to_text());
     let written = fs::write(&tmp, content.as_bytes())
         .and_then(|()| fs::set_permissions(&tmp, fs::Permissions::from_mode(0o600)))
         .and_then(|()| fs::rename(&tmp, &path));
@@ -312,6 +326,10 @@ pub(super) fn parse_meta(stored: &str) -> Option<Meta> {
         Some(third) => {
             let start_ticks = second.parse::<u64>().ok()?;
             let package = third.trim();
+            let view = match lines.next() {
+                Some(view) => View::parse(view)?,
+                None => PHOTOS,
+            };
             if package.is_empty() || lines.next().is_some() {
                 return None;
             }
@@ -319,6 +337,7 @@ pub(super) fn parse_meta(stored: &str) -> Option<Meta> {
                 pid,
                 start_ticks,
                 package: package.to_owned(),
+                view,
             })
         }
         None => {
@@ -330,6 +349,7 @@ pub(super) fn parse_meta(stored: &str) -> Option<Meta> {
                 pid,
                 start_ticks: 0,
                 package: second.to_owned(),
+                view: PHOTOS,
             })
         }
     }

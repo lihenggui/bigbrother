@@ -56,7 +56,7 @@ impl Tracer {
         // Classify live mediafs FUSE devices before checking truncation or
         // mountinfo cache so private/synthetic opens never inflate unresolved.
         if ev.magic == FUSE_SUPER_MAGIC && self.mediafs_devs.contains(ev.dev) {
-            if ev.ino_low == 1 || Origin::from_ino(u64::from(ev.ino_low)) != Origin::Media {
+            if ev.ino_low == 1 || !Origin::from_ino(u64::from(ev.ino_low)).is_device() {
                 self.explain("file");
                 return;
             }
@@ -391,9 +391,9 @@ impl Tracer {
                         .as_deref()
                         .is_some_and(|prefix| mount_point.starts_with(prefix)) =>
                 {
-                    // Inside a storage=photos FUSE mount, only Origin::Media inodes are real
-                    // device media; ignore private sandbox files and synthetic directories.
-                    if ev.ino_low != 1 && Origin::from_ino(u64::from(ev.ino_low)) == Origin::Media {
+                    // Inside a mediafs mount, only these inodes are the device's own files;
+                    // ignore private sandbox files and synthetic directories.
+                    if ev.ino_low != 1 && Origin::from_ino(u64::from(ev.ino_low)).is_device() {
                         return FilePath::Resolved(format!(
                             "/storage/emulated/{}/{relative}",
                             user_of(ev.hdr.uid)

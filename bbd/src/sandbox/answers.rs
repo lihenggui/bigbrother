@@ -130,6 +130,10 @@ pub struct ListedApp {
     pub settings: Settings,
     /// What applies to it: its own settings over the global ones.
     pub items: Settings,
+    /// The folders of the device's storage shared with it, which it has
+    /// while its storage is isolated.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub folders: Vec<String>,
     /// For an app in the sandbox, the items that are on but not in effect,
     /// each with the parts that are not in place.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -161,7 +165,7 @@ pub struct GlobalItems {
     pub auto: bool,
 }
 
-/// The answer to `sandbox.set`.
+/// The answer to `sandbox.set`, `sandbox.share` and `sandbox.unshare`.
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Configured {
     pub uid: u32,
@@ -169,6 +173,9 @@ pub struct Configured {
     pub settings: Settings,
     /// What applies to it now.
     pub items: Settings,
+    /// The folders of the device's storage shared with it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub folders: Vec<String>,
 }
 
 /// The answer to `sandbox.status`: whether each part of the sandbox works on

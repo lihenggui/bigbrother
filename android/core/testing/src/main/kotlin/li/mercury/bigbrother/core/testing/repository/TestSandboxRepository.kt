@@ -196,6 +196,15 @@ class TestSandboxRepository(
         return if (refreshAfterChange()) _apps.value?.firstOrNull { it.packageName == packageName && it.userId == userId } else null
     }
 
+    override suspend fun setFolder(packageName: String, userId: Int, folder: String, shared: Boolean) {
+        check()
+        stored.replaceAll { app ->
+            if (app.packageName != packageName) return@replaceAll app
+            app.copy(sharedFolders = if (shared) (app.sharedFolders + folder).distinct().sorted() else app.sharedFolders - folder)
+        }
+        refreshAfterChange()
+    }
+
     override suspend fun setGlobal(changes: Map<SandboxItem, SandboxMode>) {
         check()
         setGlobalCalls += changes

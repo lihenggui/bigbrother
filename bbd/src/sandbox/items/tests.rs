@@ -793,7 +793,10 @@ fn photos_mode_is_storage_only_and_releases_only_visual_media_ops() {
     }
     own.set(Item::Storage, Some(Mode::Photos)).unwrap();
     let photos = own.over(&Settings::default());
-    assert_eq!(photos.mounts().storage, StorageMount::Photos);
+    assert_eq!(
+        photos.mounts().storage,
+        StorageMount::View { required: false }
+    );
     assert!(photos.any_held_by_a_process());
     assert!(photos.taken_permissions().is_empty());
 

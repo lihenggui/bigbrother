@@ -32,6 +32,8 @@ import java.lang.reflect.InvocationTargetException
 
 private const val MEDIA_AUTHORITY = "media"
 private const val GET_REDACTED_MEDIA_URI = "get_redacted_media_uri"
+private const val SCAN_FILE = "scan_file"
+private val FILES: Uri by lazy { MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY) }
 
 internal class IncompleteCursorException : IOException("media cursor ended before expected row count")
 
@@ -105,14 +107,53 @@ internal class FrameworkMediaClient(
                 uid,
                 Intent.FLAG_GRANT_READ_URI_PERMISSION,
             ) as Int
-            if (allowed != PackageManager.PERMISSION_GRANTED) return@withProviderRetry null
+            if (allowed != PackageManager.PERMISSION_GRANTED) null else openRedacted(holder, itemUri)
+        }
+    }
 
-            val extras = Bundle(1).apply { putParcelable("uri", itemUri) }
-            val result = providerClient.callBundle(holder, MEDIA_AUTHORITY, GET_REDACTED_MEDIA_URI, null, extras)
+    override fun openRedactedFile(userId: Int, path: String): ParcelFileDescriptor? {
+        val absolute = "/storage/emulated/$userId/$path"
+        return withProviderRetry(userId, canRetry = { true }) { holder ->
+            val id = findFile(holder, absolute) ?: run {
+                // Files made by path alone are not in the library until a scan.
+                scanFile(holder, absolute)
+                findFile(holder, absolute)
+            }
+            id?.let { openRedacted(holder, ContentUris.withAppendedId(FILES, it)) }
+        }
+    }
 
-            @Suppress("DEPRECATION")
-            val redactedUri = result?.getParcelable<Uri>("uri") ?: return@withProviderRetry null
-            mediaMethods.openFile.call(provider, attribution, redactedUri, "r", null) as ParcelFileDescriptor?
+    override fun scan(userId: Int, path: String) {
+        withProviderRetry(userId, canRetry = { true }) { holder -> scanFile(holder, "/storage/emulated/$userId/$path") }
+    }
+
+    private fun openRedacted(holder: Any, itemUri: Uri): ParcelFileDescriptor? {
+        val extras = Bundle(1).apply { putParcelable("uri", itemUri) }
+        val result = providerClient.callBundle(holder, MEDIA_AUTHORITY, GET_REDACTED_MEDIA_URI, null, extras)
+
+        @Suppress("DEPRECATION")
+        val redactedUri = result?.getParcelable<Uri>("uri") ?: return null
+        val provider = providerClient.providerInterface(holder)
+        return mediaMethods.openFile.call(provider, providerClient.callerAttribution(), redactedUri, "r", null) as ParcelFileDescriptor?
+    }
+
+    private fun scanFile(holder: Any, absolute: String) {
+        providerClient.callBundle(holder, MEDIA_AUTHORITY, SCAN_FILE, absolute, Bundle())
+    }
+
+    /** The row of the file at [absolute], whatever the case of its name: the storage does not tell either. */
+    private fun findFile(holder: Any, absolute: String): Long? = findFile(holder, "${MediaStore.MediaColumns.DATA}=?", absolute)
+        ?: findFile(holder, "${MediaStore.MediaColumns.DATA}=? COLLATE NOCASE", absolute)
+
+    private fun findFile(holder: Any, selection: String, absolute: String): Long? {
+        val args = Bundle(4).apply {
+            putString(ContentResolver.QUERY_ARG_SQL_SELECTION, selection)
+            putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, arrayOf(absolute))
+            putInt(MediaStore.QUERY_ARG_MATCH_PENDING, MediaStore.MATCH_INCLUDE)
+            putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_INCLUDE)
+        }
+        return providerClient.query(holder, FILES, arrayOf(MediaStore.MediaColumns._ID), args).use { cursor ->
+            if (cursor.moveToFirst()) cursor.getLong(0) else null
         }
     }
 

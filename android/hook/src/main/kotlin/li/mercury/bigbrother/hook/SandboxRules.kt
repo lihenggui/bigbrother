@@ -16,6 +16,8 @@
 
 package li.mercury.bigbrother.hook
 
+import java.net.URLDecoder
+
 /*
  * The decisions behind the sandbox hooks, kept free of framework classes so
  * that they can be tested on the JVM. SandboxHook.kt applies them inside
@@ -49,7 +51,7 @@ internal data class ClipboardPolicy(val uid: Int, val owner: SandboxOwner?, val 
  * Hook settings for one uid. [ownAndroidId] selects its private [androidId].
  * With [hidesApps] enabled, [visiblePackages] lists exceptions to the default
  * filter. With [isolatesStorage] enabled, only temporary file grants apply
- * ([strengthOfTheMoment]). With [hidesDebugging] enabled, USB debugging and
+ * ([strengthOfTheMoment]), but for documents in [sharedFolders]. With [hidesDebugging] enabled, USB debugging and
  * the developer options look turned off, and with [hidesAccessibility] so do
  * the accessibility services of other apps. The daemon supplies
  * [withheldPermissions] and [selfOps], the app ops held whose checks by the
@@ -66,6 +68,7 @@ internal data class SandboxedUid(
     val clipboard: ClipboardPolicy? = null,
     val withheldPermissions: Set<String> = emptySet(),
     val selfOps: Set<String> = emptySet(),
+    val sharedFolders: Set<String> = emptySet(),
 ) {
     /** How its reads of the settings are answered, or null to leave them as they are. */
     val settingsPolicy: SettingsPolicy? = SettingsPolicy(
@@ -89,7 +92,8 @@ internal data class SandboxedUid(
  * not capture the screen without asking, `none` if there are none. A line
  * `self_ops <uid> <op>[,<op>]` names the app ops of [SandboxedUid.selfOps];
  * with `android:read_clipboard` among them, the user can still paste into the
- * app ([ClipboardPolicy.pasteOnly]).
+ * app ([ClipboardPolicy.pasteOnly]). A line `folders <uid> <folder>[+<folder>]`
+ * names the [SandboxedUid.sharedFolders], with `%XX` for special characters.
  * A uid without an `items` line has `device_ids` and
  * `installed_apps`, as before there was storage. One without a `withhold`
  * line was listed by a daemon from before it, which a hook updated with
@@ -109,6 +113,7 @@ internal fun parseSandboxList(text: String): Map<Int, SandboxedUid> {
     val withheld = mutableMapOf<Int, Set<String>>()
     val selfOps = mutableMapOf<Int, Set<String>>()
     val visible = mutableMapOf<Int, Set<String>>()
+    val folders = mutableMapOf<Int, Set<String>>()
     // The same global selection can apply to hundreds of callers.
     val selections = mutableMapOf<String, Set<String>>()
     for (line in text.lineSequence()) {
@@ -126,6 +131,11 @@ internal fun parseSandboxList(text: String): Map<Int, SandboxedUid> {
         if (fields.size == 3 && fields[0] == "visible") {
             val uid = fields[1].toIntOrNull() ?: continue
             visible[uid] = selections.getOrPut(fields[2]) { fields[2].split('+').toHashSet() }
+            continue
+        }
+        if (fields.size == 3 && fields[0] == "folders") {
+            val uid = fields[1].toIntOrNull() ?: continue
+            folders[uid] = fields[2].split('+').mapNotNullTo(mutableSetOf(), ::decodeFolder)
             continue
         }
         val named = when {
@@ -166,8 +176,15 @@ internal fun parseSandboxList(text: String): Map<Int, SandboxedUid> {
             withheldPermissions = withheld[uid]?.minus(NONE)
                 ?: if (ownAndroidId) setOf(AD_ID_PERMISSION) else emptySet(),
             selfOps = selfOps[uid].orEmpty(),
+            sharedFolders = if (STORAGE in named) folders[uid].orEmpty() else emptySet(),
         )
     }
+}
+
+private fun decodeFolder(text: String): String? = try {
+    URLDecoder.decode(text, "UTF-8").takeIf { it.isNotEmpty() }
+} catch (_: IllegalArgumentException) {
+    null
 }
 
 /**
@@ -229,6 +246,25 @@ internal fun strengthOfTheMoment(modeFlags: Int, ownedModeFlags: Int, globalMode
         ownedModeFlags and wanted == wanted -> STRENGTH_OWNED
         else -> STRENGTH_NONE
     }
+}
+
+/** The provider of the files on the device's storage in Android's file picker. */
+internal const val STORAGE_DOCUMENTS = "com.android.externalstorage.documents"
+
+/** What the ids of its documents on the device's own storage start with. */
+private const val PRIMARY_ROOT = "primary:"
+
+/**
+ * Whether the document or the tree at [path], the segments of a URI of
+ * [STORAGE_DOCUMENTS], is one of [folders] or in one. The provider itself
+ * makes sure that a document of a tree is in the tree.
+ */
+internal fun isInFolders(folders: Set<String>, path: List<String>): Boolean {
+    if (path.size < 2 || path[0] !in setOf("tree", "document")) return false
+    val document = path[1].takeIf { it.startsWith(PRIMARY_ROOT) }?.removePrefix(PRIMARY_ROOT)?.trimEnd('/') ?: return false
+    if (document.split('/').any { it == "." || it == ".." }) return false
+    // Shared storage does not tell upper from lower case.
+    return folders.any { document.equals(it, ignoreCase = true) || document.startsWith("$it/", ignoreCase = true) }
 }
 
 /**

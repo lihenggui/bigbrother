@@ -17,14 +17,17 @@
 //! Every traversal opens one component at a time with `O_NOFOLLOW` so symlinks
 //! placed in the sandbox can never redirect root operations outside it.
 
-use std::{io, os::fd::AsFd};
+use std::{
+    io,
+    os::fd::{AsFd, AsRawFd as _, OwnedFd},
+};
 
 use rustix::{
     fs::{
         FileType, Gid, Mode, OFlags, Stat, Timespec, Timestamps, UTIME_NOW, UTIME_OMIT, Uid,
         fchmod, fchown, fstat, ftruncate, futimens, mkdirat, openat,
     },
-    io::{Errno, Result},
+    io::{Errno, Result, pwrite},
     process::geteuid,
 };
 
@@ -153,28 +156,31 @@ pub fn apply_setattr_fd(fd: impl AsFd, inp: &FuseSetattrIn, app_uid: u32) -> Res
             Err(e) => return Err(e),
         }
     }
-    if (inp.valid & (FATTR_ATIME | FATTR_MTIME | FATTR_ATIME_NOW | FATTR_MTIME_NOW)) != 0 {
-        futimens(
-            &fd,
-            &Timestamps {
-                last_access: timespec_for(
-                    inp.valid,
-                    FATTR_ATIME,
-                    FATTR_ATIME_NOW,
-                    inp.atime,
-                    inp.atimensec,
-                ),
-                last_modification: timespec_for(
-                    inp.valid,
-                    FATTR_MTIME,
-                    FATTR_MTIME_NOW,
-                    inp.mtime,
-                    inp.mtimensec,
-                ),
-            },
-        )?;
+    if let Some(times) = set_times(inp) {
+        futimens(&fd, &times)?;
     }
     fstat(&fd)
+}
+
+/// The times `SETATTR` asks to set, if any.
+pub fn set_times(inp: &FuseSetattrIn) -> Option<Timestamps> {
+    let any = FATTR_ATIME | FATTR_MTIME | FATTR_ATIME_NOW | FATTR_MTIME_NOW;
+    (inp.valid & any != 0).then(|| Timestamps {
+        last_access: timespec_for(
+            inp.valid,
+            FATTR_ATIME,
+            FATTR_ATIME_NOW,
+            inp.atime,
+            inp.atimensec,
+        ),
+        last_modification: timespec_for(
+            inp.valid,
+            FATTR_MTIME,
+            FATTR_MTIME_NOW,
+            inp.mtime,
+            inp.mtimensec,
+        ),
+    })
 }
 
 /// Apply path-based `SETATTR` by opening the target safely with `O_NOFOLLOW`
@@ -207,4 +213,48 @@ fn timespec_for(valid: u32, set_flag: u32, now_flag: u32, sec: u64, nsec: u32) -
         (0, UTIME_OMIT)
     };
     Timespec { tv_sec, tv_nsec }
+}
+
+/// Write `data` at `offset`, or at the end without one, as much of it as
+/// goes. Fails only if none does.
+pub fn write_at(file: &OwnedFd, data: &[u8], offset: Option<u64>) -> Result<usize> {
+    let mut written = 0;
+    while written < data.len() {
+        let rest = &data[written..];
+        let wrote = match offset {
+            Some(offset) => pwrite(file, rest, offset + written as u64),
+            None => append(file, rest),
+        };
+        match wrote {
+            Ok(0) => break,
+            Ok(n) => written += n,
+            Err(Errno::INTR) => {}
+            Err(_) if written > 0 => break,
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(written)
+}
+
+/// Write at the end of `file`, wherever another app has moved that to.
+fn append(file: &OwnedFd, data: &[u8]) -> Result<usize> {
+    const RWF_APPEND: libc::c_long = 0x10;
+    let part = libc::iovec {
+        iov_base: data.as_ptr().cast_mut().cast(),
+        iov_len: data.len(),
+    };
+    let (parts, offset): (libc::c_long, libc::c_long) = (1, 0);
+    // SAFETY: `part` covers `data`, which the kernel only reads.
+    let written = unsafe {
+        libc::syscall(
+            libc::SYS_pwritev2,
+            file.as_raw_fd(),
+            &raw const part,
+            parts,
+            offset,
+            offset,
+            RWF_APPEND,
+        )
+    };
+    usize::try_from(written).map_err(|_| errno(io::Error::last_os_error()))
 }

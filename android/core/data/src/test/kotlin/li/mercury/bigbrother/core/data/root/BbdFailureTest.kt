@@ -86,6 +86,19 @@ class BbdFailureTest {
     }
 
     @Test
+    fun givenFolderTheDaemonRefuses_whenClassified_thenNotShareable() {
+        listOf(
+            "Error: Android cannot be shared: apps keep files of their own in it",
+            "Error: the whole storage cannot be shared",
+            "Error: only a folder of the device's own storage can be shared",
+        ).forEach { error ->
+            val result = CommandResult(isSuccess = false, code = 1, output = "", error = error)
+
+            assertEquals(LoadFailure.Operation.FOLDER_NOT_SHAREABLE, assertIs<RecordsException.CommandFailed>(result.bbdFailure()).toLoadFailure())
+        }
+    }
+
+    @Test
     fun givenSilentFailure_whenClassified_thenGenericCommandFailure() {
         val result = CommandResult(isSuccess = false, code = 126, output = "", error = "")
 

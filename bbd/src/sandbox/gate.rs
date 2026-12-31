@@ -573,9 +573,13 @@ impl Effect for Storage {
         &mut self,
         entry: &mut Entry,
         packages: &[String],
-        _: &Settings,
+        before: &Settings,
         after: &Settings,
     ) -> anyhow::Result<()> {
+        if before.view() != after.view() {
+            // The file system was replaced, and a start may have missed it.
+            self.shared.view_ready(entry.uid);
+        }
         let (was, wanted) = (self.holding(entry.uid), self.held_for(entry.uid, after));
         if was == wanted {
             return Ok(());
@@ -683,6 +687,12 @@ impl Effect for Storage {
             {
                 lock(&policy.health).recover();
             }
+        }
+    }
+
+    fn mediafs_ready(&mut self, apps: &[Resumed]) {
+        for app in apps {
+            self.shared.view_ready(app.entry.uid);
         }
     }
 

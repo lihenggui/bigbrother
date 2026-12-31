@@ -158,4 +158,22 @@ class MediaBrokerProtocolTest {
             MediaBrokerProtocol.formatMediaLine(MediaEntry(MediaKind.IMAGES, 0L, 2048L, 1700000000L, "DCIM/a.jpg")),
         )
     }
+
+    @Test
+    fun givenARequestWithAPath_whenParsed_thenThePathIsDecodedAndChecked() {
+        val parse = { path: String -> MediaBrokerProtocol.parseRequest("SHARED 10234 com.example.notes $path") }
+        assertEquals(
+            MediaRequest.OpenShared(10234, "com.example.notes", "Documents/My Notes/a+b 100%.jpg"),
+            parse("Documents/My%20Notes/a%2Bb%20100%25.jpg"),
+        )
+        assertEquals(
+            MediaRequest.Scan(10234, "com.example.notes", "DCIM"),
+            MediaBrokerProtocol.parseRequest("SCAN 10234 com.example.notes DCIM"),
+        )
+        assertNull(parse("DCIM/%2E%2E/a.jpg"))
+        assertNull(parse("/data/a.jpg"))
+        assertNull(parse("Android/data/com.example/a.jpg"))
+        assertNull(parse("a%zz"))
+        assertNull(parse("a b"))
+    }
 }

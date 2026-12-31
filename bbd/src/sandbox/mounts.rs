@@ -39,8 +39,20 @@ use std::{
 
 use anyhow::Context as _;
 
-use super::{dirs, resolver::Cover};
+use super::{dirs, items::StorageMount, resolver::Cover};
 use crate::{dir::Dir, packages::user_of};
+
+/// The file system that shows an app its shared folders is not there.
+#[derive(Debug)]
+pub struct ViewMissing;
+
+impl std::error::Error for ViewMissing {}
+
+impl std::fmt::Display for ViewMissing {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("the file system with its shared folders is not there")
+    }
+}
 
 /// The app's own directories on shared storage, by what they are for.
 const OWN_KINDS: &[&str] = &["data", "obb", "media"];
@@ -143,7 +155,7 @@ pub fn media_of(uid: u32) -> String {
 }
 
 /// Give the namespace `sys` works in the sandbox of `uid`, under which run
-/// `packages`: its own shared storage if `storage`, `files` in place of the
+/// `packages`: its own shared storage as `storage` says, `files` in place of the
 /// system's, and `resolver` at the socket of the system's resolver.
 ///
 /// The errors name the step, never a path: paths have package names in
@@ -153,11 +165,12 @@ pub fn apply<S: Sys>(
     uid: u32,
     packages: &[String],
     files: &[Replacement],
-    storage: bool,
+    storage: StorageMount,
     resolver: Cover,
 ) -> anyhow::Result<()> {
-    if storage {
-        replace_storage(sys, uid, packages)?;
+    if storage.is_active() {
+        let view_required = storage == StorageMount::View { required: true };
+        replace_storage(sys, uid, packages, view_required)?;
     }
     sys.replace_files(files)
         .context("replacing kernel information files")?;
@@ -181,7 +194,12 @@ pub(super) fn apply_resolver(
 }
 
 /// The storage part of [`apply`].
-fn replace_storage<S: Sys>(sys: &mut S, uid: u32, packages: &[String]) -> anyhow::Result<()> {
+fn replace_storage<S: Sys>(
+    sys: &mut S,
+    uid: u32,
+    packages: &[String],
+    view_required: bool,
+) -> anyhow::Result<()> {
     let (root, media) = storage_of(user_of(uid));
     sys.make_private("/storage")
         .context("detaching /storage from the system's mounts")?;
@@ -222,7 +240,11 @@ fn replace_storage<S: Sys>(sys: &mut S, uid: u32, packages: &[String]) -> anyhow
                 .with_context(|| format!("mounting the app's own {kind} directory"))?;
         }
     } else {
-        bind_isolated_storage(sys, uid, &root, own)?;
+        let bound = bind_isolated_storage(sys, uid, &root, own)?;
+        // Before the storage is unlocked no app has its files.
+        if bound && view_required {
+            return Err(ViewMissing.into());
+        }
     }
 
     for name in sys.storage_entries().context("listing /storage")? {
@@ -234,12 +256,13 @@ fn replace_storage<S: Sys>(sys: &mut S, uid: u32, packages: &[String]) -> anyhow
     Ok(())
 }
 
+/// Mount the app's sandbox directory. Whether there is one.
 fn bind_isolated_storage<S: Sys>(
     sys: &mut S,
     uid: u32,
     root: &str,
     own: Vec<(&str, &str, S::Tree)>,
-) -> anyhow::Result<()> {
+) -> anyhow::Result<bool> {
     match sys.bind_sandbox(uid, root) {
         Ok(()) => {
             let top = sys.open_dir(root).context("opening the sandbox")?;
@@ -255,6 +278,7 @@ fn bind_isolated_storage<S: Sys>(
                 sys.attach(tree, &dir)
                     .with_context(|| format!("mounting the app's own {kind} directory"))?;
             }
+            Ok(true)
         }
         // No sandbox directory: the user's storage is still locked after a
         // restart, when only apps that ask to run that early are started,
@@ -266,10 +290,10 @@ fn bind_isolated_storage<S: Sys>(
                 Err(e) if e.kind() == io::ErrorKind::NotFound => {}
                 done => done.context("hiding shared storage")?,
             }
+            Ok(false)
         }
-        Err(e) => return Err(e).context("mounting the sandbox"),
+        Err(e) => Err(e).context("mounting the sandbox"),
     }
-    Ok(())
 }
 
 fn prepare_own_dirs<S: Sys>(
@@ -769,7 +793,7 @@ mod tests {
             1_010_100,
             &packages,
             &cpuinfo(),
-            true,
+            StorageMount::Isolated,
             Cover::None,
         )
         .unwrap();
@@ -813,7 +837,7 @@ mod tests {
                 10100,
                 &["com.a".to_string()],
                 &cpuinfo(),
-                true,
+                StorageMount::Isolated,
                 Cover::None,
             )
             .unwrap();
@@ -842,17 +866,17 @@ mod tests {
             10100,
             &["com.a".to_string()],
             &cpuinfo(),
-            false,
+            StorageMount::None,
             Cover::None,
         )
         .unwrap();
         assert_eq!(sys.steps, ["replace /proc/cpuinfo"]);
         let mut sys = Recorder::default();
-        apply(&mut sys, 10100, &[], &[], false, Cover::None).unwrap();
+        apply(&mut sys, 10100, &[], &[], StorageMount::None, Cover::None).unwrap();
         assert!(sys.steps.is_empty());
         // The resolver alone, for an app only kept from the network.
-        apply(&mut sys, 10100, &[], &[], false, Cover::Null).unwrap();
-        apply(&mut sys, 10100, &[], &[], false, Cover::Relay).unwrap();
+        apply(&mut sys, 10100, &[], &[], StorageMount::None, Cover::Null).unwrap();
+        apply(&mut sys, 10100, &[], &[], StorageMount::None, Cover::Relay).unwrap();
         assert_eq!(
             sys.steps,
             ["cover the resolver: Null", "cover the resolver: Relay"]
@@ -880,7 +904,7 @@ mod tests {
 
         let names = resolver_cover(&items, true, true, true);
         assert_eq!(names, crate::sandbox::gate::Resolver::Names);
-        let error = apply(&mut sys, 10100, &[], &[], false, Cover::Relay).unwrap_err();
+        let error = apply(&mut sys, 10100, &[], &[], StorageMount::None, Cover::Relay).unwrap_err();
         assert_eq!(error.to_string(), "covering the resolver's socket");
         assert_eq!(
             sys.steps,
@@ -901,7 +925,7 @@ mod tests {
             10100,
             &["com.a".to_string()],
             &[],
-            true,
+            StorageMount::Isolated,
             Cover::None,
         )
         .unwrap();
@@ -923,6 +947,26 @@ mod tests {
     }
 
     #[test]
+    fn an_app_is_not_started_without_its_shared_folders() {
+        let start = |view, sys: &mut Recorder| apply(sys, 10100, &[], &[], view, Cover::None);
+        let required = StorageMount::View { required: true };
+        let mut without = Recorder::default();
+        assert!(start(required, &mut without).is_err());
+        assert!(start(StorageMount::View { required: false }, &mut without).is_ok());
+        let mut with = Recorder {
+            mediafs_available: true,
+            ..Default::default()
+        };
+        assert!(start(required, &mut with).is_ok());
+        // Nothing to take for deleted files.
+        let mut locked = Recorder {
+            bind_error: Some(libc::ENOKEY),
+            ..Default::default()
+        };
+        assert!(start(required, &mut locked).is_ok());
+    }
+
+    #[test]
     fn precreating_missing_data_dir_mounts_it_on_first_launch() {
         let mut sys = Recorder {
             precreate_data: true,
@@ -933,7 +977,7 @@ mod tests {
             10100,
             &["com.fresh".to_string()],
             &[],
-            true,
+            StorageMount::Isolated,
             Cover::None,
         )
         .unwrap();
@@ -1018,7 +1062,7 @@ mod tests {
             10100,
             &["com.a".to_string()],
             &cpuinfo(),
-            true,
+            StorageMount::Isolated,
             Cover::Null,
         )
         .unwrap_err();
@@ -1035,7 +1079,7 @@ mod tests {
             10100,
             &["com.a".to_string()],
             &cpuinfo(),
-            true,
+            StorageMount::Isolated,
             Cover::Null,
         )
         .unwrap_err();

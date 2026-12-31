@@ -74,6 +74,7 @@ pub mod device;
 pub(crate) mod dirs;
 mod effect;
 mod engine;
+pub(crate) mod folders;
 pub mod gate;
 pub mod identity;
 pub mod items;

@@ -97,6 +97,8 @@ They are described in [Selected contacts](sandbox.md#selected-contacts).
 
 | Command | What it does |
 | --- | --- |
+| `bbd sandbox share <package> <folder>` | Let the app read, change and delete the files in a folder of the device's storage, such as `Documents/Notes` |
+| `bbd sandbox unshare <package> <folder>` | Stop sharing the folder. Its files stay |
 | `bbd sandbox storage summary` | Number and size of the files of every app |
 | `bbd sandbox storage list <package>` | Files of one app |
 | `bbd sandbox storage export <package> --all\|--path <rel> [--move]` | Copy or move files to `BigBrother/` in shared storage |

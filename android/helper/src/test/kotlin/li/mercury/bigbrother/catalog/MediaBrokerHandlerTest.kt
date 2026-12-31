@@ -22,6 +22,7 @@ import li.mercury.bigbrother.catalog.AppOpsGuardProtocol.MODE_IGNORED
 import java.io.Closeable
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -40,6 +41,7 @@ class MediaBrokerHandlerTest {
         val deniedOpenIds = mutableSetOf<Pair<MediaKind, Long>>()
         var listCalls = 0
         var openCalls = 0
+        val scanned = mutableListOf<String>()
 
         fun grantFull(uid: Int, pkg: String, kind: MediaKind) {
             val current = packagesByUid[uid].orEmpty()
@@ -68,6 +70,12 @@ class MediaBrokerHandlerTest {
             openCalls++
             if ((kind to id) in deniedOpenIds) return null
             return FakeFd("$userId:$uid:${kind.code}:$id")
+        }
+
+        override fun openRedactedFile(userId: Int, path: String): FakeFd? = FakeFd("$userId:$path")
+
+        override fun scan(userId: Int, path: String) {
+            scanned += "$userId:$path"
         }
     }
 
@@ -202,5 +210,21 @@ class MediaBrokerHandlerTest {
 
         assertNull(handler.openMedia(MediaRequest.OpenMedia(10214, "com.example.gallery", MediaKind.IMAGES, 1L)))
         assertEquals(1, system.openCalls)
+    }
+
+    @Test
+    fun givenAFileInASharedFolder_whenOpenedOrScanned_thenNeedsNoMediaPermissionButTheRightPackage() {
+        val system = FakeMediaSystem()
+        val handler = MediaBrokerHandler(system)
+        system.packagesByUid[1010234] = listOf("com.example.notes")
+        val path = "Documents/Notes/a.jpg"
+
+        assertEquals("10:$path", handler.openShared(MediaRequest.OpenShared(1010234, "com.example.notes", path))?.label)
+        assertTrue(handler.scan(MediaRequest.Scan(1010234, "com.example.notes", path)))
+        assertEquals(listOf("10:$path"), system.scanned)
+
+        assertNull(handler.openShared(MediaRequest.OpenShared(1010234, "com.example.other", path)))
+        assertFalse(handler.scan(MediaRequest.Scan(10999, "com.example.notes", path)))
+        assertEquals(1, system.scanned.size)
     }
 }

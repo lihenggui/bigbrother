@@ -95,6 +95,8 @@ internal open class TestBbdDataSource : BbdDataSource {
 
     override suspend fun setSandboxItems(packageName: String, userId: Int, changes: Map<SandboxItem, SandboxMode?>): Unit = error("Unexpected setSandboxItems call")
 
+    override suspend fun setSandboxFolder(packageName: String, userId: Int, folder: String, shared: Boolean): Unit = error("Unexpected setSandboxFolder call")
+
     override suspend fun setSandboxGlobal(changes: Map<SandboxItem, SandboxMode>): BbdSandboxGlobal? = error("Unexpected setSandboxGlobal call")
 
     override suspend fun setSandboxAuto(on: Boolean): Boolean? = error("Unexpected setSandboxAuto call")

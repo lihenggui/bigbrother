@@ -42,7 +42,7 @@ use crate::{
     clock::clock_ns,
     log::{Limited, Policy, SANDBOX_INTERVAL},
     proc::{Process, start_ticks, uid_of_pid},
-    sandbox::{Sandbox, items::Part},
+    sandbox::{Sandbox, items::Part, mounts::ViewMissing},
     sync::{lock, read},
 };
 
@@ -683,7 +683,13 @@ impl Completion {
                 if let Some(policy) = policy.filter(|app| app.mounts.hidden.any()) {
                     policy.unhidden.started(event.pid, policy.mounts.hidden);
                 }
-                rescan = event.kind == GATE_NEW && read(&shared.auto).ends_queued_start(event.uid);
+                let lacks_view = e.is::<ViewMissing>();
+                if lacks_view && let Some(policy) = policy {
+                    lock(&policy.health).lacks_view();
+                }
+                // The file system with its shared folders may be started again.
+                rescan = lacks_view
+                    || event.kind == GATE_NEW && read(&shared.auto).ends_queued_start(event.uid);
                 lock(&shared.stats).failed += 1;
                 self.log(event.uid, &e);
                 signal

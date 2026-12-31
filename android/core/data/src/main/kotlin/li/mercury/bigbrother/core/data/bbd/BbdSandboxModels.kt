@@ -49,6 +49,7 @@ internal data class BbdSandboxedApp(
     val autoIsolatedAt: Long? = null,
     val clipboardDecision: ClipboardDecision? = null,
     val clipboardWriteDecision: ClipboardDecision? = null,
+    val sharedFolders: List<String> = emptyList(),
 )
 
 internal fun BbdSandboxedApp.asExternalModel(): SandboxedApp = SandboxedApp(
@@ -68,6 +69,7 @@ internal fun BbdSandboxedApp.asExternalModel(): SandboxedApp = SandboxedApp(
     autoIsolatedAt = autoIsolatedAt,
     clipboardDecision = clipboardDecision,
     clipboardWriteDecision = clipboardWriteDecision,
+    sharedFolders = sharedFolders,
 )
 
 internal data class BbdSandboxStatus(

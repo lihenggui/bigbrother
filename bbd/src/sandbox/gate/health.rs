@@ -36,6 +36,8 @@ use crate::{
 
 const TIMEOUT_COOLDOWN: Duration = Duration::from_secs(5);
 const SETUP_COOLDOWN: Duration = Duration::from_secs(15);
+/// Looking for the file system with the shared folders costs next to nothing.
+const VIEW_COOLDOWN: Duration = Duration::from_secs(1);
 const MAX_COOLDOWN: Duration = Duration::from_secs(60);
 
 #[derive(Clone, Copy, Default)]
@@ -45,6 +47,7 @@ pub(super) struct AdmissionHealth {
     retry_after: Option<Instant>,
     retry: bool,
     missed_stop: bool,
+    lacks_view: bool,
 }
 
 impl AdmissionHealth {
@@ -67,6 +70,7 @@ impl AdmissionHealth {
 
     pub(super) fn fail_at(&mut self, cause: Part, now: Instant) {
         self.failure = Some(cause);
+        self.lacks_view = false;
         self.failures = self.failures.saturating_add(1);
         self.retry = false;
         let base = if cause == Part::MountTimedOut {
@@ -77,6 +81,26 @@ impl AdmissionHealth {
         let shift = self.failures.saturating_sub(1).min(4);
         let delay = base.saturating_mul(1u32 << shift).min(MAX_COOLDOWN);
         self.retry_after = Some(now + delay);
+    }
+
+    /// The last failure was for want of the file system with the shared folders.
+    pub(super) fn lacks_view(&mut self) {
+        if self.failure.is_some() {
+            self.lacks_view = true;
+            self.retry_after = Some(Instant::now() + VIEW_COOLDOWN);
+        }
+    }
+
+    /// That file system is there again. A failure for want of it is over, and
+    /// must not keep the processes with the one before from being ended.
+    pub(super) fn view_ready(&mut self) {
+        if self.lacks_view {
+            let missed_stop = self.missed_stop;
+            self.admitted();
+            self.missed_stop = missed_stop;
+        } else {
+            self.recover();
+        }
     }
 
     pub(super) fn recover(&mut self) {
@@ -98,6 +122,7 @@ impl AdmissionHealth {
         self.retry_after = None;
         self.retry = false;
         self.missed_stop = false;
+        self.lacks_view = false;
     }
 }
 
@@ -132,6 +157,12 @@ impl Shared {
     pub(super) fn recover_uid(&self, uid: u32) {
         if let Some(app) = read(&self.apps).get(&uid) {
             lock(&app.health).recover();
+        }
+    }
+
+    pub(super) fn view_ready(&self, uid: u32) {
+        if let Some(app) = read(&self.apps).get(&uid) {
+            lock(&app.health).view_ready();
         }
     }
 
@@ -177,6 +208,18 @@ mod tests {
         health.fail_at(Part::MountSetupFailed, t0);
         assert!(health.refuses_start_at(t0 + Duration::from_secs(29)));
         assert!(!health.refuses_start_at(t0 + Duration::from_secs(30)));
+
+        // For want of the shared folders only until they are there.
+        health.lacks_view();
+        assert!(health.refuses_start() && health.cause().is_some());
+        health.view_ready();
+        assert!(!health.refuses_start());
+        assert_eq!(health.cause(), Some(Part::MountStartFailed));
+
+        // Another failure stays until a launch succeeds.
+        health.fail_at(Part::MountSetupFailed, t0);
+        health.view_ready();
+        assert_eq!(health.cause(), Some(Part::MountSetupFailed));
 
         // A successful launch clears both failure state and missed_stop.
         health.admitted();

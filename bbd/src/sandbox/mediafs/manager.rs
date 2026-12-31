@@ -14,7 +14,7 @@
 
 //! Lifecycle manager for per-app `bbd mediafs` FUSE servers inside `bbd run`.
 //!
-//! Each `storage=photos` app runs a detached `bbd mediafs` process reparented
+//! Each app whose storage shows the user's photos or shared folders has a detached `bbd mediafs` process reparented
 //! to PID 1 in its own `MS_SLAVE` mount namespace. No mounts are created in
 //! PID 1's namespace, so nothing under `<db_dir>/mediafs` ever propagates into
 //! `zygote`, `/mnt/pass_through`, or app `/proc/<pid>/mountinfo`. Active
@@ -46,14 +46,18 @@ use rustix::{
 };
 
 use super::process::{
-    READY_TIMEOUT, detach_mount_best_effort, detach_mount_checked, find_servers_under, meta_path,
-    mounted_dev_in_pid, mounts_at_or_under, read_meta, server_pid_alive, spawn_mediafs,
+    Meta, READY_TIMEOUT, detach_mount_best_effort, detach_mount_checked, find_servers_under,
+    meta_path, mounted_dev_in_pid, mounts_at_or_under, read_meta, server_pid_alive, spawn_mediafs,
     stop_all_servers_under, stop_server_pid, write_meta,
 };
 use crate::{
     backoff::Backoff,
     proc::process_start,
-    sandbox::{Effect, Entry, Resumed, dirs, items::Settings, mounts},
+    sandbox::{
+        Effect, Entry, Resumed, dirs,
+        items::{Settings, View},
+        mounts,
+    },
     sync::{read, write},
 };
 
@@ -239,7 +243,7 @@ pub struct MediaFs {
     root: PathBuf,
     broker: PathBuf,
     devs: MediaFsDevs,
-    wanted: HashMap<u32, Entry>,
+    wanted: HashMap<u32, (Entry, View)>,
     active: HashMap<u32, ActiveServer>,
     failures: HashMap<u32, u32>,
     retry_at: HashMap<u32, Instant>,
@@ -286,8 +290,14 @@ impl MediaFs {
         }
     }
 
-    fn try_mount(&mut self, entry: &Entry, context: &str, now: Instant) -> MountOutcome {
-        match self.ensure_mounted(entry, now) {
+    fn try_mount(
+        &mut self,
+        entry: &Entry,
+        view: &View,
+        context: &str,
+        now: Instant,
+    ) -> MountOutcome {
+        match self.ensure_mounted(entry, view, now) {
             Ok(outcome) => {
                 self.retry_at.remove(&entry.uid);
                 outcome
@@ -307,6 +317,13 @@ impl MediaFs {
                 MountOutcome::Failed
             }
         }
+    }
+
+    /// Keep a server that shows `view` for `entry` from now on.
+    fn want(&mut self, entry: &Entry, view: &View) {
+        self.wanted.insert(entry.uid, (entry.clone(), view.clone()));
+        self.failures.remove(&entry.uid);
+        self.retry_at.remove(&entry.uid);
     }
 
     fn schedule_next_check(&mut self, now: Instant, yield_soon: bool) {
@@ -343,42 +360,17 @@ impl MediaFs {
         alive
     }
 
-    fn ensure_mounted(&mut self, entry: &Entry, now: Instant) -> anyhow::Result<MountOutcome> {
+    fn ensure_mounted(
+        &mut self,
+        entry: &Entry,
+        view: &View,
+        now: Instant,
+    ) -> anyhow::Result<MountOutcome> {
         self.ensure_root_dir()?;
         let generation = generation_of(entry);
         let target = self.root.join(&generation);
-        // Adopt an existing FUSE server only if its PID, start time, owning
-        // package, and mountinfo device inside its own namespace still match.
         if let Some(meta) = read_meta(&self.root, &generation) {
-            if meta.package == entry.package
-                && server_pid_alive(meta.pid, meta.start_ticks)
-                && let Some((maj, min)) = mounted_dev_in_pid(meta.pid, &target)
-            {
-                let start_ticks = if meta.start_ticks != 0 {
-                    meta.start_ticks
-                } else {
-                    let ticks = process_start(meta.pid).unwrap_or(0);
-                    if ticks != 0 {
-                        let _ =
-                            write_meta(&self.root, &generation, meta.pid, ticks, &entry.package);
-                    }
-                    ticks
-                };
-                let started_at = self
-                    .active
-                    .get(&entry.uid)
-                    .filter(|s| s.pid == meta.pid && s.start_ticks == start_ticks)
-                    .map_or(now, |s| s.started_at);
-                self.record_active(
-                    entry.uid,
-                    ActiveServer {
-                        generation,
-                        pid: meta.pid,
-                        start_ticks,
-                        kdev: kernel_dev(maj, min),
-                        started_at,
-                    },
-                );
+            if self.adopt(entry, view, &meta, now) {
                 return Ok(MountOutcome::Adopted);
             }
             stop_server_pid(meta.pid, meta.start_ticks);
@@ -401,6 +393,7 @@ impl MediaFs {
             entry.uid,
             &entry.package,
             &self.broker,
+            view,
         )?;
         let Some(start_ticks) = process_start(pid) else {
             stop_server_pid(pid, 0);
@@ -410,7 +403,15 @@ impl MediaFs {
             stop_server_pid(pid, start_ticks);
             anyhow::bail!("mediafs FUSE mount missing after startup");
         };
-        if let Err(e) = write_meta(&self.root, &generation, pid, start_ticks, &entry.package) {
+        let written = write_meta(
+            &self.root,
+            &generation,
+            pid,
+            start_ticks,
+            &entry.package,
+            view,
+        );
+        if let Err(e) = written {
             // Stop the detached server if metadata cannot be persisted so retries
             // never accumulate duplicate servers for the same generation.
             stop_server_pid(pid, start_ticks);
@@ -427,6 +428,49 @@ impl MediaFs {
             },
         );
         Ok(MountOutcome::Spawned)
+    }
+
+    /// Take over the server `meta` tells of, if its PID, start time, owning
+    /// package, what it shows, and mountinfo device inside its own namespace
+    /// still match.
+    fn adopt(&mut self, entry: &Entry, view: &View, meta: &Meta, now: Instant) -> bool {
+        if meta.package != entry.package
+            || meta.view != *view
+            || !server_pid_alive(meta.pid, meta.start_ticks)
+        {
+            return false;
+        }
+        let generation = generation_of(entry);
+        let Some((maj, min)) = mounted_dev_in_pid(meta.pid, &self.root.join(&generation)) else {
+            return false;
+        };
+        let start_ticks = if meta.start_ticks != 0 {
+            meta.start_ticks
+        } else {
+            let ticks = process_start(meta.pid).unwrap_or(0);
+            if ticks != 0 {
+                let package = &entry.package;
+                // Not written, it is looked up again the next time.
+                let _ = write_meta(&self.root, &generation, meta.pid, ticks, package, view);
+            }
+            ticks
+        };
+        let started_at = self
+            .active
+            .get(&entry.uid)
+            .filter(|s| s.pid == meta.pid && s.start_ticks == start_ticks)
+            .map_or(now, |s| s.started_at);
+        self.record_active(
+            entry.uid,
+            ActiveServer {
+                generation,
+                pid: meta.pid,
+                start_ticks,
+                kdev: kernel_dev(maj, min),
+                started_at,
+            },
+        );
+        true
     }
 
     fn stop_uid(&mut self, uid: u32, fallback_gen: Option<&str>) {
@@ -498,12 +542,10 @@ impl Effect for MediaFs {
     }
 
     fn enable(&mut self, entry: &mut Entry, _: &[String], items: &Settings) -> anyhow::Result<()> {
-        if items.mounts().storage.is_photos() {
+        if let Some(view) = items.view() {
             let now = Instant::now();
-            self.wanted.insert(entry.uid, entry.clone());
-            self.failures.remove(&entry.uid);
-            self.retry_at.remove(&entry.uid);
-            let _ = self.try_mount(entry, "mediafs unavailable", now);
+            self.want(entry, &view);
+            let _ = self.try_mount(entry, &view, "mediafs unavailable", now);
             self.schedule_next_check(now, false);
         }
         Ok(())
@@ -522,28 +564,24 @@ impl Effect for MediaFs {
         before: &Settings,
         after: &Settings,
     ) -> anyhow::Result<()> {
-        let was = before.mounts().storage.is_photos();
-        let now_photos = after.mounts().storage.is_photos();
         let now = Instant::now();
-        match (was, now_photos) {
-            (false, true) => {
-                self.wanted.insert(entry.uid, entry.clone());
-                self.failures.remove(&entry.uid);
-                self.retry_at.remove(&entry.uid);
-                let _ = self.try_mount(entry, "mediafs unavailable", now);
+        match (before.view(), after.view()) {
+            (None, Some(view)) => {
+                self.want(entry, &view);
+                let _ = self.try_mount(entry, &view, "mediafs unavailable", now);
             }
-            (true, true) => {
-                self.wanted.insert(entry.uid, entry.clone());
-                self.failures.remove(&entry.uid);
-                self.retry_at.remove(&entry.uid);
-                if self.try_mount(entry, "mediafs unavailable", now) == MountOutcome::Spawned {
+            (Some(was), Some(view)) => {
+                self.want(entry, &view);
+                let outcome = self.try_mount(entry, &view, "mediafs unavailable", now);
+                if outcome == MountOutcome::Spawned && was == view {
                     // Replaced a crashed server during an unrelated setting update:
                     // schedule a sweep so processes drop any disconnected FUSE mount.
+                    // What it shows changing ends them all in any case.
                     self.pending_sweep.insert(entry.uid);
                 }
             }
-            (true, false) => self.stop_uid(entry.uid, Some(&generation_of(entry))),
-            (false, false) => {}
+            (Some(_), None) => self.stop_uid(entry.uid, Some(&generation_of(entry))),
+            (None, None) => {}
         }
         self.schedule_next_check(now, false);
         Ok(())
@@ -557,10 +595,10 @@ impl Effect for MediaFs {
         self.retry_at.clear();
         let mut wanted = HashSet::new();
         for app in apps {
-            if app.items.mounts().storage.is_photos() {
-                self.wanted.insert(app.entry.uid, app.entry.clone());
+            if let Some(view) = app.items.view() {
+                self.want(&app.entry, &view);
                 wanted.insert(generation_of(&app.entry));
-                if self.try_mount(&app.entry, "mediafs unavailable on resume", now)
+                if self.try_mount(&app.entry, &view, "mediafs unavailable on resume", now)
                     == MountOutcome::Spawned
                     && previous_wanted.contains(&app.entry.uid)
                 {
@@ -580,11 +618,9 @@ impl Effect for MediaFs {
     fn storage_ready(&mut self, apps: &[Resumed]) {
         let now = Instant::now();
         for app in apps {
-            if app.items.mounts().storage.is_photos() {
-                self.wanted.insert(app.entry.uid, app.entry.clone());
-                self.failures.remove(&app.entry.uid);
-                self.retry_at.remove(&app.entry.uid);
-                if self.try_mount(&app.entry, "mediafs unavailable after unlock", now)
+            if let Some(view) = app.items.view() {
+                self.want(&app.entry, &view);
+                if self.try_mount(&app.entry, &view, "mediafs unavailable after unlock", now)
                     == MountOutcome::Spawned
                 {
                     self.pending_sweep.insert(app.entry.uid);
@@ -602,16 +638,16 @@ impl Effect for MediaFs {
         let now = Instant::now();
         let deadline = now + RECOVERY_PASS_BUDGET;
         let mut recovered: BTreeSet<u32> = std::mem::take(&mut self.pending_sweep);
-        let mut wanted: Vec<Entry> = self.wanted.values().cloned().collect();
-        wanted.sort_unstable_by_key(|entry| entry.uid);
+        let mut wanted: Vec<(Entry, View)> = self.wanted.values().cloned().collect();
+        wanted.sort_unstable_by_key(|(entry, _)| entry.uid);
         if !wanted.is_empty() {
-            let next = wanted.partition_point(|entry| entry.uid <= self.last_checked);
+            let next = wanted.partition_point(|(entry, _)| entry.uid <= self.last_checked);
             let count = wanted.len();
             wanted.rotate_left(next % count);
         }
         let mut budget_hit = false;
         let mut attempted = 0usize;
-        for entry in wanted {
+        for (entry, view) in wanted {
             let uid = entry.uid;
             if self.active_is_healthy(uid, now) {
                 self.last_checked = uid;
@@ -643,7 +679,7 @@ impl Effect for MediaFs {
             }
             self.last_checked = uid;
             attempted += 1;
-            if self.try_mount(&entry, "mediafs recovery failed", Instant::now())
+            if self.try_mount(&entry, &view, "mediafs recovery failed", Instant::now())
                 != MountOutcome::Failed
             {
                 recovered.insert(uid);

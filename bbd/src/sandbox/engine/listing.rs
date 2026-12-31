@@ -90,6 +90,7 @@ impl Sandbox {
                     clipboard_choice: clipboard_choices.read,
                     clipboard_write_choice: clipboard_choices.write,
                     unmet,
+                    folders: settings.folders().iter().map(str::to_owned).collect(),
                     appops_checking: entry.enabled && status.checking_appops.contains(&entry.uid),
                     items,
                     network_rules: rules.get(&entry.uid).copied().unwrap_or(0),

@@ -45,7 +45,9 @@ impl Sandbox {
             match request {
                 Request::SandboxEnable { package, user }
                 | Request::SandboxDisable { package, user, .. }
-                | Request::SandboxSet { package, user, .. } => {
+                | Request::SandboxSet { package, user, .. }
+                | Request::SandboxShare { package, user, .. }
+                | Request::SandboxUnshare { package, user, .. } => {
                     if let Ok(uid) = self.uid_of_entry(writer, packages, package, *user) {
                         self.retry_appops(writer, uid);
                     }
@@ -90,6 +92,24 @@ impl Sandbox {
                 settings,
             } => self
                 .configure(writer, packages, &package, user, &settings)
+                .map(control::success),
+            Request::SandboxShare {
+                package,
+                user,
+                folder,
+            } => self
+                .change_folders(writer, packages, &package, user, |folders| {
+                    folders.share(&folder)
+                })
+                .map(control::success),
+            Request::SandboxUnshare {
+                package,
+                user,
+                folder,
+            } => self
+                .change_folders(writer, packages, &package, user, |folders| {
+                    folders.unshare(&folder)
+                })
                 .map(control::success),
             Request::SandboxGlobal => Ok(control::success(self.global_items())),
             Request::SandboxSetGlobal { settings } => self
