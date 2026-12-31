@@ -214,6 +214,8 @@
     <string name="file_access_denied">Penyimpanan bersama tidak dapat diakses. Periksa apakah akses root diberikan.</string>
     <string name="export_logs_failed">Log tidak dapat dikumpulkan.</string>
     <string name="storage_locked">Buka kunci perangkat untuk mengakses penyimpanan terisolasi.</string>
+    <string name="folder_not_shareable">Folder ini tidak dapat dibagikan. Pilih folder lain di penyimpanan internal.</string>
+    <string name="file_picker_off">Pemilih file sistem dinonaktifkan. Aktifkan aplikasi File di setelan Android, lalu coba lagi.</string>
 
     <string name="collection_images">Foto</string>
     <string name="collection_videos">Video</string>

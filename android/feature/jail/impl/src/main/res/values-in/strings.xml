@@ -123,7 +123,7 @@
     </plurals>
     <string name="jail_cancel">Batalkan</string>
 
-    <string name="jail_item_storage_on_detail">Penyimpanan terisolasi sendiri. File asli disembunyikan kecuali dipilih lewat pemilih sistem.</string>
+    <string name="jail_item_storage_on_detail">Penyimpanan terisolasi sendiri. File asli disembunyikan kecuali ada di folder bersama atau dipilih lewat pemilih sistem.</string>
     <string name="jail_processor_title">Prosesor simulasi</string>
     <string name="jail_processor_may_crash">Mungkin berhenti tiba-tiba</string>
     <string name="jail_processor_default">Default</string>
@@ -330,6 +330,10 @@
     <!-- Isolated storage files and export. -->
     <string name="jail_storage_title">Penyimpanan terisolasi</string>
     <string name="jail_storage_empty_summary">Tidak ada file tersimpan</string>
+    <string name="jail_folders_title">Folder bersama</string>
+    <string name="jail_folders_add">Bagikan folder</string>
+    <string name="jail_folders_add_detail">Aplikasi dapat membaca, mengubah, dan menghapus file di dalamnya</string>
+    <string name="jail_folders_remove">Berhenti membagikan %1$s</string>
     <string name="jail_storage_locked_summary">Buka kunci perangkat untuk mengakses</string>
     <string name="jail_storage_export_all">Ekspor semua</string>
     <string name="jail_storage_export">Ekspor</string>

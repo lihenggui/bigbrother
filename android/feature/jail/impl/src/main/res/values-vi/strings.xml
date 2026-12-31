@@ -123,7 +123,7 @@
     </plurals>
     <string name="jail_cancel">Hủy bỏ</string>
 
-    <string name="jail_item_storage_on_detail">Bộ nhớ cách ly riêng. Tệp thật bị ẩn trừ tệp chọn qua trình chọn hệ thống.</string>
+    <string name="jail_item_storage_on_detail">Bộ nhớ cách ly riêng. Tệp thật bị ẩn trừ tệp trong thư mục chia sẻ và tệp chọn qua trình chọn hệ thống.</string>
     <string name="jail_processor_title">Bộ xử lý mô phỏng</string>
     <string name="jail_processor_may_crash">Có thể gặp sự cố</string>
     <string name="jail_processor_default">Mặc định</string>
@@ -330,6 +330,10 @@
     <!-- Isolated storage files and export. -->
     <string name="jail_storage_title">Bộ nhớ cách ly</string>
     <string name="jail_storage_empty_summary">Chưa có tệp nào được lưu</string>
+    <string name="jail_folders_title">Thư mục chia sẻ</string>
+    <string name="jail_folders_add">Chia sẻ thư mục</string>
+    <string name="jail_folders_add_detail">Ứng dụng có thể đọc, sửa và xóa các tệp trong đó</string>
+    <string name="jail_folders_remove">Ngừng chia sẻ %1$s</string>
     <string name="jail_storage_locked_summary">Mở khóa thiết bị để truy cập</string>
     <string name="jail_storage_export_all">Xuất tất cả</string>
     <string name="jail_storage_export">Xuất</string>

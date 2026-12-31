@@ -141,7 +141,7 @@
     </plurals>
     <string name="jail_cancel">Cancelar</string>
 
-    <string name="jail_item_storage_on_detail">Almacenamiento propio aislado. Los archivos reales se ocultan salvo los elegidos en el selector del sistema.</string>
+    <string name="jail_item_storage_on_detail">Almacenamiento propio aislado. Los archivos reales se ocultan salvo los de carpetas compartidas y los elegidos en el selector del sistema.</string>
     <string name="jail_processor_title">Procesador simulado</string>
     <string name="jail_processor_may_crash">Puede fallar</string>
     <string name="jail_processor_default">Predeterminado</string>
@@ -372,6 +372,10 @@
     <!-- Isolated storage files and export. -->
     <string name="jail_storage_title">Almacenamiento aislado</string>
     <string name="jail_storage_empty_summary">Sin archivos guardados</string>
+    <string name="jail_folders_title">Carpetas compartidas</string>
+    <string name="jail_folders_add">Compartir una carpeta</string>
+    <string name="jail_folders_add_detail">La aplicación puede leer, modificar y eliminar sus archivos</string>
+    <string name="jail_folders_remove">Dejar de compartir %1$s</string>
     <string name="jail_storage_locked_summary">Desbloquea el dispositivo para acceder</string>
     <string name="jail_storage_export_all">Exportar todo</string>
     <string name="jail_storage_export">Exportar</string>

@@ -117,6 +117,12 @@ Android lets you choose the pictures it can read. **Allow photos and videos**
 (Android 13 or later) shares the whole library, read-only. On Android 12, turn
 **Files and media** off to give the app the real files.
 
+### How do I let an isolated app use my files?
+
+On its Jail page, tap **Share a folder** and choose one. The app can then read,
+change and delete the [files in it](docs/guide.md#shared-folders); the rest of
+your storage stays hidden.
+
 ### Where are the files an isolated app saved?
 
 On its Jail page, under **Isolated storage**. You can

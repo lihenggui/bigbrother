@@ -214,6 +214,8 @@
     <string name="file_access_denied">共有ストレージにアクセスできません。rootアクセスが許可されていることを確認してください。</string>
     <string name="export_logs_failed">ログを収集できませんでした。</string>
     <string name="storage_locked">隔離ストレージにアクセスするにはデバイスのロックを解除してください。</string>
+    <string name="folder_not_shareable">このフォルダは共有できません。内部ストレージの別のフォルダを選択してください。</string>
+    <string name="file_picker_off">システムのファイル選択画面が無効になっています。Android の設定で「ファイル」アプリを有効にして、もう一度お試しください。</string>
 
     <string name="collection_images">写真</string>
     <string name="collection_videos">動画</string>

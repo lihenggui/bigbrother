@@ -214,6 +214,8 @@
     <string name="file_access_denied">Bộ nhớ chia sẻ không thể truy cập được. Kiểm tra xem quyền truy cập root có được cấp hay không.</string>
     <string name="export_logs_failed">Nhật ký không thể được thu thập.</string>
     <string name="storage_locked">Mở khóa thiết bị để truy cập bộ nhớ cách ly.</string>
+    <string name="folder_not_shareable">Không thể chia sẻ thư mục này. Hãy chọn thư mục khác trong bộ nhớ trong.</string>
+    <string name="file_picker_off">Trình chọn tệp của hệ thống đang tắt. Hãy bật ứng dụng Tệp trong phần cài đặt Android rồi thử lại.</string>
 
     <string name="collection_images">Ảnh</string>
     <string name="collection_videos">Video</string>

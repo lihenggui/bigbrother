@@ -123,7 +123,7 @@
     </plurals>
     <string name="jail_cancel">취소</string>
 
-    <string name="jail_item_storage_on_detail">별도의 격리 저장공간을 사용합니다. 시스템 선택기로 고른 파일 외 실제 파일은 숨겨집니다.</string>
+    <string name="jail_item_storage_on_detail">별도의 격리 저장공간을 사용합니다. 공유 폴더와 시스템 선택기로 고른 파일 외 실제 파일은 숨겨집니다.</string>
     <string name="jail_processor_title">시뮬레이션 프로세서</string>
     <string name="jail_processor_may_crash">비정상 종료될 수 있음</string>
     <string name="jail_processor_default">기본값</string>
@@ -330,6 +330,10 @@
     <!-- Isolated storage files and export. -->
     <string name="jail_storage_title">격리 저장공간</string>
     <string name="jail_storage_empty_summary">저장된 파일 없음</string>
+    <string name="jail_folders_title">공유 폴더</string>
+    <string name="jail_folders_add">폴더 공유</string>
+    <string name="jail_folders_add_detail">앱이 폴더의 파일을 읽고 수정하고 삭제할 수 있습니다</string>
+    <string name="jail_folders_remove">%1$s 공유 중지</string>
     <string name="jail_storage_locked_summary">접근하려면 기기 잠금 해제</string>
     <string name="jail_storage_export_all">모두 내보내기</string>
     <string name="jail_storage_export">내보내기</string>

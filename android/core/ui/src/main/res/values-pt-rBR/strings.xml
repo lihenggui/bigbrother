@@ -231,6 +231,8 @@
     <string name="file_access_denied">O armazenamento compartilhado não está acessível. Verifique se o acesso root foi concedido.</string>
     <string name="export_logs_failed">Os logs não puderam ser coletados.</string>
     <string name="storage_locked">Desbloqueie o dispositivo para acessar o armazenamento isolado.</string>
+    <string name="folder_not_shareable">Não é possível compartilhar esta pasta. Escolha outra pasta do armazenamento interno.</string>
+    <string name="file_picker_off">O seletor de arquivos do sistema está desativado. Ative o app Arquivos nas configurações do Android e tente novamente.</string>
 
     <string name="collection_images">Fotos</string>
     <string name="collection_videos">Vídeos</string>

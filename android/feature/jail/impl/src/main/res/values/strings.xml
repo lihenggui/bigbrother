@@ -209,7 +209,7 @@
     <!-- The items: what the app gets with the item on, and what that means. Their titles are in core:ui. -->
     <!-- Security: Separate storage is available while the item is on. -->
     <!-- Security: Distinguish isolated storage from a one-time file picker grant. -->
-    <string name="jail_item_storage_on_detail">Separate storage of its own. Real files are hidden unless chosen in the system picker.</string>
+    <string name="jail_item_storage_on_detail">Separate storage of its own. Real files are hidden unless shared or chosen in the system picker.</string>
     <!-- The processor an app is shown in place of the device's. -->
     <string name="jail_processor_title">Simulated processor</string>
     <!-- Security: Apps shown this processor may use instructions the device lacks, and crash. -->
@@ -540,6 +540,10 @@
     <!-- Isolated storage files and export. -->
     <string name="jail_storage_title">Isolated storage</string>
     <string name="jail_storage_empty_summary">No saved files</string>
+    <string name="jail_folders_title">Shared folders</string>
+    <string name="jail_folders_add">Share a folder</string>
+    <string name="jail_folders_add_detail">The app can read, change and delete the files in it</string>
+    <string name="jail_folders_remove">Stop sharing %1$s</string>
     <string name="jail_storage_locked_summary">Unlock device to access</string>
     <string name="jail_storage_export_all">Export all</string>
     <string name="jail_storage_export">Export</string>

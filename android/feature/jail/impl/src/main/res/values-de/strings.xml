@@ -132,7 +132,7 @@
     </plurals>
     <string name="jail_cancel">Abbrechen</string>
 
-    <string name="jail_item_storage_on_detail">Eigener isolierter Speicher. Echte Dateien bleiben verborgen, außer über die Systemauswahl.</string>
+    <string name="jail_item_storage_on_detail">Eigener isolierter Speicher. Echte Dateien bleiben verborgen, außer in freigegebenen Ordnern und über die Systemauswahl.</string>
     <string name="jail_processor_title">Simulierter Prozessor</string>
     <string name="jail_processor_may_crash">Kann abstürzen</string>
     <string name="jail_processor_default">Standard</string>
@@ -351,6 +351,10 @@
     <!-- Isolated storage files and export. -->
     <string name="jail_storage_title">Isolierter Speicher</string>
     <string name="jail_storage_empty_summary">Keine gespeicherten Dateien</string>
+    <string name="jail_folders_title">Freigegebene Ordner</string>
+    <string name="jail_folders_add">Ordner freigeben</string>
+    <string name="jail_folders_add_detail">Die App kann die Dateien darin lesen, ändern und löschen</string>
+    <string name="jail_folders_remove">Freigabe von %1$s beenden</string>
     <string name="jail_storage_locked_summary">Zum Zugriff Gerät entsperren</string>
     <string name="jail_storage_export_all">Alle exportieren</string>
     <string name="jail_storage_export">Exportieren</string>

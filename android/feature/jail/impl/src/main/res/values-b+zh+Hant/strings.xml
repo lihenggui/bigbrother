@@ -123,7 +123,7 @@
     </plurals>
     <string name="jail_cancel">取消</string>
 
-    <string name="jail_item_storage_on_detail">使用獨立的隔離儲存空間，真實檔案不可見；系統選擇器選取的檔案仍可讀取。</string>
+    <string name="jail_item_storage_on_detail">使用獨立的隔離儲存空間，真實檔案不可見；共用資料夾和系統選擇器選取的檔案除外。</string>
     <string name="jail_processor_title">模擬處理器</string>
     <string name="jail_processor_may_crash">可能閃退</string>
     <string name="jail_processor_default">預設</string>
@@ -330,6 +330,10 @@
     <!-- Isolated storage files and export. -->
     <string name="jail_storage_title">隔離儲存空間</string>
     <string name="jail_storage_empty_summary">尚無已儲存的檔案</string>
+    <string name="jail_folders_title">共用資料夾</string>
+    <string name="jail_folders_add">新增資料夾</string>
+    <string name="jail_folders_add_detail">應用程式可以讀取、修改和刪除其中的檔案</string>
+    <string name="jail_folders_remove">停止共用 %1$s</string>
     <string name="jail_storage_locked_summary">解鎖裝置後即可存取</string>
     <string name="jail_storage_export_all">全部匯出</string>
     <string name="jail_storage_export">匯出</string>

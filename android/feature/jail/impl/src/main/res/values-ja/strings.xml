@@ -123,7 +123,7 @@
     </plurals>
     <string name="jail_cancel">キャンセル</string>
 
-    <string name="jail_item_storage_on_detail">専用の隔離ストレージを使用します。システムピッカーで選んだ以外の実ファイルは見えません。</string>
+    <string name="jail_item_storage_on_detail">専用の隔離ストレージを使用します。共有フォルダとシステムピッカーで選んだファイル以外の実ファイルは見えません。</string>
     <string name="jail_processor_title">シミュレートするプロセッサー</string>
     <string name="jail_processor_may_crash">クラッシュの可能性</string>
     <string name="jail_processor_default">デフォルト</string>
@@ -330,6 +330,10 @@
     <!-- Isolated storage files and export. -->
     <string name="jail_storage_title">隔離ストレージ</string>
     <string name="jail_storage_empty_summary">保存されたファイルはありません</string>
+    <string name="jail_folders_title">共有フォルダ</string>
+    <string name="jail_folders_add">フォルダを共有</string>
+    <string name="jail_folders_add_detail">アプリはフォルダ内のファイルを読み取り、変更、削除できます</string>
+    <string name="jail_folders_remove">%1$s の共有を停止</string>
     <string name="jail_storage_locked_summary">アクセスするにはロックを解除</string>
     <string name="jail_storage_export_all">すべてエクスポート</string>
     <string name="jail_storage_export">エクスポート</string>

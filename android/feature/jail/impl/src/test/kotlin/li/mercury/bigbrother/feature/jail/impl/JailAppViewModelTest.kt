@@ -153,6 +153,53 @@ class JailAppViewModelTest {
     }
 
     @Test
+    fun givenPickedFolder_whenSharedAndNoLonger_thenTheAppListsItInBetween() = runTest {
+        val viewModel = viewModel()
+
+        viewModel.shareFolder("Documents/Notes")
+        runCurrent()
+        assertEquals(listOf("Documents/Notes"), viewModel.app().sharedFolders)
+
+        viewModel.unshareFolder("Documents/Notes")
+        runCurrent()
+        assertEquals(emptyList(), viewModel.app().sharedFolders)
+        assertNull(viewModel.uiState.value.error)
+    }
+
+    @Test
+    fun givenPageStillLoading_whenFolderArrivesFromThePicker_thenSharedOnceLoaded() = runTest {
+        val read = CompletableDeferred<Unit>()
+        sandboxRepository.beforeRefresh = { read.await() }
+        val viewModel = viewModel()
+
+        viewModel.shareFolder("Documents/Notes")
+        runCurrent()
+        assertTrue(viewModel.uiState.value.loading)
+        read.complete(Unit)
+        runCurrent()
+
+        assertEquals(listOf("Documents/Notes"), viewModel.app().sharedFolders)
+    }
+
+    @Test
+    fun givenFolderThatCannotBeShared_whenPickedOrRefused_thenSaysSoAndSharesNothing() = runTest {
+        val viewModel = viewModel()
+
+        viewModel.shareFolder(null)
+        assertEquals(LoadFailure.Operation.FOLDER_NOT_SHAREABLE, viewModel.uiState.value.error)
+
+        viewModel.showPickerOff()
+        assertEquals(LoadFailure.Operation.FILE_PICKER_OFF, viewModel.uiState.value.error)
+
+        viewModel.dismissError()
+        sandboxRepository.failure = RecordsException.CommandFailed(LoadFailure.Operation.FOLDER_NOT_SHAREABLE)
+        viewModel.shareFolder("Android/media")
+        runCurrent()
+        assertEquals(LoadFailure.Operation.FOLDER_NOT_SHAREABLE, viewModel.uiState.value.error)
+        assertEquals(emptyList(), viewModel.app().sharedFolders)
+    }
+
+    @Test
     fun givenMatchingContactSelection_whenGlobalSelectionChanges_thenOnlyFollowersSeeIt() = runTest {
         val item = SandboxItem.CONTACTS
         val own = SandboxMode.SelectedContacts(emptySet())

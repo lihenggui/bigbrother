@@ -132,7 +132,7 @@
     </plurals>
     <string name="jail_cancel">İptal</string>
 
-    <string name="jail_item_storage_on_detail">Ayrı yalıtılmış depolama alanı. Sistem seçicisinde seçilenler dışında gerçek dosyalar gizlenir.</string>
+    <string name="jail_item_storage_on_detail">Ayrı yalıtılmış depolama alanı. Paylaşılan klasörlerdekiler ve sistem seçicisinde seçilenler dışında gerçek dosyalar gizlenir.</string>
     <string name="jail_processor_title">Simüle edilen işlemci</string>
     <string name="jail_processor_may_crash">Çökebilir</string>
     <string name="jail_processor_default">Varsayılan</string>
@@ -351,6 +351,10 @@
     <!-- Isolated storage files and export. -->
     <string name="jail_storage_title">Yalıtılmış depolama</string>
     <string name="jail_storage_empty_summary">Kaydedilen dosya yok</string>
+    <string name="jail_folders_title">Paylaşılan klasörler</string>
+    <string name="jail_folders_add">Klasör paylaş</string>
+    <string name="jail_folders_add_detail">Uygulama içindeki dosyaları okuyabilir, değiştirebilir ve silebilir</string>
+    <string name="jail_folders_remove">%1$s klasörünü paylaşmayı durdur</string>
     <string name="jail_storage_locked_summary">Erişmek için cihazın kilidini açın</string>
     <string name="jail_storage_export_all">Tümünü dışa aktar</string>
     <string name="jail_storage_export">Dışa aktar</string>

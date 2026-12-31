@@ -86,7 +86,7 @@ the network until you block it.
 
 | Item | The app gets | Other choices |
 | --- | --- | --- |
-| Files and media | Its own storage, empty at first. A file you pick for it in Android's file picker can be opened. | Selected photos and videos, Allow photos and videos |
+| Files and media | Its own storage, empty at first. A file you pick for it in Android's file picker can be opened, and so can the [folders you share](#shared-folders). | Selected photos and videos, Allow photos and videos |
 | Contacts | An empty list | Selected contacts only |
 | Messages and call log, Calendar, Accounts | Nothing | |
 | Clipboard | An empty clipboard, and the text you paste | Ask each time |
@@ -135,6 +135,23 @@ hidden, and what the app saves goes to its own storage.
 
 Android 12 has neither. Turn **Files and media** off to give the app the real
 files.
+
+### Shared folders
+
+To let an isolated app work with files you already have, open its Jail page and
+tap **Share a folder**. The app finds the folder where it always was, and can
+read, change and delete the files in it. Other apps see the changes. Everything
+outside the folder stays hidden. Adding or removing a folder restarts the app.
+Files the app saved at that place before stay in its
+[isolated storage](#files-an-isolated-app-saves), where you can export them.
+
+Android's folder picker does not offer the whole storage or `Download`; choose a
+folder inside `Download` instead. `Android` cannot be shared, as apps keep their
+own files there.
+
+The app gets photos and videos in the folder without the places where they were
+taken. A photo it edits and saves over the original has no place any more. One
+you choose for it in Android's file picker comes with the place.
 
 ### Files an isolated app saves
 
