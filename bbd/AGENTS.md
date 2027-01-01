@@ -81,7 +81,7 @@ top.
   permission-usage reads and the app-ops guard. The guard uses the bridge
   for enforcement and library queries. Offline recovery runs
   `AppOpsGuard --recover` from `module/uninstall.sh`.
-- The packet filter (`sandbox/network.rs`) has rules only while an app is
+- The packet filter (`sandbox/network/`) has rules only while an app is
   kept from the network or from a port of adbd; with none, the chains and the
   jump to them are removed. A packet costs one rule and one map lookup whatever
   the number of apps: no rule per app. netd writes to the same table and has to
