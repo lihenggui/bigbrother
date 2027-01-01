@@ -188,6 +188,14 @@ pub trait Effect: Send {
     /// adbd may have begun or ceased to listen on a port.
     fn listeners_changed(&mut self) {}
 
+    /// Whether this effect needs live network topology and proxy updates.
+    fn needs_topology(&self) -> bool {
+        false
+    }
+
+    /// Receive an updated merged network topology snapshot.
+    fn topology_changed(&mut self, _snapshot: &super::network::TopologySnapshot) {}
+
     /// Release state kept for undoing a refresh once its rule is committed
     /// or the previous rules are back in the book.
     fn finish_refresh(&mut self, _uid: u32) {}

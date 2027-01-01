@@ -48,6 +48,7 @@ object FrameworkHelper {
         val guard = AppOpsGuard(Framework, printLine = frames::guard, guardingChanged = Framework::guardingChanged)
         thread(name = "query-worker", isDaemon = true) { queries.run() }
         thread(name = "contacts-worker", isDaemon = true) { while (true) queries.contacts.answerNext() }
+        thread(name = "networks-worker", isDaemon = true) { while (true) queries.networks.answerNext() }
         thread(name = "usage-events", isDaemon = true) { dirty.run() }
         thread(name = "guard-worker", isDaemon = true) { runGuard(queries, frames, guard, dirty) }
         Thread.currentThread().name = "input"
@@ -73,6 +74,7 @@ object FrameworkHelper {
         thread(name = "check", isDaemon = true) { Framework.checkLoop() }
         thread(name = "hold", isDaemon = true) { Framework.holdLoop() }
         startMediaBroker(frames)
+        frames.ready("networks")
         frames.ready("guard")
         while (true) guard.handleLine(queries.guard.take())
     }
@@ -126,6 +128,7 @@ internal class HelperQueries(
 
     private val query = ArrayBlockingQueue<Query>(64)
     val contacts = ContactFrames(frames)
+    val networks = NetworkFrames(frames, FrameworkNetworks())
     val guard = ArrayBlockingQueue<String>(128)
 
     @Volatile
@@ -139,6 +142,7 @@ internal class HelperQueries(
             return
         }
         if (domain == "contacts") return contacts.route(body)
+        if (domain == "networks") return networks.route(body)
         if (domain == "guard") {
             if (body.isNotEmpty() && !guard.offer(body)) frames.emit("guard overflow")
             return

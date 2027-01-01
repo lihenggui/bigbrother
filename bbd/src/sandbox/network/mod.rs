@@ -56,6 +56,9 @@
 mod rules;
 #[cfg(test)]
 mod tests;
+pub mod topology;
+
+pub use topology::{RtnetlinkWatch, TopologySnapshot, merge_topology, read_interface_addrs};
 
 use std::{
     cell::Cell,

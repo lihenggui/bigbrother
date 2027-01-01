@@ -37,6 +37,7 @@ const MAX_REPLY_BYTES: usize = 8 * 1024 * 1024;
 pub(super) struct Ready {
     pub(super) catalog: bool,
     pub(super) usage: bool,
+    pub(super) networks: bool,
     pub(super) generation: u64,
 }
 
@@ -79,6 +80,7 @@ pub(super) struct Queries {
     configured: bool,
     pub(super) next_id: u64,
     pub(super) contacts: super::contacts::Slot,
+    pub(super) networks: super::networks::Slot,
     late_usage: Option<String>,
 }
 

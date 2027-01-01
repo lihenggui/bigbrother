@@ -179,6 +179,8 @@ fn run_sandbox_once(db: &Path, cleanups: &Arc<AtomicUsize>, lose_relay: bool) {
         found: Arc::new(Notify::new()),
         helper_restarted: Arc::new(Notify::new()),
         contacts_changed: Arc::new(Notify::new()),
+        networks_changed: Arc::new(Notify::new()),
+        bridge: crate::helper::Bridge::new(),
         names_stopped: names_stopped.clone(),
         storage_ready: Arc::new(Notify::new()),
         listeners_changed: Arc::new(Notify::new()),

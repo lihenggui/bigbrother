@@ -187,6 +187,15 @@ pub fn sandbox_status() -> Vec<Case> {
     )
 }
 
+/// `networks.txt`.
+pub fn networks() -> Vec<Case> {
+    cases(
+        include_str!("../../testdata/protocol/networks.txt"),
+        &["row", "row-bad"],
+        &["status", "iface", "kind", "proxy"],
+    )
+}
+
 fn parse(text: &str) -> Vec<Case> {
     text.lines()
         .filter(|line| !line.is_empty() && !line.starts_with('#'))

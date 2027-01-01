@@ -398,3 +398,44 @@ fn contact_policies_are_published_as_one_snapshot_and_verified_by_a_separate_req
     }
     client.join().unwrap();
 }
+
+#[test]
+fn network_watch_rearms_on_ready_and_polls_active_snapshot() {
+    let bridge = Bridge::new();
+    let (read, input) = io::pipe().unwrap();
+    let pipe = Pipe::new(ChildStdin::from(std::os::fd::OwnedFd::from(input))).unwrap();
+    bridge.set_networks_watch(true);
+    bridge
+        .0
+        .receive(&pipe, None, &thread::current(), "ready v1 catalog");
+    bridge
+        .0
+        .receive(&pipe, None, &thread::current(), "ready v1 usage");
+    bridge
+        .0
+        .receive(&pipe, None, &thread::current(), "ready v1 networks");
+
+    let sender = bridge.clone();
+    let client = thread::spawn(move || sender.poll_networks().unwrap());
+    let mut frames = BufReader::new(read).lines();
+    assert_eq!(frames.next().unwrap().unwrap(), "networks watch 1");
+    let poll = frames.next().unwrap().unwrap();
+    let id = poll.split_whitespace().nth(1).unwrap();
+    assert_eq!(poll, format!("networks {id} poll"));
+    for line in [
+        format!("networks {id} row status\tok"),
+        format!("networks {id} row if\twlan0\twifi"),
+        format!("networks {id} row proxy\t127.0.0.1\t7890"),
+        format!("networks {id} end"),
+    ] {
+        bridge.0.receive(&pipe, None, &thread::current(), &line);
+    }
+    let snapshot = client.join().unwrap();
+    assert!(snapshot.available);
+    assert_eq!(snapshot.interfaces.get("wlan0"), Some(&NetworkKind::Wifi));
+    assert!(
+        snapshot
+            .proxies
+            .contains(&"127.0.0.1:7890".parse().unwrap())
+    );
+}
