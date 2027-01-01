@@ -1,0 +1,37 @@
+# The line protocol for active network transport kinds and explicit proxies
+# between the daemon (bbd/src/helper/networks.rs) and the framework helper
+# (NetworkFrames.kt), read by the tests of both. The format of the cases is
+# in README.md.
+#
+# row      the helper writes the row for the meaning; the daemon parses the
+#          meaning from it
+# row-bad  the daemon ignores the malformed row
+#
+# The meaning has:
+# status=<ok|unavailable>
+# iface=<interface name>  kind=<wifi|ethernet|cellular|vpn|other>
+# proxy=<ip:port or [ipv6]:port>
+
+row	status\tok	status=ok
+row	status\tunavailable	status=unavailable
+row	if\twlan0\twifi	iface=wlan0	kind=wifi
+row	if\teth0\tethernet	iface=eth0	kind=ethernet
+row	if\trmnet_data0\tcellular	iface=rmnet_data0	kind=cellular
+row	if\ttun0\tvpn	iface=tun0	kind=vpn
+row	if\tbt-pan\tother	iface=bt-pan	kind=other
+row	proxy\t127.0.0.1\t7890	proxy=127.0.0.1:7890
+row	proxy\t192.168.1.5\t8080	proxy=192.168.1.5:8080
+row	proxy\t::1\t7890	proxy=[::1]:7890
+row	proxy\tfe80::1\t3128	proxy=[fe80::1]:3128
+
+row-bad	status\tmaybe
+row-bad	status
+row-bad	if\twlan0\tunknown
+row-bad	if\t\twifi
+row-bad	if\twlan 0\twifi
+row-bad	if\twlan0
+row-bad	proxy\tproxy.example.com\t8080
+row-bad	proxy\t127.0.0.1\t0
+row-bad	proxy\t127.0.0.1\t70000
+row-bad	proxy\t127.0.0.1
+row-bad	garbage

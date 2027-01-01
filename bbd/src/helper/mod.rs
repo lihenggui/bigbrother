@@ -15,6 +15,7 @@
 //! Supervise one Android runtime and route the three framework protocols.
 
 mod contacts;
+mod networks;
 mod process;
 mod queries;
 
@@ -33,6 +34,7 @@ use tokio::sync::{mpsc, watch};
 
 use crate::{appops, backoff::Backoff, screen, sync::lock};
 
+pub(crate) use networks::{NetworkKind, NetworkSnapshot};
 pub(crate) use process::Pipe;
 use queries::{Queries, Ready};
 
@@ -59,6 +61,8 @@ struct Shared {
     dirty: AtomicBool,
     stopping: AtomicBool,
     contacts_changed: Arc<tokio::sync::Notify>,
+    networks_changed: Arc<tokio::sync::Notify>,
+    watch_networks: AtomicBool,
 }
 
 #[derive(Clone)]
@@ -72,6 +76,8 @@ impl Bridge {
             dirty: AtomicBool::new(false),
             stopping: AtomicBool::new(false),
             contacts_changed: Arc::default(),
+            networks_changed: Arc::default(),
+            watch_networks: AtomicBool::new(false),
         }))
     }
 
@@ -289,6 +295,20 @@ impl Shared {
                     true
                 });
             }
+            "ready v1 networks" if self.ready.borrow().usage => {
+                self.ready.send_if_modified(|ready| {
+                    if ready.networks {
+                        return false;
+                    }
+                    ready.networks = true;
+                    true
+                });
+                if self.watch_networks.load(Ordering::Acquire) {
+                    // Best-effort re-arm after helper restart; disconnect triggers retry.
+                    let _ = pipe.send("networks watch 1");
+                }
+                self.networks_changed.notify_one();
+            }
             "ready v1 guard" if self.ready.borrow().usage => {
                 self.contacts_changed.notify_one();
                 if let Some(guard) = guard {
@@ -296,6 +316,7 @@ impl Shared {
                 }
             }
             "contacts lost" => self.contacts_changed.notify_one(),
+            "networks dirty" => self.networks_changed.notify_one(),
             "usage event dirty" => self.dirty.store(true, Ordering::Release),
             _ => {
                 if let Some(line) = line.strip_prefix("guard ") {
@@ -304,6 +325,8 @@ impl Shared {
                     }
                 } else if let Some(line) = line.strip_prefix("contacts ") {
                     lock(&self.queries).contacts.receive(line);
+                } else if let Some(line) = line.strip_prefix("networks ") {
+                    lock(&self.queries).networks.receive(line);
                 } else if let Some(line) = line.strip_prefix("catalog ") {
                     lock(&self.queries).receive(queries::Domain::Catalog, line, &self.dirty);
                 } else if let Some(line) = line.strip_prefix("usage ") {

@@ -165,6 +165,16 @@ impl Sandbox {
         }
     }
 
+    pub fn needs_topology(&self) -> bool {
+        self.effects.iter().any(|effect| effect.needs_topology())
+    }
+
+    pub fn topology_changed(&mut self, snapshot: &super::network::TopologySnapshot) {
+        for effect in &mut self.effects {
+            effect.topology_changed(snapshot);
+        }
+    }
+
     pub fn next_network_work(&mut self, at: Instant, wall: i64) -> Option<Instant> {
         if !self.pending_net_refresh.is_empty()
             || self.effects.iter().any(|e| e.network_retry_pending())

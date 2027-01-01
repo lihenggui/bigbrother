@@ -41,7 +41,9 @@ use crate::{
         device::ports::Ports,
         gate::Storage,
         names::{self, Names, RefusedLookups, Serving},
-        network::Network,
+        network::{
+            Network, RtnetlinkWatch, TopologySnapshot, merge_topology, read_interface_addrs,
+        },
     },
     store::{SandboxStore, Writer},
     syscalls,
@@ -74,6 +76,7 @@ pub(super) fn start(
     // which is kept in its entry at once (`Sandbox::keep_found`, below).
     let found = Arc::new(Notify::new());
     let contacts_changed = bridge.contacts_changed();
+    let networks_changed = bridge.networks_changed();
     let helper_restarted = Arc::new(Notify::new());
     let names_stopped = Arc::new(Notify::new());
     let storage_ready = Arc::new(Notify::new());
@@ -91,7 +94,7 @@ pub(super) fn start(
             helper_restarted: &helper_restarted,
             names_stopped: names_stopped.clone(),
             appops,
-            bridge,
+            bridge: bridge.clone(),
         })
     } else {
         release_orphaned_starts();
@@ -112,6 +115,8 @@ pub(super) fn start(
             found,
             helper_restarted,
             contacts_changed,
+            networks_changed,
+            bridge,
             names_stopped,
             storage_ready,
             listeners_changed,
@@ -491,6 +496,8 @@ struct SandboxParts {
     found: Arc<Notify>,
     helper_restarted: Arc<Notify>,
     contacts_changed: Arc<Notify>,
+    networks_changed: Arc<Notify>,
+    bridge: crate::helper::Bridge,
     names_stopped: Arc<Notify>,
     storage_ready: Arc<Notify>,
     /// Woken when adbd may have begun or ceased to listen on a port.
@@ -549,74 +556,53 @@ async fn run_sandbox(
         found,
         helper_restarted,
         contacts_changed,
+        networks_changed,
+        bridge,
         names_stopped,
         storage_ready,
         listeners_changed,
     } = parts;
-    // `store` is already open and ready before binding the command socket.
     let commands = listen_commands(&db);
     let _ = listening.send(());
-    let mut packages = Packages::new(&packages_list);
-    let mut command_reads = tokio::task::JoinSet::new();
-    let mut command_read_errors = Limited::new(RECURRING_INTERVAL, Policy::ResetOnChange);
-    // Package updates can make a failed mount work on the next launch.
-    let mut package_watch = auto::watch::Watch::default();
-    let mut package_versions = PackageVersions::default();
-    packages.updated_app_ids(&mut package_versions);
-    let mut store_maintain = tokio::time::interval(std::time::Duration::from_secs(3600));
-    store_maintain.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-    store_maintain.tick().await; // skip immediate tick at startup
+    let mut state = SandboxLoopState::new(&packages_list, bridge);
     loop {
         watch_package_updates(
-            &mut package_watch,
+            &mut state.package_watch,
             &mut live.sandbox,
             &store,
-            &mut packages,
-            &mut package_versions,
+            &mut state.packages,
+            &mut state.package_versions,
         );
+        state.topology.sync(&mut live.sandbox);
         let due = maintenance_deadline(&mut live.sandbox, Instant::now(), clock::now());
         let mut check_held = true;
         tokio::select! {
             _ = &mut stopped => break,
             _ = found.notified() => live.sandbox.keep_found(&store),
-            _ = helper_restarted.notified() => live.sandbox.auto_helper_restarted(&store, &mut packages),
+            _ = helper_restarted.notified() => live.sandbox.auto_helper_restarted(&store, &mut state.packages),
             _ = contacts_changed.notified() => live.sandbox.refresh_contacts(),
+            _ = networks_changed.notified(), if live.sandbox.needs_topology() => state.topology.refresh(&mut live.sandbox),
+            res = state.topology.changed(), if state.topology.rtnetlink_armed() => state.topology.on_rtnetlink(res, &mut live.sandbox),
             _ = names_stopped.notified() => stop_relay(&mut live, &db),
-            _ = storage_ready.notified() => live.sandbox.storage_ready(&store, &mut packages),
+            _ = storage_ready.notified() => live.sandbox.storage_ready(&store, &mut state.packages),
             _ = listeners_changed.notified() => live.sandbox.listeners_changed(),
-            _ = sleep_until(due), if due.is_some() => {
-                check_held = maintain(&mut live.sandbox, &store, &mut packages);
-            }
-            _ = store_maintain.tick() => {
-                maintain_store(&store);
-                check_held = false;
-            }
-            // A command is read without holding up the others, and carried
-            // out once it has arrived.
+            _ = sleep_until(due), if due.is_some() => check_held = maintain(&mut live.sandbox, &store, &mut state.packages),
+            _ = state.store_maintain.tick() => { maintain_store(&store); check_held = false; }
             stream = next_request(commands.as_ref()) => {
-                if let Some(stream) = stream
-                    && command_reads.len() < MAX_PENDING_COMMANDS
-                {
-                    command_reads.spawn(control::read_request(stream));
+                if let Some(stream) = stream && state.command_reads.len() < MAX_PENDING_COMMANDS {
+                    state.command_reads.spawn(control::read_request(stream));
                 }
                 continue;
             }
-            Some(read) = command_reads.join_next(), if !command_reads.is_empty() => {
-                respond_to_command(read, &mut live.sandbox, &store, &mut packages, &mut command_read_errors);
+            Some(read) = state.command_reads.join_next(), if !state.command_reads.is_empty() => {
+                respond_to_command(read, &mut live.sandbox, &store, &mut state.packages, &mut state.command_read_errors);
             }
-            // An app was installed, updated or removed.
-            changed = package_watch.changed(), if package_watch.armed() => {
-                handle_package_change(
-                    changed, &mut package_watch, &mut live.sandbox,
-                    &store, &mut packages, &mut package_versions,
-                );
+            changed = state.package_watch.changed(), if state.package_watch.armed() => {
+                handle_package_change(changed, &mut state.package_watch, &mut live.sandbox, &store, &mut state.packages, &mut state.package_versions);
             }
-            // The gate ended a start for a new app or a stale entry.
-            Some(uid) = new_starts.recv() => {
-                handle_new_starts(uid, &mut new_starts, &mut live.sandbox, &store, &mut packages);
-            }
+            Some(uid) = new_starts.recv() => handle_new_starts(uid, &mut new_starts, &mut live.sandbox, &store, &mut state.packages),
         }
-        note_held_if_due(&mut live.sandbox, &store, &packages, check_held);
+        note_held_if_due(&mut live.sandbox, &store, &state.packages, check_held);
     }
     // Stop the relay and detach recording covers without marking `net_names`
     // unsupported on this device: the daemon is shutting down normally.
@@ -624,6 +610,112 @@ async fn run_sandbox(
     control::unlisten_commands(&db);
     live.sandbox.keep_found(&store);
     live.sandbox.keep_held(&store);
+}
+
+struct SandboxLoopState {
+    packages: Packages,
+    command_reads: tokio::task::JoinSet<Option<(UnixStream, String)>>,
+    command_read_errors: Limited,
+    package_watch: auto::watch::Watch,
+    package_versions: PackageVersions,
+    topology: TopologyObserver,
+    store_maintain: tokio::time::Interval,
+}
+
+impl SandboxLoopState {
+    fn new(packages_list: &str, bridge: crate::helper::Bridge) -> Self {
+        let packages = Packages::new(packages_list);
+        let mut package_versions = PackageVersions::default();
+        packages.updated_app_ids(&mut package_versions);
+        let hour = std::time::Duration::from_secs(3600);
+        let mut store_maintain = tokio::time::interval_at(tokio::time::Instant::now() + hour, hour);
+        store_maintain.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        Self {
+            packages,
+            command_reads: tokio::task::JoinSet::new(),
+            command_read_errors: Limited::new(RECURRING_INTERVAL, Policy::ResetOnChange),
+            package_watch: auto::watch::Watch::default(),
+            package_versions,
+            topology: TopologyObserver::new(bridge),
+            store_maintain,
+        }
+    }
+}
+
+struct TopologyObserver {
+    bridge: crate::helper::Bridge,
+    watch: Option<RtnetlinkWatch>,
+    armed: bool,
+    errors: Limited,
+}
+
+impl TopologyObserver {
+    fn new(bridge: crate::helper::Bridge) -> Self {
+        Self {
+            bridge,
+            watch: None,
+            armed: false,
+            errors: Limited::new(RECURRING_INTERVAL, Policy::ResetOnChange),
+        }
+    }
+
+    fn sync(&mut self, sandbox: &mut Sandbox) {
+        let wanted = sandbox.needs_topology();
+        if wanted == self.armed {
+            return;
+        }
+        self.armed = wanted;
+        self.bridge.set_networks_watch(wanted);
+        if wanted {
+            self.watch = RtnetlinkWatch::open()
+                .inspect_err(|e| {
+                    self.errors.log(format_args!(
+                        "bbd: sandbox: cannot watch rtnetlink network changes: {e}"
+                    ));
+                })
+                .ok();
+            self.refresh(sandbox);
+        } else {
+            self.watch = None;
+        }
+    }
+
+    fn rtnetlink_armed(&self) -> bool {
+        self.watch.is_some()
+    }
+
+    async fn changed(&mut self) -> std::io::Result<()> {
+        self.watch
+            .as_mut()
+            .expect("guarded by rtnetlink_armed")
+            .changed()
+            .await
+    }
+
+    fn on_rtnetlink(&mut self, result: std::io::Result<()>, sandbox: &mut Sandbox) {
+        if let Err(e) = result {
+            self.errors
+                .log(format_args!("bbd: sandbox: rtnetlink watcher stopped: {e}"));
+            self.watch = None;
+        }
+        self.refresh(sandbox);
+    }
+
+    fn refresh(&mut self, sandbox: &mut Sandbox) {
+        let snapshot = match read_interface_addrs() {
+            Ok(addrs) => {
+                let helper = self.bridge.poll_networks();
+                merge_topology(&addrs, helper.as_ref())
+            }
+            Err(e) => {
+                self.errors.log(format_args!(
+                    "bbd: sandbox: cannot read interface addresses: {e}"
+                ));
+                TopologySnapshot::default()
+            }
+        };
+        sandbox.topology_changed(&snapshot);
+    }
 }
 
 fn maintain_store(store: &SandboxStore) {
