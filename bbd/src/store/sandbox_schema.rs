@@ -399,7 +399,13 @@ CREATE TABLE IF NOT EXISTS sandbox_held (
     started INTEGER NOT NULL,
     seen    INTEGER NOT NULL,   -- when last found in force
     open    INTEGER NOT NULL    -- 1 while in force
-)";
+);
+CREATE TABLE IF NOT EXISTS sandbox_request (
+    uid     INTEGER NOT NULL,
+    item    TEXT    NOT NULL,
+    last_ts INTEGER NOT NULL,
+    PRIMARY KEY (uid, item)
+) WITHOUT ROWID;";
 
 /// Open `sandbox.db` for durable control-plane writes (`synchronous = FULL`, WAL).
 /// If `bb.db` is an unmigrated v12–v15 database, atomically splits it first.

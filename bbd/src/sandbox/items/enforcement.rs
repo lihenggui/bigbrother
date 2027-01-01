@@ -82,6 +82,9 @@ impl Settings {
                         missing.push(Part::AppNamesHook);
                     }
                 }
+                if !parts.local_services {
+                    missing.push(Part::LocalServices);
+                }
             }
             push_missing_state(parts, item, &mut missing);
             if item == Item::Network && !parts.packet_filter {

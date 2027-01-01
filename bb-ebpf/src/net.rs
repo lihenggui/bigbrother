@@ -24,9 +24,9 @@ use bb_common::filter::{
 };
 use bb_common::{
     AF_INET, AF_INET6, ConnectEvent, EV_CONNECT, EV_LISTENER, EV_NETLINK, EV_TRAFFIC, EventHeader,
-    NOBODY, NetRuleKey, NetlinkEvent, OFF_SK_DADDR, OFF_SK_DPORT, OFF_SK_FAMILY, OFF_SK_UID,
-    OFF_SK_V6_DADDR, OFF_SKB_DATA, OFF_SKB_LEN, OFF_SOCK_PROTOCOL, OFF_TCP_ACKED, OFF_TCP_RECEIVED,
-    TrafficEvent,
+    LocalAllowKey, LocalServiceKey, NOBODY, NetRuleKey, NetlinkEvent, OFF_SK_DADDR, OFF_SK_DPORT,
+    OFF_SK_FAMILY, OFF_SK_UID, OFF_SK_V6_DADDR, OFF_SKB_DATA, OFF_SKB_LEN, OFF_SOCK_PROTOCOL,
+    OFF_TCP_ACKED, OFF_TCP_RECEIVED, ProxyKey, TrafficEvent,
 };
 
 use crate::{
@@ -320,13 +320,112 @@ pub fn adb_refused(ctx: SkBuffContext) -> i64 {
     i64::from(tcp_port(&ctx).is_some_and(to_adbd))
 }
 
+/// The uids of sandboxed apps whose `installed_apps` isolation hides local
+/// TCP services of hidden user apps.
+#[map]
+static LOCAL_UIDS: HashMap<u32, u32> = HashMap::with_max_entries(1024, 0);
+
+/// Listening local TCP sockets owned by third-party user apps:
+/// `(port, addr) -> owner_uid`.
+#[map]
+static LOCAL_SERVICES: HashMap<LocalServiceKey, u32> = HashMap::with_max_entries(2048, 0);
+
+/// `(caller_uid, owner_uid)` pairs allowed through `installed_apps=allow:...`.
+#[map]
+static LOCAL_ALLOW: HashMap<LocalAllowKey, u32> = HashMap::with_max_entries(4096, 0);
+
+/// Explicit numeric loopback proxies always reachable from isolated apps.
+#[map]
+static LOCAL_PROXY: HashMap<ProxyKey, u32> = HashMap::with_max_entries(64, 0);
+
+/// Last refusal timestamp (`bpf_ktime_get_ns`) per caller uid for
+/// `installed_apps` local service hits.
+#[map]
+static LOCAL_HITS: HashMap<u32, u64> = HashMap::with_max_entries(1024, 0);
+
+/// Present at key `0` while at least one app isolates local user-app services,
+/// so `listener_changed` wakes the daemon for app listeners only when needed.
+#[map]
+static LOCAL_WATCH: HashMap<u32, u32> = HashMap::with_max_entries(1, 0);
+
+/// Last `bpf_ktime_get_ns` when an app-listener wake event was sent.
+#[map]
+static LISTENER_WAKE: HashMap<u32, u64> = HashMap::with_max_entries(1, 0);
+
+/// Minimum interval between user-app `EV_LISTENER` wakeups (200 ms).
+const APP_LISTENER_COOLDOWN_NS: u64 = 200_000_000;
+
+/// Whether a sandboxed app with `installed_apps` on is opening a new TCP
+/// connection over loopback to a hidden third-party app's listening service.
+///
+/// Only `SYN && !ACK` packets are inspected so server replies and established
+/// flows pass untouched without `xt_conntrack`.
+#[socket_filter]
+pub fn local_refused(ctx: SkBuffContext) -> i64 {
+    let uid = ctx.skb.get_socket_uid();
+    if unsafe { LOCAL_UIDS.get(&uid) }.is_none() {
+        return 0;
+    }
+    let Some((dst_addr, dst_port, is_v4)) = tcp_syn_dest(&ctx) else {
+        return 0;
+    };
+    let port = u32::from(dst_port);
+    let proxy = ProxyKey {
+        port,
+        addr: dst_addr,
+    };
+    if unsafe { LOCAL_PROXY.get(&proxy) }.is_some() {
+        return 0;
+    }
+    let owner = lookup_local_service(port, dst_addr, is_v4);
+    if owner == 0 || owner == uid {
+        return 0;
+    }
+    let allow = LocalAllowKey {
+        caller_uid: uid,
+        owner_uid: owner,
+    };
+    if unsafe { LOCAL_ALLOW.get(&allow) }.is_some() {
+        return 0;
+    }
+    let now = unsafe { bpf_ktime_get_ns() };
+    let _ = LOCAL_HITS.insert(&uid, &now, 0);
+    1
+}
+
+#[inline(always)]
+fn lookup_local_service(port: u32, dst_addr: [u8; 16], is_v4: bool) -> u32 {
+    let exact = LocalServiceKey {
+        port,
+        addr: dst_addr,
+    };
+    if let Some(&owner) = unsafe { LOCAL_SERVICES.get(&exact) } {
+        return owner;
+    }
+    if is_v4 {
+        let any_v4 = LocalServiceKey {
+            port,
+            addr: ipv4_mapped([0, 0, 0, 0]),
+        };
+        if let Some(&owner) = unsafe { LOCAL_SERVICES.get(&any_v4) } {
+            return owner;
+        }
+    }
+    let any_v6 = LocalServiceKey {
+        port,
+        addr: [0; 16],
+    };
+    unsafe { LOCAL_SERVICES.get(&any_v6) }.copied().unwrap_or(0)
+}
+
 const UID_ROOT: u32 = 0;
 const UID_SHELL: u32 = 2000;
 /// The state of a socket that listens (`TCP_LISTEN`).
 const TCP_LISTEN: u64 = 10;
 
 /// A socket has changed state. Reports that one of root or of the shell, as
-/// adbd's are, began or ceased to listen.
+/// adbd's are, began or ceased to listen, or a user app's socket did while
+/// local-service isolation is active.
 ///
 /// Runs for every state change of every socket. It makes two comparisons, and
 /// reads the owner of a socket that listens.
@@ -346,7 +445,20 @@ fn try_listener_changed(ctx: &RawTracePointContext) -> Result<(), i32> {
     let sk: *const u8 = ctx.arg(0);
     let uid = unsafe { read_at::<u32>(sk, OFFSETS.load()[OFF_SK_UID])? };
     if uid != UID_ROOT && uid != UID_SHELL {
-        return Ok(());
+        if !should_trace(uid) {
+            return Ok(());
+        }
+        let zero = 0u32;
+        if unsafe { LOCAL_WATCH.get(&zero) }.is_none() {
+            return Ok(());
+        }
+        let now = unsafe { bpf_ktime_get_ns() };
+        if let Some(&last) = unsafe { LISTENER_WAKE.get(&zero) }
+            && now.wrapping_sub(last) < APP_LISTENER_COOLDOWN_NS
+        {
+            return Ok(());
+        }
+        let _ = LISTENER_WAKE.insert(&zero, &now, 0);
     }
     let Some(mut entry) = EVENTS.reserve::<EventHeader>(0) else {
         count_drop();
@@ -451,6 +563,46 @@ fn packet_bytes<const N: usize>(ctx: &SkBuffContext, offset: u32) -> Option<[u8;
         )
     };
     (rc == 0).then_some(bytes)
+}
+
+/// Destination address, port, and IPv4 flag of an outgoing TCP `SYN && !ACK`
+/// packet, or `None` for any other packet.
+#[inline(always)]
+fn tcp_syn_dest(ctx: &SkBuffContext) -> Option<([u8; 16], u16, bool)> {
+    let first: [u8; 1] = packet_bytes(ctx, 0)?;
+    let (addr, transport, protocol, is_v4) = match first[0] >> 4 {
+        4 => {
+            let hdr: [u8; 20] = packet_bytes(ctx, 0)?;
+            let ihl = u32::from(hdr[0] & 0xf);
+            if ihl < 5 || u16::from_be_bytes([hdr[6], hdr[7]]) & 0x1fff != 0 {
+                return None;
+            }
+            (
+                ipv4_mapped([hdr[16], hdr[17], hdr[18], hdr[19]]),
+                ihl * 4,
+                hdr[9],
+                true,
+            )
+        }
+        6 => {
+            let addr: [u8; 16] = packet_bytes(ctx, 24)?;
+            let next: [u8; 1] = packet_bytes(ctx, 6)?;
+            let (transport, protocol) = ipv6_transport(ctx, next[0])?;
+            (addr, transport, protocol, false)
+        }
+        _ => return None,
+    };
+    if protocol != IPPROTO_TCP {
+        return None;
+    }
+    // TCP header bytes 0..14 contain src port, dst port, seq, ack, data offset, flags.
+    let tcp: [u8; 14] = packet_bytes(ctx, transport)?;
+    // SYN (0x02) set and ACK (0x10) clear.
+    if tcp[13] & 0x12 != 0x02 {
+        return None;
+    }
+    let port = u16::from_be_bytes([tcp[2], tcp[3]]);
+    (port != 0).then_some((addr, port, is_v4))
 }
 
 /// The port a TCP packet goes to, or `None` for any other packet.

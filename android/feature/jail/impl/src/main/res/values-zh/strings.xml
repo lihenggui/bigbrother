@@ -181,7 +181,7 @@
     <string name="jail_item_root_state_on_detail">应用找不到 root 管理器的文件、模块和 su 命令。模块对系统的修改（如字体）在该应用中不生效。</string>
     <string name="jail_item_bootloader_state_on_detail">系统属性显示 Bootloader 已锁定。</string>
     <string name="jail_item_accessibility_state_on_detail">应用无法得知其他应用的哪些服务已开启。读屏等服务在该应用中照常工作。</string>
-    <string name="jail_item_installed_apps_on_detail">已安装应用列表仅包含系统应用及其自身；使用情况不可读取。</string>
+    <string name="jail_item_installed_apps_on_detail">已安装应用列表仅包含系统应用及其自身，隐藏应用的本地端口和使用情况不可访问。</string>
     <string name="jail_visible_count">系统应用和自身 +\u00A0%1$d 个</string>
     <string name="jail_visible_unavailable_hook">所选应用仍不可见，仅保留系统应用和自身。</string>
     <string name="jail_visible_detail">只能查看 Android 原本允许查看的应用，仍无法读取应用使用统计。</string>

@@ -89,6 +89,14 @@ fn only_whole_items_with_all_their_parts_are_in_force() {
 }
 
 #[test]
+fn missing_local_services_does_not_drop_installed_apps_withholding() {
+    let items = Settings::default();
+    let missing = missing(&[(Item::InstalledApps, Part::LocalServices)]);
+    let found = in_force(&items, &missing, false);
+    assert!(found.held.contains("installed_apps"));
+}
+
+#[test]
 fn exceptions_are_written_down_where_they_can_be_seen() {
     let items = Settings::parse("installed_apps=allow:com.other");
     let visible = |part, checking| {

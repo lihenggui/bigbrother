@@ -51,7 +51,14 @@ pub(super) const STAYING: Match = Match {
     new_pin: "/sys/fs/bpf/bb_adb_new",
 };
 
-pub(super) const MATCHES: [Match; 2] = [LEAVING, STAYING];
+/// For hidden user-app local TCP services on loopback.
+pub(super) const LOCAL: Match = Match {
+    program: "local_refused",
+    pin: "/sys/fs/bpf/bb_local",
+    new_pin: "/sys/fs/bpf/bb_local_new",
+};
+
+pub(super) const MATCHES: [Match; 3] = [LEAVING, STAYING, LOCAL];
 
 /// Where the system keeps the tools of the packet filter.
 pub(super) const TOOLS: &str = "/system/bin";
@@ -142,24 +149,40 @@ impl Tools for System {
     }
 }
 
-/// The sandbox's chains, as `iptables-restore` reads them, with the rule for
-/// what stays on the device if `staying`. A chain is named before its rules,
-/// which empties it: with `--noflush` the chains not named are left as they
-/// are.
-pub(super) fn chains(staying: bool) -> String {
+/// Optional eBPF matchers installed inside `bb_sandbox`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct ChainFeatures {
+    pub(super) adb: bool,
+    pub(super) local: bool,
+}
+
+/// The sandbox's chains, as `iptables-restore` reads them, with rules for the
+/// enabled loopback matchers. A chain is named before its rules, which empties
+/// it: with `--noflush` the chains not named are left as they are.
+pub(super) fn chains(features: ChainFeatures) -> String {
     let leaving = LEAVING.pin;
-    let staying = match staying {
-        true => format!(
+    let staying = if features.adb {
+        format!(
             "-A {CHAIN} -o lo -m bpf --object-pinned {} -j {REFUSE}\n",
             STAYING.pin
-        ),
-        false => String::new(),
+        )
+    } else {
+        String::new()
+    };
+    let local = if features.local {
+        format!(
+            "-A {CHAIN} -o lo -m bpf --object-pinned {} -j {REFUSE}\n",
+            LOCAL.pin
+        )
+    } else {
+        String::new()
     };
     format!(
         "*filter\n\
          :{CHAIN} - [0:0]\n\
          :{REFUSE} - [0:0]\n\
          {staying}\
+         {local}\
          -A {CHAIN} -o lo -j RETURN\n\
          -A {CHAIN} -m bpf --object-pinned {leaving} -j {REFUSE}\n\
          -A {REFUSE} -p tcp -j REJECT --reject-with tcp-reset\n\

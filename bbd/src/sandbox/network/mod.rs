@@ -53,11 +53,13 @@
 //! uid, which they do not match: the resolver is taken from the app with
 //! the network, and given back with it.
 
+pub mod local;
 mod rules;
 #[cfg(test)]
 mod tests;
 pub mod topology;
 
+pub use local::LocalServices;
 pub use topology::{RtnetlinkWatch, TopologySnapshot, merge_topology, read_interface_addrs};
 
 use std::{
@@ -76,8 +78,8 @@ use anyhow::Context as _;
 use aya::maps::{HashMap as BpfHashMap, MapData, MapError};
 
 use self::rules::{
-    Family, LEAVING, MATCHES, Match, STAYING, System, TOOLS, Tools, both, chains, chains_intact,
-    install, remove_pin, uninstall, uninstall_all,
+    ChainFeatures, Family, LEAVING, LOCAL, MATCHES, Match, STAYING, System, TOOLS, Tools, both,
+    chains, chains_intact, install, remove_pin, uninstall, uninstall_all,
 };
 use super::{Effect, Entry, Resumed, Status, items::Settings};
 use crate::{
@@ -149,6 +151,8 @@ pub struct Network {
     unpublished: Vec<Match>,
     /// Whether [`STAYING`] could be loaded.
     refuses_ports: bool,
+    /// Whether [`LOCAL`] could be loaded.
+    refuses_local: bool,
     /// Whether the rules could not be written and are needed for the ports of
     /// adbd alone. They are tried again later, not with each app.
     put_off: bool,
@@ -173,6 +177,8 @@ pub struct Others {
     pub destinations: Arc<AtomicBool>,
     /// The ports of adbd are hidden from an app. It runs even if that fails.
     pub ports: Arc<AtomicBool>,
+    /// Hidden user-app local TCP services are isolated. Runs even if it fails.
+    pub local: Arc<AtomicBool>,
 }
 
 impl Network {
@@ -196,12 +202,23 @@ impl Network {
         let refuses_ports = load(&STAYING)
             .inspect_err(|e| eprintln!("bbd: warning: the ports of adbd are not hidden: {e:#}"))
             .is_ok();
+        let refuses_local = load(&LOCAL)
+            .inspect_err(|e| {
+                eprintln!("bbd: warning: hidden local services are not isolated: {e:#}");
+            })
+            .is_ok();
         let map = ebpf
             .take_map("NETWORK_REFUSED")
             .context("NETWORK_REFUSED map missing")?;
         let listed: BpfHashMap<MapData, u32, u32> = BpfHashMap::try_from(map)?;
         let (tools, listed) = (Box::new(System), Box::new(listed));
-        Ok(Self::with(tools, listed, others, refuses_ports))
+        Ok(Self::with(
+            tools,
+            listed,
+            others,
+            refuses_ports,
+            refuses_local,
+        ))
     }
 
     fn with(
@@ -209,10 +226,14 @@ impl Network {
         listed: Box<dyn Listed>,
         others: Others,
         refuses_ports: bool,
+        refuses_local: bool,
     ) -> Self {
         let mut unpublished = vec![LEAVING];
         if refuses_ports {
             unpublished.push(STAYING);
+        }
+        if refuses_local {
+            unpublished.push(LOCAL);
         }
         Self {
             tools,
@@ -222,6 +243,7 @@ impl Network {
             rules: Rules::Unknown,
             unpublished,
             refuses_ports,
+            refuses_local,
             put_off: false,
             repair: Cell::new(false),
             intact: Cell::new(false),
@@ -237,6 +259,11 @@ impl Network {
         self.refuses_ports
     }
 
+    /// Whether the rules can isolate hidden user-app local TCP services.
+    pub fn refuses_local(&self) -> bool {
+        self.refuses_local
+    }
+
     /// Whether an app is to be kept from the network, or from a part of it.
     fn required(&self) -> bool {
         !self.refused.is_empty() || self.others.destinations.load(Ordering::Relaxed)
@@ -244,7 +271,9 @@ impl Network {
 
     /// Whether the rules are needed.
     fn wanted(&self) -> bool {
-        self.required() || self.others.ports.load(Ordering::Relaxed)
+        self.required()
+            || self.others.ports.load(Ordering::Relaxed)
+            || self.others.local.load(Ordering::Relaxed)
     }
 
     /// Have the rules there or gone as they are needed now, once the apps
@@ -295,7 +324,10 @@ impl Network {
             self.tools.publish(next)?;
             self.unpublished.remove(0);
         }
-        let chains = chains(self.refuses_ports);
+        let chains = chains(ChainFeatures {
+            adb: self.refuses_ports,
+            local: self.refuses_local,
+        });
         both(|family| {
             if wanted {
                 install(self.tools.as_ref(), family, &chains)

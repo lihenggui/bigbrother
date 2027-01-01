@@ -18,7 +18,8 @@ use std::sync::atomic::Ordering;
 use super::{
     Listed, Network, Others, Unavailable,
     rules::{
-        CHAIN, LEAVING, LOCK_WAIT, Match, NOT_THERE, REFUSE, STAYING, Tools, chains, uninstall_all,
+        CHAIN, ChainFeatures, LEAVING, LOCAL, LOCK_WAIT, Match, NOT_THERE, REFUSE, STAYING, Tools,
+        chains, uninstall_all,
     },
 };
 use crate::{
@@ -62,7 +63,13 @@ impl Tools for Fake {
         let family = if tool.starts_with("ip6") { "v6" } else { "v4" };
         if tool.ends_with("-restore") {
             assert_eq!(args, ["--noflush", "-w", LOCK_WAIT]);
-            assert_eq!(input, chains(true));
+            assert_eq!(
+                input,
+                chains(ChainFeatures {
+                    adb: true,
+                    local: true,
+                })
+            );
             assert!(!kernel.published.is_empty(), "no program is pinned");
             for chain in [CHAIN, REFUSE] {
                 kernel.chains.insert((family, chain.to_string()));
@@ -151,6 +158,7 @@ impl Fake {
             Box::new(self.clone()),
             self.0.borrow().others.clone(),
             true,
+            true,
         )
     }
 
@@ -224,13 +232,23 @@ fn in_place(network: &Network) -> bool {
 fn the_chains_ask_a_program_once_and_leave_loopback_but_for_adbd() {
     let rule_for_adbd =
         "-A bb_sandbox -o lo -m bpf --object-pinned /sys/fs/bpf/bb_adb -j bb_refuse\n";
-    assert_eq!(chains(false), chains(true).replace(rule_for_adbd, ""));
+    let rule_for_local =
+        "-A bb_sandbox -o lo -m bpf --object-pinned /sys/fs/bpf/bb_local -j bb_refuse\n";
+    let both = chains(ChainFeatures {
+        adb: true,
+        local: true,
+    });
     assert_eq!(
-        chains(true),
+        chains(ChainFeatures::default()),
+        both.replace(rule_for_adbd, "").replace(rule_for_local, "")
+    );
+    assert_eq!(
+        both,
         "*filter\n\
          :bb_sandbox - [0:0]\n\
          :bb_refuse - [0:0]\n\
          -A bb_sandbox -o lo -m bpf --object-pinned /sys/fs/bpf/bb_adb -j bb_refuse\n\
+         -A bb_sandbox -o lo -m bpf --object-pinned /sys/fs/bpf/bb_local -j bb_refuse\n\
          -A bb_sandbox -o lo -j RETURN\n\
          -A bb_sandbox -m bpf --object-pinned /sys/fs/bpf/bb_network -j bb_refuse\n\
          -A bb_refuse -p tcp -j REJECT --reject-with tcp-reset\n\
@@ -410,7 +428,11 @@ fn the_program_takes_the_pin_once_with_the_apps_listed() {
     let listed = BTreeSet::from([10001, 10002]);
     assert_eq!(
         fake.0.borrow().published,
-        [(LEAVING.program, listed.clone()), (STAYING.program, listed)]
+        [
+            (LEAVING.program, listed.clone()),
+            (STAYING.program, listed.clone()),
+            (LOCAL.program, listed),
+        ]
     );
 }
 

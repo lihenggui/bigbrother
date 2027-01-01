@@ -24,6 +24,7 @@ mod held;
 mod migrate_v18;
 mod migrate_v19;
 mod reader;
+mod requests;
 mod sandbox;
 mod sandbox_schema;
 mod schema;
