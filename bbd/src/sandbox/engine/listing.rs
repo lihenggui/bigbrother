@@ -173,6 +173,10 @@ fn in_place(status: &Status, uid: u32, packages: &crate::packages::Packages) -> 
             .local_services
             .get(&uid)
             .is_none_or(|&listed| listed && status.network),
+        lan_filter: status
+            .lan_filter
+            .get(&uid)
+            .is_none_or(|&listed| listed && status.network),
         accessibility_hook: status.hook.health.accessibility_hook == HookState::Working,
         app_names_hook: status.hook.health.app_names_hook == HookState::Working,
         hidden: status.hidden.get(&uid).copied().unwrap_or_default(),

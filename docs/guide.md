@@ -93,7 +93,7 @@ the network until you block it.
 | Location | No location | Approximate location, Only while in use |
 | Camera, Microphone | No picture, silence | Only while in use |
 | Body sensors and activity | No heart rate, steps or activity | |
-| Nearby devices | No Bluetooth or Wi-Fi devices | |
+| Nearby devices | No Bluetooth, Wi-Fi or local network devices | |
 | Notification content | No access to other apps' notifications | |
 | Screen content | Its accessibility services are off, and screen capture needs your consent | |
 | Device identifiers | An Android ID made for it, an advertising ID of zeros, no phone number | |

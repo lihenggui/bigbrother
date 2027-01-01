@@ -202,7 +202,7 @@
     <string name="jail_visible_invalid">所选应用无效或过多，请移除部分应用。</string>
     <string name="jail_visible_discard">放弃更改？</string>
     <string name="jail_visible_replace">要清除当前的可见应用名单吗？</string>
-    <string name="jail_item_nearby_devices_on_detail">蓝牙和 Wi‑Fi 扫描结果为空。</string>
+    <string name="jail_item_nearby_devices_on_detail">蓝牙和 Wi‑Fi 扫描结果为空，并阻止访问局域网设备。</string>
     <string name="jail_item_notification_content_on_detail">无法读取其他应用的通知，自身发送通知不受影响；解除隔离后恢复。</string>
     <string name="jail_item_screen_content_on_detail">无障碍服务停用（解除隔离后恢复），阻止特权录屏，新的录屏授权需要确认。</string>
 

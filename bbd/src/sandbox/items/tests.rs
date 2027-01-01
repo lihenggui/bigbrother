@@ -131,6 +131,7 @@ fn all_parts() -> InPlace {
         app_names_hook: true,
         debug_ports: true,
         local_services: true,
+        lan_filter: true,
         hidden: Hidden::ALL,
         readback: true,
     }

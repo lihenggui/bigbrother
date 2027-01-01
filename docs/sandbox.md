@@ -851,8 +851,20 @@ refuses outgoing TCP `SYN` packets from apps with `installed_apps` on when the
 target port is listened on by a hidden third-party app. Connections to the
 caller's own UID, system services and system apps, apps explicitly allowed via
 `installed_apps=allow:...`, and explicit numeric loopback proxies configured on
-the device pass through. Refusals record a minimal per-item timestamp in
-`sandbox_request` so Jail marks `installed_apps` as requested.
+the device pass through. Refusals record a minimal per-item timestamp in `sandbox_request` so Jail marks
+`installed_apps` as requested.
+
+After the network rule, `bb_sandbox` jumps to `:bb_lan`, which isolates
+physical Wi-Fi and Ethernet local networks for apps with `nearby_devices` on
+(`lan_refused`, pinned at `/sys/fs/bpf/bb_lan`). The daemon merges live
+`getifaddrs` addresses (watched via `rtnetlink`) with Android's
+`IConnectivityManager` transport classes so only verified physical Wi-Fi and
+Ethernet interfaces enter `:bb_lan` (on-link subnets, link-local, mDNS, SSDP,
+and broadcast). VPN tunnels and cellular interfaces are excluded, and explicit
+numeric LAN proxies configured on the device pass through. `:bb_lan` is
+replaced atomically via `iptables-restore --noflush` on network changes, and
+refusals record a minimal timestamp in `sandbox_request` so Jail marks
+`nearby_devices` as requested.
 
 The uids are a map the program looks up, so a packet costs one rule and
 one lookup however many apps are kept from the network, and taking the

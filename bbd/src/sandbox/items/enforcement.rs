@@ -86,6 +86,9 @@ impl Settings {
                     missing.push(Part::LocalServices);
                 }
             }
+            if item == Item::NearbyDevices && !parts.lan_filter {
+                missing.push(Part::LanFilter);
+            }
             push_missing_state(parts, item, &mut missing);
             if item == Item::Network && !parts.packet_filter {
                 missing.push(Part::PacketFilter);

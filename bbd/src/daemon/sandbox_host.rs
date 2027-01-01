@@ -42,8 +42,8 @@ use crate::{
         gate::Storage,
         names::{self, Names, RefusedLookups, Serving},
         network::{
-            LocalServices, Network, RtnetlinkWatch, TopologySnapshot, merge_topology,
-            read_interface_addrs,
+            LanFilter, LanTargetState, LocalServices, Network, RtnetlinkWatch, TopologySnapshot,
+            merge_topology, read_interface_addrs,
         },
     },
     store::{SandboxStore, Writer},
@@ -238,6 +238,7 @@ fn start_sandbox(context: SandboxStart<'_>) -> Option<(LiveSandbox, SandboxStore
         network.as_ref().ok(),
         others.ports,
         others.local,
+        others.lan,
     );
     build_net_effects(
         probes,
@@ -300,9 +301,10 @@ fn finish_sandbox_startup(
     sandbox.resume_auto(new_apps, store, &mut tracer.packages);
 }
 
-/// Keep apps from the ports of adbd and hidden third-party local TCP services.
-/// Attaches `listener_changed` once before either effect reads `/proc/net/tcp*`
-/// so no new listening socket is missed.
+/// Keep apps from the ports of adbd, hidden third-party local TCP services,
+/// and physical local-network peers. Attaches `listener_changed` once before
+/// reading `/proc/net/tcp*` so no new listening socket is missed.
+#[allow(clippy::too_many_arguments)]
 fn add_local_effects(
     sandbox: &mut Sandbox,
     probes: &mut Probes,
@@ -310,12 +312,14 @@ fn add_local_effects(
     network: Option<&Network>,
     ports_needed: Arc<std::sync::atomic::AtomicBool>,
     local_needed: Arc<std::sync::atomic::AtomicBool>,
+    lan_targets: Arc<std::sync::Mutex<LanTargetState>>,
 ) {
     let watched = attach_listeners(&mut probes.ebpf, &probes.offsets)
         .inspect_err(|e| eprintln!("bbd: warning: new listening ports are noticed late: {e:#}"))
         .is_ok();
     let refuses_ports = network.is_some_and(Network::refuses_ports);
     let refuses_local = network.is_some_and(Network::refuses_local);
+    let refuses_lan = network.is_some_and(Network::refuses_lan);
     let ports = match refuses_ports {
         true => Ports::start(&mut probes.ebpf, watched, ports_needed),
         false => Ports::unavailable(watched, ports_needed),
@@ -324,8 +328,13 @@ fn add_local_effects(
         true => LocalServices::start(&mut probes.ebpf, packages_list, watched, local_needed),
         false => LocalServices::unavailable(packages_list, watched, local_needed),
     };
+    let lan = match refuses_lan {
+        true => LanFilter::start(&mut probes.ebpf, lan_targets),
+        false => LanFilter::unavailable(lan_targets),
+    };
     sandbox.add_effect(Box::new(ports));
     sandbox.add_effect(Box::new(local));
+    sandbox.add_effect(Box::new(lan));
 }
 
 fn release_orphaned_starts() {

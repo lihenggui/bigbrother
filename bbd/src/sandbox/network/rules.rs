@@ -15,15 +15,22 @@
 //! Packet-filter chain construction, installation, removal, and readback.
 
 use std::{
+    collections::BTreeSet,
     io::Write as _,
+    net::IpAddr,
     path::Path,
     process::{Command, Stdio},
 };
 
 use anyhow::Context as _;
 
+use super::topology::LanPrefix;
+
 /// The sandbox's chain in the `filter` table, which `OUTPUT` jumps to.
 pub(super) const CHAIN: &str = "bb_sandbox";
+
+/// The subchain that isolates verified physical LAN interfaces and subnets.
+pub(super) const LAN_CHAIN: &str = "bb_lan";
 
 /// The chain a matched packet is refused in.
 pub(super) const REFUSE: &str = "bb_refuse";
@@ -58,7 +65,14 @@ pub(super) const LOCAL: Match = Match {
     new_pin: "/sys/fs/bpf/bb_local_new",
 };
 
-pub(super) const MATCHES: [Match; 3] = [LEAVING, STAYING, LOCAL];
+/// For local-network isolation on verified physical Wi-Fi and Ethernet links.
+pub(super) const LAN: Match = Match {
+    program: "lan_refused",
+    pin: "/sys/fs/bpf/bb_lan",
+    new_pin: "/sys/fs/bpf/bb_lan_new",
+};
+
+pub(super) const MATCHES: [Match; 4] = [LEAVING, STAYING, LOCAL, LAN];
 
 /// Where the system keeps the tools of the packet filter.
 pub(super) const TOOLS: &str = "/system/bin";
@@ -149,17 +163,82 @@ impl Tools for System {
     }
 }
 
+/// Shared live LAN targets published by `LanFilter` for `Network`.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct LanTargetState {
+    pub active: bool,
+    pub version: u64,
+    pub interfaces: BTreeSet<String>,
+    pub prefixes: Vec<LanPrefix>,
+}
+
 /// Optional eBPF matchers installed inside `bb_sandbox`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct ChainFeatures {
     pub(super) adb: bool,
     pub(super) local: bool,
+    pub(super) lan: bool,
+}
+
+/// Strict validation for Linux interface names placed into `iptables-restore`.
+fn safe_iface(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 15
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'))
+}
+
+fn lan_body(family: Family, lan: &LanTargetState) -> String {
+    if !lan.active {
+        return String::new();
+    }
+    let pin = LAN.pin;
+    let mut out = String::new();
+    for iface in &lan.interfaces {
+        if !safe_iface(iface) {
+            continue;
+        }
+        for p in lan.prefixes.iter().filter(|p| p.iface == *iface) {
+            let matches_family = matches!(
+                (family, p.network),
+                (Family::V4, IpAddr::V4(_)) | (Family::V6, IpAddr::V6(_))
+            );
+            if matches_family {
+                out.push_str(&format!(
+                    "-A {LAN_CHAIN} -o {iface} -d {}/{} -m bpf --object-pinned {pin} -j {REFUSE}\n",
+                    p.network, p.prefix
+                ));
+            }
+        }
+        let fixed: &[&str] = match family {
+            Family::V4 => &[
+                "169.254.0.0/16",
+                "224.0.0.251/32",
+                "239.255.255.250/32",
+                "255.255.255.255/32",
+            ],
+            Family::V6 => &["fe80::/10", "ff02::fb/128", "ff02::c/128"],
+        };
+        for dest in fixed {
+            out.push_str(&format!(
+                "-A {LAN_CHAIN} -o {iface} -d {dest} -m bpf --object-pinned {pin} -j {REFUSE}\n"
+            ));
+        }
+    }
+    out
+}
+
+/// Atomic `iptables-restore --noflush` payload replacing only `:bb_lan`.
+pub(super) fn lan_subchain(family: Family, lan: &LanTargetState) -> String {
+    let body = lan_body(family, lan);
+    format!("*filter\n:{LAN_CHAIN} - [0:0]\n{body}COMMIT\n")
 }
 
 /// The sandbox's chains, as `iptables-restore` reads them, with rules for the
-/// enabled loopback matchers. A chain is named before its rules, which empties
-/// it: with `--noflush` the chains not named are left as they are.
-pub(super) fn chains(features: ChainFeatures) -> String {
+/// enabled loopback and LAN matchers. A chain is named before its rules, which
+/// empties it: with `--noflush` the chains not named are left as they are.
+pub(super) fn chains(family: Family, features: ChainFeatures, lan: &LanTargetState) -> String {
     let leaving = LEAVING.pin;
     let staying = if features.adb {
         format!(
@@ -177,18 +256,49 @@ pub(super) fn chains(features: ChainFeatures) -> String {
     } else {
         String::new()
     };
+    let lan_header = if features.lan {
+        format!(":{LAN_CHAIN} - [0:0]\n")
+    } else {
+        String::new()
+    };
+    let lan_jump = if features.lan {
+        format!("-A {CHAIN} -j {LAN_CHAIN}\n")
+    } else {
+        String::new()
+    };
+    let lan_rules = if features.lan {
+        lan_body(family, lan)
+    } else {
+        String::new()
+    };
     format!(
         "*filter\n\
          :{CHAIN} - [0:0]\n\
+         {lan_header}\
          :{REFUSE} - [0:0]\n\
          {staying}\
          {local}\
          -A {CHAIN} -o lo -j RETURN\n\
          -A {CHAIN} -m bpf --object-pinned {leaving} -j {REFUSE}\n\
+         {lan_jump}\
+         {lan_rules}\
          -A {REFUSE} -p tcp -j REJECT --reject-with tcp-reset\n\
          -A {REFUSE} -j REJECT\n\
          COMMIT\n"
     )
+}
+
+/// Replace `:bb_lan` atomically without touching `OUTPUT` or `bb_sandbox`.
+pub(super) fn replace_lan_chain(
+    tools: &dyn Tools,
+    family: Family,
+    lan: &LanTargetState,
+) -> anyhow::Result<()> {
+    let restore = family.restore();
+    let payload = lan_subchain(family, lan);
+    let code = tools.run(restore, &["--noflush", "-w", LOCK_WAIT], &payload)?;
+    anyhow::ensure!(code == 0, "{restore} failed ({code})");
+    Ok(())
 }
 
 /// Run `tool` on one rule or chain.
@@ -236,6 +346,9 @@ pub(super) fn uninstall(tools: &dyn Tools, family: Family) -> anyhow::Result<()>
         anyhow::ensure!(removed, "{tool} still has sandbox jumps");
         remove_chain(tools, tool, CHAIN)?;
     }
+    if chain_exists(tools, tool, LAN_CHAIN)? {
+        remove_chain(tools, tool, LAN_CHAIN)?;
+    }
     if chain_exists(tools, tool, REFUSE)? {
         remove_chain(tools, tool, REFUSE)?;
     }
@@ -243,12 +356,13 @@ pub(super) fn uninstall(tools: &dyn Tools, family: Family) -> anyhow::Result<()>
 }
 
 /// Check that both address families still have the `OUTPUT` jump and the
-/// refusal chain in place.
-pub(super) fn chains_intact(tools: &dyn Tools) -> bool {
+/// refusal chain (and `:bb_lan` when enabled) in place.
+pub(super) fn chains_intact(tools: &dyn Tools, check_lan: bool) -> bool {
     Family::BOTH.into_iter().all(|family| {
         let tool = family.tool();
         matches!(single(tools, tool, &["-C", "OUTPUT", "-j", CHAIN]), Ok(0))
             && matches!(chain_exists(tools, tool, REFUSE), Ok(true))
+            && (!check_lan || matches!(chain_exists(tools, tool, LAN_CHAIN), Ok(true)))
     })
 }
 

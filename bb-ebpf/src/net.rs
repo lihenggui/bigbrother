@@ -418,6 +418,43 @@ fn lookup_local_service(port: u32, dst_addr: [u8; 16], is_v4: bool) -> u32 {
     unsafe { LOCAL_SERVICES.get(&any_v6) }.copied().unwrap_or(0)
 }
 
+/// The uids of sandboxed apps whose `nearby_devices` item blocks direct LAN
+/// traffic on verified physical Wi-Fi and Ethernet interfaces.
+#[map]
+static LAN_UIDS: HashMap<u32, u32> = HashMap::with_max_entries(1024, 0);
+
+/// Explicit numeric non-loopback proxies always reachable despite LAN blocking.
+#[map]
+static LAN_PROXY: HashMap<ProxyKey, u32> = HashMap::with_max_entries(64, 0);
+
+/// Last refusal timestamp (`bpf_ktime_get_ns`) per caller uid for
+/// `nearby_devices` local-network hits.
+#[map]
+static LAN_HITS: HashMap<u32, u64> = HashMap::with_max_entries(1024, 0);
+
+/// Whether a packet matched by `:bb_lan` (already restricted to verified
+/// physical Wi-Fi/Ethernet interfaces and LAN destinations) belongs to a
+/// sandboxed app with `nearby_devices` on, excluding explicit LAN proxies.
+#[socket_filter]
+pub fn lan_refused(ctx: SkBuffContext) -> i64 {
+    let uid = ctx.skb.get_socket_uid();
+    if unsafe { LAN_UIDS.get(&uid) }.is_none() {
+        return 0;
+    }
+    if let Some((addr, port)) = transport_dest(&ctx) {
+        let proxy = ProxyKey {
+            port: u32::from(port),
+            addr,
+        };
+        if unsafe { LAN_PROXY.get(&proxy) }.is_some() {
+            return 0;
+        }
+    }
+    let now = unsafe { bpf_ktime_get_ns() };
+    let _ = LAN_HITS.insert(&uid, &now, 0);
+    1
+}
+
 const UID_ROOT: u32 = 0;
 const UID_SHELL: u32 = 2000;
 /// The state of a socket that listens (`TCP_LISTEN`).
@@ -563,6 +600,39 @@ fn packet_bytes<const N: usize>(ctx: &SkBuffContext, offset: u32) -> Option<[u8;
         )
     };
     (rc == 0).then_some(bytes)
+}
+
+/// Destination address and TCP/UDP port of a packet, or `None` for other
+/// protocols or non-first fragments.
+#[inline(always)]
+fn transport_dest(ctx: &SkBuffContext) -> Option<([u8; 16], u16)> {
+    let first: [u8; 1] = packet_bytes(ctx, 0)?;
+    let (addr, transport, protocol) = match first[0] >> 4 {
+        4 => {
+            let hdr: [u8; 20] = packet_bytes(ctx, 0)?;
+            let ihl = u32::from(hdr[0] & 0xf);
+            if ihl < 5 || u16::from_be_bytes([hdr[6], hdr[7]]) & 0x1fff != 0 {
+                return None;
+            }
+            (
+                ipv4_mapped([hdr[16], hdr[17], hdr[18], hdr[19]]),
+                ihl * 4,
+                hdr[9],
+            )
+        }
+        6 => {
+            let addr: [u8; 16] = packet_bytes(ctx, 24)?;
+            let next: [u8; 1] = packet_bytes(ctx, 6)?;
+            let (transport, protocol) = ipv6_transport(ctx, next[0])?;
+            (addr, transport, protocol)
+        }
+        _ => return None,
+    };
+    if protocol != IPPROTO_TCP && protocol != IPPROTO_UDP {
+        return None;
+    }
+    let port = u16::from_be_bytes(packet_bytes(ctx, transport + 2)?);
+    (port != 0).then_some((addr, port))
 }
 
 /// Destination address, port, and IPv4 flag of an outgoing TCP `SYN && !ACK`

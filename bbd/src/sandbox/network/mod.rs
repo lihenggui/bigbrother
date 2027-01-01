@@ -53,13 +53,16 @@
 //! uid, which they do not match: the resolver is taken from the app with
 //! the network, and given back with it.
 
+pub mod lan;
 pub mod local;
 mod rules;
 #[cfg(test)]
 mod tests;
 pub mod topology;
 
+pub use lan::LanFilter;
 pub use local::LocalServices;
+pub use rules::LanTargetState;
 pub use topology::{RtnetlinkWatch, TopologySnapshot, merge_topology, read_interface_addrs};
 
 use std::{
@@ -68,7 +71,7 @@ use std::{
     ffi::CString,
     path::Path,
     sync::{
-        Arc,
+        Arc, Mutex,
         atomic::{AtomicBool, Ordering},
     },
     time::{Duration, Instant},
@@ -78,13 +81,14 @@ use anyhow::Context as _;
 use aya::maps::{HashMap as BpfHashMap, MapData, MapError};
 
 use self::rules::{
-    ChainFeatures, Family, LEAVING, LOCAL, MATCHES, Match, STAYING, System, TOOLS, Tools, both,
-    chains, chains_intact, install, remove_pin, uninstall, uninstall_all,
+    ChainFeatures, Family, LAN, LEAVING, LOCAL, MATCHES, Match, STAYING, System, TOOLS, Tools,
+    both, chains, chains_intact, install, remove_pin, replace_lan_chain, uninstall, uninstall_all,
 };
 use super::{Effect, Entry, Resumed, Status, items::Settings};
 use crate::{
     log::{Limited, Policy, SANDBOX_INTERVAL},
     probes::pin_filter,
+    sync::lock,
 };
 
 /// How often active packet-filter jumps are checked for external removal.
@@ -153,6 +157,10 @@ pub struct Network {
     refuses_ports: bool,
     /// Whether [`LOCAL`] could be loaded.
     refuses_local: bool,
+    /// Whether [`LAN`] could be loaded.
+    refuses_lan: bool,
+    /// Version of [`Others::lan`] last written into `:bb_lan`.
+    applied_lan_version: u64,
     /// Whether the rules could not be written and are needed for the ports of
     /// adbd alone. They are tried again later, not with each app.
     put_off: bool,
@@ -179,6 +187,8 @@ pub struct Others {
     pub ports: Arc<AtomicBool>,
     /// Hidden user-app local TCP services are isolated. Runs even if it fails.
     pub local: Arc<AtomicBool>,
+    /// Verified physical LAN targets for `nearby_devices`. Runs even if it fails.
+    pub lan: Arc<Mutex<LanTargetState>>,
 }
 
 impl Network {
@@ -207,6 +217,11 @@ impl Network {
                 eprintln!("bbd: warning: hidden local services are not isolated: {e:#}");
             })
             .is_ok();
+        let refuses_lan = load(&LAN)
+            .inspect_err(|e| {
+                eprintln!("bbd: warning: local network isolation is unavailable: {e:#}");
+            })
+            .is_ok();
         let map = ebpf
             .take_map("NETWORK_REFUSED")
             .context("NETWORK_REFUSED map missing")?;
@@ -218,6 +233,7 @@ impl Network {
             others,
             refuses_ports,
             refuses_local,
+            refuses_lan,
         ))
     }
 
@@ -227,6 +243,7 @@ impl Network {
         others: Others,
         refuses_ports: bool,
         refuses_local: bool,
+        refuses_lan: bool,
     ) -> Self {
         let mut unpublished = vec![LEAVING];
         if refuses_ports {
@@ -234,6 +251,9 @@ impl Network {
         }
         if refuses_local {
             unpublished.push(LOCAL);
+        }
+        if refuses_lan {
+            unpublished.push(LAN);
         }
         Self {
             tools,
@@ -244,6 +264,8 @@ impl Network {
             unpublished,
             refuses_ports,
             refuses_local,
+            refuses_lan,
+            applied_lan_version: 0,
             put_off: false,
             repair: Cell::new(false),
             intact: Cell::new(false),
@@ -264,9 +286,18 @@ impl Network {
         self.refuses_local
     }
 
+    /// Whether the rules can isolate physical local-network devices.
+    pub fn refuses_lan(&self) -> bool {
+        self.refuses_lan
+    }
+
     /// Whether an app is to be kept from the network, or from a part of it.
     fn required(&self) -> bool {
         !self.refused.is_empty() || self.others.destinations.load(Ordering::Relaxed)
+    }
+
+    fn lan_active(&self) -> bool {
+        self.refuses_lan && lock(&self.others.lan).active
     }
 
     /// Whether the rules are needed.
@@ -274,6 +305,7 @@ impl Network {
         self.required()
             || self.others.ports.load(Ordering::Relaxed)
             || self.others.local.load(Ordering::Relaxed)
+            || self.lan_active()
     }
 
     /// Have the rules there or gone as they are needed now, once the apps
@@ -313,7 +345,12 @@ impl Network {
         } else {
             Rules::Absent
         };
+        let lan = lock(&self.others.lan).clone();
         if self.rules == as_wanted && !self.repair.get() {
+            if wanted && self.refuses_lan && self.applied_lan_version != lan.version {
+                both(|family| replace_lan_chain(self.tools.as_ref(), family, &lan))?;
+                self.applied_lan_version = lan.version;
+            }
             return Ok(());
         }
         self.rules = Rules::Unknown;
@@ -324,18 +361,21 @@ impl Network {
             self.tools.publish(next)?;
             self.unpublished.remove(0);
         }
-        let chains = chains(ChainFeatures {
+        let features = ChainFeatures {
             adb: self.refuses_ports,
             local: self.refuses_local,
-        });
+            lan: self.refuses_lan,
+        };
         both(|family| {
             if wanted {
-                install(self.tools.as_ref(), family, &chains)
+                let payload = chains(family, features, &lan);
+                install(self.tools.as_ref(), family, &payload)
             } else {
                 uninstall(self.tools.as_ref(), family)
             }
         })?;
         self.rules = as_wanted;
+        self.applied_lan_version = lan.version;
         self.repair.set(false);
         self.intact.set(true);
         self.next_check = wanted.then(|| Instant::now() + CHECK_INTERVAL);
@@ -398,7 +438,7 @@ impl Network {
     }
 
     fn check_jumps(&self) -> bool {
-        let intact = chains_intact(self.tools.as_ref());
+        let intact = chains_intact(self.tools.as_ref(), self.refuses_lan);
         self.intact.set(intact);
         self.repair.set(!intact);
         intact
@@ -486,11 +526,22 @@ impl Effect for Network {
         } else {
             Rules::Absent
         };
-        self.resumed && (self.repair.get() || !self.pending_map.is_empty() || self.rules != wanted)
+        let lan_stale = self.rules == Rules::Present
+            && self.refuses_lan
+            && self.applied_lan_version != lock(&self.others.lan).version;
+        self.resumed
+            && (self.repair.get()
+                || !self.pending_map.is_empty()
+                || self.rules != wanted
+                || lan_stale)
     }
 
     /// Another effect may need the rules now, or no longer.
     fn listeners_changed(&mut self) {
+        self.retry_network();
+    }
+
+    fn topology_changed(&mut self, _: &TopologySnapshot) {
         self.retry_network();
     }
 

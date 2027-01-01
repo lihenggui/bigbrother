@@ -110,6 +110,7 @@ enum class SandboxItem(val id: String) {
     fun failing(unmet: Set<SandboxPart>): Set<SandboxPart> = when (this) {
         STORAGE -> unmet - SandboxPart.URI_GRANTS_HOOK
         INSTALLED_APPS -> unmet - SandboxPart.APP_NAMES_HOOK - SandboxPart.LOCAL_SERVICES
+        NEARBY_DEVICES -> unmet - SandboxPart.LAN_FILTER
         DEBUG_STATE -> unmet - SandboxPart.DEBUG_PORTS
         NETWORK -> unmet - SandboxPart.MOUNTS
         else -> unmet
@@ -295,6 +296,9 @@ enum class SandboxPart(val id: String) {
 
     /** Loopback TCP services of hidden third-party apps. */
     LOCAL_SERVICES("local_services"),
+
+    /** Direct local-network traffic on physical Wi-Fi and Ethernet interfaces. */
+    LAN_FILTER("lan_filter"),
 
     /** A running process of the app still sees the status of the device. */
     DEVICE_STATE("device_state"),
@@ -560,6 +564,7 @@ data class SandboxStatus(
         SandboxPart.ANSWER_KEPT,
         SandboxPart.DEBUG_PORTS,
         SandboxPart.LOCAL_SERVICES,
+        SandboxPart.LAN_FILTER,
         SandboxPart.DEVICE_STATE,
         -> false
 

@@ -16,11 +16,12 @@ use std::collections::{BTreeSet, HashSet};
 use std::sync::atomic::Ordering;
 
 use super::{
-    Listed, Network, Others, Unavailable,
+    LanTargetState, Listed, Network, Others, Unavailable,
     rules::{
-        CHAIN, ChainFeatures, LEAVING, LOCAL, LOCK_WAIT, Match, NOT_THERE, REFUSE, STAYING, Tools,
-        chains, uninstall_all,
+        CHAIN, ChainFeatures, Family, LAN, LAN_CHAIN, LEAVING, LOCAL, LOCK_WAIT, Match, NOT_THERE,
+        REFUSE, STAYING, Tools, chains, lan_subchain, uninstall_all,
     },
+    topology::LanPrefix,
 };
 use crate::{
     log::{Limited, Policy, SANDBOX_INTERVAL},
@@ -61,18 +62,32 @@ impl Tools for Fake {
             return Ok(4);
         }
         let family = if tool.starts_with("ip6") { "v6" } else { "v4" };
+        let fam_enum = if tool.starts_with("ip6") {
+            Family::V6
+        } else {
+            Family::V4
+        };
         if tool.ends_with("-restore") {
             assert_eq!(args, ["--noflush", "-w", LOCK_WAIT]);
-            assert_eq!(
-                input,
-                chains(ChainFeatures {
+            assert!(!kernel.published.is_empty(), "no program is pinned");
+            let lan = kernel.others.lan.lock().unwrap().clone();
+            let full = chains(
+                fam_enum,
+                ChainFeatures {
                     adb: true,
                     local: true,
-                })
+                    lan: true,
+                },
+                &lan,
             );
-            assert!(!kernel.published.is_empty(), "no program is pinned");
-            for chain in [CHAIN, REFUSE] {
-                kernel.chains.insert((family, chain.to_string()));
+            let sub = lan_subchain(fam_enum, &lan);
+            if input == full {
+                for chain in [CHAIN, LAN_CHAIN, REFUSE] {
+                    kernel.chains.insert((family, chain.to_string()));
+                }
+            } else {
+                assert_eq!(input, sub);
+                kernel.chains.insert((family, LAN_CHAIN.to_string()));
             }
             return Ok(0);
         }
@@ -159,6 +174,7 @@ impl Fake {
             self.0.borrow().others.clone(),
             true,
             true,
+            true,
         )
     }
 
@@ -173,16 +189,16 @@ impl Fake {
     fn has_rules(&self) -> bool {
         let kernel = self.0.borrow();
         let whole = |family: &'static str| {
-            let chains = [CHAIN, REFUSE]
+            let chains = [CHAIN, LAN_CHAIN, REFUSE]
                 .iter()
                 .filter(|chain| kernel.chains.contains(&(family, chain.to_string())))
                 .count();
             let jumps = kernel.jumps.iter().filter(|j| **j == family).count();
             assert!(
-                (chains, jumps) == (2, 1) || (chains, jumps) == (0, 0),
+                (chains, jumps) == (3, 1) || (chains, jumps) == (0, 0),
                 "{family}: {chains} chains, {jumps} jumps"
             );
-            chains == 2
+            chains == 3
         };
         let (v4, v6) = (whole("v4"), whole("v6"));
         assert_eq!(v4, v6);
@@ -230,16 +246,22 @@ fn in_place(network: &Network) -> bool {
 
 #[test]
 fn the_chains_ask_a_program_once_and_leave_loopback_but_for_adbd() {
+    let empty_lan = LanTargetState::default();
     let rule_for_adbd =
         "-A bb_sandbox -o lo -m bpf --object-pinned /sys/fs/bpf/bb_adb -j bb_refuse\n";
     let rule_for_local =
         "-A bb_sandbox -o lo -m bpf --object-pinned /sys/fs/bpf/bb_local -j bb_refuse\n";
-    let both = chains(ChainFeatures {
-        adb: true,
-        local: true,
-    });
+    let both = chains(
+        Family::V4,
+        ChainFeatures {
+            adb: true,
+            local: true,
+            lan: false,
+        },
+        &empty_lan,
+    );
     assert_eq!(
-        chains(ChainFeatures::default()),
+        chains(Family::V4, ChainFeatures::default(), &empty_lan),
         both.replace(rule_for_adbd, "").replace(rule_for_local, "")
     );
     assert_eq!(
@@ -255,6 +277,42 @@ fn the_chains_ask_a_program_once_and_leave_loopback_but_for_adbd() {
          -A bb_refuse -j REJECT\n\
          COMMIT\n"
     );
+
+    let lan = LanTargetState {
+        active: true,
+        version: 1,
+        interfaces: BTreeSet::from(["wlan0".into()]),
+        prefixes: vec![
+            LanPrefix {
+                iface: "wlan0".into(),
+                network: "192.168.1.0".parse().unwrap(),
+                prefix: 24,
+            },
+            LanPrefix {
+                iface: "wlan0".into(),
+                network: "2001:db8:1::".parse().unwrap(),
+                prefix: 64,
+            },
+        ],
+    };
+    let v4 = lan_subchain(Family::V4, &lan);
+    assert!(v4.contains("-A bb_lan -o wlan0 -d 192.168.1.0/24 -m bpf --object-pinned /sys/fs/bpf/bb_lan -j bb_refuse\n"));
+    assert!(v4.contains("-A bb_lan -o wlan0 -d 169.254.0.0/16 -m bpf --object-pinned /sys/fs/bpf/bb_lan -j bb_refuse\n"));
+    assert!(v4.contains("-A bb_lan -o wlan0 -d 224.0.0.251/32 -m bpf --object-pinned /sys/fs/bpf/bb_lan -j bb_refuse\n"));
+    assert!(v4.contains("-A bb_lan -o wlan0 -d 239.255.255.250/32 -m bpf --object-pinned /sys/fs/bpf/bb_lan -j bb_refuse\n"));
+    assert!(v4.contains("-A bb_lan -o wlan0 -d 255.255.255.255/32 -m bpf --object-pinned /sys/fs/bpf/bb_lan -j bb_refuse\n"));
+    assert!(!v4.contains("2001:db8"));
+
+    let v6 = lan_subchain(Family::V6, &lan);
+    assert!(v6.contains("-A bb_lan -o wlan0 -d 2001:db8:1::/64 -m bpf --object-pinned /sys/fs/bpf/bb_lan -j bb_refuse\n"));
+    assert!(v6.contains(
+        "-A bb_lan -o wlan0 -d fe80::/10 -m bpf --object-pinned /sys/fs/bpf/bb_lan -j bb_refuse\n"
+    ));
+    assert!(v6.contains("-A bb_lan -o wlan0 -d ff02::fb/128 -m bpf --object-pinned /sys/fs/bpf/bb_lan -j bb_refuse\n"));
+    assert!(v6.contains(
+        "-A bb_lan -o wlan0 -d ff02::c/128 -m bpf --object-pinned /sys/fs/bpf/bb_lan -j bb_refuse\n"
+    ));
+    assert!(!v6.contains("192.168.1.0"));
 }
 
 #[test]
@@ -431,7 +489,8 @@ fn the_program_takes_the_pin_once_with_the_apps_listed() {
         [
             (LEAVING.program, listed.clone()),
             (STAYING.program, listed.clone()),
-            (LOCAL.program, listed),
+            (LOCAL.program, listed.clone()),
+            (LAN.program, listed),
         ]
     );
 }
@@ -612,6 +671,41 @@ fn losing_refuse_chain_is_visible_and_repaired() {
     network.check_network();
     assert_eq!(fake.refused(), [10001]);
     assert!(in_place(&network));
+}
+
+#[test]
+fn lan_subchain_replaces_atomically_on_topology_update() {
+    let fake = Fake::default();
+    let mut network = fake.started();
+    let lan = fake.0.borrow().others.lan.clone();
+    {
+        let mut guard = lan.lock().unwrap();
+        guard.active = true;
+        guard.version = 1;
+        guard.interfaces.insert("wlan0".into());
+        guard.prefixes.push(LanPrefix {
+            iface: "wlan0".into(),
+            network: "192.168.1.0".parse().unwrap(),
+            prefix: 24,
+        });
+    }
+    network.topology_changed(&super::TopologySnapshot::default());
+    assert!(fake.has_rules());
+    let jumps_before = fake.0.borrow().jumps.clone();
+
+    // Roam to another Wi-Fi subnet: only :bb_lan is replaced, OUTPUT jump stays untouched.
+    {
+        let mut guard = lan.lock().unwrap();
+        guard.version = 2;
+        guard.prefixes = vec![LanPrefix {
+            iface: "wlan0".into(),
+            network: "10.0.0.0".parse().unwrap(),
+            prefix: 24,
+        }];
+    }
+    network.topology_changed(&super::TopologySnapshot::default());
+    assert!(fake.has_rules());
+    assert_eq!(fake.0.borrow().jumps, jumps_before);
 }
 
 #[test]
