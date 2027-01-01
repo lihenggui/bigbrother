@@ -410,6 +410,9 @@ class SettingsHookTest {
         assertEquals("com.shown/.A:com.shown/.B", read("enabled_accessibility_services", "com.shown/.A:com.hidden/.Service:com.shown/.B"))
         assertEquals("", read("enabled_notification_listeners", "com.hidden/.Listener:com.hidden.two"))
         assertEquals("com.shown/.Ime;1;2", read("enabled_input_methods", "com.shown/.Ime;1;2:com.hidden/.Ime;3"))
+        assertEquals("", read("default_input_method", "com.hidden/.Ime"))
+        assertEquals("com.shown/.Ime", read("default_input_method", "com.shown/.Ime"))
+        assertEquals("", read("default_device_input_method", "com.hidden/.Ime"))
         assertEquals("com.shown/.Clock", read("screensaver_components", "com.hidden/.Photos,com.shown/.Clock"))
         assertEquals("", read("sms_default_application", "com.hidden.sms"))
 
@@ -417,12 +420,22 @@ class SettingsHookTest {
             Bundle().apply {
                 putStringArrayList(
                     "result_settings_list",
-                    arrayListOf("enabled_notification_listeners=com.hidden/.L:com.shown/.L", "assistant=null", "accessibility_enabled=1"),
+                    arrayListOf(
+                        "enabled_notification_listeners=com.hidden/.L:com.shown/.L",
+                        "default_input_method=com.hidden/.Ime",
+                        "assistant=null",
+                        "accessibility_enabled=1",
+                    ),
                 )
             }
         }
         assertEquals(
-            listOf("enabled_notification_listeners=com.shown/.L", "assistant=null", "accessibility_enabled=1"),
+            listOf(
+                "enabled_notification_listeners=com.shown/.L",
+                "default_input_method=",
+                "assistant=null",
+                "accessibility_enabled=1",
+            ),
             (hooker.intercept(listed) as Bundle).getStringArrayList("result_settings_list")!!.toList(),
         )
     }

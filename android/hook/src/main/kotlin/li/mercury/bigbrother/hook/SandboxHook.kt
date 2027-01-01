@@ -23,6 +23,7 @@ import android.content.pm.PackageManager
 import android.os.Binder
 import android.os.Build
 import android.util.Log
+import android.view.inputmethod.InputMethodInfo
 import io.github.libxposed.api.XposedInterface
 import li.mercury.bigbrother.hook.HookThreads.awaitEnd
 import li.mercury.bigbrother.hook.HookThreads.finish
@@ -98,6 +99,7 @@ internal class SandboxHook(private val module: XposedInterface, private val file
             },
         )
     }
+    private val inputMethodsHealth = Health(::onDegraded)
     private lateinit var apps: AppFilters
     private var keptRecord = KeptAnswers.Record()
     private val kept by lazy { KeptAnswers(keptRecord) }
@@ -127,6 +129,7 @@ internal class SandboxHook(private val module: XposedInterface, private val file
         log(Log.WARN, "start guard tripped in system_server; sandbox hooks not installed")
         worker.execute {
             healthOf.values.forEach { it.degrade() }
+            inputMethodsHealth.degrade()
             waitingForInitialLoad = false
             writeStatus()
         }
@@ -148,6 +151,7 @@ internal class SandboxHook(private val module: XposedInterface, private val file
             check(loaded.await(LOAD_MS, TimeUnit.MILLISECONDS) && list.snapshot.readable) { "the sandbox list was not loaded" }
         } catch (e: Throwable) {
             healthOf.values.forEach { it.degrade() }
+            inputMethodsHealth.degrade()
             if (::systemServer.isInitialized) retire()
             // To the daemon there is no hook: nothing follows the list.
             files.status.delete()
@@ -451,7 +455,32 @@ internal class SandboxHook(private val module: XposedInterface, private val file
         val listings = AppListing.find(classLoader) ?: return false
         for (listing in listings) hookProtective(listing.method, AppListingHooker(health, apps.hidden, listing.packageOf))
         hookProtective(NetworkInfoHooker.target(), NetworkInfoHooker(health, apps.hidden))
-        return hookBroadcasts(health, classLoader, ConnectionRule(apps.hidden))
+        val hookedBroadcasts = hookBroadcasts(health, classLoader, ConnectionRule(apps.hidden))
+        hookInputMethods(classLoader)
+        return hookedBroadcasts
+    }
+
+    private fun hookInputMethods(classLoader: ClassLoader) {
+        val targets = try {
+            InputMethodTargets.find(classLoader)
+        } catch (_: Throwable) {
+            log(Log.ERROR, "could not install the sandbox input method hook")
+            null
+        }
+        if (targets == null) {
+            inputMethodsHealth.markIncompatible()
+            return
+        }
+        for (method in targets.listMethods) {
+            hookProtective(method, AppListingHooker(inputMethodsHealth, apps.hidden) { (it as InputMethodInfo).packageName })
+        }
+        targets.safeList?.let { adapter ->
+            val hooker = InputMethodSafeListHooker(inputMethodsHealth, apps.hidden, adapter)
+            for (method in targets.safeListMethods) hookProtective(method, hooker)
+        }
+        targets.currentMethod?.let { method ->
+            hookProtective(method, CurrentInputMethodHooker(inputMethodsHealth, apps.hidden))
+        }
     }
 
     private fun hookKeptAnswers(health: Health, classLoader: ClassLoader): Boolean {
@@ -545,8 +574,11 @@ internal class SandboxHook(private val module: XposedInterface, private val file
             val bootId = files.bootId.readText().trim()
             val snapshot = list.snapshot
             val ready = snapshot.readable && watcher.current
+            val states = healthOf.mapValues { (part, health) ->
+                if (part == HookPart.APP_NAMES) combinedHealth(health.state, inputMethodsHealth.state) else health.state
+            }
             val parts = sandboxStatusText(
-                effectiveStates(healthOf.mapValues { it.value.state }, ready),
+                effectiveStates(states, ready),
                 api = Build.VERSION.SDK_INT,
                 listReadable = ready,
                 audioAnswers = audio.current,

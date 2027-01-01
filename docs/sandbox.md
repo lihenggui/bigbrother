@@ -967,10 +967,11 @@ answers by the calling uid, which Binder reports and an app cannot forge.
 
 Other answers of the system name apps too. For an app with `installed_apps` on,
 the hook leaves the hidden ones out of the settings that list accessibility
-services, input methods and notification listeners, the accessibility services
-that are on, the device administrators and, before Android 14, the input
-methods. It also removes the name of a hidden VPN app from `NetworkInfo` and the
-broadcasts that carry it. The package manager tells it which apps are hidden.
+services, input methods (including the current one) and notification listeners,
+the accessibility services that are on, the device administrators and the input
+methods returned by `InputMethodManagerService`. It also removes the name of a
+hidden VPN app from `NetworkInfo` and the broadcasts that carry it. The package
+manager tells it which apps are hidden.
 The status reports this as a part of its own (`app_names=1`,
 `app_names_health=working`), and `bbd sandbox list` names `app_names_hook` where
 it is missing.
