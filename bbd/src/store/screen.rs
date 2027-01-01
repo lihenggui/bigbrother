@@ -358,14 +358,14 @@ mod tests {
                 .err()
                 .unwrap()
                 .to_string()
-                .contains("database schema 16 requires migration to 19")
+                .contains("database schema 16 requires migration to 20")
         );
         assert!(
             before
                 .screen_sessions(10100, 0)
                 .unwrap_err()
                 .to_string()
-                .contains("database schema 16 requires migration to 19")
+                .contains("database schema 16 requires migration to 20")
         );
         drop(before);
         let mut w = Writer::open(&db).unwrap();

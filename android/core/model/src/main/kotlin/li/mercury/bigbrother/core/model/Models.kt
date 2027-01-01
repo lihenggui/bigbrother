@@ -422,6 +422,17 @@ data class ScreenSession(
     override val end: Long?,
 ) : TimeSpan
 
+/** Clipboard metadata checks aggregated separately from reads and writes. */
+data class ClipboardProbes(
+    val hasClip: Long = 0L,
+    val hasText: Long = 0L,
+    val description: Long = 0L,
+    /** Unix time of the latest probe, or null when there were none. */
+    val lastSeen: Long? = null,
+) {
+    val total: Long get() = hasClip + hasText + description
+}
+
 /** A page of the timeline, most recent first. */
 data class TimelinePage(
     val entries: List<TimelineEntry>,

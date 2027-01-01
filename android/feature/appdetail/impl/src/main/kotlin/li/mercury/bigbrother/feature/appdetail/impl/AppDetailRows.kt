@@ -19,6 +19,7 @@ package li.mercury.bigbrother.feature.appdetail.impl
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -36,6 +37,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import li.mercury.bigbrother.core.model.ClipboardProbes
 import li.mercury.bigbrother.core.model.TimeRange
 import li.mercury.bigbrother.core.ui.OpenChevron
 import li.mercury.bigbrother.core.ui.SectionHeader
@@ -81,6 +83,8 @@ internal fun AppDetailRow(
             modifier = modifier,
         )
 
+        is Item.ClipboardProbe -> ClipboardProbeRow(item.probes, item.index, item.count, modifier)
+
         Item.AllRecords -> AllRecordsRow(actions.onOpenAllRecords, modifier.padding(top = 12.dp))
 
         is Item.Info -> InfoRow(item.label, item.value, item.index, item.count, modifier)
@@ -118,13 +122,32 @@ private fun Section.timeOf(lastObtained: Long?, lastWithheld: Long?, lastSeen: L
 /** The line under a kind of data, which differs by section; null when there is nothing to add to its name. */
 @Composable
 private fun kindSupporting(item: Item.Kind, state: AppDetailUiState): (@Composable () -> Unit)? {
+    val probeNote = clipboardProbeNote(item, state)
     val text = when (item.section) {
         Section.OBTAINED -> obtainedText(item.kind, state)
         Section.WITHHELD -> withheldAnswerText(item.kind)
-        Section.NOT_OBTAINED -> return { RefusedText(item.kind, state.range) }
-        Section.OTHER -> return { OtherText(item.kind, state.range) }
-    } ?: return null
-    return { Text(text, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+        Section.NOT_OBTAINED -> return { RefusedText(item.kind, state.range, probeNote) }
+        Section.OTHER -> return { OtherText(item.kind, state.range, probeNote) }
+    }
+    val combined = listOfNotNull(text, probeNote).takeIf { it.isNotEmpty() }?.joinToString(stringResource(R.string.time_separator))
+        ?: return null
+    return { Text(combined, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+}
+
+@Composable
+private fun clipboardProbeNote(item: Item.Kind, state: AppDetailUiState): String? {
+    val records = state.records ?: return null
+    val topic = (item.kind as? RecordKind.Topic)?.group?.topic
+    if (topic != CLIPBOARD_TOPIC || records.clipboardProbeSection != item.section) return null
+    val total = records.clipboardProbes.total
+    if (total <= 0L) return null
+    return clipboardProbeCountText(total)
+}
+
+@Composable
+private fun clipboardProbeCountText(total: Long): String {
+    val quantity = total.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+    return pluralStringResource(R.plurals.clipboard_probes_count, quantity, total)
 }
 
 /** That an isolated app is let have it, before which files or how often. */
@@ -151,15 +174,22 @@ private fun withheldAnswerText(kind: RecordKind): String? = when (kind) {
 }?.let { stringResource(it) }
 
 @Composable
-private fun RefusedText(kind: RecordKind, range: TimeRange) {
+private fun RefusedText(kind: RecordKind, range: TimeRange, probeNote: String?) {
     when (kind) {
         is RecordKind.Files -> DeniedText(stringResource(R.string.outcome_denied))
-        is RecordKind.Topic -> TopicSummary(kind.group, range)
+
+        is RecordKind.Topic -> {
+            if (probeNote == null) {
+                TopicSummary(kind.group, range)
+            } else {
+                Text(probeNote, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        }
     }
 }
 
 @Composable
-private fun OtherText(kind: RecordKind, range: TimeRange) {
+private fun OtherText(kind: RecordKind, range: TimeRange, probeNote: String?) {
     when (kind) {
         is RecordKind.Files -> {
             val count = kind.summary.lookedFor
@@ -168,8 +198,29 @@ private fun OtherText(kind: RecordKind, range: TimeRange) {
 
         is RecordKind.Topic -> {
             val written = kind.group.clipboard?.takeIf { kind.group.onlyWritten }
-            if (written != null) Text(clipboardSummary(written, SummaryCounts.NONE)) else TopicSummary(kind.group, range)
+            if (written != null) {
+                val summary = listOfNotNull(clipboardSummary(written, SummaryCounts.NONE), probeNote)
+                    .joinToString(stringResource(R.string.time_separator))
+                Text(summary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            } else {
+                TopicSummary(kind.group, range)
+            }
         }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ClipboardProbeRow(probes: ClipboardProbes, index: Int, count: Int, modifier: Modifier = Modifier) {
+    ListItem(
+        modifier = modifier,
+        shapes = animatedSegmentedShapes(index, count),
+        colors = ListItemDefaults.segmentedColors(),
+        leadingContent = { Icon(Icons.Outlined.ContentPaste, contentDescription = null) },
+        supportingContent = { Text(clipboardProbeCountText(probes.total)) },
+        trailingContent = probes.lastSeen?.let { ts -> { Text(shortTime(ts), style = MaterialTheme.typography.labelMedium) } },
+    ) {
+        Text(stringResource(R.string.clipboard_probes_title))
     }
 }
 

@@ -36,6 +36,10 @@
     <string name="action_used">Digunakan</string>
     <string name="action_call">Diminta</string>
     <string name="action_clipboard_write">Ditulis</string>
+    <string name="clipboard_probes_title">Metadata papan klip</string>
+    <plurals name="clipboard_probes_count">
+        <item quantity="other">Diperiksa %d kali</item>
+    </plurals>
     <string name="search_paths">Cari jalur</string>
     <plurals name="access_query">
         <item quantity="other">Dikueri %1$d kali, hingga %2$d entri</item>

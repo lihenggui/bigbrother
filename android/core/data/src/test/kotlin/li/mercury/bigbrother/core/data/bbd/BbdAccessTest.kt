@@ -177,6 +177,17 @@ class BbdAccessTest {
     }
 
     @Test
+    fun givenClipboardProbes_whenRead_thenDecodesCountsAndTimestamp() = runTest {
+        val shell = TestBbdRootShell("""{"has_clip":5,"has_text":2,"description":3,"last_ts":1700000000}""")
+        val source = RootShellBbdDataSource(shell, Dispatchers.Unconfined)
+
+        val probes = source.getClipboardProbes(10234, TimeRange.DAY)
+
+        assertEquals(BbdClipboardProbes(hasClip = 5, hasText = 2, description = 3, lastSeen = 1_700_000_000), probes)
+        assertContains(shell.lines.single(), "clipboard-probes --uid 10234 --hours 24;")
+    }
+
+    @Test
     fun givenPagedTimeline_whenRead_thenPreservesCursorAndSubjects() = runTest {
         val shell = TestBbdRootShell(bbdFixture("timeline"))
         val source = RootShellBbdDataSource(shell, Dispatchers.Unconfined)

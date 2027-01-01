@@ -36,6 +36,12 @@
     <string name="action_used">Utilisation</string>
     <string name="action_call">Demandé</string>
     <string name="action_clipboard_write">Écriture</string>
+    <string name="clipboard_probes_title">Métadonnées du presse-papiers</string>
+    <plurals name="clipboard_probes_count">
+        <item quantity="one">Vérifié %d fois</item>
+        <item quantity="many">Vérifié %d fois</item>
+        <item quantity="other">Vérifié %d fois</item>
+    </plurals>
     <string name="search_paths">Rechercher des chemins</string>
     <plurals name="access_query">
         <item quantity="one">Interrogé une fois, %2$d entrées</item>

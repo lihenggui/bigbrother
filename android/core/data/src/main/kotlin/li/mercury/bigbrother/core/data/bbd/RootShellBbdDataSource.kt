@@ -104,6 +104,11 @@ internal class RootShellBbdDataSource @Inject constructor(
         parseBbdScreenSessions(rootShell.bbd("screen", args))
     }
 
+    override suspend fun getClipboardProbes(uid: Int, range: TimeRange): BbdClipboardProbes = decode {
+        val args = " --uid $uid" + range.argument()
+        parseBbdClipboardProbes(rootShell.bbd("clipboard-probes", args))
+    }
+
     override suspend fun getTimeline(range: TimeRange, before: Long?, limit: Int): BbdTimelinePage = decode {
         val args = buildString {
             append(" --limit $limit")

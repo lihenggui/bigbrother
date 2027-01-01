@@ -36,6 +36,12 @@
     <string name="action_used">Uso</string>
     <string name="action_call">Solicitado</string>
     <string name="action_clipboard_write">Gravação</string>
+    <string name="clipboard_probes_title">Metadados da área de transferência</string>
+    <plurals name="clipboard_probes_count">
+        <item quantity="one">Verificado %d vez</item>
+        <item quantity="many">Verificado %d vezes</item>
+        <item quantity="other">Verificado %d vezes</item>
+    </plurals>
     <string name="search_paths">Pesquisar caminhos</string>
     <plurals name="access_query">
         <item quantity="one">Uma consulta, com %2$d entradas</item>

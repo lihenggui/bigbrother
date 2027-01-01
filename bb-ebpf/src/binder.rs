@@ -28,7 +28,8 @@ use aya_ebpf::{
 };
 use bb_common::{
     BINDER_ARGS_CAP, BINDER_CODES, BINDER_KEY_HEAD, BINDER_KEY_LEN, BINDER_KEY_TAIL,
-    BINDER_MAX_NAME, BINDER_MIN_NAME, BINDER_WAKE, BinderEvent, BinderKey, BinderValue, EV_BINDER,
+    BINDER_MAX_NAME, BINDER_MIN_NAME, BINDER_NO_ARGS, BINDER_WAKE, BinderEvent, BinderKey,
+    BinderValue, EV_BINDER,
 };
 
 use crate::common::{
@@ -160,7 +161,11 @@ fn binder_transaction(transaction: u64, uid: u32) -> Result<(), i32> {
         (*ev).event.interface = watched[0] as u32;
         (*ev).event.code = code;
         (*ev).event.target = target;
-        read_binder_args(ev, data, size, args);
+        if watched[0] & BINDER_NO_ARGS == 0 {
+            read_binder_args(ev, data, size, args);
+        } else {
+            (*ev).event.args_len = 0;
+        }
         BinderScratch::output(ev, &raw const (*ev).event.args_len, flags)?;
     }
     if early {

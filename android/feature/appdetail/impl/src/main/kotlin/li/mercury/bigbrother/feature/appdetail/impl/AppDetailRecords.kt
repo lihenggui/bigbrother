@@ -18,6 +18,7 @@ package li.mercury.bigbrother.feature.appdetail.impl
 
 import androidx.annotation.StringRes
 import li.mercury.bigbrother.core.model.Access
+import li.mercury.bigbrother.core.model.ClipboardProbes
 import li.mercury.bigbrother.core.model.SandboxItem
 import li.mercury.bigbrother.core.model.SandboxedApp
 import li.mercury.bigbrother.core.ui.DataCategory
@@ -86,6 +87,11 @@ internal sealed interface Item {
         override val key: String get() = "group:$group"
     }
 
+    /** Standalone clipboard metadata probe summary when the app has no other clipboard record. */
+    data class ClipboardProbe(val probes: ClipboardProbes, val index: Int, val count: Int) : Item {
+        override val key: String get() = "clipboard-probes"
+    }
+
     /** Leads to the page of every record. */
     data object AllRecords : Item {
         override val key: String get() = "all-records"
@@ -104,25 +110,41 @@ internal sealed interface Item {
 internal class AppDetailRecords(
     private val sections: Map<Section, List<RecordKind>>,
     private val groups: Map<KindsGroup, List<RecordKind>>,
+    val clipboardProbes: ClipboardProbes = ClipboardProbes(),
 ) {
-    val empty: Boolean get() = sections.isEmpty() && groups.isEmpty()
+    private val hasAccessRecords: Boolean get() = sections.isNotEmpty() || groups.isNotEmpty()
+
+    /** The single section whose clipboard row includes [clipboardProbes], or null when standalone. */
+    val clipboardProbeSection: Section? = if (clipboardProbes.total > 0L) {
+        Section.entries.firstOrNull { section ->
+            sections[section].orEmpty().any { it is RecordKind.Topic && it.group.topic == CLIPBOARD_TOPIC }
+        }
+    } else {
+        null
+    }
+
+    private val standaloneClipboardProbes: Boolean get() = clipboardProbes.total > 0L && clipboardProbeSection == null
+
+    val empty: Boolean get() = !hasAccessRecords && !standaloneClipboardProbes
 
     /** The rows, with those of the [expanded] groups. */
     fun items(expanded: Set<KindsGroup>): List<Item> = buildList {
         for (section in Section.entries) {
             val kinds = sections[section].orEmpty()
             val groups = if (section == Section.OTHER) groups else emptyMap()
-            val count = kinds.size + groups.entries.sumOf { (group, members) -> 1 + if (group in expanded) members.size else 0 }
+            val probeRow = section == Section.OTHER && standaloneClipboardProbes
+            val count = kinds.size + (if (probeRow) 1 else 0) + groups.entries.sumOf { (group, members) -> 1 + if (group in expanded) members.size else 0 }
             if (count == 0) continue
             add(Item.Header(section.title))
             var index = 0
             for (kind in kinds) add(Item.Kind(section, kind, index++, count))
+            if (probeRow) add(Item.ClipboardProbe(clipboardProbes, index++, count))
             for ((group, members) in groups) {
                 add(Item.Group(group, members, group in expanded, index++, count))
                 if (group in expanded) for (kind in members) add(Item.Kind(section, kind, index++, count, group))
             }
         }
-        if (!empty) add(Item.AllRecords)
+        if (hasAccessRecords) add(Item.AllRecords)
     }
 
     /** Where the kinds of the [category] named start, and the group to open for it; null when there are none. */
@@ -140,7 +162,10 @@ internal class AppDetailRecords(
 internal data class Focus(val key: String, val group: KindsGroup?)
 
 /** Arranges every one of [accesses] into rows, by how what the app asked for ended. */
-internal fun summarizeAccesses(accesses: List<Access>): AppDetailRecords {
+internal fun summarizeAccesses(
+    accesses: List<Access>,
+    clipboardProbes: ClipboardProbes = ClipboardProbes(),
+): AppDetailRecords {
     val sections = mutableMapOf<Section, MutableList<RecordKind>>()
     val groups = sortedMapOf<KindsGroup, MutableList<RecordKind>>()
     val kinds = listOfNotNull(filesSummary(accesses)?.let(RecordKind::Files)) + groupByTopic(accesses).map(RecordKind::Topic)
@@ -159,8 +184,10 @@ internal fun summarizeAccesses(accesses: List<Access>): AppDetailRecords {
             sections.getOrPut(section, ::mutableListOf) += kind
         }
     }
-    return AppDetailRecords(sections, groups)
+    return AppDetailRecords(sections, groups, clipboardProbes)
 }
+
+internal const val CLIPBOARD_TOPIC = "clipboard"
 
 /** The group [kind] is told in, unless it is personal data, which has a row of its own. */
 private fun groupOf(kind: RecordKind): KindsGroup? = when (kind) {

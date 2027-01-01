@@ -454,6 +454,9 @@ pub type BinderValue = [u64; BINDER_VALUE_WORDS];
 /// Such calls are rare, and the kernel side wakes the daemon for them at
 /// most once a second; other calls never wake it early.
 pub const BINDER_WAKE: u64 = 1 << 32;
+/// Set in `[0]` next to the id: none of the interface's watched methods need
+/// parcel arguments, so the kernel side skips copying them.
+pub const BINDER_NO_ARGS: u64 = 1 << 33;
 
 /// Calls that carry no interface name, which some native interfaces make
 /// (`ISensorEventConnection::destroy` sends an empty parcel), are looked up

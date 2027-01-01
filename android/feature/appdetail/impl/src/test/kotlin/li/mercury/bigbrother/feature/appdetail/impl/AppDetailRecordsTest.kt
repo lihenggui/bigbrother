@@ -19,6 +19,7 @@ package li.mercury.bigbrother.feature.appdetail.impl
 import li.mercury.bigbrother.core.model.Access
 import li.mercury.bigbrother.core.model.Action
 import li.mercury.bigbrother.core.model.Category
+import li.mercury.bigbrother.core.model.ClipboardProbes
 import li.mercury.bigbrother.core.model.Occasions
 import li.mercury.bigbrother.core.model.SandboxItem
 import li.mercury.bigbrother.core.model.SandboxMode
@@ -187,6 +188,27 @@ class AppDetailRecordsTest {
         assertFalse(open("location"))
         // No item keeps it from an app.
         assertFalse(open("battery"))
+    }
+
+    @Test
+    fun givenClipboardProbesAlone_whenSummarised_thenShowsStandaloneOtherRowWithoutAllRecords() {
+        val probes = ClipboardProbes(hasClip = 3, description = 4, lastSeen = 500)
+        val records = summarizeAccesses(emptyList(), probes)
+
+        assertFalse(records.empty)
+        assertNull(records.clipboardProbeSection)
+        val items = records.items(emptySet())
+        assertEquals(listOf(Item.Header(Section.OTHER.title), Item.ClipboardProbe(probes, 0, 1)), items)
+    }
+
+    @Test
+    fun givenClipboardProbesWithExistingClipboardRows_whenSummarised_thenAttachesOnceWithoutStandaloneRow() {
+        val probes = ClipboardProbes(hasClip = 2, hasText = 1, lastSeen = 500)
+        val readAndWithheld = call("clipboard", path = CLIPBOARD_READ, lastSeen = 900).copy(lastObtained = 300, lastWithheld = 900)
+        val records = summarizeAccesses(listOf(readAndWithheld), probes)
+
+        assertEquals(Section.OBTAINED, records.clipboardProbeSection)
+        assertTrue(records.items(emptySet()).none { it is Item.ClipboardProbe })
     }
 
     /** The kinds in the order of the page, with every group open. */

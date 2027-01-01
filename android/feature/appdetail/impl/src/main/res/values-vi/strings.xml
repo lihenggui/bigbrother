@@ -36,6 +36,10 @@
     <string name="action_used">Đã sử dụng</string>
     <string name="action_call">Đã yêu cầu</string>
     <string name="action_clipboard_write">Đã ghi</string>
+    <string name="clipboard_probes_title">Siêu dữ liệu bảng nhớ tạm</string>
+    <plurals name="clipboard_probes_count">
+        <item quantity="other">Đã kiểm tra %d lần</item>
+    </plurals>
     <string name="search_paths">Tìm đường dẫn</string>
     <plurals name="access_query">
         <item quantity="other">Truy vấn %1$d lần, tối đa %2$d mục</item>

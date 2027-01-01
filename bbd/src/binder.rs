@@ -39,10 +39,11 @@ use std::collections::HashMap;
 
 use bb_common::{
     BINDER_CODES, BINDER_KEY_HEAD, BINDER_KEY_LEN, BINDER_KEY_TAIL, BINDER_MAX_NAME,
-    BINDER_MIN_NAME, BINDER_UNNAMED_KEY, BINDER_VALUE_WORDS, BINDER_WAKE, BinderKey, BinderValue,
+    BINDER_MIN_NAME, BINDER_NO_ARGS, BINDER_UNNAMED_KEY, BINDER_VALUE_WORDS, BINDER_WAKE,
+    BinderKey, BinderValue,
 };
 
-use crate::topic;
+use crate::{record::ClipboardProbeKind, topic};
 
 mod arguments;
 
@@ -113,6 +114,8 @@ enum Rule {
     CellLocationEvents,
     /// A MediaDrm property lookup, stored only when it asks for `deviceUniqueId`.
     DrmDeviceId,
+    /// A clipboard metadata check, aggregated apart from reads and writes.
+    ClipboardProbe,
 }
 
 /// A topic, the rule for its methods' arguments, and the methods.
@@ -153,19 +156,32 @@ const WATCHED: &[(&str, &[MethodGroup])] = &[
         ],
     ),
     // Reads, listening for changes and writes are told apart by the app.
+    // Metadata checks are aggregated separately so text fields do not crowd
+    // the main timeline.
     (
         "android.content.IClipboard",
-        &[(
-            topic::CLIPBOARD,
-            Rule::Plain,
-            &[
-                "getPrimaryClip",
-                "addPrimaryClipChangedListener",
-                "setPrimaryClip",
-                "setPrimaryClipAsPackage",
-                "clearPrimaryClip",
-            ],
-        )],
+        &[
+            (
+                topic::CLIPBOARD,
+                Rule::Plain,
+                &[
+                    "getPrimaryClip",
+                    "addPrimaryClipChangedListener",
+                    "setPrimaryClip",
+                    "setPrimaryClipAsPackage",
+                    "clearPrimaryClip",
+                ],
+            ),
+            (
+                topic::CLIPBOARD,
+                Rule::ClipboardProbe,
+                &[
+                    "hasPrimaryClip",
+                    "hasClipboardText",
+                    "getPrimaryClipDescription",
+                ],
+            ),
+        ],
     ),
     (
         "android.location.ILocationManager",
@@ -702,19 +718,33 @@ impl Catalog {
         {
             values
                 .entry(*id)
-                .or_insert_with(|| map_value(*id, wakes(*id)))[1 + (*code / 64) as usize] |=
-                1 << (*code % 64);
+                .or_insert_with(|| map_value(*id, wakes(*id), skips_args(*id)))
+                [1 + (*code / 64) as usize] |= 1 << (*code % 64);
         }
         let mut entries: Vec<(BinderKey, BinderValue)> = values
             .into_iter()
             .filter_map(|(id, value)| Some((key(WATCHED.get(id as usize)?.0)?, value)))
             .collect();
         if let Some((id, code)) = self.unnamed {
-            let mut value = map_value(id, false);
+            let mut value = map_value(id, false, true);
             value[1 + (code / 64) as usize] |= 1 << (code % 64);
             entries.push((BINDER_UNNAMED_KEY, value));
         }
         entries
+    }
+
+    /// A clipboard metadata check, aggregated outside ordinary service calls.
+    pub fn clipboard_probe(&self, interface: u32, code: u32) -> Option<ClipboardProbeKind> {
+        let &(method, rule) = self.methods.get(&(interface, code))?;
+        if rule != Rule::ClipboardProbe {
+            return None;
+        }
+        match method {
+            "hasPrimaryClip" => Some(ClipboardProbeKind::HasClip),
+            "hasClipboardText" => Some(ClipboardProbeKind::HasText),
+            "getPrimaryClipDescription" => Some(ClipboardProbeKind::Description),
+            _ => None,
+        }
     }
 
     /// A call to a sensor connection, which `sensors` keeps track of rather
@@ -756,6 +786,7 @@ impl Catalog {
             Rule::Sensor => None,
             Rule::CellLocationEvents => arguments::listens_to_cell_location(args).then(call),
             Rule::DrmDeviceId => arguments::is_drm_device_id(args).then(call),
+            Rule::ClipboardProbe => None,
         }
     }
 }
@@ -788,14 +819,26 @@ fn wakes(id: u32) -> bool {
         .is_some_and(|(name, _)| *name == CONNECTION)
 }
 
+/// Whether no watched method of `id` needs parcel arguments.
+fn skips_args(id: u32) -> bool {
+    WATCHED.get(id as usize).is_some_and(|(_, groups)| {
+        groups
+            .iter()
+            .all(|(_, rule, _)| matches!(rule, Rule::Plain | Rule::ClipboardProbe))
+    })
+}
+
 /// Calls to the sensor connection wake the daemon at once (`BINDER_WAKE`):
 /// turning a sensor on starts a session, whose process is then checked
 /// while it runs. Closing a connection, the call without a name, need not.
-fn map_value(id: u32, wake: bool) -> BinderValue {
+fn map_value(id: u32, wake: bool, no_args: bool) -> BinderValue {
     let mut value = [0u64; BINDER_VALUE_WORDS];
     value[0] = u64::from(id);
     if wake {
         value[0] |= BINDER_WAKE;
+    }
+    if no_args {
+        value[0] |= BINDER_NO_ARGS;
     }
     value
 }
