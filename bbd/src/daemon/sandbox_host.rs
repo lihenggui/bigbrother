@@ -42,7 +42,8 @@ use crate::{
         gate::Storage,
         names::{self, Names, RefusedLookups, Serving},
         network::{
-            Network, RtnetlinkWatch, TopologySnapshot, merge_topology, read_interface_addrs,
+            LocalServices, Network, RtnetlinkWatch, TopologySnapshot, merge_topology,
+            read_interface_addrs,
         },
     },
     store::{SandboxStore, Writer},
@@ -87,6 +88,7 @@ pub(super) fn start(
             probes,
             tracer,
             db: opts.db,
+            packages_list: opts.packages_list,
             new_starts: new_starts_sender,
             storage_ready: storage_ready.clone(),
             gate_failed,
@@ -138,6 +140,7 @@ struct SandboxStart<'a> {
     probes: &'a mut Probes,
     tracer: &'a mut Tracer,
     db: &'a Path,
+    packages_list: &'a str,
     new_starts: tokio::sync::mpsc::Sender<u32>,
     found: &'a Arc<Notify>,
     helper_restarted: &'a Arc<Notify>,
@@ -179,6 +182,7 @@ fn start_sandbox(context: SandboxStart<'_>) -> Option<(LiveSandbox, SandboxStore
         probes,
         tracer,
         db,
+        packages_list,
         new_starts,
         found,
         helper_restarted,
@@ -209,7 +213,6 @@ fn start_sandbox(context: SandboxStart<'_>) -> Option<(LiveSandbox, SandboxStore
     // The filter uses the maps of those two as well, so it is loaded before they are taken.
     let network = Network::start(&mut probes.ebpf, others.clone());
     let destinations = Destinations::start(&mut probes.ebpf, sandbox.book(), others.destinations);
-    let refuses_ports = network.as_ref().is_ok_and(Network::refuses_ports);
     let (names, recording_covers) = start_name_relay(
         &sandbox,
         tracer,
@@ -227,14 +230,15 @@ fn start_sandbox(context: SandboxStart<'_>) -> Option<(LiveSandbox, SandboxStore
         new_starts,
     );
     sandbox.tell_libraries_with(Box::new(appops.librarian()));
-    // Publish the view before restoring a previously held READ_CONTACTS op.
-    sandbox.add_effect(Box::new(sandbox::contacts::Contacts::new(bridge)));
-    sandbox.add_effect(Box::new(appops));
-    sandbox.add_effect(Box::new(sandbox::identity::Identity::new(
-        &sandbox.snapshot(),
-        &sandbox.global(),
-    )));
-    sandbox.add_effect(Box::new(start_ports(probes, refuses_ports, others.ports)));
+    add_core_effects(&mut sandbox, bridge, appops);
+    add_local_effects(
+        &mut sandbox,
+        probes,
+        packages_list,
+        network.as_ref().ok(),
+        others.ports,
+        others.local,
+    );
     build_net_effects(
         probes,
         tracer,
@@ -253,6 +257,16 @@ fn start_sandbox(context: SandboxStart<'_>) -> Option<(LiveSandbox, SandboxStore
         },
         store,
     ))
+}
+
+fn add_core_effects(sandbox: &mut Sandbox, bridge: crate::helper::Bridge, appops: AppOps) {
+    // Publish the view before restoring a previously held READ_CONTACTS op.
+    sandbox.add_effect(Box::new(sandbox::contacts::Contacts::new(bridge)));
+    sandbox.add_effect(Box::new(appops));
+    sandbox.add_effect(Box::new(sandbox::identity::Identity::new(
+        &sandbox.snapshot(),
+        &sandbox.global(),
+    )));
 }
 
 fn wire_appops_callbacks(appops: &AppOps, found: &Arc<Notify>, helper_restarted: &Arc<Notify>) {
@@ -286,21 +300,32 @@ fn finish_sandbox_startup(
     sandbox.resume_auto(new_apps, store, &mut tracer.packages);
 }
 
-/// Keep apps from the ports of adbd, if the packet filter `refuses` them. The
-/// kernel reports changes of them before they are first looked up, so that none
-/// is missed.
-fn start_ports(
+/// Keep apps from the ports of adbd and hidden third-party local TCP services.
+/// Attaches `listener_changed` once before either effect reads `/proc/net/tcp*`
+/// so no new listening socket is missed.
+fn add_local_effects(
+    sandbox: &mut Sandbox,
     probes: &mut Probes,
-    refuses: bool,
-    needed: Arc<std::sync::atomic::AtomicBool>,
-) -> Ports {
+    packages_list: &str,
+    network: Option<&Network>,
+    ports_needed: Arc<std::sync::atomic::AtomicBool>,
+    local_needed: Arc<std::sync::atomic::AtomicBool>,
+) {
     let watched = attach_listeners(&mut probes.ebpf, &probes.offsets)
-        .inspect_err(|e| eprintln!("bbd: warning: new ports of adbd are noticed late: {e:#}"))
+        .inspect_err(|e| eprintln!("bbd: warning: new listening ports are noticed late: {e:#}"))
         .is_ok();
-    match refuses {
-        true => Ports::start(&mut probes.ebpf, watched, needed),
-        false => Ports::unavailable(watched, needed),
-    }
+    let refuses_ports = network.is_some_and(Network::refuses_ports);
+    let refuses_local = network.is_some_and(Network::refuses_local);
+    let ports = match refuses_ports {
+        true => Ports::start(&mut probes.ebpf, watched, ports_needed),
+        false => Ports::unavailable(watched, ports_needed),
+    };
+    let local = match refuses_local {
+        true => LocalServices::start(&mut probes.ebpf, packages_list, watched, local_needed),
+        false => LocalServices::unavailable(packages_list, watched, local_needed),
+    };
+    sandbox.add_effect(Box::new(ports));
+    sandbox.add_effect(Box::new(local));
 }
 
 fn release_orphaned_starts() {

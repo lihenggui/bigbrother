@@ -59,6 +59,8 @@ pub enum Part {
     AppNamesHook,
     /// The ports of adbd.
     DebugPorts,
+    /// Loopback TCP services of hidden third-party apps.
+    LocalServices,
     /// What tells a process of the app the state of the device.
     DeviceState,
 }
@@ -95,6 +97,7 @@ impl Part {
             Part::AccessibilityHook => "accessibility_hook",
             Part::AppNamesHook => "app_names_hook",
             Part::DebugPorts => "debug_ports",
+            Part::LocalServices => "local_services",
             Part::DeviceState => "device_state",
         }
     }
@@ -137,6 +140,9 @@ pub struct InPlace {
     pub usb_state_hook: bool,
     /// The app cannot connect to adbd, or adbd listens on no port.
     pub debug_ports: bool,
+    /// The app cannot connect to hidden third-party apps' loopback TCP ports,
+    /// or no hidden third-party app listens on loopback.
+    pub local_services: bool,
     /// The hook tells of no accessibility service of another app.
     pub accessibility_hook: bool,
     pub app_names_hook: bool,

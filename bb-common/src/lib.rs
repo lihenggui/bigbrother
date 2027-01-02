@@ -629,6 +629,75 @@ pub struct NetRuleKey {
 
 assert_no_padding!(NetRuleKey { uid, port, addr });
 
+/// A listening local TCP service owned by a user app (`LOCAL_SERVICES`).
+#[repr(C)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+pub struct LocalServiceKey {
+    /// Listening TCP port in host byte order.
+    pub port: u32,
+    /// Bound address in network byte order: IPv4-mapped (`::ffff:a.b.c.d`) for
+    /// IPv4 listeners, IPv6 bytes for IPv6 listeners, or all-zeros (`::`) for a
+    /// wildcard IPv6 listener.
+    pub addr: [u8; 16],
+}
+
+assert_no_padding!(LocalServiceKey { port, addr });
+
+impl LocalServiceKey {
+    pub fn to_bytes(self) -> [u8; 20] {
+        const _: () = assert!(size_of::<LocalServiceKey>() == 20);
+        let mut out = [0u8; 20];
+        out[..4].copy_from_slice(&self.port.to_ne_bytes());
+        out[4..].copy_from_slice(&self.addr);
+        out
+    }
+}
+
+/// An explicit `installed_apps=allow:<pkg>` pair (`LOCAL_ALLOW`).
+#[repr(C)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+pub struct LocalAllowKey {
+    pub caller_uid: u32,
+    pub owner_uid: u32,
+}
+
+assert_no_padding!(LocalAllowKey {
+    caller_uid,
+    owner_uid
+});
+
+impl LocalAllowKey {
+    pub fn to_bytes(self) -> [u8; 8] {
+        const _: () = assert!(size_of::<LocalAllowKey>() == 8);
+        let mut out = [0u8; 8];
+        out[..4].copy_from_slice(&self.caller_uid.to_ne_bytes());
+        out[4..].copy_from_slice(&self.owner_uid.to_ne_bytes());
+        out
+    }
+}
+
+/// An explicit numeric proxy endpoint exempted from local/LAN blocking.
+#[repr(C)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+pub struct ProxyKey {
+    /// Proxy TCP port in host byte order.
+    pub port: u32,
+    /// Proxy address in network byte order (IPv4-mapped or IPv6).
+    pub addr: [u8; 16],
+}
+
+assert_no_padding!(ProxyKey { port, addr });
+
+impl ProxyKey {
+    pub fn to_bytes(self) -> [u8; 20] {
+        const _: () = assert!(size_of::<ProxyKey>() == 20);
+        let mut out = [0u8; 20];
+        out[..4].copy_from_slice(&self.port.to_ne_bytes());
+        out[4..].copy_from_slice(&self.addr);
+        out
+    }
+}
+
 /// What went over a TCP connection, reported when it ends: the kernel's own
 /// counts for the socket, read once.
 #[repr(C)]

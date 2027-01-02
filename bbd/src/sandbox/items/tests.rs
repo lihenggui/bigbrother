@@ -130,6 +130,7 @@ fn all_parts() -> InPlace {
         accessibility_hook: true,
         app_names_hook: true,
         debug_ports: true,
+        local_services: true,
         hidden: Hidden::ALL,
         readback: true,
     }
@@ -262,7 +263,7 @@ fn an_item_is_in_effect_only_with_all_its_parts() {
     );
     assert_eq!(
         unmet[&Item::InstalledApps],
-        [Part::AppOps, Part::AppListHook]
+        [Part::AppOps, Part::AppListHook, Part::LocalServices]
     );
     assert_eq!(unmet[&Item::Accounts], [Part::AppOps]);
 
@@ -290,7 +291,8 @@ fn an_item_is_in_effect_only_with_all_its_parts() {
             Part::PermissionsHook,
             Part::GroupsHook,
             Part::KeptAnswersHook,
-            Part::AppListHook
+            Part::AppListHook,
+            Part::LocalServices
         ]
     );
     assert_eq!(

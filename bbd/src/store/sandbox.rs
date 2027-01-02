@@ -100,6 +100,7 @@ impl SandboxStore {
         self.write_sandbox(|tx| {
             Self::write_sandbox_entry(tx, &retired)?;
             Self::forget_held(tx, entry.uid)?;
+            Self::forget_requests(tx, entry.uid)?;
             tx.execute("DELETE FROM net_rule WHERE uid = ?1", params![entry.uid])?;
             tx.execute(
                 "DELETE FROM net_recording WHERE uid = ?1",

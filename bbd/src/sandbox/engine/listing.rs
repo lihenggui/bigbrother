@@ -169,6 +169,10 @@ fn in_place(status: &Status, uid: u32, packages: &crate::packages::Packages) -> 
             .adb_ports
             .get(&uid)
             .is_none_or(|&listed| listed && status.network),
+        local_services: status
+            .local_services
+            .get(&uid)
+            .is_none_or(|&listed| listed && status.network),
         accessibility_hook: status.hook.health.accessibility_hook == HookState::Working,
         app_names_hook: status.hook.health.app_names_hook == HookState::Working,
         hidden: status.hidden.get(&uid).copied().unwrap_or_default(),

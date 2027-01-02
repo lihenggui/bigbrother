@@ -196,6 +196,11 @@ pub trait Effect: Send {
     /// Receive an updated merged network topology snapshot.
     fn topology_changed(&mut self, _snapshot: &super::network::TopologySnapshot) {}
 
+    /// Drain packet-filter refusal hits since the last drain (`(uid, item, unix_ts)`).
+    fn drain_hits(&mut self) -> Vec<(u32, crate::sandbox_item::Item, i64)> {
+        Vec::new()
+    }
+
     /// Release state kept for undoing a refresh once its rule is committed
     /// or the previous rules are back in the book.
     fn finish_refresh(&mut self, _uid: u32) {}

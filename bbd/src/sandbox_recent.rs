@@ -152,7 +152,7 @@ pub fn query_all(
     };
     let mut apps = Vec::new();
     for (entry, started) in entries {
-        let recent = activity_of(reader, entry.uid, since, started)?;
+        let recent = activity_of(sandbox, reader, entry.uid, since, started)?;
         if !recent.items.is_empty() {
             apps.push(AppActivity {
                 uid: entry.uid,
@@ -186,7 +186,7 @@ pub fn query(
         snap.commit()?;
         (entry, started)
     };
-    activity_of(reader, entry.uid, since, started)
+    activity_of(sandbox, reader, entry.uid, since, started)
 }
 
 /// When the current isolation of `entry` started.
@@ -197,6 +197,7 @@ fn session_start(sandbox: &SandboxReader, entry: &SandboxEntry) -> anyhow::Resul
 
 /// What the app asked for since `since`, in the isolation that began at `started`.
 fn activity_of(
+    sandbox: &SandboxReader,
     reader: &Reader,
     uid: u32,
     since: i64,
@@ -211,6 +212,12 @@ fn activity_of(
         items.insert(Item::Storage, ts);
     }
     collect_non_storage(reader, uid, lower, &mut items)?;
+    for (item, ts) in sandbox.requests(uid, lower)? {
+        items
+            .entry(item)
+            .and_modify(|prev| *prev = (*prev).max(ts))
+            .or_insert(ts);
+    }
     Ok(RecentActivity { items })
 }
 
@@ -804,5 +811,22 @@ mod tests {
         );
         let recent = f.query("com.example.app", 0, 1000);
         assert_eq!(recent.items.get(&Item::InstalledApps), Some(&1200));
+    }
+
+    #[test]
+    fn includes_sandbox_request_hits_within_current_session() {
+        let f = Fixture::new("sandbox-requests");
+        f.add_sandbox_session(10100, "com.example.app", 1000, 1500, &["com.example.app"]);
+        // Hit from before the current session is ignored.
+        f.sandbox
+            .record_requests(&[(10100, Item::InstalledApps, 1500)])
+            .unwrap();
+        assert!(f.query("com.example.app", 0, 1000).items.is_empty());
+
+        f.sandbox
+            .record_requests(&[(10100, Item::InstalledApps, 1600)])
+            .unwrap();
+        let recent = f.query("com.example.app", 0, 1000);
+        assert_eq!(recent.items.get(&Item::InstalledApps), Some(&1600));
     }
 }

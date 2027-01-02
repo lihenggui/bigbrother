@@ -846,6 +846,14 @@ ports up. If the program cannot be attached, the daemon looks every 30 seconds.
 The rule is there only while adbd has such a port. If it cannot be written, the
 app still starts and `debug_state` is reported as not in effect.
 
+A second loopback rule (`local_refused`, pinned at `/sys/fs/bpf/bb_local`)
+refuses outgoing TCP `SYN` packets from apps with `installed_apps` on when the
+target port is listened on by a hidden third-party app. Connections to the
+caller's own UID, system services and system apps, apps explicitly allowed via
+`installed_apps=allow:...`, and explicit numeric loopback proxies configured on
+the device pass through. Refusals record a minimal per-item timestamp in
+`sandbox_request` so Jail marks `installed_apps` as requested.
+
 The uids are a map the program looks up, so a packet costs one rule and
 one lookup however many apps are kept from the network, and taking the
 network from an app or giving it back changes the map only. The rules are

@@ -250,6 +250,12 @@ fn in_force(items: &Settings, missing: &BTreeMap<Item, Vec<Part>>, checking: boo
     };
     for item in RECORDED {
         let missing = missing.get(&item).map_or(&[][..], Vec::as_slice);
+        // Packet-filter sub-capabilities do not invalidate binder/appop withholding.
+        let primary_missing: Vec<Part> = missing
+            .iter()
+            .copied()
+            .filter(|part| !matches!(part, Part::LocalServices))
+            .collect();
         let mode = items.mode(item);
         let whole = match &mode {
             Mode::On => true,
@@ -258,7 +264,7 @@ fn in_force(items: &Settings, missing: &BTreeMap<Item, Vec<Part>>, checking: boo
             _ => false,
         };
         if whole {
-            add(item.name().into(), missing);
+            add(item.name().into(), &primary_missing);
         }
         // They may be visible while the rest is still being read.
         if whole
@@ -291,6 +297,7 @@ impl Sandbox {
     /// Write down what came into force since the last look, and what is no
     /// longer in force.
     pub fn note_held(&mut self, store: &SandboxStore, packages: &Packages, now: i64) {
+        self.drain_request_hits(store);
         let at = Instant::now();
         let status = self.status_cached();
         let mut checking = self.held.awaited(&status.unknown_appops, at);
@@ -305,8 +312,21 @@ impl Sandbox {
         self.held.note(store, &found, now);
     }
 
+    /// Persist packet-filter refusal hits so `bbd sandbox recent` reflects them.
+    pub(super) fn drain_request_hits(&mut self, store: &SandboxStore) {
+        let hits: Vec<_> = self
+            .effects
+            .iter_mut()
+            .flat_map(|effect| effect.drain_hits())
+            .collect();
+        if let Err(e) = store.record_requests(&hits) {
+            self.held.log(&e);
+        }
+    }
+
     /// The daemon stops: write down until when all was in force.
     pub fn keep_held(&mut self, store: &SandboxStore) {
+        self.drain_request_hits(store);
         if let Err(e) = self.held.confirm_open(store) {
             self.held.log(&e);
         }

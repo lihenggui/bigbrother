@@ -327,6 +327,7 @@ impl Listeners {
 /// A socket in the system's tables.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Socket {
+    pub addr: IpAddr,
     pub port: u16,
     pub uid: u32,
     /// What names it in the descriptors of a process.
@@ -356,13 +357,35 @@ fn parse_sockets(text: &str, listening_only: bool) -> impl Iterator<Item = Socke
         if listening_only && *state != STATE_LISTEN {
             return None;
         }
-        let port = u16::from_str_radix(local.rsplit(':').next()?, 16).ok()?;
+        let (addr_hex, port_hex) = local.rsplit_once(':')?;
+        let addr = parse_proc_ip(addr_hex)?;
+        let port = u16::from_str_radix(port_hex, 16).ok()?;
         (port != 0).then_some(Socket {
+            addr,
             port,
             uid: uid.parse().ok()?,
             inode: fields.get(9)?.parse().ok()?,
         })
     })
+}
+
+/// Parse the hex IP field of `/proc/net/{tcp,udp}[6]` into an [`IpAddr`].
+fn parse_proc_ip(hex: &str) -> Option<IpAddr> {
+    match hex.len() {
+        8 => {
+            let word = u32::from_str_radix(hex, 16).ok()?;
+            Some(IpAddr::V4(Ipv4Addr::from(word.to_ne_bytes())))
+        }
+        32 => {
+            let mut bytes = [0u8; 16];
+            for i in 0..4 {
+                let word = u32::from_str_radix(&hex[i * 8..(i + 1) * 8], 16).ok()?;
+                bytes[i * 4..(i + 1) * 4].copy_from_slice(&word.to_ne_bytes());
+            }
+            Some(IpAddr::V6(Ipv6Addr::from(bytes)).to_canonical())
+        }
+        _ => None,
+    }
 }
 
 /// A network the device is on: an interface's address and prefix length.
@@ -765,9 +788,20 @@ mod tests {
 ";
         assert_eq!(
             parse_sockets(tcp, true)
-                .map(|socket| (socket.port, socket.uid))
+                .map(|socket| (socket.addr, socket.port, socket.uid))
                 .collect::<Vec<_>>(),
-            [(8080, 10123), (5555, 2000)]
+            [
+                (IpAddr::V4(Ipv4Addr::LOCALHOST), 8080, 10123),
+                (IpAddr::V6(Ipv6Addr::UNSPECIFIED), 5555, 2000),
+            ]
+        );
+        assert_eq!(
+            parse_proc_ip("00000000000000000000000001000000"),
+            Some(IpAddr::V6(Ipv6Addr::LOCALHOST))
+        );
+        assert_eq!(
+            parse_proc_ip("0000000000000000FFFF00000100007F"),
+            Some(IpAddr::V4(Ipv4Addr::LOCALHOST))
         );
         let udp = "   sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode ref pointer drops
   510: 00000000:14E9 00000000:0000 07 00000000:00000000 00:00000000 00000000 10300        0 99 2 0000000000000000 0
@@ -776,6 +810,7 @@ mod tests {
         assert_eq!(
             parse_sockets(udp, false).collect::<Vec<_>>(),
             [Socket {
+                addr: IpAddr::V4(Ipv4Addr::UNSPECIFIED),
                 port: 5353,
                 uid: 10300,
                 inode: 99

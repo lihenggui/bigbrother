@@ -247,6 +247,10 @@ pub struct Status {
     /// packet filter has them listed.
     #[serde(skip)]
     pub adb_ports: BTreeMap<u32, bool>,
+    /// While third-party user apps listen on loopback: the uids isolating
+    /// `installed_apps` and whether the packet filter has them listed.
+    #[serde(skip)]
+    pub local_services: BTreeMap<u32, bool>,
     /// Uids whose DNS uses the active relay.
     #[serde(skip)]
     pub dns_uids: BTreeSet<u32>,

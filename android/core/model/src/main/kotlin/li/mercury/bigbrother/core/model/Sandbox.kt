@@ -109,7 +109,7 @@ enum class SandboxItem(val id: String) {
      */
     fun failing(unmet: Set<SandboxPart>): Set<SandboxPart> = when (this) {
         STORAGE -> unmet - SandboxPart.URI_GRANTS_HOOK
-        INSTALLED_APPS -> unmet - SandboxPart.APP_NAMES_HOOK
+        INSTALLED_APPS -> unmet - SandboxPart.APP_NAMES_HOOK - SandboxPart.LOCAL_SERVICES
         DEBUG_STATE -> unmet - SandboxPart.DEBUG_PORTS
         NETWORK -> unmet - SandboxPart.MOUNTS
         else -> unmet
@@ -292,6 +292,9 @@ enum class SandboxPart(val id: String) {
 
     /** The app can still connect to the ports of USB debugging. */
     DEBUG_PORTS("debug_ports"),
+
+    /** Loopback TCP services of hidden third-party apps. */
+    LOCAL_SERVICES("local_services"),
 
     /** A running process of the app still sees the status of the device. */
     DEVICE_STATE("device_state"),
@@ -556,6 +559,7 @@ data class SandboxStatus(
         SandboxPart.MOUNT_LAUNCH_REFUSED,
         SandboxPart.ANSWER_KEPT,
         SandboxPart.DEBUG_PORTS,
+        SandboxPart.LOCAL_SERVICES,
         SandboxPart.DEVICE_STATE,
         -> false
 
