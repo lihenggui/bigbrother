@@ -316,7 +316,7 @@
     <string name="jail_visible_replace">Clear the current selection of visible apps?</string>
     <!-- Security: The app finds no nearby devices while this is on. -->
     <!-- Security: Both Wi-Fi and Bluetooth discovery are affected. -->
-    <string name="jail_item_nearby_devices_on_detail">Bluetooth and Wi-Fi scans return nothing.</string>
+    <string name="jail_item_nearby_devices_on_detail">Bluetooth and Wi-Fi scans return nothing, and local network access is blocked.</string>
     <!-- Security: The app cannot read other apps’ notifications. -->
     <!-- Security: Its own notifications still work and access is restored when isolation ends. -->
     <string name="jail_item_notification_content_on_detail">Cannot read the notifications of other apps; its own notifications still show. Restored when isolation ends.</string>

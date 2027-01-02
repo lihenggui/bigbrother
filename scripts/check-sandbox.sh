@@ -1014,8 +1014,13 @@ check "and the files in it are still there" as_root "[ -e $real/note.txt ]"
 echo "with the network kept from the app:"
 network=no
 [[ "$(seen "$outside" network)" == connected ]] && network=yes
-check "the network is left to an app in the sandbox ($(seen "$inside" network))" \
-    [ "$(seen "$inside" network)" = "$(seen "$outside" network)" ]
+# On an emulator, NET_TARGET (10.0.2.2) sits on eth0's on-link subnet, so
+# nearby_devices=on blocks it until nearby_devices is turned off.
+as_root "$BBD sandbox set $PACKAGE nearby_devices=off" >/dev/null
+run_canary
+check_if "$network" "$NO_NETWORK" "with nearby_devices off, the local subnet target is reachable ($(seen "$view" network))" \
+    [ "$(seen "$view" network)" = "$(seen "$outside" network)" ]
+as_root "$BBD sandbox set $PACKAGE nearby_devices=on" >/dev/null
 check "and so is the system's resolver ($(seen "$inside" resolver))" [ "$(seen "$inside" resolver)" = connected ]
 check "the daemon looks no name up for an app not given to it ($(seen "$inside" relay))" [ "$(seen "$inside" relay)" != answered ]
 # Other apps of the device may be kept from the network too.

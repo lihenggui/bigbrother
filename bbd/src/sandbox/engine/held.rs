@@ -254,7 +254,7 @@ fn in_force(items: &Settings, missing: &BTreeMap<Item, Vec<Part>>, checking: boo
         let primary_missing: Vec<Part> = missing
             .iter()
             .copied()
-            .filter(|part| !matches!(part, Part::LocalServices))
+            .filter(|part| !matches!(part, Part::LocalServices | Part::LanFilter))
             .collect();
         let mode = items.mode(item);
         let whole = match &mode {

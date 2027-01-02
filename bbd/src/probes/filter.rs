@@ -338,6 +338,21 @@ mod tests {
     }
 
     #[test]
+    fn the_filter_for_lan_isolation_uses_its_three_maps() {
+        let fd_of = |map: &str| match map {
+            "LAN_UIDS" => Some(100),
+            "LAN_PROXY" => Some(101),
+            "LAN_HITS" => Some(102),
+            _ => None,
+        };
+        for object in [MODERN_OBJECT, LEGACY_OBJECT] {
+            let filter = Filter::prepare(object, "lan_refused", fd_of).unwrap();
+            let used: std::collections::BTreeSet<_> = map_fds(&filter.instructions).collect();
+            assert_eq!(used, [100, 101, 102].into());
+        }
+    }
+
+    #[test]
     fn a_program_with_a_map_that_is_not_open_is_not_loaded() {
         let without_rules = |map: &str| fd_of(map).filter(|_| map != "NETWORK_RULES");
         assert!(Filter::prepare(MODERN_OBJECT, "network_refused", without_rules).is_err());

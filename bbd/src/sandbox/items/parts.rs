@@ -61,6 +61,8 @@ pub enum Part {
     DebugPorts,
     /// Loopback TCP services of hidden third-party apps.
     LocalServices,
+    /// Direct local-network traffic on physical Wi-Fi and Ethernet interfaces.
+    LanFilter,
     /// What tells a process of the app the state of the device.
     DeviceState,
 }
@@ -98,6 +100,7 @@ impl Part {
             Part::AppNamesHook => "app_names_hook",
             Part::DebugPorts => "debug_ports",
             Part::LocalServices => "local_services",
+            Part::LanFilter => "lan_filter",
             Part::DeviceState => "device_state",
         }
     }
@@ -143,6 +146,8 @@ pub struct InPlace {
     /// The app cannot connect to hidden third-party apps' loopback TCP ports,
     /// or no hidden third-party app listens on loopback.
     pub local_services: bool,
+    /// The app cannot reach physical LAN peers, or no physical LAN is active.
+    pub lan_filter: bool,
     /// The hook tells of no accessibility service of another app.
     pub accessibility_hook: bool,
     pub app_names_hook: bool,

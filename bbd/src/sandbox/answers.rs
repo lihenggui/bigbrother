@@ -251,6 +251,10 @@ pub struct Status {
     /// `installed_apps` and whether the packet filter has them listed.
     #[serde(skip)]
     pub local_services: BTreeMap<u32, bool>,
+    /// While a physical LAN interface is active or topology is incomplete:
+    /// the uids isolating `nearby_devices` and whether LAN blocking is active.
+    #[serde(skip)]
+    pub lan_filter: BTreeMap<u32, bool>,
     /// Uids whose DNS uses the active relay.
     #[serde(skip)]
     pub dns_uids: BTreeSet<u32>,
