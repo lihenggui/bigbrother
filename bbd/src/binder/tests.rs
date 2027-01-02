@@ -103,7 +103,7 @@ fn the_kernel_map_has_a_bit_per_code() {
         .iter()
         .position(|(name, _)| *name == CONNECTION)
         .unwrap() as u64;
-    assert_eq!(unnamed[0].1[0], connection);
+    assert_eq!(unnamed[0].1[0], connection | BINDER_NO_ARGS);
     assert_eq!(unnamed[0].1[1], 1 << 6);
     // Named calls to the connection: enableDisable and setEventRate,
     // the only calls that wake the daemon at once.
@@ -133,6 +133,42 @@ fn the_kernel_map_has_a_bit_per_code() {
     assert_eq!(packages.1[1], 1 << 3);
     assert_eq!(packages.1[2], 1 << (70 - 64));
     assert!(packages.1[3..].iter().all(|word| *word == 0));
+}
+
+#[test]
+fn clipboard_metadata_calls_route_to_probes_and_not_subjects() {
+    let catalog = Catalog::parse(
+        "android.content.IClipboard\t1\tgetPrimaryClip\n\
+         android.content.IClipboard\t2\thasPrimaryClip\n\
+         android.content.IClipboard\t3\thasClipboardText\n\
+         android.content.IClipboard\t4\tgetPrimaryClipDescription\n",
+    );
+    let clipboard = WATCHED
+        .iter()
+        .position(|(name, _)| *name == "android.content.IClipboard")
+        .unwrap() as u32;
+    assert_eq!(catalog.clipboard_probe(clipboard, 1), None);
+    assert_eq!(
+        catalog.clipboard_probe(clipboard, 2),
+        Some(ClipboardProbeKind::HasClip)
+    );
+    assert_eq!(
+        catalog.clipboard_probe(clipboard, 3),
+        Some(ClipboardProbeKind::HasText)
+    );
+    assert_eq!(
+        catalog.clipboard_probe(clipboard, 4),
+        Some(ClipboardProbeKind::Description)
+    );
+    for code in 2..=4 {
+        assert_eq!(catalog.subject(clipboard, code, &[], &[10100], &[]), None);
+    }
+    let entries = catalog.map_entries();
+    let clip_entry = entries
+        .iter()
+        .find(|(_, value)| value[0] as u32 == clipboard)
+        .unwrap();
+    assert_ne!(clip_entry.1[0] & BINDER_NO_ARGS, 0);
 }
 
 #[test]

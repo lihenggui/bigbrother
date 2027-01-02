@@ -40,9 +40,11 @@ use crate::{
 use super::{
     budget::{has_free_space, v18_migration_scratch_bytes},
     detail::{DetailObs, encode},
-    migrate_v19,
+    migrate_v19, migrate_v20,
     sandbox_schema::{sync_parent_dir, table_exists, with_init_lock},
-    schema::{INDEXES, SCHEMA_VERSION, SPLIT_SCHEMA, TABLES, V18_SCHEMA, supported_version},
+    schema::{
+        INDEXES, SCHEMA_VERSION, SPLIT_SCHEMA, TABLES, V18_SCHEMA, V19_SCHEMA, supported_version,
+    },
 };
 
 fn staging_path(db: &Path) -> PathBuf {
@@ -86,7 +88,13 @@ fn migrate_on_disk_locked(db: &Path) -> anyhow::Result<()> {
     };
     match version {
         SCHEMA_VERSION => return Ok(()),
-        V18_SCHEMA => return migrate_v19::upgrade(src),
+        V19_SCHEMA => return migrate_v20::upgrade(src),
+        V18_SCHEMA => {
+            migrate_v19::upgrade(src)?;
+            let upgraded =
+                Connection::open(db).with_context(|| format!("reopening {}", db.display()))?;
+            return migrate_v20::upgrade(upgraded);
+        }
         _ => {}
     }
     anyhow::ensure!(

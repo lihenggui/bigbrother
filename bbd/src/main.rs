@@ -215,6 +215,14 @@ enum Command {
         #[arg(long)]
         hours: Option<u32>,
     },
+    /// Clipboard metadata probe counts for one app.
+    ClipboardProbes {
+        #[arg(long)]
+        uid: u32,
+        /// Only the last N hours (default: everything).
+        #[arg(long)]
+        hours: Option<u32>,
+    },
     /// Database and daemon counters.
     Stats {
         /// Skip access totals and time bounds when reading recorder status.
@@ -799,6 +807,7 @@ fn main() -> anyhow::Result<()> {
         Command::History(args) => print_history(&cli.db, args),
         Command::Sensors { uid, hours } => print_sensors(&cli.db, uid, hours),
         Command::Screen { uid, hours } => print_screen(&cli.db, uid, hours),
+        Command::ClipboardProbes { uid, hours } => print_clipboard_probes(&cli.db, uid, hours),
         Command::Stats { status_only } => print_json(&read_stats(&cli.db, status_only)?),
         Command::Selftest { backend } => run_selftest(backend),
         Command::ModuleCheckDb => store::check_module_database(&cli.db),
@@ -958,6 +967,10 @@ fn print_sensors(db: &Path, uid: u32, hours: Option<u32>) -> anyhow::Result<()> 
 
 fn print_screen(db: &Path, uid: u32, hours: Option<u32>) -> anyhow::Result<()> {
     print_json(&store::Reader::open(db)?.screen_sessions(uid, since(hours))?)
+}
+
+fn print_clipboard_probes(db: &Path, uid: u32, hours: Option<u32>) -> anyhow::Result<()> {
+    print_json(&store::Reader::open(db)?.clipboard_probes(uid, since(hours))?)
 }
 
 fn print_restore_lines(db: &Path) -> anyhow::Result<()> {

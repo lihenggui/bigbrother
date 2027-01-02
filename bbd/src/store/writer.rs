@@ -28,7 +28,7 @@ use crate::record::{Category, Mode, ScreenSession, SensorSession};
 
 use super::{
     budget::{self, Budget, DB_BYTES, DB_LOW_WATERMARK, FREE_RESERVE, PauseReason, Room},
-    migrate_v18, net,
+    clipboard_probe, migrate_v18, net,
     sandbox_schema::migrate_if_legacy,
     schema::{create_telemetry_schema, maybe_compact_auto_vacuum},
     screen,
@@ -137,6 +137,8 @@ pub struct Writer {
     sessions: Vec<SensorSession>,
     /// Periods of what apps did with the screen, not yet written.
     screen: screen::Pending,
+    /// Clipboard metadata probes, not yet written.
+    pub(super) clipboard_probes: clipboard_probe::Pending,
     /// What sandboxed apps connected to, not yet written (see `net`).
     pub(super) net: net::Pending,
     pub(super) net_cutoffs: HashMap<u32, i64>,
@@ -188,6 +190,7 @@ impl Writer {
             pending: HashMap::new(),
             sessions: Vec::new(),
             screen: screen::Pending::default(),
+            clipboard_probes: clipboard_probe::Pending::default(),
             net: HashMap::new(),
             net_deletes: HashMap::new(),
             net_cutoffs: HashMap::new(),
@@ -362,6 +365,7 @@ impl Writer {
             || !self.pending.is_empty()
             || !self.sessions.is_empty()
             || !self.screen.is_empty()
+            || !self.clipboard_probes.is_empty()
             || !self.net.is_empty()
             || !self.net_deletes.is_empty()
     }
@@ -499,6 +503,7 @@ impl Writer {
         retained_bytes += screen_bytes;
         let had_rows = !self.pending.is_empty()
             || !self.net.is_empty()
+            || !self.clipboard_probes.is_empty()
             || dropped_events > 0
             || !retained_closes.is_empty()
             || !self.screen.is_empty();
@@ -509,11 +514,13 @@ impl Writer {
                 .map(|seconds| seconds.len() as u64)
                 .sum::<u64>(),
         );
+        dropped_events = dropped_events.saturating_add(self.clipboard_probes.len() as u64);
         self.dropped.storage = self.dropped.storage.saturating_add(dropped_events);
         self.stats_dirty |= dropped_events != 0;
         self.access_bytes = 0;
         self.pending.clear();
         self.paths.clear();
+        self.clipboard_probes.clear();
         self.net.clear();
         self.sessions = retained_closes;
         self.buffered_bytes = retained_bytes;
@@ -545,6 +552,7 @@ impl Writer {
         }
         Self::write_net(&self.net, &self.net_deletes, &tx)?;
         screen::write(&self.screen, &tx)?;
+        clipboard_probe::write(&self.clipboard_probes, &tx)?;
         tx.commit()?;
         // Only now: if anything above failed, the rows stay buffered and
         // are written by the next flush.
@@ -554,6 +562,7 @@ impl Writer {
         self.written = Some(counters.clone());
         self.sessions.clear();
         self.screen.clear();
+        self.clipboard_probes.clear();
         self.net.clear();
         self.buffered_bytes = 0;
         Ok(())

@@ -20,6 +20,7 @@
 | `bbd app-timeline --uid <uid> [--hours <n>] [--limit <n>]` | 单个应用按时间排列的活动 |
 | `bbd sensors --uid <uid> [--hours <n>]` | 应用使用传感器的时段和请求的采样率 |
 | `bbd screen --uid <uid> [--hours <n>]` | 应用的录屏、虚拟屏幕和无障碍活动 |
+| `bbd clipboard-probes --uid <uid> [--hours <n>]` | 应用查询剪贴板元数据的次数统计 |
 | `bbd stats` | 数据库和守护进程的计数，以及各探针是否可用 |
 | `bbd selftest` | 逐一验证探针能否触发，有未触发的则返回非零退出码 |
 

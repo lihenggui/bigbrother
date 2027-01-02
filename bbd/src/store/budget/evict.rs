@@ -56,6 +56,9 @@ pub(super) fn evict_one_batch_with_budget(
 ) -> anyhow::Result<(usize, bool)> {
     let recent_floor = now.saturating_sub(HOUR);
     let recent_hour = recent_floor.div_euclid(HOUR);
+    if let Some(removed) = evict_clipboard_probe_batch(conn, recent_hour)? {
+        return Ok((removed, false));
+    }
     if let Some(removed) = evict_detail_batch(conn, TIER_BULK_PROBE, recent_hour)? {
         return Ok((removed, false));
     }
@@ -86,7 +89,31 @@ pub(super) fn evict_one_batch_with_budget(
             return Ok((removed, false));
         }
     }
+    if let Some(removed) = evict_clipboard_probe_batch(conn, i64::MAX)? {
+        return Ok((removed, false));
+    }
     evict_fifo_fallback(conn)
+}
+
+/// Evict clipboard metadata probes before any ordinary record loses data.
+fn evict_clipboard_probe_batch(
+    conn: &Connection,
+    before_hour: i64,
+) -> anyhow::Result<Option<usize>> {
+    let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
+    let removed = tx.execute(
+        "DELETE FROM clipboard_probe
+         WHERE (hour, uid, kind) IN (
+             SELECT hour, uid, kind
+             FROM clipboard_probe
+             WHERE hour < ?1
+             ORDER BY hour, uid, kind
+             LIMIT ?2
+         )",
+        params![before_hour, EVICT_BATCH_ROWS],
+    )?;
+    tx.commit()?;
+    Ok((removed > 0).then_some(removed))
 }
 
 /// Strip one batch of a tier's `detail` blobs from hours before `before_hour`.

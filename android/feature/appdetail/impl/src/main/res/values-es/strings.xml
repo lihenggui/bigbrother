@@ -36,6 +36,12 @@
     <string name="action_used">Uso</string>
     <string name="action_call">Solicitado</string>
     <string name="action_clipboard_write">Escritura</string>
+    <string name="clipboard_probes_title">Metadatos del portapapeles</string>
+    <plurals name="clipboard_probes_count">
+        <item quantity="one">Comprobado %d vez</item>
+        <item quantity="many">Comprobado %d veces</item>
+        <item quantity="other">Comprobado %d veces</item>
+    </plurals>
     <string name="search_paths">Buscar rutas</string>
     <plurals name="access_query">
         <item quantity="one">Consultado una vez, %2$d entradas</item>

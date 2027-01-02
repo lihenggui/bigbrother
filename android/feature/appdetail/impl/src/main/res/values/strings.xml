@@ -48,6 +48,12 @@
     <string name="action_call">Requested</string>
     <!-- Put something on the clipboard, or cleared it. -->
     <string name="action_clipboard_write">Written</string>
+    <!-- Metadata checks on the clipboard (whether a clip exists or holds text). -->
+    <string name="clipboard_probes_title">Clipboard metadata</string>
+    <plurals name="clipboard_probes_count">
+        <item quantity="one">Probed %d time</item>
+        <item quantity="other">Probed %d times</item>
+    </plurals>
     <string name="search_paths">Search paths</string>
     <!-- A media library query: how many times the app listed a collection
          (the quantity) and the most entries one listing returned. -->

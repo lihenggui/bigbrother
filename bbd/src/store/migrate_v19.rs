@@ -135,6 +135,7 @@ mod tests {
                  DROP TABLE usage_bucket_v19;
                  CREATE INDEX usage_bucket_tier_hour ON usage_bucket (tier, hour, uid);
                  CREATE INDEX access_uid_last ON access (uid, last_ts);
+                 DROP TABLE IF EXISTS clipboard_probe;
                  PRAGMA user_version = 18;",
             )
             .unwrap();
@@ -225,7 +226,10 @@ mod tests {
 
         let mut w = Writer::open(&db).unwrap();
         let conn = Connection::open(&db).unwrap();
-        assert_eq!(version_of(&conn).unwrap(), 19);
+        assert_eq!(
+            version_of(&conn).unwrap(),
+            crate::store::schema::SCHEMA_VERSION
+        );
         assert_eq!(layout(&conn), expected_layout);
         assert_eq!(buckets(&conn), expected_buckets);
         assert_eq!(reports(&db), expected_reports);

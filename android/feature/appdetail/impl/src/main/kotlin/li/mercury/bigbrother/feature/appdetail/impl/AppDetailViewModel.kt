@@ -53,6 +53,7 @@ import li.mercury.bigbrother.core.data.repository.InstalledAppRepository
 import li.mercury.bigbrother.core.data.repository.SandboxRepository
 import li.mercury.bigbrother.core.data.toLoadFailure
 import li.mercury.bigbrother.core.model.AppSummary
+import li.mercury.bigbrother.core.model.ClipboardProbes
 import li.mercury.bigbrother.core.model.HookScopes
 import li.mercury.bigbrother.core.model.LoadFailure
 import li.mercury.bigbrother.core.model.SandboxItem
@@ -244,7 +245,13 @@ class AppDetailViewModel @AssistedInject constructor(
     private suspend fun loadAccesses(range: TimeRange, forceRefresh: Boolean) {
         try {
             val accesses = accessRepository.getAccesses(uid, range, MAX_ACCESSES, offset = 0, forceRefresh = forceRefresh)
-            val records = withContext(defaultDispatcher) { summarizeAccesses(accesses) }
+            val probes = try {
+                accessRepository.getClipboardProbes(uid, range)
+            } catch (_: RecordsException) {
+                // An older daemon has no clipboard-probes command; keep the rest of the page working.
+                ClipboardProbes()
+            }
+            val records = withContext(defaultDispatcher) { summarizeAccesses(accesses, probes) }
             currentCoroutineContext().ensureActive()
             mutableUiState.update {
                 it.copy(records = records, truncated = accesses.size == MAX_ACCESSES, failure = null, recordsRange = range)

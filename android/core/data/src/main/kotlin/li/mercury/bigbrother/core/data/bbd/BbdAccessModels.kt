@@ -23,6 +23,7 @@ import li.mercury.bigbrother.core.model.AppSummary
 import li.mercury.bigbrother.core.model.AppTimelineEntry
 import li.mercury.bigbrother.core.model.AppTimelinePage
 import li.mercury.bigbrother.core.model.Category
+import li.mercury.bigbrother.core.model.ClipboardProbes
 import li.mercury.bigbrother.core.model.Occasions
 import li.mercury.bigbrother.core.model.PathMatch
 import li.mercury.bigbrother.core.model.RecorderStatus
@@ -160,6 +161,20 @@ internal data class BbdScreenSession(
 )
 
 internal fun BbdScreenSession.asExternalModel(): ScreenSession = ScreenSession(kind = kind, start = start, end = end)
+
+internal data class BbdClipboardProbes(
+    val hasClip: Long = 0L,
+    val hasText: Long = 0L,
+    val description: Long = 0L,
+    val lastSeen: Long? = null,
+)
+
+internal fun BbdClipboardProbes.asExternalModel(): ClipboardProbes = ClipboardProbes(
+    hasClip = hasClip,
+    hasText = hasText,
+    description = description,
+    lastSeen = lastSeen,
+)
 
 internal data class BbdTimelinePage(
     val entries: List<BbdTimelineEntry>,

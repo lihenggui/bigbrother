@@ -46,6 +46,8 @@ internal interface BbdDataSource {
 
     suspend fun getScreenSessions(uid: Int, range: TimeRange): List<BbdScreenSession>
 
+    suspend fun getClipboardProbes(uid: Int, range: TimeRange): BbdClipboardProbes
+
     suspend fun getTimeline(range: TimeRange, before: Long?, limit: Int): BbdTimelinePage
 
     suspend fun getAppTimeline(

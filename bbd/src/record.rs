@@ -204,6 +204,34 @@ pub struct ScreenSession {
     pub end_ts: Option<i64>,
 }
 
+/// Metadata queries on `IClipboard` that check whether a clip is present
+/// without reading its contents (`clipboard_probe`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ClipboardProbeKind {
+    HasClip,
+    HasText,
+    Description,
+}
+
+impl ClipboardProbeKind {
+    pub const fn code(self) -> u8 {
+        match self {
+            Self::HasClip => 0,
+            Self::HasText => 1,
+            Self::Description => 2,
+        }
+    }
+
+    pub const fn from_code(code: u8) -> Option<Self> {
+        match code {
+            0 => Some(Self::HasClip),
+            1 => Some(Self::HasText),
+            2 => Some(Self::Description),
+            _ => None,
+        }
+    }
+}
+
 /// Sampling periods at or below this are a high rate: 5 ms, 200 Hz. It is
 /// the rate Android 12 and later hold apps to unless they have the
 /// HIGH_SAMPLING_RATE_SENSORS permission, since motion sampled faster can

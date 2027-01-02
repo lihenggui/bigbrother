@@ -36,6 +36,11 @@
     <string name="action_used">Verwendet</string>
     <string name="action_call">Angefordert</string>
     <string name="action_clipboard_write">Geschrieben</string>
+    <string name="clipboard_probes_title">Zwischenablage-Metadaten</string>
+    <plurals name="clipboard_probes_count">
+        <item quantity="one">%d-mal geprüft</item>
+        <item quantity="other">%d-mal geprüft</item>
+    </plurals>
     <string name="search_paths">Pfade suchen</string>
     <plurals name="access_query">
         <item quantity="one">Einmal abgefragt, %2$d Einträge</item>

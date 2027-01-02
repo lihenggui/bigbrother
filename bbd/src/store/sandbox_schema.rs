@@ -317,7 +317,7 @@ fn check_module_database_with_space(
     if version == SCHEMA_VERSION {
         return Ok(());
     }
-    let needed = if version == V18_SCHEMA {
+    let needed = if version >= V18_SCHEMA {
         // Upgraded in place: the log holds a new `usage_bucket` and its
         // indexes, some 45 bytes a row.
         let rows: u32 = conn.query_row("SELECT count(*) FROM usage_bucket", [], |r| r.get(0))?;
@@ -844,7 +844,7 @@ mod tests {
         assert!(
             low_space
                 .to_string()
-                .contains("not enough free space to upgrade database schema from 16 to 19")
+                .contains("not enough free space to upgrade database schema from 16 to 20")
         );
         check_module_database_with_space(&db, |_, _| Ok(true)).unwrap();
         assert_eq!(version_of(&conn).unwrap(), SPLIT_SCHEMA);

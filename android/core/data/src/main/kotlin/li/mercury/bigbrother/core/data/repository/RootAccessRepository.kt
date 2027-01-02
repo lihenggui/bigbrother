@@ -33,6 +33,7 @@ import li.mercury.bigbrother.core.model.AccessPeriod
 import li.mercury.bigbrother.core.model.AppSummary
 import li.mercury.bigbrother.core.model.AppTimelinePage
 import li.mercury.bigbrother.core.model.Category
+import li.mercury.bigbrother.core.model.ClipboardProbes
 import li.mercury.bigbrother.core.model.PathMatch
 import li.mercury.bigbrother.core.model.RecorderStatus
 import li.mercury.bigbrother.core.model.ScreenSession
@@ -123,6 +124,10 @@ internal class RootAccessRepository @Inject constructor(
 
     override suspend fun getScreenSessions(uid: Int, range: TimeRange): List<ScreenSession> = withContext(defaultDispatcher) {
         bbd.getScreenSessions(uid, range).map { it.asExternalModel() }
+    }
+
+    override suspend fun getClipboardProbes(uid: Int, range: TimeRange): ClipboardProbes = withContext(defaultDispatcher) {
+        bbd.getClipboardProbes(uid, range).asExternalModel()
     }
 
     override suspend fun getRecorderStatus(): RecorderStatus = try {

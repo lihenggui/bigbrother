@@ -267,6 +267,14 @@ impl Tracer {
         };
         self.counters.seen += 1;
         let (uid, origin) = self.owner_uid(hdr.uid, hdr.pid);
+        let probe = self
+            .catalog
+            .as_ref()
+            .and_then(|catalog| catalog.clipboard_probe(ev.interface, ev.code));
+        if let Some(kind) = probe {
+            self.on_clipboard_probe(uid, kind, ts);
+            return;
+        }
         // Sensors turned on and off are kept as sessions, and only
         // turning one on as a call; see `sensors`.
         let request = self
@@ -286,6 +294,15 @@ impl Tracer {
         } else {
             self.on_service_call(&ev, args, uid, origin, ts);
         }
+    }
+
+    #[inline]
+    fn on_clipboard_probe(&mut self, uid: u32, kind: crate::record::ClipboardProbeKind, ts: i64) {
+        if self.excluded(uid) {
+            return;
+        }
+        self.counters.kept += 1;
+        self.writer.clipboard_probe(uid, kind, ts);
     }
 
     #[inline]

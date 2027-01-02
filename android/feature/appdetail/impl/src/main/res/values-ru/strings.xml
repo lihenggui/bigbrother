@@ -36,6 +36,13 @@
     <string name="action_used">Использование</string>
     <string name="action_call">Запрошено</string>
     <string name="action_clipboard_write">Запись</string>
+    <string name="clipboard_probes_title">Метаданные буфера обмена</string>
+    <plurals name="clipboard_probes_count">
+        <item quantity="one">Проверено %d раз</item>
+        <item quantity="few">Проверено %d раза</item>
+        <item quantity="many">Проверено %d раз</item>
+        <item quantity="other">Проверено %d раз</item>
+    </plurals>
     <string name="search_paths">Поиск по путям</string>
     <plurals name="access_query">
         <item quantity="one">Медиатека · до %2$d записей</item>

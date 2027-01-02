@@ -569,10 +569,21 @@ fn prune_expired_step(conn: &Connection, cutoff: i64) -> anyhow::Result<(usize, 
          )",
         params![cutoff, EVICT_BATCH_ROWS],
     )?;
+    let probes_removed = tx.execute(
+        "DELETE FROM clipboard_probe
+         WHERE (hour, uid, kind) IN (
+             SELECT hour, uid, kind
+             FROM clipboard_probe
+             WHERE last_ts < ?1
+             ORDER BY hour, uid, kind
+             LIMIT ?2
+         )",
+        params![cutoff, EVICT_BATCH_ROWS],
+    )?;
     let victims = select_expired_access(&tx, cutoff)?;
     let access_removed = delete_access_rows(&tx, &victims)?;
     tx.commit()?;
-    let total = sessions_removed + screen_removed + net_removed + access_removed;
+    let total = sessions_removed + screen_removed + net_removed + probes_removed + access_removed;
     Ok((total, access_removed))
 }
 

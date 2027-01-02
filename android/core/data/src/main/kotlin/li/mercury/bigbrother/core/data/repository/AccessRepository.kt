@@ -22,6 +22,7 @@ import li.mercury.bigbrother.core.model.AccessPeriod
 import li.mercury.bigbrother.core.model.AppSummary
 import li.mercury.bigbrother.core.model.AppTimelinePage
 import li.mercury.bigbrother.core.model.Category
+import li.mercury.bigbrother.core.model.ClipboardProbes
 import li.mercury.bigbrother.core.model.PathMatch
 import li.mercury.bigbrother.core.model.RecorderStatus
 import li.mercury.bigbrother.core.model.ScreenSession
@@ -69,6 +70,9 @@ interface AccessRepository {
      * [range], most recent first.
      */
     suspend fun getScreenSessions(uid: Int, range: TimeRange): List<ScreenSession>
+
+    /** Clipboard metadata check counts for [uid] within [range]. */
+    suspend fun getClipboardProbes(uid: Int, range: TimeRange): ClipboardProbes
 
     /** Whether the daemon is currently recording, and what it can't record. */
     suspend fun getRecorderStatus(): RecorderStatus

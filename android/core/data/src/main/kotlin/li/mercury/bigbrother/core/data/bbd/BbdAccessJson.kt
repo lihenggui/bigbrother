@@ -96,6 +96,14 @@ private data class RawBbdScreenSession(
 )
 
 @Serializable
+private data class RawBbdClipboardProbes(
+    @SerialName("has_clip") val hasClip: Long = 0L,
+    @SerialName("has_text") val hasText: Long = 0L,
+    val description: Long = 0L,
+    @SerialName("last_ts") val lastSeen: Long? = null,
+)
+
+@Serializable
 private data class RawBbdTimelinePage(
     val entries: List<JsonObject>,
     @SerialName("next_before") val nextBefore: Long? = null,
@@ -217,6 +225,16 @@ internal fun parseBbdScreenSessions(raw: String): List<BbdScreenSession> = parse
     val kind = ScreenSessionKind.fromId(obj.requireString("kind")) ?: return@mapNotNull null
     val decoded = bbdJson.decodeFromJsonElement<RawBbdScreenSession>(obj)
     BbdScreenSession(kind = kind, start = decoded.start, end = decoded.end)
+}
+
+internal fun parseBbdClipboardProbes(raw: String): BbdClipboardProbes {
+    val decoded = bbdJson.decodeFromString<RawBbdClipboardProbes>(raw)
+    return BbdClipboardProbes(
+        hasClip = decoded.hasClip,
+        hasText = decoded.hasText,
+        description = decoded.description,
+        lastSeen = decoded.lastSeen,
+    )
 }
 
 internal fun parseBbdTimelinePage(raw: String): BbdTimelinePage {

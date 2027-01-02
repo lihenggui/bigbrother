@@ -25,6 +25,7 @@ import li.mercury.bigbrother.core.model.AccessPeriod
 import li.mercury.bigbrother.core.model.AppSummary
 import li.mercury.bigbrother.core.model.AppTimelinePage
 import li.mercury.bigbrother.core.model.Category
+import li.mercury.bigbrother.core.model.ClipboardProbes
 import li.mercury.bigbrother.core.model.PathMatch
 import li.mercury.bigbrother.core.model.RecorderStatus
 import li.mercury.bigbrother.core.model.ScreenSession
@@ -47,6 +48,7 @@ class TestAccessRepository(
     var status: RecorderStatus = RecorderStatus(recording = true),
     var sensorSessions: List<SensorSession> = emptyList(),
     var screenSessions: List<ScreenSession> = emptyList(),
+    var clipboardProbes: ClipboardProbes = ClipboardProbes(),
     var paths: suspend (PathQuery) -> List<PathMatch> = { emptyList() },
 ) : AccessRepository {
     data class PathQuery(
@@ -167,6 +169,11 @@ class TestAccessRepository(
         screenSessionReads++
         screenSessionsFailure?.let { throw it }
         return screenSessions
+    }
+
+    override suspend fun getClipboardProbes(uid: Int, range: TimeRange): ClipboardProbes {
+        check()
+        return clipboardProbes
     }
 
     override suspend fun getRecorderStatus(): RecorderStatus {

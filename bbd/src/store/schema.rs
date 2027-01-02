@@ -19,7 +19,8 @@ use rusqlite::{Connection, TransactionBehavior};
 use super::budget::{FREE_RESERVE, checkpoint_truncate, file_bytes, has_free_space};
 
 /// Schema version stored in `bb.db`'s `user_version`. Bump it when the layout changes.
-pub(super) const SCHEMA_VERSION: i32 = 19;
+pub(super) const SCHEMA_VERSION: i32 = 20;
+pub(super) const V19_SCHEMA: i32 = 19;
 pub(super) const V18_SCHEMA: i32 = 18;
 /// The first schema without the control plane, which `sandbox.db` holds
 /// from it on; later ones are reached from it by adding to it.
@@ -132,6 +133,15 @@ CREATE TABLE net_dest (
     first_ts INTEGER NOT NULL,
     last_ts  INTEGER NOT NULL,
     PRIMARY KEY (uid, hour, host, addr, port)
+) WITHOUT ROWID;
+CREATE TABLE clipboard_probe (
+    hour     INTEGER NOT NULL,
+    uid      INTEGER NOT NULL,
+    kind     INTEGER NOT NULL,
+    count    INTEGER NOT NULL,
+    first_ts INTEGER NOT NULL,
+    last_ts  INTEGER NOT NULL,
+    PRIMARY KEY (hour, uid, kind)
 ) WITHOUT ROWID;
 ";
 
@@ -681,19 +691,20 @@ mod tests {
     }
 
     fn assert_legacy_reports_require_migration(reader: &Reader) {
+        let expected = format!("requires migration to {SCHEMA_VERSION}");
         assert!(
             reader
                 .screen_sessions(10100, 0)
                 .unwrap_err()
                 .to_string()
-                .contains("requires migration to 19")
+                .contains(&expected)
         );
         assert!(
             report::apps(reader, 0)
                 .err()
                 .expect("legacy schema cannot run v18 reports")
                 .to_string()
-                .contains("requires migration to 19")
+                .contains(&expected)
         );
         assert!(
             reader
@@ -701,7 +712,7 @@ mod tests {
                 .err()
                 .expect("legacy schema cannot run v18 history")
                 .to_string()
-                .contains("requires migration to 19")
+                .contains(&expected)
         );
     }
 

@@ -22,6 +22,7 @@ an app of another Android user. `bbd <command> --help` lists every option.
 | `bbd app-timeline --uid <uid> [--hours <n>] [--limit <n>]` | Activity of one app in order of time |
 | `bbd sensors --uid <uid> [--hours <n>]` | When an app had sensors on, and the rates it asked for |
 | `bbd screen --uid <uid> [--hours <n>]` | Screen captures, virtual displays and accessibility activity of an app |
+| `bbd clipboard-probes --uid <uid> [--hours <n>]` | Counts of clipboard metadata checks by an app |
 | `bbd stats` | Counters of the database and the daemon, and which probes work |
 | `bbd selftest` | Attach each probe and check that it fires; the exit code is not zero if one does not |
 
