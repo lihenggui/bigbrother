@@ -186,6 +186,18 @@ fn only_reads_of_identifying_settings_are_recorded() {
         topic_of("setting:global/adb_enabled"),
         Some(topic::DEBUGGING)
     );
+    assert_eq!(
+        call("settings", "GET_secure", "default_input_method").as_deref(),
+        Some("setting:secure/default_input_method")
+    );
+    assert_eq!(
+        topic_of("setting:secure/default_input_method"),
+        Some(topic::ENABLED_SERVICES)
+    );
+    assert_eq!(
+        call("settings", "GET_secure", "default_device_input_method").as_deref(),
+        Some("setting:secure/default_device_input_method")
+    );
     // Other settings, other tables, other providers.
     assert_eq!(call("settings", "GET_system", "screen_brightness"), None);
     assert_eq!(call("settings", "GET_global", "android_id"), None);

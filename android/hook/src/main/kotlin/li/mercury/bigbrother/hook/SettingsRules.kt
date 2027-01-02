@@ -215,12 +215,14 @@ private val ACCESSIBILITY_SERVICE_KEYS = setOf(
     "touch_exploration_granted_accessibility_services",
 )
 
-/** Other AOSP keys that name the apps the user gave a role. Not the input method in use, which every app may know. */
+/** Other AOSP keys that name the apps the user gave a role. */
 private val APP_NAMING_KEYS = setOf(
     "assistant",
     "autofill_service",
     "call_screening_default_component",
     "debug_app",
+    "default_device_input_method",
+    "default_input_method",
     "dialer_default_application",
     "disabled_print_services",
     "emergency_assistance_application",

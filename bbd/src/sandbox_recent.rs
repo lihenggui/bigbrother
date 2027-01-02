@@ -62,6 +62,13 @@ const BODY_SENSOR_TYPES: &[&str] = &[
 
 const SENSOR_ENABLE_PREFIX: &str = "binder:android.gui.SensorEventConnection/enableDisable@";
 
+const INPUT_METHOD_CALL_PREFIX: &str = "binder:com.android.internal.view.IInputMethodManager/";
+
+const INPUT_METHOD_SETTINGS: &[&str] = &[
+    "setting:secure/default_input_method",
+    "setting:secure/default_device_input_method",
+];
+
 /// The hours of app `?1` that can hold records from `?2` on.
 const APP_SINCE: &str = "uid = ?1 AND hour >= ?2 / 3600";
 
@@ -327,12 +334,17 @@ fn classify(cat: Category, path: &str) -> Option<Item> {
             Some(Item::DeviceIds)
         }
         topic::INSTALLED_APPS | topic::APP_PROBE | topic::USAGE_STATS => Some(Item::InstalledApps),
+        topic::ENABLED_SERVICES if is_input_method_query(path) => Some(Item::InstalledApps),
         // Binder package lookups targeting root managers are filtered by Installed apps.
         topic::ROOT_CHECK if cat == Category::Service => Some(Item::InstalledApps),
         topic::NEARBY_DEVICES => Some(Item::NearbyDevices),
         topic::DEBUGGING => Some(Item::DebugState),
         _ => None,
     }
+}
+
+fn is_input_method_query(path: &str) -> bool {
+    path.starts_with(INPUT_METHOD_CALL_PREFIX) || INPUT_METHOD_SETTINGS.contains(&path)
 }
 
 fn is_body_sensor(path: &str) -> bool {
@@ -450,6 +462,25 @@ mod tests {
         ] {
             assert_eq!(classify(Category::Service, path), Some(Item::DebugState));
         }
+    }
+
+    #[test]
+    fn input_method_queries_map_to_installed_apps_only() {
+        for path in [
+            "binder:com.android.internal.view.IInputMethodManager/getCurrentInputMethodInfoAsUser",
+            "binder:com.android.internal.view.IInputMethodManager/getEnabledInputMethodList",
+            "setting:secure/default_input_method",
+            "setting:secure/default_device_input_method",
+        ] {
+            assert_eq!(classify(Category::Service, path), Some(Item::InstalledApps));
+        }
+        assert_eq!(
+            classify(
+                Category::Service,
+                "binder:android.view.accessibility.IAccessibilityManager/getEnabledAccessibilityServiceList"
+            ),
+            None
+        );
     }
 
     #[test]

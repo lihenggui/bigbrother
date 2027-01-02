@@ -294,7 +294,13 @@ const WATCHED: &[(&str, &[MethodGroup])] = &[
         &[(
             topic::ENABLED_SERVICES,
             Rule::Plain,
-            &["getEnabledInputMethodList", "getInputMethodList"],
+            &[
+                "getEnabledInputMethodList",
+                "getInputMethodList",
+                "getEnabledInputMethodListLegacy",
+                "getInputMethodListLegacy",
+                "getCurrentInputMethodInfoAsUser",
+            ],
         )],
     ),
     (
@@ -474,6 +480,12 @@ const SETTINGS: &[(&str, &str, &str)] = &[
     ("global", "development_settings_enabled", topic::DEBUGGING),
     ("secure", "development_settings_enabled", topic::DEBUGGING),
     ("system", "development_settings_enabled", topic::DEBUGGING),
+    ("secure", "default_input_method", topic::ENABLED_SERVICES),
+    (
+        "secure",
+        "default_device_input_method",
+        topic::ENABLED_SERVICES,
+    ),
 ];
 
 /// Packages the framework itself looks up inside every app's process: the

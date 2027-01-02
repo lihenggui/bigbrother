@@ -23,10 +23,8 @@ import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.NetworkInfo
 import android.os.Binder
-import android.os.Build
 import android.os.Parcel
 import android.os.Parcelable
-import android.view.inputmethod.InputMethodInfo
 import io.github.libxposed.api.XposedInterface
 import java.lang.reflect.Method
 
@@ -41,20 +39,17 @@ internal class AppListing(val method: Method, val packageOf: (Any) -> String) {
     companion object {
         private const val ACCESSIBILITY_CLASS = "com.android.server.accessibility.AccessibilityManagerService"
         private const val DEVICE_POLICY_CLASS = "com.android.server.devicepolicy.DevicePolicyManagerService"
-        private const val INPUT_METHODS_CLASS = "com.android.server.inputmethod.InputMethodManagerService"
 
         /** The calls to hook, or null if one has an unknown signature. */
-        fun find(classLoader: ClassLoader, api: Int = Build.VERSION.SDK_INT): List<AppListing>? {
+        fun find(classLoader: ClassLoader): List<AppListing>? {
             val services = accessibilityServices(classLoader) ?: return null
             val admins = Class.forName(DEVICE_POLICY_CLASS, false, classLoader).declaredMethods
                 .filter { it.name == "getActiveAdmins" }
                 .singleOrNull { it.signature().matches("java.util.List", "int") } ?: return null
-            // Later releases ask the package manager themselves.
-            val inputMethods = if (api >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) emptyList() else inputMethods(classLoader) ?: return null
             return listOf(
                 services,
                 AppListing(admins) { (it as ComponentName).packageName },
-            ) + inputMethods
+            )
         }
 
         /** The accessibility services that are on. */
@@ -63,13 +58,6 @@ internal class AppListing(val method: Method, val packageOf: (Any) -> String) {
                 .filter { it.name == "getEnabledAccessibilityServiceList" }
                 .singleOrNull { it.signature().matches("java.util.List", "int", "int") } ?: return null
             return AppListing(method) { (it as AccessibilityServiceInfo).id.substringBefore('/') }
-        }
-
-        private fun inputMethods(classLoader: ClassLoader): List<AppListing>? {
-            val methods = Class.forName(INPUT_METHODS_CLASS, false, classLoader).declaredMethods
-            val all = methods.singleOrNull { it.name == "getInputMethodList" && it.returnType == List::class.java } ?: return null
-            val enabled = methods.singleOrNull { it.name == "getEnabledInputMethodList" && it.returnType == List::class.java } ?: return null
-            return listOf(all, enabled).map { method -> AppListing(method) { (it as InputMethodInfo).packageName } }
         }
     }
 }
