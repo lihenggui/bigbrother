@@ -67,6 +67,9 @@ class DemoClockRule : ExternalResource() {
      * A fixed date and time, as Unix time: shown the same in any time zone
      * the rule picks. For what a screen shows with its date: a time of
      * [todayAt] shows the day the test runs.
+     *
+     * Pass a date in a past year so the rendered label always includes its
+     * year and never changes at a new year or matches today.
      */
     fun at(dateTime: LocalDateTime): Long = dateTime.atZone(shownClock.zone).toEpochSecond()
 
